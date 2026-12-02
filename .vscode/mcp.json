@@ -8,7 +8,7 @@
 				"--workspace",
 				"${workspaceFolder}",
 				"--name",
-				"DelendAI:YamPdf"
+				"DelendAI:yampdf"
 			]
 		}
 	}
