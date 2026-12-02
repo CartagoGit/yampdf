@@ -8,7 +8,7 @@
 				"--workspace",
 				".",
 				"--name",
-				"DelendAI:yampdf"
+				"DelendAI:YamPdf"
 			]
 		}
 	}
