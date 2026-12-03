@@ -1,9 +1,9 @@
 {
 	"name": "yampdf/yampdf",
-	"description": "YamPdf PHP binding (PROVISIONAL, pre-alpha): functional PDF generation from HTML/CSS over the private contract worker. Pure proc_open wrapper; no FFI requirement, no dependency scripts, no downloads on import.",
+	"description": "YamPdf PHP binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. Pure proc_open wrapper; PHP >=7.4; no FFI requirement, no dependency scripts, no downloads on import.",
 	"type": "library",
 	"license": "BSD-3-Clause",
-	"require": { "php": ">=8.1" },
+	"require": { "php": ">=7.4" },
 	"autoload": {
 		"psr-4": { "YamPdf\\": "src/" },
 		"files": ["src/functions.php"]

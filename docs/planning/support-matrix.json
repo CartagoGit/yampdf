@@ -1,31 +1,182 @@
 {
-  "status": "proposed-not-verified",
+  "status": "partially-verified",
   "supportPolicy": "announce-only-after-packaged-install-render-cleanup-tests",
-  "initialSpike": {"os": "linux", "arch": "x64", "libc": "glibc"},
+  "initialSpike": {
+    "os": "linux",
+    "arch": "x64",
+    "libc": "glibc"
+  },
   "plannedTargets": [
-    {"id": "linux-x64-gnu", "priority": 1},
-    {"id": "macos-arm64", "priority": 2},
-    {"id": "windows-x64", "priority": 2},
-    {"id": "linux-arm64-gnu", "priority": 3},
-    {"id": "macos-x64", "priority": 3},
-    {"id": "linux-x64-musl", "priority": 4},
-    {"id": "windows-arm64", "priority": 4}
+    {
+      "id": "linux-x64-gnu",
+      "priority": 1
+    },
+    {
+      "id": "macos-arm64",
+      "priority": 2
+    },
+    {
+      "id": "windows-x64",
+      "priority": 2
+    },
+    {
+      "id": "linux-arm64-gnu",
+      "priority": 3
+    },
+    {
+      "id": "macos-x64",
+      "priority": 3
+    },
+    {
+      "id": "linux-x64-musl",
+      "priority": 4
+    },
+    {
+      "id": "windows-arm64",
+      "priority": 4
+    }
   ],
   "bindings": [
-    {"id": "js", "registry": "npm", "runtimes": ["node", "bun"], "priority": 1},
-    {"id": "php", "registry": "packagist", "runtimes": ["php"], "priority": 1},
-    {"id": "python", "registry": "pypi", "runtimes": ["cpython"], "priority": 1},
-    {"id": "rust", "registry": "crates.io", "priority": 1},
-    {"id": "c", "registry": "native-archive", "priority": 1},
-    {"id": "dotnet", "registry": "nuget", "priority": 2},
-    {"id": "jvm", "registry": "maven-central", "priority": 2},
-    {"id": "go", "registry": "go-modules", "priority": 2},
-    {"id": "cpp", "registry": "native-archive", "priority": 2},
-    {"id": "ruby", "registry": "rubygems", "priority": 3},
-    {"id": "dart", "registry": "pub.dev", "priority": 3},
-    {"id": "swift", "registry": "swiftpm", "priority": 3}
+    {
+      "id": "js",
+      "registry": "npm",
+      "runtimes": [
+        "node",
+        "bun"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "php",
+      "registry": "packagist",
+      "runtimes": [
+        "php"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "python",
+      "registry": "pypi",
+      "runtimes": [
+        "cpython"
+      ],
+      "priority": 1
+    },
+    {
+      "id": "rust",
+      "registry": "crates.io",
+      "priority": 1
+    },
+    {
+      "id": "c",
+      "registry": "native-archive",
+      "priority": 1
+    },
+    {
+      "id": "dotnet",
+      "registry": "nuget",
+      "priority": 2
+    },
+    {
+      "id": "jvm",
+      "registry": "maven-central",
+      "priority": 2
+    },
+    {
+      "id": "go",
+      "registry": "go-modules",
+      "priority": 2
+    },
+    {
+      "id": "cpp",
+      "registry": "native-archive",
+      "priority": 2
+    },
+    {
+      "id": "ruby",
+      "registry": "rubygems",
+      "priority": 3
+    },
+    {
+      "id": "dart",
+      "registry": "pub.dev",
+      "priority": 3
+    },
+    {
+      "id": "swift",
+      "registry": "swiftpm",
+      "priority": 3
+    }
   ],
-  "runtimeVersions": {},
-  "verifiedCombinations": [],
-  "notes": "Select concrete minimum/current versions and runners during S0/S6; do not generate Cartesian matrix from planned targets. All combinations unverified. Browser/mobile/edge are separate capability investigations."
+  "runtimeVersions": {
+    "policy": "version-agnostic transport: every binding spawns the native worker binary (one process per call batch, framed JSON on stdin/stdout). No FFI requirement, no server, no daemon. Minimums are syntax floors of the thin adapter, not of the engine.",
+    "python": {
+      "minimum": "3.8",
+      "tested": [
+        "3.10.12"
+      ],
+      "notes": "stdlib only; from __future__ import annotations keeps type hints 3.8-compatible"
+    },
+    "php": {
+      "minimum": "7.4",
+      "tested": [
+        "8.2 (toolbox)"
+      ],
+      "notes": "typed properties + arrow fns (7.4); no readonly/promotion/str_starts_with; proc_open argv array"
+    },
+    "js": {
+      "minimum": "node 18 (spawnSync with argv array, ESM)",
+      "tested": [
+        "node 24.16.0 (zero-dep smoke)",
+        "bun 1.4.3 (binding suite)"
+      ],
+      "notes": "worker transport needs no bun; bun:ffi native client is an optional accelerator"
+    },
+    "rust": {
+      "minimum": "edition 2021",
+      "tested": [
+        "stable (cargo build --release)"
+      ],
+      "notes": "the core itself; C ABI header for any native consumer"
+    }
+  },
+  "verifiedCombinations": [
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "node 24.16.0",
+      "binding": "worker transport (zero deps)",
+      "evidence": "tools/scripts/bindings/node-smoke.script.mjs ALL PASS (render+inspect+stable errors)",
+      "date": "2026-12-03"
+    },
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "bun 1.4.3",
+      "binding": "ts worker + native FFI",
+      "evidence": "bun test bindings/ts 15 pass; worker-parity PASS",
+      "date": "2026-12-03"
+    },
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "cpython 3.10.12",
+      "binding": "python worker",
+      "evidence": "python3 bindings/python/tests/test_contract.py 10 tests OK",
+      "date": "2026-12-03"
+    },
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "php 8.2 (toolbox)",
+      "binding": "php worker",
+      "evidence": "php bindings/php/tests/contract.php ALL PASS (7.4-compatible syntax)",
+      "date": "2026-12-03"
+    }
+  ],
+  "notes": "Linux x64 glibc verified per runtime above; macOS/Windows unverified (no native runners). Minimums are adapter syntax floors — the native worker is the same binary for every language and version. Do not generate a Cartesian matrix; add combinations only with real install→import→render→cleanup evidence."
 }

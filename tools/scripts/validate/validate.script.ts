@@ -164,7 +164,14 @@ function checkToolsConvention(): void {
 	for (const p of walkFiles(toolsDir)) {
 		const rel = p.slice(root.length + 1);
 		const base = rel.split('/').pop()!;
-		if (/\.(sh|mjs|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
+		if (/\.(sh|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
+		else if (/\.mjs$/u.test(rel)) {
+			// Plain-Node smokes are a documented necessity exception: they prove
+			// the transport works WITHOUT bun (version-agnostic requirement).
+			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
+			if (!/necessity|agnostic|plain Node/iu.test(head)) fail(rel, '.mjs tool lacks a necessity header (plain-Node proof)');
+			else if (!/\.script\.mjs$/u.test(rel)) fail(rel, '.mjs tool must follow {name}.script.mjs');
+		}
 		else if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) fail(rel, 'missing the {name}.{type}.ts double extension');
 		else if (/\.(php|py)$/u.test(rel)) {
 			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');

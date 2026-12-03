@@ -104,11 +104,15 @@ final class Client
 
 final class YamPdfException extends \RuntimeException
 {
-    public function __construct(
-        public readonly string $errorCode,
-        public readonly string $operation,
-        string $message,
-    ) {
+    /** Stable contract code (e.g. ENGINE_UNAVAILABLE). PHP >=7.4 compatible. */
+    public string $errorCode;
+    /** Operation that failed (e.g. render, worker). */
+    public string $operation;
+
+    public function __construct(string $errorCode, string $operation, string $message)
+    {
+        $this->errorCode = $errorCode;
+        $this->operation = $operation;
         parent::__construct("[{$errorCode}] {$operation}: {$message}");
     }
 }
