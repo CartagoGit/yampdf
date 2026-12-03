@@ -50,17 +50,17 @@ Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo est
 - review-log: approved by claude-opus-4.5 — verified at 74af92e2f003, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree claude-opus-4.5-batch-all-g4 (HEAD 74af92e): cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27/27 (1…
 
 ### S2 — Zero legacy remnants: PROVISIONAL wording, tracked bytecode, README layout
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `core/README.md`, `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `.gitignore`
 - **Gate**: lint
 - **Decisions**: PROVISIONAL wording removed from bindings metadata/index/pyproject/composer/job.schema.json/build-package README/docs/packaging/bindings README (honest 'pre-alpha, contract v0'); 4 tracked .pyc removed from index + .gitignore bytecode exclusion; checkNoBytecode gate audits git ls-files + wording surfaces; core/README documents domain layout + Rust naming constraint. Commit 5bb10a8+amend. Gates: validate PASS, preview 57/57.
 - acceptance:
   - "`bun run validate` exits 0; grep -rn 'PROVISIONAL' across bindings/ core/ contract returns nothing (honest 'pre-alpha, contract v0' wording kept); git ls-files contains no __pycache__/.pyc and .gitignore excludes them; core/README.md documents the domain layout; `bun test tools/scripts/preview/ --timeout 60000` 57+ green"
-- review-state: changes_requested
+- review-state: in_review
 - review-implementer: qwen-4-max
-- review-reviewer: claude-opus-4.5
 - review-log: requested_changes by claude-opus-4.5 — Acceptance item 2 fails empirically: acceptance requires grep -rn 'PROVISIONAL' across bindings/ core/ contract to return nothing, but grep -rn PROVISIONAL bindings/ core/ (run in review worktree claude-opus-4.5-batch-all-g4 at 74af92e AND at delivery merge 8dbeadda) returns bindings/ts/README.md:1 '# YamPdf TS/JS binding (PROVISIONAL v0 — pre-alpha)'. The remnant is part of the delivery itself (line introduced in 2fc7065, file last touched bd154e6 — not superseded by later work). checkNoBytecode audits only 8 listed surfaces and misses bindings/ts/README.md, so validate PASS does not cover the acceptance sweep. Also related to the zero-legacy-remnants goal (outside the acceptance grep scope, fix or explicitly scope out): docs/engine-management.md:1 '(roadmap S7 — phase 1, PROVISIONAL)'. To approve: reword bindings/ts/README.md title to honest 'pre-alpha, contract v0' (no PROVISIONAL), ideally extend the gate wording audit to sweep bindings/ recursively so the acceptance grep and the gate agree, and rerun grep -rn PROVISIONAL bindings/ core/ returning empty. Everything else verified green: bun run validate exit 0 PASS (bytecode + wording ok lines), git ls-files bytecode grep empty, .gitignore has __pycache__/ and *.pyc, core/README.md documents 8-domain layout + points-illegal naming constraint, bun test tools/scripts/preview/ --timeout 60000 = 57 pass 0 fail, bunx tsc --noEmit exit 0, cargo build 0, cargo test 27/27 exit 0 (rerun after load flake), worker-parity 0 (TS15/Py10/PHP), fixtures 7/7, parity/planner/pdf PASS.
+- review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Reviewer finding fixed at 5860da4c: ts/README + engine-management reworded; wording gate now recursive sweep (self-excluded). grep PROVISIONAL product surfaces EMPTY; validate PASS; preview 57/57
 
 ## acceptance
 
