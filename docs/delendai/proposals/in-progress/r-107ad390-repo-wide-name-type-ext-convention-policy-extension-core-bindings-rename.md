@@ -50,7 +50,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 
 ### S2 — Rename core TS sources to {name}.{type}.ts and update all imports
 - **Status**: done
-- **Files**: `core/contract/errors.ts`, `new:core/contract/errors.constant.ts`, `core/planner/planner.ts`, `new:core/planner/planner.service.ts`, `core/pdf/backend.ts`, `new:core/pdf/backend.service.ts`, `core/pdf/compose.ts`, `new:core/pdf/compose.service.ts`, `core/io/save.ts`, `new:core/io/save.service.ts`, `core/engine/manager.ts`, `new:core/engine/manager.service.ts`, `core/styles/compiler.ts`, `new:core/styles/compiler.service.ts`, `core/worker/protocol.ts`, `new:core/worker/protocol.contract.ts`, `core/worker/worker.ts`, `new:core/worker/worker.service.ts`, `core/worker/standalone.ts`, `new:core/worker/standalone.script.ts`, `core/paths.ts`, `new:core/paths.helper.ts`, `core/index.ts`, `core/contract/index.ts`
+- **Files**: `core/contract/errors.constant.ts`, `core/contract/index.ts`, `core/planner/planner.service.ts`, `core/pdf/backend.service.ts`, `core/pdf/compose.service.ts`, `core/io/save.service.ts`, `core/engine/manager.service.ts`, `core/styles/compiler.service.ts`, `core/worker/protocol.contract.ts`, `core/worker/worker.service.ts`, `core/worker/standalone.script.ts`, `core/paths.helper.ts`, `core/index.ts`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; renames git mv + import rewrite, 114 core/binding tests green
 - acceptance:
@@ -62,7 +62,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 
 ### S3 — Rename bindings TS client and update package entrypoints
 - **Status**: done
-- **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
+- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; client.service.ts rename, entrypoints resolve, contract tests green
 - acceptance:
