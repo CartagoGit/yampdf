@@ -62,6 +62,14 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/style.css') {
 					return new Response(Bun.file(join(HERE, 'ui/style.css')), { headers: { 'content-type': 'text/css; charset=utf-8' } });
 				}
+				if (url.pathname === '/favicon.svg') {
+					// Canonical brand asset, referenced in place (policy §4: never copied).
+					return new Response(Bun.file(join(HERE, '../../../assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname === '/pdf.worker.js') {
+					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
+					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+				}
 				if (url.pathname === '/api/health') {
 					const s = engineStatus('pinned');
 					return json({ ok: true, engine: { available: s.available, version: s.version }, version: '0.3.0-preview' });
@@ -76,6 +84,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/api/inspect') {
 					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
 					return json({ ok: true, ...session.info });
+				}
+				if (url.pathname === '/api/pdf') {
+					// The last rendered PDF, served inline so the browser's real PDF
+					// viewer can open it in a tab, or download it for any reader.
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
+					const dl = url.searchParams.get('download') === '1';
+					return new Response(new Uint8Array(session.pdf), {
+						headers: {
+							'content-type': 'application/pdf',
+							'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+							'cache-control': 'no-store',
+						},
+					});
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);

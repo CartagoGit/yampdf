@@ -1,41 +1,72 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="light">
+<html lang="en" data-theme="brand">
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
-	<title>YamPdf Preview Inspector</title>
+	<title>YamPdf Preview</title>
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
 	<link rel="stylesheet" href="/style.css">
 </head>
 <body>
-	<header>
-		<div>
-			<h1 data-i18n="title">YamPdf Preview Inspector</h1>
-			<p class="sub" data-i18n="subtitle">Real PDF · real measurements · explicit save</p>
+	<div class="shell">
+	<header class="topbar">
+		<div class="brandline">
+			<img class="app-logo" src="/favicon.svg" alt="YamPdf" width="40" height="40">
+			<div class="brandtext">
+				<h1 data-i18n="title">YamPdf Preview</h1>
+				<p class="sub" data-i18n="subtitle">Real PDF · real measurements · explicit save</p>
+			</div>
 		</div>
 		<div class="controls">
-			<label><span data-i18n="language">Language</span>
+			<span id="health" class="health"><span class="dot"></span><span id="healthText">…</span></span>
+			<label class="field"><span class="field-label" data-i18n="examplesLabel">Examples</span>
+				<select id="examples">
+					<option value="" data-i18n="examplesPlaceholder">Load an example…</option>
+				</select>
+			</label>
+			<label class="field"><span class="field-label" data-i18n="language">Language</span>
 				<select id="lang">
 					<option value="en">English</option>
 					<option value="es">Español</option>
 				</select>
 			</label>
-			<label><span data-i18n="theme">Theme</span>
+			<label class="field"><span class="field-label" data-i18n="theme">Theme</span>
 				<select id="theme">
+					<option value="brand" data-i18n="themeBrand">Brand</option>
 					<option value="light" data-i18n="themeLight">Light</option>
 					<option value="dark" data-i18n="themeDark">Dark</option>
 				</select>
 			</label>
-			<span id="engine" class="sub"></span>
 		</div>
 	</header>
 	<main>
-		<section class="panel">
-			<h2 data-i18n="htmlLabel">HTML (already resolved)</h2>
-			<textarea id="html" spellcheck="false"><main style="width:100mm;height:50mm;font-family:sans-serif">Hello YamPdf</main></textarea>
-			<h2 style="margin-top:12px" data-i18n="cssLabel">CSS styles</h2>
-			<textarea id="css" spellcheck="false">@page { size: 100mm 50mm; margin: 0 } * { margin: 0 }</textarea>
-			<div class="row">
-				<label><span data-i18n="sizeLabel">Page size</span>
+		<section class="panel editor-panel">
+			<div class="panel-head">
+				<h2 data-i18n="editorPanel">Editor</h2>
+				<button id="saveExample" class="mini" data-i18n="saveExampleBtn" data-i18n-title="saveExampleTitle" title="Save current HTML/CSS as a personal example">Save as example</button>
+			</div>
+			<div class="editor-block">
+				<div class="editor-label-row">
+					<label for="html" data-i18n="htmlLabel">HTML</label>
+					<button id="formatHtml" class="mini" data-i18n="formatBtn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)">Format</button>
+				</div>
+				<div class="editor">
+					<pre id="htmlHl" aria-hidden="true"></pre>
+					<textarea id="html" spellcheck="false" aria-label="HTML"></textarea>
+				</div>
+			</div>
+			<div class="editor-block">
+				<div class="editor-label-row">
+					<label for="css" data-i18n="cssLabel">CSS</label>
+					<button id="formatCss" class="mini" data-i18n="formatBtn" data-i18n-title="formatCssTitle" title="Format CSS (Prettier)">Format</button>
+				</div>
+				<div class="editor">
+					<pre id="cssHl" aria-hidden="true"></pre>
+					<textarea id="css" spellcheck="false" aria-label="CSS"></textarea>
+				</div>
+			</div>
+			<div class="row action-row">
+				<label class="field"><span class="field-label" data-i18n="sizeLabel">Page size</span>
 					<select id="size">
 						<option value="css">CSS @page</option>
 						<option value="A4">A4</option>
@@ -44,28 +75,64 @@
 						<option value="100x50">100×50 mm</option>
 					</select>
 				</label>
-				<button id="render" data-i18n="renderBtn">Render PDF</button>
-				<button id="save" class="secondary" data-i18n="saveBtn" disabled>Save to path…</button>
+				<button id="render" class="primary" data-i18n="renderBtn">Render PDF</button>
+				<button id="save" class="ghost" data-i18n="saveBtn" disabled>Save PDF…</button>
 			</div>
-			<p id="status" class="status" data-i18n="nothingYet">Nothing rendered yet — write HTML and press Render.</p>
+			<p id="status" class="status" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
 		</section>
-		<section class="panel">
-			<h2 data-i18n="measurements">Measurements</h2>
-			<table id="measures"><tbody></tbody></table>
-			<h2 style="margin-top:12px" data-i18n="previewFrame">PDF preview</h2>
-			<iframe id="frame" title="PDF preview"></iframe>
+		<section class="panel result-panel">
+			<div class="panel-head">
+				<h2 data-i18n="resultPanel">Result</h2>
+			</div>
+			<details class="measures-wrap" open>
+				<summary data-i18n="measurements">Measurements</summary>
+				<table id="measures"><tbody></tbody></table>
+			</details>
+			<div class="viewer-bar">
+				<span class="viewer-title" data-i18n="previewFrame">PDF preview</span>
+				<div class="viewer-tools">
+					<button id="zoomOut" class="icon-btn" data-i18n-title="zoomOutTitle" title="Zoom out" disabled>−</button>
+					<span id="zoomLevel" class="zoom-level">100%</span>
+					<button id="zoomIn" class="icon-btn" data-i18n-title="zoomInTitle" title="Zoom in" disabled>+</button>
+					<button id="fitWidth" class="icon-btn" data-i18n-title="fitWidthTitle" title="Fit width" disabled>⇔</button>
+					<span class="vsep" aria-hidden="true"></span>
+					<button id="fullscreen" class="icon-btn" data-i18n-title="fullscreenTitle" title="Fullscreen reader" disabled>⛶</button>
+					<a id="openPdf" class="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" title="Open in browser PDF viewer">↗</a>
+					<a id="downloadPdf" class="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" title="Download PDF">⬇</a>
+				</div>
+			</div>
+			<div id="viewer" class="frame-wrap">
+				<div id="pages" class="pages" aria-label="PDF preview"></div>
+				<div id="frameEmpty" class="frame-empty">
+					<svg viewBox="0 0 24 24" width="36" height="36" fill="none" stroke="currentColor" stroke-width="1.4" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>
+					<span data-i18n="emptyPreview">The rendered PDF will appear here</span>
+				</div>
+			</div>
 		</section>
 	</main>
-	<footer data-i18n="localhostNote">Localhost only · nothing is persisted until you save explicitly</footer>
+	<footer class="app-footer" id="appFooter"></footer>
+	</div>
+
 	<dialog id="saveDialog">
-		<h2 data-i18n="saveBtn">Save to path…</h2>
-		<label><span data-i18n="savePathLabel">Destination path</span><br>
-			<input type="text" id="savePath" size="46" placeholder="/absolute/path/output.pdf">
+		<h2 data-i18n="saveBtn">Save PDF…</h2>
+		<label><span data-i18n="savePathLabel">Destination path</span>
+			<input type="text" id="savePath" placeholder="/absolute/path/output.pdf">
 		</label>
-		<label class="row"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
+		<label class="checkline"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
 		<div class="row">
-			<button id="saveCancel" class="secondary" data-i18n="cancel">Cancel</button>
+			<button id="saveCancel" class="ghost" data-i18n="cancel">Cancel</button>
 			<button id="saveConfirm" data-i18n="confirmSave">Save</button>
+		</div>
+	</dialog>
+
+	<dialog id="exampleDialog">
+		<h2 data-i18n="saveExampleBtn">Save as example</h2>
+		<label><span data-i18n="exampleNameLabel">Example name</span>
+			<input type="text" id="exampleName" maxlength="60">
+		</label>
+		<div class="row">
+			<button id="exampleCancel" class="ghost" data-i18n="cancel">Cancel</button>
+			<button id="exampleConfirm" data-i18n="confirmSave">Save</button>
 		</div>
 	</dialog>
 	<script type="module" src="/app.js"></script>
