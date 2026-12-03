@@ -2,16 +2,16 @@
 id: d-db425794
 title: "README status reflects S9 preview inspector and v0.4.0"
 kind: docs
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T09:30:46.482Z
-last-transition-id: 8cc2d759-f57e-480b-ac1c-d5531817c835
-last-correlation-id: 8cc2d759-f57e-480b-ac1c-d5531817c835
-last-transition-from: ready
-last-transition-at: 2026-12-03T09:31:29.051Z
+last-transition-id: d88483c8-e76f-4eb8-9e2c-8b0b359c311d
+last-correlation-id: d88483c8-e76f-4eb8-9e2c-8b0b359c311d
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T09:32:49.721Z
 ---
 
 # d-db425794 — README status reflects S9 preview inspector and v0.4.0
@@ -33,12 +33,15 @@ S9 landed and v0.4.0 released after the README was last updated in S8; the statu
 - global_gate: none
 
 ### S1 — README status block S0-S9 + preview mention
-- **Status**: pending
+- **Status**: review
 - **Files**: `README.md`
 - **Gate**: none
 - **Decisions**: keep pre-alpha honesty; link docs/planning/07-preview.md
 - acceptance:
   - "`bun run validate` exits 0; README status says S0-S9, mentions the preview inspector launch command and 125 tests"
+- shipped-in: `a90a6809e534`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
