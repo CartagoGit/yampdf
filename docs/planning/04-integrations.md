@@ -1,7 +1,13 @@
 # 04 — Integrations and publishing
 
 ## Strategy
-One repository and one contract version. Compile core/worker/FFI per target OS/architecture/libc, not per language. Adapters may require additional compilation for their ABIs. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
+One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (committed production architecture, roadmap S10–S12; the executable TS core today is provisional and serves as the parity oracle until the Rust core proves the same neutral fixtures). Adapters are thin consumers of the C ABI (or the private-worker fallback) and may require additional compilation only for their own ABI layer. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
+
+## Support tiers (owner commitment — do not over-promise)
+- **Tier 1 — full official support**: TypeScript/JavaScript, PHP, Python, Rust (+ C ABI header and native TAR/ZIP distribution). Mandatory contract tests, install smokes and automated release dry-runs. These are the ecosystems we publish and maintain first (npm, Packagist, PyPI, crates.io — publication itself always owner-gated).
+- **Tier 2 — progressive official support**: C/C++, Go, Java, .NET. Added as the native core stabilizes; each requires a maintainer, contract tests and install evidence before being announced.
+- **Tier 3 — community integrations**: Ruby, Dart, Lua, Perl, Julia, Elixir, etc. We ship the public contract, neutral fixtures, C header and docs so anyone can build an adapter; we do not personally maintain these SDKs.
+A language moves tier only with recorded evidence (installation → import → render → real PDF → cleanup), never because it compiles.
 
 | Ecosystem | Planned distribution | Candidate adapter / notes |
 |---|---|---|

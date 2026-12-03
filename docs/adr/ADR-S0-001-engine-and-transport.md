@@ -76,3 +76,16 @@ The owner explicitly forbade launching desktop browsers.
 - Playwright/Puppeteer dependency: avoided in the spike to measure the raw
   CDP path; production may adopt a vetted CDP client library (S1 decision).
 - Gotenberg-style HTTP service: violates ADR-001 (no mandatory server).
+
+## Addendum (2026-12-03): Rust core is the committed production path
+
+The owner re-confirmed the original analysis decision: the product is ONE
+Rust core + C ABI compiled once per platform, with thin per-language adapters
+(Tier 1: TS/JS, PHP, Python, Rust; Tier 2 progressive: C/C++, Go, Java, .NET;
+Tier 3 community via the public contract). ADR-004/005 stay P only until S10
+records FFI-vs-worker measurements; the ARCHITECTURE itself is no longer an
+open question. The provisional TypeScript core (S1–S9) remains the executable
+parity oracle until the Rust core passes the same neutral fixtures. Roadmap
+S10–S12 now carries this work explicitly; CI follows the four validation
+levels in 06-quality-ci.md (no Cartesian matrix explosion, no giant Docker).
+Engine updates ship as signed manifests decoupled from adapter releases.

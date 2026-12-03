@@ -1,14 +1,19 @@
-# YamPdf core (PROVISIONAL — roadmap S7, contract v0)
+# YamPdf core (PROVISIONAL TypeScript — contract v0)
 
 First executable core slice: a versioned neutral job contract, the stable error
 code set, and a minimal TypeScript planner over the proven render session
 (pinned headless-shell, lifecycle waits, target reuse, session recycling).
 
-**This is not the final architecture.** The Rust core + C ABI (ADR-004/005,
-status P) remains the production candidate; this TS layer is the provisional
-neutral implementation that makes the contract executable and testable now,
-per the roadmap's "small prototype producing real PDFs over a monorepo of
-stubs" rule. The contract is explicitly v0 and may change before v1.
+**This is not the final architecture — and the final one is committed, not
+optional.** The owner's agreed design is ONE Rust core + C ABI compiled once
+per platform, with thin per-language adapters consuming it (01-product.md,
+ADR-004/005). That work is now scheduled as **roadmap S10–S12**: S10 builds the
+Rust core vertical slice and measures FFI vs worker, S11 switches the Tier-1
+bindings to the native core, S12 lands tiered CI and publication readiness.
+Until the Rust core passes the same neutral fixtures, this TS layer remains
+the executable reference (parity oracle) — it is provisional scaffolding, not
+the product. The contract is explicitly v0 and may change before v1.
+Sources follow the repo-wide `{name}.{type}.ts` convention (policy §3.1).
 
 ## Layout
 
