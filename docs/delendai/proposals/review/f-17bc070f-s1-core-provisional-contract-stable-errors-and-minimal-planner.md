@@ -2,16 +2,16 @@
 id: f-17bc070f
 title: "S1 core: provisional contract, stable errors and minimal planner"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:37:57.537Z
-last-transition-id: 3c273b78-f042-48e1-8f2c-2bd0d5ba55e4
-last-correlation-id: 3c273b78-f042-48e1-8f2c-2bd0d5ba55e4
-last-transition-from: ready
-last-transition-at: 2026-12-03T03:43:12.800Z
+last-transition-id: bc58823e-443e-4f20-b857-a02a5a7db6fa
+last-correlation-id: bc58823e-443e-4f20-b857-a02a5a7db6fa
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T03:43:18.396Z
 ---
 
 # f-17bc070f — S1 core: provisional contract, stable errors and minimal planner
@@ -44,6 +44,7 @@ S0/S1 spikes proved the engine path and met the batch hypotheses, but there is n
   - "`bun test core/contract` exits 0 validating schema accept/reject cases and error codes"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `c64b558fdf39`
 
 ### S2 — Minimal planner with session recycling + contract tests
 - **Status**: review
@@ -54,6 +55,7 @@ S0/S1 spikes proved the engine path and met the batch hypotheses, but there is n
   - "`bun test core/planner` exits 0 with real PDF renders, dimension checks, invalid-input errors and zero orphan engines"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `c64b558fdf39`
 
 ## acceptance
 
