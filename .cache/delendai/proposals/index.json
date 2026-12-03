@@ -1,31 +1,29 @@
 {
-    "semantic_hash": "73877110fe7621b017f1c6aa120240daf0db6dc1b345b0fafca36242fd94bc72",
-    "generated_at": "2026-12-03T00:13:28.942Z",
+    "semantic_hash": "2c32e9c5688304474d59cb0b686b36ce8940149d47952685897271feb8e8e7e5",
+    "generated_at": "2026-12-03T00:35:09.649Z",
     "count": 2,
     "proposals": [
         {
+            "id": "f-632ed379",
+            "title": "Project README and binding agent policies",
+            "file": "in-progress/f-632ed379-project-readme-and-binding-agent-policies.md",
+            "track": "foundation",
+            "type": "proposal",
+            "kind": "feat",
+            "status": "in-progress",
+            "date": "2026-12-03"
+        },
+        {
             "id": "f00001",
             "title": "Adopt delendai workflow (yampdf)",
-            "file": "ready/f00001-adopt-delendai-yampdf.md",
+            "file": "ready/feats/f00001-adopt-delendai-workflow-yampdf.md",
             "track": "adoption-migration",
             "type": "proposal",
             "kind": "feat",
             "status": "ready",
             "date": "2026-12-02",
             "ownership": []
-        },
-        {
-            "id": "f-632ed379",
-            "title": "Project README and binding agent policies",
-            "file": "ready/feats/f-632ed379-project-readme-and-binding-agent-policies.md",
-            "track": "foundation",
-            "type": "proposal",
-            "kind": "feat",
-            "status": "ready",
-            "date": "2026-12-03"
         }
     ],
-    "errors": [
-        "folder drift: f00001 at ready/f00001-adopt-delendai-yampdf.md is in ready but status ready expects ready/feats"
-    ]
+    "errors": []
 }

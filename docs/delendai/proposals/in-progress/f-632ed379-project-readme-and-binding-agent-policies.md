@@ -2,12 +2,16 @@
 id: f-632ed379
 title: "Project README and binding agent policies"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T00:13:28.890Z
+last-transition-id: 30147645-9481-4a8e-9ea7-30a362ba86ad
+last-correlation-id: 30147645-9481-4a8e-9ea7-30a362ba86ad
+last-transition-from: ready
+last-transition-at: 2026-12-03T00:35:09.569Z
 ---
 
 # f-632ed379 — Project README and binding agent policies
@@ -32,22 +36,26 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - global_gate: none
 
 ### S1 — Root README with branding
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 and checks README brand asset links"
 - shipped-in: `e6ce5bbce67b`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Binding workflow and UX obligations for agents + validate gate
-- **Status**: pending
+- **Status**: review
 - **Files**: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `new:docs/delendai/PROJECT-POLICY.md`, `delendai.config.json`, `new:package.json`, `new:scripts/validate.mjs`, `new:.gitignore`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 on the merged worktree"
 - shipped-in: `e6ce5bbce67b`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
