@@ -42,6 +42,7 @@ The S1 planner rejects scss/sass with UNSUPPORTED_CAPABILITY and only executes i
 - **Decisions**: none
 - acceptance:
   - "`bun test core/styles` exits 0 compiling scss with imports and rejecting bad input with COMPILE_FAILED"
+- shipped-in: `134440b31837`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
