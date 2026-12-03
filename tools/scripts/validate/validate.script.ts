@@ -283,14 +283,22 @@ function checkNoBytecode(): void {
 	const tracked = (r.stdout ?? '').split('\n').filter((f) => /__pycache__|\.pyc$/u.test(f));
 	if (tracked.length > 0) fail('git index', `tracked bytecode: ${tracked.slice(0, 3).join(', ')} — remove from version control`);
 	else ok('no tracked bytecode (__pycache__/.pyc)');
-	// No legacy wording in product surfaces: the project reads as designed
-	// from scratch (honest status is 'pre-alpha, contract v0', never PROVISIONAL).
-	const surfaces = ['bindings/ts/package.json', 'bindings/ts/src/index.ts', 'bindings/python/pyproject.toml', 'bindings/php/composer.json', 'core/contract/job.schema.json', 'tools/scripts/package/build-package.script.ts', 'docs/packaging.md', 'bindings/README.md'];
-	for (const rel of surfaces) {
-		const p = join(root, rel);
-		if (existsSync(p) && /PROVISIONAL/u.test(readFileSync(p, 'utf8'))) fail(rel, 'legacy PROVISIONAL wording — use pre-alpha, contract v0');
-	}
-	ok('no legacy PROVISIONAL wording in product surfaces');
+	// No legacy wording ANYWHERE in product surfaces: the project reads as
+	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
+	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
+	// finding); the gate now walks every product file, not a fixed set.
+	const productDirs = ['bindings', 'core', 'tools'];
+	const productFiles = ['README.md', 'docs/packaging.md', 'docs/engine-management.md', 'docs/quality.md'];
+	const offenders: string[] = [];
+	const self = join(root, 'tools/scripts/validate/validate.script.ts');
+	const sweep = (p: string): void => {
+		if (p === self) return; // the auditor necessarily contains the literal it searches
+		if (/\.(ts|py|php|json|md|toml|rs)$/u.test(p) && /PROVISIONAL/u.test(readFileSync(p, 'utf8'))) offenders.push(p.slice(root.length + 1));
+	};
+	for (const d of productDirs) for (const p of walkFiles(join(root, d))) sweep(p);
+	for (const f of productFiles) { const p = join(root, f); if (existsSync(p)) sweep(p); }
+	if (offenders.length > 0) fail('legacy wording', `PROVISIONAL in: ${offenders.slice(0, 5).join(', ')} — use pre-alpha, contract v0`);
+	else ok('no legacy PROVISIONAL wording (recursive product sweep)');
 }
 
 const steps: Record<string, () => void> = {

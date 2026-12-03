@@ -1,4 +1,4 @@
-# Engine management (roadmap S7 — phase 1, PROVISIONAL)
+# Engine management (phase 1: verified fixed pin)
 
 ## Trust model (honest)
 

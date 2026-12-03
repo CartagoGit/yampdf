@@ -1,4 +1,4 @@
-# YamPdf TS/JS binding (PROVISIONAL v0 — pre-alpha)
+# YamPdf TS/JS binding (pre-alpha, contract v0)
 
 Functional API over the private contract worker. **Importing starts nothing**:
 no engine, no downloads, no daemon. One worker process per call; pure PDF ops
