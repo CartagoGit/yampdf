@@ -2,7 +2,7 @@
 	"name": "yampdf",
 	"private": true,
 	"version": "0.0.0",
-	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
+	"description": "Language-agnostic PDF generation \u2014 specification and planning workspace (pre-alpha).",
 	"type": "module",
 	"scripts": {
 		"validate": "node scripts/validate.mjs",
@@ -12,5 +12,6 @@
 	},
 	"engines": {
 		"node": ">=20"
-	}
+	},
+	"license": "BSD-3-Clause"
 }

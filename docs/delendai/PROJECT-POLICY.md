@@ -25,6 +25,11 @@ Operational source of truth for **every** agent. It complements (does not replac
 4. The **version tag is created only on `main`**, on the PR merge commit.
 5. After tagging, **`develop` is rehydrated from `main`** (merge `main` into `develop` through the delendai flow, or fast-forward when possible) so both branches share history.
 6. No publishing of packages, registries or binaries without the owner's explicit authorization (inherited from AGENTS.md).
+7. The owner has authorized git releases: cut the first **minor** (0.1.0) when S0 evidence lands, then **patches** on `main` as convenient — always through the PR → tag → rehydrate mechanism above.
+
+## 2.1 License (decided by the owner)
+
+The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago). Every package, distribution and notice must carry it; third-party components keep their own licenses (Chromium/CfT, Dart Sass, qpdf, fonts) with the inventory required by `docs/planning/05-runtime-security.md`. Do not change the project license without the owner's authorization.
 
 ## 3. Execution environment: one single Docker image
 
@@ -32,6 +37,7 @@ Operational source of truth for **every** agent. It complements (does not replac
 - Any tool/library missing from the host goes into **one single project Docker toolbox image** (`docker/toolbox/Dockerfile`, created in the sprint that needs it — S0), **reusable and cumulative**: one image with everything, never twenty specialized images nor invasive host installs.
 - The image is versioned in the repo, built with pinned dependencies and reviewed licenses, and documented in the test log.
 - Exception: the toolchain already present and standard for the repo (bun/node, git, gh) is used from the host.
+- **Rendering engine**: ALWAYS a pinned, checksum-verified headless engine (chrome-headless-shell from Chrome for Testing, fetched by `scripts/fetch-engine.sh`). NEVER launch the host's desktop Chrome/Chromium under WSL — it pops keyring/password dialogs and breaks the machine. Use `/usr/bin/docker` (native WSL daemon); the Windows Docker Desktop CLI on PATH talks to a different daemon.
 
 ## 4. UX/UI of every visual surface
 

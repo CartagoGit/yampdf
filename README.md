@@ -89,8 +89,8 @@ bun run validate   # local gate: documents, brand links and configuration
 
 ### Environment
 
-Tools not present on the machine run inside **one single reusable Docker toolbox image** (no twenty images, no invasive host installs). This development machine is WSL; empirical tests are recorded with real OS, versions and commands.
+Tools not present on the machine run inside **one single reusable Docker toolbox image** (no twenty images, no invasive host installs). This development machine is WSL; empirical tests are recorded with real OS, versions and commands. Rendering uses a pinned, checksum-verified **chrome-headless-shell** (Chrome for Testing) — never the host's desktop browser.
 
 ## License
 
-Pending an explicit decision by the project owner; no license is assumed until it is recorded here.
+[BSD 3-Clause](LICENSE) — Copyright (c) 2026, Cartago.

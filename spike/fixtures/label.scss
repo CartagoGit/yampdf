@@ -1,0 +1,74 @@
+// YamPdf S0 label fixture — modern CSS: nesting-free plain SCSS with
+// variables, calc(), Grid and Flexbox. Compiled by real Dart Sass.
+$brand-navy: #0A1E5E;
+$brand-turquoise: #3FE0D0;
+$brand-cream: #F7F0E3;
+$label-w: 100mm;
+$label-h: 50mm;
+$pad: 3mm;
+
+@page {
+  size: $label-w $label-h;
+  margin: 0;
+}
+
+* { box-sizing: border-box; margin: 0; padding: 0; }
+
+html, body {
+  width: $label-w;
+  height: $label-h;
+}
+
+.label {
+  width: $label-w;
+  height: $label-h;
+  padding: $pad;
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  gap: 1mm;
+  background: $brand-cream;
+  color: $brand-navy;
+  font-family: "Liberation Sans", "DejaVu Sans", sans-serif;
+  border: 0.4mm solid $brand-navy;
+
+  &__head {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 8pt;
+    font-weight: 700;
+  }
+
+  &__brand { color: $brand-navy; }
+  &__sku {
+    background: $brand-turquoise;
+    padding: 0.5mm 1.5mm;
+    border-radius: 1mm;
+    font-size: 7pt;
+  }
+
+  &__body { align-self: center; }
+
+  &__name {
+    font-size: 14pt;
+    line-height: 1.1;
+    margin-bottom: 1mm;
+  }
+
+  &__desc { font-size: 7.5pt; opacity: 0.85; }
+
+  &__foot {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    border-top: 0.3mm solid $brand-turquoise;
+    padding-top: 1mm;
+  }
+
+  &__price {
+    font-size: calc(10pt + 2pt);
+    font-weight: 700;
+  }
+
+  &__batch { font-size: 6.5pt; letter-spacing: 0.3mm; }
+}
