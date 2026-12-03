@@ -52,7 +52,17 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean"
 
+### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/dropdown.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/design.spec.ts`
+- **Gate**: lint
+- **Decisions**: none
+- acceptance:
+  - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
+
 ## acceptance
 
 - `bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter
 - `bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean
+- `bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place
