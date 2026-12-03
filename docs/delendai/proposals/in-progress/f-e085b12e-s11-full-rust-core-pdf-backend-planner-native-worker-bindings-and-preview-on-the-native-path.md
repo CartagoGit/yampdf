@@ -50,14 +50,16 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree at 6c81ce1b: exit 0, 'PDF PARITY PASS (5 rust pdf tests + cross-oracle checks)'; merge parity 3 pages boxes delta<=0.01mm (rust 1… — independently reproduced; delivering commit 9f09377 (sources verified via git show --stat despite src-strip bug in Files); evidence commit is landed merge 7b949b03 as the engine requires
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
-- **Status**: review
+- **Status**: done
 - **Files**: `new:rust-core/src/planner_service.rs`, `new:rust-core/src/styles_service.rs`, `new:tools/scripts/rust/planner-parity.script.ts`, `new:rust-core/tests/planner_parity_spec.rs`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/rust/planner-parity.script.ts` exits 0: Rust planner executes render/renderBatch/repeat-count jobs with one recycled engine session (recycleEvery honored), concatenates via the Rust PDF backend, compiles scss/sass through the real Dart Sass toolbox (never hand-parsed), and produces page counts + dimensions matching the TS oracle within 0.2mm on the neutral fixtures; invalid jobs fail INVALID_INPUT before any engine spawn"
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree: exit 0, 'PLANNER PARITY PASS (6 rust planner tests + cross-oracle)'; label 1 page delta<=0.2mm rust 134ms/ts 139ms; batch-mixed … — independently reproduced; delivering commit 3fc2923 verified via git show --stat; evidence commit landed merge 7b949b03; timings differ from implementer run (repeat-25 165ms vs reported 375ms) but parity deltas hold
 
 ### S3 — Native worker binary (Rust) speaking the framed protocol; TS/Python/PHP bindings consume it
 - **Status**: review
