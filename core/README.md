@@ -41,13 +41,23 @@ core/
 ```bash
 bun test core/contract
 bun test core/planner      # needs the pinned engine: bun run fetch-engine
+bun test core/styles       # real Dart Sass via the toolbox image
 ```
+
+## S2 landed: real styles
+
+- `core/styles/compiler.ts`: css verbatim; scss/sass through real Dart Sass
+  (toolbox), ordered sheets, `@import` partials against baseDir/source file,
+  inline staging inside the repo cache (container-visible), stable
+  COMPILE_FAILED / RESOURCE_MISSING / UNSUPPORTED_CAPABILITY diagnostics.
+- Planner compiles ALL sheets before staging HTML; file stylesheets and
+  htmlFile injection supported; local-font fixture verified (embedded fonts).
+- `fixtures/styles/`: label.scss + _vars.scss partial + fonts.css.
+- 42 tests green (`bun test core/`), tsc strict clean.
 
 ## Limits (honest, provisional)
 
-- Styles: only inline `css` is executed by the planner today; `scss/sass`
-  compilation through real Dart Sass is the S2 slice (the spike proves the
-  path). File-based stylesheets and imports also land in S2.
 - `repeat` with host callbacks, `merge/split/inspect` as public API, and
   compose arrive in S3/S4 per the roadmap.
+- No remote font/asset fetching (security policy); local roots only.
 - No packaging: workspace module, relative imports; npm/PyPI/Packagist is S5+.

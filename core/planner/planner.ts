@@ -1,17 +1,20 @@
-// YamPdf minimal planner (PROVISIONAL contract v0 — roadmap S1).
+// YamPdf minimal planner (PROVISIONAL contract v0 — roadmap S1+S2).
 // Executes render/renderBatch jobs over the proven RenderSession (pinned
 // headless-shell, lifecycle waits, target reuse). Guarantees:
 //  - input validation with stable INVALID_INPUT diagnostics before any engine
+//  - S2: all stylesheets compiled through the real compiler (Dart Sass via
+//    toolbox), ordered, imports against baseDir — never hand-parsed CSS
 //  - one engine session per job, recycled every `recycleEvery` renders to
 //    bound RSS (measured trade-off: docs/planning/S1-RESULTS.md)
 //  - cleanup on success, error and timeout (session.close in finally)
 //  - no silent fallbacks: engine failures map to stable error codes
 // NOT production packaging: workspace module consumed via relative import.
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 import { RenderSession } from '../../tools/scripts/spike/render-session.script.ts';
 import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure, type RenderJob, type Job } from '../contract/index.ts';
+import { compileStyles } from '../styles/compiler.ts';
 
 export interface PlannerOptions {
 	/** Override engine binary (tests / pinned alternatives). */
@@ -90,22 +93,28 @@ export class Planner {
 	}
 
 	private stageHtml(doc: RenderJob, staging: string): string {
+		// S2: compile ALL sheets through the real compiler (css verbatim,
+		// scss/sass via Dart Sass in the toolbox), ordered, imports resolved
+		// against baseDir/source file. Never hand-interpreted CSS.
+		const compiledCss = doc.styles?.length
+			? compileStyles(doc.styles, { ...(doc.baseDir ? { baseDir: doc.baseDir } : {}) })
+			: '';
 		if (doc.htmlFile) {
 			const p = isAbsolute(doc.htmlFile) ? doc.htmlFile : resolve(doc.baseDir ?? process.cwd(), doc.htmlFile);
 			if (!existsSync(p)) throw new YamPdfError('RESOURCE_MISSING', 'render', `htmlFile not found: ${doc.htmlFile}`);
-			return p;
+			if (!compiledCss) return p;
+			// Inject compiled sheets into a staged copy (source file untouched).
+			const src = readFileSync(p, 'utf8');
+			const html = src.includes('<head>')
+				? src.replace('<head>', `<head>\n<style>${compiledCss}</style>`)
+				: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${compiledCss}</style></head><body>${src}</body></html>`;
+			const out = join(staging, `doc-${Math.random().toString(36).slice(2)}.html`);
+			writeFileSync(out, html);
+			return out;
 		}
-		// Inline html + styles: stage a self-contained document. Styles are
-		// inlined as <style> for css; scss/sass compilation arrives in S2
-		// (real Dart Sass) — until then requesting them is UNSUPPORTED_CAPABILITY,
-		// never a silent approximation.
-		for (const s of doc.styles ?? []) {
-			if (s.type !== 'css') throw new YamPdfError('UNSUPPORTED_CAPABILITY', 'render', `style type ${s.type} requires the S2 compiler slice`);
-		}
-		const styleTags = (doc.styles ?? []).map((s) => `<style>${s.content ?? ''}</style>`).join('\n');
 		const html = doc.html!.includes('<head>')
-			? doc.html!.replace('<head>', `<head>\n${styleTags}`)
-			: `<!DOCTYPE html><html><head><meta charset="utf-8">${styleTags}</head><body>${doc.html}</body></html>`;
+			? doc.html!.replace('<head>', `<head>\n<style>${compiledCss}</style>`)
+			: `<!DOCTYPE html><html><head><meta charset="utf-8"><style>${compiledCss}</style></head><body>${doc.html}</body></html>`;
 		const p = join(staging, `doc-${Math.random().toString(36).slice(2)}.html`);
 		writeFileSync(p, html);
 		return p;
