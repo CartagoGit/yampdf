@@ -43,7 +43,16 @@ if (cmd === 'open') {
 	git(['fetch', 'origin']);
 	const branch = git(['branch', '--show-current']);
 	if (branch !== 'develop') { console.error(`shared checkout must stay on develop (is on ${branch})`); process.exit(1); }
+	// Guard (policy §2): the release PR must be MERGED before anything is
+	// tagged. Tagging an unmerged main silently re-tags the previous release.
+	const prList = spawnSync('gh', ['pr', 'list', '--base', 'main', '--head', 'develop', '--state', 'all', '--limit', '20', '--json', 'number,state,title,mergeCommit'], { cwd: ROOT, encoding: 'utf8', env: { ...process.env, GH_PAGER: 'cat' } });
+	if (prList.status !== 0) { console.error(`cannot query release PRs: ${prList.stderr}`); process.exit(1); }
+	const prs = JSON.parse(prList.stdout) as { number: number; state: string; title: string; mergeCommit: { oid: string } | null }[];
+	const pr = prs.find((p) => p.title.includes(`v${version}`));
+	if (!pr) { console.error(`no develop→main PR found for v${version}; run 'open ${version}' first`); process.exit(1); }
+	if (pr.state !== 'MERGED' || !pr.mergeCommit) { console.error(`PR #${pr.number} for v${version} is ${pr.state}, not MERGED — merge it on GitHub after validations pass, then re-run finish. Nothing tagged.`); process.exit(1); }
 	const mainSha = git(['rev-parse', 'origin/main']);
+	if (mainSha !== pr.mergeCommit.oid) { console.error(`origin/main (${mainSha.slice(0, 7)}) is not the PR #${pr.number} merge commit (${pr.mergeCommit.oid.slice(0, 7)}); fetch/inspect before tagging. Nothing tagged.`); process.exit(1); }
 	// Tag ONLY the main merge commit, without switching the shared checkout.
 	git(['tag', '-a', `v${version}`, mainSha, '-m', `YamPdf v${version} (BSD-3-Clause)`]);
 	git(['push', 'origin', `v${version}`]);
