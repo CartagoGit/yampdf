@@ -1,0 +1,274 @@
+//! YamPdf neutral contract v0 — Rust mirror of core/contract/index.ts.
+//! Same rules, same stable INVALID_INPUT diagnostics. The JSON schema
+//! (core/contract/job.schema.json) stays the source of truth for shape; this
+//! module enforces it executable-side exactly like the TS oracle.
+
+use serde_json::Value;
+
+use crate::errors_constant::{YamPdfError, INVALID_INPUT};
+
+pub const CONTRACT_VERSION: u64 = 0;
+
+#[derive(Debug, Clone)]
+pub struct StyleSpec {
+    pub kind: String, // css | scss | sass
+    pub content: Option<String>,
+    pub file: Option<String>,
+}
+
+#[derive(Debug, Clone)]
+pub struct RenderJob {
+    pub html: Option<String>,
+    pub html_file: Option<String>,
+    pub base_dir: Option<String>,
+    pub styles: Vec<StyleSpec>,
+    /// ["100mm","50mm"] | named format | "css"
+    pub size: Option<Value>,
+    pub js: bool,
+    pub wait_for_network: bool,
+    pub engine_policy: String,
+    pub recycle_every: Option<u64>,
+}
+
+#[derive(Debug, Clone)]
+pub enum Job {
+    Render(RenderJob),
+    Batch(Vec<RenderJob>),
+    /// Identical-source repeat: render once, duplicate via the PDF backend.
+    RepeatCount { source: RenderJob, count: u64 },
+}
+
+fn fail(operation: &str, msg: impl Into<String>) -> YamPdfError {
+    YamPdfError::new(INVALID_INPUT, operation, msg)
+}
+
+fn is_length(v: &Value) -> bool {
+    let Some(s) = v.as_str() else { return false };
+    // ^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$
+    let bytes = s.as_bytes();
+    let mut i = 0;
+    while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+    if i == 0 { return false; }
+    if i < bytes.len() && bytes[i] == b'.' {
+        i += 1;
+        let start = i;
+        while i < bytes.len() && bytes[i].is_ascii_digit() { i += 1; }
+        if i == start { return false; }
+    }
+    let unit = &s[i..];
+    matches!(unit, "mm" | "cm" | "in" | "pt")
+}
+
+fn is_format(v: &Value) -> bool {
+    matches!(v.as_str(), Some("A4" | "A3" | "A5" | "Letter" | "Legal" | "css"))
+}
+
+fn valid_size(v: &Value) -> bool {
+    if let Some(arr) = v.as_array() {
+        return arr.len() == 2 && arr.iter().all(is_length);
+    }
+    is_format(v)
+}
+
+/// Parse a contract length string to millimeters.
+pub fn length_to_mm(value: &str) -> Result<f64, YamPdfError> {
+    let unit_start = value
+        .find(|c: char| c.is_alphabetic())
+        .ok_or_else(|| fail("units", format!("bad length: {value}")))?;
+    let (num, unit) = value.split_at(unit_start);
+    let n: f64 = num.parse().map_err(|_| fail("units", format!("bad length: {value}")))?;
+    if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
+        return Err(fail("units", format!("bad length: {value}")));
+    }
+    match unit {
+        "mm" => Ok(n),
+        "cm" => Ok(n * 10.0),
+        "in" => Ok(n * 25.4),
+        "pt" => Ok(n * 25.4 / 72.0),
+        _ => Err(fail("units", format!("bad unit: {value}"))),
+    }
+}
+
+/// Named format → [widthMm, heightMm]; "css" → None (honor @page).
+pub fn format_to_mm(size: &Value) -> Option<[f64; 2]> {
+    match size.as_str()? {
+        "A4" => Some([210.0, 297.0]),
+        "A3" => Some([297.0, 420.0]),
+        "A5" => Some([148.0, 210.0]),
+        "Letter" => Some([215.9, 279.4]),
+        "Legal" => Some([215.9, 355.6]),
+        _ => None,
+    }
+}
+
+/// Effective page size in mm for a validated render job (None = honor CSS).
+pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
+    let Some(size) = &job.size else { return Ok(None) };
+    if let Some(arr) = size.as_array() {
+        let w = length_to_mm(arr[0].as_str().unwrap())?;
+        let h = length_to_mm(arr[1].as_str().unwrap())?;
+        return Ok(Some([w, h]));
+    }
+    Ok(format_to_mm(size))
+}
+
+fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
+    let has_html = j.get("html").map(|v| v.is_string()).unwrap_or(false);
+    let has_file = j.get("htmlFile").map(|v| v.is_string()).unwrap_or(false);
+    if has_html == has_file {
+        return Err(fail(operation, "exactly one of html / htmlFile is required"));
+    }
+    let mut styles = Vec::new();
+    if let Some(st) = j.get("styles") {
+        let arr = st.as_array().ok_or_else(|| fail(operation, "styles must be an array"))?;
+        for s in arr {
+            let kind = s.get("type").and_then(|v| v.as_str()).unwrap_or("");
+            if !matches!(kind, "css" | "scss" | "sass") {
+                return Err(fail(operation, "style type must be css/scss/sass"));
+            }
+            let has_content = s.get("content").map(|v| v.is_string()).unwrap_or(false);
+            let has_sfile = s.get("file").map(|v| v.is_string()).unwrap_or(false);
+            if has_content == has_sfile {
+                return Err(fail(operation, "each style needs exactly one of content / file"));
+            }
+            styles.push(StyleSpec {
+                kind: kind.to_string(),
+                content: s.get("content").and_then(|v| v.as_str()).map(String::from),
+                file: s.get("file").and_then(|v| v.as_str()).map(String::from),
+            });
+        }
+    }
+    if let Some(size) = j.get("size") {
+        if !valid_size(size) {
+            return Err(fail(operation, "size must be [width,height] with units or a named format"));
+        }
+    }
+    if let Some(m) = j.get("margin") {
+        if !is_length(m) { return Err(fail(operation, "margin must be a length with units")); }
+    }
+    if let Some(js) = j.get("js") {
+        if !js.is_boolean() { return Err(fail(operation, "js must be boolean")); }
+    }
+    if let Some(r) = j.get("recycleEvery") {
+        let ok = r.as_u64().map(|n| n >= 1).unwrap_or(false);
+        if !ok { return Err(fail(operation, "recycleEvery must be a positive integer")); }
+    }
+    if let Some(p) = j.get("enginePolicy") {
+        if !matches!(p.as_str(), Some("pinned" | "offline")) {
+            return Err(fail(operation, "enginePolicy must be pinned/offline"));
+        }
+    }
+    Ok(RenderJob {
+        html: j.get("html").and_then(|v| v.as_str()).map(String::from),
+        html_file: j.get("htmlFile").and_then(|v| v.as_str()).map(String::from),
+        base_dir: j.get("baseDir").and_then(|v| v.as_str()).map(String::from),
+        styles,
+        size: j.get("size").filter(|v| !v.is_null()).cloned(),
+        js: j.get("js").and_then(|v| v.as_bool()).unwrap_or(false),
+        wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
+        engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
+        recycle_every: j.get("recycleEvery").and_then(|v| v.as_u64()),
+    })
+}
+
+/// Validate a neutral job JSON against contract v0 — same rules as the TS
+/// oracle's validateJob. compose/repeat-data stay host-side in this slice
+/// (the C ABI render path covers render/renderBatch/repeat-count).
+pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
+    let operation = "validate";
+    if !input.is_object() { return Err(fail(operation, "job must be an object")); }
+    if input.get("contractVersion").and_then(|v| v.as_u64()) != Some(CONTRACT_VERSION) {
+        return Err(fail(operation, format!("contractVersion must be {CONTRACT_VERSION} (provisional v0)")));
+    }
+    match input.get("operation").and_then(|v| v.as_str()) {
+        Some("render") => Ok(Job::Render(parse_render(input, "render")?)),
+        Some("renderBatch") => {
+            let docs = input.get("documents").and_then(|v| v.as_array())
+                .ok_or_else(|| fail("renderBatch", "renderBatch requires a non-empty documents array"))?;
+            if docs.is_empty() {
+                return Err(fail("renderBatch", "renderBatch requires a non-empty documents array"));
+            }
+            let mut out = Vec::new();
+            for d in docs {
+                let mut d = d.clone();
+                d["contractVersion"] = serde_json::json!(CONTRACT_VERSION);
+                d["operation"] = serde_json::json!("render");
+                out.push(parse_render(&d, "renderBatch")?);
+            }
+            Ok(Job::Batch(out))
+        }
+        Some("repeat") => {
+            let rep = input.get("repeat").filter(|v| v.is_object())
+                .ok_or_else(|| fail("repeat", "repeat requires a repeat object"))?;
+            let count = rep.get("count").and_then(|v| v.as_u64()).filter(|n| *n >= 1);
+            let has_data = rep.get("data").map(|v| v.is_array()).unwrap_or(false);
+            if count.is_some() == has_data {
+                return Err(fail("repeat", "repeat needs exactly one of count / data+template"));
+            }
+            let Some(count) = count else {
+                return Err(YamPdfError::new(
+                    crate::errors_constant::UNSUPPORTED_CAPABILITY,
+                    "repeat",
+                    "data+template repeat runs in the host SDK (callback never ships to the core); use the host adapter",
+                ));
+            };
+            if input.get("html").is_none() && input.get("htmlFile").is_none() {
+                return Err(fail("repeat", "repeat count requires an identical source (html/htmlFile)"));
+            }
+            let mut src = input.clone();
+            src["operation"] = serde_json::json!("render");
+            src.as_object_mut().unwrap().remove("repeat");
+            Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
+        }
+        Some("compose") => Err(YamPdfError::new(
+            crate::errors_constant::UNSUPPORTED_CAPABILITY,
+            "compose",
+            "compose stays on the proven PDF backend in S10 (render vertical slice first)",
+        )),
+        other => Err(fail(operation, format!("unsupported operation in v0 planner: {}", other.unwrap_or("")))),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+
+    #[test]
+    fn rejects_bad_contract_version() {
+        let e = validate_job(&json!({"contractVersion": 1, "operation": "render", "html": "<p>x</p>"})).unwrap_err();
+        assert_eq!(e.code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn rejects_both_html_and_file() {
+        let e = validate_job(&json!({"contractVersion": 0, "operation": "render", "html": "a", "htmlFile": "b"})).unwrap_err();
+        assert_eq!(e.code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn accepts_label_job() {
+        let j = validate_job(&json!({"contractVersion": 0, "operation": "render", "html": "<h1>A</h1>", "size": ["100mm", "50mm"]})).unwrap();
+        match j {
+            Job::Render(r) => assert_eq!(size_mm(&r).unwrap(), Some([100.0, 50.0])),
+            _ => panic!("expected render"),
+        }
+    }
+
+    #[test]
+    fn units_match_ts_oracle() {
+        assert_eq!(length_to_mm("10cm").unwrap(), 100.0);
+        assert_eq!(length_to_mm("1in").unwrap(), 25.4);
+        assert!((length_to_mm("72pt").unwrap() - 25.4).abs() < 1e-9);
+        assert!(length_to_mm("10px").is_err());
+        assert!(length_to_mm("mm").is_err());
+    }
+
+    #[test]
+    fn repeat_count_requires_source() {
+        let e = validate_job(&json!({"contractVersion": 0, "operation": "repeat", "repeat": {"count": 3}})).unwrap_err();
+        assert_eq!(e.code, INVALID_INPUT);
+        let ok = validate_job(&json!({"contractVersion": 0, "operation": "repeat", "html": "<p>x</p>", "repeat": {"count": 3}})).unwrap();
+        assert!(matches!(ok, Job::RepeatCount { count: 3, .. }));
+    }
+}
