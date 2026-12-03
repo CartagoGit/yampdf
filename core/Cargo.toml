@@ -16,7 +16,7 @@ tungstenite = "0.24"
 base64 = "0.22"
 lopdf = "0.34"
 sha2 = "0.10"
-zip = { version = "2", default-features = false, features = ["deflate"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [[bin]]
