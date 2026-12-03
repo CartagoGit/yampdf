@@ -41,6 +41,7 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the tools convention stated in policy"
+- shipped-in: `e02df51286cf`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
