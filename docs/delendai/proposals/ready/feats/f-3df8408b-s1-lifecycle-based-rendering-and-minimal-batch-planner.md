@@ -42,12 +42,14 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 - review-implementer: qwen-4-max
 
 ### S2 — Re-measure and record S1 evidence
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/S0-RESULTS.md`, `new:docs/planning/S1-RESULTS.md`, `docs/adr/ADR-S0-001-engine-and-transport.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with S1-RESULTS recorded"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
