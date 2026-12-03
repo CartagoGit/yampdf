@@ -2,16 +2,16 @@
 id: f-f2f64ae5
 title: "bun run preview shortcut + Rust-first tooling policy with owner TS exception"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:13:31.064Z
-last-transition-id: c595746c-161a-4621-a556-d8ce974f8ca6
-last-correlation-id: c595746c-161a-4621-a556-d8ce974f8ca6
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T22:19:59.567Z
+last-transition-id: 5bd1b046-a8cd-4d43-bd74-0210ab730df7
+last-correlation-id: 5bd1b046-a8cd-4d43-bd74-0210ab730df7
+last-transition-from: review
+last-transition-at: 2026-12-03T22:29:23.040Z
 shipped-in:
   - "7975a6e62b78b95c82153bfde0301a7530c29665"
 ---
