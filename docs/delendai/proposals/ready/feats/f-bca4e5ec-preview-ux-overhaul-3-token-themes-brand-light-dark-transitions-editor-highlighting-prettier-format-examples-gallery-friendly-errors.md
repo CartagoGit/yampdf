@@ -1,0 +1,53 @@
+---
+id: f-bca4e5ec
+title: "Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors"
+kind: feat
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T10:58:02.635Z
+---
+
+# f-bca4e5ec — Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors
+
+## goal
+
+Owner feedback: preview UI is unpleasant, no transitions on hover/click/state changes, themes are ugly, raw TypeError on render when server is down, no HTML indent button, no HTML/CSS syntax coloring, no examples. Rebuild the UX per PROJECT-POLICY §4: primary BRAND theme (navy/teal/cream/blue/red) PLUS separate pleasant light and dark themes (policy requires at least one light and one dark BESIDES brand); token-based design with smooth transitions, explicit loading/error states with human messages, keyboard/focus accessibility; editor with syntax highlighting overlay, Format button (Prettier standalone bundled), built-in examples gallery with i18n names + save-current-as-example.
+
+## why
+
+Owner explicitly requested: transitions everywhere, pleasant themes, fix render TypeError, HTML indent button, HTML/CSS coloring, examples. Current UI also violates §4 (only 2 brand-restricted themes; policy demands brand primary + light + dark). Connection-refused shows raw 'TypeError: Failed to fetch' instead of an actionable message.
+
+## non-goals
+
+- No external runtime CDN downloads (everything bundled by Bun.build)
+- No WYSIWYG editing
+- No change to the render/inspect/save API contract or core
+- No new brand assets (canonical only)
+
+## slices
+
+- global_gate: none
+
+### S1 — Editor tooling: syntax highlighter, Prettier format, examples module
+- **Status**: pending
+- **Files**: `new:tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/ui/examples.ui.ts`, `new:tools/scripts/preview/editor.spec.ts`, `package.json`
+- **Gate**: none
+- **Decisions**: prettier devDependency (standalone + html/css parsers) bundled by Bun.build — reuse a real formatter instead of hand-rolling indentation; highlighter is a small pure tokenizer (no deps) rendering escaped spans behind a transparent textarea
+- acceptance:
+  - "`bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter"
+
+### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
+- **Status**: pending
+- **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
+- **Gate**: none
+- **Decisions**: CSS custom-property tokens per [data-theme]; brand theme is default; light/dark use pleasant neutral surfaces (policy: light+dark besides brand); 150-220ms ease transitions on hover/focus/press/state; health dot + 10s poll; loading spinner on render; toast-style status with error code + human message; prefers-reduced-motion respected
+- acceptance:
+  - "`bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean"
+
+## acceptance
+
+- `bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter
+- `bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean
