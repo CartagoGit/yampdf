@@ -1,4 +1,4 @@
-"""YamPdf Python binding (PROVISIONAL v0, pre-alpha).
+"""YamPdf Python binding (pre-alpha, contract v0).
 
 Importing starts NOTHING: no engine, no downloads, no daemon. One worker
 process per call; host callbacks (repeat data+template) run in THIS runtime

@@ -2,7 +2,7 @@
 	"$schema": "http://json-schema.org/draft-07/schema#",
 	"$id": "https://yampdf.dev/schemas/job/v0.json",
 	"title": "YamPdf render job (provisional neutral contract v0)",
-	"description": "Versioned neutral job contract. PROVISIONAL (roadmap S1): fields may change before v1; the version field gates compatibility. Binary resources are referenced, never base64-inlined for large files.",
+	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Binary resources are referenced, never base64-inlined for large files.",
 	"type": "object",
 	"required": ["contractVersion", "operation"],
 	"properties": {

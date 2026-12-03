@@ -8,8 +8,8 @@
 use lopdf::{Document, Object, ObjectId, Stream, Dictionary};
 use std::collections::BTreeMap;
 
-use crate::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
-use crate::job_contract::{format_to_mm, length_to_mm};
+use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
+use crate::contract::job_contract::{format_to_mm, length_to_mm};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;

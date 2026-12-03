@@ -6,7 +6,7 @@
 use std::ffi::{c_char, CStr, CString};
 use std::ptr;
 
-use crate::errors_constant::{YamPdfError, IO_ERROR};
+use crate::contract::errors_constant::{YamPdfError, IO_ERROR};
 
 /// Result codes for yampdf_render_json.
 pub const YAMPDF_OK: i32 = 0;
@@ -99,9 +99,9 @@ pub extern "C" fn yampdf_version() -> *const c_char {
 /// (render / renderBatch / repeat-count / compose), same semantics as the
 /// worker. The C ABI surface stays one function: job JSON in, PDF bytes out.
 fn render_json_inner(json_str: &str, chrome: Option<&str>) -> Result<Vec<u8>, YamPdfError> {
-    let opts = crate::planner_service::PlannerOptions {
+    let opts = crate::render::planner_service::PlannerOptions {
         chrome: chrome.map(String::from),
         recycle_every: None,
     };
-    crate::planner_service::execute_json(json_str, &opts)
+    crate::render::planner_service::execute_json(json_str, &opts)
 }

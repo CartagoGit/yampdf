@@ -1,4 +1,4 @@
-# Packaging (roadmap S6 — PROVISIONAL)
+# Packaging (pre-alpha, contract v0)
 
 ## What ships today
 

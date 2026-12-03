@@ -5,7 +5,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::errors_constant::{YamPdfError, ENGINE_UNAVAILABLE};
+use crate::contract::errors_constant::{YamPdfError, ENGINE_UNAVAILABLE};
 
 const ENGINE_REL: &str = ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell";
 

@@ -7,9 +7,9 @@ use std::io::{Read, Write};
 
 use serde_json::{json, Value};
 
-use crate::errors_constant::YamPdfError;
-use crate::pdf_service::{inspect, merge, split};
-use crate::planner_service::{execute, PlannerOptions};
+use crate::contract::errors_constant::YamPdfError;
+use crate::pdf::pdf_service::{inspect, merge, split};
+use crate::render::planner_service::{execute, PlannerOptions};
 
 fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
     let h = serde_json::to_vec(header).unwrap();
@@ -87,15 +87,15 @@ pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
             let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
-            let sheet_pt = crate::compose_service::sheet_to_pt(sheet)?;
-            let margin_pt = match job.get("margin") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
-            let gap_pt = match job.get("gap") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let sheet_pt = crate::pdf::compose_service::sheet_to_pt(sheet)?;
+            let margin_pt = match job.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match job.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {
                 let p = v.as_str().unwrap_or("");
                 bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
             }
-            let res = crate::compose_service::compose(&bufs, &crate::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
+            let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
             return Ok(ok_pdf(&res.pdf));
         }
         if (op == "render" || op == "renderBatch" || op == "repeat") && engine.is_none() {
@@ -113,7 +113,7 @@ pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
 /// stdin loop: read all, split lines, handle each, write frames with a
 /// write-all loop (large PDFs never truncate), then exit 0.
 pub fn run() -> ! {
-    let engine = crate::engine_service::resolve_engine().map(|p| p.to_string_lossy().to_string());
+    let engine = crate::engine::engine_service::resolve_engine().map(|p| p.to_string_lossy().to_string());
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
     let stdout = std::io::stdout();

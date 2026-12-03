@@ -7,11 +7,11 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
-use crate::job_contract::{validate_job, Job, RenderJob};
-use crate::pdf_service::merge;
-use crate::render_service::{render_options, stage_html, staging_dir, RenderSession};
-use crate::styles_service::compile_styles;
+use crate::contract::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
+use crate::contract::job_contract::{validate_job, Job, RenderJob};
+use crate::pdf::pdf_service::merge;
+use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
+use crate::styles::styles_service::compile_styles;
 
 const DEFAULT_RECYCLE: u64 = 250;
 
@@ -31,7 +31,7 @@ fn stage_doc(doc: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError>
     // reuse render_service staging but inject compiled css: build a css-only
     // shadow job so stage_html never sees scss (already compiled here).
     let shadow = RenderJob {
-        styles: if compiled.is_empty() { vec![] } else { vec![crate::job_contract::StyleSpec { kind: "css".into(), content: Some(compiled), file: None }] },
+        styles: if compiled.is_empty() { vec![] } else { vec![crate::contract::job_contract::StyleSpec { kind: "css".into(), content: Some(compiled), file: None }] },
         ..doc.clone()
     };
     stage_html(&shadow, staging)
@@ -40,7 +40,7 @@ fn stage_doc(doc: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError>
 /// Execute a validated neutral job JSON → PDF bytes.
 pub fn execute_json(job_json: &str, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfError> {
     let input: Value = serde_json::from_str(job_json)
-        .map_err(|e| YamPdfError::new(crate::errors_constant::INVALID_INPUT, "render", format!("bad job json: {e}")))?;
+        .map_err(|e| YamPdfError::new(crate::contract::errors_constant::INVALID_INPUT, "render", format!("bad job json: {e}")))?;
     execute(&input, opts)
 }
 
@@ -64,12 +64,12 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {
                 let p = v.as_str().unwrap_or("");
-                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::contract::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
             }
-            let sheet_pt = crate::compose_service::sheet_to_pt(cj.get("sheet").unwrap())?;
-            let margin_pt = match cj.get("margin") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
-            let gap_pt = match cj.get("gap") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
-            let res = crate::compose_service::compose(&bufs, &crate::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
+            let sheet_pt = crate::pdf::compose_service::sheet_to_pt(cj.get("sheet").unwrap())?;
+            let margin_pt = match cj.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match cj.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
             Ok(res.pdf)
         }
         Job::RepeatCount { source, count } => {
