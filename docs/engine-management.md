@@ -1,0 +1,63 @@
+# Engine management (roadmap S7 — phase 1, PROVISIONAL)
+
+## Trust model (honest)
+
+Phase 1 is a **verified fixed version**, exactly as the security doc phases it
+(`docs/planning/05-runtime-security.md`): the pin is an exact Chrome for
+Testing headless-shell version + its SHA-256 digest
+(`core/engine/manager.service.ts`, `ENGINE_PIN`). The digest is the trust anchor;
+there is **no signature verification yet** and this document does not claim
+otherwise. Phase 2 (auto / latest-compatible policies, signed metadata, TUF
+or an audited updater library, revocation feeds) is **deferred** and will
+land as its own proposal with CI-validated upstream candidates.
+
+## Policies
+
+| Policy | Behavior |
+|---|---|
+| `pinned` (default) | Use the provisioned engine; if absent, download the exact pin, verify SHA-256 + size cap, extract traversal-safe, activate atomically. |
+| `offline` | NEVER query the network. Provisioned engine → use it; absent → honest `ENGINE_UNAVAILABLE`. No fake "latest". |
+
+`auto` / `latest-compatible` are **not implemented** (phase 2). The contract's
+`enginePolicy` field accepts `pinned` | `offline` today.
+
+## Guarantees (tested in `core/engine/manager.spec.ts`)
+
+- Download to a temporary dir under the engine cache; hard size cap (512 MB).
+- Streaming SHA-256 **before** extraction or execution; mismatch →
+  `ENGINE_VERSION_MISMATCH`, nothing activated, temp removed.
+- Inter-process lock (`O_EXCL` + owner-pid stale detection): concurrent
+  provisioning serializes; the second process finds the activated engine.
+- Traversal-safe extraction: zip entries escaping the destination or
+  symlinks → `SECURITY_POLICY`.
+- Atomic activation: extracted tree renamed into place; previous valid
+  version kept under `engine.prev/` for recovery on future bumps.
+- `engine.lock.json` records version + digest + activation time.
+- Revoked pins are never activated (`SECURITY_POLICY`).
+- Interrupted downloads leave no active engine (temp dir removed in
+  `finally`; activation only after full verification).
+- The binary is smoke-run (`--version`) before activation.
+
+## Surfaces
+
+- Library: `ensureEngine(policy)` / `engineStatus(policy)` from
+  `core/engine/manager.service.ts`; the planner resolves the engine through it
+  (explicit `chrome` option still wins).
+- Tool: `bun tools/scripts/engine/fetch-engine.script.ts` (thin CLI over the
+  manager; `YAMPDF_ENGINE_POLICY=offline` honored).
+- Explicit override: `YAMPDF_ENGINE` / `enginePath` option — an approved
+  binary path, never a PATH search, never a download on import.
+
+## Cache layout
+
+`.cache/yampdf/engine/` (gitignored): `chrome-headless-shell-linux64/`,
+`engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.
+
+## What this is NOT
+
+- Not a demonstration of security beyond the tested negative cases
+  (corrupt download, wrong checksum, offline, concurrent, revoked,
+  traversal). Passing tests ≠ demonstrated security (security doc).
+- No resident update process; no network call per label (a job pins its
+  version at start; provisioning happens once, before the first render).
+- No engine redistribution in packages (license review pending, S6 doc).
