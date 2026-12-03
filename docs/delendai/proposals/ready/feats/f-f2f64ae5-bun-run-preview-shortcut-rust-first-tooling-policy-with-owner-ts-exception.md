@@ -34,7 +34,7 @@ Owner: 'no estaria de mas tener bun tools/scripts/preview/preview.script.ts en u
 - **Status**: pending
 - **Files**: `package.json`, `README.md`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: Delivered: package.json shortcuts preview/build/test:fixtures/test:pdf/test:engine/test:worker/package/smoke; README Development leads with bun run preview and states library never starts a server. Verified end-to-end: bun run preview cold-built core then served /api/health 4780, killed after check. Commit 2ffb4bd. Gate validate PASS.
 - acceptance:
   - "`bun run preview` launches the preview inspector (package.json script exists and resolves to tools/scripts/preview/preview.script.ts); `bun run build`, `bun run test:pdf`, `bun run test:engine`, `bun run test:worker`, `bun run test:fixtures`, `bun run package`, `bun run smoke` shortcuts exist and resolve to real tool paths; `bun run validate` exits 0"
 
