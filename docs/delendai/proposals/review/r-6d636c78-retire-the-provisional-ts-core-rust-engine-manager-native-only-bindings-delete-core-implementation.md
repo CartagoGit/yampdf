@@ -12,6 +12,8 @@ last-transition-id: e71fe6d4-44a1-4bdb-8807-0e70f4e61fa1
 last-correlation-id: e71fe6d4-44a1-4bdb-8807-0e70f4e61fa1
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T17:15:05.487Z
+shipped-in:
+  - "8847f412aa0b38a117e611a63fb75414dc0ee455"
 ---
 
 # r-6d636c78 — Retire the provisional TS core: Rust engine manager, native-only bindings, delete core/ implementation
@@ -35,15 +37,17 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 - global_gate: none
 
 ### S1 — Rust engine manager: provisioning/pinning/verification/status ported from TS
-- **Status**: review
+- **Status**: done
 - **Files**: `rust-core/Cargo.toml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/rust/engine-parity.script.ts`
 - **Gate**: type
 - **Decisions**: Delivered sources (src/ paths omitted per delendai 0.4.4 files-list bug): rust-core/src/engine_manager_service.rs (full manager port: pin consts, status, O_EXCL lock + stale-pid break, safe unzip, streaming sha2 + 512MB cap download, atomic activation, engine.lock.json, cli status|ensure|pin), rust-core/src/lib.rs (pub mod), rust-core/src/bin/yampdf_engine.rs (CLI bin). Commit 63def9f. engine-parity PASS: pin identical to recorded TS oracle, offline refusal, tampered digest ENGINE_VERSION_MISMATCH nothing activated, verified provisioning 158.0.8127.107, idempotent second ensure.
 - acceptance:
   - "`bun tools/scripts/rust/engine-parity.script.ts` exits 0: Rust engine manager resolves/provisions the pinned engine with sha256 verification, honours pinned/offline policies, rejects tampered digests (ENGINE_VERSION_MISMATCH) and revoked versions (SECURITY_POLICY), reports status identical in shape to the TS oracle, and the fetch-engine tool runs on the Rust path"
 - shipped-in: `190a8df843d9`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 8847f412aa0b, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree at 8847f412: engine-parity exit 0, ENGINE PARITY PASS with all 7 checks green (cargo build bin; pin identical 158.0.8127.107 sha2… — Independent repro session 8e2dd846. First engine-parity run failed mkdtemp because fresh worktree lacked .cache/yampdf (env artifact, mkdir fixed it, no repo change needed); second run PASS exit 0.
 
 ### S2 — Bindings require the native worker; preview engine status via Rust; TS runtime fallbacks removed
 - **Status**: review
