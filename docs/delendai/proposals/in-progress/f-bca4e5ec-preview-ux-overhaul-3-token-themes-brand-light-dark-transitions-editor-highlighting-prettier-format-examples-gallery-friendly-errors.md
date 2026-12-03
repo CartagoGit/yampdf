@@ -45,7 +45,8 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 
 ### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
 - **Status**: pending
-- **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
+- **DependsOn**: [S1]
+- **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/package/build-package.script.ts`, `package.json`
 - **Gate**: none
 - **Decisions**: CSS custom-property tokens per [data-theme]; brand theme is default; light/dark use pleasant neutral surfaces (policy: light+dark besides brand); 150-220ms ease transitions on hover/focus/press/state; health dot + 10s poll; loading spinner on render; toast-style status with error code + human message; prefers-reduced-motion respected
 - acceptance:
