@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// S11 worker parity gate: the NATIVE Rust yampdf-worker binary speaks the
+// Worker parity gate: the native yampdf-worker binary speaks the
 // framed protocol v0 and all three Tier-1 binding contract suites pass
 // against it (TS via bun, Python via host python3, PHP via toolbox docker).
-// The bindings prefer the native worker when built (YAMPDF_WORKER override).
+// The bindings spawn ONLY the native worker (YAMPDF_WORKER override).
 // Usage: bun tools/scripts/rust/worker-parity.script.ts
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const WORKER = join(CRATE, 'target/release/yampdf-worker');
 function fail(msg: string): never { console.error(`WORKER PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
@@ -45,7 +45,7 @@ console.log('· PHP binding contract suite against the native worker (toolbox)')
 // that runs inside the container directly (no bun needed there).
 const php = sh('/usr/bin/docker', ['run', '--rm',
 	'-v', `${ROOT}:/work`, '-w', '/work',
-	'-e', `YAMPDF_WORKER=/work/rust-core/target/release/yampdf-worker`,
+	'-e', `YAMPDF_WORKER=/work/core/target/release/yampdf-worker`,
 	'-e', 'YAMPDF_NO_SANDBOX=1',
 	'--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 	'yampdf-toolbox', 'php', 'bindings/php/tests/contract.php'], { timeout: 300000 });

@@ -17,10 +17,10 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
 _ROOT = Path(os.path.abspath(__file__)).parents[4]
-# The ONLY worker is the native Rust binary (r-6d636c78): packaged layout
-# (yampdf-worker at the package root) or the repo build. No bun fallback.
+# The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
+# at the package root) or the repo build (core/target/release/yampdf-worker).
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
-_NATIVE_WORKER = _ROOT / "rust-core" / "target" / "release" / "yampdf-worker"
+_NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
 
 
 def _worker_cmd() -> list:
@@ -33,7 +33,7 @@ def _worker_cmd() -> list:
         return [str(_NATIVE_WORKER)]
     raise YamPdfError(
         "ENGINE_UNAVAILABLE", "worker",
-        "native yampdf-worker not built: run `cargo build --release` in rust-core/ "
+        "native yampdf-worker not built: run `cargo build --release` in core/ "
         "(or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER",
     )
 

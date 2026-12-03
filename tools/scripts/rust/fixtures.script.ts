@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// Shared contract fixtures gate (r-6d636c78-S3, replaces core/contract/
-// fixtures.spec.ts): every declarative case in fixtures/contract/cases.json
-// rendered by the NATIVE Rust core, judged by the independent qpdf oracle
+// Shared contract fixtures gate: every declarative case in
+// fixtures/contract/cases.json rendered by the native Rust core, judged by
+// the independent qpdf oracle
 // (pages + mm geometry). Never hash-only, never another yampdf path.
 // Usage: bun tools/scripts/rust/fixtures.script.ts
 import { spawnSync } from 'node:child_process';

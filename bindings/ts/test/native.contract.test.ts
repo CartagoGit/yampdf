@@ -11,7 +11,7 @@ const { YamPdfBindingError } = yampdf;
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-const LIB = join(root, 'rust-core/target/release/libyampdf.so');
+const LIB = join(root, 'core/target/release/libyampdf.so');
 const opts = { chrome: ENGINE };
 
 beforeAll(() => {
@@ -20,7 +20,7 @@ beforeAll(() => {
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
 	if (!existsSync(LIB)) {
-		const r = spawnSync('cargo', ['build', '--release'], { cwd: join(root, 'rust-core'), stdio: 'inherit', timeout: 300000 });
+		const r = spawnSync('cargo', ['build', '--release'], { cwd: join(root, 'core'), stdio: 'inherit', timeout: 300000 });
 		if (r.status !== 0) throw new Error('cargo build failed');
 	}
 }, 400000);

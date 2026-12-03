@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// Planner parity gate: Rust execute() vs RECORDED expected geometry (qpdf-
-// measured while the TS oracle existed; TS core retired, r-6d636c78) — page
-// counts + dimensions within 0.2mm, batch order, stable errors. TS+Bun §3.1.
+// Planner parity gate: execute() vs RECORDED expected geometry (qpdf-
+// measured) — page counts + dimensions within 0.2mm, batch order, stable
+// errors. Tools convention §3.1 (TS+Bun).
 // Usage: bun tools/scripts/rust/planner-parity.script.ts
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
@@ -10,7 +10,7 @@ import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { qpdfInspect } from './qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 function fail(msg: string): never { console.error(`PLANNER PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 
@@ -39,9 +39,9 @@ fn main() {
 	if (hc.status !== 0) fail(`harness: ${(hc.stderr ?? '').slice(-600)}`);
 	const H = join(dir, 'h');
 
-	// Expected geometry RECORDED by qpdf from the TS-oracle parity runs (S11).
+	// Expected geometry RECORDED by qpdf from verified parity runs.
 	// The pinned engine emits A4 as 210.227×297.011mm (not nominal 210×297);
-	// both cores rendered identically, so the recorded values are the truth.
+	// the recorded values are the measured truth.
 	// label 100.161×50.123; batch [100.161×50.123, 210.227×297.011,
 	// 148.167×210.227]; repeat-25 25× label page.
 	const jobs: { name: string; job: Record<string, unknown>; expect: { pages: number; boxes: [number, number][] } }[] = [

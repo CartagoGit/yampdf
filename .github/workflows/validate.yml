@@ -45,7 +45,7 @@ jobs:
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + fonts)
         run: bun tools/scripts/toolbox/toolbox.script.ts build
       - name: Rust core tests (real renders + lopdf, sequential)
-        run: cargo test --release --manifest-path rust-core/Cargo.toml -- --test-threads=1
+        run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
       - name: Shared contract fixtures (native core, qpdf oracle)
         run: bun tools/scripts/rust/fixtures.script.ts
       - name: TS binding contract tests

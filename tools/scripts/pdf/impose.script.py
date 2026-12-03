@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# YamPdf imposition helper (roadmap S4) — documented necessity exception to the
+# YamPdf imposition reference — documented necessity exception to the
 # TS+Bun tools convention (PROJECT-POLICY §3.1): pypdf page placement runs in
 # the ONE toolbox image; the Rust compose_service mirrors these semantics
 # in-process (lopdf). Kept as the documented reference + toolbox exercise.

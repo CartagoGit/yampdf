@@ -1,12 +1,12 @@
 #!/usr/bin/env bun
-// YamPdf parity gate — Rust core vs RECORDED baseline geometry (qpdf-measured
-// while the provisional TS oracle still existed; the TS core is retired,
-// r-6d636c78). The independent judge is real qpdf, never another yampdf path.
+// YamPdf parity gate — the Rust core vs RECORDED baseline geometry
+// (qpdf-measured). The independent judge is real qpdf, never another yampdf
+// path.
 // Tools convention §3.1 (TS+Bun). Proves, with real PDFs:
 //   1. cargo builds + unit/integration tests pass (cargo test)
 //   2. the Rust core renders the neutral label fixture through the C ABI
 //      (bun:ffi) to real PDF bytes
-//   3. qpdf-inspected dimensions match the TS core within 0.2 mm
+//   3. qpdf-inspected dimensions match the recorded baseline within 0.2 mm
 //   4. invalid jobs return the same stable error codes through the ABI
 //   5. no orphan engine processes remain
 //   6. cold/warm timings recorded to .cache/yampdf/bench/rust-parity.json
@@ -19,7 +19,7 @@ import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect } from './qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: string } {
@@ -73,7 +73,7 @@ const LABEL = {
 	size: ['100mm', '50mm'],
 };
 
-// 3. Dimension parity against the TS oracle (qpdf measures both).
+// 3. Dimension parity against the recorded baseline (qpdf measures).
 console.log('· rendering label via Rust C ABI…');
 const t0 = performance.now();
 const rust = ffiRender(LABEL);
@@ -85,8 +85,8 @@ const rustWarm = ffiRender(LABEL);
 const rustWarmMs = performance.now() - t1;
 if (!rustWarm.pdf) fail('rust warm render failed');
 
-// 3. Dimension check against the RECORDED baseline (qpdf-measured from the
-// retired TS oracle and the S10/S11 gates): a 100mm×50mm @page with margin 0
+// 3. Dimension check against the RECORDED baseline (qpdf-measured): a
+// 100mm×50mm @page with margin 0
 // renders exactly one 100×50mm page. Tolerance 0.2mm as before.
 const BASELINE = { pages: 1, wMm: 100, hMm: 50 };
 const rustInfo = qpdfInspect(Buffer.from(rust.pdf));
@@ -127,7 +127,7 @@ const report = {
 		rustPdfBytes: rust.pdf.length,
 		dimensionDeltaMm: { w: +dw.toFixed(3), h: +dh.toFixed(3) },
 	},
-	note: 'Cold includes engine spawn per call (ABI renders one session per job); warm is a second back-to-back call. Baseline geometry recorded from the retired TS oracle (S10/S11); qpdf is the independent judge.',
+	note: 'Cold includes engine spawn per call (ABI renders one session per job); warm is a second back-to-back call. Baseline geometry is qpdf-measured; qpdf is the independent judge.',
 };
 writeFileSync(join(benchDir, 'rust-parity.json'), JSON.stringify(report, null, 2));
 console.log(`· timings: rust cold ${report.label100x50.rustFfiColdMs} ms / warm ${report.label100x50.rustFfiWarmMs} ms`);

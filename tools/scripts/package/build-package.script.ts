@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// YamPdf package builder (roadmap S6) — Linux x64 SDK TAR, slim variant.
+// YamPdf package builder — Linux x64 SDK TAR, slim variant.
 // Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
 // with the NATIVE Rust worker + C ABI library (no bun needed at install), the
 // neutral contract schema, Python/PHP/TS binding packages, LICENSE, THIRD-PARTY.md,
@@ -38,16 +38,16 @@ function copyDir(src: string, dest: string, filter?: (p: string) => boolean): vo
 rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 
-// 1. NATIVE Rust core (r-6d636c78): worker binary + C ABI library + header.
-// The provisional TS worker is retired — nothing is compiled with bun here.
+// 1. Native Rust core: worker binary + engine manager + C ABI library + header.
+// Nothing is compiled with bun here — the core is Rust.
 console.log('building native Rust core (cargo --release)…');
-run('cargo', ['build', '--release'], join(ROOT, 'rust-core'));
-const REL = join(ROOT, 'rust-core/target/release');
+run('cargo', ['build', '--release'], join(ROOT, 'core'));
+const REL = join(ROOT, 'core/target/release');
 copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
-copyFileSync(join(ROOT, 'rust-core/include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+copyFileSync(join(ROOT, 'core/include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
 
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });

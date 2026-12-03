@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// S11 PDF-backend parity gate: Rust lopdf merge/split/inspect vs the qpdf
+// PDF-backend parity gate: lopdf merge/split/inspect vs the independent qpdf
 // oracle on the SAME real PDFs. Tools convention §3.1 (TS+Bun). The Rust
 // side runs pure in-process (no Docker); qpdf runs only here as the oracle.
 // Usage: bun tools/scripts/rust/pdf-parity.script.ts
@@ -11,7 +11,7 @@ import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect, qpdfMerge } from './qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 function fail(msg: string): never { console.error(`PDF PARITY FAIL: ${msg}`); process.exit(1); }

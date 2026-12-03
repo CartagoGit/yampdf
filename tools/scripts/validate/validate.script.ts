@@ -171,12 +171,15 @@ function checkToolsConvention(): void {
 			if (!/necessity|exercise|runtime|smoke/iu.test(head)) fail(rel, 'non-TS tool lacks a necessity header comment');
 		}
 	}
-	// r-6d636c78 negative proof: the TS core is retired — core/ holds ONLY the
-	// contract schema + README. Any .ts file under core/ fails the gate.
+	// The core is Rust: core/ holds the crate (Cargo.toml, src/, tests/,
+	// include/) plus the contract schema. A .ts implementation file under
+	// core/src or core root fails the gate — there is no second core.
+	if (!existsSync(join(root, 'core/Cargo.toml'))) fail('core/', 'the Rust crate manifest core/Cargo.toml is missing');
 	for (const p of walkFiles(join(root, 'core'))) {
-		if (/\.ts$/u.test(p)) fail(p.slice(root.length + 1), 'TypeScript implementation under core/ — the core is Rust only (r-6d636c78)');
+		const rel = p.slice(root.length + 1);
+		if (/\.ts$/u.test(p) && !rel.startsWith('core/contract/')) fail(rel, 'TypeScript implementation under core/ — the core is Rust only');
 	}
-	ok('core/ is contract-only (no TS implementation)');
+	ok('core/ is the Rust crate (no TS implementation)');
 	// Product sources: same rule (owner naming). Rust/PHP/Python bindings keep
 	// their language formats per §3.1; the TS surface bindings/ts/src is audited.
 	for (const productDir of [join('bindings', 'ts', 'src')]) {
@@ -200,10 +203,9 @@ function checkToolsConvention(): void {
 }
 
 function checkCrossLanguagePaths(): void {
-	// r-6d636c78: the ONLY worker is the native Rust binary. Every binding
-	// must reference it (rust-core/target/release/yampdf-worker) and must NOT
-	// reference the retired TS worker — a bun fallback reintroducing the
-	// provisional core fails this gate.
+	// The ONLY worker is the native Rust binary. Every binding must reference
+	// it (core/target/release/yampdf-worker); a bun/TS worker path fails this
+	// gate — adapters never carry a second implementation.
 	const bindings = [
 		'bindings/ts/src/client.service.ts',
 		'bindings/python/src/yampdf/client.py',
@@ -215,10 +217,10 @@ function checkCrossLanguagePaths(): void {
 		const text = readFileSync(p, 'utf8');
 		// Python uses pathlib joins — normalize separators before matching.
 		const flat = text.replace(/["']\s*\/\s*["']/g, '/');
-		if (!flat.includes('rust-core/target/release/yampdf-worker'))
-			fail(file, 'binding must reference the native Rust worker (rust-core/target/release/yampdf-worker)');
+		if (!flat.includes('core/target/release/yampdf-worker'))
+			fail(file, 'binding must reference the native Rust worker (core/target/release/yampdf-worker)');
 		if (/worker\.service\.ts|standalone\.script\.ts/.test(text))
-			fail(file, 'references the retired TS worker — the native worker is the only runtime');
+			fail(file, 'references a TS worker — the native worker is the only runtime');
 		if (/'bun'|"bun"|\['bun'|spawn\('bun'/.test(text) && /worker/i.test(text) && file.endsWith('Client.php'))
 			fail(file, 'PHP must not spawn bun for the worker');
 	}

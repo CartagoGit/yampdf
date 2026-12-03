@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// YamPdf bindings contract-test runner (roadmap S5). Tools convention §3.1.
+// YamPdf bindings contract-test runner. Tools convention §3.1.
 // Runs the Python and PHP local-package contract suites inside the ONE
 // toolbox image (their runtimes live there), against the same fixtures.
 // Usage: bun tools/scripts/bindings/test-bindings.script.ts [python|php|all]
@@ -22,8 +22,8 @@ const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 // Worktree repos live under another checkout's .cache: mount the top root at
 // the same absolute path so the worker/bun paths resolve inside the container.
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
-// The worker is the NATIVE Rust binary (r-6d636c78) — no bun mount needed for
-// it; bun is mounted only for legacy tooling the suites may invoke.
+// The worker is the native Rust binary — no bun mount needed for it; bun is
+// mounted only for host tooling the suites may invoke.
 const BUN = join(process.env.HOME ?? '/root', '.bun/bin/bun');
 if (!existsSync(BUN)) { console.error(`bun not found at ${BUN}`); process.exit(1); }
 const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []), '-v', `${BUN}:/usr/local/bin/bun:ro`];

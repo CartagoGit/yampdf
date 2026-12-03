@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// YamPdf install smoke (roadmap S6) — extracts the slim TAR to a temp dir
+// YamPdf install smoke — extracts the slim TAR to a temp dir
 // OUTSIDE the repo and proves: packaged worker renders a real PDF with an
 // explicitly provisioned engine, slim without engine fails honestly with
 // ENGINE_UNAVAILABLE, checksums verify, no repo-root dependency.

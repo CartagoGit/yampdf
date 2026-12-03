@@ -21,18 +21,17 @@ final class Client
     ) {
         // Workspace layout: bindings/php/src/Client.php -> repo root.
         $this->root = dirname(__DIR__, 3);
-        // The ONLY worker is the native Rust binary (r-6d636c78): packaged
-        // layout (yampdf-worker at the package root) or the repo build.
-        // The provisional TS worker was retired — no bun fallback.
+        // The ONLY worker is the native Rust binary: packaged layout
+        // (yampdf-worker at the package root) or the repo build.
         $explicit = getenv('YAMPDF_WORKER');
         $compiled = $this->root . '/yampdf-worker';
-        $native = $this->root . '/rust-core/target/release/yampdf-worker';
+        $native = $this->root . '/core/target/release/yampdf-worker';
         if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; }
         elseif (is_file($compiled)) { $this->worker = $compiled; }
         elseif (is_file($native)) { $this->worker = $native; }
         else {
             throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
-                'native yampdf-worker not built: run `cargo build --release` in rust-core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+                'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
         }
         $this->compiled = true;
     }

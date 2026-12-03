@@ -7,7 +7,7 @@ pure PDF operations never launch the HTML engine.
 
 | Package | Path | Runtime | Test |
 |---|---|---|---|
-| TS/JS (`yampdf`) | `bindings/ts` | Bun (Node planned with packaging, S6) | `bun test bindings/ts` |
+| TS/JS (`yampdf`) | `bindings/ts` | Bun (Node planned with packaging) | `bun test bindings/ts` |
 | Python (`yampdf`) | `bindings/python` | stdlib ≥3.9, spawns native worker | toolbox: `python3 bindings/python/tests/test_contract.py` |
 | PHP (`yampdf/yampdf`) | `bindings/php` | ≥8.1, proc_open (argv array, no shell) | toolbox: `php bindings/php/tests/contract.php` |
 
@@ -22,4 +22,4 @@ Shared rules (all bindings):
   `enginePath`/`engine_path` option. Never PATH search, never download on import.
 - `save` refuses overwrite by default; atomic temp+rename.
 - Workspace-local packages for now; registry publication is permission-gated
-  (S8) and standalone packaging (worker path resolution) is S6.
+  and standalone packaging (worker path resolution) ships in the slim TAR.
