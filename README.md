@@ -32,7 +32,7 @@ One single core (Rust + C ABI, proposed) and idiomatic adapters per language. Yo
 
 ## What it is NOT
 
-No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG, OCR or certified signatures in v1. The full exclusion list is in [01-producto](docs/planning/01-producto.md).
+No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG, OCR or certified signatures in v1. The full exclusion list is in [01-product](docs/planning/01-product.md).
 
 ---
 
@@ -43,14 +43,14 @@ Recommended reading order:
 | Doc | Contents |
 |---|---|
 | [PLAN.md](docs/planning/PLAN.md) | Specification: goal, guiding principle, how to use the plan |
-| [01-producto](docs/planning/01-producto.md) | Scope, target user and v1 exclusions |
-| [02-arquitectura](docs/planning/02-arquitectura.md) | Core, rendering and lifecycle |
-| [03-api-contrato](docs/planning/03-api-contrato.md) | Public contract and semantics |
-| [04-integraciones](docs/planning/04-integraciones.md) | Languages, distribution and compatibility |
-| [05-runtime-seguridad](docs/planning/05-runtime-seguridad.md) | Updates, cache and security |
-| [06-calidad-ci](docs/planning/06-calidad-ci.md) | Tests, performance, CI and release |
+| [01-product](docs/planning/01-product.md) | Scope, target user and v1 exclusions |
+| [02-architecture](docs/planning/02-architecture.md) | Core, rendering and lifecycle |
+| [03-api-contract](docs/planning/03-api-contract.md) | Public contract and semantics |
+| [04-integrations](docs/planning/04-integrations.md) | Languages, distribution and compatibility |
+| [05-runtime-security](docs/planning/05-runtime-security.md) | Updates, cache and security |
+| [06-quality-ci](docs/planning/06-quality-ci.md) | Tests, performance, CI and release |
 | [07-preview](docs/planning/07-preview.md) | Optional playground/preview and its limits |
-| [08-fuentes](docs/planning/08-fuentes.md) | Technical documentation consulted |
+| [08-sources](docs/planning/08-sources.md) | Technical documentation consulted |
 | [ROADMAP](docs/planning/ROADMAP.md) | Sprints S0–S9+ with verifiable exit gates |
 | [RISK-ADR](docs/planning/RISK-ADR.md) | Decisions, risks and pending experiments |
 

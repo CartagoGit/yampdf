@@ -25,7 +25,7 @@ const requiredDocs = [
 	'docs/planning/PLAN.md',
 	'docs/planning/ROADMAP.md',
 	'docs/planning/RISK-ADR.md',
-	'docs/planning/01-producto.md',
+	'docs/planning/01-product.md',
 	'docs/planning/support-matrix.json',
 	'assets/branding/banner.png',
 	'assets/branding/logo.png',
