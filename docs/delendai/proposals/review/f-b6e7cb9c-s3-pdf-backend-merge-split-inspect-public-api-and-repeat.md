@@ -2,16 +2,16 @@
 id: f-b6e7cb9c
 title: "S3 PDF backend: merge/split/inspect public API and repeat"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: s3
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T04:10:55.731Z
-last-transition-id: e7965cc2-6769-4490-a0f8-524e44d9af2a
-last-correlation-id: e7965cc2-6769-4490-a0f8-524e44d9af2a
-last-transition-from: ready
-last-transition-at: 2026-12-03T04:32:08.907Z
+last-transition-id: c8762c27-a2fd-43aa-88c2-8253abae1781
+last-correlation-id: c8762c27-a2fd-43aa-88c2-8253abae1781
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T04:32:15.806Z
 ---
 
 # f-b6e7cb9c — S3 PDF backend: merge/split/inspect public API and repeat
@@ -36,20 +36,26 @@ The contract lists merge/split/inspect/repeat but the planner only executes rend
 - global_gate: none
 
 ### S1 — PDF backend module: merge/split/inspect via qpdf
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/pdf/backend.ts`, `new:core/pdf/backend.spec.ts`, `core/contract/index.ts`, `core/index.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test core/pdf` exits 0 with mixed-size merge, 1-based split ranges and inspect dimensions, no engine process started"
+- shipped-in: `e991a2b47127`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — repeat (count + host callback) and planner integration
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/planner/planner.ts`, `new:core/planner/repeat.spec.ts`, `core/README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test core/planner` exits 0 including repeat count=100 identical without per-item engine relaunch and callback-data repeat with cancellation cleanup"
+- shipped-in: `e991a2b47127`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
