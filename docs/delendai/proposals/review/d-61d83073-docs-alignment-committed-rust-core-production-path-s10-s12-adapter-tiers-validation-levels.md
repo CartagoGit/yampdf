@@ -50,15 +50,17 @@ Owner reviewed the original analysis conversation and found the repo docs under-
 - review-log: approved by claude-opus-4.5 — verified at 4b1aefe2fc9a, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree: bun run validate exit 0 PASS (22 ok checks); ROADMAP.md lines 17-19 carry S10/S11/S12 rows with concrete exit gates (real PDF vi… — docs-only, independently verified: git show --stat e2f6f04 touches only 6 .md files, no code
 
 ### S2 — Honest current-state docs: provisional TS core vs planned Rust core
-- **Status**: review
+- **Status**: done
 - **Files**: `core/README.md`, `README.md`, `docs/adr/ADR-S0-001-engine-and-transport.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with core/README.md and README.md stating plainly that the executable core today is provisional TypeScript and the Rust core + C ABI is the committed production architecture now tracked as roadmap S10-S12 (not an abandoned proposal), and ADR-S0-001 carrying a dated addendum recording that decision"
 - shipped-in: `4b1aefe2fc9a`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 4b1aefe2fc9a, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: bun run validate exit 0 PASS; core/README.md title says PROVISIONAL TypeScript and lines 7-16 state the final architecture is committed not optiona… — docs-only, independently verified; honest provisional status present in both READMEs; dated ADR addendum present; no code changed in e2f6f04
 
 ## acceptance
 
