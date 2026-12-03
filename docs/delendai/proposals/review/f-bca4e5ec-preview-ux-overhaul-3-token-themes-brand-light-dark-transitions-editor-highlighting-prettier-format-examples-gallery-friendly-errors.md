@@ -78,9 +78,9 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/preview/reader.spec.ts` exits 0: viewer supports fullscreen + zoom controls, PDF export/open route serves the rendered bytes inline, gallery ships >=8 examples including >=2 multi-page documents, multi-label sheet and mixed page sizes"
+- shipped-in: `5adb5f7a14c3`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- shipped-in: `5adb5f7a14c3`
 
 ## acceptance
 
