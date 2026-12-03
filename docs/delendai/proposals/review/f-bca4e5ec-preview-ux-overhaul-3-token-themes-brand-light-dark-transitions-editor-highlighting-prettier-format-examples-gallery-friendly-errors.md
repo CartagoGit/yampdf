@@ -51,7 +51,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test editor.spec.ts exit 0, 11 pass 0 fail, 95 expect() calls — independently reproduced in review worktree
 
 ### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/package/build-package.script.ts`, `package.json`
 - **Gate**: none
@@ -59,8 +59,10 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean"
 - shipped-in: `5adb5f7a14c3`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 52/52 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test tools/scripts/preview/ exit 0, 52 pass 0 fail, 612 expect() calls across 4 files (design 1… — independently reproduced in review worktree
 
 ### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
 - **Status**: review
