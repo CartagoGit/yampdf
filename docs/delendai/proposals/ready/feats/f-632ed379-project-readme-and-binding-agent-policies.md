@@ -38,6 +38,7 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 and checks README brand asset links"
+- shipped-in: `e6ce5bbce67b`
 
 ### S2 — Binding workflow and UX obligations for agents + validate gate
 - **Status**: pending
