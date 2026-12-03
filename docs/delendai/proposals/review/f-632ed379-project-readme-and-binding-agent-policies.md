@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-03T00:39:38.379Z
 shipped-in:
   - "e6ce5bbce67b"
+  - "8c2c52f4c300"
 ---
 
 # f-632ed379 — Project README and binding agent policies
@@ -51,15 +52,17 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - review-log: approved by claude-opus-4.5 — verified at e6ce5bbce67b, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate in review worktree at develop head: PASS exit 0; output shows 'ok README references assets/branding/banner.png' and 'ok README re… — Independent peer review APPROVE (Explore subagent). Honest pre-alpha status verified, branding canon documented.
 
 ### S2 — Binding workflow and UX obligations for agents + validate gate
-- **Status**: review
+- **Status**: done
 - **Files**: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `new:docs/delendai/PROJECT-POLICY.md`, `delendai.config.json`, `new:package.json`, `new:scripts/validate.mjs`, `new:.gitignore`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 on the merged worktree"
 - shipped-in: `e6ce5bbce67b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 8c2c52f4c300, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate in its review worktree merged with develop head: PASS exit 0, all 16 checks ok (structure, README links, config branches, proposa… — Independent peer review APPROVE (Explore subagent): PROJECT-POLICY covers branch/release chain, single Docker toolbox, i18n+theming with brand palette; agent files consistent; gate declared in validationMatrix.
 
 ## acceptance
 
