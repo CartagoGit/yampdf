@@ -12,6 +12,8 @@ last-transition-id: 96408806-35bc-4362-a31e-fa60fdd637e6
 last-correlation-id: 96408806-35bc-4362-a31e-fa60fdd637e6
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T14:59:30.963Z
+shipped-in:
+  - "eb50a29d3ed4"
 ---
 
 # x-b27ab681 — Fix Python binding worker path after repo-wide rename (CI regression)
@@ -34,15 +36,17 @@ CI on release PR #6 failed: bindings/python/src/yampdf/client.py still pointed a
 - global_gate: none
 
 ### S1 — Python worker path fix + gate cross-language path audit
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/python/tests/test_contract.py`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the new cross-language audit: every core module path referenced by bindings/python and bindings/php exists on disk; `python3 bindings/python/tests/test_contract.py` passes locally (host python3 + bun worker) proving the fixed path renders a real PDF"
 - shipped-in: `eb50a29d3ed4`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at eb50a29d3ed4, validate exit 0 and tests 10/10 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: python 10/10 OK (Ran 10 tests, exit 0), validate PASS exit 0 with "cross-language core paths (2 refs exist)", negative test (path reverted to worke… — independently reproduced in review worktree: git show --stat dd3a251 confirms client.py + validate.script.ts changed; _WORKER points to worker.service.ts; fetch-engine ok; python contract 10/10 OK; validate PASS; negative proof of audit confirmed then file restored
 
 ## acceptance
 
