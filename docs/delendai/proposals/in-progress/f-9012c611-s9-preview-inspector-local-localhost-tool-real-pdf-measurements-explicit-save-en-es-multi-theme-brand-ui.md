@@ -36,12 +36,14 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
 - global_gate: none
 
 ### S1 — Preview server: localhost-only API over the real core (render/inspect/save/health)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/preview/preview.script.ts`, `new:tools/scripts/preview/preview.spec.ts`
 - **Gate**: none
 - **Decisions**: Bun.serve port configurable (default 4780), import.meta.main guard so tests import createPreviewServer; last rendered PDF kept in memory only (no business data persisted); save delegates to core/io/save
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0: server binds 127.0.0.1 only, POST /api/render returns real PDF bytes, /api/inspect reports qpdf measurements, /api/save refuses overwrite by default and writes explicitly, /api/health reports engine status, zero orphan engines after close"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Inspector UI: en/es i18n + light/dark brand themes, PDF view + measurements + explicit save
 - **Status**: pending
