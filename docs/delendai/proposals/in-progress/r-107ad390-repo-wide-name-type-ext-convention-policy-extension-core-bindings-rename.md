@@ -58,7 +58,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - **Status**: review
 - **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; client.service.ts rename, entrypoints resolve, contract tests green
 - acceptance:
   - "`bun test bindings/ts` exits 0 after rename: client carries .service.ts suffix, package entrypoints resolve, contract tests green"
 - review-state: in_review
