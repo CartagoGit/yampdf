@@ -13,7 +13,7 @@ Planning estimates for one full-time person with AI assistance, not measurements
 | S6 (2 wk) | Packaging Linux x64, macOS ARM64, Windows x64 as available; SDK TAR, slim/full | Clean installation and offline readiness; compatibility on native runners; license and inventory; honest failures |
 | S7 (2 wk) | Secure runtime updater, cache, pinned/offline/auto policies, negative tests | Corrupt download, invalid signature, locks, revocation, interruption and activation verified |
 | S8 (2 wk) | Hardening and CI/release, visual regression, benchmarks, docs and release candidate | Final packages installed from staging, surface audit, published results; publication only with permission |
-| S9+ | Preview inspector and editor, optional script runner; then new languages by demand | Real PDF, measurements, explicit file saving; each new SDK passes contract, installation and maintenance |
+| S9+ | Preview inspector LANDED (localhost tool, real PDF + qpdf measurements + explicit save, en/es + light/dark brand themes — `tools/scripts/preview/`); editor/WYSIWYG stays out of scope v1; optional script runner and new languages by demand | Real PDF, measurements, explicit file saving; each new SDK passes contract, installation and maintenance |
 
 S0 is not a cosmetic demo: compare direct Chromium, candidate engine and PDF backend. If startup cost prevents the goal, evaluate batch, resource optimization and alternatives before settling on Rust/FFI as a speed justification. If it cannot be distributed safely, limit platforms/content or change engine. If PHP FFI is not viable, bundled private worker; if both blocked, document incompatibility.
 

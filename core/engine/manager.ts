@@ -133,7 +133,7 @@ export async function ensureEngine(policy: EnginePolicy = 'pinned'): Promise<str
 				controller.enqueue(chunk);
 			},
 		});
-		await pipeline(Readable.fromWeb(res.body as never), counted, sink);
+		await pipeline(Readable.fromWeb(res.body as never), counted as never, sink);
 		// Streaming SHA-256 verification BEFORE extraction/execution.
 		const hash = createHash('sha256');
 		for await (const chunk of createReadStream(zip)) hash.update(chunk);
