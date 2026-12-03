@@ -1,0 +1,375 @@
+#!/usr/bin/env bun
+// YamPdf local validation gate (documents stage, pre-alpha).
+// Tools convention: tools/scripts/{purpose}/{name}.script.ts, TypeScript + Bun
+// (PROJECT-POLICY §3.1). Checks, without network access:
+//  1. Required planning/agent documents exist.
+//  2. README references the real branding assets and every relative link resolves.
+//  3. delendai.config.json (JSONC) parses and declares develop/main branches.
+//  4. Every proposal markdown carries id/status frontmatter.
+//  5. English-only rule stated in policy and agent files.
+//  6. Tools convention: no .sh/.mjs tools outside documented necessity exceptions.
+// When product code lands, this gate grows real typecheck/test steps; until
+// then it must never claim to test code that does not exist.
+import { spawnSync } from 'node:child_process';
+import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
+const failures: string[] = [];
+const ok = (label: string) => console.log(`  ok  ${label}`);
+const fail = (label: string, why: string) => failures.push(`${label}: ${why}`);
+
+const requiredDocs = [
+	'README.md',
+	'AGENTS.md',
+	'CLAUDE.md',
+	'.github/copilot-instructions.md',
+	'docs/planning/PLAN.md',
+	'docs/planning/ROADMAP.md',
+	'docs/planning/RISK-ADR.md',
+	'docs/planning/01-product.md',
+	'docs/planning/support-matrix.json',
+	'assets/branding/banner.png',
+	'assets/branding/logo.png',
+	'assets/branding/favicon.svg',
+];
+
+function checkStructure(): void {
+	for (const rel of requiredDocs) {
+		if (existsSync(join(root, rel))) ok(rel);
+		else fail(rel, 'missing required file');
+	}
+}
+
+function checkReadmeLinks(): void {
+	const readmePath = join(root, 'README.md');
+	if (!existsSync(readmePath)) { fail('README.md', 'missing'); return; }
+	const text = readFileSync(readmePath, 'utf8');
+	for (const asset of ['assets/branding/banner.png']) {
+		if (text.includes(asset)) ok(`README references ${asset}`);
+		else fail('README', `does not reference ${asset}`);
+	}
+	const linkRe = /\]\(([^)#\s]+)(?:#[^)]*)?\)/gu;
+	let m: RegExpExecArray | null;
+	while ((m = linkRe.exec(text)) !== null) {
+		const target = m[1]!;
+		if (/^[a-z]+:/iu.test(target)) continue; // external URL, not checked offline
+		if (!existsSync(join(root, target))) fail('README link', `${target} does not resolve`);
+	}
+	ok('README relative links resolve');
+}
+
+function stripJsonComments(text: string): string {
+	let out = '';
+	let inString = false;
+	for (let i = 0; i < text.length; i++) {
+		const c = text[i]!;
+		if (inString) {
+			out += c;
+			if (c === '\\') out += text[++i] ?? '';
+			else if (c === '"') inString = false;
+		} else if (c === '"') {
+			inString = true;
+			out += c;
+		} else if (c === '/' && text[i + 1] === '/') {
+			while (i < text.length && text[i] !== '\n') i++;
+			out += '\n';
+		} else out += c;
+	}
+	return out;
+}
+
+function checkConfig(): void {
+	const p = join(root, 'delendai.config.json');
+	if (!existsSync(p)) { fail('delendai.config.json', 'missing'); return; }
+	try {
+		const cfg = JSON.parse(stripJsonComments(readFileSync(p, 'utf8')));
+		const b = cfg.development?.branches;
+		if (b?.integration === 'develop' && b?.release === 'main') ok('branches develop/main declared');
+		else fail('delendai.config.json', 'development.branches must be integration=develop, release=main');
+	} catch (e) {
+		fail('delendai.config.json', `does not parse: ${(e as Error).message}`);
+	}
+}
+
+function walkProposals(dir: string, acc: string[] = []): string[] {
+	if (!existsSync(dir)) return acc;
+	for (const name of readdirSync(dir)) {
+		const p = join(dir, name);
+		if (statSync(p).isDirectory()) walkProposals(p, acc);
+		else if (name.endsWith('.md')) acc.push(p);
+	}
+	return acc;
+}
+
+function checkProposals(): void {
+	const dir = join(root, 'docs/delendai/proposals');
+	for (const p of walkProposals(dir)) {
+		const text = readFileSync(p, 'utf8');
+		if (/^---\r?\n[\s\S]*?\bid:\s*\S+/u.test(text) && /\bstatus:\s*\S+/u.test(text)) continue;
+		fail(p.slice(root.length + 1), 'missing id/status frontmatter');
+	}
+	ok('proposal frontmatter');
+}
+
+function checkEnglishRule(): void {
+	const carriers = [
+		'docs/delendai/PROJECT-POLICY.md',
+		'AGENTS.md',
+		'CLAUDE.md',
+		'.github/copilot-instructions.md',
+	];
+	for (const rel of carriers) {
+		const p = join(root, rel);
+		if (!existsSync(p)) { fail(rel, 'missing'); return; }
+		const text = readFileSync(p, 'utf8');
+		if (/english/iu.test(text)) ok(`English-only rule stated in ${rel}`);
+		else fail(rel, 'does not state the English-only language rule');
+	}
+}
+
+function walkFiles(dir: string, acc: string[] = []): string[] {
+	if (!existsSync(dir)) return acc;
+	for (const name of readdirSync(dir)) {
+		if (name === 'node_modules' || name.startsWith('.')) continue;
+		const p = join(dir, name);
+		if (statSync(p).isDirectory()) walkFiles(p, acc);
+		else acc.push(p);
+	}
+	return acc;
+}
+
+function checkToolsConvention(): void {
+	// PROJECT-POLICY §3.1: every source file is {name}.{type}.{ext}. Tools are
+	// TypeScript+Bun under tools/; product sources (core/, bindings TS) carry
+	// the same double extension. Exceptions: index.ts barrels, *.spec.ts tests.
+	const policy = readFileSync(join(root, 'docs/delendai/PROJECT-POLICY.md'), 'utf8');
+	if (!/tools\/scripts\/\{purpose\}\/\{name\}\.script\.ts/u.test(policy)) {
+		fail('PROJECT-POLICY.md', 'does not state the tools convention (§3.1)');
+		return;
+	}
+	if (!/Naming convention \(owner rule/u.test(policy)) {
+		fail('PROJECT-POLICY.md', '§3.1 must state the repo-wide naming convention');
+		return;
+	}
+	ok('tools convention stated in policy');
+	const toolsDir = join(root, 'tools');
+	if (!existsSync(toolsDir)) {
+		fail('tools/', 'directory missing — tools must live under tools/');
+		return;
+	}
+	const isBarrelOrTest = (base: string): boolean => base === 'index.ts' || base.endsWith('.spec.ts');
+	const hasType = (rel: string): boolean => /\.[a-z-]+\.ts$/u.test(rel);
+	for (const p of walkFiles(toolsDir)) {
+		const rel = p.slice(root.length + 1);
+		const base = rel.split('/').pop()!;
+		if (/\.(sh|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
+		else if (/\.mjs$/u.test(rel)) {
+			// Plain-Node smokes are a documented necessity exception: they prove
+			// the transport works WITHOUT bun (version-agnostic requirement).
+			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
+			if (!/necessity|agnostic|plain Node/iu.test(head)) fail(rel, '.mjs tool lacks a necessity header (plain-Node proof)');
+			else if (!/\.script\.mjs$/u.test(rel)) fail(rel, '.mjs tool must follow {name}.script.mjs');
+		}
+		else if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) fail(rel, 'missing the {name}.{type}.ts double extension');
+		else if (/\.(php|py)$/u.test(rel)) {
+			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
+			if (!/necessity|exercise|runtime|smoke/iu.test(head)) fail(rel, 'non-TS tool lacks a necessity header comment');
+		}
+	}
+	// The core is Rust: core/ holds the crate (Cargo.toml, src/, tests/,
+	// include/) plus the contract schema. A .ts implementation file under
+	// core/src or core root fails the gate — there is no second core.
+	if (!existsSync(join(root, 'core/Cargo.toml'))) fail('core/', 'the Rust crate manifest core/Cargo.toml is missing');
+	for (const p of walkFiles(join(root, 'core'))) {
+		const rel = p.slice(root.length + 1);
+		if (/\.ts$/u.test(p) && !rel.startsWith('core/contract/')) fail(rel, 'TypeScript implementation under core/ — the core is Rust only');
+	}
+	ok('core/ is the Rust crate (no TS implementation)');
+	// Product sources: same rule (owner naming). Rust/PHP/Python bindings keep
+	// their language formats per §3.1; the TS surface bindings/ts/src is audited.
+	for (const productDir of [join('bindings', 'ts', 'src')]) {
+		for (const p of walkFiles(join(root, productDir))) {
+			const rel = p.slice(root.length + 1);
+			const base = rel.split('/').pop()!;
+			if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) {
+				fail(rel, 'product source missing the {name}.{type}.ts double extension (§3.1)');
+			}
+		}
+	}
+	// No stray tool scripts at the repo root legacy locations.
+	for (const legacy of ['scripts', 'spike']) {
+		const dir = join(root, legacy);
+		if (!existsSync(dir)) continue;
+		for (const p of walkFiles(dir)) {
+			if (/\.(sh|mjs)$/u.test(p)) fail(p.slice(root.length + 1), `legacy tool location — migrate to tools/scripts/…`);
+		}
+	}
+	ok('tools convention layout');
+}
+
+function checkCrossLanguagePaths(): void {
+	// The ONLY worker is the native Rust binary. Every binding must reference
+	// it (core/target/release/yampdf-worker); a bun/TS worker path fails this
+	// gate — adapters never carry a second implementation.
+	const bindings = [
+		'bindings/ts/src/client.service.ts',
+		'bindings/python/src/yampdf/client.py',
+		'bindings/php/src/Client.php',
+	];
+	for (const file of bindings) {
+		const p = join(root, file);
+		if (!existsSync(p)) { fail(file, 'binding file missing'); continue; }
+		const text = readFileSync(p, 'utf8');
+		// Python uses pathlib joins — normalize separators before matching.
+		const flat = text.replace(/["']\s*\/\s*["']/g, '/');
+		if (!flat.includes('core/target/release/yampdf-worker'))
+			fail(file, 'binding must reference the native Rust worker (core/target/release/yampdf-worker)');
+		if (/worker\.service\.ts|standalone\.script\.ts/.test(text))
+			fail(file, 'references a TS worker — the native worker is the only runtime');
+		if (/'bun'|"bun"|\['bun'|spawn\('bun'/.test(text) && /worker/i.test(text) && file.endsWith('Client.php'))
+			fail(file, 'PHP must not spawn bun for the worker');
+	}
+	ok('bindings reference the native Rust worker only (no TS-worker fallback)');
+}
+
+function checkDependabot(): void {
+	// Libraries stay current (owner requirement): dependabot must watch the
+	// Rust crate at /core and every adapter package ecosystem.
+	const p = join(root, '.github/dependabot.yml');
+	if (!existsSync(p)) { fail('.github/dependabot.yml', 'missing — dependency updates are not automated'); return; }
+	const text = readFileSync(p, 'utf8');
+	if (!/^version: 2$/mu.test(text)) fail('.github/dependabot.yml', 'must declare version: 2');
+	for (const [eco, dir] of [['cargo', '/core'], ['npm', '/'], ['pip', '/bindings/python'], ['composer', '/bindings/php'], ['github-actions', '/']] as const) {
+		// Find the ecosystem entry, then require its directory line nearby.
+		const i = text.indexOf(`package-ecosystem: "${eco}"`);
+		if (i < 0) { fail('.github/dependabot.yml', `missing ${eco} ecosystem`); continue; }
+		const block = text.slice(i, text.indexOf('package-ecosystem:', i + 1) > 0 ? text.indexOf('package-ecosystem:', i + 1) : text.length);
+		if (!block.includes(`directory: "${dir}"`)) fail('.github/dependabot.yml', `missing ${eco} updates for ${dir}`);
+	}
+	ok('dependabot watches core/ (cargo) + npm/pip/composer/actions');
+}
+
+function checkRustNaming(): void {
+	// Owner naming rule, Rust-pertinent format (policy §3.1): module
+	// identifiers cannot contain points (compiler constraint), so every Rust
+	// source is {name}_{type}.rs; lib.rs / main.rs / mod.rs are the resolver
+	// barrels (same role as index.ts). Domain folders group responsibilities.
+	const crateDir = join(root, 'core', 'src');
+	if (!existsSync(crateDir)) { fail('core/src', 'Rust crate sources missing'); return; }
+	const allowed = /^(lib|main|mod)\.rs$/u;
+	const typed = /^[a-z0-9]+(_[a-z0-9]+)*_[a-z]+\.rs$/u;
+	let n = 0;
+	for (const p of walkFiles(crateDir)) {
+		const base = p.split('/').pop()!;
+		if (!base.endsWith('.rs')) continue;
+		n++;
+		if (!allowed.test(base) && !typed.test(base)) fail(p.slice(root.length + 1), 'Rust source must be {name}_{type}.rs (points are illegal in module names) or lib/main/mod.rs');
+	}
+	// Architectural domains: each responsibility owns a folder with a barrel.
+	for (const domain of ['contract', 'engine', 'render', 'pdf', 'io', 'styles', 'transport', 'abi']) {
+		if (!existsSync(join(crateDir, domain, 'mod.rs'))) fail(`core/src/${domain}`, 'domain folder missing its mod.rs barrel');
+	}
+	ok(`Rust naming audited (${n} files, {name}_{type}.rs) + 8 domain folders`);
+}
+
+function checkNoBytecode(): void {
+	// Build artifacts never enter version control (owner: no legacy remnants).
+	// __pycache__/*.pyc were tracked historically — audit the INDEX, not the
+	// working tree (tests regenerate them locally and gitignore hides them).
+	const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
+	const tracked = (r.stdout ?? '').split('\n').filter((f) => /__pycache__|\.pyc$/u.test(f));
+	if (tracked.length > 0) fail('git index', `tracked bytecode: ${tracked.slice(0, 3).join(', ')} — remove from version control`);
+	else ok('no tracked bytecode (__pycache__/.pyc)');
+	// No legacy wording ANYWHERE in product surfaces: the project reads as
+	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
+	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
+	// finding); the gate now walks every product file, not a fixed set.
+	const productDirs = ['bindings', 'core', 'tools'];
+	const productFiles = ['README.md', 'docs/packaging.md', 'docs/engine-management.md', 'docs/quality.md'];
+	const offenders: string[] = [];
+	const self = join(root, 'tools/scripts/validate/validate.script.ts');
+	const sweep = (p: string): void => {
+		if (p === self) return; // the auditor necessarily contains the literal it searches
+		if (/\.(ts|py|php|json|md|toml|rs)$/u.test(p) && /PROVISIONAL/u.test(readFileSync(p, 'utf8'))) offenders.push(p.slice(root.length + 1));
+	};
+	for (const d of productDirs) for (const p of walkFiles(join(root, d))) sweep(p);
+	for (const f of productFiles) { const p = join(root, f); if (existsSync(p)) sweep(p); }
+	if (offenders.length > 0) fail('legacy wording', `PROVISIONAL in: ${offenders.slice(0, 5).join(', ')} — use pre-alpha, contract v0`);
+	else ok('no legacy PROVISIONAL wording (recursive product sweep)');
+}
+
+function checkShortcuts(): void {
+	// Owner ergonomics (explicit request): bun run preview and the other
+	// owner-facing commands are package.json shortcuts to real tool paths.
+	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+	const scripts = pkg.scripts ?? {};
+	const required: Record<string, string> = {
+		preview: 'tools/scripts/preview/preview.script.ts',
+		build: 'tools/scripts/rust/build.script.ts',
+		validate: 'tools/scripts/validate/validate.script.ts',
+		test: 'tools/scripts/rust/fixtures.script.ts',
+		'test:pdf': 'tools/scripts/rust/pdf-parity.script.ts',
+		'test:engine': 'tools/scripts/rust/engine-parity.script.ts',
+		'test:worker': 'tools/scripts/rust/worker-parity.script.ts',
+		package: 'tools/scripts/package/build-package.script.ts',
+		smoke: 'tools/scripts/package/smoke-install.script.ts',
+	};
+	for (const [name, target] of Object.entries(required)) {
+		const cmd = scripts[name];
+		if (!cmd) { fail('package.json', `missing shortcut: bun run ${name}`); continue; }
+		if (!cmd.includes(target)) fail('package.json', `shortcut ${name} does not point at ${target}`);
+		else if (!existsSync(join(root, target))) fail('package.json', `shortcut ${name} target missing: ${target}`);
+	}
+	ok('owner shortcuts present (preview/build/validate/test/test:*/package/smoke)');
+}
+
+function checkWorkflows(): void {
+	// S12 tiered CI: every workflow parses as YAML (structural sanity without
+	// a YAML dep: balanced indentation + required keys) and the design audit
+	// runs as its own tool (tools/scripts/ci/workflows.script.ts).
+	const wfDir = join(root, '.github/workflows');
+	if (!existsSync(wfDir)) { fail('.github/workflows', 'missing'); return; }
+	const names = readdirSync(wfDir).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'));
+	for (const required of ['pr.yml', 'nightly.yml', 'release.yml']) {
+		if (!names.includes(required)) fail('.github/workflows', `missing tiered workflow ${required}`);
+	}
+	if (names.includes('validate.yml')) fail('.github/workflows', 'monolithic validate.yml must be retired (tiered CI replaces it)');
+	for (const n of names) {
+		const text = readFileSync(join(wfDir, n), 'utf8');
+		if (!/^name: /mu.test(text)) fail(n, 'workflow missing name:');
+		if (!/^on:/mu.test(text) && !/^"on":/mu.test(text) && !/^true:/mu.test(text)) fail(n, 'workflow missing trigger (on:)');
+		if (!/^jobs:/mu.test(text)) fail(n, 'workflow missing jobs:');
+		if (/\t/u.test(text)) fail(n, 'YAML must not contain tabs');
+	}
+	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs`);
+}
+
+const steps: Record<string, () => void> = {
+	structure: checkStructure,
+	readme: checkReadmeLinks,
+	language: checkEnglishRule,
+	config: checkConfig,
+	proposals: checkProposals,
+	tools: checkToolsConvention,
+	bindingPaths: checkCrossLanguagePaths,
+	dependabot: checkDependabot,
+	rustNaming: checkRustNaming,
+	bytecode: checkNoBytecode,
+	shortcuts: checkShortcuts,
+	workflows: checkWorkflows,
+};
+
+console.log('yampdf validate (documents stage)');
+for (const [name, fn] of Object.entries(steps)) {
+	if (only && name !== only) continue;
+	fn();
+}
+if (failures.length > 0) {
+	console.error(`\nFAILED (${failures.length}):`);
+	for (const f of failures) console.error(`  - ${f}`);
+	process.exit(1);
+}
+console.log('\nvalidate: PASS');
