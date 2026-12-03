@@ -53,12 +53,14 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - review-implementer: qwen-4-max
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`, `LICENSE`, `README.md`, `package.json`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
