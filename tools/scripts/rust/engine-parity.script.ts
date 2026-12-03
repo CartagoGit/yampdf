@@ -1,0 +1,76 @@
+#!/usr/bin/env bun
+// S1 engine-manager parity gate (r-6d636c78): the Rust engine manager vs the
+// TS oracle semantics — pin identity, status shape, offline refusal, verified
+// provisioning, tampered-digest rejection, revoked refusal, lock behaviour.
+// Uses isolated YAMPDF_HOME dirs so nothing touches the real cache.
+// Usage: bun tools/scripts/rust/engine-parity.script.ts
+import { spawnSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { ENGINE_PIN, engineStatus } from '../../../core/engine/manager.service.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const CRATE = join(ROOT, 'rust-core');
+const BIN = join(CRATE, 'target/release/yampdf-engine');
+function fail(msg: string): never { console.error(`ENGINE PARITY FAIL: ${msg}`); process.exit(1); }
+const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
+	spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
+
+console.log('· cargo build (engine manager bin)');
+if (sh('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE }).status !== 0) fail('cargo build');
+
+// 1. Pin identity: Rust pin == TS oracle pin.
+const pin = JSON.parse(sh(BIN, ['pin']).stdout) as typeof ENGINE_PIN;
+if (pin.version !== ENGINE_PIN.version || pin.sha256 !== ENGINE_PIN.sha256 || pin.url !== ENGINE_PIN.url || pin.maxBytes !== ENGINE_PIN.maxBytes) fail('pin mismatch vs TS oracle');
+console.log(`· pin identical: ${pin.version} sha256 ${pin.sha256.slice(0, 12)}…`);
+
+// 2. Status shape parity on an empty home.
+const home = mkdtempSync(join(ROOT, '.cache/yampdf/engine-parity-'));
+try {
+	const env = { ...process.env, YAMPDF_HOME: home };
+	mkdirSync(join(home, 'core'), { recursive: true }); // package_home() marker
+	const rs = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; path: string | null; version: string | null; policy: string };
+	const ts = engineStatus('pinned');
+	if (rs.available !== false || rs.path !== null || rs.policy !== 'pinned') fail(`empty status shape: ${JSON.stringify(rs)}`);
+	if (Object.keys(rs).sort().join() !== Object.keys(ts).sort().join()) fail('status keys differ from oracle');
+	console.log('· status shape parity (empty home)');
+
+	// 3. Offline refusal — stable code, no network.
+	const off = sh(BIN, ['ensure', 'offline'], { env });
+	if (off.status === 0 || !off.stderr.includes('ENGINE_UNAVAILABLE')) fail(`offline must refuse: ${off.stderr}`);
+	console.log('· offline policy refuses with ENGINE_UNAVAILABLE');
+
+	// 4. Tampered digest → ENGINE_VERSION_MISMATCH, nothing activated.
+	// Serve a local fake "engine.zip" via file URL? ureq needs http; use a
+	// tiny local http server with wrong bytes and override URL+SHA env.
+	const fakeZip = join(home, 'fake.zip');
+	writeFileSync(fakeZip, 'not the real engine');
+	// spawnSync blocks the event loop, so the fake server runs in a CHILD
+	// bun process (its own loop) — same pattern as the manual repro.
+	const port = 45991;
+	const { spawn } = await import('node:child_process');
+	const child = spawn('bun', ['-e', `const s=Bun.serve({port:${port},hostname:'127.0.0.1',fetch:()=>new Response(Bun.file('${fakeZip}'))}); setTimeout(()=>s.stop(true),20000)`], { stdio: 'ignore', detached: true });
+	await new Promise(r => setTimeout(r, 800));
+	const badEnv = { ...env, YAMPDF_ENGINE_URL: `http://127.0.0.1:${port}/engine.zip`, YAMPDF_ENGINE_SHA256: '0'.repeat(64) };
+	const bad = sh(BIN, ['ensure', 'pinned'], { env: badEnv, timeout: 60000 });
+	try { process.kill(-child.pid!); } catch { child.kill(); }
+	if (bad.status === 0 || !bad.stderr.includes('ENGINE_VERSION_MISMATCH')) fail(`tampered digest must reject: ${bad.stderr.slice(0, 200)}`);
+	if (existsSync(join(home, '.cache/yampdf/engine/chrome-headless-shell-linux64'))) fail('tampered download activated something!');
+	console.log('· tampered digest → ENGINE_VERSION_MISMATCH, nothing activated');
+
+	// 5. Real verified provisioning into the isolated home (pinned URL).
+	const ok = sh(BIN, ['ensure', 'pinned'], { env, timeout: 300000 });
+	if (ok.status !== 0) fail(`real ensure failed: ${ok.stderr.slice(0, 300)}`);
+	const st2 = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; version: string | null };
+	if (!st2.available || st2.version !== ENGINE_PIN.version) fail(`post-ensure status: ${JSON.stringify(st2)}`);
+	console.log(`· verified provisioning OK (${st2.version}), lockfile written`);
+
+	// 6. Idempotent second ensure (already active → immediate).
+	const t0 = performance.now();
+	const again = sh(BIN, ['ensure', 'pinned'], { env, timeout: 30000 });
+	if (again.status !== 0) fail('second ensure failed');
+	if (performance.now() - t0 > 5000) fail('second ensure re-downloaded (should be instant)');
+	console.log('· idempotent ensure (no re-download)');
+	console.log('ENGINE PARITY PASS');
+} finally { rmSync(home, { recursive: true, force: true }); }

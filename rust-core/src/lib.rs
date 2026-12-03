@@ -20,6 +20,7 @@ pub mod styles_service;
 pub mod planner_service;
 pub mod worker_service;
 pub mod compose_service;
+pub mod engine_manager_service;
 
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};
