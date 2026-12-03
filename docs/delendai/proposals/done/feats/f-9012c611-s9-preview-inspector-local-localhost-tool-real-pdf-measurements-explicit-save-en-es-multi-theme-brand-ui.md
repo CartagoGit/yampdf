@@ -2,16 +2,16 @@
 id: f-9012c611
 title: "S9: preview inspector — local localhost tool, real PDF + measurements + explicit save, en/es + multi-theme brand UI"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T08:52:20.769Z
-last-transition-id: c092101b-82b6-4786-94e0-8f59f2079a5f
-last-correlation-id: c092101b-82b6-4786-94e0-8f59f2079a5f
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T09:10:49.689Z
+last-transition-id: 6b979a85-4d45-41af-91aa-ef5df78a0b52
+last-correlation-id: 6b979a85-4d45-41af-91aa-ef5df78a0b52
+last-transition-from: review
+last-transition-at: 2026-12-03T09:14:22.064Z
 shipped-in:
   - "6834ef614c35"
 ---
