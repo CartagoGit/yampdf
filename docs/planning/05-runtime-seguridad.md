@@ -1,28 +1,28 @@
-# 05 — Runtime, caché, privacidad y actualizaciones
+# 05 — Runtime, cache, privacy and updates
 
-## Política de motores
-La especificación CSS no es ejecutable. El motor implementa las capacidades reales. La actualización debe seleccionar la última versión compatible y validada, nunca descargar y ejecutar la última versión arbitraria sin control. Versiones del core/wrapper no se auto-reemplazan a espaldas del gestor de dependencias.
+## Engine policy
+The CSS specification is not executable. The engine implements the real capabilities. Updates must select the latest compatible and validated version, never download and run the latest arbitrary version without control. Core/wrapper versions are not self-replaced behind the dependency manager's back.
 
-Modos: `auto` (propuesta por defecto, última aprobada, comprobación al iniciar render si venció TTL); `latest-compatible` estricto (comprobar antes del trabajo, descargar y validar si procede); `pinned` (versión exacta + lock y recursos fijados); `offline` (sin consultas/descargas). Configuración explícita, respetar políticas corporativas y proxies. TTL propuesto 24h, configurable; no hacer llamada de red en cada etiqueta. Timeout corto para metadatos. Un trabajo fija su versión al inicio. Sin procesos de actualización residentes. Primera descarga puede ser lenta y no forma parte del benchmark caliente. Permitir preaprovisionar vía función de librería o herramienta opcional.
+Modes: `auto` (proposed default, latest approved, check at render start if TTL expired); strict `latest-compatible` (check before the job, download and validate if applicable); `pinned` (exact version + lock and pinned resources); `offline` (no queries/downloads). Explicit configuration, respect corporate policies and proxies. Proposed TTL 24h, configurable; do not make a network call per label. Short timeout for metadata. A job pins its version at start. No resident update processes. The first download may be slow and is not part of the warm benchmark. Allow pre-provisioning via a library function or optional tool.
 
-Implementación por fases: primero versión fija verificada; luego manifiesto de compatibilidad y updater basado en TUF o biblioteca auditada. CI valida candidato upstream (PDF visual, tamaños, seguridad, instalación) y publica metadata firmada con hashes, tamaños, plataforma, versión y expiración. Locks interproceso, descarga a temporal, tamaño limitado, verificación previa a extracción/ejecución, defensa contra traversal/symlinks, activación atómica; conservar versión anterior válida para recuperación según política de seguridad, no volver a una versión revocada. Si manifiesto caducado o firma incorrecta, no instalar; política documentada para usar runtime local previamente verificado y no revocado o fallar. No falsear 'última versión' cuando offline. Test de descarga interrumpida, concurrente, firma incorrecta y versión incompatible. No afirmar que pasar tests equivale a seguridad demostrada.
+Phased implementation: first a verified fixed version; then a compatibility manifest and an updater based on TUF or an audited library. CI validates the upstream candidate (visual PDF, sizes, security, installation) and publishes signed metadata with hashes, sizes, platform, version and expiration. Inter-process locks, download to temporary, size limit, verification before extraction/execution, defense against traversal/symlinks, atomic activation; keep the previous valid version for recovery according to the security policy, never return to a revoked version. If the manifest is expired or the signature is wrong, do not install; documented policy for using a previously verified, non-revoked local runtime or failing. Do not fake 'latest version' when offline. Test interrupted, concurrent download, wrong signature and incompatible version. Do not claim that passing tests equals demonstrated security.
 
-## Caché
+## Cache
 ```
 .cache/yampdf/
   .gitignore
-  styles/   # solo si se habilita caché persistente
-  assets/   # opt-in y con límites
-  tmp/      # permisos privados, limpieza al finalizar
-  preview/  # temporales de desarrollo
-  logs/     # redactados, opt-in
+  styles/   # only if persistent cache is enabled
+  assets/   # opt-in and with limits
+  tmp/      # private permissions, cleanup on completion
+  preview/  # development temporaries
+  logs/     # redacted, opt-in
 ```
-Crear `.gitignore` interno con `*` y `!.gitignore` al crear la caché; recomendar o aplicar con permiso `/.cache/yampdf/` en el root. No modificar configuración de Git silenciosamente. Detectar archivos ya rastreados y avisar (ignore no los elimina). Si no hay proyecto/escritura, usar temporal privado del sistema o ruta configurada y limpiar. Datos/HTML/PDF del usuario no se persisten automáticamente; cuando un motor necesita temporales, borrado best effort, no garantía contra crash/forense. Cuotas, TTL, locks, limpieza de huérfanos y no borrar trabajos activos. Runtimes grandes en caché de usuario separada de caché del proyecto (XDG/LocalAppData/Library Caches), compartición solo entre ámbitos de confianza equivalentes.
+Create an internal `.gitignore` with `*` and `!.gitignore` when creating the cache; recommend or apply with permission `/.cache/yampdf/` at the root. Do not modify Git configuration silently. Detect already-tracked files and warn (ignore does not remove them). If there is no project/write access, use a private system temporary or configured path and clean up. User data/HTML/PDF is not persisted automatically; when an engine needs temporaries, best-effort deletion, no guarantee against crash/forensics. Quotas, TTL, locks, orphan cleanup and do not delete active jobs. Large runtimes in a user cache separate from the project cache (XDG/LocalAppData/Library Caches), sharing only between equivalent trust scopes.
 
-## Modelo de amenaza
-HTML/templates/CSS/JS, PDF existentes, fuentes y recursos pueden ser maliciosos. Chrome for Testing y headless-shell están destinados a contenido confiable según Chromium; el MVP declara exclusivamente documentos de confianza. Los datos de negocio deben escaparse en el lenguaje anfitrión. Incluso contenido de confianza puede referenciar URLs inesperadas. Para HTML de terceros, no ampliar soporte hasta tener una estrategia de parches, aislamiento y auditoría validada.
+## Threat model
+HTML/templates/CSS/JS, existing PDFs, fonts and resources may be malicious. Chrome for Testing and headless-shell are intended for trusted content according to Chromium; the MVP declares exclusively trusted documents. Business data must be escaped in the host language. Even trusted content can reference unexpected URLs. For third-party HTML, do not expand support until there is a validated patching, isolation and auditing strategy.
 
-Por defecto: JS y red del documento deshabilitados salvo autorización; recursos locales limitados a roots explícitos; validar URLs/redirecciones, SSRF, DNS/IP privados/metadatos cloud y file://; evitar exfiltración por CSS, imágenes y fuentes. Usar aislamiento de proceso/SO y sandbox real, no confiar solo en interceptación de red CDP. Restringir entorno heredado y permisos, evitar exposición de credenciales, depuración remota no pública (preferir pipe local), perfiles únicos. Limitar tiempo, memoria, tamaño, cantidad de páginas, profundidad y descompresión. Limpiar árbol de procesos en success/error/cancel, con pruebas específicas Windows/Linux/macOS. No usar shell interpolation. Sin telemetría ni subida de documentos por defecto.
+By default: document JS and network disabled unless authorized; local resources limited to explicit roots; validate URLs/redirects, SSRF, private DNS/IP/cloud metadata and file://; prevent exfiltration via CSS, images and fonts. Use process/OS isolation and a real sandbox, do not rely only on CDP network interception. Restrict inherited environment and permissions, avoid credential exposure, non-public remote debugging (prefer local pipe), unique profiles. Limit time, memory, size, page count, depth and decompression. Clean up the process tree on success/error/cancel, with specific Windows/Linux/macOS tests. No shell interpolation. No telemetry or document upload by default.
 
-## Licencias
-Inventario de licencias de Chromium/Skia, binarios upstream, Sass, qpdf, fuentes y cualquier dependencia. Registrar procedencia y SBOM; revisar obligaciones de redistribución, avisos y nombres de marca. Licencia del proyecto (propuesta MIT o Apache-2.0) requiere aprobación. No asumir licencia del código fuente igual a términos de cualquier binario distribuido.
+## Licenses
+License inventory of Chromium/Skia, upstream binaries, Sass, qpdf, fonts and any dependency. Record provenance and SBOM; review redistribution obligations, notices and trademark names. Project license (proposed MIT or Apache-2.0) requires approval. Do not assume the source code license equals the terms of any distributed binary.

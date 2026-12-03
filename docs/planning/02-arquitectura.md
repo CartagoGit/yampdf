@@ -1,43 +1,43 @@
-# 02 — Arquitectura y ciclo de vida
+# 02 — Architecture and lifecycle
 
-## Diagrama lógico
+## Logical diagram
 
 ```text
-Aplicación (TS / PHP / Python / otros)
-  -> API funcional + constructor opcional
-  -> normalización de tipos, rutas, callbacks y recursos en el SDK
-  -> contrato versionado de trabajo
-  -> C ABI o transporte privado de proceso
+Application (TS / PHP / Python / others)
+  -> functional API + optional builder
+  -> normalization of types, paths, callbacks and resources in the SDK
+  -> versioned job contract
+  -> C ABI or private process transport
   -> Rust core / planner
-       -> compilador de estilos bajo demanda
-       -> renderizador HTML bajo demanda
-       -> procesador PDF bajo demanda
-  -> resultado binario / diagnósticos / fichero explícito
-  -> cierre y limpieza
+       -> on-demand style compiler
+       -> on-demand HTML renderer
+       -> on-demand PDF processor
+  -> binary result / diagnostics / explicit file
+  -> shutdown and cleanup
 ```
 
-La C ABI y el transporte privado son dos fronteras posibles, no dos motores. Probar primero un proceso privado distribuido con el paquete: reduce fricción en PHP y aísla fallos nativos. No exponerlo como CLI obligatoria. Medir su sobrecarga frente a FFI y elegir por entorno; ofrecer C ABI para integradores. Un proceso privado no es un servidor ni un servicio residente. Si la ejecución de procesos y FFI están prohibidas, no hay garantía de soporte.
+The C ABI and the private transport are two possible boundaries, not two engines. Test first a private process distributed with the package: it reduces friction in PHP and isolates native failures. Do not expose it as a mandatory CLI. Measure its overhead against FFI and choose per environment; offer the C ABI for integrators. A private process is not a server or a resident service. If process execution and FFI are both prohibited, there is no support guarantee.
 
-## Backend HTML
-Candidato inicial: Chromium mediante CDP, `Page.printToPDF` con tamaño CSS preferido y fondos habilitados, lectura por stream si está disponible. Evaluar Chrome Headless Shell para contenido confiable y una distribución Chromium mantenida/compatible para otros escenarios; no seleccionar un binario definitivo sin verificar licencia, sandbox, parches, plataformas y huella. Google limita Chrome for Testing y headless-shell a contenido confiable. No prometer uso con HTML hostil. No compilar Blink/Skia propios ni Chromium en cada PR. Adaptador interno `Renderer` con capacidades, versión, initialize/render/close; no exponer detalles CDP en la API pública.
+## HTML backend
+Initial candidate: Chromium via CDP, `Page.printToPDF` with preferred CSS size and backgrounds enabled, stream reading if available. Evaluate Chrome Headless Shell for trusted content and a maintained/compatible Chromium distribution for other scenarios; do not select a definitive binary without verifying license, sandbox, patches, platforms and footprint. Google restricts Chrome for Testing and headless-shell to trusted content. Do not promise use with hostile HTML. Do not compile our own Blink/Skia or Chromium on every PR. Internal `Renderer` adapter with capabilities, version, initialize/render/close; do not expose CDP details in the public API.
 
-Ciclo: resolver versión y plataforma una vez; iniciar browser con perfil temporal aislado; preparar recursos; cargar contenido en un origen aislado; emular medio print; esperar fuentes e imágenes con plazo; imprimir; comprobar dimensiones/páginas; cerrar árbol de procesos incluso ante fallo, timeout o cancelación. JS desactivado o restringido por defecto; modo de ejecución explícito. No usar `--no-sandbox` como solución predeterminada. Validar orígenes, límites y acceso a archivos (ver 05).
+Lifecycle: resolve version and platform once; start the browser with an isolated temporary profile; prepare resources; load content in an isolated origin; emulate print media; wait for fonts and images with a deadline; print; check dimensions/pages; close the process tree even on failure, timeout or cancellation. JS disabled or restricted by default; explicit execution mode. Do not use `--no-sandbox` as a default solution. Validate origins, limits and file access (see 05).
 
-## Estilos
-CSS intacto al motor, salvo envoltorio/documento mínimo explícito. SCSS/Sass mediante Dart Sass (protocolo embedded o binario privado). Less/Stylus/otros vía plugins de compilación con contrato entrada, base de rutas, dependencias, CSS y diagnósticos; su distribución es posterior y puede requerir runtime propio. Procesar hojas respetando orden y origen; soportar imports, fuentes y url relativas con política de recursos. No interpretar CSS nosotros mismos. Cachear compilación solo si la clave incluye contenido, dependencias, versión y opciones. No compartir resultados privados entre usuarios.
+## Styles
+CSS passed intact to the engine, except for an explicit minimal wrapper/document. SCSS/Sass via Dart Sass (embedded protocol or private binary). Less/Stylus/others via compilation plugins with a contract for input, path base, dependencies, CSS and diagnostics; their distribution comes later and may require their own runtime. Process stylesheets respecting order and origin; support imports, fonts and relative urls with a resource policy. Do not interpret CSS ourselves. Cache compilation only if the key includes content, dependencies, version and options. Do not share private results between users.
 
-## Backend PDF
-Candidato qpdf (biblioteca C++ Apache-2.0) para operaciones estructurales. Comparar con alternativas Rust como lopdf tras pruebas de corrección, mantenimiento, licencia, memoria y robustez. Para compose: reutilizar páginas como objetos gráficos PDF, transformaciones, recorte, recursos, coordenadas y rotación; verificar que links/formularios/etiquetas se preservan o advertir qué se pierde. No suponer que qpdf resuelve por sí solo la imposición. No rasterizar por defecto. Invalidación de firmas cuando se modifica un PDF: documentar y advertir. PDF cifrado o corrupto: error definido si no es compatible.
+## PDF backend
+Candidate qpdf (Apache-2.0 C++ library) for structural operations. Compare with Rust alternatives such as lopdf after correctness, maintenance, license, memory and robustness tests. For compose: reuse pages as PDF graphic objects, transformations, clipping, resources, coordinates and rotation; verify that links/forms/labels are preserved or warn what is lost. Do not assume qpdf alone solves imposition. Do not rasterize by default. Signature invalidation when a PDF is modified: document and warn. Encrypted or corrupt PDF: defined error if not supported.
 
-## Planner de lotes
-- RenderBatch: lista ordenada de documentos independientes, un runtime por trabajo, reutilizar compilación y recursos autorizados; limitar páginas/contextos concurrentes y memoria.
-- Repeat de PDF idéntico: duplicar páginas/referencias sin Chromium, cuando sea seguro.
-- Repeat con datos: callback del anfitrión genera HTML por ítem; agrupar tamaños/estilos compatibles; no fusionar HTML de forma que cambien CSS, contadores o aislamiento. Optimizar renderización conjunta solo si las pruebas demuestran equivalencia.
-- Merge, split, inspect y compose de PDF existente: no arrancar browser ni compilador Sass.
-- No escalar etiquetas por defecto. Compose rechaza piezas que no caben; rotación y escala son opciones explícitas. Páginas mixtas conservan cajas de origen al concatenar.
-- Límite de concurrencia por proceso y pruebas de solicitudes simultáneas; no crear un browser por cada etiqueta. No prometer memoria cero ni streaming end-to-end hasta medirlo.
+## Batch planner
+- RenderBatch: ordered list of independent documents, one runtime per job, reuse compilation and authorized resources; limit concurrent pages/contexts and memory.
+- Repeat of identical PDF: duplicate pages/references without Chromium, when safe.
+- Repeat with data: host callback generates HTML per item; group compatible sizes/styles; do not merge HTML in a way that changes CSS, counters or isolation. Optimize joint rendering only if tests prove equivalence.
+- Merge, split, inspect and compose of existing PDF: do not start a browser or the Sass compiler.
+- Do not scale labels by default. Compose rejects pieces that do not fit; rotation and scaling are explicit options. Mixed pages preserve source boxes when concatenating.
+- Per-process concurrency limit and tests for simultaneous requests; do not create one browser per label. Do not promise zero memory or end-to-end streaming until measured.
 
-## Organización de repositorio propuesta
+## Proposed repository layout
 ```text
 crates/{core,protocol,renderer,pdf,styles,runtime,ffi,worker}/
 bindings/{js,php,python}/
@@ -46,9 +46,9 @@ schemas/
 fixtures/{contracts,visual,pdf,security}/
 tests/{integration,performance,packaging}/
 examples/{typescript,php,python}/
-preview/                     # fase posterior
+preview/                     # later phase
 scripts/{build,release,ci}/
 .github/workflows/
 docs/{adr,...}/
 ```
-Evitar crear crates vacíos por diseño anticipado: empezar con módulos y extraer cuando haya fronteras reales. Cargo workspace cuando existan varios crates. No duplicar lógica funcional en bindings.
+Avoid creating empty crates from anticipatory design: start with modules and extract when real boundaries exist. Cargo workspace once several crates exist. Do not duplicate functional logic in bindings.

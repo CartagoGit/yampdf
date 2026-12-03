@@ -1,17 +1,17 @@
-# 07 — Preview (opcional, después del núcleo)
+# 07 — Preview (optional, after the core)
 
-## Objetivo y límites
-Laboratorio/inspector local de documentos, no IDE universal, no intérprete de frameworks ni capturador automático de datos. No obligar a duplicar ni traducir templates. Comando opcional `yampdf preview` disponible mediante el paquete cuando se implemente. Sesión de desarrollo temporal (visor local o Tauri posterior) que termina al cerrar; no servicio de producción. No dependencia pesada en instalación base.
+## Goal and limits
+Local document laboratory/inspector, not a universal IDE, not a framework interpreter or automatic data capturer. Do not force duplicating or translating templates. Optional `yampdf preview` command available through the package when implemented. Temporary development session (local viewer or Tauri later) that ends on close; not a production service. No heavy dependency in the base installation.
 
-## Modos viables
-1. Abrir PDF existente: medir dimensiones reales de página, visualizar, zoom, guías, páginas mixtas, inspección básica. Exportar exactamente bytes vistos.
-2. HTML/CSS independiente: seleccionar varios archivos explícitamente, respetar orden y raíces/imports, edición en tabs y guardar cambios con confirmación, diff, detección de modificaciones externas. Render real con mismo motor/configuración que producción. Datos dinámicos no se interpolan automáticamente; HTML debe llegar resuelto por el anfitrión.
-3. Script de prueba: el consumidor registra una función o comando explícito del lenguaje que devuelve PDF o escribe un fichero de salida acordado. Usa el mismo código de producción con fixtures voluntarias. Frameworks/BD son responsabilidad del consumidor; no prometer ejecutar arbitrariamente componentes Angular/Blade/Livewire. El visor no analiza ni traduce código de 3000 líneas.
+## Viable modes
+1. Open existing PDF: measure real page dimensions, visualize, zoom, guides, mixed pages, basic inspection. Export exactly the bytes seen.
+2. Standalone HTML/CSS: select several files explicitly, respect order and roots/imports, tab editing and save changes with confirmation, diff, detection of external modifications. Real render with the same engine/configuration as production. Dynamic data is not interpolated automatically; HTML must arrive resolved by the host.
+3. Test script: the consumer registers a function or explicit command of the language that returns a PDF or writes an agreed output file. Uses the same production code with voluntary fixtures. Frameworks/DB are the consumer's responsibility; do not promise to arbitrarily execute Angular/Blade/Livewire components. The viewer does not analyze or translate 3000-line code.
 
-Catálogo opcional de vistas y ficheros asociados definidos explícitamente por usuario, sin esquema obligatorio para la librería. Guardar definiciones/fixtures voluntarias fuera de caché si se desean versionar. La caché no es almacén de fuentes. No importar datos en automático, no guardar resultados sin permiso excepto temporales imprescindibles.
+Optional catalog of views and associated files explicitly defined by the user, no mandatory schema for the library. Save voluntary definitions/fixtures outside the cache if they are to be versioned. The cache is not a source store. Do not import data automatically, do not save results without permission except essential temporaries.
 
-## Precisión
-Vista autoritativa: PDF realmente generado, no HTML aproximado. PDF.js candidato. Las reglas se calculan a partir de cajas PDF/rotación/escala/UserUnit; unidades mm/cm/pt/in. Zoom no altera documento. No se exige que 100 mm en monitor midan físicamente 100 mm; sí que la regla y geometría PDF correspondan. Impresión a tamaño real en papel adecuado; impresora puede modificar escala. Medición de elemento interno solo cuando se dispone de geometría fiable y trazabilidad, no inferir por CSS calculado. Preview parcial de un lote marcado provisional. Regeneración con debounce/cancelación y versión de motor fija durante sesión.
+## Precision
+Authoritative view: the actually generated PDF, not approximate HTML. PDF.js candidate. Rulers computed from PDF boxes/rotation/scale/UserUnit; units mm/cm/pt/in. Zoom does not alter the document. 100 mm on the monitor is not required to physically measure 100 mm; the ruler and PDF geometry must correspond. Actual-size printing on suitable paper; the printer may modify scale. Internal element measurement only when reliable geometry and traceability are available, do not infer from computed CSS. Partial preview of a batch marked provisional. Regeneration with debounce/cancellation and engine version fixed during the session.
 
-## Seguridad y alcance
-Archivos editables permitidos explícitamente dentro de roots autorizados, comprobar rutas y symlinks, escritura atómica y conflicto; no escribir ficheros no seleccionados. Ejecución de código arbitrario solo bajo autorización explícita: puede tener permisos del usuario, no afirmar sandbox universal. Si usa servidor local de UI, bind loopback, token de sesión, validación origen/CSRF, sin acceso remoto; detener al cerrar. Alternativa Tauri solo después de comprobar coste de distribución y seguridad. Priorizar inspector antes de playground multilenguaje. Si no aporta valor suficiente, mantener ejemplos y visor PDF externo.
+## Security and scope
+Editable files explicitly allowed within authorized roots, check paths and symlinks, atomic write and conflict; do not write unselected files. Arbitrary code execution only under explicit authorization: it may have the user's permissions, do not claim a universal sandbox. If a local UI server is used, bind loopback, session token, origin/CSRF validation, no remote access; stop on close. Tauri alternative only after checking distribution cost and security. Prioritize the inspector before a multi-language playground. If it does not add enough value, keep examples and an external PDF viewer.
