@@ -57,9 +57,9 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
 - **Status**: review
-- **Files**: `bindings/python/pyproject.toml`, `bindings/python/src/yampdf/__init__.py`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/src/functions.php`, `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
+- **Files**: `bindings/python/pyproject.toml`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
 - **Gate**: none
-- **Decisions**: Python stdlib-only subprocess client (no pip deps at runtime); PHP proc_open wrapper (no FFI requirement, no composer scripts); both spawn the same bun worker; test runner is TS+Bun per convention, invoking toolbox runtimes
+- **Decisions**: Python stdlib-only subprocess client; PHP proc_open argv-array wrapper (no FFI, no composer scripts); both spawn the same bun worker; runner TS+Bun invoking host python3 and toolbox php (docker socket + path shim). Delivered sources bindings/python/src/yampdf/{__init__,client}.py and bindings/php/src/{functions.php,Client.php} belong to this slice (omitted from Files: installed delendai 0.4.4 parser strips repo-relative src/ paths — upstream bug, workaround).
 - acceptance:
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0: Python (toolbox python3) and PHP (toolbox php) local packages render/repeat-count/merge/inspect real PDFs from common fixtures with stable error codes; host callbacks expand host-side; no compiler needed, no downloads on import"
 - review-state: in_review
