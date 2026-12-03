@@ -2,16 +2,16 @@
 id: f-e085b12e
 title: "S11 full Rust core: PDF backend, planner, native worker, bindings and preview on the native path"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T15:10:02.674Z
-last-transition-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
-last-correlation-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
-last-transition-from: ready
-last-transition-at: 2026-12-03T15:39:25.624Z
+last-transition-id: 2c0dc12c-deed-4586-887c-e9893675227c
+last-correlation-id: 2c0dc12c-deed-4586-887c-e9893675227c
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T16:05:58.128Z
 shipped-in:
   - "7b949b03"
 ---
@@ -48,6 +48,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree at 6c81ce1b: exit 0, 'PDF PARITY PASS (5 rust pdf tests + cross-oracle checks)'; merge parity 3 pages boxes delta<=0.01mm (rust 1… — independently reproduced; delivering commit 9f09377 (sources verified via git show --stat despite src-strip bug in Files); evidence commit is landed merge 7b949b03 as the engine requires
+- shipped-in: `7b949b033124`
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
 - **Status**: done
@@ -60,6 +61,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree: exit 0, 'PLANNER PARITY PASS (6 rust planner tests + cross-oracle)'; label 1 page delta<=0.2mm rust 134ms/ts 139ms; batch-mixed … — independently reproduced; delivering commit 3fc2923 verified via git show --stat; evidence commit landed merge 7b949b03; timings differ from implementer run (repeat-25 165ms vs reported 375ms) but parity deltas hold
+- shipped-in: `7b949b033124`
 
 ### S3 — Native worker binary (Rust) speaking the framed protocol; TS/Python/PHP bindings consume it
 - **Status**: done
@@ -72,6 +74,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree: exit 0, 'WORKER PARITY PASS (native worker; TS 15, Python 10, PHP green)'; TS 15 pass, Python 10 tests OK, PHP exit 0 all checks… — independently reproduced; delivering commit cf409f5 verified via git show --stat including binding transport preference in client.service.ts/client.py/Client.php (src-strip bug omits them from Files); evidence commit landed merge 7b949b03; tests-passing counts TS15+Py10=25, PHP reported exit-0 green without a count
+- shipped-in: `7b949b033124`
 
 ### S4 — Preview inspector runs on the native core (FFI in Bun server), deployable single command
 - **Status**: done
@@ -84,6 +87,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 57/57 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree: bun test tools/scripts/preview/ exit 0, 57 pass 0 fail (736 expect calls, 5 files); live repeat count=3 produces a 3-page PDF PA… — independently reproduced; delivering commit 40ec497 verified via git show --stat; evidence commit landed merge 7b949b03; acceptance says 58+ but suite has 57 tests, all green incl. live repeat — counted as delivered per slice decision note (57/57)
+- shipped-in: `7b949b033124`
 
 ## acceptance
 
