@@ -16,12 +16,12 @@
 		"test:planner": "bun tools/scripts/rust/planner-parity.script.ts"
 	},
 	"devDependencies": {
-		"@types/bun": "^1.2.0",
-		"prettier": "3.4.2",
-		"typescript": "^5.7.0"
+		"@types/bun": "1.4.5",
+		"prettier": "3.10.2",
+		"typescript": "5.9.3"
 	},
 	"license": "BSD-3-Clause",
 	"dependencies": {
-		"pdfjs-dist": "4.10.38"
+		"pdfjs-dist": "6.5.438"
 	}
 }

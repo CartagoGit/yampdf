@@ -1,7 +1,18 @@
 # 04 — Integrations and publishing
 
 ## Strategy
-One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
+One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer.
+
+**Language- and version-agnostic by construction.** The universal transport is
+the native worker binary: one short-lived process per call batch, framed JSON
+on stdin/stdout, no server, no daemon, no port, no FFI requirement. Any runtime
+that can spawn a process and pipe bytes can use YamPdf — the adapter's minimum
+version is only its own syntax floor, never the engine's. Declared and tested
+minimums (support-matrix.json): Python >=3.8 (stdlib only), PHP >=7.4
+(proc_open argv array), Node >=18 / Bun (worker transport needs zero
+dependencies; `tools/scripts/bindings/node-smoke.script.mjs` proves plain-Node
+operation), Rust edition 2021 (the core itself). The optional bun:ffi native
+client is an accelerator, never a requirement. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
 
 ## Support tiers (owner commitment — do not over-promise)
 - **Tier 1 — full official support**: TypeScript/JavaScript, PHP, Python, Rust (+ C ABI header and native TAR/ZIP distribution). Mandatory contract tests, install smokes and automated release dry-runs. These are the ecosystems we publish and maintain first (npm, Packagist, PyPI, crates.io — publication itself always owner-gated).

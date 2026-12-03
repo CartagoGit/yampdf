@@ -7,9 +7,9 @@ pure PDF operations never launch the HTML engine.
 
 | Package | Path | Runtime | Test |
 |---|---|---|---|
-| TS/JS (`yampdf`) | `bindings/ts` | Bun (Node planned with packaging) | `bun test bindings/ts` |
-| Python (`yampdf`) | `bindings/python` | stdlib ≥3.9, spawns native worker | toolbox: `python3 bindings/python/tests/test_contract.py` |
-| PHP (`yampdf/yampdf`) | `bindings/php` | ≥8.1, proc_open (argv array, no shell) | toolbox: `php bindings/php/tests/contract.php` |
+| TS/JS (`yampdf`) | `bindings/ts` | Bun or Node ≥18 (worker transport: zero deps) | `bun test bindings/ts` |
+| Python (`yampdf`) | `bindings/python` | stdlib ≥3.8, spawns native worker | toolbox: `python3 bindings/python/tests/test_contract.py` |
+| PHP (`yampdf/yampdf`) | `bindings/php` | ≥7.4, proc_open (argv array, no shell) | toolbox: `php bindings/php/tests/contract.php` |
 
 Both foreign-language suites: `bun tools/scripts/bindings/test-bindings.script.ts`.
 

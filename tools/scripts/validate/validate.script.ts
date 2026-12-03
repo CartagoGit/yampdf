@@ -164,7 +164,14 @@ function checkToolsConvention(): void {
 	for (const p of walkFiles(toolsDir)) {
 		const rel = p.slice(root.length + 1);
 		const base = rel.split('/').pop()!;
-		if (/\.(sh|mjs|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
+		if (/\.(sh|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
+		else if (/\.mjs$/u.test(rel)) {
+			// Plain-Node smokes are a documented necessity exception: they prove
+			// the transport works WITHOUT bun (version-agnostic requirement).
+			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
+			if (!/necessity|agnostic|plain Node/iu.test(head)) fail(rel, '.mjs tool lacks a necessity header (plain-Node proof)');
+			else if (!/\.script\.mjs$/u.test(rel)) fail(rel, '.mjs tool must follow {name}.script.mjs');
+		}
 		else if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) fail(rel, 'missing the {name}.{type}.ts double extension');
 		else if (/\.(php|py)$/u.test(rel)) {
 			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
@@ -227,6 +234,23 @@ function checkCrossLanguagePaths(): void {
 	ok('bindings reference the native Rust worker only (no TS-worker fallback)');
 }
 
+function checkDependabot(): void {
+	// Libraries stay current (owner requirement): dependabot must watch the
+	// Rust crate at /core and every adapter package ecosystem.
+	const p = join(root, '.github/dependabot.yml');
+	if (!existsSync(p)) { fail('.github/dependabot.yml', 'missing — dependency updates are not automated'); return; }
+	const text = readFileSync(p, 'utf8');
+	if (!/^version: 2$/mu.test(text)) fail('.github/dependabot.yml', 'must declare version: 2');
+	for (const [eco, dir] of [['cargo', '/core'], ['npm', '/'], ['pip', '/bindings/python'], ['composer', '/bindings/php'], ['github-actions', '/']] as const) {
+		// Find the ecosystem entry, then require its directory line nearby.
+		const i = text.indexOf(`package-ecosystem: "${eco}"`);
+		if (i < 0) { fail('.github/dependabot.yml', `missing ${eco} ecosystem`); continue; }
+		const block = text.slice(i, text.indexOf('package-ecosystem:', i + 1) > 0 ? text.indexOf('package-ecosystem:', i + 1) : text.length);
+		if (!block.includes(`directory: "${dir}"`)) fail('.github/dependabot.yml', `missing ${eco} updates for ${dir}`);
+	}
+	ok('dependabot watches core/ (cargo) + npm/pip/composer/actions');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -235,6 +259,7 @@ const steps: Record<string, () => void> = {
 	proposals: checkProposals,
 	tools: checkToolsConvention,
 	bindingPaths: checkCrossLanguagePaths,
+	dependabot: checkDependabot,
 };
 
 console.log('yampdf validate (documents stage)');
