@@ -65,15 +65,17 @@ The owner ordered that everything in the project be written in English (translat
 - review-log: approved by claude-opus-4.5 — verified at dce3a84, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate at develop head: PASS exit 0; PLAN.md verified fully English with corrected reading-order paths; Spanish originals preserved unde… — Approved: 12 planning docs translated faithfully to English; es copies preserved; support-matrix already English.
 
 ### S3 — Untrack committed .cache runtime artifacts
-- **Status**: review
+- **Status**: done
 - **Files**: `.gitignore`, `.cache/delendai/proposals/index.json`, `.cache/delendai/state/proposals.sqlite`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`git ls-files .cache` prints nothing after the slice commit"
 - shipped-in: `54e4a9ac4966`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 54e4a9ac4966, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran git ls-files | grep -c '^.cache' at develop head 5827352 in review worktree: 0 tracked cache files; .gitignore ignores .cache/. — Approved: cache runtime artifacts untracked; git no longer reports them.
 
 ## acceptance
 
