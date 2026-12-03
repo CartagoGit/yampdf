@@ -39,7 +39,7 @@ jobs:
       - name: Typecheck
         run: bun run typecheck
       - name: Cache pinned engine
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
