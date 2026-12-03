@@ -2,12 +2,16 @@
 id: f-81721837
 title: "S10 Rust core vertical slice: real PDF via C ABI, parity with the TS oracle, FFI measurement"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T13:14:57.923Z
+last-transition-id: 076cc45d-f9dc-4fd1-b015-60ab334d6ed5
+last-correlation-id: 076cc45d-f9dc-4fd1-b015-60ab334d6ed5
+last-transition-from: ready
+last-transition-at: 2026-12-03T13:38:43.537Z
 ---
 
 # f-81721837 — S10 Rust core vertical slice: real PDF via C ABI, parity with the TS oracle, FFI measurement
