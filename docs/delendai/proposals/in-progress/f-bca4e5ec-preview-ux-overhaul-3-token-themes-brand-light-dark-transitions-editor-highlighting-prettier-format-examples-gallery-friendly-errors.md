@@ -57,13 +57,15 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - review-implementer: qwen-4-max
 
 ### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/dropdown.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
 - **Status**: pending
