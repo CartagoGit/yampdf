@@ -2,12 +2,16 @@
 id: f-0f5a9c94
 title: "S5: contract worker transport + functional TS/PHP/Python bindings over local packages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T05:15:23.350Z
+last-transition-id: db6f6a23-1b3e-468e-945d-5a347be5f366
+last-correlation-id: db6f6a23-1b3e-468e-945d-5a347be5f366
+last-transition-from: ready
+last-transition-at: 2026-12-03T05:15:49.552Z
 ---
 
 # f-0f5a9c94 — S5: contract worker transport + functional TS/PHP/Python bindings over local packages
