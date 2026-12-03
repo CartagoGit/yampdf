@@ -9,6 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect, qpdfMerge } from './qpdf.helper.ts';
+import { ensureWorker, workerCall, workerPdf, workerJson } from './worker.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');
@@ -58,43 +59,17 @@ try {
 	const qInfo = qpdfInspect(qMerged);
 	if (qInfo.pages !== 3) fail(`qpdf merged pages=${qInfo.pages}`);
 
-	// Rust merge of the same bytes (through a tiny cargo run harness):
-	const harness = join(dir, 'harness.rs');
-	writeFileSync(harness, `
-fn main() {
-    let args: Vec<String> = std::env::args().collect();
-    let op = &args[1];
-    let read = |p: &str| std::fs::read(p).unwrap();
-    match op.as_str() {
-        "merge" => {
-            let inputs: Vec<Vec<u8>> = args[2..args.len()-1].iter().map(|p| read(p)).collect();
-            let out = yampdf::pdf_service::merge(&inputs, "merge").unwrap();
-            std::fs::write(args.last().unwrap(), out).unwrap();
-        }
-        "inspect" => {
-            let info = yampdf::pdf_service::inspect(&read(&args[2]), "inspect").unwrap();
-            let boxes: Vec<String> = info.boxes_mm.iter().map(|(w,h)| format!("[{},{}]", w, h)).collect();
-            println!("{{\\"pages\\":{},\\"boxes\\":[{}],\\"encrypted\\":{}}}", info.pages, boxes.join(","), info.encrypted);
-        }
-        "split" => {
-            let parts = yampdf::pdf_service::split(&read(&args[2]), &[args[3].clone()], "split").unwrap();
-            std::fs::write(&args[4], &parts[0]).unwrap();
-        }
-        _ => panic!("bad op"),
-    }
-}
-`);
-	// compile the harness against the built rlib
-	const rlib = join(CRATE, 'target/release/libyampdf.rlib');
-	const deps = join(CRATE, 'target/release/deps');
-	const hc = sh('rustc', ['--edition', '2021', '-O', harness, '--extern', `yampdf=${rlib}`, '-L', deps, '-o', join(dir, 'harness')], CRATE);
-	if (hc.status !== 0) fail(`harness compile:\n${(hc.stderr ?? '').slice(-800)}`);
-	const H = join(dir, 'harness');
+	// Rust merge/split/inspect of the same bytes through the REAL native
+	// worker (framed protocol v0 — the exact surface the bindings consume).
+	// No ad-hoc rustc harness: cargo test + cargo build emit differently-
+	// hashed dep rlibs into target/release/deps and rustc cannot pick the
+	// right serde_json on a fresh runner (E0463). The worker binary is
+	// cargo-linked, always consistent.
+	ensureWorker();
 
 	const rMergedPath = join(dir, 'rust-merged.pdf');
-	const rm = sh(H, ['merge', lp, ap, lp, rMergedPath]);
-	if (rm.status !== 0) fail(`rust merge run: ${rm.stderr}`);
-	const rMerged = readFileSync(rMergedPath);
+	const rMerged = workerPdf({ contractVersion: 0, operation: 'merge', inputs: [lp, ap, lp] });
+	writeFileSync(rMergedPath, rMerged);
 	// qpdf oracle judges the RUST merge:
 	const rInfo = qpdfInspect(rMerged);
 	if (rInfo.pages !== 3) fail(`rust merged pages=${rInfo.pages}`);
@@ -107,20 +82,21 @@ fn main() {
 
 	// Rust inspect of the qpdf merge must agree with qpdf inspect:
 	writeFileSync(join(dir, 'q-merged.pdf'), qMerged);
-	const ri2 = sh(H, ['inspect', join(dir, 'q-merged.pdf')]);
-	if (ri2.status !== 0) fail(`rust inspect run: ${ri2.stderr}`);
-	const rj = JSON.parse(ri2.stdout.trim()) as { pages: number; boxes: [number, number][] };
+	const rj = workerJson<{ pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }>(
+		{ contractVersion: 0, operation: 'inspect', inputs: [join(dir, 'q-merged.pdf')] });
 	if (rj.pages !== qInfo.pages) fail(`inspect pages rust=${rj.pages} qpdf=${qInfo.pages}`);
 	for (let i = 0; i < rj.pages; i++) {
-		if (Math.abs(rj.boxes[i]![0] - qInfo.boxesMm[i]!.w) > 0.01) fail(`inspect w delta page ${i}`);
-		if (Math.abs(rj.boxes[i]![1] - qInfo.boxesMm[i]!.h) > 0.01) fail(`inspect h delta page ${i}`);
+		if (Math.abs(rj.boxesMm[i]!.w - qInfo.boxesMm[i]!.w) > 0.01) fail(`inspect w delta page ${i}`);
+		if (Math.abs(rj.boxesMm[i]!.h - qInfo.boxesMm[i]!.h) > 0.01) fail(`inspect h delta page ${i}`);
 	}
 	console.log('· inspect parity: rust == qpdf on the same merged PDF');
 
 	// split parity: rust split of qpdf merge, judged by qpdf
 	const sp = join(dir, 'rust-split.pdf');
-	const sr = sh(H, ['split', join(dir, 'q-merged.pdf'), '1-2', sp]);
-	if (sr.status !== 0) fail(`rust split run: ${sr.stderr}`);
+	const sr = workerCall([{ contractVersion: 0, operation: 'split', inputs: [join(dir, 'q-merged.pdf')], ranges: ['1-2'] }]);
+	const sf = sr.frames[0];
+	if (!sf || !sf.header.ok || sf.header.kind !== 'pdf') fail(`split: ${sf ? sf.header.code + ' ' + sf.header.message : 'no frame'}`);
+	writeFileSync(sp, sf.payload);
 	const sInfo = qpdfInspect(readFileSync(sp));
 	if (sInfo.pages !== 2) fail(`split pages=${sInfo.pages}`);
 	console.log('· split parity: 1-2 → 2 pages, qpdf-verified');
