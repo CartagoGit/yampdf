@@ -1,6 +1,6 @@
 ---
 id: f00001
-status: in-progress
+status: done
 type: proposal
 track: adoption-migration
 date: 2026-12-02
@@ -20,10 +20,10 @@ acceptance:
     - { command: bun run typecheck, expect: exit0 }
     - { command: bun run test, expect: exit0 }
     - { command: bun run validate, expect: exit0 }
-last-transition-id: 1bf9b3f5-8434-460e-abe3-34c5233f3b15
-last-correlation-id: 1bf9b3f5-8434-460e-abe3-34c5233f3b15
-last-transition-from: ready
-last-transition-at: 2026-12-03T01:22:54.795Z
+last-transition-id: d0c27c4e-c036-4e99-b91f-2d8e88158589
+last-correlation-id: d0c27c4e-c036-4e99-b91f-2d8e88158589
+last-transition-from: review
+last-transition-at: 2026-12-03T01:34:01.649Z
 ---
 
 # f00001 — Adopt delendai (yampdf)
@@ -73,6 +73,7 @@ declares. Save the structured output under
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
+- shipped-in: `25e3cddb8e9d`
 
 ### S2 — map foreign → canonical
 
@@ -88,6 +89,7 @@ target's agents perform — `init` never converts them in place.
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
+- shipped-in: `25e3cddb8e9d`
 
 ### S3 — skill migration
 
@@ -198,6 +200,7 @@ there is no second, drifting copy for agents to disagree over.
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
+- shipped-in: `25e3cddb8e9d`
 
 ## acceptance
 
