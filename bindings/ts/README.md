@@ -22,6 +22,6 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   Never a PATH search, never a download on import.
 - Workspace-local package for now; npm publication is permission-gated (S8).
   The package currently runs from the repo (worker path resolved relative to
-  the repo root); standalone packaging is S6.
+  the repo root); standalone packaging ships in the slim TAR.
 
 Tests: `bun test bindings/ts` (real PDFs, common fixtures, zero orphan engines).

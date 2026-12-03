@@ -1,5 +1,5 @@
 #!/usr/bin/env bun
-// YamPdf Rust core build helper (roadmap S10). Tools convention §3.1: TS+Bun.
+// YamPdf core build helper. Tools convention §3.1: TS+Bun.
 // Builds the cdylib+staticlib+rlib and reports the artifact paths. The engine
 // is NEVER downloaded here — provisioning stays with fetch-engine.script.ts.
 // Usage: bun tools/scripts/rust/build.script.ts [--debug]
@@ -9,10 +9,10 @@ import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 
 if (!existsSync(join(CRATE, 'Cargo.toml'))) {
-	console.error('rust-core/ missing — nothing to build');
+	console.error('core/ missing — nothing to build');
 	process.exit(1);
 }
 const debug = process.argv.includes('--debug');

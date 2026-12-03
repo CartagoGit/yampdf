@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
-// YamPdf engine provisioning tool — NATIVE path (r-6d636c78-S1). Thin Bun
+// YamPdf engine provisioning tool — native path. Thin Bun
 // wrapper over the Rust engine manager binary (yampdf-engine): the pin,
-// verification, lock and activation logic live in rust-core. Builds the
+// verification, lock and activation logic live in core. Builds the
 // binary on demand so this stays a single command. Tools convention §3.1.
 // Usage: bun tools/scripts/engine/fetch-engine.script.ts [status|pin]
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const BIN = join(CRATE, 'target/release/yampdf-engine');
 
 if (!existsSync(BIN)) {

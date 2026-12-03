@@ -1,8 +1,7 @@
 #!/usr/bin/env bun
-// YamPdf preview inspector server (roadmap S9, native path S11-S4) —
-// explicitly launched local tool, localhost ONLY, no resident process by
-// default. Renders through the RUST core via bun:ffi (no TS planner in the
-// serve path), measurements from the Rust inspect (lopdf, no Docker), saves
+// YamPdf preview inspector server — explicitly launched local tool,
+// localhost ONLY, no resident process by default. Renders through the Rust
+// core via bun:ffi, measurements from the core inspect (lopdf, no Docker), saves
 // explicitly (no overwrite by default). Business data (HTML/PDF) stays in
 // memory only — never persisted automatically (product doc).
 // Tools convention §3.1 (TS + Bun). Launch: bun tools/scripts/preview/preview.script.ts
@@ -11,7 +10,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from './native.helper.ts';
-// Engine status comes from the NATIVE Rust manager bin (r-6d636c78-S2).
+// Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from './native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -115,7 +114,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
 					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
 					// explicit save, atomic rename, no overwrite by default (same
-					// guarantees as the Rust save_service — preview-local copy)
+					// guarantees as the core save_service — preview-local copy)
 					if (existsSync(path) && overwrite !== true) {
 						return json({ ok: false, code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${path}` }, 400);
 					}

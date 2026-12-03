@@ -4,13 +4,13 @@
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Status: working pre-alpha, Rust core (roadmap S0–S11 landed, v0.5.0).** The production core is Rust (`rust-core/`: neutral contract v0, CDP render over the pinned headless-shell, lopdf merge/split/inspect/compose, planner with session reuse, atomic save, native framed-protocol worker + C ABI). The TS/Python/PHP bindings and the preview inspector consume the native core exclusively; the provisional TypeScript core was RETIRED (r-6d636c78) — core/ keeps only the neutral contract schema, and parity gates judge the Rust core against recorded baselines + the independent qpdf oracle. It rendered real PDFs through S0–S9: contract v0, planner with engine reuse, real Dart Sass styles, qpdf/pypdf PDF operations (merge/split/inspect/compose), repeat, atomic save, a framed worker transport and functional TS/Python/PHP bindings, a verified pinned-engine manager, a Linux x64 slim SDK TAR with install smoke, and a localhost preview inspector (`bun tools/scripts/preview/preview.script.ts` — real PDF, qpdf measurements, explicit save, en/es, brand/light/dark token themes, custom animated dropdowns, syntax highlighting + Prettier format, examples gallery, zoom/fullscreen PDF reader with export to a real viewer, owner footer). 27 Rust tests + 15 TS-binding + 10 Python + PHP + 57 preview tests green; every slice independently peer-reviewed with reproduced evidence. **Not yet published to any registry** — ONE Rust core + C ABI with thin per-language adapters is now IMPLEMENTED (S10 vertical slice + S11 full port, every slice independently peer-reviewed with reproduced parity evidence: Δ≤0.01mm vs qpdf, repeat-25 ~7x faster than the TS path). S12 (tiered CI + publication readiness) is next. Contract v0 may change before v1; Linux x64 measured, macOS/Windows unverified. Read [the plan](docs/planning/PLAN.md), the [roadmap](docs/planning/ROADMAP.md), [quality evidence](docs/quality.md) and [S8 results](docs/planning/S8-RESULTS.md).
+> **Status: working pre-alpha — ONE Rust core, v0.5.0.** The core is Rust (`core/`: neutral contract v0, CDP render over the pinned headless-shell, lopdf merge/split/inspect/compose, planner with session reuse, atomic save, real Dart Sass styles, verified engine manager, native framed-protocol worker + C ABI). The TS/Python/PHP bindings and the preview inspector are thin adapters over that native core — there is no second implementation. Quality is evidence-based: shared neutral fixtures rendered by the core and judged by an independent qpdf oracle, parity gates against recorded baselines, 27 Rust tests + 15 TS-binding + 10 Python + PHP + 57 preview tests green, every change independently peer-reviewed with reproduced evidence. A Linux x64 slim SDK TAR ships the native binaries with an install smoke; the localhost preview inspector (`bun tools/scripts/preview/preview.script.ts`) renders real PDFs with qpdf measurements, explicit save, en/es, brand/light/dark token themes, custom animated dropdowns, syntax highlighting + Prettier format, examples gallery, zoom/fullscreen PDF reader with export to a real viewer, owner footer. **Not yet published to any registry.** Next: tiered CI + publication readiness (ROADMAP). Contract v0 may change before v1; Linux x64 measured, macOS/Windows unverified. Read [the plan](docs/planning/PLAN.md), the [roadmap](docs/planning/ROADMAP.md), [quality evidence](docs/quality.md) and [S8 results](docs/planning/S8-RESULTS.md).
 
 ---
 
 ## What it is
 
-One single core (provisional TypeScript today; Rust + C ABI proposed for production) and idiomatic adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
+One single Rust core (`core/`) compiled once per platform, exposed through a C ABI and a native framed-protocol worker, with idiomatic thin adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
 
 | Operation | What it does |
 |---|---|
@@ -21,7 +21,7 @@ One single core (provisional TypeScript today; Rust + C ABI proposed for product
 | `inspect` | Real document dimensions and metadata |
 | `save` | Disk writing with explicit paths |
 
-- **Real modern CSS**: rendering uses an existing engine (Chromium/CDP under validation), not an invented subset. Sass/SCSS through real preprocessors.
+- **Real modern CSS**: rendering uses an existing engine (pinned chrome-headless-shell over CDP), not an invented subset. Sass/SCSS through real preprocessors.
 - **Selectable text and vectors** when the engine preserves them.
 - **No resident processes**: at most one engine per render job, with guaranteed cleanup even when the job fails.
 - **Managed, verifiable runtime**: downloads with integrity checks, pinned/offline mode, nothing installed behind your back.
@@ -51,7 +51,7 @@ Recommended reading order:
 | [06-quality-ci](docs/planning/06-quality-ci.md) | Tests, performance, CI and release |
 | [07-preview](docs/planning/07-preview.md) | Optional playground/preview and its limits |
 | [08-sources](docs/planning/08-sources.md) | Technical documentation consulted |
-| [ROADMAP](docs/planning/ROADMAP.md) | Sprints S0–S9+ with verifiable exit gates |
+| [ROADMAP](docs/planning/ROADMAP.md) | Workstreams with verifiable exit gates |
 | [RISK-ADR](docs/planning/RISK-ADR.md) | Decisions, risks and pending experiments |
 
 ## Branding

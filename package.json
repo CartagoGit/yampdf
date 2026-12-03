@@ -12,10 +12,6 @@
 		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
 		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
 		"release": "bun tools/scripts/release/release.script.ts",
-		"spike:render": "bun tools/scripts/spike/render.script.ts",
-		"spike:verify": "bun tools/scripts/spike/verify-pdf.script.ts",
-		"spike:bench": "bun tools/scripts/spike/bench.script.ts",
-		"spike:merge": "bun tools/scripts/spike/merge.script.ts",
 		"test:parity": "bun tools/scripts/rust/parity.script.ts",
 		"test:planner": "bun tools/scripts/rust/planner-parity.script.ts"
 	},

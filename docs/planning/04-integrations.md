@@ -1,7 +1,7 @@
 # 04 — Integrations and publishing
 
 ## Strategy
-One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (committed production architecture, roadmap S10–S12; the executable TS core today is provisional and serves as the parity oracle until the Rust core proves the same neutral fixtures). Adapters are thin consumers of the C ABI (or the private-worker fallback) and may require additional compilation only for their own ABI layer. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
+One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
 
 ## Support tiers (owner commitment — do not over-promise)
 - **Tier 1 — full official support**: TypeScript/JavaScript, PHP, Python, Rust (+ C ABI header and native TAR/ZIP distribution). Mandatory contract tests, install smokes and automated release dry-runs. These are the ecosystems we publish and maintain first (npm, Packagist, PyPI, crates.io — publication itself always owner-gated).

@@ -1,0 +1,32 @@
+[package]
+name = "yampdf"
+version = "0.1.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "YamPdf core — neutral contract v0, CDP render over the pinned headless engine, lopdf PDF ops, imposition, C ABI + worker transport."
+
+[lib]
+name = "yampdf"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tungstenite = "0.24"
+base64 = "0.22"
+lopdf = "0.34"
+sha2 = "0.10"
+zip = { version = "2", default-features = false, features = ["deflate"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+
+[[bin]]
+name = "yampdf-worker"
+path = "src/bin/yampdf_worker.rs"
+
+[[bin]]
+name = "yampdf-engine"
+path = "src/bin/yampdf_engine.rs"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"

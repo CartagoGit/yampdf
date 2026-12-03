@@ -5,9 +5,9 @@
 `bun tools/scripts/package/build-package.script.ts` builds
 `dist/yampdf-linux-x64-<version>-slim.tar.gz`:
 
-- `yampdf-worker` — the NATIVE Rust contract worker (framed protocol v0;
-  no Bun/Node needed at install time). The provisional TS core was retired
-  (r-6d636c78); cargo `--release` builds the shipped binaries.
+- `yampdf-worker` — the native Rust contract worker (framed protocol v0;
+  no Bun/Node needed at install time). cargo `--release` builds the shipped
+  binaries from `core/`.
 - `yampdf-engine` — native engine manager (`status|ensure|pin`).
 - `libyampdf.so` + `include/yampdf.h` — the Rust core C ABI for native
   consumers (TS binding: `YAMPDF_NATIVE` or repo build path).
@@ -43,7 +43,7 @@ explicit `YAMPDF_ENGINE`, and packaged `inspect` (in-process lopdf).
   Docker/Linux builds do not prove macOS/Windows (integrations doc). No
   support claimed until native installation tests pass (S8 gate).
 
-## Layout resolution (rust-core/src/engine_service.rs)
+## Layout resolution (core/src/engine_service.rs)
 
 1. `YAMPDF_HOME` (explicit install dir containing the `core/` marker).
 2. `CARGO_MANIFEST_DIR` / cwd walk-up to the repo root (native binaries).

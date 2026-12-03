@@ -1,8 +1,8 @@
-// YamPdf qpdf ORACLE helper (r-6d636c78-S3) — test-time measurement ONLY.
+// YamPdf qpdf ORACLE helper — test-time measurement ONLY.
 // The product's PDF operations live in the Rust core (lopdf); this helper is
 // the independent judge for parity gates: real qpdf in the ONE toolbox image.
 // It is NOT product code and is never imported by bindings or the preview.
-// Same staging/mount/retry semantics the retired TS backend proved (S3).
+// Staging/mount/retry semantics proven by the PDF parity gates.
 import { spawnSync } from 'node:child_process';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';

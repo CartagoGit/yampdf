@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// Engine-manager parity gate (r-6d636c78): the Rust engine manager vs the
-// RECORDED TS-oracle semantics — pin identity, status shape, offline refusal, verified
+// Engine-manager parity gate: the native engine manager vs the RECORDED
+// baseline semantics — pin identity, status shape, offline refusal, verified
 // provisioning, tampered-digest rejection, revoked refusal, lock behaviour.
 // Uses isolated YAMPDF_HOME dirs so nothing touches the real cache.
 // Usage: bun tools/scripts/rust/engine-parity.script.ts
@@ -8,7 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
-// Recorded TS-oracle pin (core/engine/manager.service.ts before retirement):
+// Recorded pin baseline (the verified engine release this project pins):
 const ENGINE_PIN = {
 	version: '158.0.8127.107',
 	sha256: 'a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af',
@@ -18,7 +18,7 @@ const ENGINE_PIN = {
 };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const BIN = join(CRATE, 'target/release/yampdf-engine');
 function fail(msg: string): never { console.error(`ENGINE PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
@@ -27,9 +27,9 @@ const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
 console.log('· cargo build (engine manager bin)');
 if (sh('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE }).status !== 0) fail('cargo build');
 
-// 1. Pin identity: Rust pin == TS oracle pin.
+// 1. Pin identity: manager pin == recorded baseline.
 const pin = JSON.parse(sh(BIN, ['pin']).stdout) as typeof ENGINE_PIN;
-if (pin.version !== ENGINE_PIN.version || pin.sha256 !== ENGINE_PIN.sha256 || pin.url !== ENGINE_PIN.url || pin.maxBytes !== ENGINE_PIN.maxBytes) fail('pin mismatch vs TS oracle');
+if (pin.version !== ENGINE_PIN.version || pin.sha256 !== ENGINE_PIN.sha256 || pin.url !== ENGINE_PIN.url || pin.maxBytes !== ENGINE_PIN.maxBytes) fail('pin mismatch vs recorded baseline');
 console.log(`· pin identical: ${pin.version} sha256 ${pin.sha256.slice(0, 12)}…`);
 
 // 2. Status shape parity on an empty home.
@@ -38,7 +38,7 @@ try {
 	const env = { ...process.env, YAMPDF_HOME: home };
 	mkdirSync(join(home, 'core'), { recursive: true }); // package_home() marker
 	const rs = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; path: string | null; version: string | null; policy: string };
-	// Recorded TS-oracle empty-home status shape.
+	// Recorded empty-home status shape.
 	const ts = { available: false, path: null, version: null, policy: 'pinned' };
 	if (rs.available !== false || rs.path !== null || rs.policy !== 'pinned') fail(`empty status shape: ${JSON.stringify(rs)}`);
 	if (Object.keys(rs).sort().join() !== Object.keys(ts).sort().join()) fail('status keys differ from recorded oracle shape');

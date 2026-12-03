@@ -7,14 +7,13 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-/** Repo root (workspace layout; packaging resolves this at build time, S6). */
+/** Repo root (workspace layout; packaging resolves this at build time). */
 const ROOT = join(HERE, '../../..');
-/** The ONLY worker is the native Rust binary (r-6d636c78): packaged layout
- * (yampdf-worker at the package root, S6 slim TAR) or the repo build. The
- * provisional TS worker was retired — there is no bun fallback. Missing
- * binary is an actionable diagnostic, never a silent degraded path. */
+/** The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
+ * at the package root, slim TAR) or the repo build (core/target/release).
+ * Missing binary is an actionable diagnostic, never a silent degraded path. */
 const COMPILED_WORKER = join(ROOT, 'yampdf-worker');
-const NATIVE_WORKER = join(ROOT, 'rust-core/target/release/yampdf-worker');
+const NATIVE_WORKER = join(ROOT, 'core/target/release/yampdf-worker');
 function workerCmd(_runtime?: string): { cmd: string; args: string[] } {
 	const explicit = process.env.YAMPDF_WORKER;
 	if (explicit && existsSync(explicit)) return { cmd: explicit, args: [] };
@@ -22,7 +21,7 @@ function workerCmd(_runtime?: string): { cmd: string; args: string[] } {
 	if (existsSync(NATIVE_WORKER)) return { cmd: NATIVE_WORKER, args: [] };
 	throw new YamPdfBindingError({
 		code: 'ENGINE_UNAVAILABLE', operation: 'worker',
-		message: 'native yampdf-worker not built: run `cargo build --release` in rust-core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER to the binary',
+		message: 'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER to the binary',
 	});
 }
 
@@ -31,8 +30,8 @@ export interface ClientOptions {
 	enginePath?: string;
 	/** Per-call timeout ms (default 120000). */
 	timeoutMs?: number;
-	/** Deprecated no-op: the worker is always the native Rust binary
-	 * (r-6d636c78); kept for API compatibility, ignored. */
+	/** Deprecated no-op: the worker is always the native Rust binary; kept
+	 * for API compatibility, ignored. */
 	runtime?: string;
 }
 

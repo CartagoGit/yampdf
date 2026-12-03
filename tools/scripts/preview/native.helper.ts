@@ -1,6 +1,6 @@
-// YamPdf native client for the Bun preview server (roadmap S11-S4).
-// The preview runs on the RUST core through its C ABI (bun:ffi) — no TS
-// planner in the serve path. One job JSON in, PDF bytes or stable error out.
+// YamPdf native client for the Bun preview server.
+// The preview runs on the Rust core through its C ABI (bun:ffi). One job
+// JSON in, PDF bytes or stable error out.
 // The library is built on demand (cargo) so `bun …preview.script.ts` is the
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
@@ -64,9 +64,8 @@ export function nativeExecute(job: unknown): Buffer {
 	throw new NativeError(d);
 }
 
-/** Inspect through the Rust worker path? No — the C ABI renders; inspect is
- * a PDF op. Use the native worker binary for inspect/merge/split (framed),
- * keeping ONE native implementation (no qpdf/Docker in the preview). */
+/** Inspect is a PDF op: the native worker binary (framed protocol) runs it
+ * in-process via lopdf — no qpdf/Docker in the preview. */
 const WORKER = join(CRATE, 'target/release/yampdf-worker');
 export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
 	ensureNative();
