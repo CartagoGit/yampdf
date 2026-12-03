@@ -2,12 +2,16 @@
 id: f-21e5c824
 title: "S7: engine manager — pinned/offline policies, verified provisioning, locks, atomic activation, negative tests"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:14:14.132Z
+last-transition-id: 2bb03126-5436-4eda-9579-4a5d26fb6603
+last-correlation-id: 2bb03126-5436-4eda-9579-4a5d26fb6603
+last-transition-from: ready
+last-transition-at: 2026-12-03T07:14:35.379Z
 ---
 
 # f-21e5c824 — S7: engine manager — pinned/offline policies, verified provisioning, locks, atomic activation, negative tests
