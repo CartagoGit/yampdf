@@ -1,0 +1,71 @@
+---
+id: f-21c4e253
+title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
+kind: feat
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T18:19:30.098Z
+---
+
+# f-21c4e253 — Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)
+
+## goal
+
+Libraries current and the project usable from ANY language version: integrate the dependabot cargo bumps (lopdf 0.42, zip 9) at the new core/ path, update bun deps, add dependabot config for the new layout, widen and TEST binding minimums (Python >=3.8, PHP >=7.4, Node LTS via the universal worker), document the version-agnostic architecture.
+
+## why
+
+Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... queremos que las librerias esten actualizadas y que este proyecto sea agnostico para que cualquiera pueda usarlo independientemente de la version que tenga de su lenguaje de programacion'. Two open dependabot PRs (#7 lopdf 0.34->0.42, #8 zip 2->9) target the old /rust-core path and must be integrated at core/; bindings must run on old and new language versions alike via the native worker (framed JSON protocol, no FFI requirement).
+
+## non-goals
+
+- No registry publication
+- No contract changes (v0)
+- No macOS/Windows native claims
+- No engine version change (pin stays 158.0.8127.107)
+
+## slices
+
+- global_gate: none
+
+### S1 — Cargo deps current: lopdf 0.42 + zip 9 at core/, API migrations, parity gates green
+- **Status**: pending
+- **Files**: `core/Cargo.toml`, `core/Cargo.lock`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted"
+
+### S2 — Bun deps current: pdfjs-dist, prettier, typescript pins updated; preview + typecheck green
+- **Status**: pending
+- **Files**: `package.json`, `bun.lock`, `tools/scripts/preview/ui/pdfview.ui.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun install` resolves updated pins; `bunx tsc --noEmit` exits 0; `bun test tools/scripts/preview/ --timeout 60000` 57+ green with the updated pdfjs-dist/prettier; `bun run validate` exits 0"
+
+### S3 — Dependabot config for the Rust-first layout (core/, npm, pip, composer, actions)
+- **Status**: pending
+- **Files**: `new:.github/dependabot.yml`, `tools/scripts/validate/validate.script.ts`
+- **Gate**: lint
+- **Decisions**: none
+- acceptance:
+  - "`bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory"
+
+### S4 — Language/version agnosticism: wide tested minimums + universal worker proof
+- **Status**: pending
+- **Files**: `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `docs/planning/support-matrix.json`, `docs/planning/04-integrations.md`, `bindings/README.md`, `new:tools/scripts/bindings/node-smoke.script.mjs`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums"
+
+## acceptance
+
+- `cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted
+- `bun install` resolves updated pins; `bunx tsc --noEmit` exits 0; `bun test tools/scripts/preview/ --timeout 60000` 57+ green with the updated pdfjs-dist/prettier; `bun run validate` exits 0
+- `bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory
+- bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums
