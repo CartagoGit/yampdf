@@ -1,0 +1,61 @@
+---
+id: r-6d636c78
+title: "Retire the provisional TS core: Rust engine manager, native-only bindings, delete core/ implementation"
+kind: refactor
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T16:41:11.168Z
+---
+
+# r-6d636c78 — Retire the provisional TS core: Rust engine manager, native-only bindings, delete core/ implementation
+
+## goal
+
+Finish the architecture the owner asked for: after this, NO TypeScript core implementation exists in the repo. The Rust core is the only implementation; bindings and preview require it; the TS oracle is replaced by recorded parity evidence and the neutral contract fixtures. core/ keeps only the neutral job schema; engine provisioning moves to Rust.
+
+## why
+
+Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumplido'. Correct: S11 made Rust the preferred path but kept the TS core as live fallback and oracle, so the repo still shows a full TS implementation. This proposal removes it for real, with the engine manager ported first so nothing loses provisioning.
+
+## non-goals
+
+- No registry publication
+- No contract changes (v0)
+- No macOS/Windows claims
+
+## slices
+
+- global_gate: none
+
+### S1 — Rust engine manager: provisioning/pinning/verification/status ported from TS
+- **Status**: pending
+- **Files**: `new:rust-core/src/engine_manager_service.rs`, `rust-core/src/lib.rs`, `tools/scripts/engine/fetch-engine.script.ts`, `new:tools/scripts/rust/engine-parity.script.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun tools/scripts/rust/engine-parity.script.ts` exits 0: Rust engine manager resolves/provisions the pinned engine with sha256 verification, honours pinned/offline policies, rejects tampered digests (ENGINE_VERSION_MISMATCH) and revoked versions (SECURITY_POLICY), reports status identical in shape to the TS oracle, and the fetch-engine tool runs on the Rust path"
+
+### S2 — Bindings require the native worker; preview engine status via Rust; TS runtime fallbacks removed
+- **Status**: pending
+- **Files**: `bindings/ts/src/client.service.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/Client.php`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/native.helper.ts`, `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun test bindings/ts` and `python3 bindings/python/tests/test_contract.py` exit 0 with bindings spawning ONLY the native Rust worker (no bun/TS worker path in runtime code; missing native binary yields an actionable ENGINE_UNAVAILABLE-style diagnostic telling how to build it); preview /api/health served from Rust engine status; worker-parity gate still PASS"
+
+### S3 — Retire TS core from runtime: delete core/ implementation, keep contract fixtures + parity tests against recorded oracle behaviour
+- **Status**: pending
+- **Files**: `core/index.ts`, `core/README.md`, `tsconfig.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/build-package.script.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with core/ TS implementation deleted (only neutral fixtures + schema remain under fixtures/ and core/contract/job.schema.json); preview, bindings and packaging run exclusively on rust-core; `bun test tools/scripts/preview` 57+ green; packaging smoke installs and renders via the native worker"
+
+## acceptance
+
+- `bun tools/scripts/rust/engine-parity.script.ts` exits 0: Rust engine manager resolves/provisions the pinned engine with sha256 verification, honours pinned/offline policies, rejects tampered digests (ENGINE_VERSION_MISMATCH) and revoked versions (SECURITY_POLICY), reports status identical in shape to the TS oracle, and the fetch-engine tool runs on the Rust path
+- `bun test bindings/ts` and `python3 bindings/python/tests/test_contract.py` exit 0 with bindings spawning ONLY the native Rust worker (no bun/TS worker path in runtime code; missing native binary yields an actionable ENGINE_UNAVAILABLE-style diagnostic telling how to build it); preview /api/health served from Rust engine status; worker-parity gate still PASS
+- `bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with core/ TS implementation deleted (only neutral fixtures + schema remain under fixtures/ and core/contract/job.schema.json); preview, bindings and packaging run exclusively on rust-core; `bun test tools/scripts/preview` 57+ green; packaging smoke installs and renders via the native worker
