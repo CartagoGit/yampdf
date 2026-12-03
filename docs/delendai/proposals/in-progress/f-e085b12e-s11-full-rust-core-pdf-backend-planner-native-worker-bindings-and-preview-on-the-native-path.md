@@ -36,12 +36,14 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - global_gate: none
 
 ### S1 — Rust PDF backend: merge/split/inspect via lopdf + atomic save, qpdf-oracle parity
-- **Status**: pending
+- **Status**: review
 - **Files**: `rust-core/Cargo.toml`, `rust-core/tests/parity_spec.rs`, `new:rust-core/src/pdf_service.rs`, `new:rust-core/src/save_service.rs`, `new:tools/scripts/rust/pdf-parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/rust/pdf-parity.script.ts` exits 0: Rust merge/split/inspect (lopdf, no Docker, no browser) match qpdf oracle page counts and MediaBoxes within 0.01mm on mixed-size fixtures, split ranges are 1-based public indexing, damaged PDFs return PDF_INVALID, save is atomic with no-overwrite default and IO_ERROR on refusal"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
 - **Status**: pending
