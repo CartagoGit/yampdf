@@ -2,16 +2,16 @@
 id: r-107ad390
 title: "Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T12:06:19.500Z
-last-transition-id: 454b78cf-931d-4e6c-8659-ae7c4fbc4ca3
-last-correlation-id: 454b78cf-931d-4e6c-8659-ae7c4fbc4ca3
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T12:54:55.112Z
+last-transition-id: 94029286-ccb5-436d-894c-688741824b19
+last-correlation-id: 94029286-ccb5-436d-894c-688741824b19
+last-transition-from: review
+last-transition-at: 2026-12-03T12:57:07.731Z
 shipped-in:
   - "490dedd1359a9c7d706a7f6c65cfac177483152d"
 ---
