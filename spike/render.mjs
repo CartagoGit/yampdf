@@ -1,8 +1,10 @@
 #!/usr/bin/env node
 // YamPdf S0 spike — minimal vertical render prototype (NOT production code).
 // Real path: SCSS -> Dart Sass -> HTML+CSS -> Chrome CDP Page.printToPDF -> PDF bytes.
-// Uses the host's google-chrome (pinned version recorded in S0-RESULTS.md) with
-// an isolated temp profile; JS enabled ONLY for the trusted invoice fixture.
+// Engine: pinned chrome-headless-shell (Chrome for Testing) fetched by
+// scripts/fetch-engine.sh with SHA-256 verification — NEVER the host's desktop
+// Chrome, which pops keyring/password dialogs under WSL. Headless shell has no
+// UI and no keyring integration. JS enabled ONLY for the trusted invoice fixture.
 // Cleanup guaranteed: browser process tree killed on success/error/timeout.
 //
 // Usage: node spike/render.mjs [--out DIR]
@@ -17,14 +19,24 @@ const outIdx = process.argv.indexOf('--out');
 const outDir = outIdx > -1 ? process.argv[outIdx + 1] : join(root, '.cache/yampdf/spike');
 mkdirSync(outDir, { recursive: true });
 
-const CHROME = process.env.YAMPDF_CHROME ?? 'google-chrome';
-const SASS = process.env.YAMPDF_SASS ?? 'sass';
+const DEFAULT_ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const CHROME = process.env.YAMPDF_CHROME ?? DEFAULT_ENGINE;
+const SASS = process.env.YAMPDF_SASS ?? join(root, 'scripts/sass-docker.sh');
+if (!existsSync(CHROME)) {
+  console.error(`engine not found: ${CHROME}\nrun: ./scripts/fetch-engine.sh`);
+  process.exit(2);
+}
 
 function compileScss() {
-  // Real preprocessor, never hand-interpreted CSS.
+  // Real preprocessor, never hand-interpreted CSS. The compiled CSS is a
+  // generated artifact: it goes to the cache, never into the repo.
   const css = execFileSync(SASS, ['--no-source-map', join(root, 'spike/fixtures/label.scss')], { encoding: 'utf8' });
-  writeFileSync(join(root, 'spike/fixtures/label.css'), css);
-  return css;
+  const cssPath = join(outDir, 'label.css');
+  writeFileSync(cssPath, css);
+  // Stage HTML next to the compiled CSS so the relative link resolves.
+  const html = readFileSync(join(root, 'spike/fixtures/label.html'), 'utf8');
+  writeFileSync(join(outDir, 'label.html'), html);
+  return cssPath;
 }
 
 async function getJson(url) {
@@ -55,11 +67,12 @@ class Cdp {
 
 async function launchChrome(profileDir) {
   const args = [
-    '--headless=new', '--remote-debugging-port=0',
+    '--headless', '--remote-debugging-port=0',
     `--user-data-dir=${profileDir}`,
     '--no-first-run', '--no-default-browser-check',
     '--disable-background-networking', '--disable-component-update',
     '--disable-sync', '--metrics-recording-only',
+    '--password-store=basic', '--use-mock-keychain',
     '--disable-features=Translate,OptimizationHints',
     'about:blank',
   ];
@@ -114,7 +127,7 @@ async function main() {
     const cdp = new Cdp(ws);
 
     const t0 = performance.now();
-    const label = await renderOne(cdp, { htmlPath: join(root, 'spike/fixtures/label.html'), sizeMm: [100, 50], preferCssPageSize: true, js: false });
+    const label = await renderOne(cdp, { htmlPath: join(outDir, 'label.html'), sizeMm: [100, 50], preferCssPageSize: true, js: false });
     const t1 = performance.now();
     writeFileSync(join(outDir, 'label.pdf'), label);
 

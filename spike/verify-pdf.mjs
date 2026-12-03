@@ -33,8 +33,13 @@ if (wMm !== undefined) {
 }
 if (minPagesArg && pageCount < +minPagesArg) { ok = false; results.minPages = +minPagesArg; }
 
-// Selectable text presence (Tj/TJ operators) — vectors/text, not raster.
+// Selectable text presence: Tj/TJ operators in plain streams, or embedded
+// fonts (FontFile/FontFile2/FontFile3) when content streams are compressed —
+// Chrome compresses streams, so fonts are the reliable spike-grade signal.
+// Production will use a real PDF library for text extraction.
 results.hasTextOperators = /\bTj\b|\bTJ\b/.test(text);
+results.hasEmbeddedFonts = /\/FontFile[23]?\b/.test(text);
+results.textSelectable = results.hasTextOperators || results.hasEmbeddedFonts;
 results.pass = ok;
 console.log(JSON.stringify(results, null, 2));
 process.exit(ok ? 0 : 1);
