@@ -2,12 +2,16 @@
 id: s-3a30418d
 title: "S0 spike: Docker toolbox and real PDF prototype"
 kind: spike
-status: ready
+status: in-progress
 type: proposal
 track: s0
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T01:36:14.703Z
+last-transition-id: 92912e82-7670-477d-96e9-075ce32e5c22
+last-correlation-id: 92912e82-7670-477d-96e9-075ce32e5c22
+last-transition-from: ready
+last-transition-at: 2026-12-03T02:09:04.911Z
 ---
 
 # s-3a30418d — S0 spike: Docker toolbox and real PDF prototype
@@ -33,28 +37,34 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - global_gate: none
 
 ### S1 — Single Docker toolbox image with pinned tools
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`, `new:scripts/sass-docker.sh`, `new:scripts/fetch-engine.sh`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:spike/render.mjs`, `new:spike/fixtures/label.scss`, `new:spike/fixtures/label.html`, `new:spike/fixtures/invoice.html`, `new:spike/verify-pdf.mjs`, `new:spike/README.md`, `new:spike/worker.mjs`, `new:spike/smoke-js.mjs`, `new:spike/smoke-php.php`, `new:spike/smoke-python.py`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`node spike/render.mjs` exits 0 producing a label PDF whose measured MediaBox is 100x50mm within 0.2mm"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`, `LICENSE`, `README.md`, `package.json`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
