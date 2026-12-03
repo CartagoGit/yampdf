@@ -57,9 +57,9 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 
 ### S4 — Preview inspector runs on the native core (FFI in Bun server), deployable single command
 - **Status**: pending
-- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/repeat.spec.ts`, `tools/scripts/rust/build.script.ts`
+- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/repeat.spec.ts`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/rust/build.script.ts`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: S4 delivered 40ec497: preview native via bun:ffi helper (native.helper.ts), Rust inspect through native worker, atomic save preview-local; 57/57 preview tests, browser-verified
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0 with the preview server rendering through the Rust core via bun:ffi (no TS planner import in the serve path), all 58+ preview tests green including live repeat count=3 and measurements from the Rust inspect; `bun tools/scripts/preview/preview.script.ts` builds the native lib if missing and serves the full UI at 127.0.0.1:4780"
 
