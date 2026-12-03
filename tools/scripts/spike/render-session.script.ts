@@ -75,7 +75,7 @@ export class RenderSession {
 				const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
 				if (m) { clearTimeout(t); resolve(m[1]!); }
 			});
-			proc.on('exit', (c) => { clearTimeout(t); reject(new Error(`ENGINE_UNAVAILABLE: exit ${c}`)); });
+			proc.on('exit', (c, sig) => { clearTimeout(t); reject(new Error(`ENGINE_UNAVAILABLE: exit ${c}${sig ? ` signal ${sig}` : ''}: ${buf.slice(-400)}`)); });
 		});
 		const version = await (await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/version`)).json() as Record<string, string>;
 		this.ws = new WebSocket(version.webSocketDebuggerUrl!);
