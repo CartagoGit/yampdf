@@ -64,15 +64,17 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 - review-log: approved by claude-opus-4.5 — verified at 272123702754, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: exit 0, 9/9 pass 13 expects (7.6s); import-inert pgrep empty; A5 width 148mm; repeat count=50 -> 50 pages; host callback se… — ESM workspace package; explicit enginePath option; never PATH search
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/python/pyproject.toml`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
 - **Gate**: none
 - **Decisions**: Python stdlib-only subprocess client; PHP proc_open argv-array wrapper (no FFI, no composer scripts); both spawn the same bun worker; runner TS+Bun invoking host python3 and toolbox php (docker socket + path shim). Delivered sources bindings/python/src/yampdf/{__init__,client}.py and bindings/php/src/{functions.php,Client.php} belong to this slice (omitted from Files: installed delendai 0.4.4 parser strips repo-relative src/ paths — upstream bug, workaround).
 - acceptance:
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0: Python (toolbox python3) and PHP (toolbox php) local packages render/repeat-count/merge/inspect real PDFs from common fixtures with stable error codes; host callbacks expand host-side; no compiler needed, no downloads on import"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `272123702754`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 272123702754, validate exit 0 and tests 23/23 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: exit 0, bindings ALL PASS — Python unittest 10/10 OK (host python3, stdlib only), PHP 13/13 ok (toolbox php + host docker s… — runner prefers host runtimes; PHP fallback mounts docker CLI+socket with /work path-translation shim, same daemon no DinD
 
 ## acceptance
 
