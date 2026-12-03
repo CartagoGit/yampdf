@@ -2,16 +2,16 @@
 id: c-f4e97917
 title: "Release v0.5.0: preview UX overhaul (design system, PDF reader, examples)"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T11:52:23.007Z
-last-transition-id: 66cd8d01-2353-4787-80fc-c33ec0200893
-last-correlation-id: 66cd8d01-2353-4787-80fc-c33ec0200893
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T11:55:01.848Z
+last-transition-id: 33bc2d7d-421e-4c32-a5c7-f38589809d21
+last-correlation-id: 33bc2d7d-421e-4c32-a5c7-f38589809d21
+last-transition-from: review
+last-transition-at: 2026-12-03T16:12:38.696Z
 shipped-in:
   - "b66472fba388bfd7aab390faa514d025a613ad15"
 ---
