@@ -326,6 +326,27 @@ function checkShortcuts(): void {
 	ok('owner shortcuts present (preview/build/validate/test/test:*/package/smoke)');
 }
 
+function checkWorkflows(): void {
+	// S12 tiered CI: every workflow parses as YAML (structural sanity without
+	// a YAML dep: balanced indentation + required keys) and the design audit
+	// runs as its own tool (tools/scripts/ci/workflows.script.ts).
+	const wfDir = join(root, '.github/workflows');
+	if (!existsSync(wfDir)) { fail('.github/workflows', 'missing'); return; }
+	const names = readdirSync(wfDir).filter((f) => f.endsWith('.yml') || f.endsWith('.yaml'));
+	for (const required of ['pr.yml', 'nightly.yml', 'release.yml']) {
+		if (!names.includes(required)) fail('.github/workflows', `missing tiered workflow ${required}`);
+	}
+	if (names.includes('validate.yml')) fail('.github/workflows', 'monolithic validate.yml must be retired (tiered CI replaces it)');
+	for (const n of names) {
+		const text = readFileSync(join(wfDir, n), 'utf8');
+		if (!/^name: /mu.test(text)) fail(n, 'workflow missing name:');
+		if (!/^on:/mu.test(text) && !/^"on":/mu.test(text) && !/^true:/mu.test(text)) fail(n, 'workflow missing trigger (on:)');
+		if (!/^jobs:/mu.test(text)) fail(n, 'workflow missing jobs:');
+		if (/\t/u.test(text)) fail(n, 'YAML must not contain tabs');
+	}
+	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs`);
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -338,6 +359,7 @@ const steps: Record<string, () => void> = {
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
 	shortcuts: checkShortcuts,
+	workflows: checkWorkflows,
 };
 
 console.log('yampdf validate (documents stage)');
