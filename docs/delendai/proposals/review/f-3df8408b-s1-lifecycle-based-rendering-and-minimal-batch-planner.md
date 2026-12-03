@@ -2,16 +2,16 @@
 id: f-3df8408b
 title: "S1: lifecycle-based rendering and minimal batch planner"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T02:23:34.888Z
-last-transition-id: 6f3194f0-8503-46e7-916a-dc5ab0035deb
-last-correlation-id: 6f3194f0-8503-46e7-916a-dc5ab0035deb
-last-transition-from: ready
-last-transition-at: 2026-12-03T02:55:27.253Z
+last-transition-id: b5b1ad84-fdfb-4642-b5a5-e1f232c6d1a8
+last-correlation-id: b5b1ad84-fdfb-4642-b5a5-e1f232c6d1a8
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T02:58:17.607Z
 ---
 
 # f-3df8408b — S1: lifecycle-based rendering and minimal batch planner
@@ -42,6 +42,7 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true"
+- shipped-in: `e02df51286cf`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
