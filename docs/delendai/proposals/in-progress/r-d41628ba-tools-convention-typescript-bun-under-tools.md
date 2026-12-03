@@ -2,12 +2,16 @@
 id: r-d41628ba
 title: "Tools convention: TypeScript + Bun under tools/"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T02:34:09.305Z
+last-transition-id: 5349ee8a-0c8c-4da2-9f69-cb1d0c48e9a2
+last-correlation-id: 5349ee8a-0c8c-4da2-9f69-cb1d0c48e9a2
+last-transition-from: ready
+last-transition-at: 2026-12-03T03:05:19.804Z
 ---
 
 # r-d41628ba — Tools convention: TypeScript + Bun under tools/
