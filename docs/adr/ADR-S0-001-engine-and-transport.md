@@ -19,13 +19,13 @@ The owner explicitly forbade launching desktop browsers.
 
 1. **Engine**: pinned **chrome-headless-shell** from Chrome for Testing
    (158.0.8127.107, SHA-256 `a471489f…b999af`), fetched by
-   `scripts/fetch-engine.sh` into git-ignored `.cache/yampdf/engine/`.
+   `tools/scripts/engine/fetch-engine.script.ts` into git-ignored `.cache/yampdf/engine/`.
    No UI, no keyring integration, trusted-content-only per Chromium guidance.
    Flags include `--password-store=basic --use-mock-keychain` defensively.
    Production will manage download/verification/pinning per
    `docs/planning/05-runtime-security.md`; S0 proves the mechanism.
 2. **Transport candidate**: private worker process per job
-   (`spike/worker.mjs`): JSON job on stdin, raw PDF on stdout, diagnostics on
+   (`tools/scripts/spike/worker.script.ts`): JSON job on stdin, raw PDF on stdout, diagnostics on
    stderr, length-delimited by process boundaries — no shell interpolation,
    no daemon, no resident service. PHP consumes it via `proc_open` (toolbox),
    Python via `subprocess`, Node/Bun via `spawnSync`. All four smokes produced

@@ -1,15 +1,19 @@
 <?php
-// YamPdf S0 spike — PHP consumption smoke via the private worker (proc_open).
+// YamPdf PHP consumption smoke via the private worker (proc_open).
+// NECESSITY EXCEPTION (policy §3.1): this file is PHP on purpose — it exercises
+// the PHP runtime as a consumer, which TypeScript cannot do.
 // NOT production: no Composer package, no global CLI, no service. The worker
 // is spawned per job with explicit stdio pipes; stdout carries only PDF bytes.
-// Run inside the toolbox: php spike/smoke-php.php
-$root = dirname(__DIR__);
-$worker = $root . '/spike/worker.mjs';
+// Run: bun tools/scripts/toolbox/toolbox.script.ts run php tools/scripts/spike/smoke-php.php
+$root = dirname(__DIR__, 3);
+$worker = $root . '/tools/scripts/spike/worker.script.ts';
 $html = $root . '/.cache/yampdf/spike/label.html';
-if (!file_exists($html)) { fwrite(STDERR, "run node spike/render.mjs first\n"); exit(2); }
+if (!file_exists($html)) { fwrite(STDERR, "run bun tools/scripts/spike/render.script.ts first\n"); exit(2); }
 
 $job = json_encode(['htmlPath' => $html, 'preferCssPageSize' => true, 'js' => false]);
-$cmd = sprintf('node %s', escapeshellarg($worker));
+// The toolbox image has node; the worker is TS. Bun is not in the toolbox yet,
+// so the PHP smoke runs the worker through node --experimental-strip-types.
+$cmd = sprintf('node --experimental-strip-types %s', escapeshellarg($worker));
 $spec = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
 $t0 = microtime(true);
 $proc = proc_open($cmd, $spec, $pipes, $root);

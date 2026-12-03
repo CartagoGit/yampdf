@@ -9,7 +9,7 @@ machine; nothing is claimed without a command and a result. Spike code lives in
 | Item | Value |
 |---|---|
 | OS | WSL2 Ubuntu 22.04 (Linux x64, glibc), host DESKTOP-9CTQRS7 |
-| Engine | **chrome-headless-shell 158.0.8127.107** (Chrome for Testing), SHA-256 of zip `a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af`, fetched by `scripts/fetch-engine.sh` |
+| Engine | **chrome-headless-shell 158.0.8127.107** (Chrome for Testing), SHA-256 of zip `a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af`, fetched by `tools/scripts/engine/fetch-engine.script.ts` |
 | Node (host) | v26.5.1 |
 | Bun (host) | 1.4.3 |
 | Rust (host) | rustc 1.99.0 / cargo 1.99.0 (not yet exercised — S1) |
@@ -37,16 +37,16 @@ other. All project scripts pin `/usr/bin/docker`.
 |---|---|---|
 | 1 | `/usr/bin/docker build -t yampdf-toolbox docker/toolbox` | exit 0 |
 | 2 | toolbox `php -v; qpdf --version; sass --version; node --version; python3 --version` | all print versions (table above) |
-| 3 | `./scripts/fetch-engine.sh` | checksum verified, `--version` prints 158.0.8127.107 |
-| 4 | `node spike/render.mjs` | exit 0 — label.pdf 24,757 B ~405 ms; invoice.pdf 167,840 B ~420 ms (warm engine) |
-| 5 | `node spike/verify-pdf.mjs …/label.pdf 100 50` | PASS — MediaBox 99.822×50.123 mm (Δ≤0.18 mm < 0.2 mm tol), 1 page, embedded fonts (selectable text) |
-| 6 | `node spike/verify-pdf.mjs …/invoice.pdf 210 297 2` | PASS — 4 pages 209.889×297.011 mm, text operators present |
-| 7 | `node spike/merge.mjs` (qpdf, NO browser) | PASS — 6 pages: 100×50 + 4×A4 + 100×50; source boxes preserved, no scaling |
-| 8 | `node spike/bench.mjs --counts 1,100,1000 --direct 3` | PASS — table below; `cleanupPass: true`, zero orphans |
-| 9 | `node spike/smoke-js.mjs` | PASS — 24,757 PDF bytes (node v26.5.1) |
-| 10 | `bun spike/smoke-js.mjs` | PASS — 24,757 PDF bytes (bun 1.4.3) |
-| 11 | `python3 spike/smoke-python.py` | PASS — 24,757 PDF bytes (Python 3.10.12) |
-| 12 | `./scripts/toolbox.sh run php spike/smoke-php.php` | PASS — 24,757 PDF bytes (PHP 8.2.36, proc_open worker; container sandbox exception documented in worker.mjs) |
+| 3 | `bun tools/scripts/engine/fetch-engine.script.ts` | checksum verified, `--version` prints 158.0.8127.107 |
+| 4 | `bun tools/scripts/spike/render.script.ts` | exit 0 — label.pdf 24,757 B ~405 ms; invoice.pdf 167,840 B ~420 ms (warm engine) |
+| 5 | `bun tools/scripts/spike/verify-pdf.script.ts …/label.pdf 100 50` | PASS — MediaBox 99.822×50.123 mm (Δ≤0.18 mm < 0.2 mm tol), 1 page, embedded fonts (selectable text) |
+| 6 | `bun tools/scripts/spike/verify-pdf.script.ts …/invoice.pdf 210 297 2` | PASS — 4 pages 209.889×297.011 mm, text operators present |
+| 7 | `bun tools/scripts/spike/merge.script.ts` (qpdf, NO browser) | PASS — 6 pages: 100×50 + 4×A4 + 100×50; source boxes preserved, no scaling |
+| 8 | `bun tools/scripts/spike/bench.script.ts --counts 1,100,1000 --direct 3` | PASS — table below; `cleanupPass: true`, zero orphans |
+| 9 | `bun tools/scripts/spike/smoke-js.script.ts` | PASS — 24,757 PDF bytes (node v26.5.1) |
+| 10 | `bun tools/scripts/spike/smoke-js.script.ts` | PASS — 24,757 PDF bytes (bun 1.4.3) |
+| 11 | `python3 tools/scripts/spike/smoke-python.py` | PASS — 24,757 PDF bytes (Python 3.10.12) |
+| 12 | `bun tools/scripts/toolbox/toolbox.script.ts run php tools/scripts/spike/smoke-php.php` | PASS — 24,757 PDF bytes (PHP 8.2.36, proc_open worker; container sandbox exception documented in worker.mjs) |
 
 ## Benchmark (headless-shell 158, this machine, no network during renders)
 
