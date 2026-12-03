@@ -31,8 +31,7 @@ export interface ClientOptions {
 	enginePath?: string;
 	/** Per-call timeout ms (default 120000). */
 	timeoutMs?: number;
-	/** Deprecated no-op: the worker is always the native Rust binary
-	 * (r-6d636c78); kept for API compatibility, ignored. */
+	/** Worker runtime command (default 'bun'). */
 	runtime?: string;
 }
 
