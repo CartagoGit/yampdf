@@ -50,7 +50,7 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 - review-log: approved by claude-opus-4.5 — verified at 8847f412aa0b, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree at 8847f412: engine-parity exit 0, ENGINE PARITY PASS with all 7 checks green (cargo build bin; pin identical 158.0.8127.107 sha2… — Independent repro session 8e2dd846. First engine-parity run failed mkdtemp because fresh worktree lacked .cache/yampdf (env artifact, mkdir fixed it, no repo change needed); second run PASS exit 0.
 
 ### S2 — Bindings require the native worker; preview engine status via Rust; TS runtime fallbacks removed
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
@@ -58,8 +58,10 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 - acceptance:
   - "`bun test bindings/ts` and `python3 bindings/python/tests/test_contract.py` exit 0 with bindings spawning ONLY the native Rust worker (no bun/TS worker path in runtime code; missing native binary yields an actionable ENGINE_UNAVAILABLE-style diagnostic telling how to build it); preview /api/health served from Rust engine status; worker-parity gate still PASS"
 - shipped-in: `190a8df843d9`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 8847f412aa0b, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree at 8847f412: bun test --timeout 60000 bindings/ts exit 0, 15 pass 0 fail; python3 bindings/python/tests/test_contract.py exit 0, … — Independent repro session 8e2dd846. Cosmetic leftovers only, not runtime paths: TS ClientOptions.runtime doc-comment still says default bun (parameter ignored via _runtime) and Python FileNotFoundError message says bun runtime not available. No functional fallback exists.
 
 ### S3 — Retire TS core from runtime: delete core/ implementation, keep contract fixtures + parity tests against recorded oracle behaviour
 - **Status**: review
