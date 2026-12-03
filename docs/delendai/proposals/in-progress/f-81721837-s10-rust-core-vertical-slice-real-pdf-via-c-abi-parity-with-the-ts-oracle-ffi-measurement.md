@@ -37,7 +37,7 @@ Owner re-confirmed the original analysis: ONE Rust core + C ABI compiled once pe
 
 ### S1 — Rust core vertical slice: contract validation + CDP render session + C ABI + parity tests
 - **Status**: review
-- **Files**: `new:rust-core/Cargo.toml`, `new:rust-core/src/lib.rs`, `new:rust-core/src/job_contract.rs`, `new:rust-core/src/errors_constant.rs`, `new:rust-core/src/engine_service.rs`, `new:rust-core/src/render_service.rs`, `new:rust-core/src/capi_service.rs`, `new:rust-core/include/yampdf.h`, `new:rust-core/tests/parity_spec.rs`, `new:tools/scripts/rust/build.script.ts`, `new:tools/scripts/rust/parity.script.ts`
+- **Files**: `rust-core/Cargo.toml`, `rust-core/README.md`, `rust-core/include/yampdf.h`, `rust-core/tests/parity_spec.rs`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
