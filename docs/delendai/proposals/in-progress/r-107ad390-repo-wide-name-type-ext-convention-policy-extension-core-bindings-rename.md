@@ -38,7 +38,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - **Status**: review
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: none
-- **Decisions**: Gate audits the convention repo-wide: fix latent index.ts regex bug, allow index.ts/*.spec.ts exceptions, extend audit to core/ and bindings/ts/src (bindings PHP/Python keep their language conventions per policy)
+- **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; policy §3.1 repo-wide + gate audit of product sources
 - acceptance:
   - "PROJECT-POLICY.md §3.1 states the {name}.{type}.{ext} rule for every source file in the repo, with per-language formats (TS double extension, Rust snake_case + type suffix module, PHP/Python equivalents) and index/spec entrypoint exceptions; `bun run validate` exits 0"
 - review-state: in_review
