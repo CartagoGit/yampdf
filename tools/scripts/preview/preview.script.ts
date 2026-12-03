@@ -1,17 +1,17 @@
 #!/usr/bin/env bun
-// YamPdf preview inspector server (roadmap S9) — explicitly launched local
-// tool, localhost ONLY, no resident process by default. Renders through the
-// real core (pinned engine), reports real qpdf measurements, saves explicitly
-// (no overwrite by default). Business data (HTML/PDF) stays in memory only —
-// never persisted automatically (product doc).
+// YamPdf preview inspector server (roadmap S9, native path S11-S4) —
+// explicitly launched local tool, localhost ONLY, no resident process by
+// default. Renders through the RUST core via bun:ffi (no TS planner in the
+// serve path), measurements from the Rust inspect (lopdf, no Docker), saves
+// explicitly (no overwrite by default). Business data (HTML/PDF) stays in
+// memory only — never persisted automatically (product doc).
 // Tools convention §3.1 (TS + Bun). Launch: bun tools/scripts/preview/preview.script.ts
+// (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Planner } from '../../../core/planner/planner.service.ts';
-import { inspect } from '../../../core/pdf/backend.service.ts';
-import { save } from '../../../core/io/save.service.ts';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
+import { nativeExecute, nativeInspect, NativeError, ensureNative } from './native.helper.ts';
 import { engineStatus } from '../../../core/engine/manager.service.ts';
-import { YamPdfError } from '../../../core/contract/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -22,11 +22,12 @@ export interface PreviewServer {
 }
 
 /** Last rendered PDF, in memory only (explicit save required to persist). */
-interface Session { pdf: Buffer | null; info: ReturnType<typeof inspect> | null }
+interface Session { pdf: Buffer | null; info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null }
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
-	const planner = new Planner();
+	ensureNative(); // build the Rust core on demand (single deployable command)
 	const session: Session = { pdf: null, info: null };
+	const ROOT = join(HERE, '../../..');
 
 	// Pre-build the browser bundle from TS sources (tools convention: logic in
 	// TS; the served JS is generated, never hand-written).
@@ -43,8 +44,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 	}
 	function errJson(e: unknown): Response {
-		if (e instanceof YamPdfError) return json({ ok: false, ...e.diagnostic }, 400);
+		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
 		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
+	}
+	/** Inspect the session PDF through the Rust worker (staged under the repo
+	 * cache so the path is stable); measurements never leave the machine. */
+	function inspectSession(): Session['info'] {
+		if (!session.pdf) return null;
+		const dir = mkdtempSync(join(ROOT, '.cache/yampdf/preview-inspect-'));
+		try {
+			const p = join(dir, 'session.pdf');
+			writeFileSync(p, session.pdf);
+			return nativeInspect(p);
+		} finally { rmSync(dir, { recursive: true, force: true }); }
 	}
 
 	const server = Bun.serve({
@@ -76,10 +88,10 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;
-					const pdf = await planner.execute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
 					session.pdf = pdf;
-					session.info = inspect(pdf);
-					return new Response(new Uint8Array(pdf), { headers: { 'content-type': 'application/pdf', 'x-yampdf-pages': String(session.info.pages) } });
+					session.info = inspectSession();
+					return new Response(new Uint8Array(pdf), { headers: { 'content-type': 'application/pdf', 'x-yampdf-pages': String(session.info?.pages ?? 0) } });
 				}
 				if (url.pathname === '/api/inspect') {
 					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
@@ -101,8 +113,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
 					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
-					const written = save(session.pdf, path, { overwrite: overwrite === true });
-					return json({ ok: true, path: written, bytes: session.pdf.length });
+					// explicit save, atomic rename, no overwrite by default (same
+					// guarantees as core/io/save.service.ts — preview-local copy)
+					if (existsSync(path) && overwrite !== true) {
+						return json({ ok: false, code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${path}` }, 400);
+					}
+					const dir = dirname(path);
+					if (!existsSync(dir)) return json({ ok: false, code: 'RESOURCE_MISSING', operation: 'save', message: `directory does not exist: ${dir}` }, 400);
+					mkdirSync(join(dir, '.yampdf-save-tmp'), { recursive: true });
+					const tmp = join(dir, '.yampdf-save-tmp', `out-${Date.now()}.pdf`);
+					writeFileSync(tmp, session.pdf);
+					renameSync(tmp, path);
+					rmSync(join(dir, '.yampdf-save-tmp'), { recursive: true, force: true });
+					return json({ ok: true, path, bytes: session.pdf.length });
 				}
 				return json({ ok: false, code: 'INVALID_INPUT', operation: 'preview', message: 'unknown route' }, 404);
 			} catch (e) { return errJson(e); }
