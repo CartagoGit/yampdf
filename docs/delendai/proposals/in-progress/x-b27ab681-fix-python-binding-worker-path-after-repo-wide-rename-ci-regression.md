@@ -34,12 +34,14 @@ CI on release PR #6 failed: bindings/python/src/yampdf/client.py still pointed a
 - global_gate: none
 
 ### S1 — Python worker path fix + gate cross-language path audit
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/python/src/yampdf/client.py`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the new cross-language audit: every core module path referenced by bindings/python and bindings/php exists on disk; `python3 bindings/python/tests/test_contract.py` passes locally (host python3 + bun worker) proving the fixed path renders a real PDF"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
