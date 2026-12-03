@@ -36,12 +36,14 @@ Owner: 'has dejado rust-core cuando deberia ser core a secas... deberia quedar c
 - global_gate: none
 
 ### S1 — Move the crate rust-core/ -> core/ and repoint every consumer; code comments read Rust-native
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/test/native.contract.test.ts`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/rust/pdf-parity.script.ts`, `tools/scripts/rust/planner-parity.script.ts`, `tools/scripts/rust/worker-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/validate/validate.script.ts`, `.github/workflows/validate.yml`, `package.json`
 - **Gate**: type
 - **Decisions**: Delivered (src/ paths omitted per 0.4.4 bug): crate moved git mv rust-core/{Cargo.toml,Cargo.lock,src,tests,include}->core/ (22 deletions + renames in commits bd154e6/192184a); core/contract/job.schema.json kept beside the crate. All consumers repointed incl. bindings/*/src clients, native.helper, CI manifest-path core/Cargo.toml. S0 TS spike prototypes deleted (tools/scripts/spike + spike:* scripts). Rust comments rewritten native (no port/TS-oracle/sprint narrative); Cargo license BSD-3-Clause. validate: core/Cargo.toml required, .ts under core/ outside contract/ fails. Gates ALL GREEN in worktree: cargo build 0, worker-parity TS15/Py10/PHP, fixtures 7/7, parity 27 rust tests, planner/pdf/engine parity PASS, preview 57/57, build-package+smoke ALL PASS, validate 0, tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with the crate at core/ (rust-core/ no longer exists; core/Cargo.toml present, core/contract/job.schema.json kept); bindings, tools, CI and packaging reference core/target/release artifacts; `bun tools/scripts/rust/worker-parity.script.ts` exits 0 (TS/Python/PHP against the native worker)"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Product docs read Rust-from-scratch: no provisional/port/retirement narrative
 - **Status**: pending
