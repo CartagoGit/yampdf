@@ -36,12 +36,14 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - global_gate: none
 
 ### S1 — Cargo deps current: lopdf 0.42 + zip 9 at core/, API migrations, parity gates green
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`
 - **Gate**: type
 - **Decisions**: Delivered: core/Cargo.toml lopdf 0.42 + zip 9; zip-9 migration in core/src/engine_manager_service.rs (entry.name() Result, invalid UTF-8 -> SECURITY_POLICY); unused import removed in planner_service.rs. Commit 09f5f31. Gates: cargo build 0, cargo test 27 pass, pdf-parity PASS(5), fixtures 7/7, engine-parity PASS. Dependabot PRs 7/8 (rust-core) and 9/10 (core duplicates) closed as superseded; remote branches deleted; .github/dependabot.yml now watches /core.
 - acceptance:
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Bun deps current: pdfjs-dist, prettier, typescript pins updated; preview + typecheck green
 - **Status**: pending
