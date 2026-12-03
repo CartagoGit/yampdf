@@ -432,11 +432,27 @@
 	// How this workspace develops and integrates work: the policy every other
 	// setting derives from. Omit it and the historical behaviour is kept; name
 	// a `profile` for a common shape, or write the axes below by hand.
+	// Binding project policy: docs/delendai/PROJECT-POLICY.md — develop is the
+	// integration branch; releases only via validated PR develop->main, tags
+	// only on main, then develop is rehydrated from main.
 	"development": {
 		"profile": "shared-checkout-merge",
 		"branches": {
 			"integration": "develop",
 			"release": "main"
+		}
+	},
+	// The local validation gate. `delendai work publish` runs it on the merge
+	// candidate; nothing lands uncertified. Today it validates the documents
+	// stage; it grows real typecheck/test steps as product code lands (S0+).
+	"validationMatrix": {
+		"scopes": {
+			"full": [
+				{
+					"command": "bun run validate",
+					"expect": "exit0"
+				}
+			]
 		}
 	}
 }
