@@ -51,15 +51,17 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 - review-log: approved by claude-opus-4.5 — verified at 272123702754, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: exit 0, 7/7 pass 18 expects (9.1s); every stdout byte framed (decodeFrame consumes all, unframed trailing throws); repeat c… — framed protocol v0: 4-byte BE header len + JSON header + payload; diagnostics inside frames never text
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/ts/package.json`, `bindings/ts/test/contract.test.ts`, `bindings/ts/README.md`
 - **Gate**: none
 - **Decisions**: workspace-local package; ESM only; explicit enginePath, never PATH search. Delivered source files bindings/ts/src/index.ts and bindings/ts/src/client.ts are part of this slice (omitted from the Files list: the installed delendai 0.4.4 parser strips repo-relative paths containing src/ — upstream bug fixed in delendai develop, workaround here).
 - acceptance:
   - "`bun test bindings/ts` exits 0: render/repeat/merge/inspect/save from the package entry produce real PDFs identical in shape to core fixtures; repeat data+template expands host-side; errors surface stable codes; no engine on import"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `272123702754`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 272123702754, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: exit 0, 9/9 pass 13 expects (7.6s); import-inert pgrep empty; A5 width 148mm; repeat count=50 -> 50 pages; host callback se… — ESM workspace package; explicit enginePath option; never PATH search
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
 - **Status**: review
