@@ -2,12 +2,16 @@
 id: f-b6e7cb9c
 title: "S3 PDF backend: merge/split/inspect public API and repeat"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: s3
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T04:10:55.731Z
+last-transition-id: e7965cc2-6769-4490-a0f8-524e44d9af2a
+last-correlation-id: e7965cc2-6769-4490-a0f8-524e44d9af2a
+last-transition-from: ready
+last-transition-at: 2026-12-03T04:32:08.907Z
 ---
 
 # f-b6e7cb9c — S3 PDF backend: merge/split/inspect public API and repeat
