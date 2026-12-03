@@ -61,17 +61,19 @@ layout from scratch under `docs/delendai/adoption/f00001-a2-mapping.md`.
 
 ### S1 — inventory the foreign surface (read-only)
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:docs/delendai/adoption/f00001-a1-inventory.md`
 - **Gate**: bun run validate
 
 Capture every existing proposal/record, skill, and tool the project
 declares. Save the structured output under
 `docs/delendai/adoption/f00001-a1-inventory.md`. Touch nothing.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — map foreign → canonical
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/adoption/f00001-a2-mapping.md`
 - **Gate**: bun run validate
 
@@ -79,10 +81,12 @@ Produce the mapping from the foreign convention to the canonical
 delendai layout (file naming, id space, status folders). The mapping
 is advisory; converting the foreign files is a later, explicit step the
 target's agents perform — `init` never converts them in place.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — skill migration
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/skills/manifest.json`
 - **Gate**: bun run validate
 
@@ -130,10 +134,12 @@ Bring the project's skill surface onto the canonical layout. `init` writes the b
 **Absorb the target's EXISTING skills** (inventory, do not clobber):
 
 No existing skills were detected in this project. The canonical skills above are migrated into `docs/delendai/skills/manifest.json` from scratch.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — tool-namespace unification
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `.vscode/mcp.json`
 - **Gate**: bun run validate
 
@@ -164,10 +170,12 @@ Unify the tool surface under the **prefix-per-plugin** contract: every delendai 
 No foreign MCP tool surface was detected in this project; only delendai tools are registered.
 
 **No collisions.** Every namespace above is distinct, so ours and the target's tools coexist without renaming either side.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S5 — one agent source of truth
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `AGENTS.md`, `new:docs/delendai/AGENT-BOOTSTRAP.md`
 - **Gate**: bun run validate
 
@@ -177,6 +185,8 @@ Consolidate this project's agent guidance into ONE canonical source:
 instructions found in this repo (a `CONTRIBUTING` agent section, a
 custom `.cursorrules`, a hand-written `CLAUDE.md`) into the bootstrap so
 there is no second, drifting copy for agents to disagree over.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
