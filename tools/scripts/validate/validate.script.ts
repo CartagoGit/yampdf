@@ -301,6 +301,31 @@ function checkNoBytecode(): void {
 	else ok('no legacy PROVISIONAL wording (recursive product sweep)');
 }
 
+function checkShortcuts(): void {
+	// Owner ergonomics (explicit request): bun run preview and the other
+	// owner-facing commands are package.json shortcuts to real tool paths.
+	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
+	const scripts = pkg.scripts ?? {};
+	const required: Record<string, string> = {
+		preview: 'tools/scripts/preview/preview.script.ts',
+		build: 'tools/scripts/rust/build.script.ts',
+		validate: 'tools/scripts/validate/validate.script.ts',
+		test: 'tools/scripts/rust/fixtures.script.ts',
+		'test:pdf': 'tools/scripts/rust/pdf-parity.script.ts',
+		'test:engine': 'tools/scripts/rust/engine-parity.script.ts',
+		'test:worker': 'tools/scripts/rust/worker-parity.script.ts',
+		package: 'tools/scripts/package/build-package.script.ts',
+		smoke: 'tools/scripts/package/smoke-install.script.ts',
+	};
+	for (const [name, target] of Object.entries(required)) {
+		const cmd = scripts[name];
+		if (!cmd) { fail('package.json', `missing shortcut: bun run ${name}`); continue; }
+		if (!cmd.includes(target)) fail('package.json', `shortcut ${name} does not point at ${target}`);
+		else if (!existsSync(join(root, target))) fail('package.json', `shortcut ${name} target missing: ${target}`);
+	}
+	ok('owner shortcuts present (preview/build/validate/test/test:*/package/smoke)');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -312,6 +337,7 @@ const steps: Record<string, () => void> = {
 	dependabot: checkDependabot,
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
+	shortcuts: checkShortcuts,
 };
 
 console.log('yampdf validate (documents stage)');
