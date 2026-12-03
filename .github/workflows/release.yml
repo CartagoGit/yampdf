@@ -46,6 +46,8 @@ jobs:
       - run: bun run fetch-engine
       - name: Rust core tests
         run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
+      - name: Build toolbox image (worker-parity PHP leg)
+        run: bun run toolbox build
       - name: Parity battery
         run: |
           bun run test:fixtures

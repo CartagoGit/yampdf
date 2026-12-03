@@ -122,6 +122,8 @@ jobs:
       - run: bun run fetch-engine
       - name: Build native core + worker
         run: bun run build
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
+        run: bun run toolbox build
       - name: TS binding contract suite (native worker)
         run: bun test bindings/ts --timeout 60000
       - name: Python binding contract suite (host python3, stdlib only)

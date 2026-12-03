@@ -65,12 +65,27 @@ if (release) {
 }
 
 // 4. No registry publication ANYWHERE (owner gate).
+let publicationClean = true;
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const t = read(name);
 	if (!t) continue;
-	if (/npm publish|twine upload|cargo publish|gem push|nuget push|apt-get.*publish/i.test(t)) fail(`${name}: contains a registry publication step — publication is owner-gated`);
+	if (/npm publish|twine upload|cargo publish|gem push|nuget push|apt-get.*publish/i.test(t)) {
+		fail(`${name}: contains a registry publication step — publication is owner-gated`);
+		publicationClean = false;
+	}
 }
-ok('no automated registry publication in any workflow');
+if (publicationClean) ok('no automated registry publication in any workflow');
+
+// 4b. The toolbox image is NOT published: every workflow that runs PHP or
+// worker-parity MUST build it first (reviewer finding: fresh GitHub runners
+// have no yampdf-toolbox image; the retired validate.yml used to build it).
+for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
+	const t = read(name);
+	if (!t) continue;
+	const needsToolbox = /test:worker|worker-parity|php bindings\/php|yampdf-toolbox/i.test(t);
+	if (needsToolbox && !/bun run toolbox build/.test(t)) fail(`${name}: uses the toolbox (PHP/worker-parity) but never builds the image — fresh runners would fail`);
+}
+ok('every toolbox consumer builds the image first');
 
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
