@@ -49,7 +49,7 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Reviewer findings fixed at 5ccb51a8: toolbox build in all 3 consumer workflows + audit rule 4b with negative proof; quality.md contradiction resolved (nightly implemented, only security scanning deferred)
 
 ### S2 — Retire the monolithic validate.yml; docs describe the tiered CI honestly
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `docs/quality.md`, `docs/planning/06-quality-ci.md`, `docs/planning/support-matrix.json`
 - **Gate**: lint
@@ -57,10 +57,10 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - acceptance:
   - "`bun run validate` exits 0; the old validate.yml is replaced by the tiered set (no duplicate always-on core-suite on every PR); docs/quality.md CI section describes the four levels truthfully (what runs, what is deferred); support-matrix.json drives the nightly matrix declaration (Tier-1 linux-x64 only, macOS/Windows marked unverified)"
 - shipped-in: `747a18bcbc1a`
-- review-state: changes_requested
+- review-state: in_review
 - review-implementer: qwen-4-max
-- review-reviewer: claude-opus-4.5
 - review-log: requested_changes by claude-opus-4.5 — Verified in review worktree: docs/quality.md Tiered CI (S12) section, 06-quality-ci.md Implemented note, support-matrix.json ciTiers (pr/nightly/release/unverified, valid JSON), bun run validate exit 0 with workflows ok line — all present. BLOCKER (honesty acceptance violated): quality.md 'Deferred honestly' still contains the bullet '- **Nightly matrix / security scanning / scheduled comparable benchmarks**.' (line 58) while the new Tiered CI section 25 lines above documents nightly.yml (cron + matrix + bench) as implemented. The section contradicts itself; nightly matrix and scheduled benchmarks are no longer deferred (security scanning still is). Fix: narrow that bullet to security scanning only. SECOND FINDING (functional regression, S1 workflows but breaks the S2 doc claim): no workflow builds the yampdf-toolbox image — retired validate.yml line 46 ran 'bun tools/scripts/toolbox/toolbox.script.ts build'; pr.yml bindings-tier1 runs bun run test:worker and nightly.yml tier1-matrix php leg runs 'docker run ... yampdf-toolbox' without any build step, and no invoked script builds the image (worker-parity.script.ts docker-runs it directly). On fresh GitHub runners the image is unpublished (quality.md line 56 admits this), so PHP legs will fail 'Unable to find image locally'. The quality.md claim 'worker-parity with PHP in the toolbox' is therefore not truthful about what runs in CI. Fix: add a toolbox build step before PHP consumers in pr.yml and nightly.yml (or document honestly that PHP CI is deferred). Evidence: grep 'toolbox\|docker build' across new workflows = no build; old validate.yml:45-46 present pre-merge.
+- review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Reviewer findings fixed at 5ccb51a8: toolbox build in all 3 consumer workflows + audit rule 4b with negative proof; quality.md contradiction resolved (nightly implemented, only security scanning deferred)
 
 ## acceptance
 
