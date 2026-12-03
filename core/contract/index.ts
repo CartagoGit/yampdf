@@ -43,7 +43,18 @@ export interface RepeatJob {
 	repeat: { count: number } | { data: unknown[]; template: (item: unknown, index: number) => Omit<RenderJob, 'contractVersion' | 'operation'> | Promise<Omit<RenderJob, 'contractVersion' | 'operation'>> };
 	recycleEvery?: number;
 }
-export type Job = RenderJob | BatchJob | RepeatJob;
+/** compose (S4): imposition of PDF pages onto physical sheets. Pure PDF op:
+ * no HTML engine, no implicit scaling; OVERFLOW when a page cannot fit. */
+export interface ComposeJob {
+	contractVersion: 0;
+	operation: 'compose';
+	/** Explicit PDF paths (buffers go through the functional compose() API). */
+	inputs: string[];
+	sheet: string | [string, string];
+	margin?: string;
+	gap?: string;
+}
+export type Job = RenderJob | BatchJob | RepeatJob | ComposeJob;
 
 const UNIT_RE = /^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$/u;
 const FORMATS = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', 'css']);
@@ -54,7 +65,7 @@ export function validateJob(input: unknown, operation = 'validate'): Job {
 	if (typeof input !== 'object' || input === null) return fail('job must be an object');
 	const j = input as Record<string, unknown>;
 	if (j.contractVersion !== CONTRACT_VERSION) return fail(`contractVersion must be ${CONTRACT_VERSION} (provisional v0)`);
-	if (j.operation !== 'render' && j.operation !== 'renderBatch' && j.operation !== 'repeat') return fail(`unsupported operation in v0 planner: ${String(j.operation)}`);
+	if (j.operation !== 'render' && j.operation !== 'renderBatch' && j.operation !== 'repeat' && j.operation !== 'compose') return fail(`unsupported operation in v0 planner: ${String(j.operation)}`);
 	if (j.operation === 'render') {
 		const hasHtml = typeof j.html === 'string';
 		const hasFile = typeof j.htmlFile === 'string';
@@ -82,6 +93,17 @@ export function validateJob(input: unknown, operation = 'validate'): Job {
 		if (!Array.isArray(j.documents) || j.documents.length === 0) return fail('renderBatch requires a non-empty documents array');
 		for (const d of j.documents) validateJob({ ...d as object, contractVersion: CONTRACT_VERSION, operation: 'render' }, 'renderBatch');
 		return j as unknown as BatchJob;
+	}
+	// compose
+	if (j.operation === 'compose') {
+		if (!Array.isArray(j.inputs) || j.inputs.length === 0 || !(j.inputs as unknown[]).every((p) => typeof p === 'string')) return fail('compose requires a non-empty inputs array of PDF paths');
+		const sheet = j.sheet;
+		const okSheetArray = Array.isArray(sheet) && sheet.length === 2 && (sheet as unknown[]).every((v) => typeof v === 'string' && UNIT_RE.test(v));
+		const okSheetFormat = typeof sheet === 'string' && FORMATS.has(sheet) && sheet !== 'css';
+		if (!okSheetArray && !okSheetFormat) return fail('compose sheet must be [width,height] with units or a named format');
+		if (j.margin !== undefined && (typeof j.margin !== 'string' || !UNIT_RE.test(j.margin))) return fail('margin must be a length with units');
+		if (j.gap !== undefined && (typeof j.gap !== 'string' || !UNIT_RE.test(j.gap))) return fail('gap must be a length with units');
+		return j as unknown as ComposeJob;
 	}
 	// repeat
 	const rep = j.repeat as Record<string, unknown> | undefined;

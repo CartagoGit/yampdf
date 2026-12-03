@@ -1,4 +1,4 @@
-# YamPdf core (PROVISIONAL — roadmap S3, contract v0)
+# YamPdf core (PROVISIONAL — roadmap S4, contract v0)
 
 First executable core slice: a versioned neutral job contract, the stable error
 code set, and a minimal TypeScript planner over the proven render session
@@ -26,8 +26,13 @@ core/
   pdf/
     backend.ts          # merge/split/inspect via qpdf (toolbox) — NO engine
     backend.spec.ts     # mixed-size merge, 1-based split, inspect, no-engine proof
+    compose.ts          # imposition via pypdf (toolbox) — no scaling, OVERFLOW
+    compose.spec.ts     # sheet geometry within tolerance, overflow, no-engine proof
+  io/
+    save.ts             # explicit write: no overwrite by default, atomic rename
+    save.spec.ts        # overwrite refusal/opt-in, atomicity, validation
   index.ts              # functional API: render(), renderBatch(), repeat(),
-                        # merge(), split(), inspect()
+                        # merge(), split(), inspect(), compose(), save()
 ```
 
 ## Guarantees (tested)
@@ -73,11 +78,25 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
   pages with qpdf (100 identical labels in ~1.4 s measured); data+template
   path runs the callback in the HOST runtime per item — never shipped to the
   engine — and a callback error cancels with `CANCELLED` + full cleanup.
-- 55 tests green (`bun test core/`), tsc strict clean.
+- 55 tests green at S3 (`bun test core/`), tsc strict clean.
+
+## S4 landed: compose + save
+
+- `core/pdf/compose.ts`: row-major shelf imposition of source pages onto
+  physical sheets (named format or [w,h]), explicit margin/gap, pypdf inside
+  the ONE toolbox image (`tools/scripts/pdf/impose.script.py`, documented
+  necessity exception). NO implicit scaling — a page larger than the usable
+  sheet area is `OVERFLOW`; a 0.3mm fit tolerance absorbs pt/mm rounding
+  between declared sizes and engine MediaBoxes (Chrome A4 ≈ 210.23mm), never
+  resizes content. Returns sheet count + per-page placements (pt).
+- `core/io/save.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
+  `overwrite:true` opt-in, atomic temp-file + same-dir rename, no leftovers.
+- compose is also a contract v0 job (`operation:'compose'`, inputs/sheet/
+  margin/gap) executed by the planner without ever starting the engine.
+- 69 tests green (`bun test core/`), tsc strict clean.
 
 ## Limits (honest, provisional)
 
-- compose/imposition arrives in S4 per the roadmap (qpdf-level, no scaling,
-  explicit overflow).
+- rotate/extract/watermark/compress come after contract stabilization (product doc).
 - No remote font/asset fetching (security policy); local roots only.
 - No packaging: workspace module, relative imports; npm/PyPI/Packagist is S5+.

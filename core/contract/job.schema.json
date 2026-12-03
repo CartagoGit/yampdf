@@ -7,7 +7,7 @@
 	"required": ["contractVersion", "operation"],
 	"properties": {
 		"contractVersion": { "const": 0 },
-		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "split", "inspect"] },
+		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "split", "inspect", "compose"] },
 		"html": { "type": "string", "description": "Already-resolved HTML text. Mutually exclusive with htmlFile." },
 		"htmlFile": { "type": "string", "description": "Path to HTML read verbatim; no syntax interpretation." },
 		"baseDir": { "type": "string", "description": "Explicit resource root; relative paths resolve against the source file for imports." },
@@ -50,7 +50,15 @@
 				"data": { "type": "array" }
 			}
 		},
-		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split: explicit PDF paths." },
+		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/compose: explicit PDF paths." },
+		"sheet": {
+			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
+			"oneOf": [
+				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "enum": ["A4", "A3", "A5", "Letter", "Legal"] }
+			]
+		},
+		"gap": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$", "description": "compose: separation between placed pages." },
 		"ranges": { "type": "array", "items": { "type": "string" }, "description": "split: 1-based public ranges, e.g. '1-3'." },
 		"enginePolicy": { "enum": ["pinned", "offline"], "default": "pinned", "description": "S1: pinned verified engine only; auto/latest-compatible arrive with the S7 updater." },
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
@@ -74,8 +82,12 @@
 			"then": { "required": ["repeat"] }
 		},
 		{
-			"if": { "properties": { "operation": { "enum": ["merge", "split"] } } },
+			"if": { "properties": { "operation": { "enum": ["merge", "split", "compose"] } } },
 			"then": { "required": ["inputs"] }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "compose" } } },
+			"then": { "required": ["sheet"] }
 		}
 	]
 }

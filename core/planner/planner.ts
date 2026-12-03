@@ -16,6 +16,7 @@ import { RenderSession } from '../../tools/scripts/spike/render-session.script.t
 import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure, type RenderJob, type RepeatJob, type Job } from '../contract/index.ts';
 import { compileStyles } from '../styles/compiler.ts';
 import { merge as pdfMerge } from '../pdf/backend.ts';
+import { compose as pdfCompose } from '../pdf/compose.ts';
 
 export interface PlannerOptions {
 	/** Override engine binary (tests / pinned alternatives). */
@@ -39,7 +40,11 @@ export class Planner {
 	 * backend (qpdf toolbox, no browser for the concat itself). */
 	async execute(input: unknown): Promise<Buffer> {
 		const job: Job = validateJob(input);
-		const recycle = job.recycleEvery ?? this.opts.recycleEvery ?? DEFAULT_RECYCLE;
+		const recycle = ('recycleEvery' in job ? job.recycleEvery : undefined) ?? this.opts.recycleEvery ?? DEFAULT_RECYCLE;
+		if (job.operation === 'compose') {
+			// Pure PDF imposition — never starts the HTML engine.
+			return pdfCompose(job.inputs, { sheet: job.sheet, ...(job.margin !== undefined ? { margin: job.margin } : {}), ...(job.gap !== undefined ? { gap: job.gap } : {}) }).pdf;
+		}
 		if (job.operation === 'render') {
 			const [result] = await this.runDocuments([job], recycle);
 			return result!;
