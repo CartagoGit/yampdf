@@ -33,12 +33,14 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - global_gate: none
 
 ### S1 — Single Docker toolbox image with pinned tools
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`, `new:scripts/sass-docker.sh`, `new:scripts/fetch-engine.sh`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
 - **Status**: pending
