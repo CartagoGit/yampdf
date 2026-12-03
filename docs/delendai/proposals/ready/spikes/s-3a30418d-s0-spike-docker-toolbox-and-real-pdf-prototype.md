@@ -1,0 +1,63 @@
+---
+id: s-3a30418d
+title: "S0 spike: Docker toolbox and real PDF prototype"
+kind: spike
+status: ready
+type: proposal
+track: s0
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T01:36:14.703Z
+---
+
+# s-3a30418d — S0 spike: Docker toolbox and real PDF prototype
+
+## goal
+
+Execute sprint S0 of docs/planning/ROADMAP.md: build the single reusable Docker toolbox image (PHP, qpdf, Dart Sass, Chrome-for-Testing candidates), produce a real dimensionally-verified 100x50mm Grid/SCSS PDF plus A4 invoice and mixed-size merge through a minimal prototype, measure batch 1/100/1000 timings and RSS against direct Chromium, verify cleanup, and record a go/no-go ADR with evidence.
+
+## why
+
+The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, measured dimensions, batch economics, worker vs FFI decision, licenses and clean-machine install. The host (WSL) has Chrome 151, Rust 1.99, Node 26, Bun 1.4 and Python 3.10 but lacks PHP, qpdf and Sass; per PROJECT-POLICY section 3 those go into ONE cumulative Docker toolbox image, never host installs.
+
+## non-goals
+
+- No production core, bindings or packaging (S1+ work)
+- No insecure auto-updater; pinned verified engine only in S0
+- No publishing to registries or license decision
+- No hostile-content support; trusted synthetic fixtures only
+- No previews/editors (S9+)
+
+## slices
+
+- global_gate: none
+
+### S1 — Single Docker toolbox image with pinned tools
+- **Status**: pending
+- **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "`docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version"
+
+### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
+- **Status**: pending
+- **Files**: `new:spike/render.mjs`, `new:spike/fixtures/label.scss`, `new:spike/fixtures/label.html`, `new:spike/fixtures/invoice.html`, `new:spike/verify-pdf.mjs`, `new:spike/README.md`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "`node spike/render.mjs` exits 0 producing a label PDF whose measured MediaBox is 100x50mm within 0.2mm"
+
+### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
+- **Status**: pending
+- **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "`node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards"
+
+## acceptance
+
+- `docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version
+- `node spike/render.mjs` exits 0 producing a label PDF whose measured MediaBox is 100x50mm within 0.2mm
+- `node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards
