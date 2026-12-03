@@ -42,12 +42,14 @@ S0/S1 spikes proved the engine path and met the batch hypotheses, but there is n
 - review-implementer: qwen-4-max
 
 ### S2 — Minimal planner with session recycling + contract tests
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/planner/planner.ts`, `new:core/planner/planner.spec.ts`, `new:core/index.ts`, `package.json`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test core/planner` exits 0 with real PDF renders, dimension checks, invalid-input errors and zero orphan engines"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
