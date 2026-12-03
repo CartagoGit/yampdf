@@ -61,7 +61,7 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             timeout=timeout, env=env,
         )
     except FileNotFoundError as e:
-        raise YamPdfError("IO_ERROR", "worker", f"bun runtime not available: {e}") from e
+        raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
     if r.returncode != 0:
         raise YamPdfError("IO_ERROR", "worker",
                           f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")
