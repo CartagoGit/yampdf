@@ -1,0 +1,22 @@
+name: validate
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop, main]
+
+jobs:
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
+      - name: Local validation gate
+        run: bun tools/scripts/validate/validate.script.ts
+      - name: Typecheck tools
+        run: bun x tsc --noEmit
