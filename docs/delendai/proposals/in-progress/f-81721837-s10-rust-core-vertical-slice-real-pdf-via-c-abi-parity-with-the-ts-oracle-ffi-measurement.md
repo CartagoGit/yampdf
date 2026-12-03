@@ -36,12 +36,14 @@ Owner re-confirmed the original analysis: ONE Rust core + C ABI compiled once pe
 - global_gate: none
 
 ### S1 — Rust core vertical slice: contract validation + CDP render session + C ABI + parity tests
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:rust-core/Cargo.toml`, `new:rust-core/src/lib.rs`, `new:rust-core/src/job_contract.rs`, `new:rust-core/src/errors_constant.rs`, `new:rust-core/src/engine_service.rs`, `new:rust-core/src/render_service.rs`, `new:rust-core/src/capi_service.rs`, `new:rust-core/include/yampdf.h`, `new:rust-core/tests/parity_spec.rs`, `new:tools/scripts/rust/build.script.ts`, `new:tools/scripts/rust/parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/rust/parity.script.ts` exits 0: cargo builds the cdylib+staticlib, the Rust core renders a real 100x50mm label PDF through the pinned headless-shell via CDP (same lifecycle waits as the TS oracle), qpdf-inspected dimensions match the TS core within 0.2mm, invalid jobs return the same stable error codes through the C ABI, no orphan engine processes remain, and cold/warm render timings Rust-FFI vs TS-worker are recorded to .cache/yampdf/bench/rust-parity.json"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — TS binding FFI smoke: consume the native core through bun:ffi with worker fallback intact
 - **Status**: pending
