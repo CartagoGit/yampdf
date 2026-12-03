@@ -12,6 +12,8 @@ last-transition-id: cb8b7fc7-a0a1-4abc-87b5-c693e700ae5f
 last-correlation-id: cb8b7fc7-a0a1-4abc-87b5-c693e700ae5f
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T19:29:16.276Z
+shipped-in:
+  - "df0f4e70574da502ef06c90580174f242e422a36"
 ---
 
 # f-21c4e253 — Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)
@@ -36,15 +38,17 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - global_gate: none
 
 ### S1 — Cargo deps current: lopdf 0.42 + zip 9 at core/, API migrations, parity gates green
-- **Status**: review
+- **Status**: done
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`
 - **Gate**: type
 - **Decisions**: Delivered: core/Cargo.toml lopdf 0.42 + zip 9; zip-9 migration in core/src/engine_manager_service.rs (entry.name() Result, invalid UTF-8 -> SECURITY_POLICY); unused import removed in planner_service.rs. Commit 09f5f31. Gates: cargo build 0, cargo test 27 pass, pdf-parity PASS(5), fixtures 7/7, engine-parity PASS. Dependabot PRs 7/8 (rust-core) and 9/10 (core duplicates) closed as superseded; remote branches deleted; .github/dependabot.yml now watches /core.
 - acceptance:
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `0cb53b9391ee`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: Cargo.toml lopdf 0.42 + zip 9 confirmed; cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27 passed 0 fai…
 
 ### S2 — Bun deps current: pdfjs-dist, prettier, typescript pins updated; preview + typecheck green
 - **Status**: review
