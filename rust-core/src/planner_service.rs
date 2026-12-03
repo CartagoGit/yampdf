@@ -1,0 +1,137 @@
+//! Rust planner (roadmap S11) — full execute() parity with the TS oracle:
+//! render / renderBatch / repeat-count, ONE recycled engine session per job
+//! (recycleEvery honored), concatenation through the Rust PDF backend (no
+//! browser per item), styles through the real Sass compiler, cleanup on
+//! success/error/timeout. compose stays on the proven pypdf toolbox backend
+//! (documented S11 non-goal until lopdf imposition parity is proven).
+
+use std::path::PathBuf;
+
+use serde_json::Value;
+
+use crate::errors_constant::{YamPdfError, CANCELLED, IO_ERROR, UNSUPPORTED_CAPABILITY};
+use crate::job_contract::{validate_job, Job, RenderJob};
+use crate::pdf_service::merge;
+use crate::render_service::{render_options, stage_html, staging_dir, RenderSession};
+use crate::styles_service::compile_styles;
+
+const DEFAULT_RECYCLE: u64 = 250;
+
+pub struct PlannerOptions {
+    pub chrome: Option<String>,
+    pub recycle_every: Option<u64>,
+}
+
+impl Default for PlannerOptions {
+    fn default() -> Self { Self { chrome: None, recycle_every: None } }
+}
+
+/// Stage a validated doc's HTML with its COMPILED styles (Sass via toolbox).
+fn stage_doc(doc: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
+    // compile styles first (stable COMPILE_FAILED before any engine work)
+    let compiled = if doc.styles.is_empty() { String::new() } else { compile_styles(&doc.styles, doc.base_dir.as_deref())? };
+    // reuse render_service staging but inject compiled css: build a css-only
+    // shadow job so stage_html never sees scss (already compiled here).
+    let shadow = RenderJob {
+        styles: if compiled.is_empty() { vec![] } else { vec![crate::job_contract::StyleSpec { kind: "css".into(), content: Some(compiled), file: None }] },
+        ..doc.clone()
+    };
+    stage_html(&shadow, staging)
+}
+
+/// Execute a validated neutral job JSON → PDF bytes.
+pub fn execute_json(job_json: &str, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfError> {
+    let input: Value = serde_json::from_str(job_json)
+        .map_err(|e| YamPdfError::new(crate::errors_constant::INVALID_INPUT, "render", format!("bad job json: {e}")))?;
+    execute(&input, opts)
+}
+
+/// Execute a validated neutral job → PDF bytes (full planner semantics).
+pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfError> {
+    let job = validate_job(input)?;
+    let recycle = input.get("recycleEvery").and_then(|v| v.as_u64())
+        .or(opts.recycle_every)
+        .unwrap_or(DEFAULT_RECYCLE);
+    match job {
+        Job::Render(doc) => {
+            let parts = run_documents(&[doc], recycle, opts)?;
+            Ok(parts.into_iter().next().unwrap())
+        }
+        Job::Batch(docs) => {
+            let parts = run_documents(&docs, recycle, opts)?;
+            concat(parts)
+        }
+        Job::Compose(cj) => {
+            let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = v.as_str().unwrap_or("");
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
+            }
+            let sheet_pt = crate::compose_service::sheet_to_pt(cj.get("sheet").unwrap())?;
+            let margin_pt = match cj.get("margin") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match cj.get("gap") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let res = crate::compose_service::compose(&bufs, &crate::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
+            Ok(res.pdf)
+        }
+        Job::RepeatCount { source, count } => {
+            // identical source: render ONCE, duplicate via the PDF backend —
+            // no per-item engine work (roadmap: repeat idéntico sin browser).
+            let parts = run_documents(&[source], recycle, opts)?;
+            let single = parts.into_iter().next().unwrap();
+            let copies: Vec<Vec<u8>> = (0..count).map(|_| single.clone()).collect();
+            merge(&copies, "repeat")
+        }
+    }
+}
+
+fn concat(parts: Vec<Vec<u8>>) -> Result<Vec<u8>, YamPdfError> {
+    if parts.len() == 1 { return Ok(parts.into_iter().next().unwrap()); }
+    merge(&parts, "renderBatch")
+}
+
+fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    let staging = staging_dir()?;
+    let mut out: Vec<Vec<u8>> = Vec::new();
+    let mut session: Option<RenderSession> = None;
+    let mut used: u64 = 0;
+    let result = (|| -> Result<(), YamPdfError> {
+        for doc in docs {
+            let html_path = stage_doc(doc, &staging)?;
+            if session.is_none() || used >= recycle_every {
+                if let Some(mut s) = session.take() { s.close(); }
+                session = Some(RenderSession::start(opts.chrome.as_deref(), 30000)?);
+                used = 0;
+            }
+            let ropts = render_options(doc)?;
+            match session.as_mut().unwrap().render(&html_path, &ropts) {
+                Ok(pdf) => { out.push(pdf); used += 1; }
+                Err(e) => {
+                    // drop the session on failure; next doc starts clean
+                    if let Some(mut s) = session.take() { s.close(); }
+                    return Err(e);
+                }
+            }
+        }
+        Ok(())
+    })();
+    if let Some(mut s) = session.take() { s.close(); }
+    let _ = std::fs::remove_dir_all(&staging);
+    result?;
+    Ok(out)
+}
+
+/// compose: stays on the proven pypdf toolbox backend in S11 (honest limit).
+pub fn compose_unsupported() -> YamPdfError {
+    YamPdfError::new(UNSUPPORTED_CAPABILITY, "compose", "compose runs on the proven pypdf backend (toolbox) in S11; lopdf imposition parity is a later slice")
+}
+
+/// Helper for host adapters: a host callback failure maps to CANCELLED.
+pub fn cancelled(item: usize, msg: &str) -> YamPdfError {
+    YamPdfError::new(CANCELLED, "repeat", format!("host callback failed at item {item}: {}", msg.chars().take(200).collect::<String>()))
+}
+
+/// IO helper used by the worker binary.
+pub fn io_error(op: &str, msg: impl Into<String>) -> YamPdfError {
+    YamPdfError::new(IO_ERROR, op, msg)
+}
