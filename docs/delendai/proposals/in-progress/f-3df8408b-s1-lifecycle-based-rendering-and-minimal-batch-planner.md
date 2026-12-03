@@ -42,6 +42,7 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true"
+- shipped-in: `e02df51286cf`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
