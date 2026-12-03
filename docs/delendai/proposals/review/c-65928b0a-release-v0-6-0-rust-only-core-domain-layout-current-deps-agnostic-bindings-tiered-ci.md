@@ -35,15 +35,17 @@ All roadmap work through S12 is landed and independently reviewed (r-6d636c78, r
 - global_gate: none
 
 ### S1 — v0.6.0 bump + CHANGELOG + README status + release PR open
-- **Status**: review
+- **Status**: pending
 - **Files**: `package.json`, `CHANGELOG.md`, `README.md`
 - **Gate**: type
 - **Decisions**: Delivered: package.json 0.6.0, CHANGELOG v0.6.0 entry (six reviewed proposals), README status + shortcuts. Release PR opened via release.script.ts open 0.6.0 after publish. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with package.json version 0.6.0; CHANGELOG.md has a v0.6.0 entry summarizing the Rust-only core, domain layout, deps, agnostic bindings, shortcuts and tiered CI; README status line says v0.6.0; `bun tools/scripts/release/release.script.ts open 0.6.0` opens the develop→main PR"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `fae4e55f58a6`
+- review-state: changes_requested
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: requested_changes by claude-opus-4.5 — Release PR #17 cannot become mergeable as shipped: the S12 tiered PR workflow has a real defect this release bump exposes. package.json is in the 'tools' filter, so the bump is NOT docs-only — core-suite runs, but .github/workflows/pr.yml core-suite never builds the toolbox image, while bun run test:fixtures (and test:pdf) require the yampdf-toolbox:latest qpdf oracle (tools/scripts/rust/qpdf.helper.ts runs /usr/bin/docker with that image). Failure on PR run 47223415473 job 144671624837: 'qpdf oracle failed: Unable to find image yampdf-toolbox:latest locally ... pull access denied'. bindings-tier1 and nightly.yml both have 'Build toolbox image'; core-suite is missing it. The green push run 47223408213 is not evidence of health: dorny/paths-filter on push diffs only the last commit (delendai bookkeeping, docs-only), so core-suite legitimately skipped there — it did not pass. Same failure mode already hit PR runs 47219441613 and 47219442841. CHANGELOG's 'toolbox image built per job' claim is inaccurate for core-suite. Local artifacts themselves all verified green (validate 30/30 exit 0, tsc exit 0, test:fixtures 7/7 exit 0 with locally-built toolbox yampdf-toolbox:latest 8aa71e93c34c). Requested change: add the toolbox build step to pr.yml core-suite before test:fixtures (one step, mirrors bindings-tier1), republish so PR #17 re-runs green (gate+core-suite+ci), then resubmit S1. Do not merge PR #17 while its checks fail — PROJECT-POLICY requires a VALIDATED PR. Reviewer: claude-opus-4.5, independent, worktree .cache/delendai/.worktrees/claude-opus-4.5-batch-all-g9.
 
 ## acceptance
 
