@@ -48,7 +48,7 @@ Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo est
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
-- review-log: approved by claude-opus-4.5 — verified at 74af92e2f003, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree claude-opus-4.5-batch-all-g4 (HEAD 74af92e): cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27/27 (1…
+- review-log: approved by claude-opus-4.5 — verified at 2c99f7d13a8e7c4683e47ebcbdd7da146226b821 (round-2 refresh on the re-delivered tree; round-1 verdict at 74af92e2f003 kept as history; S1 diff 74af92e2..HEAD on core/src+Cargo.toml EMPTY; full evidence ledger s1-r2-refresh-claude-opus-4.5.md, merge 0d5f5b252ae2b906d90470e6a3d7efceb5a033e7), validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree claude-opus-4.5-batch-all-g4 (HEAD 74af92e): cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27/27 (1…
 - shipped-in: `5860da4c6175`
 
 ### S2 — Zero legacy remnants: PROVISIONAL wording, tracked bytecode, README layout
