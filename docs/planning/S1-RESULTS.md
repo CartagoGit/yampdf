@@ -54,3 +54,27 @@ Dimensions unchanged and verified: label 99.822×50.123 mm PASS, invoice 4×A4 P
   batch number that matters.
 - The ~500 ms network-quiet floor was MEASURED (573 ms/label) and rejected as
   the default; see benchmark table.
+## Target reuse (v-8c2c694f) — roadmap hypotheses MET
+
+One CDP target per session, reused across sequential renders (navigate again;
+create/attach/close only once per job, dropped on error). Re-measured on the
+same machine, same pinned engine:
+
+| Mode | Count | Total ms | ms/label | Peak RSS |
+|---|---|---|---|---|
+| Target reuse | 1 | 105 | 104.9 | 556 MB |
+| **Target reuse** | **100** | **2,062** | **20.6** | 674 MB |
+| **Target reuse** | **1000** | **23,587** | **23.6** | 719 MB |
+
+- **100 labels ≤ 5 s: MET (2.06 s).** **1000 labels ≤ 30 s: MET (23.6 s).**
+- 2.5× faster than target-per-label (52.9→20.6 ms/label); 8.4× faster than S0.
+- cleanupPass true, zero orphans. Dimensions unchanged: label 99.822×50.123 mm
+  PASS, invoice 4×A4 PASS (verify-pdf after reuse renders).
+- RSS grows moderately with reuse (556→719 MB peak across batches) — bounded,
+  no leak trend within a job; production planner must still cap job size and
+  recycle sessions between jobs (S1 core work).
+- Single renders: label 81 ms, invoice 83 ms warm (reuse path).
+
+Remaining honest gap: RSS ~719 MB at 1000 labels is above the S0 ~475 MB
+(target-per-label recycled memory more often). The planner must recycle the
+session periodically; measure the trade-off in the S1 core, not assumed here.
