@@ -11,5 +11,8 @@
 			"role": "primary"
 		}
 	],
-	"at": "2026-12-03T04:04:07.430Z"
+	"at": "2026-12-03T04:04:07.430Z",
+	"wallMs": 430,
+	"activeMs": 430,
+	"outcome": "accepted"
 }
