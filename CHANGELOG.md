@@ -38,7 +38,10 @@ i-a1597d31).
 - **Tiered CI (S12)**: pr.yml selects jobs by changed surface (docs-only PRs
   never compile Rust) with an always-on aggregator; nightly.yml runs the
   declared Tier-1 matrix + package smoke + bench artifacts; release.yml is
-  workflow_dispatch-only dry-run. The toolbox image is built per job. No
+  workflow_dispatch-only dry-run. The toolbox image is built per job —
+  every consumer job (PHP legs, worker-parity, qpdf-oracle fixtures/parity/
+  bench) builds it first, and the workflow audit enforces this per job
+  (reviewer-caught core-suite and nightly-bench gaps fixed). No
   automated registry publication anywhere (owner-gated).
 - Engine manager fully native (`yampdf-engine status|ensure|pin`): pinned
   158.0.8127.107, SHA-256 streaming verification, 512MB cap, safe unzip,

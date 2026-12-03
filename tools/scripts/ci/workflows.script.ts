@@ -76,16 +76,39 @@ for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 }
 if (publicationClean) ok('no automated registry publication in any workflow');
 
-// 4b. The toolbox image is NOT published: every workflow that runs PHP or
-// worker-parity MUST build it first (reviewer finding: fresh GitHub runners
-// have no yampdf-toolbox image; the retired validate.yml used to build it).
+// 4b. The toolbox image is NOT published: every JOB that consumes it MUST
+// build it first (fresh GitHub runners have no yampdf-toolbox image). Two
+// reviewer findings: core-suite ran the qpdf fixtures without the image, and
+// a file-level check hid nightly's bench job lacking it while tier1 built it.
+// Consumers: worker-parity, PHP bindings, and every qpdf-oracle gate
+// (fixtures / pdf-parity / planner-parity / parity bench).
+function jobsOf(t: string): Array<[string, string]> {
+	const jobs: Array<[string, string]> = [];
+	let inJobs = false, cur: string | null = null, buf: string[] = [];
+	for (const line of t.split('\n')) {
+		if (/^jobs:\s*$/.test(line)) { inJobs = true; continue; }
+		if (!inJobs) continue;
+		if (/^\S/.test(line)) break; // next top-level key ends the jobs map
+		const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+		if (m && m[1] !== undefined) { if (cur) jobs.push([cur, buf.join('\n')]); cur = m[1]; buf = []; }
+		else if (cur) buf.push(line);
+	}
+	if (cur) jobs.push([cur, buf.join('\n')]);
+	return jobs;
+}
+const NEEDS_TOOLBOX = /test:worker|worker-parity|php bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const t = read(name);
 	if (!t) continue;
-	const needsToolbox = /test:worker|worker-parity|php bindings\/php|yampdf-toolbox/i.test(t);
-	if (needsToolbox && !/bun run toolbox build/.test(t)) fail(`${name}: uses the toolbox (PHP/worker-parity) but never builds the image — fresh runners would fail`);
+	for (const [job, body] of jobsOf(t)) {
+		// Comments are not commands: judge only executable/config lines.
+		const code = body.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+		if (NEEDS_TOOLBOX.test(code) && !/bun run toolbox build/.test(code)) {
+			fail(`${name} job '${job}': consumes the toolbox (PHP/worker-parity/qpdf oracle) but never builds the image — a fresh runner would fail`);
+		}
+	}
 }
-ok('every toolbox consumer builds the image first');
+ok('every toolbox-consuming JOB builds the image first');
 
 // 5. The monolithic validate.yml is retired.
 if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
