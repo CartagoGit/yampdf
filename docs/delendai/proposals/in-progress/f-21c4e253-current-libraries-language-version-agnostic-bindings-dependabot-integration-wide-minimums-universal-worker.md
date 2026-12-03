@@ -2,12 +2,16 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T18:19:30.098Z
+last-transition-id: 204f5fce-1c72-4a00-acf3-fb4438b4d267
+last-correlation-id: 204f5fce-1c72-4a00-acf3-fb4438b4d267
+last-transition-from: ready
+last-transition-at: 2026-12-03T19:27:48.384Z
 ---
 
 # f-21c4e253 — Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)
