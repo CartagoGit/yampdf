@@ -2,12 +2,16 @@
 id: f-6ae4bbf2
 title: "Playground repeat: run repeat{count} and data+template expansions from the preview UI"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T14:13:36.741Z
+last-transition-id: 7678caa3-2ebd-424c-9b21-7a7e111ca819
+last-correlation-id: 7678caa3-2ebd-424c-9b21-7a7e111ca819
+last-transition-from: ready
+last-transition-at: 2026-12-03T14:36:31.125Z
 ---
 
 # f-6ae4bbf2 — Playground repeat: run repeat{count} and data+template expansions from the preview UI
