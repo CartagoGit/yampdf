@@ -2,16 +2,16 @@
 id: f-9012c611
 title: "S9: preview inspector — local localhost tool, real PDF + measurements + explicit save, en/es + multi-theme brand UI"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T08:52:20.769Z
-last-transition-id: 8fee4b41-fe18-4b0f-85d5-6043685703bb
-last-correlation-id: 8fee4b41-fe18-4b0f-85d5-6043685703bb
-last-transition-from: ready
-last-transition-at: 2026-12-03T08:52:56.355Z
+last-transition-id: c092101b-82b6-4786-94e0-8f59f2079a5f
+last-correlation-id: c092101b-82b6-4786-94e0-8f59f2079a5f
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T09:10:49.689Z
 ---
 
 # f-9012c611 — S9: preview inspector — local localhost tool, real PDF + measurements + explicit save, en/es + multi-theme brand UI
@@ -44,6 +44,7 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
   - "`bun test tools/scripts/preview` exits 0: server binds 127.0.0.1 only, POST /api/render returns real PDF bytes, /api/inspect reports qpdf measurements, /api/save refuses overwrite by default and writes explicitly, /api/health reports engine status, zero orphan engines after close"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `6834ef614c35`
 
 ### S2 — Inspector UI: en/es i18n + light/dark brand themes, PDF view + measurements + explicit save
 - **Status**: review
@@ -54,6 +55,7 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
   - "`bun test tools/scripts/preview` exits 0 including UI checks: served bundle contains complete en+es dictionaries (no missing keys), CSS defines light+dark themes using ONLY brand palette #0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946 (+neutral text), index.html wires lang/theme toggles; tsc strict clean"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `6834ef614c35`
 
 ## acceptance
 
