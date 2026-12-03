@@ -3,7 +3,7 @@
 //
 // Discovery order for the package home (contains core/, bindings/, worker):
 //   1. YAMPDF_HOME env (explicit install location)
-//   2. module-relative: this file lives at <home>/core/paths.ts (repo) or
+//   2. module-relative: this file lives at <home>/core/paths.helper.ts (repo) or
 //      <home>/core/paths.js (packaged) — home is two levels up.
 // Engine discovery (NEVER a PATH search, NEVER a download on import):
 //   1. YAMPDF_ENGINE env (explicit approved binary)
@@ -24,7 +24,7 @@ export function packageHome(): string {
 	const env = process.env.YAMPDF_HOME;
 	if (env && existsSync(join(env, 'core'))) return env;
 	if (COMPILED) return dirname(process.execPath);
-	// core/paths.ts -> home
+	// core/paths.helper.ts -> home
 	return join(HERE, '..');
 }
 

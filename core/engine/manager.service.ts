@@ -11,8 +11,8 @@ import { join } from 'node:path';
 import { createHash } from 'node:crypto';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
-import { YamPdfError } from '../contract/errors.ts';
-import { cacheDir } from '../paths.ts';
+import { YamPdfError } from '../contract/errors.constant.ts';
+import { cacheDir } from '../paths.helper.ts';
 
 /** The pinned, verified engine (phase-1 trust anchor: exact version + SHA-256). */
 export const ENGINE_PIN = {

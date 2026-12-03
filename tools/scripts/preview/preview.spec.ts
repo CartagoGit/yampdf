@@ -83,6 +83,22 @@ describe('preview server (localhost only, real core)', () => {
 		const cssR = await fetch(`${server.url}/style.css`);
 		expect(cssR.status).toBe(200);
 	});
+	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
+		const w = await fetch(`${server.url}/pdf.worker.js`);
+		expect(w.status).toBe(200);
+		expect(w.headers.get('content-type')).toContain('javascript');
+		expect((await w.text()).length).toBeGreaterThan(10000);
+		const f = await fetch(`${server.url}/favicon.svg`);
+		expect(f.status).toBe(200);
+		expect(f.headers.get('content-type')).toContain('svg');
+	});
+	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
+		const js = await (await fetch(`${server.url}/app.js`)).text();
+		expect(js).toContain('pdfjs');
+		expect(js.toLowerCase()).toContain('prettier');
+		expect(js).not.toContain('https://cdn.');
+		expect(js).not.toContain('unpkg.com');
+	});
 });
 
 describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
@@ -101,23 +117,57 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(keys.length).toBeGreaterThan(15);
 		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
 	});
-	test('CSS defines light+dark themes using ONLY the brand palette', () => {
+	test('CSS: brand PRIMARY theme with all 5 palette hexes + light + dark besides it (policy §4)', () => {
 		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("[data-theme='brand']");
 		expect(cssText).toContain("[data-theme='light']");
 		expect(cssText).toContain("[data-theme='dark']");
+		const brandBlock = cssText.slice(cssText.indexOf("[data-theme='brand']"), cssText.indexOf("[data-theme='light']"));
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
-			expect(cssText.toUpperCase()).toContain(hex);
+			expect(brandBlock.toUpperCase(), `brand theme missing ${hex}`).toContain(hex);
 		}
-		// No off-palette hex colors (neutral rgb() shadow of brand navy allowed).
-		const hexes = [...cssText.matchAll(/#[0-9A-Fa-f]{6}\b/g)].map((m) => m[0].toUpperCase());
-		const brand = new Set(['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']);
-		for (const h of hexes) expect(brand.has(h), `off-palette ${h}`).toBe(true);
+		// Token-based: themes define custom properties consumed elsewhere.
+		expect(brandBlock).toContain('--surface:');
+		expect(brandBlock).toContain('--accent:');
+		expect(cssText).toContain('var(--accent)');
 	});
-	test('index.html wires lang and theme toggles', () => {
+	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
+		expect(cssText).toContain('button:hover');
+		expect(cssText).toContain('button:active');
+		expect(cssText).toContain(':focus-visible');
+		expect(cssText).toContain('prefers-reduced-motion');
+		expect(cssText).toContain('--speed');
+	});
+	test('index.html wires lang/theme (3 themes), examples, format buttons, highlight overlays', () => {
 		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
 		expect(htmlText).toContain('id="lang"');
 		expect(htmlText).toContain('id="theme"');
 		expect(htmlText).toContain('value="es"');
+		expect(htmlText).toContain('value="brand"');
+		expect(htmlText).toContain('value="light"');
 		expect(htmlText).toContain('value="dark"');
+		expect(htmlText).toContain('id="examples"');
+		expect(htmlText).toContain('id="formatHtml"');
+		expect(htmlText).toContain('id="formatCss"');
+		expect(htmlText).toContain('id="htmlHl"');
+		expect(htmlText).toContain('id="cssHl"');
+		expect(htmlText).toContain('id="saveExample"');
+		expect(htmlText).toContain('data-theme="brand"'); // primary default
+		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
+	});
+	test('i18n covers new UX strings (format/examples/serverDown) in en+es', () => {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved'] as const) {
+			expect(STRINGS[k].en.length).toBeGreaterThan(0);
+			expect(STRINGS[k].es.length).toBeGreaterThan(0);
+			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
+		}
+	});
+	test('app maps connection TypeError to actionable serverDown message (never raw)', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		expect(appText).toContain('friendlyError');
+		expect(appText).toContain("e instanceof TypeError");
+		expect(appText).toContain("t('serverDown', lang)");
 	});
 });

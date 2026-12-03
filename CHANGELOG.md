@@ -4,6 +4,40 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.5.0] - 2026-12-03
+
+Fifth minor: preview UX overhaul (f-bca4e5ec, four independently reviewed
+slices). The preview inspector becomes a pleasant, usable local tool.
+
+### Added
+- Design system in the tanit aesthetic with the app-logo palette: token-based
+  themes (brand PRIMARY with all five policy hexes, warm-paper light, charcoal
+  dark), gentle motion (`cubic-bezier(.2,.8,.2,1)`, 140–240ms), soft radii and
+  shadows; themed scrollbars on every scroll surface; `prefers-reduced-motion`
+  respected — PROJECT-POLICY §4.
+- Custom accessible dropdowns (ARIA combobox, keyboard navigation, typeahead,
+  grouped options) with animated open/close and hover states, replacing the
+  native selects (examples, language, theme, page size).
+- PDF reader experience: zoom toolbar (40–400%, fit-width), fullscreen reader
+  mode, and export to a real PDF reader — `GET /api/pdf` serves the session
+  PDF inline (browser viewer) or as attachment (`?download=1`).
+- Real app logo in the header and favicon (canonical asset served in place).
+- Owner footer: © 2026 Mario Cabrero Volarich with GitHub, npm, Docker Hub,
+  LinkedIn and portfolio links (bilingual, inline SVG icons, no external
+  requests).
+- Editor tooling: HTML/CSS syntax highlighting overlay (pure tokenizer),
+  one-click Prettier formatting (bundled standalone, no CDN), examples gallery
+  with 8 built-in bilingual examples — including a 3-page report, a 24-label
+  sheet flowing to 2 pages, and a mixed-size document (A4 + A5 + 100×50mm via
+  named `@page` rules) — plus personal examples saved in localStorage.
+- Friendly errors: connection failures map to an actionable i18n message
+  (serverDown) instead of raw TypeError; explicit loading/ok/error states.
+- pdf.js page rendering (bundled + same-origin worker): reliable canvases in
+  every browser where the native iframe viewer failed.
+
+### Changed
+- README status: 166 tests green (114 core+bindings, 52 preview).
+
 ## [0.4.0] - 2026-12-03
 
 Fourth minor: preview inspector (S9). The committed roadmap S0–S9 is now

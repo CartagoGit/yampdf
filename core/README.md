@@ -1,14 +1,19 @@
-# YamPdf core (PROVISIONAL — roadmap S7, contract v0)
+# YamPdf core (PROVISIONAL TypeScript — contract v0)
 
 First executable core slice: a versioned neutral job contract, the stable error
 code set, and a minimal TypeScript planner over the proven render session
 (pinned headless-shell, lifecycle waits, target reuse, session recycling).
 
-**This is not the final architecture.** The Rust core + C ABI (ADR-004/005,
-status P) remains the production candidate; this TS layer is the provisional
-neutral implementation that makes the contract executable and testable now,
-per the roadmap's "small prototype producing real PDFs over a monorepo of
-stubs" rule. The contract is explicitly v0 and may change before v1.
+**This is not the final architecture — and the final one is committed, not
+optional.** The owner's agreed design is ONE Rust core + C ABI compiled once
+per platform, with thin per-language adapters consuming it (01-product.md,
+ADR-004/005). That work is now scheduled as **roadmap S10–S12**: S10 builds the
+Rust core vertical slice and measures FFI vs worker, S11 switches the Tier-1
+bindings to the native core, S12 lands tiered CI and publication readiness.
+Until the Rust core passes the same neutral fixtures, this TS layer remains
+the executable reference (parity oracle) — it is provisional scaffolding, not
+the product. The contract is explicitly v0 and may change before v1.
+Sources follow the repo-wide `{name}.{type}.ts` convention (policy §3.1).
 
 ## Layout
 
@@ -57,7 +62,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S2 landed: real styles
 
-- `core/styles/compiler.ts`: css verbatim; scss/sass through real Dart Sass
+- `core/styles/compiler.service.ts`: css verbatim; scss/sass through real Dart Sass
   (toolbox), ordered sheets, `@import` partials against baseDir/source file,
   inline staging inside the repo cache (container-visible), stable
   COMPILE_FAILED / RESOURCE_MISSING / UNSUPPORTED_CAPABILITY diagnostics.
@@ -68,7 +73,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S3 landed: PDF backend + repeat
 
-- `core/pdf/backend.ts`: merge (ordered concat, mixed MediaBoxes preserved),
+- `core/pdf/backend.service.ts`: merge (ordered concat, mixed MediaBoxes preserved),
   split (1-based ranges, bare `N` = N–N, open `N-` = N–end), inspect (page
   count, per-page mm boxes, encryption flag) — all through qpdf in the
   toolbox, **no engine process** (tests assert the engine never starts).
@@ -82,14 +87,14 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S4 landed: compose + save
 
-- `core/pdf/compose.ts`: row-major shelf imposition of source pages onto
+- `core/pdf/compose.service.ts`: row-major shelf imposition of source pages onto
   physical sheets (named format or [w,h]), explicit margin/gap, pypdf inside
   the ONE toolbox image (`tools/scripts/pdf/impose.script.py`, documented
   necessity exception). NO implicit scaling — a page larger than the usable
   sheet area is `OVERFLOW`; a 0.3mm fit tolerance absorbs pt/mm rounding
   between declared sizes and engine MediaBoxes (Chrome A4 ≈ 210.23mm), never
   resizes content. Returns sheet count + per-page placements (pt).
-- `core/io/save.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
+- `core/io/save.service.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
   `overwrite:true` opt-in, atomic temp-file + same-dir rename, no leftovers.
 - compose is also a contract v0 job (`operation:'compose'`, inputs/sheet/
   margin/gap) executed by the planner without ever starting the engine.
@@ -97,7 +102,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S7 landed: engine manager (phase 1 — verified fixed version)
 
-- `core/engine/manager.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
+- `core/engine/manager.service.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
   pinned (default) and offline policies; SHA-256-verified download with size
   cap, inter-process lock (O_EXCL + stale-pid detection), traversal-safe
   extraction, atomic activation, `engine.lock.json`, revoked-pin refusal.

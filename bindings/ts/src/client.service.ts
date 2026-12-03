@@ -9,12 +9,18 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Repo root (workspace layout; packaging resolves this at build time, S6). */
 const ROOT = join(HERE, '../../..');
-const WORKER = join(ROOT, 'core/worker/worker.ts');
+const WORKER = join(ROOT, 'core/worker/worker.service.ts');
 /** Packaged layout: a compiled yampdf-worker sits at the package root and
  * needs no bun runtime; prefer it when present (S6 slim TAR). */
 const COMPILED_WORKER = join(ROOT, 'yampdf-worker');
+/** S11: the NATIVE Rust worker (repo build) — same framed protocol, no bun
+ * needed. Preferred when built; YAMPDF_WORKER overrides explicitly. */
+const NATIVE_WORKER = join(ROOT, 'rust-core/target/release/yampdf-worker');
 function workerCmd(runtime?: string): { cmd: string; args: string[] } {
+	const explicit = process.env.YAMPDF_WORKER;
+	if (explicit && existsSync(explicit)) return { cmd: explicit, args: [] };
 	if (existsSync(COMPILED_WORKER)) return { cmd: COMPILED_WORKER, args: [] };
+	if (existsSync(NATIVE_WORKER)) return { cmd: NATIVE_WORKER, args: [] };
 	return { cmd: runtime ?? 'bun', args: [WORKER] };
 }
 

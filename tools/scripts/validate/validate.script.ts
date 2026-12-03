@@ -141,11 +141,16 @@ function walkFiles(dir: string, acc: string[] = []): string[] {
 }
 
 function checkToolsConvention(): void {
-	// PROJECT-POLICY §3.1: tools are TypeScript+Bun under tools/, named
-	// {name}.{type}.ts. Non-TS only by documented necessity (header comment).
+	// PROJECT-POLICY §3.1: every source file is {name}.{type}.{ext}. Tools are
+	// TypeScript+Bun under tools/; product sources (core/, bindings TS) carry
+	// the same double extension. Exceptions: index.ts barrels, *.spec.ts tests.
 	const policy = readFileSync(join(root, 'docs/delendai/PROJECT-POLICY.md'), 'utf8');
 	if (!/tools\/scripts\/\{purpose\}\/\{name\}\.script\.ts/u.test(policy)) {
 		fail('PROJECT-POLICY.md', 'does not state the tools convention (§3.1)');
+		return;
+	}
+	if (!/Naming convention \(owner rule/u.test(policy)) {
+		fail('PROJECT-POLICY.md', '§3.1 must state the repo-wide naming convention');
 		return;
 	}
 	ok('tools convention stated in policy');
@@ -154,13 +159,28 @@ function checkToolsConvention(): void {
 		fail('tools/', 'directory missing — tools must live under tools/');
 		return;
 	}
+	const isBarrelOrTest = (base: string): boolean => base === 'index.ts' || base.endsWith('.spec.ts');
+	const hasType = (rel: string): boolean => /\.[a-z-]+\.ts$/u.test(rel);
 	for (const p of walkFiles(toolsDir)) {
 		const rel = p.slice(root.length + 1);
+		const base = rel.split('/').pop()!;
 		if (/\.(sh|mjs|cjs)$/u.test(rel)) fail(rel, 'shell/JS tool violates §3.1 — migrate to {name}.{type}.ts');
-		else if (/\.ts$/u.test(rel) && !/\.[a-z-]+\.ts$/u.test(rel)) fail(rel, 'missing the {name}.{type}.ts double extension');
+		else if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) fail(rel, 'missing the {name}.{type}.ts double extension');
 		else if (/\.(php|py)$/u.test(rel)) {
 			const head = readFileSync(p, 'utf8').split('\n').slice(0, 12).join('\n');
 			if (!/necessity|exercise|runtime|smoke/iu.test(head)) fail(rel, 'non-TS tool lacks a necessity header comment');
+		}
+	}
+	// Product sources: same rule (owner: "todos los archivos {nombre}.{tipo}.{ext}").
+	// Rust/PHP/Python bindings keep their language formats per §3.1; the TS
+	// surfaces (core/, bindings/ts/src) are audited here.
+	for (const productDir of ['core', join('bindings', 'ts', 'src')]) {
+		for (const p of walkFiles(join(root, productDir))) {
+			const rel = p.slice(root.length + 1);
+			const base = rel.split('/').pop()!;
+			if (/\.ts$/u.test(rel) && !isBarrelOrTest(base) && !hasType(rel)) {
+				fail(rel, 'product source missing the {name}.{type}.ts double extension (§3.1)');
+			}
 		}
 	}
 	// No stray tool scripts at the repo root legacy locations.
@@ -174,6 +194,29 @@ function checkToolsConvention(): void {
 	ok('tools convention layout');
 }
 
+function checkCrossLanguagePaths(): void {
+	// Foreign bindings reference core modules by literal path (Python pathlib
+	// joins, PHP strings). A TS-side rename cannot see those — audit them here
+	// so every referenced core file exists on disk (x-b27ab681 regression).
+	const refs: { file: string; re: RegExp }[] = [
+		{ file: 'bindings/python/src/yampdf/client.py', re: /_ROOT\s*\/\s*"core"\s*\/\s*"([a-z]+)"\s*\/\s*"([a-z.-]+\.ts)"/gu },
+		{ file: 'bindings/php/src/Client.php', re: /'\/core\/([a-z]+)\/([a-z.-]+\.ts)'/gu },
+	];
+	let checked = 0;
+	for (const { file, re } of refs) {
+		const p = join(root, file);
+		if (!existsSync(p)) { fail(file, 'binding file missing'); continue; }
+		const text = readFileSync(p, 'utf8');
+		for (const m of text.matchAll(re)) {
+			const target = join(root, 'core', m[1]!, m[2]!);
+			checked++;
+			if (!existsSync(target)) fail(file, `references missing core module: core/${m[1]}/${m[2]} (rename not propagated?)`);
+		}
+	}
+	if (checked === 0) fail('cross-language paths', 'no core module references found in foreign bindings — audit regex stale?');
+	else ok(`cross-language core paths (${checked} refs exist)`);
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -181,6 +224,7 @@ const steps: Record<string, () => void> = {
 	config: checkConfig,
 	proposals: checkProposals,
 	tools: checkToolsConvention,
+	bindingPaths: checkCrossLanguagePaths,
 };
 
 console.log('yampdf validate (documents stage)');

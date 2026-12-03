@@ -10,14 +10,31 @@ Target dimension: page error <=0.2 mm (provisional; measure engine quantization,
 ## Benchmark gate
 Described reference machine (CPU, RAM, OS, engine, font, fixtures, date); p50/p95 and peak RSS of the whole tree, CPU, PDF bytes, startup time, compilation, render, composition and cleanup; record the first download separately. At least 20 iterations for small operations and a declared reasonable sample for large batches; no network. Compare with direct Chromium (same parameters) and a PDF processor baseline. Initial hypotheses, not guarantees: simple PDF 0.3–2 s with an already installed engine and per-job startup; 100 labels <=5 s and 1000 <=30 s on reference hardware to be defined, bounded memory; verify whether achievable. If not reached, profile, review the architecture or declare realistic targets. Do not sacrifice sandbox or precision to obtain numbers. No benchmark validated yet.
 
-## CI per change
-- PR: format/lint, unit tests and core contracts on Linux; if ABI/runtime changes, smoke of JS/PHP/Python and main platforms. Wrapper changes, their tests and core smoke. Documentation: links/schema. Reduced visual regression. One aggregator job always executed for branch protection, even if jobs are skipped per change. Cancel obsolete PRs. No secrets for forks.
+## CI per change — four validation levels (no Cartesian explosion)
+One declarative support matrix (`docs/planning/support-matrix.json`) drives job generation; workflows select jobs by **changed surface**: docs-only changes never compile Rust or start runtimes; an adapter change tests that adapter + core smoke; a core/ABI change expands to all affected Tier-1 consumers. Never 50 containers per PR — native runners for Windows/macOS/Linux, small Linux containers only for distro/libc checks.
+
+| Test level | PR | Merge to main | Nightly | Release |
+|---|---|---|---|---|
+| Core unit + contract tests | ✅ | ✅ | ✅ | ✅ |
+| Security / static analysis | ✅ | ✅ | ✅ | ✅ |
+| Changed adapters' tests | ✅ | ✅ | ✅ | ✅ |
+| All Tier-1 adapters (on core/ABI change) | ✅ | ✅ | ✅ | ✅ |
+| Full declared support matrix | — | partial | ✅ | ✅ |
+| Full visual PDF regression | partial | ✅ | ✅ | ✅ |
+| Benchmarks (comparable, recorded) | partial | — | ✅ | ✅ |
+| Final-package clean install | by change | — | ✅ | ✅ |
+| Registry publication | — | — | — | ✅ (owner-gated) |
+
+- PR: format/lint, unit tests and core contracts on Linux; if ABI/runtime changes, smoke of JS/PHP/Python and main platforms. Wrapper changes, their tests and core smoke. Documentation: links/schema. Reduced visual regression. One aggregator job always executed for branch protection, even if jobs are skipped per change. Cancel obsolete PRs. No secrets for forks. Target: docs PR <1 min, adapter PR 2–5 min, core PR 5–15 min (goals to measure, not promises).
 - Main: compile artifacts for active targets, integration, expanded visual regression, clean installation.
-- Nightly/scheduled: matrix of declared runtimes/targets, heavy tests, security scanning and comparable benchmarks. Not all Cartesian combinations if not declared supported; for explicit support define minimum coverage per combination and document exceptions.
-- Release: reproducible build when viable, SBOM, signing, final-package test, validation of all announced targets, license review, authorized publication and post-publication smoke. Failure blocks target/release, do not hide failure.
-- Engine update: validate candidate separately from core; test new version with supported cores and rollback; approval/signed metadata.
+- Nightly/scheduled: matrix of declared runtimes/targets, heavy tests, security scanning and comparable benchmarks. Not all Cartesian combinations if not declared supported; for explicit support define minimum coverage per combination and document exceptions. Target 20–60 min.
+- Release: reproducible build when viable, SBOM, signing, final-package test, validation of all announced targets, license review, authorized publication and post-publication smoke. Failure blocks target/release, do not hide failure. Target 30–120 min.
+- Engine update: validate candidate separately from core; test new version with supported cores and rollback; approval/signed metadata. **A Chromium update never republishes every SDK**: the engine ships as a signed update manifest consumed by the runtime manager, decoupled from adapter releases.
 
 Native runners for Windows/macOS/Linux; small Docker for Linux distro/libc and packaging when needed. Reuse artifacts and cache per toolchain/lockfile/target, no untrusted cache as a source of signed binaries. GitHub limits a matrix to 256 jobs; avoid explosion by runtime+OS+arch+engine. Public repo uses free standard runners under current conditions, but storage, larger runners, artifacts and maintenance can cost money. Do not promise zero cost.
+
+## Shared neutral test suite (write once, run everywhere)
+Functional cases live in language-neutral fixtures (`fixtures/contract/cases.json` + per-domain fixtures): every adapter executes the SAME cases; per-language tests only cover type conversion, memory/ownership, async behavior, error mapping and package installation. CSS/pagination/composition correctness is proven exhaustively at the core, never duplicated across 26 SDKs.
 
 ## Definition of Done
 Code, real tests, documentation and errors; sprint acceptance demonstrated; no manual service dependencies; verify process closed; record limitations and failed results; command reproducibility; no name published or credential embedded without approval. A target without evidence remains experimental. Do not declare a test passed without running it.

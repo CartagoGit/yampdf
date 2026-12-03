@@ -2,8 +2,8 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { Planner } from './planner.ts';
-import { inspect } from '../pdf/backend.ts';
+import { Planner } from './planner.service.ts';
+import { inspect } from '../pdf/backend.service.ts';
 import { YamPdfError } from '../contract/index.ts';
 
 const root = join(import.meta.dir, '../..');

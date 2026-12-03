@@ -7,7 +7,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError, lengthToMm, formatToMm, type RenderJob } from '../contract/index.ts';
-import { packageHome, cacheDir } from '../paths.ts';
+import { packageHome, cacheDir } from '../paths.helper.ts';
 
 const ROOT = packageHome();
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;

@@ -6,10 +6,10 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { YamPdfError } from './errors.ts';
-import { packageHome } from '../paths.ts';
+import { YamPdfError } from './errors.constant.ts';
+import { packageHome } from '../paths.helper.ts';
 
-export * from './errors.ts';
+export * from './errors.constant.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
 // Compiled binaries (bun --compile) report a virtual /$bunfs module dir; the

@@ -5,7 +5,7 @@
 Phase 1 is a **verified fixed version**, exactly as the security doc phases it
 (`docs/planning/05-runtime-security.md`): the pin is an exact Chrome for
 Testing headless-shell version + its SHA-256 digest
-(`core/engine/manager.ts`, `ENGINE_PIN`). The digest is the trust anchor;
+(`core/engine/manager.service.ts`, `ENGINE_PIN`). The digest is the trust anchor;
 there is **no signature verification yet** and this document does not claim
 otherwise. Phase 2 (auto / latest-compatible policies, signed metadata, TUF
 or an audited updater library, revocation feeds) is **deferred** and will
@@ -41,7 +41,7 @@ land as its own proposal with CI-validated upstream candidates.
 ## Surfaces
 
 - Library: `ensureEngine(policy)` / `engineStatus(policy)` from
-  `core/engine/manager.ts`; the planner resolves the engine through it
+  `core/engine/manager.service.ts`; the planner resolves the engine through it
   (explicit `chrome` option still wins).
 - Tool: `bun tools/scripts/engine/fetch-engine.script.ts` (thin CLI over the
   manager; `YAMPDF_ENGINE_POLICY=offline` honored).

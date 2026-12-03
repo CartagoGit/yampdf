@@ -5,11 +5,11 @@
 // render jobs reuse ONE planner (session recycling) across the batch.
 // Host callbacks cannot cross the transport: repeat data+template is rejected
 // with UNSUPPORTED_CAPABILITY — bindings expand it host-side to renderBatch.
-import { Planner } from '../planner/planner.ts';
+import { Planner } from '../planner/planner.service.ts';
 import { validateJob, YamPdfError } from '../contract/index.ts';
-import { inspect, merge, split } from '../pdf/backend.ts';
-import { compose } from '../pdf/compose.ts';
-import { okPdf, okJson, errFrame } from './protocol.ts';
+import { inspect, merge, split } from '../pdf/backend.service.ts';
+import { compose } from '../pdf/compose.service.ts';
+import { okPdf, okJson, errFrame } from './protocol.contract.ts';
 import { writeSync } from 'node:fs';
 
 const planner = new Planner();

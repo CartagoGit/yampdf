@@ -39,7 +39,7 @@ explicit `YAMPDF_ENGINE`, and packaged `inspect` (qpdf via the toolbox).
   Docker/Linux builds do not prove macOS/Windows (integrations doc). No
   support claimed until native installation tests pass (S8 gate).
 
-## Layout resolution (core/paths.ts)
+## Layout resolution (core/paths.helper.ts)
 
 1. `YAMPDF_HOME` (explicit install dir containing `core/`).
 2. Module-relative (repo) or `process.execPath` dir (compiled binary).

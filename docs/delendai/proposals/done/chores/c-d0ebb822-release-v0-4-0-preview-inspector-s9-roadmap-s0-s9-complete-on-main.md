@@ -2,16 +2,18 @@
 id: c-d0ebb822
 title: "Release v0.4.0: preview inspector (S9) — roadmap S0-S9 complete on main"
 kind: chore
-status: in-progress
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T09:17:48.196Z
-last-transition-id: 198dee29-69b7-40ff-9695-6e383035afa7
-last-correlation-id: 198dee29-69b7-40ff-9695-6e383035afa7
-last-transition-from: ready
-last-transition-at: 2026-12-03T09:18:25.788Z
+last-transition-id: 6915cffa-a08c-498b-9f56-2b0a5ea3d7b8
+last-correlation-id: 6915cffa-a08c-498b-9f56-2b0a5ea3d7b8
+last-transition-from: review
+last-transition-at: 2026-12-03T09:26:37.415Z
+shipped-in:
+  - "65fa284690c9"
 ---
 
 # c-d0ebb822 — Release v0.4.0: preview inspector (S9) — roadmap S0-S9 complete on main
@@ -34,12 +36,17 @@ Since 0.3.0: S9 preview inspector landed (localhost tool, real PDF + qpdf measur
 - global_gate: none
 
 ### S1 — Version bump + changelog + release execution
-- **Status**: pending
+- **Status**: done
 - **Files**: `package.json`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: release.script.ts open/finish with merged-PR guard
 - acceptance:
   - "`bun run validate` exits 0 with version 0.4.0 and changelog entry; v0.4.0 tag on origin/main after validated PR (gate+core-suite+ci green) and develop rehydrated"
+- shipped-in: `65fa284690c9`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 65fa284690c9, validate exit 0 and tests 125/125 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree: validate PASS, package.json 0.4.0, CHANGELOG [0.4.0] entry (S9 preview, honest pre-alpha); PR#5 MERGED with CI runs 4707484773… — release guard enforced MERGED+mergeCommit; roadmap S0-S9 now complete on main
 
 ## acceptance
 

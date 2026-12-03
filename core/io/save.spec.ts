@@ -2,7 +2,7 @@ import { describe, expect, test, afterAll } from 'bun:test';
 import { mkdtempSync, readFileSync, existsSync, rmSync, writeFileSync, readdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { save } from './save.ts';
+import { save } from './save.service.ts';
 
 const dir = mkdtempSync(join(tmpdir(), 'yampdf-save-test-'));
 const bytes = Buffer.from('%PDF-1.7 fake-but-bytes');
