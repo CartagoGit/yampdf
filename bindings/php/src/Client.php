@@ -22,7 +22,12 @@ final class Client
         // Workspace layout: bindings/php/src/Client.php -> repo root.
         $this->root = dirname(__DIR__, 3);
         $this->worker = $this->root . '/core/worker/worker.ts';
+        // Packaged layout (S6 slim TAR): compiled worker at the package root.
+        $compiled = $this->root . '/yampdf-worker';
+        if (is_file($compiled)) { $this->worker = $compiled; $this->compiled = true; }
     }
+
+    private bool $compiled = false;
 
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
     public function call(array $jobs, ?int $expected = null): array
@@ -35,7 +40,7 @@ final class Client
         if ($this->enginePath !== null) {
             $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
         }
-        $cmd = ['bun', $this->worker]; // argv array — never a shell string
+        $cmd = $this->compiled ? [$this->worker] : ['bun', $this->worker]; // argv array — never a shell string
         $proc = proc_open(
             $cmd,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],

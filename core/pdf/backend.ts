@@ -8,8 +8,9 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError } from '../contract/index.ts';
+import { packageHome, cacheDir } from '../paths.ts';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const ROOT = packageHome();
 // Worktree repos live under another checkout's .cache; mount that top root at
 // the same absolute path so external input paths stay visible in-container.
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
@@ -22,7 +23,7 @@ function user(): string { return `${process.getuid?.() ?? 1000}:${process.getgid
 
 interface Staged { dir: string; mount: string[]; map: (p: string) => string }
 function stage(): Staged {
-	const dir = mkdtempSync(join(ROOT, '.cache/yampdf/pdf-'));
+	const dir = mkdtempSync(join(cacheDir(), 'pdf-'));
 	return {
 		dir,
 		mount: ['-v', `${dir}:/pdf`],

@@ -7,8 +7,9 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError, lengthToMm, formatToMm, type RenderJob } from '../contract/index.ts';
+import { packageHome, cacheDir } from '../paths.ts';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const ROOT = packageHome();
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
 const TOP_MOUNT = TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [];
 const DOCKER = '/usr/bin/docker';
@@ -45,7 +46,7 @@ export function compose(inputs: (Buffer | string)[], opts: ComposeOptions, op = 
 	if (!Array.isArray(sheetPt)) throw new YamPdfError('INVALID_INPUT', op, 'compose sheet needs two dimensions (named format or [w,h])');
 	const marginPt = toPt(opts.margin ?? '0mm') as number;
 	const gapPt = toPt(opts.gap ?? '0mm') as number;
-	const dir = mkdtempSync(join(ROOT, '.cache/yampdf/compose-'));
+	const dir = mkdtempSync(join(cacheDir(), 'compose-'));
 	try {
 		// Stage EVERYTHING (inputs + the impose helper) into the mounted dir:
 		// absolute host paths are invisible to the daemon, and in nested

@@ -18,6 +18,14 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 # path must stay valid inside the container too.
 _ROOT = Path(os.path.abspath(__file__)).parents[4]
 _WORKER = _ROOT / "core" / "worker" / "worker.ts"
+# Packaged layout (S6 slim TAR): compiled worker at the package root, no bun.
+_COMPILED_WORKER = _ROOT / "yampdf-worker"
+
+
+def _worker_cmd() -> list:
+    if _COMPILED_WORKER.is_file():
+        return [str(_COMPILED_WORKER)]
+    return ["bun", str(_WORKER)]
 
 
 class YamPdfError(Exception):
@@ -38,7 +46,7 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
     try:
         r = subprocess.run(
-            ["bun", str(_WORKER)], input=payload, cwd=str(_ROOT),
+            _worker_cmd(), input=payload, cwd=str(_ROOT),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=timeout, env=env,
         )

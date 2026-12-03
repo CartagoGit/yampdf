@@ -16,4 +16,4 @@ target/
 
 # Test artifacts (real PDFs from fixtures go to the cache, not the repo)
 .tmp/
-artifacts/
+artifacts/dist/
