@@ -2,12 +2,16 @@
 id: d-61d83073
 title: "Docs alignment: committed Rust-core production path (S10-S12), adapter tiers, validation levels"
 kind: docs
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T13:00:26.047Z
+last-transition-id: 1256dcae-2283-4e45-959a-49106148a6a8
+last-correlation-id: 1256dcae-2283-4e45-959a-49106148a6a8
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T13:04:07.212Z
 ---
 
 # d-61d83073 — Docs alignment: committed Rust-core production path (S10-S12), adapter tiers, validation levels
@@ -31,20 +35,26 @@ Owner reviewed the original analysis conversation and found the repo docs under-
 - global_gate: none
 
 ### S1 — Roadmap S10-S12: Rust core + C ABI production path, adapter tiers, validation levels
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/ROADMAP.md`, `docs/planning/04-integrations.md`, `docs/planning/06-quality-ci.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with ROADMAP.md carrying S10 (Rust core vertical slice + C ABI measured vs worker), S11 (bindings consume native core), S12 (tiered CI + publication readiness) rows with verifiable exit gates, 04-integrations.md stating Tier 1/2/3 support commitment, and 06-quality-ci.md stating the four validation levels (PR/merge/nightly/release) and changed-surface matrix selection"
+- shipped-in: `4b1aefe2fc9a`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Honest current-state docs: provisional TS core vs planned Rust core
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/README.md`, `README.md`, `docs/adr/ADR-S0-001-engine-and-transport.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with core/README.md and README.md stating plainly that the executable core today is provisional TypeScript and the Rust core + C ABI is the committed production architecture now tracked as roadmap S10-S12 (not an abandoned proposal), and ADR-S0-001 carrying a dated addendum recording that decision"
+- shipped-in: `4b1aefe2fc9a`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
