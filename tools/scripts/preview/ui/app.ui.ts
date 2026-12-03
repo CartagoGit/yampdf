@@ -227,12 +227,62 @@ function renderMeasures(): void {
 	];
 	measures.innerHTML = rows.map(([k, v]) => `<tr><th>${t(k, lang)}</th><td>${v}</td></tr>`).join('');
 }
+/* ---------- repeat playground (contract repeat, host-side callback) ---------- */
+const repeatModeSel = $<HTMLSelectElement>('repeatMode');
+const repeatCountInput = $<HTMLInputElement>('repeatCount');
+const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
+const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
+const countField = $<HTMLLabelElement>('countField');
+const dataFields = $<HTMLDivElement>('dataFields');
+function syncRepeatVisibility(): void {
+	const m = repeatModeSel.value;
+	countField.hidden = m !== 'count';
+	dataFields.hidden = m !== 'data';
+}
+repeatModeSel.addEventListener('change', syncRepeatVisibility);
+
+interface RepeatDoc { html: string; styles?: { type: string; content?: string; file?: string }[]; size?: string | [string, string] }
+/** Build the neutral job for the current repeat mode. The data+template
+ * callback runs HERE (browser host) — never shipped to the engine, exactly
+ * like the SDK contract. Errors cancel with a friendly status. */
+function buildRepeatJob(): Record<string, unknown> | null {
+	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: sizeValue() };
+	const mode = repeatModeSel.value;
+	if (mode === 'count') {
+		const count = Math.max(1, Math.min(1000, Math.floor(Number(repeatCountInput.value) || 1)));
+		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
+	}
+	if (mode === 'data') {
+		let data: unknown[];
+		try { data = JSON.parse(repeatDataTa.value); } catch { setStatus('repeatBadData', 'error'); return null; }
+		if (!Array.isArray(data)) { setStatus('repeatBadData', 'error'); return null; }
+		let fn: (item: unknown, index: number) => RepeatDoc;
+		try {
+			fn = new Function('item', 'index', repeatTemplateTa.value) as typeof fn;
+		} catch (e) {
+			setStatus('repeatBadTemplate', 'error', `: ${String((e as Error).message ?? e).slice(0, 160)}`);
+			return null;
+		}
+		const documents: RepeatDoc[] = [];
+		for (let i = 0; i < data.length; i++) {
+			try { documents.push(fn(data[i], i)); }
+			catch (e) {
+				setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)} ${i}: ${String((e as Error).message ?? e).slice(0, 160)}`);
+				return null;
+			}
+		}
+		return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((d) => ({ ...d, contractVersion: 0, operation: 'render' })) };
+	}
+	return { ...base, contractVersion: 0, operation: 'render' };
+}
+
 renderBtn.addEventListener('click', async () => {
 	renderBtn.disabled = true;
 	renderBtn.innerHTML = `<span class="spin"></span>${t('rendering', lang)}`;
 	setStatus('rendering', 'busy');
 	try {
-		const job = { html: html.value, styles: [{ type: 'css', content: css.value }], size: sizeValue() };
+		const job = buildRepeatJob();
+		if (!job) return; // friendly status already set by buildRepeatJob
 		const r = await fetch('/api/render', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
 		if (!r.ok) {
 			const j = await r.json() as { code: string; message: string };
@@ -313,12 +363,13 @@ $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 /* ---------- init ---------- */
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
-for (const sel of [examplesSel, langSel, themeSel, size]) {
+for (const sel of [examplesSel, langSel, themeSel, size, repeatModeSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }
 applyI18n();
 applyTheme();
 setViewerEnabled(false);
+syncRepeatVisibility();
 // First visit: load the first built-in example so the tool is never empty.
 if (!localStorage.getItem('yampdf-visited')) {
 	localStorage.setItem('yampdf-visited', '1');

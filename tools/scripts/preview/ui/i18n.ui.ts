@@ -63,6 +63,18 @@ export const STRINGS = {
 	openPdfTitle: { en: 'Open in the browser PDF viewer', es: 'Abrir en el visor de PDF del navegador' },
 	downloadTitle: { en: 'Download PDF', es: 'Descargar PDF' },
 	noPdfYet: { en: 'Render a PDF first', es: 'Genera un PDF primero' },
+	repeatPanel: { en: 'Repeat', es: 'Repetir' },
+	repeatMode: { en: 'Mode', es: 'Modo' },
+	repeatOff: { en: 'Off (single document)', es: 'No (documento único)' },
+	repeatCount: { en: 'Identical × count', es: 'Idéntico × cantidad' },
+	repeatData: { en: 'Data + JS template', es: 'Datos + plantilla JS' },
+	repeatCountLabel: { en: 'Copies', es: 'Copias' },
+	repeatDataLabel: { en: 'Data (JSON)', es: 'Datos (JSON)' },
+	repeatTemplateLabel: { en: 'Template (JS)', es: 'Plantilla (JS)' },
+	repeatDataHint: { en: 'Data is a JSON array. The template is JS run HERE in your browser (host-side, never sent to the engine): return {html, styles?, size?} per item.', es: 'Los datos son un array JSON. La plantilla es JS que se ejecuta AQUÍ en tu navegador (en el host, nunca se envía al motor): devuelve {html, styles?, size?} por elemento.' },
+	repeatBadData: { en: 'Repeat data must be a JSON array', es: 'Los datos de repetición deben ser un array JSON' },
+	repeatBadTemplate: { en: 'Template failed at item', es: 'La plantilla falló en el elemento' },
+	repeatCancelled: { en: 'Repeat cancelled', es: 'Repetición cancelada' },
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

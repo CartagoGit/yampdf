@@ -765,3 +765,62 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 		transition-duration: .01ms !important;
 	}
 }
+
+/* ---------- repeat playground panel ---------- */
+.repeat-wrap {
+	margin: var(--space-3) 0;
+	border: 1px solid var(--line-soft);
+	border-radius: var(--radius-lg);
+	background: var(--panel-soft);
+	transition: border-color var(--speed) var(--motion-standard);
+}
+.repeat-wrap[open] { border-color: var(--line); }
+.repeat-wrap summary {
+	font-size: .7rem;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: .07em;
+	color: var(--muted);
+	cursor: pointer;
+	padding: var(--space-2) var(--space-3);
+	list-style: none;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+	transition: color var(--speed) var(--motion-standard);
+}
+.repeat-wrap summary:hover { color: var(--ink); }
+.repeat-wrap summary::before {
+	content: "▸";
+	font-size: .8rem;
+	transition: transform var(--speed) var(--motion-standard);
+}
+.repeat-wrap[open] summary::before { transform: rotate(90deg); }
+.repeat-body {
+	padding: 0 var(--space-3) var(--space-3);
+	display: flex;
+	flex-direction: column;
+	gap: var(--space-3);
+	animation: fade-in var(--speed) var(--motion-standard);
+}
+.repeat-body .field { max-width: 280px; }
+.repeat-hint { margin: 0; font-size: .74rem; color: var(--muted); line-height: 1.45; }
+#dataFields { display: flex; flex-direction: column; gap: var(--space-2); }
+#dataFields .editor-block { margin-bottom: 0; }
+.editor.compact pre, .editor.compact textarea { height: 110px; }
+#countField input[type="number"] {
+	font: inherit;
+	font-size: .86rem;
+	padding: 8px 12px;
+	color: var(--ink);
+	background: var(--panel);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	width: 120px;
+	transition: border-color var(--speed) var(--motion-standard), box-shadow var(--speed) var(--motion-standard);
+}
+#countField input[type="number"]:focus-visible {
+	outline: none;
+	border-color: var(--focus);
+	box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent);
+}

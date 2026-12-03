@@ -62,8 +62,8 @@ describe('custom animated dropdowns', () => {
 		expect(css).toContain('select.dd-native { display: none; }');
 		expect(app).toContain('enhanceDropdown');
 	});
-	test('all selects are enhanced (examples, lang, theme, size)', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, size]');
+	test('all selects are enhanced (examples, lang, theme, size, repeat mode)', () => {
+		expect(app).toContain('[examplesSel, langSel, themeSel, size, repeatModeSel]');
 	});
 });
 
