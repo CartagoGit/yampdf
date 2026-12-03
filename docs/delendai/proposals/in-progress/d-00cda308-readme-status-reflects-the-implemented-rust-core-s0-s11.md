@@ -2,12 +2,16 @@
 id: d-00cda308
 title: "README status reflects the implemented Rust core (S0-S11)"
 kind: docs
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T16:15:27.611Z
+last-transition-id: 3c6bc184-b6e0-4d33-bcc5-ab7c9d7fecee
+last-correlation-id: 3c6bc184-b6e0-4d33-bcc5-ab7c9d7fecee
+last-transition-from: ready
+last-transition-at: 2026-12-03T16:17:58.205Z
 ---
 
 # d-00cda308 — README status reflects the implemented Rust core (S0-S11)
