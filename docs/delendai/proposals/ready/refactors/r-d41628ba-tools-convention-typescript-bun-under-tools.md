@@ -31,12 +31,14 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
 - global_gate: none
 
 ### S1 — Binding tools convention in policy and bootstrap
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/delendai/AGENT-BOOTSTRAP.md`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the tools convention stated in policy"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Migrate scripts and spike tools to tools/scripts/**/*.script.ts (Bun)
 - **Status**: pending
