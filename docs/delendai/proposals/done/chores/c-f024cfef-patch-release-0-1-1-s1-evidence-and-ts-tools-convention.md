@@ -2,16 +2,16 @@
 id: c-f024cfef
 title: "Patch release 0.1.1: S1 evidence and TS tools convention"
 kind: chore
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:16:17.683Z
-last-transition-id: 8a245ee5-15b6-4e88-8183-c8110f9f91ac
-last-correlation-id: 8a245ee5-15b6-4e88-8183-c8110f9f91ac
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T03:19:03.592Z
+last-transition-id: 17ed5921-c048-4f6c-9cb8-fe3196314875
+last-correlation-id: 17ed5921-c048-4f6c-9cb8-fe3196314875
+last-transition-from: review
+last-transition-at: 2026-12-03T03:22:46.043Z
 shipped-in:
   - "f6842d0"
 ---
