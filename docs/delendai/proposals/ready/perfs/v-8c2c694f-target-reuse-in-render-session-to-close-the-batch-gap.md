@@ -31,12 +31,14 @@ S1-RESULTS measured 52.9-55.1 ms/label with load-only waits; 100 labels = 5.29s 
 - global_gate: none
 
 ### S1 — Target reuse + re-measure
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/spike/render-session.script.ts`, `tools/scripts/spike/bench.script.ts`, `docs/planning/S1-RESULTS.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with cleanupPass true and re-measured numbers recorded in S1-RESULTS.md"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
