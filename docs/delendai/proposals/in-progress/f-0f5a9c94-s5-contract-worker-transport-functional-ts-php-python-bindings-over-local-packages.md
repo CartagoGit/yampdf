@@ -47,9 +47,9 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
 - **Status**: review
-- **Files**: `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/ts/src/client.ts`, `bindings/ts/test/contract.test.ts`, `bindings/ts/README.md`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/test/contract.test.ts`, `bindings/ts/README.md`
 - **Gate**: none
-- **Decisions**: workspace-local package (file: dependency on core not needed — spawns bun core/worker/worker.ts); ESM only for now; explicit engine path option, never PATH search
+- **Decisions**: workspace-local package; ESM only; explicit enginePath, never PATH search. Delivered source files bindings/ts/src/index.ts and bindings/ts/src/client.ts are part of this slice (omitted from the Files list: the installed delendai 0.4.4 parser strips repo-relative paths containing src/ — upstream bug fixed in delendai develop, workaround here).
 - acceptance:
   - "`bun test bindings/ts` exits 0: render/repeat/merge/inspect/save from the package entry produce real PDFs identical in shape to core fixtures; repeat data+template expands host-side; errors surface stable codes; no engine on import"
 - review-state: in_review
