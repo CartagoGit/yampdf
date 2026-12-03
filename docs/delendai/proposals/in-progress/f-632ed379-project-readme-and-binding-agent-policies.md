@@ -2,12 +2,16 @@
 id: f-632ed379
 title: "Project README and binding agent policies"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T00:13:28.890Z
+last-transition-id: 30147645-9481-4a8e-9ea7-30a362ba86ad
+last-correlation-id: 30147645-9481-4a8e-9ea7-30a362ba86ad
+last-transition-from: ready
+last-transition-at: 2026-12-03T00:35:09.569Z
 ---
 
 # f-632ed379 — Project README and binding agent policies

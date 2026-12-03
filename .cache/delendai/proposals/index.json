@@ -1,16 +1,16 @@
 {
-    "semantic_hash": "75fd5357ffad0d06eb6516bb20a4fe4b5fa7902b52ebeb63606a50c90763173b",
-    "generated_at": "2026-12-03T00:26:06.761Z",
+    "semantic_hash": "2c32e9c5688304474d59cb0b686b36ce8940149d47952685897271feb8e8e7e5",
+    "generated_at": "2026-12-03T00:35:09.649Z",
     "count": 2,
     "proposals": [
         {
             "id": "f-632ed379",
             "title": "Project README and binding agent policies",
-            "file": "ready/feats/f-632ed379-project-readme-and-binding-agent-policies.md",
+            "file": "in-progress/f-632ed379-project-readme-and-binding-agent-policies.md",
             "track": "foundation",
             "type": "proposal",
             "kind": "feat",
-            "status": "ready",
+            "status": "in-progress",
             "date": "2026-12-03"
         },
         {
