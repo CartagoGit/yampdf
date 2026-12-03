@@ -53,6 +53,7 @@ S0/S1 spikes proved the engine path and met the batch hypotheses, but there is n
 - **Decisions**: none
 - acceptance:
   - "`bun test core/planner` exits 0 with real PDF renders, dimension checks, invalid-input errors and zero orphan engines"
+- shipped-in: `c64b558fdf39`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
