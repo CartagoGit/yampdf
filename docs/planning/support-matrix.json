@@ -178,5 +178,37 @@
       "date": "2026-12-03"
     }
   ],
-  "notes": "Linux x64 glibc verified per runtime above; macOS/Windows unverified (no native runners). Minimums are adapter syntax floors — the native worker is the same binary for every language and version. Do not generate a Cartesian matrix; add combinations only with real install→import→render→cleanup evidence."
+  "notes": "Linux x64 glibc verified per runtime above; macOS/Windows unverified (no native runners). Minimums are adapter syntax floors — the native worker is the same binary for every language and version. Do not generate a Cartesian matrix; add combinations only with real install→import→render→cleanup evidence.",
+  "ciTiers": {
+    "pr": {
+      "workflow": "pr.yml",
+      "selection": "changed surface (docs/core/bindings/tools)",
+      "aggregator": "always-on for branch protection"
+    },
+    "nightly": {
+      "workflow": "nightly.yml",
+      "schedule": "30 3 * * *",
+      "matrix": "declared Tier-1 runtimes on linux-x64 glibc only: bun, node, python, php",
+      "extras": [
+        "full parity battery",
+        "slim TAR + clean-install smoke",
+        "comparable bench record (artifacts)"
+      ]
+    },
+    "release": {
+      "workflow": "release.yml",
+      "trigger": "workflow_dispatch only (owner decision)",
+      "steps": [
+        "version consistency",
+        "full gate + parity",
+        "TAR + SHA256SUMS + license inventory",
+        "clean-install smoke"
+      ],
+      "publication": "owner-gated, never automated"
+    },
+    "unverified": [
+      "macos-arm64",
+      "windows-x64"
+    ]
+  }
 }
