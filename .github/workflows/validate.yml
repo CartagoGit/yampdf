@@ -18,5 +18,49 @@ jobs:
         run: bun install --frozen-lockfile
       - name: Local validation gate
         run: bun tools/scripts/validate/validate.script.ts
-      - name: Typecheck tools
+      - name: Typecheck
         run: bun x tsc --noEmit
+
+  core-suite:
+    runs-on: ubuntu-latest
+    needs: gate
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Install dev dependencies
+        run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v4
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - name: Provision pinned engine (verified SHA-256)
+        run: bun tools/scripts/engine/fetch-engine.script.ts
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + fonts)
+        run: bun tools/scripts/toolbox/toolbox.script.ts build
+      - name: Core contract suite (real PDFs, qpdf oracle)
+        run: bun test core/
+      - name: TS binding contract tests
+        run: bun test bindings/ts
+      - name: Python binding smoke (host python3, stdlib only)
+        run: python3 bindings/python/tests/test_contract.py
+      # PHP smoke needs the toolbox image (docker socket + shim); it runs in
+      # the local pre-publish gate, documented in docs/quality.md. Building
+      # the toolbox per-PR is deferred to the nightly matrix (S8 phase 2).
+
+  # One aggregator job always executed for branch protection (quality doc),
+  # even when other jobs are skipped per change.
+  ci:
+    runs-on: ubuntu-latest
+    needs: [gate, core-suite]
+    if: always()
+    steps:
+      - name: Aggregate
+        run: |
+          if [ "${{ needs.gate.result }}" != "success" ] || [ "${{ needs.core-suite.result }}" != "success" ]; then
+            echo "gate=${{ needs.gate.result }} core-suite=${{ needs.core-suite.result }}"
+            exit 1
+          fi
+          echo "all required jobs passed"

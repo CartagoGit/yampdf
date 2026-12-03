@@ -4,13 +4,13 @@
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Status: validatable design (pre-alpha).** This repository holds the full specification and the sprint plan; the core is not implemented yet. Nothing below is announced support: the target matrix is verified in sprint S0 before anything is promised. Read [the plan](docs/planning/PLAN.md) and the [roadmap](docs/planning/ROADMAP.md).
+> **Status: working pre-alpha core (roadmap S0–S8 landed).** The provisional TypeScript core renders real PDFs today: contract v0, planner with engine reuse, real Dart Sass styles, qpdf/pypdf PDF operations (merge/split/inspect/compose), repeat, atomic save, a framed worker transport and functional TS/Python/PHP bindings, a verified pinned-engine manager, and a Linux x64 slim SDK TAR with install smoke. 114 tests green; every slice independently peer-reviewed with reproduced evidence. **Not yet published to any registry** — the Rust core + C ABI remains the production candidate (ADR-004/005), contract v0 may change before v1, and macOS/Windows are unverified. Read [the plan](docs/planning/PLAN.md), the [roadmap](docs/planning/ROADMAP.md), [quality evidence](docs/quality.md) and [S8 results](docs/planning/S8-RESULTS.md).
 
 ---
 
 ## What it is
 
-One single core (Rust + C ABI, proposed) and idiomatic adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
+One single core (provisional TypeScript today; Rust + C ABI proposed for production) and idiomatic adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
 
 | Operation | What it does |
 |---|---|
@@ -28,7 +28,7 @@ One single core (Rust + C ABI, proposed) and idiomatic adapters per language. Yo
 
 ## Target languages
 
-**TS/JS (Node and Bun) · PHP · Python** — install with your language's package manager, import and use. The full matrix (platforms, versions, limits) lives in [`support-matrix.json`](docs/planning/support-matrix.json) and only what passes real install → import → render → PDF → cleanup tests gets marked as supported.
+**TS/JS (Bun today; Node with packaging) · PHP · Python** — workspace-local packages import and use today (`bindings/`); registry publication is permission-gated and not done yet. The full matrix (platforms, versions, limits) lives in [`support-matrix.json`](docs/planning/support-matrix.json) and only what passes real install → import → render → PDF → cleanup tests gets marked as supported.
 
 ## What it is NOT
 
