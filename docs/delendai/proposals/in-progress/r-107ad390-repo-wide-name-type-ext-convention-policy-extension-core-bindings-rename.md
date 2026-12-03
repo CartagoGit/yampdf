@@ -62,7 +62,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 
 ### S3 — Rename bindings TS client and update package entrypoints
 - **Status**: done
-- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/test/contract.test.ts`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; client.service.ts rename, entrypoints resolve, contract tests green
 - acceptance:
