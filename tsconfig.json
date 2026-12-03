@@ -19,6 +19,7 @@
 	},
 	"include": [
 		"tools/**/*.ts",
-		"core/**/*.ts"
+		"core/**/*.ts",
+		"bindings/ts/**/*.ts"
 	]
 }

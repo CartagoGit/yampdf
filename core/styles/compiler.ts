@@ -10,8 +10,9 @@ import { existsSync, readFileSync, mkdtempSync, writeFileSync, rmSync, mkdirSync
 import { join, dirname, isAbsolute, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError, type StyleSpec } from '../contract/index.ts';
+import { packageHome } from '../paths.ts';
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const ROOT = packageHome();
 const SASS_WRAPPER = join(ROOT, 'tools/scripts/toolbox/sass-docker.script.ts');
 
 export interface CompileOptions {

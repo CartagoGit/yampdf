@@ -17,6 +17,7 @@ import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure
 import { compileStyles } from '../styles/compiler.ts';
 import { merge as pdfMerge } from '../pdf/backend.ts';
 import { compose as pdfCompose } from '../pdf/compose.ts';
+import { ensureEngine } from '../engine/manager.ts';
 
 export interface PlannerOptions {
 	/** Override engine binary (tests / pinned alternatives). */
@@ -97,8 +98,13 @@ export class Planner {
 				if (!session || used >= recycleEvery) {
 					await session?.close();
 					try {
-						session = await new RenderSession({ ...(this.opts.chrome ? { chrome: this.opts.chrome } : {}) }).start();
+						// Engine through the manager (S7): explicit opts.chrome wins;
+						// otherwise the job's enginePolicy (pinned default) provisions
+						// or fails honestly. offline never downloads.
+						const chrome = this.opts.chrome ?? await ensureEngine(doc.enginePolicy ?? 'pinned');
+						session = await new RenderSession({ chrome }).start();
 					} catch (e) {
+						if (e instanceof YamPdfError) throw e;
 						throw classifyEngineFailure(String((e as Error).message ?? e), doc.operation);
 					}
 					used = 0;

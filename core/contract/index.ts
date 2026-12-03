@@ -3,15 +3,21 @@
 // for shape; this module enforces the same rules executable-side and produces
 // stable YamPdfError diagnostics. A full JSON-schema validator arrives with
 // the packaging sprint; until then the checks here mirror job.schema.json.
-import { readFileSync } from 'node:fs';
+import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError } from './errors.ts';
+import { packageHome } from '../paths.ts';
 
 export * from './errors.ts';
 
 const here = dirname(fileURLToPath(import.meta.url));
-export const JOB_SCHEMA = JSON.parse(readFileSync(join(here, 'job.schema.json'), 'utf8')) as Record<string, unknown>;
+// Compiled binaries (bun --compile) report a virtual /$bunfs module dir; the
+// schema then ships beside the package home (core/job.schema.json on disk).
+const schemaPath = existsSync(join(here, 'job.schema.json'))
+	? join(here, 'job.schema.json')
+	: join(packageHome(), 'core/contract/job.schema.json');
+export const JOB_SCHEMA = JSON.parse(readFileSync(schemaPath, 'utf8')) as Record<string, unknown>;
 export const CONTRACT_VERSION = 0 as const;
 
 export interface StyleSpec { type: 'css' | 'scss' | 'sass'; content?: string; file?: string }

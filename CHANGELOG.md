@@ -4,6 +4,52 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.3.0] - 2026-12-03
+
+Third minor: language bindings, distributable packaging, secure engine
+management and hardening (S5–S8). Still pre-alpha — no registry publication;
+contract v0 may change before v1.
+
+### Added
+- S5 worker transport: contract v0 jobs over framed stdin/stdout (4-byte BE
+  length + JSON header + payload); diagnostics inside frames, never mixed
+  into the PDF stream; synchronous flush + clean exit (no truncation, no
+  pipe-drain hang).
+- S5 bindings: functional TS/JS (`bindings/ts`), Python (stdlib-only,
+  `bindings/python`) and PHP (proc_open argv-array, `bindings/php`) packages
+  over the worker. Host callbacks run in the caller's runtime and expand to
+  renderBatch before the transport. Stable error codes; inert import.
+- S6 packaging: `yampdf-linux-x64-<version>-slim.tar.gz` with a compiled
+  standalone worker (`bun build --compile`, no runtime needed at install),
+  core sources, bindings, LICENSE/THIRD-PARTY/SHA256SUMS; install smoke
+  extracts outside the repo and verifies checksums, honest
+  ENGINE_UNAVAILABLE, real render with explicit engine. Packaged layout
+  resolution (YAMPDF_HOME / execPath); full TAR deferred pending Chrome for
+  Testing redistribution license review; macOS/Windows deferred (no native
+  runners).
+- S7 engine manager: pinned/offline policies, SHA-256-verified download with
+  size cap, inter-process lock (stale-pid detection), traversal-safe
+  extraction, atomic activation + recovery, engine.lock.json, revoked-pin
+  refusal; negative tests with real downloads (corrupt checksum, concurrent,
+  offline, revoked). Planner resolves through it; fetch tool delegates.
+  Phase-2 auto/signed-metadata updater deferred and documented.
+- S8 hardening: shared versioned contract fixtures (7 minimum-list cases,
+  independent qpdf oracle), negative/edge tests (damaged PDFs, permission
+  errors, engine failure cleanup, two simultaneous jobs, bounded network
+  timeout), 114 tests total.
+- S8 CI: core-suite job (cached engine, toolbox build, core + TS binding +
+  Python smoke) + always-run aggregator for branch protection.
+- S8 benchmark evidence on a described reference machine: 100 labels 2.55 s,
+  1000 labels 29.93 s — both roadmap hypotheses met; RSS bounded; zero
+  orphans (`docs/planning/S8-RESULTS.md`).
+
+### Changed
+- README status: working pre-alpha core (S0–S8 landed), honest about what is
+  not published/verified.
+- `docs/quality.md`: tested-vs-deferred inventory (visual baselines, native
+  runners, nightly matrix, phase-2 updater remain deferred).
+- paths.spec home assertion is layout-based (passes in any worktree).
+
 ## [0.2.0] - 2026-12-03
 
 Second minor: the provisional core becomes executable end-to-end (S1–S4).

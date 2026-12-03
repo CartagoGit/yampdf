@@ -2,16 +2,18 @@
 id: c-e3cb2951
 title: "Release v0.2.0: executable core S1-S4 (contract, planner, styles, PDF ops, compose, save)"
 kind: chore
-status: in-progress
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T05:02:36.883Z
-last-transition-id: 5318c19a-9304-469d-899d-184d9654a7a8
-last-correlation-id: 5318c19a-9304-469d-899d-184d9654a7a8
-last-transition-from: ready
-last-transition-at: 2026-12-03T05:02:55.667Z
+last-transition-id: ed25984c-fde2-4b55-bcd4-c7c0d130c412
+last-correlation-id: ed25984c-fde2-4b55-bcd4-c7c0d130c412
+last-transition-from: review
+last-transition-at: 2026-12-03T05:13:23.639Z
+shipped-in:
+  - "67b9a858e4e5"
 ---
 
 # c-e3cb2951 — Release v0.2.0: executable core S1-S4 (contract, planner, styles, PDF ops, compose, save)
@@ -34,12 +36,17 @@ Since 0.1.1 the repo gained an executable provisional core: 69 tests, functional
 - global_gate: none
 
 ### S1 — Version bump + changelog + release execution
-- **Status**: pending
+- **Status**: done
 - **Files**: `package.json`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: release.script.ts open/finish mechanism unchanged; tag only on main
 - acceptance:
   - "`bun run validate` exits 0 with version 0.2.0 and changelog entry; v0.2.0 tag exists on origin/main after validated PR and develop rehydrated ff"
+- shipped-in: `67b9a858e4e5`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 67b9a858e4e5, validate exit 0 and tests 69/69 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree: validate PASS, package.json 0.2.0, CHANGELOG [0.2.0] entry honest pre-alpha; PR#3 MERGED (CI gate+GitGuardian green), v0.2.0 t… — initial premature tag on stale main was deleted and re-created on the PR merge commit; follow-up guard x-e23d4cf2 prevents recurrence
 
 ## acceptance
 

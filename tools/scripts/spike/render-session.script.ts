@@ -51,15 +51,19 @@ export class RenderSession {
 
 	async start(): Promise<this> {
 		this.profileDir = mkdtempSync(join(tmpdir(), 'yampdf-session-'));
-		// Inside a container the OS sandbox cannot initialize; the container is
-		// the isolation boundary (documented exception, never on the host).
+		// The OS sandbox cannot initialize inside a container OR when running
+		// as root (GitHub Actions runners); the container/CI job is the
+		// isolation boundary (documented exception, never on a normal host
+		// user session). YAMPDF_NO_SANDBOX=1 is an explicit operator opt-in.
 		const inContainer = existsSync('/.dockerenv');
+		const asRoot = process.getuid?.() === 0;
+		const noSandbox = inContainer || asRoot || process.env.YAMPDF_NO_SANDBOX === '1';
 		this.proc = spawn(this.chrome, [
 			'--headless', '--remote-debugging-port=0', `--user-data-dir=${this.profileDir}`,
 			'--no-first-run', '--no-default-browser-check', '--disable-background-networking',
 			'--disable-component-update', '--disable-sync', '--metrics-recording-only',
 			'--password-store=basic', '--use-mock-keychain',
-			...(inContainer ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+			...(noSandbox ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] : []),
 			'about:blank',
 		], { stdio: ['ignore', 'pipe', 'pipe'] });
 		const proc = this.proc;
@@ -71,7 +75,7 @@ export class RenderSession {
 				const m = buf.match(/DevTools listening on (ws:\/\/\S+)/);
 				if (m) { clearTimeout(t); resolve(m[1]!); }
 			});
-			proc.on('exit', (c) => { clearTimeout(t); reject(new Error(`ENGINE_UNAVAILABLE: exit ${c}`)); });
+			proc.on('exit', (c, sig) => { clearTimeout(t); reject(new Error(`ENGINE_UNAVAILABLE: exit ${c}${sig ? ` signal ${sig}` : ''}: ${buf.slice(-400)}`)); });
 		});
 		const version = await (await fetch(`http://127.0.0.1:${new URL(wsUrl).port}/json/version`)).json() as Record<string, string>;
 		this.ws = new WebSocket(version.webSocketDebuggerUrl!);

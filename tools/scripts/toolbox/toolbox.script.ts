@@ -12,8 +12,13 @@ import { fileURLToPath } from 'node:url';
 const DOCKER = '/usr/bin/docker';
 const IMAGE = 'yampdf-toolbox';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+// The repo root may itself live under another checkout's .cache (delendai
+// worktrees): mount the top-level project root too so nested repo paths are
+// visible inside the container at the SAME absolute path (worker transport).
+const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
 const [cmd, ...rest] = process.argv.slice(2);
 const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
+const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [])];
 
 function run(args: string[], interactive = false): number {
 	const r = spawnSync(DOCKER, args, { stdio: 'inherit', ...(interactive ? {} : {}) });
