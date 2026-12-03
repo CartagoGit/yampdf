@@ -1,0 +1,83 @@
+# YamPdf core (PROVISIONAL — roadmap S3, contract v0)
+
+First executable core slice: a versioned neutral job contract, the stable error
+code set, and a minimal TypeScript planner over the proven render session
+(pinned headless-shell, lifecycle waits, target reuse, session recycling).
+
+**This is not the final architecture.** The Rust core + C ABI (ADR-004/005,
+status P) remains the production candidate; this TS layer is the provisional
+neutral implementation that makes the contract executable and testable now,
+per the roadmap's "small prototype producing real PDFs over a monorepo of
+stubs" rule. The contract is explicitly v0 and may change before v1.
+
+## Layout
+
+```
+core/
+  contract/
+    job.schema.json     # versioned neutral contract (source of truth for shape)
+    errors.ts           # 13 stable error codes + YamPdfError diagnostics
+    index.ts            # runtime validation mirroring the schema, units, formats
+    contract.spec.ts    # accept/reject cases, codes, conversions
+  planner/
+    planner.ts          # render/renderBatch/repeat, recycling, cleanup guarantee
+    planner.spec.ts     # REAL PDF renders + dimension checks + orphan assertion
+    repeat.spec.ts      # repeat count (render once + duplicate) + host callback
+  pdf/
+    backend.ts          # merge/split/inspect via qpdf (toolbox) — NO engine
+    backend.spec.ts     # mixed-size merge, 1-based split, inspect, no-engine proof
+  index.ts              # functional API: render(), renderBatch(), repeat(),
+                        # merge(), split(), inspect()
+```
+
+## Guarantees (tested)
+
+- Invalid input → `INVALID_INPUT` before any engine launch.
+- Missing file → `RESOURCE_MISSING`; scss/sass before the S2 compiler →
+  `UNSUPPORTED_CAPABILITY` (never a silent approximation).
+- One engine session per job; recycled every `recycleEvery` renders (default
+  250) to bound RSS — the trade-off measured in `docs/planning/S1-RESULTS.md`.
+- Cleanup on success/error/timeout; the test suite asserts zero orphan engines.
+- renderBatch concatenates through qpdf (toolbox, no browser); mixed page
+  sizes keep their source MediaBoxes.
+
+## Run
+
+```bash
+bun test core/contract
+bun test core/planner      # needs the pinned engine: bun run fetch-engine
+bun test core/styles       # real Dart Sass via the toolbox image
+bun test core/pdf          # qpdf via the toolbox image; never starts the engine
+```
+
+## S2 landed: real styles
+
+- `core/styles/compiler.ts`: css verbatim; scss/sass through real Dart Sass
+  (toolbox), ordered sheets, `@import` partials against baseDir/source file,
+  inline staging inside the repo cache (container-visible), stable
+  COMPILE_FAILED / RESOURCE_MISSING / UNSUPPORTED_CAPABILITY diagnostics.
+- Planner compiles ALL sheets before staging HTML; file stylesheets and
+  htmlFile injection supported; local-font fixture verified (embedded fonts).
+- `fixtures/styles/`: label.scss + _vars.scss partial + fonts.css.
+- 42 tests green at S2 (`bun test core/`), tsc strict clean.
+
+## S3 landed: PDF backend + repeat
+
+- `core/pdf/backend.ts`: merge (ordered concat, mixed MediaBoxes preserved),
+  split (1-based ranges, bare `N` = N–N, open `N-` = N–end), inspect (page
+  count, per-page mm boxes, encryption flag) — all through qpdf in the
+  toolbox, **no engine process** (tests assert the engine never starts).
+  Transient docker-daemon failures retried (3 attempts); real qpdf failures
+  surface `PDF_INVALID` with stderr in the diagnostic.
+- `repeat`: count path renders the identical source ONCE and duplicates
+  pages with qpdf (100 identical labels in ~1.4 s measured); data+template
+  path runs the callback in the HOST runtime per item — never shipped to the
+  engine — and a callback error cancels with `CANCELLED` + full cleanup.
+- 55 tests green (`bun test core/`), tsc strict clean.
+
+## Limits (honest, provisional)
+
+- compose/imposition arrives in S4 per the roadmap (qpdf-level, no scaling,
+  explicit overflow).
+- No remote font/asset fetching (security policy); local roots only.
+- No packaging: workspace module, relative imports; npm/PyPI/Packagist is S5+.
