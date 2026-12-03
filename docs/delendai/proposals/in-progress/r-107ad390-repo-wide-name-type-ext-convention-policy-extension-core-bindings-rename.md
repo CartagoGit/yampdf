@@ -12,6 +12,8 @@ last-transition-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
 last-correlation-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
 last-transition-from: ready
 last-transition-at: 2026-12-03T12:14:44.749Z
+shipped-in:
+  - "490dedd1359a9c7d706a7f6c65cfac177483152d"
 ---
 
 # r-107ad390 — Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename
@@ -35,14 +37,16 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - global_gate: none
 
 ### S1 — Policy extension: naming rule for all source files incl. Rust/PHP/Python formats
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: none
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; policy §3.1 repo-wide + gate audit of product sources
 - acceptance:
   - "PROJECT-POLICY.md §3.1 states the {name}.{type}.{ext} rule for every source file in the repo, with per-language formats (TS double extension, Rust snake_case + type suffix module, PHP/Python equivalents) and index/spec entrypoint exceptions; `bun run validate` exits 0"
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 490dedd1359a, validate exit 0 and tests 114/114 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: validate PASS audits product sources; policy §3.1 repo-wide with per-language formats — independently reproduced; full suite 114/114 clean run (166.9s, 0 fail); tsc --noEmit exit 0; delivery 490dedd landed via merge 3de0121
 
 ### S2 — Rename core TS sources to {name}.{type}.ts and update all imports
 - **Status**: review
