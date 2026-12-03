@@ -2,16 +2,16 @@
 id: r-107ad390
 title: "Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename"
 kind: refactor
-status: in-progress
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T12:06:19.500Z
-last-transition-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
-last-correlation-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
-last-transition-from: ready
-last-transition-at: 2026-12-03T12:14:44.749Z
+last-transition-id: 94029286-ccb5-436d-894c-688741824b19
+last-correlation-id: 94029286-ccb5-436d-894c-688741824b19
+last-transition-from: review
+last-transition-at: 2026-12-03T12:57:07.731Z
 shipped-in:
   - "490dedd1359a9c7d706a7f6c65cfac177483152d"
 ---
@@ -47,10 +47,11 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 490dedd1359a, validate exit 0 and tests 114/114 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: validate PASS audits product sources; policy §3.1 repo-wide with per-language formats — independently reproduced; full suite 114/114 clean run (166.9s, 0 fail); tsc --noEmit exit 0; delivery 490dedd landed via merge 3de0121
+- shipped-in: `3de0121ef206`
 
 ### S2 — Rename core TS sources to {name}.{type}.ts and update all imports
 - **Status**: done
-- **Files**: `core/contract/errors.ts`, `new:core/contract/errors.constant.ts`, `core/planner/planner.ts`, `new:core/planner/planner.service.ts`, `core/pdf/backend.ts`, `new:core/pdf/backend.service.ts`, `core/pdf/compose.ts`, `new:core/pdf/compose.service.ts`, `core/io/save.ts`, `new:core/io/save.service.ts`, `core/engine/manager.ts`, `new:core/engine/manager.service.ts`, `core/styles/compiler.ts`, `new:core/styles/compiler.service.ts`, `core/worker/protocol.ts`, `new:core/worker/protocol.contract.ts`, `core/worker/worker.ts`, `new:core/worker/worker.service.ts`, `core/worker/standalone.ts`, `new:core/worker/standalone.script.ts`, `core/paths.ts`, `new:core/paths.helper.ts`, `core/index.ts`, `core/contract/index.ts`
+- **Files**: `core/contract/errors.constant.ts`, `core/contract/index.ts`, `core/planner/planner.service.ts`, `core/pdf/backend.service.ts`, `core/pdf/compose.service.ts`, `core/io/save.service.ts`, `core/engine/manager.service.ts`, `core/styles/compiler.service.ts`, `core/worker/protocol.contract.ts`, `core/worker/worker.service.ts`, `core/worker/standalone.script.ts`, `core/paths.helper.ts`, `core/index.ts`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; renames git mv + import rewrite, 114 core/binding tests green
 - acceptance:
@@ -59,10 +60,11 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at 490dedd1359a, validate exit 0 and tests 114/114 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: full suite 114/114 (core included), tsc --noEmit exit 0, no old filenames remain in core/ — independently reproduced; full suite 114/114 clean run (166.9s, 0 fail); tsc 0; structural renames verified (errors.constant, planner.service, backend.service, compose.service, save.service, manager.service, compiler.service, protocol.contract, worker.service, standalone.script, paths.helper); delivery 490dedd via merge 3de0121
+- shipped-in: `3de0121ef206`
 
 ### S3 — Rename bindings TS client and update package entrypoints
 - **Status**: done
-- **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/test/contract.test.ts`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; client.service.ts rename, entrypoints resolve, contract tests green
 - acceptance:
