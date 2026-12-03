@@ -2,16 +2,16 @@
 id: s-3a30418d
 title: "S0 spike: Docker toolbox and real PDF prototype"
 kind: spike
-status: review
+status: done
 type: proposal
 track: s0
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T01:36:14.703Z
-last-transition-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
-last-correlation-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T02:09:08.556Z
+last-transition-id: 3249d04d-65fd-458c-8b27-0e307452779b
+last-correlation-id: 3249d04d-65fd-458c-8b27-0e307452779b
+last-transition-from: review
+last-transition-at: 2026-12-03T02:18:53.153Z
 shipped-in:
   - "f68acef6cc4f"
 ---
@@ -65,15 +65,17 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - review-log: approved by claude-opus-4.5 — verified at f68acef6cc4f, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Executed: render exit 0 (label.pdf 24,757 B ~405 ms); verify-pdf.mjs PASS MediaBox 99.822x50.123 mm (delta 0.178 mm < 0.2 mm). README engine description correc… — Independent Explore review APPROVE S2 after requested docs fix: pinned headless-shell described (never host Chrome), override example corrected.
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
-- **Status**: review
+- **Status**: done
 - **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`, `LICENSE`, `README.md`, `package.json`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `73d730ac154e`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at f68acef6cc4f, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Executed --counts 1,100,1000 --direct 3: exit 0; 208 ms / 17,285 ms / 202,292 ms; peak tree RSS 462/477/475 MB; orphans empty, cleanupPass true. qpdf merge 6 p… — Independent Explore review APPROVE S3: bench/merge/worker/smokes + ADR-S0-001 + results log verified against real numbers.
 
 ## acceptance
 
