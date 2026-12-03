@@ -1,0 +1,15 @@
+{
+	"proposalId": "v-8c2c694f",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/v-8c2c694f-all/target-reuse-planner",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T03:24:06.795Z"
+}

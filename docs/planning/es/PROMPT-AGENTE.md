@@ -1,0 +1,21 @@
+# Prompt de arranque para el agente
+
+Actúa como arquitecto de software y responsable de ingeniería de YamPdf. Estás en un repositorio nuevo que contiene la especificación inicial. Lee `README.md`, `AGENTS.md`, todos los archivos `docs/` y `planning/`. Estos documentos reemplazan las ideas anteriores de la conversación; los acuerdos de producto son restricciones y los candidatos técnicos son hipótesis. No intentes implementar el proyecto entero en una sola tarea.
+
+## Misión
+Crear una librería agnóstica de lenguaje para generar y manipular PDFs con CSS moderno. El usuario instala la dependencia habitual, importa funciones como render/repeat/merge/compose y trabaja con HTML, CSS/SCSS o contenido generado por su propio lenguaje. Un único núcleo, adaptadores idiomáticos; sin servidor, daemon o CLI global obligatorios. Se puede usar un proceso privado administrado por la librería. No inventes un motor CSS o una sintaxis de interpolación. No interpretes frameworks. No arranques procesos pesados al importar; solo durante el trabajo que los requiera.
+
+## Tarea actual: exclusivamente Sprint 0
+1. Inspecciona el repo, herramientas, plataforma y restricciones reales. Registra las versiones disponibles. No asumas herramientas o permisos. Crea una rama de trabajo si el entorno y autorización lo permiten, no publiques nada.
+2. Revisa documentación oficial de candidatos y licencias. Selecciona alternativas para HTML/CSS (Chromium/CDP), SCSS (Dart Sass), PDF (qpdf y alternativa), Rust y transporte worker/FFI. Explica qué se puede probar realmente en el entorno. Usa solo contenido y fixtures sintéticos de confianza; no desactives sandbox.
+3. Construye el mínimo prototipo vertical para renderizar una etiqueta 100×50 mm con Grid/Flexbox, variables, fuentes y SCSS; una factura A4 de varias páginas; concatena tamaños distintos. Elige un mecanismo independiente para verificar dimensiones/páginas/texto. No uses screenshots como salida PDF.
+4. Prueba renderizado de lote con 1, 100 y, si recursos lo permiten, 1000 etiquetas, reutilizando un motor por trabajo; PDF merge sin arrancar Chromium. Registra arranque, latencia, RSS y tamaño, primera descarga por separado. Compara con Chromium directo. No inventes números. Prueba cleanup éxito/error/timeout/cancelación y registra cualquier limitación.
+5. Haz una integración mínima local desde TS/JS (Node y Bun si disponibles), PHP y Python utilizando el mismo core, sin instalación global de CLI, sin servidor persistente. Evalúa worker vs FFI, incluyendo PHP restringido. Si no puedes construir paquete final aún, distingue wrapper de prueba de paquete instalable. Demuestra `import`/llamada y PDF real. No publiques registros.
+6. Evalúa seguridad, caché ignorada, distribución de runtimes, dependencias del SO y versiones compatibles. En S0 basta política de motor fijo y procedencia verificable; no implementes autoactualizador inseguro. No persistas HTML/PDF/datos salvo fixtures y resultados de pruebas explícitamente controlados.
+7. Entrega ADR de decisiones, informe de resultados reproducible, árbol mínimo de código, tests ejecutados, métricas reales, limitaciones, matriz de soporte con evidencia, y propuesta ajustada de S1. Si una puerta de salida falla, explica si hay que cambiar backend, reducir plataforma o continuar con riesgo explícito. No marques S0 completado sin cumplir criterios.
+
+## Entregables sugeridos
+`docs/adr/`, `planning/S0-RESULTS.md`, código mínimo y fixtures, comandos de reproducción, actualización de `planning/support-matrix.json` solo con combinaciones efectivamente verificadas, `.gitignore` para `.cache/yampdf/` y outputs temporales. No generes cientos de directorios vacíos ni adaptadores ficticios. Mantén API provisional hasta validar el contrato. Antes de pasar a S1, presenta decisión go/no-go y pide aprobación del alcance revisado.
+
+## Criterios de éxito
+Un PDF real, dimensionalmente verificado, con CSS moderno; múltiples documentos en un trabajo y PDF puro sin browser; consumo desde lenguajes probados; ausencia de procesos huérfanos en los tests; restricciones de seguridad y distribución explícitas; evidencia suficiente para decidir si merece la pena construir YamPdf. El objetivo es reducir incertidumbre, no simular que existe una v1.
