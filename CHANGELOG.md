@@ -4,6 +4,26 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.1.1] - 2026-12-03
+
+Patch: S1 rendering evidence + owner tools convention (still pre-alpha).
+
+### Added
+- S1 lifecycle-based rendering: CDP `load` wait by default, opt-in network wait;
+  measured 52.9–55.1 ms/label (3.3–3.7× faster than S0), 100 labels = 5.29 s,
+  1000 = 55.1 s, RSS bounded ~440 MB, zero orphans (`docs/planning/S1-RESULTS.md`).
+- Binding tools convention (PROJECT-POLICY §3.1): all tools are TypeScript run
+  with Bun under `tools/scripts/{purpose}/{name}.script.ts`; non-TS only by
+  documented necessity (PHP/Python consumer smokes).
+- `tsconfig.json` (strict) + `bunfig.toml`; CI now uses Bun and runs `tsc --noEmit`.
+- Gate check enforcing the tools layout; `bun x tsc --noEmit` clean.
+
+### Changed
+- Migrated every `scripts/*.sh|*.mjs` and `spike/*.mjs` tool to the `tools/`
+  layout; fixtures moved to `tools/scripts/spike/fixtures/`; all docs/CI
+  references updated.
+- Measured and rejected `networkIdle` as default wait (~500 ms engine floor).
+
 ## [0.1.0] - 2026-12-03
 
 First minor: project foundation + S0 spike evidence (pre-alpha; NOT a usable
