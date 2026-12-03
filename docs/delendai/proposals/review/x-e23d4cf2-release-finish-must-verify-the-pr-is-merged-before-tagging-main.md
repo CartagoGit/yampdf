@@ -12,6 +12,8 @@ last-transition-id: 6872d1f7-22f5-42c7-8446-4bb60efdcb60
 last-correlation-id: 6872d1f7-22f5-42c7-8446-4bb60efdcb60
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T05:10:04.128Z
+shipped-in:
+  - "44829503fef9"
 ---
 
 # x-e23d4cf2 — Release finish must verify the PR is merged before tagging main
@@ -34,15 +36,17 @@ PROJECT-POLICY §2: tag only on main AFTER the validated PR merges. A finish run
 - global_gate: none
 
 ### S1 — Guard: finish refuses unmerged PR; tags the merge commit
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/release.script.ts`
 - **Gate**: none
 - **Decisions**: use gh pr list --base main --head develop --state all --json number,state,mergeCommit,title to find the PR for the version; match title 'release: v<version>'; MERGED required
 - acceptance:
   - "`bun x tsc --noEmit` exits 0 and finish refuses with a clear message when the develop->main PR is not MERGED (verified against a closed/dummy query path), tagging only the PR merge commit otherwise"
 - shipped-in: `44829503fef9`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 44829503fef9, validate exit 0 and tests 69/69 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree: tsc clean; finish 9.9.9 refuses 'no develop→main PR found'; finish 0.1.1 refuses 'origin/main is not the PR #2 merge commit' —… — incident-driven fix: v0.2.0 initial finish tagged stale main while PR#3 open; tag deleted, PR merged, re-tagged 67b9a85; guard prevents recurrence
 
 ## acceptance
 
