@@ -51,15 +51,17 @@ Roadmap S6: 'Packaging Linux x64... SDK TAR, slim/full — clean installation an
 - review-log: approved by claude-opus-4.5 — verified at 120f770dad09, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g4: paths 4/4 after making the home assertion layout-based (existsSync core/paths.ts) instead of machine-name-specific — review… — reviewer strengthened one brittle assertion (home name -> layout check); binding clients prefer compiled yampdf-worker when present
 
 ### S2 — Package builder: slim/full TAR + checksums + license inventory + install smoke
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-install.script.ts`, `new:docs/packaging.md`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: bun build --compile for a self-contained worker binary (no bun runtime needed at install); slim excludes engine; full variant deferred until Chrome-for-Testing redistribution license review (documented in docs/packaging.md); tar via host tar; checksums sha256sum
 - acceptance:
   - "`bun tools/scripts/package/build-package.script.ts` exits 0 producing dist/yampdf-linux-x64-<version>-slim.tar.gz with SHA256SUMS, LICENSE, THIRD-PARTY.md, worker+core+bindings; `bun tools/scripts/package/smoke-install.script.ts` exits 0: extract to temp dir, render real PDF via packaged worker (engine provisioned explicitly), slim without engine -> honest ENGINE_UNAVAILABLE, no repo-root dependency"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `120f770dad09`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 120f770dad09, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 1/1: (1) Re-reproduced in fresh reviewer unit g5 (session cd0607fa) after the g4 verdict commit was accidentally reverted: build exit 0, smoke 6/6 ALL PASS (TAR extract… — re-record of the lost S2 verdict; evidence identical, same shipped commit
 
 ## acceptance
 
