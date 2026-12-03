@@ -50,15 +50,17 @@ Owner: 'no estaria de mas tener bun tools/scripts/preview/preview.script.ts en u
 - review-log: approved by claude-opus-4.5 — verified at 7975a6e62b78, validate exit 0 and tests 29/29 claimed, no recorded run cited; acceptance 1/1: (1) Verified in review worktree claude-opus-4.5-batch-all-g7 at 7975a6e: all 9 shortcuts present in package.json and every target file exists; end-to-end bun run p… — Independent reviewer claude-opus-4.5: S1 verified empirically — shortcuts+targets, validate exit 0 (29 ok), end-to-end preview health ok then killed, README states no-server rule.
 
 ### S2 — Policy: Rust-first tooling direction with owner-sanctioned TS+Bun exception
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
 - **Decisions**: Delivered: PROJECT-POLICY §3.1 Tools rewritten — Rust-first tooling direction with explicit owner-sanctioned TS+Bun exception for JS/TS-facing dev tools; .mjs only plain-Node agnostic proofs; shortcuts rule. validate checkShortcuts audits 9 required shortcuts point at real tools. Commit 0467fc4. Gates validate PASS tsc 0.
 - acceptance:
   - "`bun run validate` exits 0; PROJECT-POLICY.md §3.1 states the Rust-core/tooling direction and the owner-sanctioned TS+Bun exception (owner is a JS/TS programmer; preview and dev gates stay TS+Bun by explicit owner request) and the plain-Node .mjs necessity exception; the validate gate's policy assertions still pass"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `2076f082cca1`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 7975a6e62b78, validate exit 0 and tests 29/29 claimed, no recorded run cited; acceptance 1/1: (1) Verified in review worktree claude-opus-4.5-batch-all-g7 at 7975a6e: read PROJECT-POLICY §3.1 — Language direction (owner rule): core Rust, tooling defaults Ru… — Independent reviewer claude-opus-4.5: S2 verified — §3.1 text read, checkShortcuts source read, negative proof FAIL->restore->PASS, validate exit 0 (29 ok), tsc exit 0.
 
 ## acceptance
 
