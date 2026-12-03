@@ -42,7 +42,7 @@ Owner: 'no estaria de mas tener bun tools/scripts/preview/preview.script.ts en u
 - **Status**: pending
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: Delivered: PROJECT-POLICY §3.1 Tools rewritten — Rust-first tooling direction with explicit owner-sanctioned TS+Bun exception for JS/TS-facing dev tools; .mjs only plain-Node agnostic proofs; shortcuts rule. validate checkShortcuts audits 9 required shortcuts point at real tools. Commit 0467fc4. Gates validate PASS tsc 0.
 - acceptance:
   - "`bun run validate` exits 0; PROJECT-POLICY.md §3.1 states the Rust-core/tooling direction and the owner-sanctioned TS+Bun exception (owner is a JS/TS programmer; preview and dev gates stay TS+Bun by explicit owner request) and the plain-Node .mjs necessity exception; the validate gate's policy assertions still pass"
 
