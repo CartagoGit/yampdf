@@ -2,16 +2,16 @@
 id: c-248b1419
 title: "English-only project language rule, planning translation and cache hygiene"
 kind: chore
-status: review
+status: done
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T00:47:07.784Z
-last-transition-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
-last-correlation-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T00:58:33.931Z
+last-transition-id: f1d56599-1830-44bb-93ce-6affeee6e584
+last-correlation-id: f1d56599-1830-44bb-93ce-6affeee6e584
+last-transition-from: review
+last-transition-at: 2026-12-03T01:18:56.092Z
 shipped-in:
   - "54e4a9ac4966"
   - "dce3a84"
@@ -53,7 +53,7 @@ The owner ordered that everything in the project be written in English (translat
 
 ### S2 — Translate planning docs to English, Spanish originals as locale copies
 - **Status**: done
-- **Files**: `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/RISK-ADR.md`, `docs/planning/01-producto.md`, `docs/planning/02-arquitectura.md`, `docs/planning/03-api-contrato.md`, `docs/planning/04-integraciones.md`, `docs/planning/05-runtime-seguridad.md`, `docs/planning/06-calidad-ci.md`, `docs/planning/07-preview.md`, `docs/planning/08-fuentes.md`, `docs/planning/PROMPT-AGENTE.md`, `new:docs/planning/es/.gitkeep`
+- **Files**: `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/RISK-ADR.md`, `docs/planning/01-product.md`, `docs/planning/02-architecture.md`, `docs/planning/03-api-contract.md`, `docs/planning/04-integrations.md`, `docs/planning/05-runtime-security.md`, `docs/planning/06-quality-ci.md`, `docs/planning/07-preview.md`, `docs/planning/08-sources.md`, `docs/planning/AGENT-PROMPT.md`, `new:docs/planning/es/.gitkeep`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
@@ -66,7 +66,7 @@ The owner ordered that everything in the project be written in English (translat
 
 ### S3 — Untrack committed .cache runtime artifacts
 - **Status**: done
-- **Files**: `.gitignore`, `.cache/delendai/proposals/index.json`, `.cache/delendai/state/proposals.sqlite`
+- **Files**: `.gitignore`, `del:.cache/delendai/proposals/index.json`, `del:.cache/delendai/state/proposals.sqlite`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
