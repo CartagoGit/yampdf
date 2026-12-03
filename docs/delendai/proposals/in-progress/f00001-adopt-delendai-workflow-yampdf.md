@@ -139,7 +139,7 @@ No existing skills were detected in this project. The canonical skills above are
 
 ### S4 — tool-namespace unification
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `.vscode/mcp.json`
 - **Gate**: bun run validate
 
@@ -170,6 +170,8 @@ Unify the tool surface under the **prefix-per-plugin** contract: every delendai 
 No foreign MCP tool surface was detected in this project; only delendai tools are registered.
 
 **No collisions.** Every namespace above is distinct, so ours and the target's tools coexist without renaming either side.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S5 — one agent source of truth
 
