@@ -2,16 +2,16 @@
 id: i-a1597d31
 title: "S12 tiered CI: changed-surface PR selection, nightly declared matrix, owner-gated release dry-run"
 kind: infra
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:31:55.728Z
-last-transition-id: a6b2c155-c67c-4d7e-9daa-afd3f39930a2
-last-correlation-id: a6b2c155-c67c-4d7e-9daa-afd3f39930a2
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T22:37:03.165Z
+last-transition-id: a07211a1-9320-465d-a6c6-4c97c1beb307
+last-correlation-id: a07211a1-9320-465d-a6c6-4c97c1beb307
+last-transition-from: review
+last-transition-at: 2026-12-03T22:55:24.354Z
 shipped-in:
   - "5502683129b63b63c91f85c3fd272b6e2c4ef959"
 ---
