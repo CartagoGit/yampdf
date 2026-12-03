@@ -51,16 +51,18 @@ Owner: 'has dejado rust-core cuando deberia ser core a secas... deberia quedar c
 - review-log: approved by claude-opus-4.5 — verified at 59baacb2cb2f, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer claude-opus-4.5 reproduced ALL in review worktree at 59baacb2: ls rust-core fails (ENOENT); core/ holds Cargo.toml, Cargo.lock, src/, tests/, include/… — S1 fully verified by independent reproduction in review worktree (session 732ccebe): crate at core/, rust-core/ gone, cargo build 0, validate 0 (negative proof present), tsc 0, worker-parity 0 (TS15+Py10+PHP toolbox), fixtures 7/7, rust parity 27 tests, spike deleted, all consumers point at core/target/release. Counts 25/25 = worker-parity TS15+Py10; additional gates: fixtures 7/7, parity 27 rust tests, preview 57/57, planner/pdf/engine parity PASS, packaging ALL PASS.
 
 ### S2 — Product docs read Rust-from-scratch: no provisional/port/retirement narrative
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `README.md`, `core/README.md`, `docs/packaging.md`, `docs/quality.md`, `docs/engine-management.md`, `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/04-integrations.md`, `docs/planning/06-quality-ci.md`, `docs/planning/07-preview.md`, `docs/planning/AGENT-PROMPT.md`
 - **Gate**: lint
 - **Decisions**: README rewritten: ONE Rust core at core/ as original design, honest pre-alpha status; core/README = crate layout+guarantees; 04-integrations/ROADMAP S10-S11 rows/quality/packaging/engine-management/bindings docs de-narrativized; ADR-S0-001 addendum: ADR-004/005 accepted on evidence. Dated archives (S0/S1/S8-RESULTS, es/ copies) + proposal ledger untouched as process history. grep proof: zero rust-core refs and zero provisional-TS/TS-oracle/retired narrative outside archives/ledger. Commit 192184a.
 - acceptance:
   - "`bun run validate` exits 0; grep -rn 'rust-core' across README.md, core/, docs/ (excluding planning/*-RESULTS.md measurement archives), bindings/, tools/, .github/ returns nothing; product docs and code comments contain no 'provisional TS', 'TS oracle', 'retired' port narrative — README presents ONE Rust core with thin per-language adapters as the original design"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `f2a3d58774d9`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 59baacb2cb2f, validate exit 0 and tests 57/57 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer claude-opus-4.5 reproduced in review worktree at 59baacb2: bun run validate exit 0; grep -rn rust-core across README.md core/ docs/ (excluding *-RESUL… — S2 fully verified by independent reproduction in review worktree (session 732ccebe): validate exit 0; zero rust-core refs and zero provisional-TS/TS-oracle/retired narrative outside exempt archives/ledger/es copies; README + core/README read Rust-from-scratch; core/src comments clean. Counts 57/57 = bun test tools/scripts/preview/ --timeout 60000 (0 fail, 736 expects); additional: planner-parity 0 (6 tests), pdf-parity 0 (5 tests), engine-parity 0, fixtures 7/7, build-package + smoke-install ALL PASS. Logs: /tmp/rev365-*.log run 2026-12-03 by claude-opus-4.5.
 
 ## acceptance
 
