@@ -1,0 +1,93 @@
+{
+	"$schema": "http://json-schema.org/draft-07/schema#",
+	"$id": "https://yampdf.dev/schemas/job/v0.json",
+	"title": "YamPdf render job (provisional neutral contract v0)",
+	"description": "Versioned neutral job contract. PROVISIONAL (roadmap S1): fields may change before v1; the version field gates compatibility. Binary resources are referenced, never base64-inlined for large files.",
+	"type": "object",
+	"required": ["contractVersion", "operation"],
+	"properties": {
+		"contractVersion": { "const": 0 },
+		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "split", "inspect", "compose"] },
+		"html": { "type": "string", "description": "Already-resolved HTML text. Mutually exclusive with htmlFile." },
+		"htmlFile": { "type": "string", "description": "Path to HTML read verbatim; no syntax interpretation." },
+		"baseDir": { "type": "string", "description": "Explicit resource root; relative paths resolve against the source file for imports." },
+		"styles": {
+			"type": "array",
+			"items": {
+				"type": "object",
+				"required": ["type"],
+				"properties": {
+					"type": { "enum": ["css", "scss", "sass"] },
+					"content": { "type": "string" },
+					"file": { "type": "string" }
+				},
+				"oneOf": [
+					{ "required": ["content"], "not": { "required": ["file"] } },
+					{ "required": ["file"], "not": { "required": ["content"] } }
+				]
+			}
+		},
+		"size": {
+			"description": "Physical page size: [width, height] with units, a named format, or 'css' to honor @page.",
+			"oneOf": [
+				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "enum": ["A4", "A3", "A5", "Letter", "Legal", "css"] }
+			]
+		},
+		"margin": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" },
+		"js": { "type": "boolean", "default": false, "description": "Explicit opt-in; trusted content only (ADR-011)." },
+		"waitForNetwork": { "type": "boolean", "default": false },
+		"documents": {
+			"type": "array",
+			"description": "renderBatch: ordered independent jobs (each a render-shaped object).",
+			"items": { "type": "object" }
+		},
+		"repeat": {
+			"type": "object",
+			"description": "count+identical source OR data+host callback; mutually exclusive (callback runs in the host SDK, never shipped to the engine).",
+			"properties": {
+				"count": { "type": "integer", "minimum": 1 },
+				"data": { "type": "array" }
+			}
+		},
+		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/compose: explicit PDF paths." },
+		"sheet": {
+			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
+			"oneOf": [
+				{ "type": "array", "items": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" }, "minItems": 2, "maxItems": 2 },
+				{ "enum": ["A4", "A3", "A5", "Letter", "Legal"] }
+			]
+		},
+		"gap": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$", "description": "compose: separation between placed pages." },
+		"ranges": { "type": "array", "items": { "type": "string" }, "description": "split: 1-based public ranges, e.g. '1-3'." },
+		"enginePolicy": { "enum": ["pinned", "offline"], "default": "pinned", "description": "S1: pinned verified engine only; auto/latest-compatible arrive with the S7 updater." },
+		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
+	},
+	"allOf": [
+		{
+			"if": { "properties": { "operation": { "const": "render" } } },
+			"then": {
+				"oneOf": [
+					{ "required": ["html"], "not": { "required": ["htmlFile"] } },
+					{ "required": ["htmlFile"], "not": { "required": ["html"] } }
+				]
+			}
+		},
+		{
+			"if": { "properties": { "operation": { "const": "renderBatch" } } },
+			"then": { "required": ["documents"] }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "repeat" } } },
+			"then": { "required": ["repeat"] }
+		},
+		{
+			"if": { "properties": { "operation": { "enum": ["merge", "split", "compose"] } } },
+			"then": { "required": ["inputs"] }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "compose" } } },
+			"then": { "required": ["sheet"] }
+		}
+	]
+}
