@@ -66,9 +66,9 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
+- shipped-in: `5adb5f7a14c3`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- shipped-in: `5adb5f7a14c3`
 
 ### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
 - **Status**: review
