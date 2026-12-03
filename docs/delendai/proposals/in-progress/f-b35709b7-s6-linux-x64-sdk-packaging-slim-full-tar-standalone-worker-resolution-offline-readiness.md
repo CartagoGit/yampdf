@@ -2,12 +2,16 @@
 id: f-b35709b7
 title: "S6: Linux x64 SDK packaging (slim/full TAR), standalone worker resolution, offline readiness"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T06:35:12.548Z
+last-transition-id: 5ccffa37-55d6-4b2e-9d8a-0c0426aba7fa
+last-correlation-id: 5ccffa37-55d6-4b2e-9d8a-0c0426aba7fa
+last-transition-from: ready
+last-transition-at: 2026-12-03T06:35:32.969Z
 ---
 
 # f-b35709b7 — S6: Linux x64 SDK packaging (slim/full TAR), standalone worker resolution, offline readiness
