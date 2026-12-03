@@ -1,6 +1,6 @@
 ---
 id: f00001
-status: ready
+status: in-progress
 type: proposal
 track: adoption-migration
 date: 2026-12-02
@@ -19,6 +19,10 @@ acceptance:
     - { command: bun run typecheck, expect: exit0 }
     - { command: bun run test, expect: exit0 }
     - { command: bun run validate, expect: exit0 }
+last-transition-id: b14455cb-9ce0-4887-809e-ccdc4fba5ffd
+last-correlation-id: b14455cb-9ce0-4887-809e-ccdc4fba5ffd
+last-transition-from: ready
+last-transition-at: 2026-12-03T01:22:36.892Z
 ---
 
 # f00001 — Adopt delendai (yampdf)
