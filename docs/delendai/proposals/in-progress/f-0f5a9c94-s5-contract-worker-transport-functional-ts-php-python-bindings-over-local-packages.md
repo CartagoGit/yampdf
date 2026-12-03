@@ -57,7 +57,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
 - **Status**: review
-- **Files**: `bindings/python/pyproject.toml`, `bindings/python/src/yampdf/__init__.py`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/src/functions.php`, `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
+- **Files**: `bindings/python/pyproject.toml`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
 - **Gate**: none
 - **Decisions**: Python stdlib-only subprocess client (no pip deps at runtime); PHP proc_open wrapper (no FFI requirement, no composer scripts); both spawn the same bun worker; test runner is TS+Bun per convention, invoking toolbox runtimes
 - acceptance:
