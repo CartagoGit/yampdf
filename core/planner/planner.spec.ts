@@ -19,21 +19,21 @@ function orphans(): string {
 	return r.stdout.trim();
 }
 
-beforeAll(() => {
+beforeAll(async () => {
 	if (!existsSync(ENGINE)) {
-		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit' });
+		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180000 });
 		if (r.status !== 0) throw new Error('engine fetch failed');
 	}
-});
+}, 200000);
 
 describe('planner invalid input (no engine launched)', () => {
 	const planner = new Planner({ chrome: ENGINE });
 	test('rejects bad job with INVALID_INPUT', async () => {
 		await expect(planner.execute({ contractVersion: 0, operation: 'render' })).rejects.toMatchObject({ diagnostic: { code: 'INVALID_INPUT' } });
 	});
-	test('rejects scss before S2 compiler with UNSUPPORTED_CAPABILITY', async () => {
-		await expect(planner.execute({ contractVersion: 0, operation: 'render', html: '<p>x</p>', styles: [{ type: 'scss', content: '$a: 1;' }] }))
-			.rejects.toMatchObject({ diagnostic: { code: 'UNSUPPORTED_CAPABILITY' } });
+	test('rejects unknown preprocessor at the contract boundary (INVALID_INPUT)', async () => {
+		await expect(planner.execute({ contractVersion: 0, operation: 'render', html: '<p>x</p>', styles: [{ type: 'less' as never, content: 'x' }] }))
+			.rejects.toMatchObject({ diagnostic: { code: 'INVALID_INPUT' } });
 	});
 	test('missing htmlFile is RESOURCE_MISSING', async () => {
 		await expect(planner.execute({ contractVersion: 0, operation: 'render', htmlFile: '/nonexistent/yampdf.html' }))
