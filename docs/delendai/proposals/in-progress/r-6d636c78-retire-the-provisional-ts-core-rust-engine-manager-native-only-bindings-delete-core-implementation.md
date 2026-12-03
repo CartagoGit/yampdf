@@ -2,12 +2,16 @@
 id: r-6d636c78
 title: "Retire the provisional TS core: Rust engine manager, native-only bindings, delete core/ implementation"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T16:41:11.168Z
+last-transition-id: e792342c-1320-4e24-8557-5f2b8971fd11
+last-correlation-id: e792342c-1320-4e24-8557-5f2b8971fd11
+last-transition-from: ready
+last-transition-at: 2026-12-03T17:13:30.654Z
 ---
 
 # r-6d636c78 — Retire the provisional TS core: Rust engine manager, native-only bindings, delete core/ implementation
