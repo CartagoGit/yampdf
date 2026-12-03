@@ -2,7 +2,7 @@
 id: c-d6bcbb62
 title: "Version 0.1.0, release tooling and CI gate"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-03
@@ -10,6 +10,10 @@ delendai-version: 0.4.4
 createdAt: 2026-12-03T02:03:39.010Z
 shipped-in:
   - "f68acef6cc4f"
+last-transition-id: fcdd4487-93e0-4c7b-97d8-7d17e6ac2278
+last-correlation-id: fcdd4487-93e0-4c7b-97d8-7d17e6ac2278
+last-transition-from: ready
+last-transition-at: 2026-12-03T02:21:59.470Z
 ---
 
 # c-d6bcbb62 — Version 0.1.0, release tooling and CI gate
