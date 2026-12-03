@@ -36,12 +36,14 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - global_gate: none
 
 ### S1 — Editor tooling: syntax highlighter, Prettier format, examples module
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/preview/ui/highlight.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/format.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
 - **Gate**: none
 - **Decisions**: prettier devDependency (standalone + html/css parsers) bundled by Bun.build — reuse a real formatter instead of hand-rolling indentation; highlighter is a small pure tokenizer (no deps) rendering escaped spans behind a transparent textarea
 - acceptance:
   - "`bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
 - **Status**: pending
