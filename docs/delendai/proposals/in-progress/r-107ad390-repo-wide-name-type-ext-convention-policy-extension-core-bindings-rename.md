@@ -55,12 +55,14 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - review-implementer: qwen-4-max
 
 ### S3 — Rename bindings TS client and update package entrypoints
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun test bindings/ts` exits 0 after rename: client carries .service.ts suffix, package entrypoints resolve, contract tests green"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
