@@ -184,7 +184,7 @@ No foreign MCP tool surface was detected in this project; only delendai tools ar
 
 ### S5 — one agent source of truth
 
-- **Status**: review
+- **Status**: done
 - **Files**: `AGENTS.md`, `new:docs/delendai/AGENT-BOOTSTRAP.md`
 - **Gate**: bun run validate
 
@@ -194,8 +194,10 @@ Consolidate this project's agent guidance into ONE canonical source:
 instructions found in this repo (a `CONTRIBUTING` agent section, a
 custom `.cursorrules`, a hand-written `CLAUDE.md`) into the bootstrap so
 there is no second, drifting copy for agents to disagree over.
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
 
 ## acceptance
 
