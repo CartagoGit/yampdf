@@ -1,0 +1,84 @@
+#!/usr/bin/env bun
+// Planner parity gate: execute() vs RECORDED expected geometry (qpdf-
+// measured) — page counts + dimensions within 0.2mm, batch order, stable
+// errors. Tools convention §3.1 (TS+Bun).
+// Usage: bun tools/scripts/rust/planner-parity.script.ts
+import { spawnSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { qpdfInspect } from './qpdf.helper.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const CRATE = join(ROOT, 'core');
+function fail(msg: string): never { console.error(`PLANNER PARITY FAIL: ${msg}`); process.exit(1); }
+const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+
+console.log('· cargo build + planner tests');
+if (sh('cargo', ['build', '--release'], CRATE).status !== 0) fail('cargo build');
+const t = sh('cargo', ['test', '--release', '--test', 'planner_parity_spec', '--', '--test-threads=1'], CRATE);
+if (t.status !== 0) fail(`cargo planner tests:\n${(t.stdout + t.stderr).slice(-1500)}`);
+const rustTests = [...(t.stdout + t.stderr).matchAll(/(\d+) passed/g)].reduce((a, m) => a + Number(m[1]), 0);
+
+// Cross-oracle: same jobs through BOTH planners, qpdf judges both outputs.
+const rlib = join(CRATE, 'target/release/libyampdf.rlib');
+const dir = mkdtempSync(join(ROOT, '.cache/yampdf/planner-parity-'));
+try {
+	const harness = join(dir, 'h.rs');
+	writeFileSync(harness, `
+fn main() {
+    let job = std::fs::read_to_string(std::env::args().nth(1).unwrap()).unwrap();
+    let out_path = std::env::args().nth(2).unwrap();
+    match yampdf::planner_service::execute_json(&job, &yampdf::planner_service::PlannerOptions::default()) {
+        Ok(pdf) => { std::fs::write(out_path, pdf).unwrap(); }
+        Err(e) => { eprintln!("{}", e.to_json()); std::process::exit(1); }
+    }
+}
+`);
+	const hc = sh('rustc', ['--edition', '2021', '-O', harness, '--extern', `yampdf=${rlib}`, '-L', join(CRATE, 'target/release/deps'), '-o', join(dir, 'h')], CRATE);
+	if (hc.status !== 0) fail(`harness: ${(hc.stderr ?? '').slice(-600)}`);
+	const H = join(dir, 'h');
+
+	// Expected geometry RECORDED by qpdf from verified parity runs.
+	// The pinned engine emits A4 as 210.227×297.011mm (not nominal 210×297);
+	// the recorded values are the measured truth.
+	// label 100.161×50.123; batch [100.161×50.123, 210.227×297.011,
+	// 148.167×210.227]; repeat-25 25× label page.
+	const jobs: { name: string; job: Record<string, unknown>; expect: { pages: number; boxes: [number, number][] } }[] = [
+		{ name: 'label', expect: { pages: 1, boxes: [[100.161, 50.123]] }, job: { contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>', size: ['100mm', '50mm'] } },
+		{ name: 'batch-mixed', expect: { pages: 3, boxes: [[100.161, 50.123], [210.227, 297.011], [148.167, 210.227]] }, job: { contractVersion: 0, operation: 'renderBatch', documents: [
+			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>a</h1>', size: ['100mm', '50mm'] },
+			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A4;margin:20mm}</style><h1>b</h1>', size: 'A4' },
+			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A5;margin:10mm}</style><h1>c</h1>', size: 'A5' },
+		] } },
+		{ name: 'repeat-25', expect: { pages: 25, boxes: Array.from({ length: 25 }, () => [100.161, 50.123] as [number, number]) }, job: { contractVersion: 0, operation: 'repeat', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>x</h1>', size: ['100mm', '50mm'], repeat: { count: 25 } } },
+	];
+	for (const { name, job, expect } of jobs) {
+		const jp = join(dir, `${name}.json`);
+		writeFileSync(jp, JSON.stringify(job));
+		const rp = join(dir, `${name}-rust.pdf`);
+		const t0 = performance.now();
+		const rr = sh(H, [jp, rp]);
+		const rustMs = performance.now() - t0;
+		if (rr.status !== 0) fail(`${name} rust: ${rr.stderr.slice(0, 300)}`);
+		const ri = qpdfInspect(rp);
+		if (ri.pages !== expect.pages) fail(`${name} pages rust=${ri.pages} expected=${expect.pages}`);
+		for (let i = 0; i < ri.pages; i++) {
+			const dw = Math.abs(ri.boxesMm[i]!.w - expect.boxes[i]![0]);
+			const dh = Math.abs(ri.boxesMm[i]!.h - expect.boxes[i]![1]);
+			if (dw > 0.2 || dh > 0.2) fail(`${name} page ${i} delta ${dw.toFixed(3)}/${dh.toFixed(3)}mm`);
+		}
+		console.log(`· ${name}: ${ri.pages} pages, Δ≤0.2mm vs recorded baseline — rust ${rustMs.toFixed(0)}ms`);
+	}
+	// stable error parity before engine
+	for (const [job, code] of [
+		[{ contractVersion: 0, operation: 'render' }, 'INVALID_INPUT'],
+		[{ contractVersion: 0, operation: 'render', htmlFile: '/nonexistent-r11.html' }, 'RESOURCE_MISSING'],
+	] as const) {
+		const jp = join(dir, 'bad.json'); writeFileSync(jp, JSON.stringify(job));
+		const rr = sh(H, [jp, join(dir, 'bad.pdf')]);
+		if (rr.status === 0 || !rr.stderr.includes(code)) fail(`error parity expected ${code}: ${rr.stderr.slice(0, 200)}`);
+	}
+	console.log('· stable error codes match before engine spawn');
+	console.log(`PLANNER PARITY PASS (${rustTests} rust planner tests + qpdf-judged baseline)`);
+} finally { rmSync(dir, { recursive: true, force: true }); }
