@@ -2,16 +2,16 @@
 id: r-0e6be7ee
 title: "Architectural domain layout for the Rust core + naming audit + zero legacy remnants"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T20:23:46.216Z
-last-transition-id: 7fcb9d42-a4e6-4742-bb33-612a6b6e2800
-last-correlation-id: 7fcb9d42-a4e6-4742-bb33-612a6b6e2800
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T22:01:09.776Z
+last-transition-id: 853fa83a-4ba7-46c1-9b08-3627c94ce79d
+last-correlation-id: 853fa83a-4ba7-46c1-9b08-3627c94ce79d
+last-transition-from: review
+last-transition-at: 2026-12-03T22:07:58.413Z
 shipped-in:
   - "74af92e2f003fbbbd8afd221f6ec72c4395489cd"
   - "a3d3fdda5dd717248db6925bb5fa002ea757378c"
@@ -48,7 +48,7 @@ Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo est
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.5
-- review-log: approved by claude-opus-4.5 — verified at 74af92e2f003, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree claude-opus-4.5-batch-all-g4 (HEAD 74af92e): cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27/27 (1…
+- review-log: approved by claude-opus-4.5 — verified at 2c99f7d13a8e7c4683e47ebcbdd7da146226b821 (round-2 refresh on the re-delivered tree; round-1 verdict at 74af92e2f003 kept as history; S1 diff 74af92e2..HEAD on core/src+Cargo.toml EMPTY; full evidence ledger s1-r2-refresh-claude-opus-4.5.md, merge 0d5f5b252ae2b906d90470e6a3d7efceb5a033e7), validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in review worktree claude-opus-4.5-batch-all-g4 (HEAD 74af92e): cargo build --release exit 0; cargo test --release --test-threads=1 exit 0, 27/27 (1…
 - shipped-in: `5860da4c6175`
 
 ### S2 — Zero legacy remnants: PROVISIONAL wording, tracked bytecode, README layout
