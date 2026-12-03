@@ -12,7 +12,7 @@ const spikeDir = join(root, '.cache/yampdf/spike');
 const out = join(spikeDir, 'merged.pdf');
 
 // qpdf lives in the ONE toolbox image; run it there with the repo mounted.
-const r = spawnSync('/usr/bin/docker', ['run', '--rm', '-v', `${root}:/work`, '-w', '/work', 'yampdf-toolbox',
+const r = spawnSync('/usr/bin/docker', ['run', '--rm', '--user', `${process.getuid()}:${process.getgid()}`, '-v', `${root}:/work`, '-w', '/work', 'yampdf-toolbox',
   'qpdf', '--empty', '--pages',
   '/work/.cache/yampdf/spike/label.pdf',
   '/work/.cache/yampdf/spike/invoice.pdf',
@@ -21,7 +21,7 @@ const r = spawnSync('/usr/bin/docker', ['run', '--rm', '-v', `${root}:/work`, '-
 if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(1); }
 
 // Independent dimension check with qpdf --json (no Chromium, no render lib).
-const j = spawnSync('/usr/bin/docker', ['run', '--rm', '-v', `${root}:/work`, '-w', '/work', 'yampdf-toolbox',
+const j = spawnSync('/usr/bin/docker', ['run', '--rm', '--user', `${process.getuid()}:${process.getgid()}`, '-v', `${root}:/work`, '-w', '/work', 'yampdf-toolbox',
   'qpdf', '--json', '/work/.cache/yampdf/spike/merged.pdf'], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 if (j.status !== 0 && j.status !== 3) { console.error('qpdf --json failed'); process.exit(1); }
 const data = JSON.parse(j.stdout);

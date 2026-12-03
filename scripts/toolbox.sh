@@ -16,12 +16,14 @@ case "${1:-help}" in
   run)
     shift
     "$DOCKER" run --rm \
+      --user "$(id -u):$(id -g)" \
       -v "$ROOT":/work -w /work \
       --shm-size=512m \
       "$IMAGE" "$@"
     ;;
   shell)
     "$DOCKER" run --rm -it \
+      --user "$(id -u):$(id -g)" \
       -v "$ROOT":/work -w /work \
       --shm-size=512m \
       "$IMAGE" bash
