@@ -47,6 +47,7 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 on the merged worktree"
+- shipped-in: `e6ce5bbce67b`
 
 ## acceptance
 
