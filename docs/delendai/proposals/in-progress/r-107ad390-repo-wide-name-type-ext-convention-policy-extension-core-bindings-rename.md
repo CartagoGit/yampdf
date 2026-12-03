@@ -48,7 +48,7 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - **Status**: review
 - **Files**: `core/contract/errors.ts`, `new:core/contract/errors.constant.ts`, `core/planner/planner.ts`, `new:core/planner/planner.service.ts`, `core/pdf/backend.ts`, `new:core/pdf/backend.service.ts`, `core/pdf/compose.ts`, `new:core/pdf/compose.service.ts`, `core/io/save.ts`, `new:core/io/save.service.ts`, `core/engine/manager.ts`, `new:core/engine/manager.service.ts`, `core/styles/compiler.ts`, `new:core/styles/compiler.service.ts`, `core/worker/protocol.ts`, `new:core/worker/protocol.contract.ts`, `core/worker/worker.ts`, `new:core/worker/worker.service.ts`, `core/worker/standalone.ts`, `new:core/worker/standalone.script.ts`, `core/paths.ts`, `new:core/paths.helper.ts`, `core/index.ts`, `core/contract/index.ts`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; renames git mv + import rewrite, 114 core/binding tests green
 - acceptance:
   - "`bun test core/` exits 0 after rename: every core source carries its type suffix, all imports updated, core tests green with no behavior change"
 - review-state: in_review
