@@ -2,16 +2,16 @@
 id: c-65928b0a
 title: "Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:57:39.612Z
-last-transition-id: 442aa3a5-ec40-4c0f-b160-37e168ed04ba
-last-correlation-id: 442aa3a5-ec40-4c0f-b160-37e168ed04ba
-last-transition-from: ready
-last-transition-at: 2026-12-03T22:59:03.368Z
+last-transition-id: 87865a3a-4279-484f-b029-6b8af7ca93f5
+last-correlation-id: 87865a3a-4279-484f-b029-6b8af7ca93f5
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T23:01:31.748Z
 ---
 
 # c-65928b0a — Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI
@@ -35,12 +35,15 @@ All roadmap work through S12 is landed and independently reviewed (r-6d636c78, r
 - global_gate: none
 
 ### S1 — v0.6.0 bump + CHANGELOG + README status + release PR open
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`, `README.md`
 - **Gate**: type
 - **Decisions**: Delivered: package.json 0.6.0, CHANGELOG v0.6.0 entry (six reviewed proposals), README status + shortcuts. Release PR opened via release.script.ts open 0.6.0 after publish. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with package.json version 0.6.0; CHANGELOG.md has a v0.6.0 entry summarizing the Rust-only core, domain layout, deps, agnostic bindings, shortcuts and tiered CI; README status line says v0.6.0; `bun tools/scripts/release/release.script.ts open 0.6.0` opens the develop→main PR"
+- review-state: in_review
+- review-implementer: qwen-4-max
+- shipped-in: `fae4e55f58a6`
 
 ## acceptance
 
