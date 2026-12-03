@@ -31,7 +31,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	// Pre-build the browser bundle from TS sources (tools convention: logic in
 	// TS; the served JS is generated, never hand-written).
 	const bundle = await Bun.build({
-		entrypoints: [join(HERE, 'ui/app.ts')],
+		entrypoints: [join(HERE, 'ui/app.ui.ts')],
 		target: 'browser',
 		format: 'esm',
 		minify: false,

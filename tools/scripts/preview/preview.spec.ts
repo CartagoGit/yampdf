@@ -3,7 +3,7 @@ import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from './preview.script.ts';
-import { STRINGS, LANGS, t } from './ui/i18n.ts';
+import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');

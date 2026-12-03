@@ -1,6 +1,6 @@
 // YamPdf preview inspector UI logic (TS per tools convention §3.1; Bun.build
 // generates the served browser bundle). i18n en/es + light/dark brand themes.
-import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ts';
+import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');
