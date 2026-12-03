@@ -36,15 +36,17 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - global_gate: none
 
 ### S1 — Tiered workflows: pr.yml (changed-surface selection + aggregator), nightly.yml (matrix + smoke), release.yml (owner-gated dry-run)
-- **Status**: review
+- **Status**: pending
 - **Files**: `new:.github/workflows/pr.yml`, `new:.github/workflows/nightly.yml`, `new:.github/workflows/release.yml`, `new:tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
 - **Decisions**: Delivered: new .github/workflows/{pr,nightly,release}.yml + tools/scripts/ci/workflows.script.ts audit; validate.yml retired; checkWorkflows gate. PyYAML parse proof: 3 workflows, jobs enumerated. CI audit PASS (surface filter, aggregator, cron, matrix, dispatch-only, no publication). Commits in unit. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and parses every .github/workflows/*.yml as valid YAML; `bun tools/scripts/ci/workflows.script.ts` exits 0 auditing: PR workflow has paths-filter job selection (docs/core/bindings surfaces) + always-on aggregator; nightly has schedule cron + declared-matrix jobs + package smoke; release workflow is workflow_dispatch only (owner-gated) and builds TAR + checksums + smoke; no workflow publishes to any registry"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `747a18bcbc1a`
+- review-state: changes_requested
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: requested_changes by claude-opus-4.5 — Structural verification ALL PASS in review worktree: 3 workflows present (pr/nightly/release), validate.yml absent; PyYAML safe_load exit 0 (jobs: pr=changes/gate/core-suite/bindings-tier1/preview-suite/ci, nightly=tier1-matrix/package-smoke/bench/nightly-aggregate, release=release-dry-run); bun tools/scripts/ci/workflows.script.ts exit 0 (8 ok lines, AUDIT PASS); negative proof: injected 'npm publish' into release.yml -> audit exit 1 FAIL publication line, restored -> exit 0 PASS; bun run validate exit 0 (30 ok incl. tiered workflows line); bunx tsc --noEmit exit 0; pr.yml surface if-conditions/always() aggregator treating skipped as pass/cancel-in-progress confirmed; nightly ubuntu-latest only, cron 30 3 * * *, matrix [bun,node,python,php]; release workflow_dispatch-only with version input, version-consistency, license inventory, no publish step. BLOCKER (functional regression vs retired validate.yml): no workflow builds the yampdf-toolbox Docker image. Old validate.yml:45-46 had 'Build toolbox image ... bun tools/scripts/toolbox/toolbox.script.ts build'. New pr.yml bindings-tier1 runs bun run test:worker (worker-parity.script.ts:51 docker-runs yampdf-toolbox directly, hard-fails if missing) and nightly.yml tier1-matrix php leg docker-runs yampdf-toolbox — neither builds it, and no invoked script (build/fetch-engine/validate/package/smoke) builds it. The image is unpublished (docs/quality.md:56 admits 'the toolbox image is not published'), so on fresh GitHub-hosted runners every PHP leg fails 'Unable to find image yampdf-toolbox:latest locally' -> any core/bindings/tools PR goes red and nightly is never green, contradicting the acceptance claim that nightly 'covers the declared matrix'. Static audit cannot catch this (it checks structure only). Fix: add '- run: bun tools/scripts/toolbox/toolbox.script.ts build' before PHP consumers in pr.yml bindings-tier1 and nightly.yml tier1-matrix (php leg), and extend workflows.script.ts to audit that any workflow docker-running yampdf-toolbox builds it first.
 
 ### S2 — Retire the monolithic validate.yml; docs describe the tiered CI honestly
 - **Status**: pending
