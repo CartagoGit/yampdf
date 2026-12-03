@@ -61,14 +61,16 @@ Owner noticed core files are plain planner.ts/backend.ts while the rule says pep
 - review-log: approved by claude-opus-4.5 — verified at 490dedd1359a, validate exit 0 and tests 114/114 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: full suite 114/114 (core included), tsc --noEmit exit 0, no old filenames remain in core/ — independently reproduced; full suite 114/114 clean run (166.9s, 0 fail); tsc 0; structural renames verified (errors.constant, planner.service, backend.service, compose.service, save.service, manager.service, compiler.service, protocol.contract, worker.service, standalone.script, paths.helper); delivery 490dedd via merge 3de0121
 
 ### S3 — Rename bindings TS client and update package entrypoints
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
 - **Gate**: type
 - **Decisions**: delivered in create-unit commit 490dedd, landed via merge 3de0121; client.service.ts rename, entrypoints resolve, contract tests green
 - acceptance:
   - "`bun test bindings/ts` exits 0 after rename: client carries .service.ts suffix, package entrypoints resolve, contract tests green"
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 490dedd1359a, validate exit 0 and tests 114/114 claimed, no recorded run cited; acceptance 1/1: (1) reproduced: bindings/ts contract tests green within full-suite 114/114; client.service.ts present, entrypoints resolve, tsc --noEmit exit 0 — independently reproduced; full suite 114/114 clean run (166.9s, 0 fail) includes all bindings/ts contract tests; entrypoints resolve under tsc 0; delivery 490dedd via merge 3de0121
 
 ## acceptance
 
