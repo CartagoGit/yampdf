@@ -12,6 +12,8 @@ last-transition-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
 last-correlation-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T02:09:08.556Z
+shipped-in:
+  - "f68acef6cc4f"
 ---
 
 # s-3a30418d — S0 spike: Docker toolbox and real PDF prototype
@@ -37,15 +39,17 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - global_gate: none
 
 ### S1 — Single Docker toolbox image with pinned tools
-- **Status**: review
+- **Status**: done
 - **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`, `new:scripts/sass-docker.sh`, `new:scripts/fetch-engine.sh`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `73d730ac154e`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at f68acef6cc4f, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Executed on this WSL machine: build exit 0 (native /usr/bin/docker daemon); container prints PHP 8.2.36, qpdf 11.3.0, sass 1.83.4, node v22.13.0, Python 3.11.2… — Independent Explore review APPROVE S1: single cumulative Dockerfile, pinned tools, /usr/bin/docker + --user uid:gid verified in scripts.
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
 - **Status**: review
