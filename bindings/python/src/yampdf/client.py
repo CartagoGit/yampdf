@@ -17,7 +17,7 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
 _ROOT = Path(os.path.abspath(__file__)).parents[4]
-_WORKER = _ROOT / "core" / "worker" / "worker.ts"
+_WORKER = _ROOT / "core" / "worker" / "worker.service.ts"
 # Packaged layout (S6 slim TAR): compiled worker at the package root, no bun.
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
 

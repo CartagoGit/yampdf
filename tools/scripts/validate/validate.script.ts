@@ -194,6 +194,29 @@ function checkToolsConvention(): void {
 	ok('tools convention layout');
 }
 
+function checkCrossLanguagePaths(): void {
+	// Foreign bindings reference core modules by literal path (Python pathlib
+	// joins, PHP strings). A TS-side rename cannot see those — audit them here
+	// so every referenced core file exists on disk (x-b27ab681 regression).
+	const refs: { file: string; re: RegExp }[] = [
+		{ file: 'bindings/python/src/yampdf/client.py', re: /_ROOT\s*\/\s*"core"\s*\/\s*"([a-z]+)"\s*\/\s*"([a-z.-]+\.ts)"/gu },
+		{ file: 'bindings/php/src/Client.php', re: /'\/core\/([a-z]+)\/([a-z.-]+\.ts)'/gu },
+	];
+	let checked = 0;
+	for (const { file, re } of refs) {
+		const p = join(root, file);
+		if (!existsSync(p)) { fail(file, 'binding file missing'); continue; }
+		const text = readFileSync(p, 'utf8');
+		for (const m of text.matchAll(re)) {
+			const target = join(root, 'core', m[1]!, m[2]!);
+			checked++;
+			if (!existsSync(target)) fail(file, `references missing core module: core/${m[1]}/${m[2]} (rename not propagated?)`);
+		}
+	}
+	if (checked === 0) fail('cross-language paths', 'no core module references found in foreign bindings — audit regex stale?');
+	else ok(`cross-language core paths (${checked} refs exist)`);
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -201,6 +224,7 @@ const steps: Record<string, () => void> = {
 	config: checkConfig,
 	proposals: checkProposals,
 	tools: checkToolsConvention,
+	bindingPaths: checkCrossLanguagePaths,
 };
 
 console.log('yampdf validate (documents stage)');
