@@ -61,13 +61,15 @@ layout from scratch under `docs/delendai/adoption/f00001-a2-mapping.md`.
 
 ### S1 — inventory the foreign surface (read-only)
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:docs/delendai/adoption/f00001-a1-inventory.md`
 - **Gate**: bun run validate
 
 Capture every existing proposal/record, skill, and tool the project
 declares. Save the structured output under
 `docs/delendai/adoption/f00001-a1-inventory.md`. Touch nothing.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — map foreign → canonical
 
