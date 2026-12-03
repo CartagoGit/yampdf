@@ -44,8 +44,10 @@ jobs:
         run: bun tools/scripts/engine/fetch-engine.script.ts
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + fonts)
         run: bun tools/scripts/toolbox/toolbox.script.ts build
-      - name: Core contract suite (real PDFs, qpdf oracle)
-        run: bun test core/
+      - name: Rust core tests (real renders + lopdf, sequential)
+        run: cargo test --release --manifest-path rust-core/Cargo.toml -- --test-threads=1
+      - name: Shared contract fixtures (native core, qpdf oracle)
+        run: bun tools/scripts/rust/fixtures.script.ts
       - name: TS binding contract tests
         run: bun test bindings/ts
       - name: Python binding smoke (host python3, stdlib only)

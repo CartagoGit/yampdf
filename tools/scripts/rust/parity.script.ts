@@ -1,5 +1,7 @@
 #!/usr/bin/env bun
-// YamPdf S10 parity gate — Rust core vs the provisional TS oracle.
+// YamPdf parity gate — Rust core vs RECORDED baseline geometry (qpdf-measured
+// while the provisional TS oracle still existed; the TS core is retired,
+// r-6d636c78). The independent judge is real qpdf, never another yampdf path.
 // Tools convention §3.1 (TS+Bun). Proves, with real PDFs:
 //   1. cargo builds + unit/integration tests pass (cargo test)
 //   2. the Rust core renders the neutral label fixture through the C ABI
@@ -14,8 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
-import { Planner } from '../../../core/planner/planner.service.ts';
-import { inspect } from '../../../core/pdf/backend.service.ts';
+import { qpdfInspect } from './qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'rust-core');
@@ -84,19 +85,16 @@ const rustWarm = ffiRender(LABEL);
 const rustWarmMs = performance.now() - t1;
 if (!rustWarm.pdf) fail('rust warm render failed');
 
-console.log('· rendering same job via TS oracle…');
-const planner = new Planner();
-const t2 = performance.now();
-const tsPdf = await planner.execute(LABEL);
-const tsMs = performance.now() - t2;
-
-const rustInfo = inspect(Buffer.from(rust.pdf));
-const tsInfo = inspect(tsPdf);
-if (rustInfo.pages !== 1 || tsInfo.pages !== 1) fail(`pages: rust=${rustInfo.pages} ts=${tsInfo.pages}`);
-const dw = Math.abs(rustInfo.boxesMm[0]!.w - tsInfo.boxesMm[0]!.w);
-const dh = Math.abs(rustInfo.boxesMm[0]!.h - tsInfo.boxesMm[0]!.h);
+// 3. Dimension check against the RECORDED baseline (qpdf-measured from the
+// retired TS oracle and the S10/S11 gates): a 100mm×50mm @page with margin 0
+// renders exactly one 100×50mm page. Tolerance 0.2mm as before.
+const BASELINE = { pages: 1, wMm: 100, hMm: 50 };
+const rustInfo = qpdfInspect(Buffer.from(rust.pdf));
+if (rustInfo.pages !== BASELINE.pages) fail(`pages: rust=${rustInfo.pages} baseline=${BASELINE.pages}`);
+const dw = Math.abs(rustInfo.boxesMm[0]!.w - BASELINE.wMm);
+const dh = Math.abs(rustInfo.boxesMm[0]!.h - BASELINE.hMm);
 if (dw > 0.2 || dh > 0.2) fail(`dimension delta ${dw.toFixed(3)}×${dh.toFixed(3)} mm exceeds 0.2 mm`);
-console.log(`· dimensions match: rust ${rustInfo.boxesMm[0]!.w}×${rustInfo.boxesMm[0]!.h} mm, ts ${tsInfo.boxesMm[0]!.w}×${tsInfo.boxesMm[0]!.h} mm (Δ ${dw.toFixed(3)}/${dh.toFixed(3)})`);
+console.log(`· dimensions match recorded baseline: rust ${rustInfo.boxesMm[0]!.w}×${rustInfo.boxesMm[0]!.h} mm (Δ ${dw.toFixed(3)}/${dh.toFixed(3)})`);
 
 // 4. Stable error codes through the ABI.
 for (const [job, code] of [
@@ -126,13 +124,11 @@ const report = {
 	label100x50: {
 		rustFfiColdMs: +rustColdMs.toFixed(1),
 		rustFfiWarmMs: +rustWarmMs.toFixed(1),
-		tsOracleMs: +tsMs.toFixed(1),
 		rustPdfBytes: rust.pdf.length,
-		tsPdfBytes: tsPdf.length,
 		dimensionDeltaMm: { w: +dw.toFixed(3), h: +dh.toFixed(3) },
 	},
-	note: 'Cold includes engine spawn per call (S10 ABI renders one session per job); warm is a second back-to-back call. TS oracle uses its planner session. Batch/session-reuse economics measured in S11.',
+	note: 'Cold includes engine spawn per call (ABI renders one session per job); warm is a second back-to-back call. Baseline geometry recorded from the retired TS oracle (S10/S11); qpdf is the independent judge.',
 };
 writeFileSync(join(benchDir, 'rust-parity.json'), JSON.stringify(report, null, 2));
-console.log(`· timings: rust cold ${report.label100x50.rustFfiColdMs} ms / warm ${report.label100x50.rustFfiWarmMs} ms; ts ${report.label100x50.tsOracleMs} ms`);
+console.log(`· timings: rust cold ${report.label100x50.rustFfiColdMs} ms / warm ${report.label100x50.rustFfiWarmMs} ms`);
 console.log(`PARITY PASS (${rustPassed} rust tests; report: .cache/yampdf/bench/rust-parity.json)`);

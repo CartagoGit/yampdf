@@ -1,5 +1,5 @@
 //! Engine discovery + provisioning check — Rust mirror of
-//! core/engine/manager.service.ts (pinned policy) and core/paths.helper.ts.
+//! the retired TS manager (pinned policy) and paths helper (r-6d636c78).
 //! NEVER a PATH search, NEVER a download inside the core: the manager
 //! provisions explicitly (S7); the core resolves or fails honestly.
 

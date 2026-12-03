@@ -56,7 +56,7 @@ try {
 	const rendered = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html: '<p>packaged</p>', size: 'A5' }, { YAMPDF_ENGINE: ENGINE, YAMPDF_HOME: pkgDir });
 	check(rendered.ok && rendered.pdf!.subarray(0, 5).toString() === '%PDF-', 'packaged worker renders real PDF with explicit engine');
 
-	// 5. Pure PDF op (inspect) from the package — qpdf via toolbox, no engine.
+	// 5. Pure PDF op (inspect) from the package — in-process lopdf, no engine.
 	if (rendered.ok) {
 		const p = join(pkgDir, 'out.pdf');
 		writeFileSync(p, rendered.pdf!);

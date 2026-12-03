@@ -21,15 +21,20 @@ final class Client
     ) {
         // Workspace layout: bindings/php/src/Client.php -> repo root.
         $this->root = dirname(__DIR__, 3);
-        $this->worker = $this->root . '/core/worker/worker.service.ts';
-        // Packaged layout (S6 slim TAR): compiled worker at the package root.
-        $compiled = $this->root . '/yampdf-worker';
-        if (is_file($compiled)) { $this->worker = $compiled; $this->compiled = true; }
-        // S11: native Rust worker (repo build) — same protocol, no bun needed.
-        $native = $this->root . '/rust-core/target/release/yampdf-worker';
+        // The ONLY worker is the native Rust binary (r-6d636c78): packaged
+        // layout (yampdf-worker at the package root) or the repo build.
+        // The provisional TS worker was retired — no bun fallback.
         $explicit = getenv('YAMPDF_WORKER');
-        if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; $this->compiled = true; }
-        elseif (!$this->compiled && is_file($native)) { $this->worker = $native; $this->compiled = true; }
+        $compiled = $this->root . '/yampdf-worker';
+        $native = $this->root . '/rust-core/target/release/yampdf-worker';
+        if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; }
+        elseif (is_file($compiled)) { $this->worker = $compiled; }
+        elseif (is_file($native)) { $this->worker = $native; }
+        else {
+            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                'native yampdf-worker not built: run `cargo build --release` in rust-core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+        }
+        $this->compiled = true;
     }
 
     private bool $compiled = false;
@@ -45,7 +50,7 @@ final class Client
         if ($this->enginePath !== null) {
             $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
         }
-        $cmd = $this->compiled ? [$this->worker] : ['bun', $this->worker]; // argv array — never a shell string
+        $cmd = [$this->worker]; // native binary only — argv array, never a shell string
         $proc = proc_open(
             $cmd,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -54,7 +59,7 @@ final class Client
             $env,
         );
         if (!is_resource($proc)) {
-            throw new YamPdfException('IO_ERROR', 'worker', 'cannot start bun worker');
+            throw new YamPdfException('IO_ERROR', 'worker', 'cannot start native worker');
         }
         fwrite($pipes[0], $input);
         fclose($pipes[0]);

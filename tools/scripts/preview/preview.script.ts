@@ -11,7 +11,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from './native.helper.ts';
-import { engineStatus } from '../../../core/engine/manager.service.ts';
+// Engine status comes from the NATIVE Rust manager bin (r-6d636c78-S2).
+import { nativeEngineStatus } from './native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -83,7 +84,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
 				}
 				if (url.pathname === '/api/health') {
-					const s = engineStatus('pinned');
+					const s = nativeEngineStatus();
 					return json({ ok: true, engine: { available: s.available, version: s.version }, version: '0.3.0-preview' });
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
@@ -114,7 +115,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
 					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
 					// explicit save, atomic rename, no overwrite by default (same
-					// guarantees as core/io/save.service.ts — preview-local copy)
+					// guarantees as the Rust save_service — preview-local copy)
 					if (existsSync(path) && overwrite !== true) {
 						return json({ ok: false, code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${path}` }, 400);
 					}

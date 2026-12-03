@@ -9,19 +9,21 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Repo root (workspace layout; packaging resolves this at build time, S6). */
 const ROOT = join(HERE, '../../..');
-const WORKER = join(ROOT, 'core/worker/worker.service.ts');
-/** Packaged layout: a compiled yampdf-worker sits at the package root and
- * needs no bun runtime; prefer it when present (S6 slim TAR). */
+/** The ONLY worker is the native Rust binary (r-6d636c78): packaged layout
+ * (yampdf-worker at the package root, S6 slim TAR) or the repo build. The
+ * provisional TS worker was retired — there is no bun fallback. Missing
+ * binary is an actionable diagnostic, never a silent degraded path. */
 const COMPILED_WORKER = join(ROOT, 'yampdf-worker');
-/** S11: the NATIVE Rust worker (repo build) — same framed protocol, no bun
- * needed. Preferred when built; YAMPDF_WORKER overrides explicitly. */
 const NATIVE_WORKER = join(ROOT, 'rust-core/target/release/yampdf-worker');
-function workerCmd(runtime?: string): { cmd: string; args: string[] } {
+function workerCmd(_runtime?: string): { cmd: string; args: string[] } {
 	const explicit = process.env.YAMPDF_WORKER;
 	if (explicit && existsSync(explicit)) return { cmd: explicit, args: [] };
 	if (existsSync(COMPILED_WORKER)) return { cmd: COMPILED_WORKER, args: [] };
 	if (existsSync(NATIVE_WORKER)) return { cmd: NATIVE_WORKER, args: [] };
-	return { cmd: runtime ?? 'bun', args: [WORKER] };
+	throw new YamPdfBindingError({
+		code: 'ENGINE_UNAVAILABLE', operation: 'worker',
+		message: 'native yampdf-worker not built: run `cargo build --release` in rust-core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER to the binary',
+	});
 }
 
 export interface ClientOptions {

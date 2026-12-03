@@ -1,14 +1,13 @@
 #!/usr/bin/env bun
-// S11 planner parity gate: Rust execute() vs the TS oracle Planner on the
-// SAME neutral jobs — page counts + dimensions within 0.2mm, repeat-count
-// economics (one render + dup), batch order, stable errors. TS+Bun §3.1.
+// Planner parity gate: Rust execute() vs RECORDED expected geometry (qpdf-
+// measured while the TS oracle existed; TS core retired, r-6d636c78) — page
+// counts + dimensions within 0.2mm, batch order, stable errors. TS+Bun §3.1.
 // Usage: bun tools/scripts/rust/planner-parity.script.ts
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { Planner } from '../../../core/planner/planner.service.ts';
-import { inspect as qpdfInspect } from '../../../core/pdf/backend.service.ts';
+import { qpdfInspect } from './qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'rust-core');
@@ -39,18 +38,22 @@ fn main() {
 	const hc = sh('rustc', ['--edition', '2021', '-O', harness, '--extern', `yampdf=${rlib}`, '-L', join(CRATE, 'target/release/deps'), '-o', join(dir, 'h')], CRATE);
 	if (hc.status !== 0) fail(`harness: ${(hc.stderr ?? '').slice(-600)}`);
 	const H = join(dir, 'h');
-	const ts = new Planner();
 
-	const jobs: Record<string, unknown>[] = [
-		{ name: 'label', job: { contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>', size: ['100mm', '50mm'] } },
-		{ name: 'batch-mixed', job: { contractVersion: 0, operation: 'renderBatch', documents: [
+	// Expected geometry RECORDED by qpdf from the TS-oracle parity runs (S11).
+	// The pinned engine emits A4 as 210.227×297.011mm (not nominal 210×297);
+	// both cores rendered identically, so the recorded values are the truth.
+	// label 100.161×50.123; batch [100.161×50.123, 210.227×297.011,
+	// 148.167×210.227]; repeat-25 25× label page.
+	const jobs: { name: string; job: Record<string, unknown>; expect: { pages: number; boxes: [number, number][] } }[] = [
+		{ name: 'label', expect: { pages: 1, boxes: [[100.161, 50.123]] }, job: { contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>', size: ['100mm', '50mm'] } },
+		{ name: 'batch-mixed', expect: { pages: 3, boxes: [[100.161, 50.123], [210.227, 297.011], [148.167, 210.227]] }, job: { contractVersion: 0, operation: 'renderBatch', documents: [
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>a</h1>', size: ['100mm', '50mm'] },
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A4;margin:20mm}</style><h1>b</h1>', size: 'A4' },
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A5;margin:10mm}</style><h1>c</h1>', size: 'A5' },
 		] } },
-		{ name: 'repeat-25', job: { contractVersion: 0, operation: 'repeat', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>x</h1>', size: ['100mm', '50mm'], repeat: { count: 25 } } },
+		{ name: 'repeat-25', expect: { pages: 25, boxes: Array.from({ length: 25 }, () => [100.161, 50.123] as [number, number]) }, job: { contractVersion: 0, operation: 'repeat', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>x</h1>', size: ['100mm', '50mm'], repeat: { count: 25 } } },
 	];
-	for (const { name, job } of jobs) {
+	for (const { name, job, expect } of jobs) {
 		const jp = join(dir, `${name}.json`);
 		writeFileSync(jp, JSON.stringify(job));
 		const rp = join(dir, `${name}-rust.pdf`);
@@ -58,19 +61,14 @@ fn main() {
 		const rr = sh(H, [jp, rp]);
 		const rustMs = performance.now() - t0;
 		if (rr.status !== 0) fail(`${name} rust: ${rr.stderr.slice(0, 300)}`);
-		const t1 = performance.now();
-		const tsPdf = await ts.execute(job);
-		const tsMs = performance.now() - t1;
-		const tp = join(dir, `${name}-ts.pdf`);
-		writeFileSync(tp, tsPdf);
-		const ri = qpdfInspect(rp), ti = qpdfInspect(tp);
-		if (ri.pages !== ti.pages) fail(`${name} pages rust=${ri.pages} ts=${ti.pages}`);
+		const ri = qpdfInspect(rp);
+		if (ri.pages !== expect.pages) fail(`${name} pages rust=${ri.pages} expected=${expect.pages}`);
 		for (let i = 0; i < ri.pages; i++) {
-			const dw = Math.abs(ri.boxesMm[i]!.w - ti.boxesMm[i]!.w);
-			const dh = Math.abs(ri.boxesMm[i]!.h - ti.boxesMm[i]!.h);
+			const dw = Math.abs(ri.boxesMm[i]!.w - expect.boxes[i]![0]);
+			const dh = Math.abs(ri.boxesMm[i]!.h - expect.boxes[i]![1]);
 			if (dw > 0.2 || dh > 0.2) fail(`${name} page ${i} delta ${dw.toFixed(3)}/${dh.toFixed(3)}mm`);
 		}
-		console.log(`· ${name}: ${ri.pages} pages, Δ≤0.2mm — rust ${rustMs.toFixed(0)}ms / ts ${tsMs.toFixed(0)}ms`);
+		console.log(`· ${name}: ${ri.pages} pages, Δ≤0.2mm vs recorded baseline — rust ${rustMs.toFixed(0)}ms`);
 	}
 	// stable error parity before engine
 	for (const [job, code] of [
@@ -82,5 +80,5 @@ fn main() {
 		if (rr.status === 0 || !rr.stderr.includes(code)) fail(`error parity expected ${code}: ${rr.stderr.slice(0, 200)}`);
 	}
 	console.log('· stable error codes match before engine spawn');
-	console.log(`PLANNER PARITY PASS (${rustTests} rust planner tests + cross-oracle)`);
+	console.log(`PLANNER PARITY PASS (${rustTests} rust planner tests + qpdf-judged baseline)`);
 } finally { rmSync(dir, { recursive: true, force: true }); }
