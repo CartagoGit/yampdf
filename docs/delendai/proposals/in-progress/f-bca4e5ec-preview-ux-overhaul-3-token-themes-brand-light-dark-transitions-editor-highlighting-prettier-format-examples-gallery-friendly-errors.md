@@ -61,8 +61,18 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - acceptance:
   - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
 
+### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/reader.spec.ts`
+- **Gate**: lint
+- **Decisions**: none
+- acceptance:
+  - "`bun test tools/scripts/preview/reader.spec.ts` exits 0: viewer supports fullscreen + zoom controls, PDF export/open route serves the rendered bytes inline, gallery ships >=8 examples including >=2 multi-page documents, multi-label sheet and mixed page sizes"
+
 ## acceptance
 
 - `bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter
 - `bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean
 - `bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place
+- `bun test tools/scripts/preview/reader.spec.ts` exits 0: viewer supports fullscreen + zoom controls, PDF export/open route serves the rendered bytes inline, gallery ships >=8 examples including >=2 multi-page documents, multi-label sheet and mixed page sizes
