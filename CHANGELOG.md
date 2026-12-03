@@ -1,0 +1,88 @@
+# Changelog
+
+All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
+Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
+only, then `develop` rehydrated.
+
+## [0.2.0] - 2026-12-03
+
+Second minor: the provisional core becomes executable end-to-end (S1–S4).
+Still pre-alpha — workspace module only, no packages published; contract v0
+may change before v1.
+
+### Added
+- S1 core: versioned neutral job contract (`core/contract/job.schema.json` +
+  runtime validator), 13 stable error codes with diagnostics, minimal TS
+  planner with session recycling (`recycleEvery`, default 250) and guaranteed
+  cleanup; functional `render()` / `renderBatch()`.
+- Target reuse inside a render session: 20.6 ms/label, 100 = 2.06 s,
+  1000 = 23.6 s — both roadmap throughput hypotheses met (≤5 s/100, ≤30 s/1000).
+- S2 styles: real Dart Sass (toolbox) for scss/sass, ordered sheets, `@import`
+  partials, file stylesheets, `htmlFile` injection, local-font fixture;
+  stable COMPILE_FAILED / RESOURCE_MISSING diagnostics.
+- S3 PDF backend: `merge` / `split` (1-based ranges) / `inspect` via qpdf —
+  no HTML engine; `repeat` with count (render once + qpdf duplication:
+  100 identical labels ≈ 1.4 s) or host-callback data+template (CANCELLED on
+  callback error, zero orphan engines).
+- S4 `compose`: row-major imposition onto physical sheets via pypdf in the ONE
+  toolbox image; explicit margin/gap, NO implicit scaling, explicit OVERFLOW,
+  0.3 mm fit tolerance for pt/mm rounding; `save`: explicit atomic write,
+  refuses overwrite by default (`overwrite:true` opt-in).
+- 69 tests (`bun test core/`), tsc strict clean; every slice independently
+  peer-reviewed with reproduced evidence.
+
+### Changed
+- Toolbox image: added pinned pypdf 5.1.0 (compose) to the single
+  `yampdf-toolbox` image; no second image, no host installs.
+
+## [0.1.1] - 2026-12-03
+
+Patch: S1 rendering evidence + owner tools convention (still pre-alpha).
+
+### Added
+- S1 lifecycle-based rendering: CDP `load` wait by default, opt-in network wait;
+  measured 52.9–55.1 ms/label (3.3–3.7× faster than S0), 100 labels = 5.29 s,
+  1000 = 55.1 s, RSS bounded ~440 MB, zero orphans (`docs/planning/S1-RESULTS.md`).
+- Binding tools convention (PROJECT-POLICY §3.1): all tools are TypeScript run
+  with Bun under `tools/scripts/{purpose}/{name}.script.ts`; non-TS only by
+  documented necessity (PHP/Python consumer smokes).
+- `tsconfig.json` (strict) + `bunfig.toml`; CI now uses Bun and runs `tsc --noEmit`.
+- Gate check enforcing the tools layout; `bun x tsc --noEmit` clean.
+
+### Changed
+- Migrated every `scripts/*.sh|*.mjs` and `spike/*.mjs` tool to the `tools/`
+  layout; fixtures moved to `tools/scripts/spike/fixtures/`; all docs/CI
+  references updated.
+- Measured and rejected `networkIdle` as default wait (~500 ms engine floor).
+
+## [0.1.0] - 2026-12-03
+
+First minor: project foundation + S0 spike evidence (pre-alpha; NOT a usable
+library yet — no packages published).
+
+### Added
+- Root README with canonical branding (`assets/branding/`) and honest pre-alpha status.
+- Binding project policy: English-only repo (translations excepted), `develop`
+  integration branch, release mechanism (PR→main→tag→rehydrate), ONE cumulative
+  Docker toolbox image, multi-language/multi-theme UX with brand palette.
+- delendai adoption (f00001): canonical proposals layout, skills, agent bootstrap
+  as single source of truth with thin pointers.
+- Planning docs translated to English; Spanish originals kept as `docs/planning/es/`.
+- Local validation gate (`bun run validate`) + CI workflow (`.github/workflows/validate.yml`).
+- S0 spike (`spike/`): pinned chrome-headless-shell 158.0.8127.107 (SHA-256 verified),
+  real 100×50 mm Grid/SCSS label + multi-page A4 invoice, independent dimensional
+  verification (≤0.2 mm tolerance), qpdf mixed-size merge without browser,
+  batch benchmarks 1/100/1000 with RSS and cleanup assertions, private-worker
+  consumption smokes from Node, Bun, Python and PHP (toolbox).
+- Docker toolbox image: PHP 8.2+FFI, qpdf 11.3, Dart Sass 1.83.4, Node 22, Python 3.11.
+- ADR-S0-001 (engine/transport decisions) and `docs/planning/S0-RESULTS.md` evidence log.
+- Release helper `scripts/release.sh` enforcing the branch/tag/rehydrate policy.
+
+### Decided
+- License: **BSD 3-Clause** (owner-provided `LICENSE`).
+
+### Fixed
+- Never launch host desktop Chrome under WSL (keyring dialogs); headless-shell only.
+- Docker scripts pin `/usr/bin/docker` (native WSL daemon) and run containers
+  as the invoking user (no root-owned artifacts).
+- Untracked `.cache/` runtime artifacts committed before `.gitignore` existed.
