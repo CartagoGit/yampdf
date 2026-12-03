@@ -82,3 +82,6 @@ export function save(pdf: Buffer, path: string, opts: { overwrite?: boolean } = 
 		return target;
 	} finally { rmSync(staging, { recursive: true, force: true }); }
 }
+// Native core (Rust, S10): opt-in transport through the C ABI. The worker
+// remains the default until S11 parity covers every operation.
+export { renderNative, nativeVersion, type NativeOptions } from './native.client.ts';
