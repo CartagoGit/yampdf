@@ -2,12 +2,16 @@
 id: c-65928b0a
 title: "Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:57:39.612Z
+last-transition-id: 442aa3a5-ec40-4c0f-b160-37e168ed04ba
+last-correlation-id: 442aa3a5-ec40-4c0f-b160-37e168ed04ba
+last-transition-from: ready
+last-transition-at: 2026-12-03T22:59:03.368Z
 ---
 
 # c-65928b0a — Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI
