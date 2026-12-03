@@ -2,16 +2,16 @@
 id: r-d41628ba
 title: "Tools convention: TypeScript + Bun under tools/"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T02:34:09.305Z
-last-transition-id: 5349ee8a-0c8c-4da2-9f69-cb1d0c48e9a2
-last-correlation-id: 5349ee8a-0c8c-4da2-9f69-cb1d0c48e9a2
-last-transition-from: ready
-last-transition-at: 2026-12-03T03:05:19.804Z
+last-transition-id: d93ddbf6-098f-400c-8a10-06529ce06b6c
+last-correlation-id: d93ddbf6-098f-400c-8a10-06529ce06b6c
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T03:05:26.429Z
 ---
 
 # r-d41628ba — Tools convention: TypeScript + Bun under tools/
@@ -43,6 +43,7 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
   - "`bun run validate` exits 0 with the tools convention stated in policy"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `e02df51286cf`
 
 ### S2 — Migrate scripts and spike tools to tools/scripts/**/*.script.ts (Bun)
 - **Status**: review
@@ -53,6 +54,7 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
   - "`bun run validate` exits 0 after the migration and `bun tools/scripts/spike/render.script.ts` produces a dimensionally verified PDF"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `e02df51286cf`
 
 ## acceptance
 
