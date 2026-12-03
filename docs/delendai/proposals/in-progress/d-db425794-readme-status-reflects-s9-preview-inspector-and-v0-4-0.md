@@ -2,12 +2,16 @@
 id: d-db425794
 title: "README status reflects S9 preview inspector and v0.4.0"
 kind: docs
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T09:30:46.482Z
+last-transition-id: 8cc2d759-f57e-480b-ac1c-d5531817c835
+last-correlation-id: 8cc2d759-f57e-480b-ac1c-d5531817c835
+last-transition-from: ready
+last-transition-at: 2026-12-03T09:31:29.051Z
 ---
 
 # d-db425794 — README status reflects S9 preview inspector and v0.4.0
