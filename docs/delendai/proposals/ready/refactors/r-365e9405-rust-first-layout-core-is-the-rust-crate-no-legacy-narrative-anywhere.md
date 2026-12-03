@@ -44,7 +44,7 @@ Owner: 'has dejado rust-core cuando deberia ser core a secas... deberia quedar c
 - **DependsOn**: [S1]
 - **Files**: `README.md`, `core/README.md`, `docs/packaging.md`, `docs/quality.md`, `docs/engine-management.md`, `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/04-integrations.md`, `docs/planning/06-quality-ci.md`, `docs/planning/07-preview.md`, `docs/planning/AGENT-PROMPT.md`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: README rewritten: ONE Rust core at core/ as original design, honest pre-alpha status; core/README = crate layout+guarantees; 04-integrations/ROADMAP S10-S11 rows/quality/packaging/engine-management/bindings docs de-narrativized; ADR-S0-001 addendum: ADR-004/005 accepted on evidence. Dated archives (S0/S1/S8-RESULTS, es/ copies) + proposal ledger untouched as process history. grep proof: zero rust-core refs and zero provisional-TS/TS-oracle/retired narrative outside archives/ledger. Commit 192184a.
 - acceptance:
   - "`bun run validate` exits 0; grep -rn 'rust-core' across README.md, core/, docs/ (excluding planning/*-RESULTS.md measurement archives), bindings/, tools/, .github/ returns nothing; product docs and code comments contain no 'provisional TS', 'TS oracle', 'retired' port narrative — README presents ONE Rust core with thin per-language adapters as the original design"
 
