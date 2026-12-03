@@ -2,16 +2,16 @@
 id: x-e23d4cf2
 title: "Release finish must verify the PR is merged before tagging main"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T05:07:17.310Z
-last-transition-id: 6872d1f7-22f5-42c7-8446-4bb60efdcb60
-last-correlation-id: 6872d1f7-22f5-42c7-8446-4bb60efdcb60
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T05:10:04.128Z
+last-transition-id: cf96a96d-f6db-445a-b70d-7605cfbc9a35
+last-correlation-id: cf96a96d-f6db-445a-b70d-7605cfbc9a35
+last-transition-from: review
+last-transition-at: 2026-12-03T05:13:45.427Z
 shipped-in:
   - "44829503fef9"
 ---
