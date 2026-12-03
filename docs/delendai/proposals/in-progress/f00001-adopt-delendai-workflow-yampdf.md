@@ -76,7 +76,7 @@ declares. Save the structured output under
 
 ### S2 — map foreign → canonical
 
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/delendai/adoption/f00001-a2-mapping.md`
 - **Gate**: bun run validate
 
@@ -84,8 +84,10 @@ Produce the mapping from the foreign convention to the canonical
 delendai layout (file naming, id space, status folders). The mapping
 is advisory; converting the foreign files is a later, explicit step the
 target's agents perform — `init` never converts them in place.
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
 
 ### S3 — skill migration
 
