@@ -25,6 +25,11 @@ final class Client
         // Packaged layout (S6 slim TAR): compiled worker at the package root.
         $compiled = $this->root . '/yampdf-worker';
         if (is_file($compiled)) { $this->worker = $compiled; $this->compiled = true; }
+        // S11: native Rust worker (repo build) — same protocol, no bun needed.
+        $native = $this->root . '/rust-core/target/release/yampdf-worker';
+        $explicit = getenv('YAMPDF_WORKER');
+        if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; $this->compiled = true; }
+        elseif (!$this->compiled && is_file($native)) { $this->worker = $native; $this->compiled = true; }
     }
 
     private bool $compiled = false;

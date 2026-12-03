@@ -61,6 +61,19 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             let parts = run_documents(&docs, recycle, opts)?;
             concat(parts)
         }
+        Job::Compose(cj) => {
+            let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = v.as_str().unwrap_or("");
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new(crate::errors_constant::RESOURCE_MISSING, "compose", format!("pdf not found: {p} (input {i})")))?);
+            }
+            let sheet_pt = crate::compose_service::sheet_to_pt(cj.get("sheet").unwrap())?;
+            let margin_pt = match cj.get("margin") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match cj.get("gap") { Some(v) => crate::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let res = crate::compose_service::compose(&bufs, &crate::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, "compose")?;
+            Ok(res.pdf)
+        }
         Job::RepeatCount { source, count } => {
             // identical source: render ONCE, duplicate via the PDF backend —
             // no per-item engine work (roadmap: repeat idéntico sin browser).

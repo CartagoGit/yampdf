@@ -18,39 +18,17 @@ pub mod pdf_service;
 pub mod save_service;
 pub mod styles_service;
 pub mod planner_service;
+pub mod worker_service;
+pub mod compose_service;
 
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};
 pub use planner_service::{execute, execute_json, PlannerOptions};
 
-/// High-level safe API (Rust adapters / crates.io surface): render a neutral
-/// job JSON to PDF bytes. repeat-count returns the single source PDF here;
-/// N-up concatenation stays on the proven PDF backend (no browser per item).
+/// High-level safe API (Rust adapters / crates.io surface). S11: delegates
+/// to the full planner (render/batch/repeat-count/compose). The historical
+/// single-document contract of S10 is preserved for render/repeat-count.
 pub fn render_json(job_json: &str, chrome: Option<&str>) -> Result<Vec<u8>, YamPdfError> {
-    let input: serde_json::Value = serde_json::from_str(job_json)
-        .map_err(|e| YamPdfError::new(errors_constant::INVALID_INPUT, "render", format!("bad job json: {e}")))?;
-    let job = validate_job(&input)?;
-    let doc = match job {
-        Job::Render(r) => r,
-        Job::RepeatCount { source, .. } => source,
-        Job::Batch(mut b) if b.len() == 1 => b.remove(0),
-        _ => {
-            return Err(YamPdfError::new(
-                errors_constant::UNSUPPORTED_CAPABILITY,
-                "render",
-                "this S10 slice renders one document per call; batch concat stays on the PDF backend",
-            ))
-        }
-    };
-    let staging = render_service::staging_dir()?;
-    let result = (|| {
-        let html_path = render_service::stage_html(&doc, &staging)?;
-        let mut session = render_service::RenderSession::start(chrome, 30000)?;
-        let opts = render_service::render_options(&doc)?;
-        let pdf = session.render(&html_path, &opts);
-        session.close();
-        pdf
-    })();
-    let _ = std::fs::remove_dir_all(&staging);
-    result
+    let opts = planner_service::PlannerOptions { chrome: chrome.map(String::from), recycle_every: None };
+    planner_service::execute_json(job_json, &opts)
 }

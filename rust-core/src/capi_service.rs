@@ -6,11 +6,7 @@
 use std::ffi::{c_char, CStr, CString};
 use std::ptr;
 
-use serde_json::Value;
-
 use crate::errors_constant::{YamPdfError, IO_ERROR};
-use crate::job_contract::{validate_job, Job};
-use crate::render_service::{render_options, stage_html, RenderSession};
 
 /// Result codes for yampdf_render_json.
 pub const YAMPDF_OK: i32 = 0;
@@ -102,46 +98,13 @@ pub extern "C" fn yampdf_version() -> *const c_char {
     concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr() as *const c_char
 }
 
-/// Safe inner implementation: validate → stage → session → render → cleanup.
+/// Safe inner implementation — S11: delegates to the full Rust planner
+/// (render / renderBatch / repeat-count / compose), same semantics as the
+/// worker. The C ABI surface stays one function: job JSON in, PDF bytes out.
 fn render_json_inner(json_str: &str, chrome: Option<&str>) -> Result<Vec<u8>, YamPdfError> {
-    let input: Value = serde_json::from_str(json_str)
-        .map_err(|e| YamPdfError::new(crate::errors_constant::INVALID_INPUT, "render", format!("bad job json: {e}")))?;
-    let job = validate_job(&input)?;
-    // S10 vertical slice: render / renderBatch / repeat-count source render.
-    // Batch concatenation stays on the proven qpdf backend host-side (same
-    // split of responsibilities as the TS oracle: the core renders, the PDF
-    // backend concatenates without a browser).
-    let docs: Vec<crate::job_contract::RenderJob> = match job {
-        Job::Render(r) => vec![r],
-        Job::Batch(mut b) => {
-            if b.len() != 1 {
-                return Err(YamPdfError::new(
-                    crate::errors_constant::UNSUPPORTED_CAPABILITY,
-                    "renderBatch",
-                    "multi-document concatenation stays on the PDF backend in S10; render documents individually",
-                ));
-            }
-            vec![b.remove(0)]
-        }
-        Job::RepeatCount { source, .. } => vec![source],
+    let opts = crate::planner_service::PlannerOptions {
+        chrome: chrome.map(String::from),
+        recycle_every: None,
     };
-    let staging = crate::render_service::staging_dir()?;
-    let mut session: Option<RenderSession> = None;
-    let mut out: Option<Vec<u8>> = None;
-    let result = (|| -> Result<(), YamPdfError> {
-        for doc in &docs {
-            let html_path = stage_html(doc, &staging)?;
-            if session.is_none() {
-                session = Some(RenderSession::start(chrome, 30000)?);
-            }
-            let opts = render_options(doc)?;
-            let pdf = session.as_mut().unwrap().render(&html_path, &opts)?;
-            out = Some(pdf);
-        }
-        Ok(())
-    })();
-    if let Some(s) = session.as_mut() { s.close(); }
-    let _ = std::fs::remove_dir_all(&staging);
-    result?;
-    out.ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "no document rendered"))
+    crate::planner_service::execute_json(json_str, &opts)
 }

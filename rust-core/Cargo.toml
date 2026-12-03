@@ -16,6 +16,10 @@ tungstenite = "0.24"
 base64 = "0.22"
 lopdf = "0.34"
 
+[[bin]]
+name = "yampdf-worker"
+path = "src/bin/yampdf_worker.rs"
+
 [profile.release]
 lto = "thin"
 strip = "symbols"

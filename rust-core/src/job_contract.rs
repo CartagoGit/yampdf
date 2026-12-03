@@ -36,6 +36,8 @@ pub enum Job {
     Batch(Vec<RenderJob>),
     /// Identical-source repeat: render once, duplicate via the PDF backend.
     RepeatCount { source: RenderJob, count: u64 },
+    /// Imposition onto physical sheets (pure PDF op, no engine).
+    Compose(Value),
 }
 
 fn fail(operation: &str, msg: impl Into<String>) -> YamPdfError {
@@ -220,11 +222,19 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             src.as_object_mut().unwrap().remove("repeat");
             Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
         }
-        Some("compose") => Err(YamPdfError::new(
-            crate::errors_constant::UNSUPPORTED_CAPABILITY,
-            "compose",
-            "compose stays on the proven PDF backend in S10 (render vertical slice first)",
-        )),
+        Some("compose") => {
+            let inputs = input.get("inputs").and_then(|v| v.as_array())
+                .filter(|a| !a.is_empty() && a.iter().all(|p| p.is_string()))
+                .ok_or_else(|| fail("compose", "compose requires a non-empty inputs array of PDF paths"))?;
+            let _ = inputs;
+            let sheet = input.get("sheet").ok_or_else(|| fail("compose", "compose requires a sheet"))?;
+            let ok_arr = sheet.as_array().map(|a| a.len() == 2 && a.iter().all(is_length)).unwrap_or(false);
+            let ok_fmt = sheet.as_str().map(|s| matches!(s, "A4"|"A3"|"A5"|"Letter"|"Legal")).unwrap_or(false);
+            if !ok_arr && !ok_fmt { return Err(fail("compose", "compose sheet must be [width,height] with units or a named format")); }
+            if let Some(m) = input.get("margin") { if !is_length(m) { return Err(fail("compose", "margin must be a length with units")); } }
+            if let Some(g) = input.get("gap") { if !is_length(g) { return Err(fail("compose", "gap must be a length with units")); } }
+            Ok(Job::Compose(input.clone()))
+        }
         other => Err(fail(operation, format!("unsupported operation in v0 planner: {}", other.unwrap_or("")))),
     }
 }

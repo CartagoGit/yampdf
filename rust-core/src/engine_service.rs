@@ -39,9 +39,13 @@ pub fn cache_dir() -> PathBuf {
 /// layout, or worktree walk-up — same order as the TS oracle. None means
 /// ENGINE_UNAVAILABLE is the honest answer.
 pub fn resolve_engine() -> Option<PathBuf> {
-    if let Ok(env) = std::env::var("YAMPDF_ENGINE") {
-        let p = PathBuf::from(env);
-        return if p.exists() { Some(p) } else { None };
+    // YAMPDF_CHROME is the binding-level override (ClientOptions.enginePath);
+    // YAMPDF_ENGINE is the operator-level one. Both are explicit approvals.
+    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        if let Ok(env) = std::env::var(var) {
+            let p = PathBuf::from(env);
+            return if p.exists() { Some(p) } else { None };
+        }
     }
     let home = package_home();
     let local = home.join(ENGINE_REL);

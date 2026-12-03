@@ -20,11 +20,18 @@ _ROOT = Path(os.path.abspath(__file__)).parents[4]
 _WORKER = _ROOT / "core" / "worker" / "worker.service.ts"
 # Packaged layout (S6 slim TAR): compiled worker at the package root, no bun.
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
+# S11: native Rust worker (repo build) — same framed protocol, no bun needed.
+_NATIVE_WORKER = _ROOT / "rust-core" / "target" / "release" / "yampdf-worker"
 
 
 def _worker_cmd() -> list:
+    explicit = os.environ.get("YAMPDF_WORKER")
+    if explicit and Path(explicit).is_file():
+        return [explicit]
     if _COMPILED_WORKER.is_file():
         return [str(_COMPILED_WORKER)]
+    if _NATIVE_WORKER.is_file():
+        return [str(_NATIVE_WORKER)]
     return ["bun", str(_WORKER)]
 
 
