@@ -64,15 +64,17 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 57/57 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: bun install exit 0 resolving pdfjs-dist 6.5.438 + prettier 3.10.2; typescript resolved 5.9.3 (bunx tsc --version), bunx tsc --noEmit…
 
 ### S3 — Dependabot config for the Rust-first layout (core/, npm, pip, composer, actions)
-- **Status**: review
+- **Status**: done
 - **Files**: `new:.github/dependabot.yml`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
 - **Decisions**: Delivered: new .github/dependabot.yml (cargo /core, npm / + /bindings/ts, pip /bindings/python, composer /bindings/php, github-actions /; weekly). validate gate checkDependabot audits version 2 + each ecosystem/directory block. Commit 1e720a3. Gate: validate PASS.
 - acceptance:
   - "`bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `0cb53b9391ee`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: bun run validate exit 0, output includes 'ok dependabot watches core/ (cargo) + npm/pip/composer/actions' and 'validate: PASS' (8 va…
 
 ### S4 — Language/version agnosticism: wide tested minimums + universal worker proof
 - **Status**: review
