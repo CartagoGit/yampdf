@@ -35,7 +35,7 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - **Status**: pending
 - **Files**: `new:.github/workflows/pr.yml`, `new:.github/workflows/nightly.yml`, `new:.github/workflows/release.yml`, `new:tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: Delivered: new .github/workflows/{pr,nightly,release}.yml + tools/scripts/ci/workflows.script.ts audit; validate.yml retired; checkWorkflows gate. PyYAML parse proof: 3 workflows, jobs enumerated. CI audit PASS (surface filter, aggregator, cron, matrix, dispatch-only, no publication). Commits in unit. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and parses every .github/workflows/*.yml as valid YAML; `bun tools/scripts/ci/workflows.script.ts` exits 0 auditing: PR workflow has paths-filter job selection (docs/core/bindings surfaces) + always-on aggregator; nightly has schedule cron + declared-matrix jobs + package smoke; release workflow is workflow_dispatch only (owner-gated) and builds TAR + checksums + smoke; no workflow publishes to any registry"
 
