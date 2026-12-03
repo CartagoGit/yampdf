@@ -49,9 +49,10 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 
 ### S3 — Retire TS core from runtime: delete core/ implementation, keep contract fixtures + parity tests against recorded oracle behaviour
 - **Status**: pending
-- **Files**: `core/index.ts`, `core/README.md`, `tsconfig.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/build-package.script.ts`
+- **DependsOn**: [S1]
+- **Files**: `core/README.md`, `tsconfig.json`, `package.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/rust/planner-parity.script.ts`, `tools/scripts/rust/pdf-parity.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/qpdf.helper.ts`, `.github/workflows/validate.yml`, `docs/packaging.md`, `README.md`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Deleted 26 core/ TS files (impl+specs); core/ keeps contract/job.schema.json + README only. New: tools/scripts/rust/qpdf.helper.ts (test-time independent qpdf oracle, never product code), tools/scripts/rust/fixtures.script.ts (7 shared cases rendered NATIVE, qpdf-judged, zero orphans). Parity gates use RECORDED baselines measured by qpdf while the TS oracle existed (A4 engine reality 210.227x297.011mm recorded, not nominal). Package ships yampdf-worker+yampdf-engine+libyampdf.so+include/yampdf.h+schema; smoke-install ALL PASS. CI: cargo test + native fixtures replace bun test core/. validate negative proof: any .ts under core/ fails. Commit 96c95a6.
 - acceptance:
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with core/ TS implementation deleted (only neutral fixtures + schema remain under fixtures/ and core/contract/job.schema.json); preview, bindings and packaging run exclusively on rust-core; `bun test tools/scripts/preview` 57+ green; packaging smoke installs and renders via the native worker"
 
