@@ -21,7 +21,7 @@ final class Client
     ) {
         // Workspace layout: bindings/php/src/Client.php -> repo root.
         $this->root = dirname(__DIR__, 3);
-        $this->worker = $this->root . '/core/worker/worker.ts';
+        $this->worker = $this->root . '/core/worker/worker.service.ts';
         // Packaged layout (S6 slim TAR): compiled worker at the package root.
         $compiled = $this->root . '/yampdf-worker';
         if (is_file($compiled)) { $this->worker = $compiled; $this->compiled = true; }

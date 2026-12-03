@@ -5,9 +5,9 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
-import { Planner } from './planner/planner.ts';
-import { inspect, merge, split } from './pdf/backend.ts';
-import { save } from './io/save.ts';
+import { Planner } from './planner/planner.service.ts';
+import { inspect, merge, split } from './pdf/backend.service.ts';
+import { save } from './io/save.service.ts';
 import { YamPdfError } from './contract/index.ts';
 
 const root = join(import.meta.dir, '..');

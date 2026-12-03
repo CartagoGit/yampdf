@@ -8,7 +8,7 @@ import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'no
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { YamPdfError } from '../contract/index.ts';
-import { packageHome, cacheDir } from '../paths.ts';
+import { packageHome, cacheDir } from '../paths.helper.ts';
 
 const ROOT = packageHome();
 // Worktree repos live under another checkout's .cache; mount that top root at

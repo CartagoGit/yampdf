@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # YamPdf imposition helper (roadmap S4) — documented necessity exception to the
 # TS+Bun tools convention (PROJECT-POLICY §3.1): pypdf page placement runs in
-# the ONE toolbox image; the planner calls it through core/pdf/compose.ts.
+# the ONE toolbox image; the planner calls it through core/pdf/compose.service.ts.
 # Row-major shelf layout: pages placed left-to-right, top-to-bottom, new sheet
 # when the row or the sheet is full. NO implicit scaling: a page larger than
 # the usable sheet area exits 3 (OVERFLOW) with a machine-readable diagnostic.

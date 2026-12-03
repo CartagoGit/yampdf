@@ -1,15 +1,15 @@
 #!/usr/bin/env bun
 // YamPdf contract worker — PACKAGED entry (roadmap S6). Same protocol as
-// core/worker/worker.ts but compiled by `bun build --compile`: import.meta
-// paths are virtual (/$bunfs), so layout comes from core/paths.ts
+// core/worker/worker.service.ts but compiled by `bun build --compile`: import.meta
+// paths are virtual (/$bunfs), so layout comes from core/paths.helper.ts
 // (YAMPDF_HOME / execPath). The planner receives the resolved engine
 // explicitly; ENGINE_UNAVAILABLE is the honest failure when none exists.
-import { Planner } from '../planner/planner.ts';
+import { Planner } from '../planner/planner.service.ts';
 import { validateJob, YamPdfError } from '../contract/index.ts';
-import { inspect, merge, split } from '../pdf/backend.ts';
-import { compose } from '../pdf/compose.ts';
-import { okPdf, okJson, errFrame } from '../worker/protocol.ts';
-import { resolveEngine } from '../paths.ts';
+import { inspect, merge, split } from '../pdf/backend.service.ts';
+import { compose } from '../pdf/compose.service.ts';
+import { okPdf, okJson, errFrame } from '../worker/protocol.contract.ts';
+import { resolveEngine } from '../paths.helper.ts';
 import { writeSync } from 'node:fs';
 
 const engine = resolveEngine();

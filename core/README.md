@@ -57,7 +57,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S2 landed: real styles
 
-- `core/styles/compiler.ts`: css verbatim; scss/sass through real Dart Sass
+- `core/styles/compiler.service.ts`: css verbatim; scss/sass through real Dart Sass
   (toolbox), ordered sheets, `@import` partials against baseDir/source file,
   inline staging inside the repo cache (container-visible), stable
   COMPILE_FAILED / RESOURCE_MISSING / UNSUPPORTED_CAPABILITY diagnostics.
@@ -68,7 +68,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S3 landed: PDF backend + repeat
 
-- `core/pdf/backend.ts`: merge (ordered concat, mixed MediaBoxes preserved),
+- `core/pdf/backend.service.ts`: merge (ordered concat, mixed MediaBoxes preserved),
   split (1-based ranges, bare `N` = N–N, open `N-` = N–end), inspect (page
   count, per-page mm boxes, encryption flag) — all through qpdf in the
   toolbox, **no engine process** (tests assert the engine never starts).
@@ -82,14 +82,14 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S4 landed: compose + save
 
-- `core/pdf/compose.ts`: row-major shelf imposition of source pages onto
+- `core/pdf/compose.service.ts`: row-major shelf imposition of source pages onto
   physical sheets (named format or [w,h]), explicit margin/gap, pypdf inside
   the ONE toolbox image (`tools/scripts/pdf/impose.script.py`, documented
   necessity exception). NO implicit scaling — a page larger than the usable
   sheet area is `OVERFLOW`; a 0.3mm fit tolerance absorbs pt/mm rounding
   between declared sizes and engine MediaBoxes (Chrome A4 ≈ 210.23mm), never
   resizes content. Returns sheet count + per-page placements (pt).
-- `core/io/save.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
+- `core/io/save.service.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
   `overwrite:true` opt-in, atomic temp-file + same-dir rename, no leftovers.
 - compose is also a contract v0 job (`operation:'compose'`, inputs/sheet/
   margin/gap) executed by the planner without ever starting the engine.
@@ -97,7 +97,7 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 
 ## S7 landed: engine manager (phase 1 — verified fixed version)
 
-- `core/engine/manager.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
+- `core/engine/manager.service.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
   pinned (default) and offline policies; SHA-256-verified download with size
   cap, inter-process lock (O_EXCL + stale-pid detection), traversal-safe
   extraction, atomic activation, `engine.lock.json`, revoked-pin refusal.

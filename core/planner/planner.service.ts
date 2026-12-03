@@ -14,10 +14,10 @@ import { tmpdir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 import { RenderSession } from '../../tools/scripts/spike/render-session.script.ts';
 import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure, type RenderJob, type RepeatJob, type Job } from '../contract/index.ts';
-import { compileStyles } from '../styles/compiler.ts';
-import { merge as pdfMerge } from '../pdf/backend.ts';
-import { compose as pdfCompose } from '../pdf/compose.ts';
-import { ensureEngine } from '../engine/manager.ts';
+import { compileStyles } from '../styles/compiler.service.ts';
+import { merge as pdfMerge } from '../pdf/backend.service.ts';
+import { compose as pdfCompose } from '../pdf/compose.service.ts';
+import { ensureEngine } from '../engine/manager.service.ts';
 
 export interface PlannerOptions {
 	/** Override engine binary (tests / pinned alternatives). */

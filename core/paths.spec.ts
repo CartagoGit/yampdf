@@ -2,13 +2,13 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
-import { packageHome, resolveEngine } from './paths.ts';
+import { packageHome, resolveEngine } from './paths.helper.ts';
 
 describe('layout resolution (repo + packaged)', () => {
-	test('packageHome finds the repo root from core/paths.ts', () => {
+	test('packageHome finds the repo root from core/paths.helper.ts', () => {
 		const home = packageHome();
 		// Layout-based, not machine-name-specific: home must contain core/.
-		expect(existsSync(join(home, 'core/paths.ts'))).toBe(true);
+		expect(existsSync(join(home, 'core/paths.helper.ts'))).toBe(true);
 	});
 	test('YAMPDF_HOME overrides when it contains core/', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'yampdf-home-'));

@@ -1,6 +1,6 @@
 # YamPdf bindings (PROVISIONAL v0 — pre-alpha, roadmap S5)
 
-Functional wrappers over the private contract worker (`core/worker/worker.ts`,
+Functional wrappers over the private contract worker (`core/worker/worker.service.ts`,
 framed stdin/stdout protocol). **Importing/include starts nothing**: no engine,
 no downloads, no daemon, no postinstall scripts. One worker process per call;
 pure PDF operations never launch the HTML engine.

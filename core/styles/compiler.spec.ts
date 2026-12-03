@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdtempSync, writeFileSync, rmSync, mkdirSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileStyle, compileStyles } from './compiler.ts';
+import { compileStyle, compileStyles } from './compiler.service.ts';
 import { YamPdfError } from '../contract/index.ts';
 
 describe('css passthrough', () => {
