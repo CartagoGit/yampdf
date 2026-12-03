@@ -46,12 +46,14 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
 - review-implementer: qwen-4-max
 
 ### S2 — Inspector UI: en/es i18n + light/dark brand themes, PDF view + measurements + explicit save
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/preview/ui/index.html`, `new:tools/scripts/preview/ui/app.ts`, `new:tools/scripts/preview/ui/i18n.ts`, `new:tools/scripts/preview/ui/style.css`, `docs/planning/ROADMAP.md`
 - **Gate**: none
 - **Decisions**: UI logic in TS transpiled by Bun.build at serve time (tools convention); browser-facing bundle is generated, not a hand-written .js; localStorage persists lang/theme; iframe blob preview of the real PDF
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0 including UI checks: served bundle contains complete en+es dictionaries (no missing keys), CSS defines light+dark themes using ONLY brand palette #0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946 (+neutral text), index.html wires lang/theme toggles; tsc strict clean"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
