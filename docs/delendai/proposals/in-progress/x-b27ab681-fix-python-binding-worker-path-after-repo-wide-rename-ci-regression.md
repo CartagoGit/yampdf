@@ -35,7 +35,7 @@ CI on release PR #6 failed: bindings/python/src/yampdf/client.py still pointed a
 
 ### S1 — Python worker path fix + gate cross-language path audit
 - **Status**: review
-- **Files**: `bindings/python/src/yampdf/client.py`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `bindings/python/tests/test_contract.py`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
