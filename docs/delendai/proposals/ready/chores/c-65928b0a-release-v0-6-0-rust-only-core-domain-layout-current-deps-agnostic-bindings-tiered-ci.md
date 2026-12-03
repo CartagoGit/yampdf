@@ -1,0 +1,43 @@
+---
+id: c-65928b0a
+title: "Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI"
+kind: chore
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T22:57:39.612Z
+---
+
+# c-65928b0a — Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI
+
+## goal
+
+Release v0.6.0: the Rust-only core with architectural domain layout, current libraries, version-agnostic bindings, owner shortcuts and tiered CI. Version bump + CHANGELOG + README status, then the policy-mandated validated PR develop→main, tag on main only, develop rehydrated.
+
+## why
+
+All roadmap work through S12 is landed and independently reviewed (r-6d636c78, r-365e9405, f-21c4e253, r-0e6be7ee, f-f2f64ae5, i-a1597d31 done). PROJECT-POLICY §2: releases via validated PR develop→main, tag on main only, then rehydrate develop. v0.5.0 predates the TS-core retirement; v0.6.0 is the first release of the Rust-only architecture.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No macOS/Windows claims
+- No contract changes (v0)
+
+## slices
+
+- global_gate: none
+
+### S1 — v0.6.0 bump + CHANGELOG + README status + release PR open
+- **Status**: pending
+- **Files**: `package.json`, `CHANGELOG.md`, `README.md`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with package.json version 0.6.0; CHANGELOG.md has a v0.6.0 entry summarizing the Rust-only core, domain layout, deps, agnostic bindings, shortcuts and tiered CI; README status line says v0.6.0; `bun tools/scripts/release/release.script.ts open 0.6.0` opens the develop→main PR"
+
+## acceptance
+
+- `bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with package.json version 0.6.0; CHANGELOG.md has a v0.6.0 entry summarizing the Rust-only core, domain layout, deps, agnostic bindings, shortcuts and tiered CI; README status line says v0.6.0; `bun tools/scripts/release/release.script.ts open 0.6.0` opens the develop→main PR
