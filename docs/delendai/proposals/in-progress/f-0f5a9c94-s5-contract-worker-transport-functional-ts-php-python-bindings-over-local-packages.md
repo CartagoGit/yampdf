@@ -56,12 +56,14 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 - review-implementer: qwen-4-max
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:bindings/python/pyproject.toml`, `new:bindings/python/src/yampdf/__init__.py`, `new:bindings/python/src/yampdf/client.py`, `new:bindings/python/tests/test_contract.py`, `new:bindings/php/composer.json`, `new:bindings/php/src/functions.php`, `new:bindings/php/src/Client.php`, `new:bindings/php/tests/contract.php`, `new:bindings/README.md`, `new:tools/scripts/bindings/test-bindings.script.ts`
 - **Gate**: none
 - **Decisions**: Python stdlib-only subprocess client (no pip deps at runtime); PHP proc_open wrapper (no FFI requirement, no composer scripts); both spawn the same bun worker; test runner is TS+Bun per convention, invoking toolbox runtimes
 - acceptance:
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0: Python (toolbox python3) and PHP (toolbox php) local packages render/repeat-count/merge/inspect real PDFs from common fixtures with stable error codes; host callbacks expand host-side; no compiler needed, no downloads on import"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
