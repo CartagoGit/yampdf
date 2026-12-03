@@ -2,16 +2,16 @@
 id: x-4520a1f7
 title: "Fix CI core-suite: engine sandbox fails as root on GitHub runners"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T08:05:22.277Z
-last-transition-id: f9ace25d-8154-434f-be0d-30e717e45254
-last-correlation-id: f9ace25d-8154-434f-be0d-30e717e45254
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T08:30:25.714Z
+last-transition-id: 11ac4fb1-e6af-4b36-a0a6-2380eebbebc9
+last-correlation-id: 11ac4fb1-e6af-4b36-a0a6-2380eebbebc9
+last-transition-from: review
+last-transition-at: 2026-12-03T08:39:17.142Z
 shipped-in:
   - "c2fe68fcb611"
 ---
