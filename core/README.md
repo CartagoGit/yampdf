@@ -9,37 +9,41 @@ binary — there is no second implementation.
 
 ## Layout
 
+Architectural domains — each folder owns one responsibility, with a `mod.rs`
+barrel. Rust module identifiers cannot contain points (compiler constraint),
+so the repo naming rule takes its Rust-pertinent format `{name}_{type}.rs`
+(policy §3.1); `lib.rs`/`main.rs`/`mod.rs` are the resolver barrels, the same
+role as `index.ts` in TypeScript.
+
 ```
 core/
   Cargo.toml            crate manifest (cdylib + staticlib + rlib)
   contract/
     job.schema.json     neutral contract v0 (source of truth for shape)
   src/
-    job_contract.rs     executable contract validation (stable INVALID_INPUT)
-    errors_constant.rs  13 stable error codes + diagnostics
-    engine_service.rs   explicit engine resolution + package-home layout
-    engine_manager_service.rs  verified pinned provisioning (sha256, lock,
-                        safe unzip, atomic activation, status/ensure/pin CLI)
-    render_service.rs   CDP session: spawn, lifecycle waits, target reuse,
-                        guaranteed cleanup
-    planner_service.rs  execute(): render/batch/repeat/compose, ONE recycled
-                        session per job, concat through the PDF backend
-    pdf_service.rs      merge/split/inspect via lopdf — pure in-process
-    compose_service.rs  imposition: row-major shelf, Form XObjects, OVERFLOW
-    save_service.rs     atomic explicit save (no overwrite by default)
-    styles_service.rs   css verbatim; scss/sass via real Dart Sass (toolbox)
-    worker_service.rs   framed protocol v0 (stdin JSON lines → frames)
-    capi_service.rs     C ABI: yampdf_render_json / yampdf_free / yampdf_version
-    lib.rs              safe Rust API (render_json → planner)
+    contract/           job_contract.rs (executable validation),
+                        errors_constant.rs (13 stable codes)
+    engine/             engine_service.rs (explicit resolution + layout),
+                        engine_manager_service.rs (verified pinned provisioning)
+    render/             render_service.rs (CDP session lifecycle),
+                        planner_service.rs (execute: batch/repeat/compose)
+    pdf/                pdf_service.rs (merge/split/inspect via lopdf),
+                        compose_service.rs (imposition, Form XObjects)
+    io/                 save_service.rs (atomic explicit save)
+    styles/             styles_service.rs (css verbatim; scss/sass via Dart Sass)
+    transport/          worker_service.rs (framed protocol v0)
+    abi/                capi_service.rs (C boundary)
     bin/
-      yampdf_worker.rs  universal worker binary (TS/Python/PHP spawn it)
-      yampdf_engine.rs  engine manager CLI (status|ensure|pin)
+      yampdf_worker/main.rs   universal worker binary (TS/Python/PHP spawn it)
+      yampdf_engine/main.rs   engine manager CLI (status|ensure|pin)
+    lib.rs              domain modules + stable public re-exports
   include/yampdf.h      C header for the ABI
   tests/                real-PDF specs (contract, pdf, planner)
 ```
 
-Module naming follows policy §3.1: Rust cannot use dots in module names, so
-the pertinent format is `{name}_{type}.rs`.
+Public paths are stable: `yampdf::job_contract`, `yampdf::pdf_service`,
+`yampdf::planner_service`, … resolve through re-exports regardless of the
+internal domain folders.
 
 ## Build & verify
 
