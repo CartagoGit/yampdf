@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="light">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>YamPdf Preview Inspector</title>
+	<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+	<header>
+		<div>
+			<h1 data-i18n="title">YamPdf Preview Inspector</h1>
+			<p class="sub" data-i18n="subtitle">Real PDF · real measurements · explicit save</p>
+		</div>
+		<div class="controls">
+			<label><span data-i18n="language">Language</span>
+				<select id="lang">
+					<option value="en">English</option>
+					<option value="es">Español</option>
+				</select>
+			</label>
+			<label><span data-i18n="theme">Theme</span>
+				<select id="theme">
+					<option value="light" data-i18n="themeLight">Light</option>
+					<option value="dark" data-i18n="themeDark">Dark</option>
+				</select>
+			</label>
+			<span id="engine" class="sub"></span>
+		</div>
+	</header>
+	<main>
+		<section class="panel">
+			<h2 data-i18n="htmlLabel">HTML (already resolved)</h2>
+			<textarea id="html" spellcheck="false"><main style="width:100mm;height:50mm;font-family:sans-serif">Hello YamPdf</main></textarea>
+			<h2 style="margin-top:12px" data-i18n="cssLabel">CSS styles</h2>
+			<textarea id="css" spellcheck="false">@page { size: 100mm 50mm; margin: 0 } * { margin: 0 }</textarea>
+			<div class="row">
+				<label><span data-i18n="sizeLabel">Page size</span>
+					<select id="size">
+						<option value="css">CSS @page</option>
+						<option value="A4">A4</option>
+						<option value="A5">A5</option>
+						<option value="Letter">Letter</option>
+						<option value="100x50">100×50 mm</option>
+					</select>
+				</label>
+				<button id="render" data-i18n="renderBtn">Render PDF</button>
+				<button id="save" class="secondary" data-i18n="saveBtn" disabled>Save to path…</button>
+			</div>
+			<p id="status" class="status" data-i18n="nothingYet">Nothing rendered yet — write HTML and press Render.</p>
+		</section>
+		<section class="panel">
+			<h2 data-i18n="measurements">Measurements</h2>
+			<table id="measures"><tbody></tbody></table>
+			<h2 style="margin-top:12px" data-i18n="previewFrame">PDF preview</h2>
+			<iframe id="frame" title="PDF preview"></iframe>
+		</section>
+	</main>
+	<footer data-i18n="localhostNote">Localhost only · nothing is persisted until you save explicitly</footer>
+	<dialog id="saveDialog">
+		<h2 data-i18n="saveBtn">Save to path…</h2>
+		<label><span data-i18n="savePathLabel">Destination path</span><br>
+			<input type="text" id="savePath" size="46" placeholder="/absolute/path/output.pdf">
+		</label>
+		<label class="row"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
+		<div class="row">
+			<button id="saveCancel" class="secondary" data-i18n="cancel">Cancel</button>
+			<button id="saveConfirm" data-i18n="confirmSave">Save</button>
+		</div>
+	</dialog>
+	<script type="module" src="/app.js"></script>
+</body>
+</html>

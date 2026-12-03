@@ -1,0 +1,57 @@
+# Quality — what is tested, what is deferred (honest)
+
+Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
+`docs/planning/06-quality-ci.md`. Evidence: `docs/planning/S8-RESULTS.md`.
+
+## Tested today (real execution, no claims without evidence)
+
+- **Shared contract fixtures**: `fixtures/contract/cases.json` (versioned,
+  executable by every SDK) — 7 minimum-list cases rendered to real PDFs and
+  verified by an independent qpdf oracle (page count + mm geometry). Never
+  PDF-hash-only comparison (timestamps/IDs vary).
+- **Core suites**: contract validation, planner (render/batch/repeat),
+  styles (real Dart Sass), PDF backend (merge/split/inspect), compose
+  (imposition, no scaling, OVERFLOW), save (atomic, no overwrite), worker
+  (framed transport), engine manager (pinned/offline, verified provisioning,
+  locks, negative tests), paths (repo + packaged layout).
+- **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
+  failure cleanup (zero orphan processes asserted), two simultaneous jobs,
+  blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
+  docker socket shim) — same fixtures, host callbacks stay host-side, stable
+  error codes, inert import.
+- **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
+  honest ENGINE_UNAVAILABLE, real render with explicit engine).
+- **Benchmark**: 1/100/1000 labels on the described reference machine; both
+  roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
+  zero orphans; direct-CLI cold baseline compared.
+- **CI per change**: gate (validate + tsc) + core-suite (engine cached,
+  toolbox built, core + TS binding + Python smoke) + always-run aggregator
+  for branch protection.
+
+## Deferred honestly (not claimed)
+
+- **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
+  human review; no auto-updated snapshots. Until then geometry + structure
+  oracles only.
+- **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
+  does not prove them. No support claimed until native installation tests.
+- **PHP in GitHub CI**: the toolbox image is not published; per-PR build is
+  deferred to the nightly matrix. PHP smoke runs in the local pre-publish
+  gate (`bun tools/scripts/bindings/test-bindings.script.ts`).
+- **Nightly matrix / security scanning / scheduled comparable benchmarks**.
+- **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
+  phase 1 is a verified fixed pin; see docs/engine-management.md.
+- **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
+- **Full TAR with bundled engine**: Chrome for Testing redistribution
+  license review pending (docs/packaging.md).
+
+## Rules
+
+- Do not declare a test passed without running it (Definition of Done).
+- A target without evidence remains experimental.
+- Dimension target ≤0.2 mm provisional: engine quantization measured
+  (Chrome A4 = 210.23 mm, label = 100.161×50.123 mm); compose fit tolerance
+  0.3 mm absorbs rounding, NEVER scales content.
+- No benchmark validated as a guarantee; numbers are evidence on the
+  described machine (S8-RESULTS).
