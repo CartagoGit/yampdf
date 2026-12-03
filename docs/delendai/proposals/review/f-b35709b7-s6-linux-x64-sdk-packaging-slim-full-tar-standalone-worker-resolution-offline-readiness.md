@@ -2,16 +2,16 @@
 id: f-b35709b7
 title: "S6: Linux x64 SDK packaging (slim/full TAR), standalone worker resolution, offline readiness"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T06:35:12.548Z
-last-transition-id: 5ccffa37-55d6-4b2e-9d8a-0c0426aba7fa
-last-correlation-id: 5ccffa37-55d6-4b2e-9d8a-0c0426aba7fa
-last-transition-from: ready
-last-transition-at: 2026-12-03T06:35:32.969Z
+last-transition-id: 69c73c61-db63-487b-a17c-3265e0d03640
+last-correlation-id: 69c73c61-db63-487b-a17c-3265e0d03640
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T06:52:00.235Z
 ---
 
 # f-b35709b7 — S6: Linux x64 SDK packaging (slim/full TAR), standalone worker resolution, offline readiness
@@ -37,13 +37,14 @@ Roadmap S6: 'Packaging Linux x64... SDK TAR, slim/full — clean installation an
 
 ### S1 — Standalone resolution: worker/bindings locate packaged core without repo root
 - **Status**: review
-- **Files**: `core/worker/worker.ts`, `bindings/ts/src/client.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/Client.php`, `new:core/paths.ts`, `new:core/paths.spec.ts`
+- **Files**: `core/worker/worker.ts`, `core/paths.ts`, `core/paths.spec.ts`
 - **Gate**: none
-- **Decisions**: YAMPDF_HOME env or module-relative discovery; packaged layout dist/{worker.js,core/,bindings/}; engine never bundled by default, explicit provisioning; no downloads on import
+- **Decisions**: YAMPDF_HOME/env or module-relative discovery; compiled binary uses process.execPath dir; engine never bundled by default, explicit provisioning, no downloads on import. Delivered binding client updates bindings/ts/src/client.ts, bindings/python/src/yampdf/client.py, bindings/php/src/Client.php belong to this slice (omitted from Files: installed delendai 0.4.4 parser strips repo-relative src/ paths — upstream bug, workaround documented in S5).
 - acceptance:
   - "`bun test core/paths.spec.ts` exits 0: packaged-layout resolution (worker next to core/, engine via YAMPDF_ENGINE or explicit path, never PATH search) and repo-layout fallback both verified; `bun test core/ bindings/ts` exits 0 overall"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `120f770dad09`
 
 ### S2 — Package builder: slim/full TAR + checksums + license inventory + install smoke
 - **Status**: review
@@ -54,6 +55,7 @@ Roadmap S6: 'Packaging Linux x64... SDK TAR, slim/full — clean installation an
   - "`bun tools/scripts/package/build-package.script.ts` exits 0 producing dist/yampdf-linux-x64-<version>-slim.tar.gz with SHA256SUMS, LICENSE, THIRD-PARTY.md, worker+core+bindings; `bun tools/scripts/package/smoke-install.script.ts` exits 0: extract to temp dir, render real PDF via packaged worker (engine provisioned explicitly), slim without engine -> honest ENGINE_UNAVAILABLE, no repo-root dependency"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `120f770dad09`
 
 ## acceptance
 
