@@ -46,12 +46,14 @@ Roadmap S6: 'Packaging Linux x64... SDK TAR, slim/full — clean installation an
 - review-implementer: qwen-4-max
 
 ### S2 — Package builder: slim/full TAR + checksums + license inventory + install smoke
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-install.script.ts`, `new:docs/packaging.md`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: bun build --compile for a self-contained worker binary (no bun runtime needed at install); slim excludes engine; full variant deferred until Chrome-for-Testing redistribution license review (documented in docs/packaging.md); tar via host tar; checksums sha256sum
 - acceptance:
   - "`bun tools/scripts/package/build-package.script.ts` exits 0 producing dist/yampdf-linux-x64-<version>-slim.tar.gz with SHA256SUMS, LICENSE, THIRD-PARTY.md, worker+core+bindings; `bun tools/scripts/package/smoke-install.script.ts` exits 0: extract to temp dir, render real PDF via packaged worker (engine provisioned explicitly), slim without engine -> honest ENGINE_UNAVAILABLE, no repo-root dependency"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
