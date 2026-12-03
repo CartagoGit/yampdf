@@ -2,12 +2,16 @@
 id: f-553d326f
 title: "S4: compose (imposition, no scaling, explicit overflow) and save (atomic, no overwrite)"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T04:42:28.519Z
+last-transition-id: 91d04814-869b-4d4b-8859-a7a1372653c9
+last-correlation-id: 91d04814-869b-4d4b-8859-a7a1372653c9
+last-transition-from: ready
+last-transition-at: 2026-12-03T04:42:43.946Z
 ---
 
 # f-553d326f — S4: compose (imposition, no scaling, explicit overflow) and save (atomic, no overwrite)
