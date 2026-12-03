@@ -37,7 +37,15 @@ The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago)
 - Any tool/library missing from the host goes into **one single project Docker toolbox image** (`docker/toolbox/Dockerfile`, created in the sprint that needs it — S0), **reusable and cumulative**: one image with everything, never twenty specialized images nor invasive host installs.
 - The image is versioned in the repo, built with pinned dependencies and reviewed licenses, and documented in the test log.
 - Exception: the toolchain already present and standard for the repo (bun/node, git, gh) is used from the host.
-- **Rendering engine**: ALWAYS a pinned, checksum-verified headless engine (chrome-headless-shell from Chrome for Testing, fetched by `scripts/fetch-engine.sh`). NEVER launch the host's desktop Chrome/Chromium under WSL — it pops keyring/password dialogs and breaks the machine. Use `/usr/bin/docker` (native WSL daemon); the Windows Docker Desktop CLI on PATH talks to a different daemon.
+- **Rendering engine**: ALWAYS a pinned, checksum-verified headless engine (chrome-headless-shell from Chrome for Testing, fetched by `tools/scripts/engine/fetch-engine.script.ts`). NEVER launch the host's desktop Chrome/Chromium under WSL — it pops keyring/password dialogs and breaks the machine. Use `/usr/bin/docker` (native WSL daemon); the Windows Docker Desktop CLI on PATH talks to a different daemon.
+
+## 3.1 Tools convention (owner rule, ALWAYS)
+
+- Every project tool lives under `tools/`, named `{name}.{type}.ts` — the double extension declares the tool kind.
+- **Scripts**: `tools/scripts/{purpose}/{name}.script.ts`, written in **TypeScript** and run with **Bun** (`bun tools/scripts/…/x.script.ts`). Shell scripts and plain `.mjs` are not acceptable for new tools; migrate existing ones.
+- Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.ts` (e.g. a future `tools/hooks/…`).
+- Non-TypeScript files are allowed **only by necessity** and must say why in a header comment (e.g. PHP/Python consumption smokes exercise those exact runtimes; Dockerfiles stay Dockerfiles).
+- `package.json` scripts, CI and docs reference the `tools/` paths; the gate runs with Bun.
 
 ## 4. UX/UI of every visual surface
 
