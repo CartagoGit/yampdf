@@ -51,15 +51,17 @@ Owner re-confirmed the original analysis: ONE Rust core + C ABI compiled once pe
 - review-log: approved by claude-opus-4.5 — verified at d93f66a2571e, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 1/1: (1) reproduced independently in review worktree claude-opus-4.5-batch-all-g7: parity.script.ts exit 0, PARITY PASS (11 rust tests: 5 unit + 6 integration via cargo… — independently reproduced in review worktree: real cargo build+tests, real renders via C ABI and TS oracle, qpdf delta 0.000mm, bench json written, zero orphans
 
 ### S2 — TS binding FFI smoke: consume the native core through bun:ffi with worker fallback intact
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/ts/test/native.contract.test.ts`, `bindings/ts/package.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun test bindings/ts/test/native.contract.test.ts` exits 0: bun:ffi loads the built libyampdf, renders the neutral label fixture through the C ABI to real PDF bytes with correct dimensions, error codes map to YamPdfError, and the existing worker-based contract tests stay green unchanged (fallback preserved)"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `d93f66a2571e`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at d93f66a2571e, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 1/1: (1) reproduced independently in review worktree: bun test ./bindings/ts/test/native.contract.test.ts exit 0, 6 pass 0 fail (version from library, real PDF bytes vi… — independently reproduced in review worktree: 6/6 native FFI tests, 120/120 core+bindings green with worker fallback unchanged
 
 ## acceptance
 
