@@ -67,15 +67,27 @@ bindings) exactly as it binds tools — not only `tools/`.
   names with the kind in the class name). Document the choice in the file head.
 - **Python**: `{name}_{type}.py` snake_case (`client_service.py`);
   `__init__.py` keeps the package convention (same role as `index.ts`).
-- **Tools**: every project tool lives under `tools/`, named `{name}.{type}.ts`.
-  - **Scripts**: `tools/scripts/{purpose}/{name}.script.ts`, written in
-    **TypeScript** and run with **Bun** (`bun tools/scripts/…/x.script.ts`).
-    Shell scripts and plain `.mjs` are not acceptable for new tools; migrate
-    existing ones.
-  - Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.ts`
-    (e.g. a future `tools/hooks/…`).
-- Non-TypeScript files are allowed **only by necessity** and must say why in a
-  header comment (e.g. PHP/Python consumption smokes exercise those exact
+- **Tools**: every project tool lives under `tools/`, named `{name}.{type}.{ext}`.
+  - **Language direction (owner rule)**: the product core is Rust, and repo
+    tooling defaults to Rust as well. **Exception by explicit owner request**:
+    the owner is a JS/TS programmer, so developer-facing tools that the owner
+    runs directly — the preview inspector, validation gates, parity harnesses
+    and thin CLI wrappers — are written in **TypeScript** and run with **Bun**
+    (`bun tools/scripts/{purpose}/{name}.script.ts`). This is a sanctioned
+    exception, not a drift: anything not covered by it follows the Rust
+    default. New Rust tools use `{name}_{type}.rs` under `tools/` with a
+    necessity note when they wrap host runtimes.
+  - **Shortcuts**: `package.json` exposes the owner-facing commands
+    (`bun run preview`, `bun run build`, `bun run validate`, `bun run test`,
+    `bun run test:*`, `bun run package`, `bun run smoke`) pointing at the real
+    tool paths — the owner never types long paths.
+  - Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.{ext}`.
+  - Shell scripts are not acceptable for new tools. Plain `.mjs` is allowed
+    ONLY as a documented necessity: plain-Node smokes prove the transport is
+    version-agnostic without Bun (`{name}.script.mjs` + necessity header,
+    audited by the gate).
+- Non-TypeScript/Rust files are allowed **only by necessity** and must say why
+  in a header comment (e.g. PHP/Python consumption smokes exercise those exact
   runtimes; Dockerfiles stay Dockerfiles).
 - `package.json` scripts, CI and docs reference the real paths; the gate runs
   with Bun and audits the double extension on product sources too.

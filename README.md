@@ -73,8 +73,17 @@ Primary palette (derived from the artwork, reference values for the UIs' default
 Work is orchestrated with **delendai** and proposals ([`docs/delendai/proposals/`](docs/delendai/proposals/)). The full agent rules live in [AGENTS.md](AGENTS.md) and the [project policy](docs/delendai/PROJECT-POLICY.md). **Everything in this repository is written in English**; translations (e.g. Spanish planning copies in `docs/planning/es/`) are the only exception.
 
 ```bash
-bun run validate   # local gate: documents, brand links and configuration
+bun run preview    # localhost PDF inspector (optional dev tool, Ctrl+C stops)
+bun run validate   # local gate: documents, naming, branding, configuration
+bun run build      # cargo --release for the Rust core
+bun run test       # shared neutral fixtures, native render + qpdf oracle
 ```
+
+All owner-facing commands are `package.json` shortcuts (`bun run test:pdf`,
+`test:engine`, `test:worker`, `test:parity`, `test:planner`, `package`,
+`smoke`, `fetch-engine`, `release`). The preview is a development tool only —
+the library itself never starts a server: bindings spawn the native worker
+binary per call batch (stdin JSON → framed stdout).
 
 | Step | What it checks |
 |---|---|
