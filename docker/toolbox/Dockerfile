@@ -47,5 +47,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       libglib2.0-0 \
     && rm -rf /var/lib/apt/lists/*
 
+# pypdf — pure-Python PDF imposition for compose (S4). Pinned; installed into
+# the system interpreter (bookworm PEP 668) inside the ONE image, never on host.
+ARG PYPDF_VERSION=5.1.0
+RUN pip3 install --no-cache-dir --break-system-packages "pypdf==${PYPDF_VERSION}"
+
 WORKDIR /work
 CMD ["bash"]
