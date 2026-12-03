@@ -56,12 +56,14 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-implementer: qwen-4-max
 
 ### S3 — Dependabot config for the Rust-first layout (core/, npm, pip, composer, actions)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:.github/dependabot.yml`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
 - **Decisions**: Delivered: new .github/dependabot.yml (cargo /core, npm / + /bindings/ts, pip /bindings/python, composer /bindings/php, github-actions /; weekly). validate gate checkDependabot audits version 2 + each ecosystem/directory block. Commit 1e720a3. Gate: validate PASS.
 - acceptance:
   - "`bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — Language/version agnosticism: wide tested minimums + universal worker proof
 - **Status**: pending
