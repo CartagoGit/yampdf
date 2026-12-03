@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-17bc070f",
+	"slice": "S1",
+	"phase": "implement",
+	"agent": "qwen-4-max",
+	"unit": "wip/implement/qwen-4-max/f-17bc070f-S1/s1-core-provisional-contract-stable-errors-and",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T03:43:18.235Z"
+}
