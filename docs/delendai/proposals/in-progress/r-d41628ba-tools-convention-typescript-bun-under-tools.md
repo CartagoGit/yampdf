@@ -52,6 +52,7 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 after the migration and `bun tools/scripts/spike/render.script.ts` produces a dimensionally verified PDF"
+- shipped-in: `e02df51286cf`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
