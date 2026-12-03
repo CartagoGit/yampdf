@@ -1,0 +1,61 @@
+---
+id: r-107ad390
+title: "Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename"
+kind: refactor
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T12:06:19.500Z
+---
+
+# r-107ad390 — Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename
+
+## goal
+
+Apply the owner's double-extension naming rule ({name}.{type}.{ext}) to ALL repository source files, not only tools/: extend PROJECT-POLICY §3.1, rename core and bindings sources with their kind (service/constant/contract/protocol/helper/script/client), keep every test and gate green.
+
+## why
+
+Owner noticed core files are plain planner.ts/backend.ts while the rule says pepe.service.ts. The rule currently only binds tools/; product sources escaped it. Renaming before the Rust core lands keeps naming homogeneous from the start.
+
+## non-goals
+
+- No behavior changes
+- No public API changes (index.ts entrypoints keep their names)
+- No registry publication
+
+## slices
+
+- global_gate: none
+
+### S1 — Policy extension: naming rule for all source files incl. Rust/PHP/Python formats
+- **Status**: pending
+- **Files**: `docs/delendai/PROJECT-POLICY.md`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "PROJECT-POLICY.md §3.1 states the {name}.{type}.{ext} rule for every source file in the repo, with per-language formats (TS double extension, Rust snake_case + type suffix module, PHP/Python equivalents) and index/spec entrypoint exceptions; `bun run validate` exits 0"
+
+### S2 — Rename core TS sources to {name}.{type}.ts and update all imports
+- **Status**: pending
+- **Files**: `core/contract/errors.ts`, `new:core/contract/errors.constant.ts`, `core/planner/planner.ts`, `new:core/planner/planner.service.ts`, `core/pdf/backend.ts`, `new:core/pdf/backend.service.ts`, `core/pdf/compose.ts`, `new:core/pdf/compose.service.ts`, `core/io/save.ts`, `new:core/io/save.service.ts`, `core/engine/manager.ts`, `new:core/engine/manager.service.ts`, `core/styles/compiler.ts`, `new:core/styles/compiler.service.ts`, `core/worker/protocol.ts`, `new:core/worker/protocol.contract.ts`, `core/worker/worker.ts`, `new:core/worker/worker.service.ts`, `core/worker/standalone.ts`, `new:core/worker/standalone.script.ts`, `core/paths.ts`, `new:core/paths.helper.ts`, `core/index.ts`, `core/contract/index.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun test core/` exits 0 after rename: every core source carries its type suffix, all imports updated, core tests green with no behavior change"
+
+### S3 — Rename bindings TS client and update package entrypoints
+- **Status**: pending
+- **Files**: `bindings/ts/src/client.ts`, `new:bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `bindings/ts/package.json`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`bun test bindings/ts` exits 0 after rename: client carries .service.ts suffix, package entrypoints resolve, contract tests green"
+
+## acceptance
+
+- PROJECT-POLICY.md §3.1 states the {name}.{type}.{ext} rule for every source file in the repo, with per-language formats (TS double extension, Rust snake_case + type suffix module, PHP/Python equivalents) and index/spec entrypoint exceptions; `bun run validate` exits 0
+- `bun test core/` exits 0 after rename: every core source carries its type suffix, all imports updated, core tests green with no behavior change
+- `bun test bindings/ts` exits 0 after rename: client carries .service.ts suffix, package entrypoints resolve, contract tests green
