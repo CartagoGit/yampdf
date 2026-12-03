@@ -12,6 +12,8 @@ last-transition-id: c219244e-c11d-4df3-8a35-59c673f82d55
 last-correlation-id: c219244e-c11d-4df3-8a35-59c673f82d55
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T03:12:25.944Z
+shipped-in:
+  - "12fcbbc2864c"
 ---
 
 # r-d41628ba — Tools convention: TypeScript + Bun under tools/
@@ -35,15 +37,17 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
 - global_gate: none
 
 ### S1 — Binding tools convention in policy and bootstrap
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/delendai/AGENT-BOOTSTRAP.md`, `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the tools convention stated in policy"
 - shipped-in: `e02df51286cf`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 12fcbbc2864c, validate exit 0 and tests 24/24 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate in its worktree: PASS with 'tools convention stated in policy' and 'tools convention layout' ok; PROJECT-POLICY §3.1 present — Independent APPROVE S1
 
 ### S2 — Migrate scripts and spike tools to tools/scripts/**/*.script.ts (Bun)
 - **Status**: review
