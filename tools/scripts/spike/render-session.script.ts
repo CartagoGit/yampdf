@@ -63,7 +63,7 @@ export class RenderSession {
 			'--no-first-run', '--no-default-browser-check', '--disable-background-networking',
 			'--disable-component-update', '--disable-sync', '--metrics-recording-only',
 			'--password-store=basic', '--use-mock-keychain',
-			...(noSandbox ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+			...(noSandbox ? ['--no-sandbox', '--disable-setuid-sandbox', '--disable-dev-shm-usage'] : []),
 			'about:blank',
 		], { stdio: ['ignore', 'pipe', 'pipe'] });
 		const proc = this.proc;
