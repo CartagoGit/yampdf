@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdtempSync, mkdirSync, writeFileSync, rmSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, writeFileSync, rmSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { tmpdir } from 'node:os';
 import { packageHome, resolveEngine } from './paths.ts';
@@ -7,7 +7,8 @@ import { packageHome, resolveEngine } from './paths.ts';
 describe('layout resolution (repo + packaged)', () => {
 	test('packageHome finds the repo root from core/paths.ts', () => {
 		const home = packageHome();
-		expect(home.endsWith('yampdf') || home.includes('qwen-4-max')).toBe(true);
+		// Layout-based assertion, not machine-specific: home must contain core/.
+		expect(existsSync(join(home, 'core/paths.ts'))).toBe(true);
 	});
 	test('YAMPDF_HOME overrides when it contains core/', () => {
 		const dir = mkdtempSync(join(tmpdir(), 'yampdf-home-'));
