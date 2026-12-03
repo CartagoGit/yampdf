@@ -2,95 +2,95 @@
 
 ![YamPdf · Language-Agnostic PDF Generation](assets/branding/banner.png)
 
-**PDFs de verdad desde tu lenguaje, con CSS de verdad.** Una dependencia que importas y usas: generates, repites, concatenas y compones PDF con HTML y CSS modernos — sin servidor, sin CLI global, sin daemon y sin inventarte un lenguaje de plantillas.
+**Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Estado: diseño validable (pre-alfa).** Este repositorio contiene la especificación completa y el plan de sprints; el núcleo aún no está implementado. Nada de lo que sigue es soporte anunciado: la matriz objetivo se verifica en el sprint S0 antes de prometer nada. Lee [el plan](docs/planning/PLAN.md) y el [roadmap](docs/planning/ROADMAP.md).
-
----
-
-## Qué es
-
-Un solo núcleo (Rust + C ABI, propuesto) y adaptadores idiomáticos por lenguaje. Tu código anfitrión resuelve variables, condiciones y bucles con su propio motor de plantillas — YamPdf recibe HTML y CSS ya resueltos y devuelve bytes de PDF.
-
-| Operación | Qué hace |
-|---|---|
-| `render` | HTML + CSS → PDF. Tamaños personalizados, formatos estándar, páginas mixtas |
-| `renderBatch` / `repeat` | Lotes eficientes reutilizando el motor dentro del trabajo |
-| `merge` / `split` | Concatenar y dividir PDF sin levantar un navegador |
-| `compose` | Imposición (N-up) sin escala, con tolerancias dimensionales verificadas |
-| `inspect` | Dimensiones y metadatos reales del documento |
-| `save` | Escritura en disco con rutas explícitas |
-
-- **CSS moderno real**: el renderizado usa un motor existente (Chromium/CDP en validación), no un subconjunto inventado. Sass/SCSS mediante preprocesadores reales.
-- **Texto seleccionable y vectores** cuando el motor los preserva.
-- **Sin procesos residentes**: como máximo un motor por trabajo de render, con limpieza garantizada incluso si el trabajo falla.
-- **Runtime gestionado y verificable**: descarga con integridad, modo fijado/offline, nada se instala a escondidas.
-
-## Lenguajes objetivo
-
-**TS/JS (Node y Bun) · PHP · Python** — instalas con el gestor de tu lenguaje, importas y usas. La matriz completa (plataformas, versiones, límites) vive en [`support-matrix.json`](docs/planning/support-matrix.json) y solo se marca como soportado lo que pasa pruebas reales de instalación → importación → render → PDF → limpieza.
-
-## Lo que NO es
-
-Sin motor CSS propio. Sin lenguaje de templates. Sin interpretar Angular/React/Vue. Sin servidor HTTP obligatorio. Sin WYSIWYG, OCR ni firmas certificadas en v1. El detalle de exclusiones está en [01-producto](docs/planning/01-producto.md).
+> **Status: validatable design (pre-alpha).** This repository holds the full specification and the sprint plan; the core is not implemented yet. Nothing below is announced support: the target matrix is verified in sprint S0 before anything is promised. Read [the plan](docs/planning/PLAN.md) and the [roadmap](docs/planning/ROADMAP.md).
 
 ---
 
-## Documentación
+## What it is
 
-El orden de lectura recomendado:
+One single core (Rust + C ABI, proposed) and idiomatic adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
 
-| Doc | Contenido |
+| Operation | What it does |
 |---|---|
-| [PLAN.md](docs/planning/PLAN.md) | Especificación: objetivo, principio rector, cómo usar el plan |
-| [01-producto](docs/planning/01-producto.md) | Alcance, usuario objetivo y exclusiones de v1 |
-| [02-arquitectura](docs/planning/02-arquitectura.md) | Núcleo, renderizado y ciclo de vida |
-| [03-api-contrato](docs/planning/03-api-contrato.md) | Contrato y semántica pública |
-| [04-integraciones](docs/planning/04-integraciones.md) | Lenguajes, distribución y compatibilidad |
-| [05-runtime-seguridad](docs/planning/05-runtime-seguridad.md) | Actualizaciones, caché y seguridad |
-| [06-calidad-ci](docs/planning/06-calidad-ci.md) | Pruebas, rendimiento, CI y release |
-| [07-preview](docs/planning/07-preview.md) | Playground/preview opcional y sus límites |
-| [08-fuentes](docs/planning/08-fuentes.md) | Documentación técnica consultada |
-| [ROADMAP](docs/planning/ROADMAP.md) | Sprints S0–S9+ con puertas verificables |
-| [RISK-ADR](docs/planning/RISK-ADR.md) | Decisiones, riesgos y experimentos pendientes |
+| `render` | HTML + CSS → PDF. Custom sizes, standard formats, mixed pages |
+| `renderBatch` / `repeat` | Efficient batches reusing the engine within the job |
+| `merge` / `split` | Concatenate and split PDFs without launching a browser |
+| `compose` | Imposition (N-up) with no scaling, verified dimensional tolerances |
+| `inspect` | Real document dimensions and metadata |
+| `save` | Disk writing with explicit paths |
+
+- **Real modern CSS**: rendering uses an existing engine (Chromium/CDP under validation), not an invented subset. Sass/SCSS through real preprocessors.
+- **Selectable text and vectors** when the engine preserves them.
+- **No resident processes**: at most one engine per render job, with guaranteed cleanup even when the job fails.
+- **Managed, verifiable runtime**: downloads with integrity checks, pinned/offline mode, nothing installed behind your back.
+
+## Target languages
+
+**TS/JS (Node and Bun) · PHP · Python** — install with your language's package manager, import and use. The full matrix (platforms, versions, limits) lives in [`support-matrix.json`](docs/planning/support-matrix.json) and only what passes real install → import → render → PDF → cleanup tests gets marked as supported.
+
+## What it is NOT
+
+No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG, OCR or certified signatures in v1. The full exclusion list is in [01-producto](docs/planning/01-producto.md).
+
+---
+
+## Documentation
+
+Recommended reading order:
+
+| Doc | Contents |
+|---|---|
+| [PLAN.md](docs/planning/PLAN.md) | Specification: goal, guiding principle, how to use the plan |
+| [01-producto](docs/planning/01-producto.md) | Scope, target user and v1 exclusions |
+| [02-arquitectura](docs/planning/02-arquitectura.md) | Core, rendering and lifecycle |
+| [03-api-contrato](docs/planning/03-api-contrato.md) | Public contract and semantics |
+| [04-integraciones](docs/planning/04-integraciones.md) | Languages, distribution and compatibility |
+| [05-runtime-seguridad](docs/planning/05-runtime-seguridad.md) | Updates, cache and security |
+| [06-calidad-ci](docs/planning/06-calidad-ci.md) | Tests, performance, CI and release |
+| [07-preview](docs/planning/07-preview.md) | Optional playground/preview and its limits |
+| [08-fuentes](docs/planning/08-fuentes.md) | Technical documentation consulted |
+| [ROADMAP](docs/planning/ROADMAP.md) | Sprints S0–S9+ with verifiable exit gates |
+| [RISK-ADR](docs/planning/RISK-ADR.md) | Decisions, risks and pending experiments |
 
 ## Branding
 
-Los assets oficiales del proyecto viven **solo** en `assets/branding/` — cualquier superficie visual (README, docs, futuro playground/preview de PDFs, paquetes) los referencia desde ahí; no se duplican ni se inventan variantes.
+The project's official assets live **only** in `assets/branding/` — every visual surface (README, docs, the future PDF playground/preview, packages) references them from there; they are never duplicated and no variants are invented.
 
-| Archivo | Uso |
+| File | Use |
 |---|---|
-| [`assets/branding/banner.png`](assets/branding/banner.png) | Cabecera del README y superficies anchas |
-| [`assets/branding/logo.png`](assets/branding/logo.png) | Logotipo cuadrado: docs, apps, tiendas |
-| [`assets/branding/favicon.svg`](assets/branding/favicon.svg) | Favicon de cualquier superficie web (p. ej. el preview) |
+| [`assets/branding/banner.png`](assets/branding/banner.png) | README header and wide surfaces |
+| [`assets/branding/logo.png`](assets/branding/logo.png) | Square logotype: docs, apps, stores |
+| [`assets/branding/favicon.svg`](assets/branding/favicon.svg) | Favicon for any web surface (e.g. the preview) |
 
-Paleta principal (derivada del arte, valores de referencia para el tema por defecto de las UIs): azul marino profundo `#0A1E5E`, turquesa `#3FE0D0`, crema `#F7F0E3`, azul medio `#2E6FD8` y rojo de acento `#E63946`. Toda UI del proyecto es multi-idioma y multi-tema, con este tema de marca como principal — ver [política del proyecto](docs/delendai/PROJECT-POLICY.md).
+Primary palette (derived from the artwork, reference values for the UIs' default theme): deep navy `#0A1E5E`, turquoise `#3FE0D0`, cream `#F7F0E3`, mid blue `#2E6FD8` and red accent `#E63946`. Every project UI is multi-language and multi-theme, with this brand theme as the primary one — see the [project policy](docs/delendai/PROJECT-POLICY.md).
 
 ---
 
-## Desarrollo
+## Development
 
-El trabajo se orquesta con **delendai** y propuestas ([`docs/delendai/proposals/`](docs/delendai/proposals/)). Las reglas completas para agentes están en [AGENTS.md](AGENTS.md) y la [política del proyecto](docs/delendai/PROJECT-POLICY.md).
+Work is orchestrated with **delendai** and proposals ([`docs/delendai/proposals/`](docs/delendai/proposals/)). The full agent rules live in [AGENTS.md](AGENTS.md) and the [project policy](docs/delendai/PROJECT-POLICY.md). **Everything in this repository is written in English**; translations (e.g. Spanish planning copies in `docs/planning/es/`) are the only exception.
 
 ```bash
-bun run validate   # puerta local: documentos, enlaces de marca y configuración
+bun run validate   # local gate: documents, brand links and configuration
 ```
 
-| Paso | Qué comprueba |
+| Step | What it checks |
 |---|---|
-| `validate` | Docs obligatorios presentes, README enlaza el branding real, config delendai parseable, propuestas con frontmatter válido |
+| `validate` | Required docs present, README links real branding, delendai config parseable, proposals with valid frontmatter |
 
-### Ramas y releases (obligatorio)
+### Branches and releases (mandatory)
 
-- **`develop` es la rama principal** de integración y la rama por defecto del repositorio. Todo el trabajo (WIP, propuestas, PRs) sale de `develop`.
-- El checkout compartido solo sigue a `develop`; cada unidad de trabajo edita en su propio worktree (`delendai work enter`) y aterriza por merge certificado (`delendai work publish`).
-- **Una release** se hace siempre con un **PR validado `develop` → `main`**; el **tag se genera solo en `main`** y después `develop` se rehidrata desde `main`.
-- `main` nunca recibe commits directos.
+- **`develop` is the main integration branch** and the repository's default branch. All work (WIP, proposals, PRs) comes from `develop`.
+- The shared checkout only follows `develop`; each unit of work edits in its own worktree (`delendai work enter`) and lands via certified merge (`delendai work publish`).
+- **A release** always goes through a **validated PR `develop` → `main`**; the **tag is created only on `main`** and afterwards `develop` is rehydrated from `main`.
+- `main` never receives direct commits.
 
-### Entorno
+### Environment
 
-Las herramientas que no estén en la máquina se ejecutan en **una única imagen Docker de toolbox reutilizable** (nada de veinte imágenes ni instalaciones invasivas en el host). Esta máquina de desarrollo es WSL; las pruebas empíricas se registran con OS, versiones y comandos reales.
+Tools not present on the machine run inside **one single reusable Docker toolbox image** (no twenty images, no invasive host installs). This development machine is WSL; empirical tests are recorded with real OS, versions and commands.
 
-## Licencia
+## License
 
-Pendiente de decisión explícita del propietario del proyecto; no se asume ninguna licencia hasta que se registre aquí.
+Pending an explicit decision by the project owner; no license is assumed until it is recorded here.

@@ -39,6 +39,23 @@ function checkStructure() {
 	}
 }
 
+function checkEnglishRule() {
+	// The English-only rule must be stated in the policy and every agent file.
+	const carriers = [
+		'docs/delendai/PROJECT-POLICY.md',
+		'AGENTS.md',
+		'CLAUDE.md',
+		'.github/copilot-instructions.md',
+	];
+	for (const rel of carriers) {
+		const p = join(root, rel);
+		if (!existsSync(p)) return fail(rel, 'missing');
+		const text = readFileSync(p, 'utf8');
+		if (/english/iu.test(text)) ok(`English-only rule stated in ${rel}`);
+		else fail(rel, 'does not state the English-only language rule');
+	}
+}
+
 function checkReadmeLinks() {
 	const readmePath = join(root, 'README.md');
 	if (!existsSync(readmePath)) return fail('README.md', 'missing');
@@ -114,6 +131,7 @@ function checkProposals() {
 const steps = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
+	language: checkEnglishRule,
 	config: checkConfig,
 	proposals: checkProposals,
 };

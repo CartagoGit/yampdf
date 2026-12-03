@@ -1,20 +1,21 @@
-# Reglas para agentes de programación en este proyecto
+# Rules for coding agents in this project
 
-Lee /docs/planning/PLAN.md, docs y planning antes de modificar código. Las propuestas técnicas se validan, los requisitos de producto no se cambian sin aprobación. No implementes un motor CSS ni lenguaje de templates. No introduzcas servicio/daemon obligatorio, dependencia CLI global, envío remoto de documentos o captura automática de datos. No añadas un framework específico para interpretar templates. No publiques paquetes, crees cuentas, uses secretos o cambies licencias sin autorización.
+Read docs/planning/PLAN.md, docs and planning before modifying code. Technical proposals are validated; product requirements do not change without approval. Do not implement a CSS engine or a template language. Do not introduce a mandatory service/daemon, a global CLI dependency, remote document shipping or automatic data capture. Do not add a framework-specific template interpreter. Do not publish packages, create accounts, use secrets or change licenses without authorization.
 
-Trabaja en un sprint a la vez. Empieza por S0. Preferir un prototipo pequeño que produzca PDFs reales y resultados verificables a un monorepo lleno de stubs. No declarar soporte, rendimiento, seguridad ni pruebas superadas sin evidencia. Si no puedes ejecutar una prueba, indica por qué. Mantén ADR y registro de pruebas con versiones, OS, comandos, métricas y fallos. Toda decisión nueva debe indicar alternativas y consecuencias. No fijar APIs irreversibles antes de validar transporte, gestión de memoria, dimensiones y empaquetado.
+Work one sprint at a time. Start with S0. Prefer a small prototype that produces real PDFs and verifiable results over a monorepo full of stubs. Never claim support, performance, security or passing tests without evidence. If you cannot run a test, state why. Keep ADRs and a test log with versions, OS, commands, metrics and failures. Every new decision must state alternatives and consequences. Do not freeze irreversible APIs before validating transport, memory management, dimensions and packaging.
 
-Caché `.cache/yampdf/` ignorada desde creación; nunca añadir archivos de negocio ni credenciales al repositorio. Fixtures sintéticas. Dependencias con licencia revisada, versiones fijadas para pruebas. No ejecutar binarios descargados sin integridad/procedencia y autorización apropiadas; no desactivar sandbox para ocultar fallos. Mantén procesos bajo demanda y cleanup incluso si falla un trabajo.
+The `.cache/yampdf/` cache is ignored from creation; never add business files or credentials to the repository. Synthetic fixtures. Dependencies with reviewed licenses, pinned versions for tests. Do not run downloaded binaries without integrity/provenance and proper authorization; do not disable the sandbox to hide failures. Keep processes on-demand and clean up even when a job fails.
 
-## Obligaciones vinculantes del proyecto
+## Binding project obligations
 
-Fuente de verdad operativa: `docs/delendai/PROJECT-POLICY.md` (léela antes de trabajar). Resumen obligatorio:
+Operational source of truth: `docs/delendai/PROJECT-POLICY.md` (read it before working). Binding summary:
 
-- `develop` es la rama principal y por defecto; el checkout compartido solo la sigue; WIP/PRs salen de `develop`; trabajo en worktrees (`delendai work enter`) y aterrizaje solo por `delendai work publish` con gate. Prohibido commitear directo a `develop` o `main`.
-- Releases SIEMPRE por PR validado `develop` → `main`; tag solo en `main`; después rehidratar `develop` desde `main`.
-- Máquina WSL: herramientas ausentes del host van a UNA imagen Docker toolbox reutilizable (`docker/toolbox/`), nunca múltiples imágenes ni instalaciones invasivas.
-- Toda superficie visual: multi-idioma (es/en mínimo) y multi-tema; tema principal con la paleta de marca `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946`. Branding canónico único en `assets/branding/` (banner.png, logo.png, favicon.svg); referenciar, no duplicar.
-- Propuestas delendai con slices atómicos y aceptación verificable; `bun run validate` es la puerta local; trabajo autónomo sin preguntar (salvo decisiones irreversibles de producto/licencia/publicación); economía de tokens: delegar investigación a subagentes y mantener el hilo principal para orquestar; clean code y evidencia empírica registrada; commits y pushes a nombre del propietario (git configurado como Cartago).
+- **English only**: every repository artifact (docs, proposals, code, comments, commit messages) is written in English; the only exception is translations (locale files, `docs/planning/es/`). This binds even when the owner speaks Spanish in chat.
+- `develop` is the main and default branch; the shared checkout only follows it; WIP/PRs come from `develop`; work in worktrees (`delendai work enter`) and land only via `delendai work publish` with the gate. Committing directly to `develop` or `main` is forbidden.
+- Releases ALWAYS via validated PR `develop` → `main`; tag only on `main`; then rehydrate `develop` from `main`.
+- WSL machine: tools missing from the host go into ONE reusable Docker toolbox image (`docker/toolbox/`), never multiple images nor invasive installs.
+- Every visual surface: multi-language (en/es minimum) and multi-theme; primary theme with the brand palette `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946`. Canonical branding only in `assets/branding/` (banner.png, logo.png, favicon.svg); reference, do not duplicate.
+- delendai proposals with atomic slices and verifiable acceptance; `bun run validate` is the local gate; autonomous work without asking (except irreversible product/license/publishing decisions); token economy: delegate research to subagents and keep the main thread for orchestration; clean code and recorded empirical evidence; commits and pushes under the owner's name (git configured as Cartago).
 
 <!-- delendai:begin -->
 

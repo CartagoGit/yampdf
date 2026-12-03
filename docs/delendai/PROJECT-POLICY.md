@@ -1,53 +1,59 @@
-# Política obligatoria del proyecto YamPdf
+# YamPdf binding project policy
 
-Fuente de verdad operativa para **todos** los agentes. Complementa (no sustituye) los requisitos de producto de `docs/planning/` y las reglas de `AGENTS.md`. Si un documento contradice esta política en lo relativo a ramas, releases, entorno o UX, esta política gana; los requisitos de producto solo cambian con aprobación del propietario.
+Operational source of truth for **every** agent. It complements (does not replace) the product requirements in `docs/planning/` and the rules in `AGENTS.md`. If a document contradicts this policy on branches, releases, environment, language or UX, this policy wins; product requirements change only with the owner's approval.
 
-## 1. Ramas y flujo de integración (SIEMPRE)
+## 0. Language (ALWAYS)
 
-- **`develop` es la rama principal** de trabajo e integración, y la rama por defecto del repositorio en GitHub.
-- El checkout compartido **solo sigue a `develop`** por fast-forward. Nadie commitea, cambia, rebasea ni resetea el checkout compartido.
-- Todo trabajo empieza con `delendai work enter --proposal=<id> --slice=<slice> --agent=<modelo>` y se edita/commitea **en el worktree que imprime**, pasándolo como `checkout` a las tools de delendai.
-- Los WIP y PRs **salen siempre de `develop`** (las refs `wip/…` se crean desde su cabeza).
-- El trabajo aterriza en `develop` **solo** con `delendai work publish` (merge certificado por el gate local). Nunca merge/push manual a `develop`.
-- La unidad termina en `publish` o `retire`; commits frecuentes por paso coherente, nunca trabajo suelto al final.
+- **Everything in this repository is written in English**: documentation, planning docs, proposals, policies, agent instruction files, code, identifiers, comments, commit messages, PR titles/descriptions and UI default copy.
+- The only exception is **translations**: locale files (e.g. `es`) and translated document copies kept for i18n (e.g. `docs/planning/es/`). They live in clearly-marked translation locations, never mixed into the canonical English files.
+- This binds every agent even when the owner speaks Spanish in chat. Chat replies may be Spanish; repo artifacts may not.
 
-## 2. Releases (SIEMPRE, sin excepciones)
+## 1. Branches and integration flow (ALWAYS)
 
-1. Cuando `develop` está listo para una release, se abre un **PR `develop` → `main`**.
-2. El PR debe pasar **todas las validaciones** (gate local + CI cuando exista) antes de mergearse.
-3. El merge a `main` se hace por ese PR; **`main` nunca recibe commits directos**.
-4. El **tag de versión se genera únicamente en `main`**, sobre el commit del merge del PR.
-5. Tras el tag, **`develop` se rehidrata desde `main`** (merge de `main` en `develop` vía el flujo delendai, o fast-forward si es posible) para que ambas ramas compartan historia.
-6. Ninguna publicación de paquetes, registros o binarios sin autorización explícita del propietario (regla heredada de AGENTS.md).
+- **`develop` is the main working and integration branch**, and the repository's default branch on GitHub.
+- The shared checkout **only follows `develop`** by fast-forward. Nobody commits to it, switches it, rebases it or resets it.
+- Every unit of work starts with `delendai work enter --proposal=<id> --slice=<slice> --agent=<model>` and is edited/committed **in the worktree it prints**, passing that path as `checkout` to delendai's tools.
+- WIP refs and PRs **always come from `develop`** (`wip/…` refs are created from its head).
+- Work lands on `develop` **only** via `delendai work publish` (merge certified by the local gate). Never merge/push to `develop` by hand.
+- A unit ends in `publish` or `retire`; commit after each coherent step, never leave loose work until the end.
 
-## 3. Entorno de ejecución: una sola imagen Docker
+## 2. Releases (ALWAYS, no exceptions)
 
-- Esta máquina de desarrollo es **WSL (Linux)**. Las pruebas empíricas se ejecutan y registran aquí (OS, versiones, comandos, métricas, fallos).
-- Cualquier herramienta/librería que no esté en el host se añade a **una única imagen Docker de toolbox del proyecto** (`docker/toolbox/Dockerfile`, se crea en el sprint que la necesite — S0), **reutilizable y acumulativa**: una imagen con todo, nunca veinte imágenes especializadas ni instalaciones invasivas en el host.
-- La imagen se versiona en el repo, se construye con dependencias fijadas y licencias revisadas, y se documenta en el registro de pruebas.
-- Excepción: el toolchain ya presente y estándar del repo (bun/node, git, gh) se usa del host.
+1. When `develop` is ready for a release, open a **PR `develop` → `main`**.
+2. The PR must pass **all validations** (local gate + CI once it exists) before merging.
+3. The merge into `main` happens through that PR; **`main` never receives direct commits**.
+4. The **version tag is created only on `main`**, on the PR merge commit.
+5. After tagging, **`develop` is rehydrated from `main`** (merge `main` into `develop` through the delendai flow, or fast-forward when possible) so both branches share history.
+6. No publishing of packages, registries or binaries without the owner's explicit authorization (inherited from AGENTS.md).
 
-## 4. UX/UI de toda superficie visual
+## 3. Execution environment: one single Docker image
 
-Todo lo visual del proyecto (docs web, playground/preview de PDFs de `docs/planning/07-preview.md`, futuras apps) cumple:
+- This development machine is **WSL (Linux)**. Empirical tests run and are recorded here (OS, versions, commands, metrics, failures).
+- Any tool/library missing from the host goes into **one single project Docker toolbox image** (`docker/toolbox/Dockerfile`, created in the sprint that needs it — S0), **reusable and cumulative**: one image with everything, never twenty specialized images nor invasive host installs.
+- The image is versioned in the repo, built with pinned dependencies and reviewed licenses, and documented in the test log.
+- Exception: the toolchain already present and standard for the repo (bun/node, git, gh) is used from the host.
 
-- **Multi-idioma (i18n)** desde el diseño: nada de cadenas hardcodeadas; español e inglés como mínimo, arquitectura preparada para más.
-- **Multi-tema**: sistema de temas con tokens; el **tema principal usa la paleta de marca** derivada de `assets/branding/`: azul marino `#0A1E5E`, turquesa `#3FE0D0`, crema `#F7F0E3`, azul medio `#2E6FD8`, acento rojo `#E63946`. Debe existir al menos un tema claro y uno oscuro además del de marca.
-- Buen UX/UI: accesible (contraste, foco, teclado), responsive, estados de carga/error explícitos.
-- **Branding canonical**: `assets/branding/banner.png`, `assets/branding/logo.png`, `assets/branding/favicon.svg` son los únicos assets de marca; se referencian, no se copian ni se generan variantes sin aprobación.
+## 4. UX/UI of every visual surface
 
-## 5. Forma de trabajar de los agentes
+Everything visual in the project (web docs, the PDF playground/preview of `docs/planning/07-preview.md`, future apps) must provide:
 
-- **Fuente de verdad**: `docs/planning/PLAN.md` + roadmap para producto; `docs/delendai/proposals/` para el trabajo; esta política para el cómo. Una propuesta por unidad de trabajo relevante, con slices atómicos, gates y aceptación verificable.
-- **Autonomía**: el propietario ha pedido trabajo autónomo sin preguntas salvo decisiones irreversibles de producto/licencia/publicación.
-- **Economía de tokens**: leer primero los índices y resúmenes; delegar investigación multi-archivo a subagentes; mantener el hilo principal para orquestación (`auto_work` → plan → delegate); un solo Docker toolbox evita re-instalaciones; commits por paso coherente.
-- **Evidencia**: nada se declara soportado, rápido, seguro o tested sin prueba ejecutada y registrada. Si una prueba no puede ejecutarse, se dice por qué.
-- **Clean code**: SOLID donde aporte, reutilizar antes que duplicar, nombres y estructura homogéneos con el proyecto, sin stubs masivos: prototipos pequeños que produzcan PDFs reales.
-- **Identidad**: commits y pushes a nombre del propietario (`Cartago <cartago.relaxingcup@gmail.com>`, ya configurado en git). `DELENDAI_AGENT_ID` con el id real del modelo en cada sesión.
-- **Prohibiciones heredadas** (AGENTS.md): sin motor CSS propio, sin lenguaje de templates, sin daemon obligatorio, sin CLI global, sin envío remoto de documentos, sin publicar/crear cuentas/usar secretos/cambiar licencias sin autorización, `.cache/` ignorado, fixtures sintéticas.
+- **Multi-language (i18n)** from the design stage: no hardcoded strings; English and Spanish at minimum, architecture ready for more.
+- **Multi-theme**: a token-based theme system; the **primary theme uses the brand palette** derived from `assets/branding/`: navy `#0A1E5E`, turquoise `#3FE0D0`, cream `#F7F0E3`, mid blue `#2E6FD8`, red accent `#E63946`. At least one light and one dark theme must exist besides the brand theme.
+- Good UX/UI: accessible (contrast, focus, keyboard), responsive, explicit loading/error states.
+- **Canonical branding**: `assets/branding/banner.png`, `assets/branding/logo.png`, `assets/branding/favicon.svg` are the only brand assets; reference them, never copy them or generate variants without approval.
 
-## 6. Gates de validación
+## 5. How agents work
 
-- Gate local declarado en `package.json` → `bun run validate` (hoy: etapa de documentos; crecerá con typecheck/test reales conforme llegue código de producto).
-- `delendai work publish` ejecuta el gate sobre el merge candidato; nada aterriza sin certificar.
-- Los PRs de release a `main` deben pasar el mismo gate y el CI del repo cuando exista.
+- **Source of truth**: `docs/planning/PLAN.md` + roadmap for product; `docs/delendai/proposals/` for work; this policy for the how. One proposal per relevant unit of work, with atomic slices, gates and verifiable acceptance.
+- **Autonomy**: the owner asked for autonomous work without questions except irreversible product/license/publishing decisions.
+- **Token economy**: read indexes and summaries first; delegate multi-file research to subagents; keep the main thread for orchestration (`auto_work` → plan → delegate); the single Docker toolbox avoids re-installs; commit per coherent step.
+- **Evidence**: nothing is declared supported, fast, secure or tested without an executed, recorded test. If a test cannot run, say why.
+- **Clean code**: SOLID where it helps, reuse before duplicating, homogeneous naming and structure, no mass stubs: small prototypes that produce real PDFs.
+- **Identity**: commits and pushes under the owner's name (`Cartago <cartago.relaxingcup@gmail.com>`, already configured in git). `DELENDAI_AGENT_ID` set to the session's real model id.
+- **Inherited prohibitions** (AGENTS.md): no own CSS engine, no template language, no mandatory daemon, no global CLI dependency, no remote document shipping, no publishing/accounts/secrets/license changes without authorization, `.cache/` ignored, synthetic fixtures.
+
+## 6. Validation gates
+
+- Local gate declared in `package.json` → `bun run validate` (today: documents stage; it grows real typecheck/test steps as product code lands).
+- `delendai work publish` runs the gate on the merge candidate; nothing lands uncertified.
+- Release PRs to `main` must pass the same gate and the repo CI once it exists.
