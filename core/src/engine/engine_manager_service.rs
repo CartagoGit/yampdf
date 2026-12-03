@@ -13,8 +13,8 @@ use std::time::{Duration, Instant};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
-use crate::engine_service::{cache_dir, package_home};
-use crate::errors_constant::{
+use crate::engine::engine_service::{cache_dir, package_home};
+use crate::contract::errors_constant::{
     YamPdfError, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
 };
 

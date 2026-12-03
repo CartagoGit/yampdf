@@ -21,11 +21,11 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 
 [[bin]]
 name = "yampdf-worker"
-path = "src/bin/yampdf_worker.rs"
+path = "src/bin/yampdf_worker/main.rs"
 
 [[bin]]
 name = "yampdf-engine"
-path = "src/bin/yampdf_engine.rs"
+path = "src/bin/yampdf_engine/main.rs"
 
 [profile.release]
 lto = "thin"

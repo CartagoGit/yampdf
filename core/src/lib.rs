@@ -10,18 +10,27 @@
 //! Module naming follows the repo-wide convention (policy §3.1): Rust cannot
 //! use dots in module names, so the pertinent format is {name}_{type}.rs.
 
-pub mod errors_constant;
-pub mod job_contract;
-pub mod engine_service;
-pub mod render_service;
-pub mod capi_service;
-pub mod pdf_service;
-pub mod save_service;
-pub mod styles_service;
-pub mod planner_service;
-pub mod worker_service;
-pub mod compose_service;
-pub mod engine_manager_service;
+// Architectural domains — each folder owns one responsibility (policy §3.1
+// naming: Rust module identifiers cannot contain points, so {name}_{type}.rs).
+pub mod abi;
+pub mod contract;
+pub mod engine;
+pub mod io;
+pub mod pdf;
+pub mod render;
+pub mod styles;
+pub mod transport;
+
+// Stable public paths: consumers use yampdf::job_contract, yampdf::pdf_service,
+// etc. regardless of the internal domain layout.
+pub use contract::{errors_constant, job_contract};
+pub use engine::{engine_manager_service, engine_service};
+pub use render::{planner_service, render_service};
+pub use pdf::{compose_service, pdf_service};
+pub use io::save_service;
+pub use styles::styles_service;
+pub use transport::worker_service;
+pub use abi::capi_service;
 
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};

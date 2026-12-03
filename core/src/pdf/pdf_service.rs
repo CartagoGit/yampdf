@@ -10,7 +10,7 @@
 use lopdf::{Document, Object, ObjectId};
 use std::collections::BTreeMap;
 
-use crate::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
+use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 

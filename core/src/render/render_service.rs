@@ -15,9 +15,9 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
-use crate::engine_service::{ensure_engine, no_sandbox};
-use crate::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
-use crate::job_contract::{size_mm, RenderJob};
+use crate::engine::engine_service::{ensure_engine, no_sandbox};
+use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
+use crate::contract::job_contract::{size_mm, RenderJob};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
@@ -286,7 +286,7 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
             }
             other => {
                 return Err(YamPdfError::new(
-                    crate::errors_constant::COMPILE_FAILED,
+                    crate::contract::errors_constant::COMPILE_FAILED,
                     "render",
                     format!("{other} styles must be compiled by the styles service (Dart Sass) before staging"),
                 ));

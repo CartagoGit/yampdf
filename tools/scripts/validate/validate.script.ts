@@ -10,6 +10,7 @@
 //  6. Tools convention: no .sh/.mjs tools outside documented necessity exceptions.
 // When product code lands, this gate grows real typecheck/test steps; until
 // then it must never claim to test code that does not exist.
+import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -251,6 +252,47 @@ function checkDependabot(): void {
 	ok('dependabot watches core/ (cargo) + npm/pip/composer/actions');
 }
 
+function checkRustNaming(): void {
+	// Owner naming rule, Rust-pertinent format (policy §3.1): module
+	// identifiers cannot contain points (compiler constraint), so every Rust
+	// source is {name}_{type}.rs; lib.rs / main.rs / mod.rs are the resolver
+	// barrels (same role as index.ts). Domain folders group responsibilities.
+	const crateDir = join(root, 'core', 'src');
+	if (!existsSync(crateDir)) { fail('core/src', 'Rust crate sources missing'); return; }
+	const allowed = /^(lib|main|mod)\.rs$/u;
+	const typed = /^[a-z0-9]+(_[a-z0-9]+)*_[a-z]+\.rs$/u;
+	let n = 0;
+	for (const p of walkFiles(crateDir)) {
+		const base = p.split('/').pop()!;
+		if (!base.endsWith('.rs')) continue;
+		n++;
+		if (!allowed.test(base) && !typed.test(base)) fail(p.slice(root.length + 1), 'Rust source must be {name}_{type}.rs (points are illegal in module names) or lib/main/mod.rs');
+	}
+	// Architectural domains: each responsibility owns a folder with a barrel.
+	for (const domain of ['contract', 'engine', 'render', 'pdf', 'io', 'styles', 'transport', 'abi']) {
+		if (!existsSync(join(crateDir, domain, 'mod.rs'))) fail(`core/src/${domain}`, 'domain folder missing its mod.rs barrel');
+	}
+	ok(`Rust naming audited (${n} files, {name}_{type}.rs) + 8 domain folders`);
+}
+
+function checkNoBytecode(): void {
+	// Build artifacts never enter version control (owner: no legacy remnants).
+	// __pycache__/*.pyc were tracked historically — audit the INDEX, not the
+	// working tree (tests regenerate them locally and gitignore hides them).
+	const r = spawnSync('git', ['ls-files'], { cwd: root, encoding: 'utf8' });
+	const tracked = (r.stdout ?? '').split('\n').filter((f) => /__pycache__|\.pyc$/u.test(f));
+	if (tracked.length > 0) fail('git index', `tracked bytecode: ${tracked.slice(0, 3).join(', ')} — remove from version control`);
+	else ok('no tracked bytecode (__pycache__/.pyc)');
+	// No legacy wording in product surfaces: the project reads as designed
+	// from scratch (honest status is 'pre-alpha, contract v0', never PROVISIONAL).
+	const surfaces = ['bindings/ts/package.json', 'bindings/ts/src/index.ts', 'bindings/python/pyproject.toml', 'bindings/php/composer.json', 'core/contract/job.schema.json', 'tools/scripts/package/build-package.script.ts', 'docs/packaging.md', 'bindings/README.md'];
+	for (const rel of surfaces) {
+		const p = join(root, rel);
+		if (existsSync(p) && /PROVISIONAL/u.test(readFileSync(p, 'utf8'))) fail(rel, 'legacy PROVISIONAL wording — use pre-alpha, contract v0');
+	}
+	ok('no legacy PROVISIONAL wording in product surfaces');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -260,6 +302,8 @@ const steps: Record<string, () => void> = {
 	tools: checkToolsConvention,
 	bindingPaths: checkCrossLanguagePaths,
 	dependabot: checkDependabot,
+	rustNaming: checkRustNaming,
+	bytecode: checkNoBytecode,
 };
 
 console.log('yampdf validate (documents stage)');

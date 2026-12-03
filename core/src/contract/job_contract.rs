@@ -5,7 +5,7 @@
 
 use serde_json::Value;
 
-use crate::errors_constant::{YamPdfError, INVALID_INPUT};
+use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
 
 pub const CONTRACT_VERSION: u64 = 0;
 
@@ -209,7 +209,7 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             }
             let Some(count) = count else {
                 return Err(YamPdfError::new(
-                    crate::errors_constant::UNSUPPORTED_CAPABILITY,
+                    crate::contract::errors_constant::UNSUPPORTED_CAPABILITY,
                     "repeat",
                     "data+template repeat runs in the host SDK (callback never ships to the core); use the host adapter",
                 ));

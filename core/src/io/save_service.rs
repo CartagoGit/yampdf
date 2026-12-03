@@ -4,7 +4,7 @@
 
 use std::path::{Path, PathBuf};
 
-use crate::errors_constant::{YamPdfError, IO_ERROR, RESOURCE_MISSING};
+use crate::contract::errors_constant::{YamPdfError, IO_ERROR, RESOURCE_MISSING};
 
 pub struct SaveOptions {
     pub overwrite: bool,
