@@ -67,6 +67,8 @@ This slim distribution contains NO bundled third-party binaries. It declares:
 | pypdf | compose imposition, NOT bundled | BSD-3-Clause | yampdf-toolbox image (pypdf 5.1.0) |
 | Dart Sass | scss/sass compilation, NOT bundled | MIT | yampdf-toolbox image (1.83.4) |
 | Bun runtime | compile-time only (worker is self-contained) | MIT | build machine |
+| Prettier (standalone) | preview editor Format button, bundled in UI | MIT | npm devDependency, bundled by Bun.build |
+| pdf.js (pdfjs-dist) | preview PDF page rendering, bundled in UI + worker served locally | Apache-2.0 | npm dependency, bundled/served same-origin |
 
 The compiled yampdf-worker embeds the Bun runtime (MIT) and YamPdf's own
 BSD-3-Clause code. No GPL components. Engine/license review for a FULL

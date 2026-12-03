@@ -62,6 +62,14 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/style.css') {
 					return new Response(Bun.file(join(HERE, 'ui/style.css')), { headers: { 'content-type': 'text/css; charset=utf-8' } });
 				}
+				if (url.pathname === '/favicon.svg') {
+					// Canonical brand asset, referenced in place (policy §4: never copied).
+					return new Response(Bun.file(join(HERE, '../../../assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname === '/pdf.worker.js') {
+					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
+					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+				}
 				if (url.pathname === '/api/health') {
 					const s = engineStatus('pinned');
 					return json({ ok: true, engine: { available: s.available, version: s.version }, version: '0.3.0-preview' });
