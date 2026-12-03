@@ -9,11 +9,16 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   executable by every SDK) — 7 minimum-list cases rendered to real PDFs and
   verified by an independent qpdf oracle (page count + mm geometry). Never
   PDF-hash-only comparison (timestamps/IDs vary).
-- **Core suites**: contract validation, planner (render/batch/repeat),
-  styles (real Dart Sass), PDF backend (merge/split/inspect), compose
-  (imposition, no scaling, OVERFLOW), save (atomic, no overwrite), worker
-  (framed transport), engine manager (pinned/offline, verified provisioning,
-  locks, negative tests), paths (repo + packaged layout).
+- **Core suites** (`cargo test --release`, real PDFs): contract validation,
+  planner (render/batch/repeat/compose), PDF backend (merge/split/inspect via
+  lopdf), imposition geometry, save (atomic, no overwrite), worker (framed
+  transport), engine manager (pinned/offline, verified provisioning, locks,
+  negative tests), paths (repo + packaged layout).
+- **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
+  every case rendered by the native core, qpdf-judged, zero orphans.
+- **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
+  engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
+  + independent qpdf oracle; never another yampdf path as judge.
 - **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
   failure cleanup (zero orphan processes asserted), two simultaneous jobs,
   blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
@@ -26,8 +31,8 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
   zero orphans; direct-CLI cold baseline compared.
 - **CI per change**: gate (validate + tsc) + core-suite (engine cached,
-  toolbox built, core + TS binding + Python smoke) + always-run aggregator
-  for branch protection.
+  toolbox built, cargo test + native fixtures + TS binding + Python smoke)
+  + always-run aggregator for branch protection.
 
 ## Deferred honestly (not claimed)
 

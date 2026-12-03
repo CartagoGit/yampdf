@@ -60,4 +60,4 @@ land as its own proposal with CI-validated upstream candidates.
   traversal). Passing tests ≠ demonstrated security (security doc).
 - No resident update process; no network call per label (a job pins its
   version at start; provisioning happens once, before the first render).
-- No engine redistribution in packages (license review pending, S6 doc).
+- No engine redistribution in packages (license review pending, docs/packaging.md).
