@@ -6,7 +6,7 @@ namespace YamPdf;
 require_once __DIR__ . '/Client.php';
 
 /**
- * Functional API (PROVISIONAL v0, pre-alpha). Nothing runs on include.
+ * Functional API (pre-alpha, contract v0). Nothing runs on include.
  * Host callbacks stay in PHP; the worker only sees resolved render jobs.
  */
 

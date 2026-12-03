@@ -82,7 +82,7 @@ MIT, base64 MIT/Apache-2.0). No GPL components. No Bun runtime embedded. Engine/
 package (bundled runtime) is tracked in docs/packaging.md.
 `;
 writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
-const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (PROVISIONAL, pre-alpha)
+const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (pre-alpha, contract v0)
 
 Contract v0 may change before v1. No registry publication yet.
 
