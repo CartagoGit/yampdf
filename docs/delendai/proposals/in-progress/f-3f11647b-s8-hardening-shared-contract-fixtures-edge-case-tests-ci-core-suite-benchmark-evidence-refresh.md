@@ -2,12 +2,16 @@
 id: f-3f11647b
 title: "S8: hardening — shared contract fixtures, edge-case tests, CI core suite, benchmark evidence refresh"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:35:48.472Z
+last-transition-id: 68f90812-4ac6-467f-80f7-1ddc41778ed3
+last-correlation-id: 68f90812-4ac6-467f-80f7-1ddc41778ed3
+last-transition-from: ready
+last-transition-at: 2026-12-03T07:36:09.806Z
 ---
 
 # f-3f11647b — S8: hardening — shared contract fixtures, edge-case tests, CI core suite, benchmark evidence refresh
