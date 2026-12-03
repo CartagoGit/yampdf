@@ -1,0 +1,19 @@
+# YamPdf — never commit business data, credentials or caches
+.cache/
+node_modules/
+*.log
+.DS_Store
+
+# Build outputs (populated as sprints land)
+dist/
+target/
+*.tsbuildinfo
+
+# Local env / secrets
+.env
+.env.*
+!.env.example
+
+# Test artifacts (real PDFs from fixtures go to the cache, not the repo)
+.tmp/
+artifacts/
