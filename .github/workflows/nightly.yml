@@ -118,6 +118,8 @@ jobs:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
       - run: bun run fetch-engine
+      - name: Build toolbox image (qpdf oracle for the parity bench)
+        run: bun run toolbox build
       - name: Parity bench (cold/warm timings recorded)
         run: bun run test:parity
       - uses: actions/upload-artifact@v4

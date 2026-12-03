@@ -86,6 +86,8 @@ jobs:
           key: engine-${{ runner.os }}-158.0.8127.107
       - name: Provision pinned engine (verified SHA-256)
         run: bun run fetch-engine
+      - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
+        run: bun run toolbox build
       - name: Rust core tests (real renders + lopdf, sequential)
         run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
       - name: Shared contract fixtures (native core, qpdf oracle)

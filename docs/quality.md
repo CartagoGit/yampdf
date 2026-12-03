@@ -33,7 +33,8 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
   PR (`pr.yml`): changed-surface selection — docs-only PRs run just the
   documents gate + typecheck + workflow audit; core/tools changes add the
-  Rust suite + fixtures + pdf-parity; core/bindings changes add every Tier-1
+  Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
+  core/bindings changes add every Tier-1
   consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
   worker-parity with PHP in the toolbox) + the preview suite; one aggregator
   ALWAYS runs for branch protection; obsolete runs cancelled. Nightly
@@ -54,8 +55,11 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
   does not prove them. No support claimed until native installation tests.
 - **PHP in GitHub CI**: the toolbox image is not published to any registry;
-  CI builds it per job (`bun run toolbox build`, one small reusable image —
-  no docker-in-docker). Local pre-publish gate also runs
+  every job that consumes it — PHP legs, worker-parity AND the qpdf-oracle
+  gates (fixtures, pdf-parity, planner-parity, parity bench) — builds it
+  first (`bun run toolbox build`, one small reusable image — no
+  docker-in-docker). The workflow audit checks this PER JOB, so a job can
+  never silently rely on another job's image. Local pre-publish gate also runs
   `bun tools/scripts/bindings/test-bindings.script.ts`.
 - **Security scanning** (scheduled dependency/container advisories beyond
   Dependabot version updates).
