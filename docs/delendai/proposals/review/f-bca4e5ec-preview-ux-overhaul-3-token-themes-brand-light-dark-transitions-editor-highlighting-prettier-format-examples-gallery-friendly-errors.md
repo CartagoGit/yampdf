@@ -2,16 +2,16 @@
 id: f-bca4e5ec
 title: "Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T10:58:02.635Z
-last-transition-id: 770410f2-e862-4abc-814b-59e3f115ac0b
-last-correlation-id: 770410f2-e862-4abc-814b-59e3f115ac0b
-last-transition-from: ready
-last-transition-at: 2026-12-03T10:58:32.407Z
+last-transition-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
+last-correlation-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T11:39:25.049Z
 ---
 
 # f-bca4e5ec — Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors
@@ -44,6 +44,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
   - "`bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `5adb5f7a14c3`
 
 ### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
 - **Status**: review
@@ -55,6 +56,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
   - "`bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `5adb5f7a14c3`
 
 ### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
 - **Status**: review
@@ -66,15 +68,19 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
   - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `5adb5f7a14c3`
 
 ### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/reader.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/preview/reader.spec.ts` exits 0: viewer supports fullscreen + zoom controls, PDF export/open route serves the rendered bytes inline, gallery ships >=8 examples including >=2 multi-page documents, multi-label sheet and mixed page sizes"
+- review-state: in_review
+- review-implementer: qwen-4-max
+- shipped-in: `5adb5f7a14c3`
 
 ## acceptance
 
