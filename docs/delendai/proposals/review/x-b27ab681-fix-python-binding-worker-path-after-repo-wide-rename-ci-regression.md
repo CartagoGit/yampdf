@@ -40,9 +40,9 @@ CI on release PR #6 failed: bindings/python/src/yampdf/client.py still pointed a
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with the new cross-language audit: every core module path referenced by bindings/python and bindings/php exists on disk; `python3 bindings/python/tests/test_contract.py` passes locally (host python3 + bun worker) proving the fixed path renders a real PDF"
+- shipped-in: `eb50a29d3ed4`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- shipped-in: `eb50a29d3ed4`
 
 ## acceptance
 
