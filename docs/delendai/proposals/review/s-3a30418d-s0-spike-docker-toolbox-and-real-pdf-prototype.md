@@ -2,16 +2,16 @@
 id: s-3a30418d
 title: "S0 spike: Docker toolbox and real PDF prototype"
 kind: spike
-status: in-progress
+status: review
 type: proposal
 track: s0
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T01:36:14.703Z
-last-transition-id: 92912e82-7670-477d-96e9-075ce32e5c22
-last-correlation-id: 92912e82-7670-477d-96e9-075ce32e5c22
-last-transition-from: ready
-last-transition-at: 2026-12-03T02:09:04.911Z
+last-transition-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
+last-correlation-id: ca1f0b13-03c8-499f-9cfe-1ad346a36e1e
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T02:09:08.556Z
 ---
 
 # s-3a30418d — S0 spike: Docker toolbox and real PDF prototype
@@ -45,6 +45,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
   - "`docker build -t yampdf-toolbox docker/toolbox` exits 0 and `docker run yampdf-toolbox php -v` prints a PHP version"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `73d730ac154e`
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
 - **Status**: review
@@ -55,6 +56,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
   - "`node spike/render.mjs` exits 0 producing a label PDF whose measured MediaBox is 100x50mm within 0.2mm"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `73d730ac154e`
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
 - **Status**: review
@@ -65,6 +67,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
   - "`node spike/bench.mjs` exits 0 recording 1/100 label timings and RSS with zero orphan chrome processes afterwards"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `73d730ac154e`
 
 ## acceptance
 
