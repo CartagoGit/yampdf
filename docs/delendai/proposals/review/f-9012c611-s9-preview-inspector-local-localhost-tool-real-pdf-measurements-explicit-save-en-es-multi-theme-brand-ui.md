@@ -12,6 +12,8 @@ last-transition-id: c092101b-82b6-4786-94e0-8f59f2079a5f
 last-correlation-id: c092101b-82b6-4786-94e0-8f59f2079a5f
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T09:10:49.689Z
+shipped-in:
+  - "6834ef614c35"
 ---
 
 # f-9012c611 — S9: preview inspector — local localhost tool, real PDF + measurements + explicit save, en/es + multi-theme brand UI
@@ -36,15 +38,17 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
 - global_gate: none
 
 ### S1 — Preview server: localhost-only API over the real core (render/inspect/save/health)
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/preview/preview.script.ts`, `new:tools/scripts/preview/preview.spec.ts`
 - **Gate**: none
 - **Decisions**: Bun.serve port configurable (default 4780), import.meta.main guard so tests import createPreviewServer; last rendered PDF kept in memory only (no business data persisted); save delegates to core/io/save
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0: server binds 127.0.0.1 only, POST /api/render returns real PDF bytes, /api/inspect reports qpdf measurements, /api/save refuses overwrite by default and writes explicitly, /api/health reports engine status, zero orphan engines after close"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `6834ef614c35`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 6834ef614c35, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: 11/11 pass 192 expects; LIVE API verified with curl: health engine 158.0.8127.107 available, render 200 application/pdf %PD… — localhost-only Bun.serve; PDF in memory only, explicit save via core/io/save; no business data persisted
 
 ### S2 — Inspector UI: en/es i18n + light/dark brand themes, PDF view + measurements + explicit save
 - **Status**: review
