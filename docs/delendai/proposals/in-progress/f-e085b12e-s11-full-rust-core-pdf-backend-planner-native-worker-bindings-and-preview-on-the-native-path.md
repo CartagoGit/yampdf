@@ -2,12 +2,16 @@
 id: f-e085b12e
 title: "S11 full Rust core: PDF backend, planner, native worker, bindings and preview on the native path"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T15:10:02.674Z
+last-transition-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
+last-correlation-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
+last-transition-from: ready
+last-transition-at: 2026-12-03T15:39:25.624Z
 ---
 
 # f-e085b12e — S11 full Rust core: PDF backend, planner, native worker, bindings and preview on the native path
