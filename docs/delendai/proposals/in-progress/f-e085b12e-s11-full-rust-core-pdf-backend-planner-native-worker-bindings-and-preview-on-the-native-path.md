@@ -12,6 +12,8 @@ last-transition-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
 last-correlation-id: 205a712c-710c-4af8-a231-2ddf7d0784a8
 last-transition-from: ready
 last-transition-at: 2026-12-03T15:39:25.624Z
+shipped-in:
+  - "7b949b03"
 ---
 
 # f-e085b12e — S11 full Rust core: PDF backend, planner, native worker, bindings and preview on the native path
@@ -36,14 +38,16 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - global_gate: none
 
 ### S1 — Rust PDF backend: merge/split/inspect via lopdf + atomic save, qpdf-oracle parity
-- **Status**: review
+- **Status**: done
 - **Files**: `rust-core/Cargo.toml`, `rust-core/tests/parity_spec.rs`, `new:rust-core/src/pdf_service.rs`, `new:rust-core/src/save_service.rs`, `new:tools/scripts/rust/pdf-parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/rust/pdf-parity.script.ts` exits 0: Rust merge/split/inspect (lopdf, no Docker, no browser) match qpdf oracle page counts and MediaBoxes within 0.01mm on mixed-size fixtures, split ranges are 1-based public indexing, damaged PDFs return PDF_INVALID, save is atomic with no-overwrite default and IO_ERROR on refusal"
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 7b949b03, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree at 6c81ce1b: exit 0, 'PDF PARITY PASS (5 rust pdf tests + cross-oracle checks)'; merge parity 3 pages boxes delta<=0.01mm (rust 1… — independently reproduced; delivering commit 9f09377 (sources verified via git show --stat despite src-strip bug in Files); evidence commit is landed merge 7b949b03 as the engine requires
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
 - **Status**: review
