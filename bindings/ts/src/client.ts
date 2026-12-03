@@ -2,6 +2,7 @@
 // per call batch), speaks the framed protocol, surfaces stable error codes.
 // Never searches PATH for an engine; never downloads anything on import.
 import { spawnSync } from 'node:child_process';
+import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -9,6 +10,13 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 /** Repo root (workspace layout; packaging resolves this at build time, S6). */
 const ROOT = join(HERE, '../../..');
 const WORKER = join(ROOT, 'core/worker/worker.ts');
+/** Packaged layout: a compiled yampdf-worker sits at the package root and
+ * needs no bun runtime; prefer it when present (S6 slim TAR). */
+const COMPILED_WORKER = join(ROOT, 'yampdf-worker');
+function workerCmd(runtime?: string): { cmd: string; args: string[] } {
+	if (existsSync(COMPILED_WORKER)) return { cmd: COMPILED_WORKER, args: [] };
+	return { cmd: runtime ?? 'bun', args: [WORKER] };
+}
 
 export interface ClientOptions {
 	/** Explicit approved engine path (never PATH search). */
@@ -30,7 +38,8 @@ interface Frame { ok: boolean; kind?: 'pdf' | 'json'; payloadLength?: number; co
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
 export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer | unknown)[] {
-	const r = spawnSync(opts.runtime ?? 'bun', [WORKER], {
+	const w = workerCmd(opts.runtime);
+	const r = spawnSync(w.cmd, w.args, {
 		input: jobs.map((j) => JSON.stringify(j)).join('\n'),
 		cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
 		timeout: opts.timeoutMs ?? 120000,
@@ -43,7 +52,8 @@ export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer |
 
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}): Buffer[] {
-	const r = spawnSync(opts.runtime ?? 'bun', [WORKER], {
+	const w = workerCmd(opts.runtime);
+	const r = spawnSync(w.cmd, w.args, {
 		input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
 		timeout: opts.timeoutMs ?? 120000,
 		env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
