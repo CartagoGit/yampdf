@@ -79,7 +79,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test design.spec.ts exit 0, 12 pass 0 fail, 56 expect() calls (standalone run); also 12/12 with… — independently reproduced in review worktree; design.spec ships 12 tests (not the 15 anticipated in the handoff), all passing
 
 ### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/reader.spec.ts`
 - **Gate**: lint
@@ -87,8 +87,10 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - acceptance:
   - "`bun test tools/scripts/preview/reader.spec.ts` exits 0: viewer supports fullscreen + zoom controls, PDF export/open route serves the rendered bytes inline, gallery ships >=8 examples including >=2 multi-page documents, multi-label sheet and mixed page sizes"
 - shipped-in: `5adb5f7a14c3`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 13/13 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3 with fetched chrome-headless-shell engine 158.0.8127.107: bun test reader.spec.ts exit 0, 13 pass 0 … — independently reproduced in review worktree; reader.spec ships 13 tests (not the 14 anticipated in the handoff), all passing
 
 ## acceptance
 
