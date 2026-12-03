@@ -20,7 +20,7 @@ jobs:
       matrix:
         runtime: [bun, node, python, php]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -70,7 +70,7 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -101,7 +101,7 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
