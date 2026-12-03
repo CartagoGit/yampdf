@@ -2,16 +2,16 @@
 id: v-8c2c694f
 title: "Target reuse in render session to close the batch gap"
 kind: perf
-status: in-progress
+status: review
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:24:03.751Z
-last-transition-id: 77078315-140a-413b-b05b-2f1bfecadc29
-last-correlation-id: 77078315-140a-413b-b05b-2f1bfecadc29
-last-transition-from: ready
-last-transition-at: 2026-12-03T03:28:59.722Z
+last-transition-id: 465639d9-5645-45cd-9c19-6c1ce923967c
+last-correlation-id: 465639d9-5645-45cd-9c19-6c1ce923967c
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T03:29:05.514Z
 ---
 
 # v-8c2c694f — Target reuse in render session to close the batch gap
@@ -43,6 +43,7 @@ S1-RESULTS measured 52.9-55.1 ms/label with load-only waits; 100 labels = 5.29s 
   - "`bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with cleanupPass true and re-measured numbers recorded in S1-RESULTS.md"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `e694616af416`
 
 ## acceptance
 
