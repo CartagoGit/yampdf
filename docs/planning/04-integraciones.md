@@ -1,38 +1,38 @@
-# 04 — Integraciones y publicación
+# 04 — Integrations and publishing
 
-## Estrategia
-Un repositorio y una versión de contrato. Compilar core/worker/FFI por target OS/arquitectura/libc, no por lenguaje. Los adaptadores pueden exigir compilación adicional para sus ABI. El coste real no es solo CPU: empaquetado, soporte, compatibilidad de runtimes, seguridad y políticas de registros. Agnóstico significa contrato interoperable, no soporte certificado de todo.
+## Strategy
+One repository and one contract version. Compile core/worker/FFI per target OS/architecture/libc, not per language. Adapters may require additional compilation for their ABIs. The real cost is not only CPU: packaging, support, runtime compatibility, security and registry policies. Agnostic means an interoperable contract, not certified support for everything.
 
-| Ecosistema | Distribución prevista | Adaptador candidato / notas |
+| Ecosystem | Planned distribution | Candidate adapter / notes |
 |---|---|---|
-| JS/TS | npm; Bun, pnpm, Yarn consumen npm | ESM/CJS si se valida, worker privado inicialmente; Node-API opcional, comprobar Bun por separado |
-| PHP | Packagist/Composer | wrapper puro con proc_open seguro o FFI optativa; no depender de scripts de dependencias ni extensión PHP propia |
-| Python | PyPI | wheel por plataforma con worker, o PyO3/maturin abi3 si aporta valor; verificar instalación sin compilador |
-| Rust | crates.io | API directa; separar dependencias nativas y distribución de runtimes |
-| C / C++ | TAR/ZIP y posteriormente Conan/vcpkg | header C ABI, biblioteca, ejemplo CMake y ownership documentado |
-| C#/F#/VB.NET | NuGet | P/Invoke, native runtime assets por RID |
-| Java/Kotlin/Scala | Maven Central | JVM FFM o JNI; validar versiones JDK y carga nativa |
-| Go | Go Modules | worker o cgo; comprobar cross-compilation |
-| Ruby | RubyGems | FFI o gems por plataforma |
-| Dart | pub.dev | dart:ffi; escritorio primero |
-| Swift/Obj-C | SwiftPM; CocoaPods si demanda | C ABI, macOS primero, iOS no prometido |
-| Elixir/Erlang | Hex | worker/Port o NIF con scheduler seguro |
-| Lua | LuaRocks | C module / FFI según runtime |
-| Julia | General/JLL | ccall y distribución binaria |
-| R | CRAN | .Call; revisar restricciones de descargas durante tests/ejecución |
+| JS/TS | npm; Bun, pnpm, Yarn consume npm | ESM/CJS if validated, private worker initially; Node-API optional, check Bun separately |
+| PHP | Packagist/Composer | pure wrapper with safe proc_open or optional FFI; do not depend on dependency scripts or an own PHP extension |
+| Python | PyPI | per-platform wheel with worker, or PyO3/maturin abi3 if it adds value; verify installation without a compiler |
+| Rust | crates.io | direct API; separate native dependencies from runtime distribution |
+| C / C++ | TAR/ZIP and later Conan/vcpkg | C ABI header, library, CMake example and documented ownership |
+| C#/F#/VB.NET | NuGet | P/Invoke, native runtime assets per RID |
+| Java/Kotlin/Scala | Maven Central | JVM FFM or JNI; validate JDK versions and native loading |
+| Go | Go Modules | worker or cgo; check cross-compilation |
+| Ruby | RubyGems | FFI or per-platform gems |
+| Dart | pub.dev | dart:ffi; desktop first |
+| Swift/Obj-C | SwiftPM; CocoaPods if demand | C ABI, macOS first, iOS not promised |
+| Elixir/Erlang | Hex | worker/Port or NIF with safe scheduler |
+| Lua | LuaRocks | C module / FFI depending on runtime |
+| Julia | General/JLL | ccall and binary distribution |
+| R | CRAN | .Call; review download restrictions during tests/execution |
 | Perl | CPAN | FFI |
 | Haskell | Hackage | FFI |
 | OCaml | opam | C stubs / ctypes |
 
-Las filas posteriores a JS/PHP/Python/Rust/C son guía de expansión, no implementaciones comprometidas. Para cada nuevo lenguaje exigir maintainer, pruebas de contrato, instalación, recursos, límites, error/cancelación y release dry-run. No anunciar plataforma solo porque compila.
+Rows after JS/PHP/Python/Rust/C are an expansion guide, not committed implementations. For each new language require a maintainer, contract tests, installation, resources, limits, error/cancellation and release dry-run. Do not announce a platform just because it compiles.
 
-## Empaquetado
-Paquetes ligeros incluyen wrapper, selector de plataforma y, si políticas/tamaño lo permiten, core nativo. Componentes pesados se descargan con política configurada o se proporcionan en paquete full. Sin scripts postinstall obligatorios, especialmente Composer. No usar downloads no verificadas; no exigir compilador al instalar en targets oficialmente soportados. Disponibilidad offline tras aprovisionamiento o full; error claro si el motor no existe. No descargar nada al importar. Permitir ruta de motor explícita aprobada, no ejecutar cualquier binario encontrado en PATH.
+## Packaging
+Lightweight packages include the wrapper, platform selector and, if policies/size allow, the native core. Heavy components are downloaded with a configured policy or provided in a full package. No mandatory postinstall scripts, especially Composer. No unverified downloads; do not require a compiler when installing on officially supported targets. Offline availability after provisioning or full; clear error if the engine does not exist. Do not download anything on import. Allow an explicit approved engine path, do not execute any binary found on PATH.
 
-Distribución independiente `yampdf-{target}-{version}.{tar.gz,zip}`: lib, include, worker privado opcional, CLI de desarrollo opcional, ejemplos, licencia, licencias terceros, SBOM, checksums y firma/metadatos. Slim sin runtime HTML; full con runtime permitido por licencia, fuentes redistribuibles y dependencias declaradas. Source TAR separado. Paquetes y nombres son propuestas: comprobar disponibilidad y permisos, firmas y límites de cada registro. No afirmar que Chrome for Testing se puede redistribuir sin revisar licencia aplicable y términos.
+Standalone distribution `yampdf-{target}-{version}.{tar.gz,zip}`: lib, include, optional private worker, optional development CLI, examples, license, third-party licenses, SBOM, checksums and signature/metadata. Slim without HTML runtime; full with a license-permitted runtime, redistributable fonts and declared dependencies. Separate source TAR. Package and names are proposals: check availability and permissions, signatures and limits of each registry. Do not claim Chrome for Testing can be redistributed without reviewing the applicable license and terms.
 
-## Plataformas
-Primer spike Linux x64 glibc. Añadir macOS ARM64, Windows x64 y Linux ARM64 con binarios reales verificados. Linux musl/Alpine, macOS x64 y Windows ARM64 son posteriores. Docker Linux no prueba Windows/macOS. Distinguir soporte del núcleo PDF del soporte de Chromium y del visor. Hosting compartido, serverless, móvil, web y edge requieren capacidades específicas. Navegador normal: print DOM o WASM PDF limitado, no exportación universal de HTML a PDF binario.
+## Platforms
+First spike Linux x64 glibc. Add macOS ARM64, Windows x64 and Linux ARM64 with real verified binaries. Linux musl/Alpine, macOS x64 and Windows ARM64 come later. Linux Docker does not prove Windows/macOS. Distinguish PDF core support from Chromium support and from the viewer. Shared hosting, serverless, mobile, web and edge require specific capabilities. Normal browser: print DOM or limited WASM PDF, not universal export of HTML to binary PDF.
 
-## Automatización y versionado
-SemVer del core y wrappers; ABI/protocolo y motor tienen versiones independientes. Manifest de compatibilidad declara qué core soporta qué motores y plataformas. Construir artefactos una vez por target, reutilizarlos en paquetes, firmar y publicar mismos hashes probados. Release en fases: staging, smoke de paquete final, aprobación, publicar, verificar instalación desde registro, reconciliar fallos parciales (no fingir rollback de versiones inmutables). Credenciales/identidad de publicación por registro, OIDC cuando se admita; PR sin secretos. No publicar nada automáticamente mientras se desarrolla el prototipo.
+## Automation and versioning
+SemVer for the core and wrappers; ABI/protocol and engine have independent versions. A compatibility manifest declares which core supports which engines and platforms. Build artifacts once per target, reuse them in packages, sign and publish the same tested hashes. Release in phases: staging, final-package smoke, approval, publish, verify installation from the registry, reconcile partial failures (do not pretend to roll back immutable versions). Publishing credentials/identity per registry, OIDC when supported; PRs without secrets. Do not publish anything automatically while the prototype is being developed.
