@@ -31,12 +31,14 @@ The preview UX overhaul (f-bca4e5ec, 4 independently approved slices) is a user-
 - global_gate: none
 
 ### S1 — Version bump, changelog and README status for v0.5.0
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`, `README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with package.json version 0.5.0, a CHANGELOG.md v0.5.0 entry describing the preview UX overhaul, and README.md status reflecting v0.5.0 and 166 tests"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
