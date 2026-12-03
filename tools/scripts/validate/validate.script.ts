@@ -227,6 +227,23 @@ function checkCrossLanguagePaths(): void {
 	ok('bindings reference the native Rust worker only (no TS-worker fallback)');
 }
 
+function checkDependabot(): void {
+	// Libraries stay current (owner requirement): dependabot must watch the
+	// Rust crate at /core and every adapter package ecosystem.
+	const p = join(root, '.github/dependabot.yml');
+	if (!existsSync(p)) { fail('.github/dependabot.yml', 'missing — dependency updates are not automated'); return; }
+	const text = readFileSync(p, 'utf8');
+	if (!/^version: 2$/mu.test(text)) fail('.github/dependabot.yml', 'must declare version: 2');
+	for (const [eco, dir] of [['cargo', '/core'], ['npm', '/'], ['pip', '/bindings/python'], ['composer', '/bindings/php'], ['github-actions', '/']] as const) {
+		// Find the ecosystem entry, then require its directory line nearby.
+		const i = text.indexOf(`package-ecosystem: "${eco}"`);
+		if (i < 0) { fail('.github/dependabot.yml', `missing ${eco} ecosystem`); continue; }
+		const block = text.slice(i, text.indexOf('package-ecosystem:', i + 1) > 0 ? text.indexOf('package-ecosystem:', i + 1) : text.length);
+		if (!block.includes(`directory: "${dir}"`)) fail('.github/dependabot.yml', `missing ${eco} updates for ${dir}`);
+	}
+	ok('dependabot watches core/ (cargo) + npm/pip/composer/actions');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -235,6 +252,7 @@ const steps: Record<string, () => void> = {
 	proposals: checkProposals,
 	tools: checkToolsConvention,
 	bindingPaths: checkCrossLanguagePaths,
+	dependabot: checkDependabot,
 };
 
 console.log('yampdf validate (documents stage)');
