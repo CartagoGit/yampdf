@@ -2,12 +2,16 @@
 id: s-3a30418d
 title: "S0 spike: Docker toolbox and real PDF prototype"
 kind: spike
-status: ready
+status: in-progress
 type: proposal
 track: s0
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T01:36:14.703Z
+last-transition-id: 92912e82-7670-477d-96e9-075ce32e5c22
+last-correlation-id: 92912e82-7670-477d-96e9-075ce32e5c22
+last-transition-from: ready
+last-transition-at: 2026-12-03T02:09:04.911Z
 ---
 
 # s-3a30418d — S0 spike: Docker toolbox and real PDF prototype
