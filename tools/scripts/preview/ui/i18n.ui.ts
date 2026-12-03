@@ -56,6 +56,13 @@ export const STRINGS = {
 	editorPanel: { en: 'Editor', es: 'Editor' },
 	resultPanel: { en: 'Result', es: 'Resultado' },
 	emptyPreview: { en: 'The rendered PDF will appear here', es: 'El PDF generado aparecerá aquí' },
+	zoomOutTitle: { en: 'Zoom out', es: 'Alejar' },
+	zoomInTitle: { en: 'Zoom in', es: 'Acercar' },
+	fitWidthTitle: { en: 'Fit width', es: 'Ajustar al ancho' },
+	fullscreenTitle: { en: 'Fullscreen reader (Esc to exit)', es: 'Lector a pantalla completa (Esc para salir)' },
+	openPdfTitle: { en: 'Open in the browser PDF viewer', es: 'Abrir en el visor de PDF del navegador' },
+	downloadTitle: { en: 'Download PDF', es: 'Descargar PDF' },
+	noPdfYet: { en: 'Render a PDF first', es: 'Genera un PDF primero' },
 } as const;
 
 export type StringKey = keyof typeof STRINGS;

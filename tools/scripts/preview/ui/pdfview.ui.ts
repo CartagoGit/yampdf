@@ -8,14 +8,17 @@ import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
 
-/** Render every page of the PDF bytes into canvases at a readable scale. */
-export async function renderPdfToCanvases(bytes: ArrayBuffer, maxWidthPx: number): Promise<HTMLCanvasElement[]> {
+/** Render every page of the PDF bytes into canvases at a readable scale.
+ * `zoom` multiplies the fit-width scale (1 = fit). Caller keeps a copy of the
+ * bytes: pdf.js transfers (detaches) the buffer it receives. */
+export async function renderPdfToCanvases(bytes: ArrayBuffer, maxWidthPx: number, zoom = 1): Promise<HTMLCanvasElement[]> {
 	const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
 	const out: HTMLCanvasElement[] = [];
 	for (let p = 1; p <= doc.numPages; p++) {
 		const page = await doc.getPage(p);
 		const base = page.getViewport({ scale: 1 });
-		const scale = Math.min(2, Math.max(0.5, maxWidthPx / base.width));
+		const fit = Math.min(2, Math.max(0.25, maxWidthPx / base.width));
+		const scale = Math.min(6, Math.max(0.1, fit * zoom));
 		const viewport = page.getViewport({ scale });
 		const canvas = document.createElement('canvas');
 		canvas.width = Math.floor(viewport.width);

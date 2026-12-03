@@ -6,6 +6,8 @@ import { highlightHtml, highlightCss } from './highlight.ui.ts';
 import { formatHtml, formatCss } from './format.ui.ts';
 import { allExamples, saveUserExample, loadUserExamples, type Example, type StorageAdapter } from './examples.ui.ts';
 import { renderPdfToCanvases } from './pdfview.ui.ts';
+import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
+import { footerHtml } from './footer.ui.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');
@@ -29,6 +31,16 @@ const savePath = $<HTMLInputElement>('savePath');
 const overwrite = $<HTMLInputElement>('overwrite');
 const exampleDialog = $<HTMLDialogElement>('exampleDialog');
 const exampleName = $<HTMLInputElement>('exampleName');
+const viewerEl = $<HTMLDivElement>('viewer');
+const resultPanel = document.querySelector('.result-panel') as HTMLElement;
+const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
+const zoomInBtn = $<HTMLButtonElement>('zoomIn');
+const fitBtn = $<HTMLButtonElement>('fitWidth');
+const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
+const zoomLevel = $<HTMLSpanElement>('zoomLevel');
+const openPdf = $<HTMLAnchorElement>('openPdf');
+const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
+const appFooter = $<HTMLElement>('appFooter');
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -41,6 +53,14 @@ let theme = localStorage.getItem('yampdf-theme') || 'brand';
 if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
 let lastMeasures: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
+// Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
+let lastPdf: ArrayBuffer | null = null;
+let zoom = 1;
+const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
+
+// Custom accessible dropdowns over the native selects (values/listeners stay).
+const dds: Dropdown[] = [];
+function syncDropdowns(): void { for (const d of dds) d.refresh(); }
 
 /* ---------- i18n / theme ---------- */
 function applyI18n(): void {
@@ -57,6 +77,8 @@ function applyI18n(): void {
 	renderMeasures();
 	renderStatus();
 	fillExamples();
+	syncDropdowns();
+	appFooter.innerHTML = footerHtml(lang);
 	void health();
 }
 function applyTheme(): void {
@@ -87,6 +109,7 @@ themeSel.addEventListener('change', () => {
 	theme = themeSel.value;
 	localStorage.setItem('yampdf-theme', theme);
 	applyTheme();
+	syncDropdowns();
 });
 
 /* ---------- editor highlight overlay ---------- */
@@ -131,6 +154,7 @@ function fillExamples(): void {
 		examplesSel.appendChild(og);
 	}
 	examplesSel.value = current;
+	syncDropdowns();
 }
 function loadExample(id: string): void {
 	const ex = allExamples(storage).find((e) => e.id === id);
@@ -140,6 +164,8 @@ function loadExample(id: string): void {
 	size.value = ex.size;
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
+	examplesSel.value = id;
+	syncDropdowns();
 	setStatus('exampleLoaded', 'ok', `: ${ex.name[lang] || ex.name.en}`);
 }
 examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExample(examplesSel.value); });
@@ -188,6 +214,7 @@ setInterval(() => void health(), 10000);
 
 /* ---------- render ---------- */
 function sizeValue(): string | [string, string] {
+	syncDropdowns(); // programmatic size.value writes (examples) reach the styled button
 	return size.value === '100x50' ? ['100mm', '50mm'] : size.value;
 }
 function renderMeasures(): void {
@@ -212,13 +239,12 @@ renderBtn.addEventListener('click', async () => {
 			setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
 			return;
 		}
-		const pdf = await r.arrayBuffer();
-		const byteCount = pdf.byteLength; // capture BEFORE pdf.js transfers the buffer
-		// pdf.js canvases: reliable in every browser (native iframe viewer is not).
-		const canvases = await renderPdfToCanvases(pdf, Math.max(320, pagesEl.clientWidth - 32));
-		pagesEl.replaceChildren(...canvases);
-		frameEmpty.classList.add('hidden');
+		lastPdf = await r.arrayBuffer();
+		const byteCount = lastPdf.byteLength;
+		zoom = 1;
+		await renderViewer();
 		saveBtn.disabled = false;
+		setViewerEnabled(true);
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
 		const ir = await fetch('/api/inspect');
 		lastMeasures = await ir.json() as typeof lastMeasures;
@@ -231,6 +257,43 @@ renderBtn.addEventListener('click', async () => {
 		renderBtn.textContent = t('renderBtn', lang);
 	}
 });
+
+/* ---------- viewer: zoom, fullscreen, real-reader export ---------- */
+function fitWidthPx(): number {
+	return Math.max(280, viewerEl.clientWidth - 40);
+}
+async function renderViewer(): Promise<void> {
+	if (!lastPdf) return;
+	// slice(): pdf.js transfers the buffer; keep ours intact for re-zoom/export.
+	const canvases = await renderPdfToCanvases(lastPdf.slice(0), fitWidthPx(), zoom);
+	pagesEl.replaceChildren(...canvases);
+	frameEmpty.classList.add('hidden');
+	zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
+}
+function setViewerEnabled(on: boolean): void {
+	for (const b of [zoomOutBtn, zoomInBtn, fitBtn, fullscreenBtn]) b.disabled = !on;
+	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !on);
+}
+function applyZoom(z: number): void {
+	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+	void renderViewer();
+}
+zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
+zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
+fitBtn.addEventListener('click', () => applyZoom(1));
+fullscreenBtn.addEventListener('click', () => {
+	if (document.fullscreenElement) void document.exitFullscreen();
+	else void resultPanel.requestFullscreen?.();
+});
+document.addEventListener('fullscreenchange', () => {
+	// Re-fit the pages to the new viewer width after entering/leaving fullscreen.
+	setTimeout(() => void renderViewer(), 60);
+});
+for (const a of [openPdf, downloadPdf]) {
+	a.addEventListener('click', (ev) => {
+		if (!lastPdf) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
+	});
+}
 
 /* ---------- save ---------- */
 saveBtn.addEventListener('click', () => { saveDialog.showModal(); savePath.focus(); });
@@ -250,8 +313,12 @@ $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 /* ---------- init ---------- */
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
+for (const sel of [examplesSel, langSel, themeSel, size]) {
+	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
+}
 applyI18n();
 applyTheme();
+setViewerEnabled(false);
 // First visit: load the first built-in example so the tool is never empty.
 if (!localStorage.getItem('yampdf-visited')) {
 	localStorage.setItem('yampdf-visited', '1');

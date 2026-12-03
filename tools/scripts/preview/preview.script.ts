@@ -85,6 +85,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
 					return json({ ok: true, ...session.info });
 				}
+				if (url.pathname === '/api/pdf') {
+					// The last rendered PDF, served inline so the browser's real PDF
+					// viewer can open it in a tab, or download it for any reader.
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
+					const dl = url.searchParams.get('download') === '1';
+					return new Response(new Uint8Array(session.pdf), {
+						headers: {
+							'content-type': 'application/pdf',
+							'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+							'cache-control': 'no-store',
+						},
+					});
+				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
 					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };

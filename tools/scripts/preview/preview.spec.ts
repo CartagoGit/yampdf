@@ -127,7 +127,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 			expect(brandBlock.toUpperCase(), `brand theme missing ${hex}`).toContain(hex);
 		}
 		// Token-based: themes define custom properties consumed elsewhere.
-		expect(brandBlock).toContain('--bg:');
+		expect(brandBlock).toContain('--surface:');
 		expect(brandBlock).toContain('--accent:');
 		expect(cssText).toContain('var(--accent)');
 	});
