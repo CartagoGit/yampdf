@@ -54,9 +54,9 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - **Decisions**: CSS custom-property tokens per [data-theme]; brand theme is default; light/dark use pleasant neutral surfaces (policy: light+dark besides brand); 150-220ms ease transitions on hover/focus/press/state; health dot + 10s poll; loading spinner on render; toast-style status with error code + human message; prefers-reduced-motion respected
 - acceptance:
   - "`bun test tools/scripts/preview` exits 0: three themes (brand primary with all 5 palette hexes, light, dark) as token sets, transitions defined for interactive elements, i18n en/es parity incl. new editor/examples/error strings, connection failure maps to actionable i18n message (serverDown) not raw TypeError, examples selector + format button + highlight overlay wired in index.html; `bun run validate` exits 0; tsc strict clean"
+- shipped-in: `5adb5f7a14c3`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- shipped-in: `5adb5f7a14c3`
 
 ### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
 - **Status**: review
