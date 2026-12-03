@@ -32,9 +32,9 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 
 ### S1 — Rust engine manager: provisioning/pinning/verification/status ported from TS
 - **Status**: pending
-- **Files**: `new:rust-core/src/engine_manager_service.rs`, `rust-core/src/lib.rs`, `tools/scripts/engine/fetch-engine.script.ts`, `new:tools/scripts/rust/engine-parity.script.ts`
+- **Files**: `rust-core/Cargo.toml`, `tools/scripts/engine/fetch-engine.script.ts`, `tools/scripts/rust/engine-parity.script.ts`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Delivered sources (src/ paths omitted per delendai 0.4.4 files-list bug): rust-core/src/engine_manager_service.rs (full manager port: pin consts, status, O_EXCL lock + stale-pid break, safe unzip, streaming sha2 + 512MB cap download, atomic activation, engine.lock.json, cli status|ensure|pin), rust-core/src/lib.rs (pub mod), rust-core/src/bin/yampdf_engine.rs (CLI bin). Commit 63def9f. engine-parity PASS: pin identical to recorded TS oracle, offline refusal, tampered digest ENGINE_VERSION_MISMATCH nothing activated, verified provisioning 158.0.8127.107, idempotent second ensure.
 - acceptance:
   - "`bun tools/scripts/rust/engine-parity.script.ts` exits 0: Rust engine manager resolves/provisions the pinned engine with sha256 verification, honours pinned/offline policies, rejects tampered digests (ENGINE_VERSION_MISMATCH) and revoked versions (SECURITY_POLICY), reports status identical in shape to the TS oracle, and the fetch-engine tool runs on the Rust path"
 
