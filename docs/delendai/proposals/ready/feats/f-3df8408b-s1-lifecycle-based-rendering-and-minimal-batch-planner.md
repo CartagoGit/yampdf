@@ -33,11 +33,11 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 
 ### S1 — Lifecycle waits + reusable render session
 - **Status**: pending
-- **Files**: `new:spike/render-session.mjs`, `spike/render.mjs`, `spike/bench.mjs`, `spike/worker.mjs`
+- **Files**: `new:tools/scripts/spike/render-session.script.ts`, `tools/scripts/spike/render.script.ts`, `tools/scripts/spike/bench.script.ts`, `tools/scripts/spike/worker.script.ts`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
-  - "`node spike/bench.mjs --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true"
+  - "`bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true"
 
 ### S2 — Re-measure and record S1 evidence
 - **Status**: pending
@@ -49,5 +49,5 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 
 ## acceptance
 
-- `node spike/bench.mjs --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true
+- `bun tools/scripts/spike/bench.script.ts --counts 1,100 --direct 0` exits 0 with lifecycle waits and cleanupPass true
 - `bun run validate` exits 0 with S1-RESULTS recorded

@@ -28,6 +28,7 @@ Every agent working in this repository reads this file first. `AGENTS.md`, `CLAU
 4. **Every visual surface**: multi-language (en/es minimum), multi-theme; primary theme uses the brand palette `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946`. Canonical brand assets only in `assets/branding/` (banner.png, logo.png, favicon.svg); reference, never duplicate.
 5. **Method**: delendai proposals with atomic slices and verifiable acceptance; autonomous work without asking except irreversible product/license/publishing decisions; token economy (delegate research to subagents, main thread orchestrates); clean code, SOLID, reuse before duplicating; commit per coherent step under the owner's name (git configured as Cartago).
 6. **Gate**: `bun run validate` (declared in `validationMatrix`); `delendai validate` journals the evidence; nothing lands uncertified.
+7. **Tools**: TypeScript + Bun under `tools/scripts/{purpose}/{name}.script.ts`; other kinds `tools/{kind}/{name}.{kind}.ts`. Non-TS only by documented necessity (PROJECT-POLICY §3.1). No new `.sh`/`.mjs` tools.
 
 ## Workflow mechanics (verified in this repo)
 

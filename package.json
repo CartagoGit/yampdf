@@ -2,16 +2,24 @@
 	"name": "yampdf",
 	"private": true,
 	"version": "0.1.0",
-	"description": "Language-agnostic PDF generation \u2014 specification and planning workspace (pre-alpha).",
+	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
 	"type": "module",
 	"scripts": {
-		"validate": "node scripts/validate.mjs",
-		"prove": "node scripts/validate.mjs",
-		"typecheck": "node scripts/validate.mjs --only=structure",
-		"test": "node scripts/validate.mjs"
+		"validate": "bun tools/scripts/validate/validate.script.ts",
+		"prove": "bun tools/scripts/validate/validate.script.ts",
+		"typecheck": "bun x tsc --noEmit",
+		"test": "bun tools/scripts/validate/validate.script.ts",
+		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
+		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
+		"release": "bun tools/scripts/release/release.script.ts",
+		"spike:render": "bun tools/scripts/spike/render.script.ts",
+		"spike:verify": "bun tools/scripts/spike/verify-pdf.script.ts",
+		"spike:bench": "bun tools/scripts/spike/bench.script.ts",
+		"spike:merge": "bun tools/scripts/spike/merge.script.ts"
 	},
-	"engines": {
-		"node": ">=20"
+	"devDependencies": {
+		"@types/bun": "^1.2.0",
+		"typescript": "^5.7.0"
 	},
 	"license": "BSD-3-Clause"
 }

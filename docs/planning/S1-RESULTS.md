@@ -19,10 +19,10 @@ CDP lifecycle waits. Engine and environment identical to S0-RESULTS.md
 
 | # | Command | Result |
 |---|---|---|
-| 1 | `node spike/render.mjs` | exit 0 — label.pdf 24,757 B (583 ms first render incl. engine warm-up), invoice.pdf 167,840 B (611 ms) |
-| 2 | `node spike/verify-pdf.mjs …/label.pdf 100 50` | PASS — 99.822×50.123 mm (same quantization as S0) |
-| 3 | `node spike/verify-pdf.mjs …/invoice.pdf 210 297 2` | PASS — 4 pages A4 |
-| 4 | `node spike/bench.mjs --counts 1,100,1000 --direct 3` | see table below |
+| 1 | `bun tools/scripts/spike/render.script.ts` | exit 0 — label.pdf 24,757 B (583 ms first render incl. engine warm-up), invoice.pdf 167,840 B (611 ms) |
+| 2 | `bun tools/scripts/spike/verify-pdf.script.ts …/label.pdf 100 50` | PASS — 99.822×50.123 mm (same quantization as S0) |
+| 3 | `bun tools/scripts/spike/verify-pdf.script.ts …/invoice.pdf 210 297 2` | PASS — 4 pages A4 |
+| 4 | `bun tools/scripts/spike/bench.script.ts --counts 1,100,1000 --direct 3` | see table below |
 
 ## Benchmark (lifecycle waits, this machine)
 
