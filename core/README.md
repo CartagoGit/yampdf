@@ -1,4 +1,4 @@
-# YamPdf core (PROVISIONAL — roadmap S4, contract v0)
+# YamPdf core (PROVISIONAL — roadmap S7, contract v0)
 
 First executable core slice: a versioned neutral job contract, the stable error
 code set, and a minimal TypeScript planner over the proven render session
@@ -94,6 +94,21 @@ bun test core/pdf          # qpdf via the toolbox image; never starts the engine
 - compose is also a contract v0 job (`operation:'compose'`, inputs/sheet/
   margin/gap) executed by the planner without ever starting the engine.
 - 69 tests green (`bun test core/`), tsc strict clean.
+
+## S7 landed: engine manager (phase 1 — verified fixed version)
+
+- `core/engine/manager.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
+  pinned (default) and offline policies; SHA-256-verified download with size
+  cap, inter-process lock (O_EXCL + stale-pid detection), traversal-safe
+  extraction, atomic activation, `engine.lock.json`, revoked-pin refusal.
+  Negative tests: corrupt checksum, offline-without-engine, concurrent
+  provisioning, revoked pin — all honest stable codes, nothing activated.
+- Planner resolves the engine through the manager (explicit `chrome` wins);
+  `tools/scripts/engine/fetch-engine.script.ts` is a thin CLI over it.
+- Phase 2 (auto/latest-compatible, signed metadata/TUF) deferred and
+  documented in `docs/engine-management.md` — no fake "latest", no claim of
+  signature verification yet.
+- 97 tests green (`bun test core/ bindings/ts`), tsc strict clean.
 
 ## Limits (honest, provisional)
 
