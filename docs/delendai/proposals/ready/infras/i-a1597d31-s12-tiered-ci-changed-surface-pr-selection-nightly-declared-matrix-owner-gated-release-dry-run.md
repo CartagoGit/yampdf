@@ -44,7 +44,7 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - **DependsOn**: [S1]
 - **Files**: `docs/quality.md`, `docs/planning/06-quality-ci.md`, `docs/planning/support-matrix.json`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: quality.md tiered-CI section (four levels, honest deferrals); 06-quality-ci.md implemented note; support-matrix.json ciTiers (pr/nightly/release/unverified). Gates validate PASS audit PASS.
 - acceptance:
   - "`bun run validate` exits 0; the old validate.yml is replaced by the tiered set (no duplicate always-on core-suite on every PR); docs/quality.md CI section describes the four levels truthfully (what runs, what is deferred); support-matrix.json drives the nightly matrix declaration (Tier-1 linux-x64 only, macOS/Windows marked unverified)"
 
