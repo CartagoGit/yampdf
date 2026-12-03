@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-03T00:58:33.931Z
 shipped-in:
   - "54e4a9ac4966"
+  - "dce3a84"
 ---
 
 # c-248b1419 — English-only project language rule, planning translation and cache hygiene
@@ -51,15 +52,17 @@ The owner ordered that everything in the project be written in English (translat
 - review-log: approved by claude-opus-4.5 — verified at 54e4a9ac4966, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate at develop head 5827352: PASS exit 0 including 4 language checks; grep confirms English rule in all 5 carrier files. — Approved after checking policy §0, agent files and README fully in English; validate green in review worktree.
 
 ### S2 — Translate planning docs to English, Spanish originals as locale copies
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/RISK-ADR.md`, `docs/planning/01-producto.md`, `docs/planning/02-arquitectura.md`, `docs/planning/03-api-contrato.md`, `docs/planning/04-integraciones.md`, `docs/planning/05-runtime-seguridad.md`, `docs/planning/06-calidad-ci.md`, `docs/planning/07-preview.md`, `docs/planning/08-fuentes.md`, `docs/planning/PROMPT-AGENTE.md`, `new:docs/planning/es/.gitkeep`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 checking English planning docs exist"
 - shipped-in: `54e4a9ac4966`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at dce3a84, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate at develop head: PASS exit 0; PLAN.md verified fully English with corrected reading-order paths; Spanish originals preserved unde… — Approved: 12 planning docs translated faithfully to English; es copies preserved; support-matrix already English.
 
 ### S3 — Untrack committed .cache runtime artifacts
 - **Status**: review
