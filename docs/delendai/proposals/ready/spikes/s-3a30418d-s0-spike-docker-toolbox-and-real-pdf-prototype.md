@@ -43,12 +43,14 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 - review-implementer: qwen-4-max
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:spike/render.mjs`, `new:spike/fixtures/label.scss`, `new:spike/fixtures/label.html`, `new:spike/fixtures/invoice.html`, `new:spike/verify-pdf.mjs`, `new:spike/README.md`, `new:spike/worker.mjs`, `new:spike/smoke-js.mjs`, `new:spike/smoke-php.php`, `new:spike/smoke-python.py`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`node spike/render.mjs` exits 0 producing a label PDF whose measured MediaBox is 100x50mm within 0.2mm"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
 - **Status**: pending
