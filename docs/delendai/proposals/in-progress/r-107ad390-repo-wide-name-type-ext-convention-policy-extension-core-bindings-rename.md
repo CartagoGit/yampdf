@@ -2,12 +2,16 @@
 id: r-107ad390
 title: "Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T12:06:19.500Z
+last-transition-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
+last-correlation-id: d8ab955e-e579-431d-95d1-e34b12bee6e5
+last-transition-from: ready
+last-transition-at: 2026-12-03T12:14:44.749Z
 ---
 
 # r-107ad390 — Repo-wide {name}.{type}.{ext} convention: policy extension + core/bindings rename
