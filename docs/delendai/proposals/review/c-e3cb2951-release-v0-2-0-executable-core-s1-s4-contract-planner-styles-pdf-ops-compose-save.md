@@ -2,16 +2,16 @@
 id: c-e3cb2951
 title: "Release v0.2.0: executable core S1-S4 (contract, planner, styles, PDF ops, compose, save)"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T05:02:36.883Z
-last-transition-id: 5318c19a-9304-469d-899d-184d9654a7a8
-last-correlation-id: 5318c19a-9304-469d-899d-184d9654a7a8
-last-transition-from: ready
-last-transition-at: 2026-12-03T05:02:55.667Z
+last-transition-id: 276613a5-e2e8-4fe4-846b-0a3a44b37490
+last-correlation-id: 276613a5-e2e8-4fe4-846b-0a3a44b37490
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T05:09:20.595Z
 ---
 
 # c-e3cb2951 — Release v0.2.0: executable core S1-S4 (contract, planner, styles, PDF ops, compose, save)
@@ -34,12 +34,15 @@ Since 0.1.1 the repo gained an executable provisional core: 69 tests, functional
 - global_gate: none
 
 ### S1 — Version bump + changelog + release execution
-- **Status**: pending
+- **Status**: review
 - **Files**: `package.json`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: release.script.ts open/finish mechanism unchanged; tag only on main
 - acceptance:
   - "`bun run validate` exits 0 with version 0.2.0 and changelog entry; v0.2.0 tag exists on origin/main after validated PR and develop rehydrated ff"
+- shipped-in: `67b9a858e4e5`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
