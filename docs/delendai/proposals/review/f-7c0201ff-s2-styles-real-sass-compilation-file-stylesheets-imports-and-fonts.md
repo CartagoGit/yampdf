@@ -2,16 +2,16 @@
 id: f-7c0201ff
 title: "S2 styles: real Sass compilation, file stylesheets, imports and fonts"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: s2
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:54:39.863Z
-last-transition-id: b5987ab2-c191-4ab7-bf39-887b655d5c36
-last-correlation-id: b5987ab2-c191-4ab7-bf39-887b655d5c36
-last-transition-from: ready
-last-transition-at: 2026-12-03T04:04:01.559Z
+last-transition-id: b3a52a7d-14e2-4724-9fd4-e71be71e41f9
+last-correlation-id: b3a52a7d-14e2-4724-9fd4-e71be71e41f9
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T04:04:07.592Z
 ---
 
 # f-7c0201ff — S2 styles: real Sass compilation, file stylesheets, imports and fonts
@@ -44,6 +44,7 @@ The S1 planner rejects scss/sass with UNSUPPORTED_CAPABILITY and only executes i
   - "`bun test core/styles` exits 0 compiling scss with imports and rejecting bad input with COMPILE_FAILED"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `134440b31837`
 
 ### S2 — File styles, fonts and pagination fixtures end-to-end
 - **Status**: review
@@ -54,6 +55,7 @@ The S1 planner rejects scss/sass with UNSUPPORTED_CAPABILITY and only executes i
   - "`bun test core/planner` exits 0 including scss-file renders with imports and local fonts verified dimensionally"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `134440b31837`
 
 ## acceptance
 
