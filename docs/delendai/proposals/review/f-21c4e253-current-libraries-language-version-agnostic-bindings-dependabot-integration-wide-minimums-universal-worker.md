@@ -77,15 +77,17 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: bun run validate exit 0, output includes 'ok dependabot watches core/ (cargo) + npm/pip/composer/actions' and 'validate: PASS' (8 va…
 
 ### S4 — Language/version agnosticism: wide tested minimums + universal worker proof
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `docs/planning/support-matrix.json`, `docs/planning/04-integrations.md`, `bindings/README.md`, `new:tools/scripts/bindings/node-smoke.script.mjs`
 - **Gate**: type
 - **Decisions**: Delivered: Python >=3.8 (pyproject), PHP >=7.4 (composer + YamPdfException without readonly/promotion + tests substr instead of str_starts_with); new tools/scripts/bindings/node-smoke.script.mjs (plain Node 24, zero deps, render+inspect+stable errors via native worker; necessity header audited by validate .mjs exception); support-matrix.json runtimeVersions policy + 4 verifiedCombinations with evidence; 04-integrations agnostic-by-construction section; bindings/README minimums. Commit 89f659b. Gates: node smoke ALL PASS, Python 10 OK, PHP ALL PASS, worker-parity PASS, TS 15/15, validate 0, tsc 0.
 - acceptance:
   - "bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `0cb53b9391ee`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: pyproject requires-python '>=3.8', composer php '>=7.4'; YamPdfException has plain typed props + explicit constructor (no readonly/p…
 
 ## acceptance
 
