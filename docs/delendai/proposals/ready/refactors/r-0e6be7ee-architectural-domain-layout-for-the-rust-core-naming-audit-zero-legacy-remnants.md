@@ -1,0 +1,54 @@
+---
+id: r-0e6be7ee
+title: "Architectural domain layout for the Rust core + naming audit + zero legacy remnants"
+kind: refactor
+status: ready
+type: proposal
+track: general
+date: 2026-12-03
+delendai-version: 0.4.4
+createdAt: 2026-12-03T20:23:46.216Z
+---
+
+# r-0e6be7ee — Architectural domain layout for the Rust core + naming audit + zero legacy remnants
+
+## goal
+
+Repository structured as a Rust project designed from scratch: core/src grouped by architectural domain folders (contract/, engine/, render/, pdf/, io/, styles/, transport/, abi/) with idiomatic mod.rs barrels and root re-exports keeping public paths stable; every Rust file {name}_{type}.rs audited by the gate (points are illegal in Rust module names — policy §3.1); no legacy remnants (PROVISIONAL wording, tracked __pycache__).
+
+## why
+
+Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo este en su carpeta de forma estructurada y arquitectonicamente correcta... revisa que este como lo hubieras hecho si hubieras empezado el proyecto desde 0 sin rastros de lo que hiciste mal'. Flat core/src (13 files) is not idiomatic Rust architecture; PROVISIONAL wording and tracked .pyc are leftovers. Rust naming: points are illegal in module names (compiler constraint), so {name}_{type}.rs per policy §3.1 is the correct pertinent format — now gate-audited.
+
+## non-goals
+
+- No contract changes (v0)
+- No registry publication
+- No macOS/Windows claims
+- No behavior changes — pure structural refactor with identical public API paths
+
+## slices
+
+- global_gate: none
+
+### S1 — Domain-folder layout for core/src + Rust naming audit in the gate
+- **Status**: pending
+- **Files**: `core/Cargo.toml`, `core/src/lib.rs`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/rust/planner-parity.script.ts`, `tools/scripts/rust/pdf-parity.script.ts`
+- **Gate**: type
+- **Decisions**: none
+- acceptance:
+  - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with core/src grouped into domain folders (contract/, engine/, render/, pdf/, io/, styles/, transport/, abi/), each with mod.rs; `bun tools/scripts/rust/worker-parity.script.ts` exits 0 (TS15/Py10/PHP) proving public API unchanged; `bun run validate` exits 0 including a Rust naming audit that every core/src/**/*.rs file is {name}_{type}.rs or lib.rs/main.rs/mod.rs"
+
+### S2 — Zero legacy remnants: PROVISIONAL wording, tracked bytecode, README layout
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `core/README.md`, `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `.gitignore`
+- **Gate**: lint
+- **Decisions**: none
+- acceptance:
+  - "`bun run validate` exits 0; grep -rn 'PROVISIONAL' across bindings/ core/ contract returns nothing (honest 'pre-alpha, contract v0' wording kept); git ls-files contains no __pycache__/.pyc and .gitignore excludes them; core/README.md documents the domain layout; `bun test tools/scripts/preview/ --timeout 60000` 57+ green"
+
+## acceptance
+
+- `cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with core/src grouped into domain folders (contract/, engine/, render/, pdf/, io/, styles/, transport/, abi/), each with mod.rs; `bun tools/scripts/rust/worker-parity.script.ts` exits 0 (TS15/Py10/PHP) proving public API unchanged; `bun run validate` exits 0 including a Rust naming audit that every core/src/**/*.rs file is {name}_{type}.rs or lib.rs/main.rs/mod.rs
+- `bun run validate` exits 0; grep -rn 'PROVISIONAL' across bindings/ core/ contract returns nothing (honest 'pre-alpha, contract v0' wording kept); git ls-files contains no __pycache__/.pyc and .gitignore excludes them; core/README.md documents the domain layout; `bun test tools/scripts/preview/ --timeout 60000` 57+ green
