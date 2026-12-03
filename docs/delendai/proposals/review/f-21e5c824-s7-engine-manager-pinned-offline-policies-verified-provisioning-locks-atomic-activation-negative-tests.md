@@ -2,16 +2,16 @@
 id: f-21e5c824
 title: "S7: engine manager — pinned/offline policies, verified provisioning, locks, atomic activation, negative tests"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:14:14.132Z
-last-transition-id: 2bb03126-5436-4eda-9579-4a5d26fb6603
-last-correlation-id: 2bb03126-5436-4eda-9579-4a5d26fb6603
-last-transition-from: ready
-last-transition-at: 2026-12-03T07:14:35.379Z
+last-transition-id: cfeb5009-14a7-42e7-b92d-76d956917668
+last-correlation-id: cfeb5009-14a7-42e7-b92d-76d956917668
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T07:22:47.850Z
 ---
 
 # f-21e5c824 — S7: engine manager — pinned/offline policies, verified provisioning, locks, atomic activation, negative tests
@@ -36,20 +36,26 @@ Roadmap S7: 'Secure runtime updater, cache, pinned/offline/auto policies, negati
 - global_gate: none
 
 ### S1 — core/engine manager: policies, verified provisioning, lock, atomic activation
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/engine/manager.ts`, `new:core/engine/manager.spec.ts`, `core/contract/errors.ts`
 - **Gate**: none
 - **Decisions**: phase 1 = verified fixed version (security doc); enginePolicy pinned|offline in contract v0 already; manager uses fetch with size cap, sha256 streaming, unzip to temp with path validation, rename activation, .lock file with O_EXCL + stale detection; previous valid version kept for recovery; revocation list honored (never activate a revoked pin)
 - acceptance:
   - "`bun test core/engine` exits 0: pinned policy provisions/verifies the engine (SHA-256), offline policy never queries network and fails ENGINE_UNAVAILABLE when absent, corrupt download rejected (checksum mismatch -> no activation), concurrent provisioning serialized by lock, interrupted download leaves no active engine, activation atomic (temp dir + rename), version lockfile recorded; traversal-safe extraction"
+- shipped-in: `b21e77c4dfae`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Planner + bindings use the manager; fetch tool delegates; docs
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/planner/planner.ts`, `tools/scripts/engine/fetch-engine.script.ts`, `new:docs/engine-management.md`, `core/README.md`
 - **Gate**: none
 - **Decisions**: planner calls ensureEngine(policy) before session start; offline policy with provisioned engine works without network; fetch tool becomes a thin CLI over the manager (same pin/SHA)
 - acceptance:
   - "`bun test core/ bindings/ts` exits 0 with planner resolving engine through the manager (pinned default); `bun tools/scripts/engine/fetch-engine.script.ts` exits 0 delegating to the manager; docs state phase-1 trust model and phase-2 deferral honestly"
+- shipped-in: `b21e77c4dfae`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
