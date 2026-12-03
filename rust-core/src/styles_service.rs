@@ -1,7 +1,7 @@
 //! Styles compiler (roadmap S11) — REAL preprocessors, never hand-parsed CSS.
 //! css passes verbatim; scss/sass compile through Dart Sass in the ONE toolbox
 //! image via the same wrapper the TS oracle uses (bun sass-docker.script.ts).
-//! Mirrors core/styles/compiler.service.ts: ordered sheets, explicit baseDir,
+//! Mirrors the retired TS styles compiler (r-6d636c78): ordered sheets, explicit baseDir,
 //! staging inside the repo cache (container sees /work), stable codes.
 
 use std::path::{Path, PathBuf};

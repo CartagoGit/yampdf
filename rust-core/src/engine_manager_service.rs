@@ -1,5 +1,5 @@
 //! Engine manager (roadmap S7 ported to Rust, r-6d636c78-S1) — phase 1:
-//! verified fixed version. Mirrors core/engine/manager.service.ts semantics:
+//! verified fixed version. Mirrors the retired TS engine-manager semantics (r-6d636c78):
 //! explicit policies (pinned/offline), SHA-256-verified download to temporary,
 //! size cap, inter-process O_EXCL lock with stale-pid breaking, traversal- and
 //! symlink-safe extraction, atomic activation + engine.prev recovery, honest

@@ -115,7 +115,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
 					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
 					// explicit save, atomic rename, no overwrite by default (same
-					// guarantees as core/io/save.service.ts — preview-local copy)
+					// guarantees as the Rust save_service — preview-local copy)
 					if (existsSync(path) && overwrite !== true) {
 						return json({ ok: false, code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${path}` }, 400);
 					}

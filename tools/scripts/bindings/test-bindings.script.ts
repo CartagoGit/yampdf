@@ -22,16 +22,16 @@ const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 // Worktree repos live under another checkout's .cache: mount the top root at
 // the same absolute path so the worker/bun paths resolve inside the container.
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
-// The worker runs on bun; the toolbox has node but not bun. Mount the host's
-// pinned bun binary read-only (same glibc family) — no second image, no install.
+// The worker is the NATIVE Rust binary (r-6d636c78) — no bun mount needed for
+// it; bun is mounted only for legacy tooling the suites may invoke.
 const BUN = join(process.env.HOME ?? '/root', '.bun/bin/bun');
 if (!existsSync(BUN)) { console.error(`bun not found at ${BUN}`); process.exit(1); }
 const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []), '-v', `${BUN}:/usr/local/bin/bun:ro`];
 
-// The toolbox fallback can only run RENDER suites: the worker's pure-PDF ops
-// shell out to the docker CLI, which does not exist inside the container
-// (docker-in-docker is explicitly NOT done). On hosts without python3/php the
-// fallback reports that limitation honestly instead of nesting containers.
+// The native worker's pure-PDF ops run in-process (lopdf) — no docker CLI
+// needed inside the container for merge/split/inspect. scss/sass + compose
+// still need the toolbox tooling. On hosts without python3/php the fallback
+// reports limitations honestly instead of nesting containers.
 function runInToolbox(name: string, argv: string[]): number {
 	console.log(`\n=== ${name} contract tests (toolbox fallback) ===`);
 	console.log('NOTE: pure-PDF ops need the host docker CLI; install python3/php on the host for the full suite.');

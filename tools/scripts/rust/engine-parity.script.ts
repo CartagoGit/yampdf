@@ -1,6 +1,6 @@
 #!/usr/bin/env bun
-// S1 engine-manager parity gate (r-6d636c78): the Rust engine manager vs the
-// TS oracle semantics — pin identity, status shape, offline refusal, verified
+// Engine-manager parity gate (r-6d636c78): the Rust engine manager vs the
+// RECORDED TS-oracle semantics — pin identity, status shape, offline refusal, verified
 // provisioning, tampered-digest rejection, revoked refusal, lock behaviour.
 // Uses isolated YAMPDF_HOME dirs so nothing touches the real cache.
 // Usage: bun tools/scripts/rust/engine-parity.script.ts
@@ -8,7 +8,14 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
-import { ENGINE_PIN, engineStatus } from '../../../core/engine/manager.service.ts';
+// Recorded TS-oracle pin (core/engine/manager.service.ts before retirement):
+const ENGINE_PIN = {
+	version: '158.0.8127.107',
+	sha256: 'a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af',
+	url: 'https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-headless-shell-linux64.zip',
+	maxBytes: 512 * 1024 * 1024,
+	revoked: [] as string[],
+};
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'rust-core');
@@ -31,9 +38,10 @@ try {
 	const env = { ...process.env, YAMPDF_HOME: home };
 	mkdirSync(join(home, 'core'), { recursive: true }); // package_home() marker
 	const rs = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; path: string | null; version: string | null; policy: string };
-	const ts = engineStatus('pinned');
+	// Recorded TS-oracle empty-home status shape.
+	const ts = { available: false, path: null, version: null, policy: 'pinned' };
 	if (rs.available !== false || rs.path !== null || rs.policy !== 'pinned') fail(`empty status shape: ${JSON.stringify(rs)}`);
-	if (Object.keys(rs).sort().join() !== Object.keys(ts).sort().join()) fail('status keys differ from oracle');
+	if (Object.keys(rs).sort().join() !== Object.keys(ts).sort().join()) fail('status keys differ from recorded oracle shape');
 	console.log('· status shape parity (empty home)');
 
 	// 3. Offline refusal — stable code, no network.

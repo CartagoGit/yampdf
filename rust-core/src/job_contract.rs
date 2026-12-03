@@ -1,4 +1,5 @@
-//! YamPdf neutral contract v0 — Rust mirror of core/contract/index.ts.
+//! YamPdf neutral contract v0 — Rust implementation of the neutral contract (core/contract/job.schema.json;
+//! the provisional TS validator was retired, r-6d636c78).
 //! Same rules, same stable INVALID_INPUT diagnostics. The JSON schema
 //! (core/contract/job.schema.json) stays the source of truth for shape; this
 //! module enforces it executable-side exactly like the TS oracle.

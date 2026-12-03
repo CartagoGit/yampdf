@@ -171,10 +171,15 @@ function checkToolsConvention(): void {
 			if (!/necessity|exercise|runtime|smoke/iu.test(head)) fail(rel, 'non-TS tool lacks a necessity header comment');
 		}
 	}
-	// Product sources: same rule (owner: "todos los archivos {nombre}.{tipo}.{ext}").
-	// Rust/PHP/Python bindings keep their language formats per §3.1; the TS
-	// surfaces (core/, bindings/ts/src) are audited here.
-	for (const productDir of ['core', join('bindings', 'ts', 'src')]) {
+	// r-6d636c78 negative proof: the TS core is retired — core/ holds ONLY the
+	// contract schema + README. Any .ts file under core/ fails the gate.
+	for (const p of walkFiles(join(root, 'core'))) {
+		if (/\.ts$/u.test(p)) fail(p.slice(root.length + 1), 'TypeScript implementation under core/ — the core is Rust only (r-6d636c78)');
+	}
+	ok('core/ is contract-only (no TS implementation)');
+	// Product sources: same rule (owner naming). Rust/PHP/Python bindings keep
+	// their language formats per §3.1; the TS surface bindings/ts/src is audited.
+	for (const productDir of [join('bindings', 'ts', 'src')]) {
 		for (const p of walkFiles(join(root, productDir))) {
 			const rel = p.slice(root.length + 1);
 			const base = rel.split('/').pop()!;

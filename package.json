@@ -8,7 +8,7 @@
 		"validate": "bun tools/scripts/validate/validate.script.ts",
 		"prove": "bun tools/scripts/validate/validate.script.ts",
 		"typecheck": "bun x tsc --noEmit",
-		"test": "bun test core/",
+		"test": "bun tools/scripts/rust/fixtures.script.ts",
 		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
 		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
 		"release": "bun tools/scripts/release/release.script.ts",
@@ -16,8 +16,8 @@
 		"spike:verify": "bun tools/scripts/spike/verify-pdf.script.ts",
 		"spike:bench": "bun tools/scripts/spike/bench.script.ts",
 		"spike:merge": "bun tools/scripts/spike/merge.script.ts",
-		"test:contract": "bun test core/contract",
-		"test:planner": "bun test core/planner"
+		"test:parity": "bun tools/scripts/rust/parity.script.ts",
+		"test:planner": "bun tools/scripts/rust/planner-parity.script.ts"
 	},
 	"devDependencies": {
 		"@types/bun": "^1.2.0",

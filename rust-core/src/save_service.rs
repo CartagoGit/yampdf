@@ -1,4 +1,4 @@
-//! Atomic explicit save (roadmap S11) — mirror of core/io/save.service.ts.
+//! Atomic explicit save (roadmap S11) — mirror of the retired TS save service (r-6d636c78).
 //! Never overwrites by default; writes to a same-dir staging file then
 //! renames atomically. Refusals are stable IO_ERROR diagnostics.
 

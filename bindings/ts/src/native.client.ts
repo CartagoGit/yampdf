@@ -1,8 +1,8 @@
 // YamPdf TS binding — NATIVE client (roadmap S10/S11): consumes the Rust core
 // through its C ABI via bun:ffi. Thin adapter per the committed architecture:
 // no render logic here, only marshalling + memory ownership + error mapping.
-// The worker transport (client.service.ts) stays the universal fallback;
-// nothing is replaced until S11 parity evidence covers every operation.
+// The worker transport (client.service.ts) spawns the SAME native core as a
+// framed-protocol binary; both paths are Rust (TS core retired, r-6d636c78).
 // Importing this module starts NOTHING (no engine, no downloads).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { existsSync } from 'node:fs';
@@ -38,7 +38,7 @@ function resolveLib(opts?: NativeOptions): string {
 	if (!existsSync(p)) {
 		throw new YamPdfBindingError({
 			code: 'ENGINE_UNAVAILABLE', operation: 'render',
-			message: `native core not built: ${p} (run bun tools/scripts/rust/build.script.ts, or use the worker transport)`,
+			message: `native core not built: ${p} (run bun tools/scripts/rust/build.script.ts; the worker transport uses the same native build)`,
 		});
 	}
 	return p;
