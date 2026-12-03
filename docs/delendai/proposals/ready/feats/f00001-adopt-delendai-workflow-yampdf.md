@@ -40,7 +40,7 @@ proposal that already exists here.
 
 **Foreign proposal system.** No existing proposal/plan convention was
 detected in this project. This plan adopts the canonical delendai
-layout from scratch under `docs/delendai/proposals/`.
+layout from scratch under `docs/delendai/adoption/f00001-a2-mapping.md`.
 
 ## non-goals
 
@@ -58,17 +58,17 @@ layout from scratch under `docs/delendai/proposals/`.
 ### S1 — inventory the foreign surface (read-only)
 
 - **Status**: pending
-- **Files**: `docs/delendai/proposals/ready/f00001-a1-inventory.md`
+- **Files**: `new:docs/delendai/adoption/f00001-a1-inventory.md`
 - **Gate**: bun run validate
 
 Capture every existing proposal/record, skill, and tool the project
 declares. Save the structured output under
-`docs/delendai/proposals/ready/f00001-a1-inventory.md`. Touch nothing.
+`docs/delendai/adoption/f00001-a1-inventory.md`. Touch nothing.
 
 ### S2 — map foreign → canonical
 
 - **Status**: pending
-- **Files**: `docs/delendai/proposals/`
+- **Files**: `docs/delendai/adoption/f00001-a2-mapping.md`
 - **Gate**: bun run validate
 
 Produce the mapping from the foreign convention to the canonical
@@ -79,12 +79,12 @@ target's agents perform — `init` never converts them in place.
 ### S3 — skill migration
 
 - **Status**: pending
-- **Files**: `docs/delendai/skills/`
+- **Files**: `docs/delendai/skills/manifest.json`
 - **Gate**: bun run validate
 
 Bring the project's skill surface onto the canonical layout. `init` writes the bundled core skills listed below. The project's own skills are only inventoried: `init` never moves, deletes or rewrites them, and the target's own agents carry out that part.
 
-**Migrate OUR canonical skills into the target** (`docs/delendai/skills/`):
+**Migrate OUR canonical skills into the target** (`docs/delendai/skills/manifest.json`):
 
 - `delendai-conventional-commits-and-release` → applies to `@delendai/core`
 - `delendai-error-collection` → applies to `@delendai/*`
@@ -125,7 +125,7 @@ Bring the project's skill surface onto the canonical layout. `init` writes the b
 
 **Absorb the target's EXISTING skills** (inventory, do not clobber):
 
-No existing skills were detected in this project. The canonical skills above are migrated into `docs/delendai/skills/` from scratch.
+No existing skills were detected in this project. The canonical skills above are migrated into `docs/delendai/skills/manifest.json` from scratch.
 
 ### S4 — tool-namespace unification
 
@@ -164,7 +164,7 @@ No foreign MCP tool surface was detected in this project; only delendai tools ar
 ### S5 — one agent source of truth
 
 - **Status**: pending
-- **Files**: `AGENTS.md`, `docs/delendai/AGENT-BOOTSTRAP.md`
+- **Files**: `AGENTS.md`, `new:docs/delendai/AGENT-BOOTSTRAP.md`
 - **Gate**: bun run validate
 
 Consolidate this project's agent guidance into ONE canonical source:
