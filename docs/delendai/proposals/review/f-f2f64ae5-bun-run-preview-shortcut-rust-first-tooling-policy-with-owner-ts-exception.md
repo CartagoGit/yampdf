@@ -12,6 +12,8 @@ last-transition-id: c595746c-161a-4621-a556-d8ce974f8ca6
 last-correlation-id: c595746c-161a-4621-a556-d8ce974f8ca6
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T22:19:59.567Z
+shipped-in:
+  - "7975a6e62b78b95c82153bfde0301a7530c29665"
 ---
 
 # f-f2f64ae5 — bun run preview shortcut + Rust-first tooling policy with owner TS exception
@@ -35,15 +37,17 @@ Owner: 'no estaria de mas tener bun tools/scripts/preview/preview.script.ts en u
 - global_gate: none
 
 ### S1 — package.json shortcuts: bun run preview + build/parity/package aliases
-- **Status**: review
+- **Status**: done
 - **Files**: `package.json`, `README.md`
 - **Gate**: lint
 - **Decisions**: Delivered: package.json shortcuts preview/build/test:fixtures/test:pdf/test:engine/test:worker/package/smoke; README Development leads with bun run preview and states library never starts a server. Verified end-to-end: bun run preview cold-built core then served /api/health 4780, killed after check. Commit 2ffb4bd. Gate validate PASS.
 - acceptance:
   - "`bun run preview` launches the preview inspector (package.json script exists and resolves to tools/scripts/preview/preview.script.ts); `bun run build`, `bun run test:pdf`, `bun run test:engine`, `bun run test:worker`, `bun run test:fixtures`, `bun run package`, `bun run smoke` shortcuts exist and resolve to real tool paths; `bun run validate` exits 0"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `2076f082cca1`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 7975a6e62b78, validate exit 0 and tests 29/29 claimed, no recorded run cited; acceptance 1/1: (1) Verified in review worktree claude-opus-4.5-batch-all-g7 at 7975a6e: all 9 shortcuts present in package.json and every target file exists; end-to-end bun run p… — Independent reviewer claude-opus-4.5: S1 verified empirically — shortcuts+targets, validate exit 0 (29 ok), end-to-end preview health ok then killed, README states no-server rule.
 
 ### S2 — Policy: Rust-first tooling direction with owner-sanctioned TS+Bun exception
 - **Status**: review
