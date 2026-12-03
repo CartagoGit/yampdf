@@ -2,16 +2,16 @@
 id: f-bca4e5ec
 title: "Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T10:58:02.635Z
-last-transition-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
-last-correlation-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T11:39:25.049Z
+last-transition-id: f5b88ab6-3372-40fb-adb6-59a5863c9464
+last-correlation-id: f5b88ab6-3372-40fb-adb6-59a5863c9464
+last-transition-from: review
+last-transition-at: 2026-12-03T11:47:43.113Z
 shipped-in:
   - "5adb5f7a14c3"
 ---
