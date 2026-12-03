@@ -2,12 +2,16 @@
 id: x-b27ab681
 title: "Fix Python binding worker path after repo-wide rename (CI regression)"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T14:54:57.474Z
+last-transition-id: 9ea99f8f-c196-49e7-99af-08bf013d5658
+last-correlation-id: 9ea99f8f-c196-49e7-99af-08bf013d5658
+last-transition-from: ready
+last-transition-at: 2026-12-03T14:58:22.509Z
 ---
 
 # x-b27ab681 — Fix Python binding worker path after repo-wide rename (CI regression)
