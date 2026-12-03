@@ -2,16 +2,16 @@
 id: d-00cda308
 title: "README status reflects the implemented Rust core (S0-S11)"
 kind: docs
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T16:15:27.611Z
-last-transition-id: f0540bfe-f71d-4b04-827e-21f9cab52358
-last-correlation-id: f0540bfe-f71d-4b04-827e-21f9cab52358
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T16:18:03.635Z
+last-transition-id: a6513d8a-ffac-46a9-87a2-e3c0f00f5821
+last-correlation-id: a6513d8a-ffac-46a9-87a2-e3c0f00f5821
+last-transition-from: review
+last-transition-at: 2026-12-03T16:25:22.162Z
 shipped-in:
   - "5e89cf22b427"
 ---
