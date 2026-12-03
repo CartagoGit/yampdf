@@ -2,16 +2,16 @@
 id: r-0e6be7ee
 title: "Architectural domain layout for the Rust core + naming audit + zero legacy remnants"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T20:23:46.216Z
-last-transition-id: 7fcb9d42-a4e6-4742-bb33-612a6b6e2800
-last-correlation-id: 7fcb9d42-a4e6-4742-bb33-612a6b6e2800
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T22:01:09.776Z
+last-transition-id: 853fa83a-4ba7-46c1-9b08-3627c94ce79d
+last-correlation-id: 853fa83a-4ba7-46c1-9b08-3627c94ce79d
+last-transition-from: review
+last-transition-at: 2026-12-03T22:07:58.413Z
 shipped-in:
   - "74af92e2f003fbbbd8afd221f6ec72c4395489cd"
   - "a3d3fdda5dd717248db6925bb5fa002ea757378c"
