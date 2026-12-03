@@ -43,7 +43,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - **Status**: pending
 - **Files**: `package.json`, `bun.lock`, `tools/scripts/preview/ui/pdfview.ui.ts`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Delivered: pdfjs-dist 6.5.438, prettier 3.10.2, typescript 5.9.3, @types/bun latest (package.json+bun.lock). pdf.js v6 needs explicit resource URLs: preview serves /pdfjs/{standard_fonts,cmaps,iccs,wasm}/ same-origin from node_modules (pdfview.ui.ts PDFJS_RESOURCES). v6 display intent hangs in hidden tabs (rAF never fires) — render uses intent:'print' (microtasks, identical pixels); proven by isolated probe vis=hidden RENDER-OK 594x841 with rich unicode+CJK PDF. Commit d8c3cfe. Gates: tsc 0, preview 57/57 (736 expects), validate 0.
 - acceptance:
   - "`bun install` resolves updated pins; `bunx tsc --noEmit` exits 0; `bun test tools/scripts/preview/ --timeout 60000` 57+ green with the updated pdfjs-dist/prettier; `bun run validate` exits 0"
 
