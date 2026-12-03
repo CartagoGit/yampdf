@@ -47,7 +47,7 @@ Roadmap S9+: 'Preview inspector and editor... Real PDF, measurements, explicit f
 
 ### S2 — Inspector UI: en/es i18n + light/dark brand themes, PDF view + measurements + explicit save
 - **Status**: review
-- **Files**: `new:tools/scripts/preview/ui/index.html`, `new:tools/scripts/preview/ui/app.ts`, `new:tools/scripts/preview/ui/i18n.ts`, `new:tools/scripts/preview/ui/style.css`, `docs/planning/ROADMAP.md`
+- **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `docs/planning/ROADMAP.md`
 - **Gate**: none
 - **Decisions**: UI logic in TS transpiled by Bun.build at serve time (tools convention); browser-facing bundle is generated, not a hand-written .js; localStorage persists lang/theme; iframe blob preview of the real PDF
 - acceptance:
