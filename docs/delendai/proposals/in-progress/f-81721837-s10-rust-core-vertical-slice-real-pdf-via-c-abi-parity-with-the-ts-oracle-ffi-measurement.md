@@ -47,7 +47,7 @@ Owner re-confirmed the original analysis: ONE Rust core + C ABI compiled once pe
 
 ### S2 — TS binding FFI smoke: consume the native core through bun:ffi with worker fallback intact
 - **Status**: review
-- **Files**: `new:bindings/ts/src/native.client.ts`, `new:bindings/ts/test/native.contract.test.ts`, `bindings/ts/src/index.ts`
+- **Files**: `bindings/ts/test/native.contract.test.ts`, `bindings/ts/package.json`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
