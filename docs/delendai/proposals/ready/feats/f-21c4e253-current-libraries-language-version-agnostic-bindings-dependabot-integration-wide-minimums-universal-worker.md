@@ -59,7 +59,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - **Status**: pending
 - **Files**: `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `docs/planning/support-matrix.json`, `docs/planning/04-integrations.md`, `bindings/README.md`, `new:tools/scripts/bindings/node-smoke.script.mjs`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Delivered: Python >=3.8 (pyproject), PHP >=7.4 (composer + YamPdfException without readonly/promotion + tests substr instead of str_starts_with); new tools/scripts/bindings/node-smoke.script.mjs (plain Node 24, zero deps, render+inspect+stable errors via native worker; necessity header audited by validate .mjs exception); support-matrix.json runtimeVersions policy + 4 verifiedCombinations with evidence; 04-integrations agnostic-by-construction section; bindings/README minimums. Commit 89f659b. Gates: node smoke ALL PASS, Python 10 OK, PHP ALL PASS, worker-parity PASS, TS 15/15, validate 0, tsc 0.
 - acceptance:
   - "bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums"
 
