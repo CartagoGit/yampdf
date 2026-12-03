@@ -35,7 +35,15 @@ export interface BatchJob {
 	documents: RenderJob[];
 	recycleEvery?: number;
 }
-export type Job = RenderJob | BatchJob;
+/** repeat: count + identical source OR data + host callback (mutually exclusive).
+ * The callback runs in the host SDK and is NEVER shipped to the engine. */
+export interface RepeatJob {
+	contractVersion: 0;
+	operation: 'repeat';
+	repeat: { count: number } | { data: unknown[]; template: (item: unknown, index: number) => Omit<RenderJob, 'contractVersion' | 'operation'> | Promise<Omit<RenderJob, 'contractVersion' | 'operation'>> };
+	recycleEvery?: number;
+}
+export type Job = RenderJob | BatchJob | RepeatJob;
 
 const UNIT_RE = /^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$/u;
 const FORMATS = new Set(['A4', 'A3', 'A5', 'Letter', 'Legal', 'css']);
@@ -46,7 +54,7 @@ export function validateJob(input: unknown, operation = 'validate'): Job {
 	if (typeof input !== 'object' || input === null) return fail('job must be an object');
 	const j = input as Record<string, unknown>;
 	if (j.contractVersion !== CONTRACT_VERSION) return fail(`contractVersion must be ${CONTRACT_VERSION} (provisional v0)`);
-	if (j.operation !== 'render' && j.operation !== 'renderBatch') return fail(`unsupported operation in v0 planner: ${String(j.operation)}`);
+	if (j.operation !== 'render' && j.operation !== 'renderBatch' && j.operation !== 'repeat') return fail(`unsupported operation in v0 planner: ${String(j.operation)}`);
 	if (j.operation === 'render') {
 		const hasHtml = typeof j.html === 'string';
 		const hasFile = typeof j.htmlFile === 'string';
@@ -70,9 +78,19 @@ export function validateJob(input: unknown, operation = 'validate'): Job {
 		return j as unknown as RenderJob;
 	}
 	// renderBatch
-	if (!Array.isArray(j.documents) || j.documents.length === 0) return fail('renderBatch requires a non-empty documents array');
-	for (const d of j.documents) validateJob({ ...d as object, contractVersion: CONTRACT_VERSION, operation: 'render' }, 'renderBatch');
-	return j as unknown as BatchJob;
+	if (j.operation === 'renderBatch') {
+		if (!Array.isArray(j.documents) || j.documents.length === 0) return fail('renderBatch requires a non-empty documents array');
+		for (const d of j.documents) validateJob({ ...d as object, contractVersion: CONTRACT_VERSION, operation: 'render' }, 'renderBatch');
+		return j as unknown as BatchJob;
+	}
+	// repeat
+	const rep = j.repeat as Record<string, unknown> | undefined;
+	if (!rep || typeof rep !== 'object') return fail('repeat requires a repeat object');
+	const hasCount = Number.isInteger(rep.count) && (rep.count as number) >= 1;
+	const hasData = Array.isArray(rep.data) && typeof rep.template === 'function';
+	if (hasCount === hasData) return fail('repeat needs exactly one of count / data+template');
+	if (hasCount && (j.html === undefined && j.htmlFile === undefined)) return fail('repeat count requires an identical source (html/htmlFile)');
+	return j as unknown as RepeatJob;
 }
 
 /** Convert a named format to [widthMm, heightMm]; 'css' returns null (honor @page). */

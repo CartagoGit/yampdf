@@ -13,8 +13,9 @@ import { existsSync, mkdtempSync, writeFileSync, readFileSync, rmSync } from 'no
 import { tmpdir } from 'node:os';
 import { join, isAbsolute, resolve } from 'node:path';
 import { RenderSession } from '../../tools/scripts/spike/render-session.script.ts';
-import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure, type RenderJob, type Job } from '../contract/index.ts';
+import { validateJob, lengthToMm, formatToMm, YamPdfError, classifyEngineFailure, type RenderJob, type RepeatJob, type Job } from '../contract/index.ts';
 import { compileStyles } from '../styles/compiler.ts';
+import { merge as pdfMerge } from '../pdf/backend.ts';
 
 export interface PlannerOptions {
 	/** Override engine binary (tests / pinned alternatives). */
@@ -34,18 +35,50 @@ export class Planner {
 	private opts: PlannerOptions;
 	constructor(opts: PlannerOptions = {}) { this.opts = opts; }
 
-	/** Execute a validated job. renderBatch concatenates via the PDF backend
-	 * (qpdf toolbox) — S1 lands sequential render + ordered byte concatenation
-	 * through the same merge path the spike proved. */
+	/** Execute a validated job. renderBatch/repeat concatenate via the PDF
+	 * backend (qpdf toolbox, no browser for the concat itself). */
 	async execute(input: unknown): Promise<Buffer> {
 		const job: Job = validateJob(input);
+		const recycle = job.recycleEvery ?? this.opts.recycleEvery ?? DEFAULT_RECYCLE;
 		if (job.operation === 'render') {
-			const [result] = await this.runDocuments([job], job.recycleEvery ?? this.opts.recycleEvery ?? DEFAULT_RECYCLE);
+			const [result] = await this.runDocuments([job], recycle);
 			return result!;
 		}
+		if (job.operation === 'repeat') {
+			const rep = job.repeat;
+			if ('count' in rep) {
+				// Identical source: render ONCE, duplicate pages with qpdf —
+				// no per-item engine work (roadmap: repeat idéntico sin browser).
+				const { repeat: _r, recycleEvery: _e, ...source } = job as unknown as Record<string, unknown>;
+				const base = { ...source, contractVersion: 0, operation: 'render' } as RenderJob;
+				const [single] = await this.runDocuments([base], recycle);
+				return pdfMerge(Array.from({ length: rep.count }, () => single!));
+			}
+			const docs = await this.expandRepeat(job);
+			const parts = await this.runDocuments(docs, recycle);
+			return this.concatPdfs(parts);
+		}
 		const docs = job.documents.map((d) => ({ ...d, contractVersion: 0 as const, operation: 'render' as const }));
-		const parts = await this.runDocuments(docs, job.recycleEvery ?? this.opts.recycleEvery ?? DEFAULT_RECYCLE);
+		const parts = await this.runDocuments(docs, recycle);
 		return this.concatPdfs(parts);
+	}
+
+	/** repeat data+template: the HOST callback runs per item (never shipped to
+	 * the engine); a callback error cancels the batch (CANCELLED) and resources
+	 * are cleaned up by runDocuments' finally. */
+	private async expandRepeat(job: RepeatJob): Promise<RenderJob[]> {
+		const rep = job.repeat as { data: unknown[]; template: (item: unknown, index: number) => Omit<RenderJob, 'contractVersion' | 'operation'> | Promise<Omit<RenderJob, 'contractVersion' | 'operation'>> };
+		const out: RenderJob[] = [];
+		for (let i = 0; i < rep.data.length; i++) {
+			let doc: Omit<RenderJob, 'contractVersion' | 'operation'>;
+			try {
+				doc = await rep.template(rep.data[i], i);
+			} catch (e) {
+				throw new YamPdfError('CANCELLED', 'repeat', `host callback failed at item ${i}: ${String((e as Error).message ?? e).slice(0, 200)}`);
+			}
+			out.push({ ...doc, contractVersion: 0, operation: 'render' });
+		}
+		return out;
 	}
 
 	private async runDocuments(docs: RenderJob[], recycleEvery: number): Promise<Buffer[]> {
@@ -120,27 +153,9 @@ export class Planner {
 		return p;
 	}
 
-	/** Ordered concatenation through qpdf (toolbox) — no browser, boxes preserved. */
+	/** Ordered concatenation through the PDF backend (qpdf, no browser). */
 	private concatPdfs(parts: Buffer[]): Buffer {
 		if (parts.length === 1) return parts[0]!;
-		const dir = mkdtempSync(join(tmpdir(), 'yampdf-merge-'));
-		try {
-			const paths = parts.map((b, i) => {
-				const p = join(dir, `part-${i}.pdf`);
-				writeFileSync(p, b);
-				return p;
-			});
-			const out = join(dir, 'merged.pdf');
-			const { spawnSync } = require('node:child_process') as typeof import('node:child_process');
-			const root = join(import.meta.dir, '../..');
-			const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
-			const r = spawnSync('/usr/bin/docker', ['run', '--rm', '--user', user, '-v', `${root}:/work`, '-v', `${dir}:/merge`, '-w', '/work', 'yampdf-toolbox',
-				'qpdf', '--empty', '--pages', ...paths.map((p) => p.replace(dir, '/merge')), '--', '/merge/merged.pdf'], { encoding: 'utf8' });
-			if (r.status !== 0) throw new YamPdfError('PDF_INVALID', 'renderBatch', `qpdf merge failed: ${(r.stderr ?? '').slice(0, 200)}`);
-			const { readFileSync } = require('node:fs') as typeof import('node:fs');
-			return readFileSync(out);
-		} finally {
-			rmSync(dir, { recursive: true, force: true });
-		}
+		return pdfMerge(parts, 'renderBatch');
 	}
 }
