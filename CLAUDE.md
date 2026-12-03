@@ -1,15 +1,8 @@
 # Rules for coding agents in this project
 
-Read docs/planning/PLAN.md, docs and planning before modifying code. Technical proposals are validated; product requirements do not change without approval. Do not implement a CSS engine or a template language. Do not introduce a mandatory service/daemon, a global CLI dependency, remote document shipping or automatic data capture. Do not add a framework-specific template interpreter. Do not publish packages, create accounts, use secrets or change licenses without authorization.
+**Canonical source of truth: [`docs/delendai/AGENT-BOOTSTRAP.md`](docs/delendai/AGENT-BOOTSTRAP.md).** Read it before working; binding obligations live in [`docs/delendai/PROJECT-POLICY.md`](docs/delendai/PROJECT-POLICY.md) (English-only repo — translations excepted; `develop` main branch, worktrees + `delendai work publish`; releases only via validated PR `develop`→`main`, tag on `main`, then rehydrate `develop`; one reusable Docker toolbox image on this WSL machine; every UI multi-language and multi-theme with the brand palette; proposals with gates; evidence-based autonomous work; commits under the owner's name).
 
-Work one sprint at a time. Start with S0. Prefer a small prototype that produces real PDFs and verifiable results over a monorepo full of stubs. Never claim support, performance, security or passing tests without evidence. If you cannot run a test, state why. Keep ADRs and a test log with versions, OS, commands, metrics and failures. Every new decision must state alternatives and consequences. Do not freeze irreversible APIs before validating transport, memory management, dimensions and packaging.
-
-The `.cache/yampdf/` cache is ignored from creation; never add business files or credentials to the repository. Synthetic fixtures. Dependencies with reviewed licenses, pinned versions for tests. Do not run downloaded binaries without integrity/provenance and proper authorization; do not disable the sandbox to hide failures. Keep processes on-demand and clean up even when a job fails.
-
-## Binding project obligations
-
-Read `docs/delendai/PROJECT-POLICY.md` (operational source of truth). Binding summary: **everything in the repo is written in English** (translations excepted, e.g. `docs/planning/es/`), even when the owner chats in Spanish; `develop` is the main branch (WIP/PRs come from it, worktrees + `delendai work publish`); releases only via validated PR `develop`→`main`, tag only on `main`, then rehydrate `develop`; one single reusable Docker toolbox image for missing tools (WSL machine); every UI multi-language and multi-theme with a brand-color primary theme (`assets/branding/`, palette `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946`); canonical branding only in `assets/branding/`; proposals with slices and gates, `bun run validate` as the gate, autonomous, token-cheap, evidence-based work; commits under the owner's name.
-
+This file is a thin pointer: edit the bootstrap, not this copy.
 
 <!-- delendai:begin -->
 
