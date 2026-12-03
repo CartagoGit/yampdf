@@ -2,16 +2,16 @@
 id: f-17bc070f
 title: "S1 core: provisional contract, stable errors and minimal planner"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:37:57.537Z
-last-transition-id: 3c273b78-f042-48e1-8f2c-2bd0d5ba55e4
-last-correlation-id: 3c273b78-f042-48e1-8f2c-2bd0d5ba55e4
-last-transition-from: ready
-last-transition-at: 2026-12-03T03:43:12.800Z
+last-transition-id: e37e6e5d-4891-4d22-ae2a-160078c78ed3
+last-correlation-id: e37e6e5d-4891-4d22-ae2a-160078c78ed3
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T03:50:02.948Z
 ---
 
 # f-17bc070f — S1 core: provisional contract, stable errors and minimal planner
