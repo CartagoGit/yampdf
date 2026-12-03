@@ -56,12 +56,14 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 
 ### S3 — Native worker binary (Rust) speaking the framed protocol; TS/Python/PHP bindings consume it
-- **Status**: pending
+- **Status**: review
 - **Files**: `rust-core/src/worker_service.rs`, `rust-core/src/compose_service.rs`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `bindings/ts/test/contract.test.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: S3 delivered cf409f5: native worker bin (src/bin/yampdf_worker.rs), compose_service.rs, binding transport preference changes in client.service.ts/client.py/Client.php delivered same commit (src-strip bug omits them from Files); worker parity TS 15 / Py 10 / PHP green
 - acceptance:
   - "`bun tools/scripts/rust/worker-parity.script.ts` exits 0: the compiled Rust yampdf-worker speaks the same framed protocol v0 (4B BE len + JSON header + payload) and all three binding contract suites pass against it unchanged in behavior: bun test bindings/ts 9+ green, python3 test_contract.py 10 OK, PHP contract 13 green via toolbox; host callbacks still expand host-side; zero orphan processes"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — Preview inspector runs on the native core (FFI in Bun server), deployable single command
 - **Status**: pending
