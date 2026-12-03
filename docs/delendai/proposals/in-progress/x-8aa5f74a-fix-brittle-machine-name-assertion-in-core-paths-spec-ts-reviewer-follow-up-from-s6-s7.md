@@ -2,12 +2,16 @@
 id: x-8aa5f74a
 title: "Fix brittle machine-name assertion in core/paths.spec.ts (reviewer follow-up from S6/S7)"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:28:47.039Z
+last-transition-id: 84286199-53cc-4cd5-a305-e450a38f9327
+last-correlation-id: 84286199-53cc-4cd5-a305-e450a38f9327
+last-transition-from: ready
+last-transition-at: 2026-12-03T07:29:17.813Z
 ---
 
 # x-8aa5f74a — Fix brittle machine-name assertion in core/paths.spec.ts (reviewer follow-up from S6/S7)
