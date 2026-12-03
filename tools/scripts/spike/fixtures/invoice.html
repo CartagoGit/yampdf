@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>YamPdf S0 invoice fixture (A4, multi-page)</title>
+<style>
+@page { size: A4; margin: 18mm 16mm; }
+* { box-sizing: border-box; }
+body { font-family: "Liberation Sans", "DejaVu Sans", sans-serif; color: #0A1E5E; font-size: 9.5pt; }
+h1 { font-size: 18pt; margin: 0 0 4mm; }
+.meta { display: flex; justify-content: space-between; margin-bottom: 6mm; font-size: 8.5pt; }
+table { width: 100%; border-collapse: collapse; }
+thead { display: table-header-group; }
+th { text-align: left; background: #0A1E5E; color: #F7F0E3; padding: 2mm; font-size: 8.5pt; }
+td { padding: 1.8mm 2mm; border-bottom: 0.2mm solid #3FE0D0; }
+tr { break-inside: avoid; }
+.total { margin-top: 5mm; text-align: right; font-size: 12pt; font-weight: 700; }
+.pagebreak { break-before: page; }
+h2 { font-size: 12pt; margin: 0 0 3mm; }
+</style>
+</head>
+<body>
+<h1>Invoice S0-0001</h1>
+<div class="meta"><span>Synthetic Customer Ltd.</span><span>Date: 2026-12-03</span><span>Page flow fixture</span></div>
+<table>
+<thead><tr><th>#</th><th>Item</th><th>Qty</th><th>Unit</th><th>Amount</th></tr></thead>
+<tbody id="rows"></tbody>
+</table>
+<div class="total">Total: 12&#8239;345.67 EUR</div>
+<div class="pagebreak"></div>
+<h2>Terms (second page)</h2>
+<p>This fixture forces at least two A4 pages: 80 line items above plus this terms page. Text must remain selectable; no rasterization.</p>
+<script>
+// Trusted synthetic fixture data only; generated host-side in production.
+const tbody = document.getElementById('rows');
+let html = '';
+for (let i = 1; i <= 80; i++) {
+  html += `<tr><td>${i}</td><td>Synthetic item ${i}</td><td>${(i % 5) + 1}</td><td>${(i * 1.37).toFixed(2)}</td><td>${(((i % 5) + 1) * i * 1.37).toFixed(2)}</td></tr>`;
+}
+tbody.innerHTML = html;
+</script>
+</body>
+</html>
