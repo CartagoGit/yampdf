@@ -4,6 +4,60 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.6.0] - 2026-12-03
+
+Sixth minor: the Rust-only architecture, structured as if designed from
+scratch. Every change independently peer-reviewed with reproduced evidence
+(proposals r-6d636c78, r-365e9405, f-21c4e253, r-0e6be7ee, f-f2f64ae5,
+i-a1597d31).
+
+### Changed
+- **ONE Rust core at `core/`** — the provisional TypeScript implementation
+  was removed entirely (26 files); `core/` is the crate (Cargo.toml, src/,
+  tests/, include/) plus the neutral contract schema. No second
+  implementation exists anywhere; the validate gate fails any `.ts` under
+  `core/` outside `contract/`.
+- **Architectural domain layout**: `core/src/` grouped by responsibility —
+  contract/, engine/, render/, pdf/, io/, styles/, transport/, abi/ — each
+  with a `mod.rs` barrel; bins at `bin/yampdf_{worker,engine}/main.rs`;
+  `lib.rs` re-exports keep every public path stable. Rust naming
+  `{name}_{type}.rs` (points are illegal in module identifiers) is
+  gate-audited.
+- **Bindings spawn ONLY the native worker** (TS/Python/PHP): one short-lived
+  process per call batch, framed JSON on stdin/stdout — no server, no
+  daemon, no port, no FFI requirement, no bun fallback. Missing binary is an
+  actionable ENGINE_UNAVAILABLE diagnostic.
+- **Version-agnostic by construction**: Python >=3.8 (stdlib only),
+  PHP >=7.4, Node >=18/Bun — proven by a plain-Node zero-dependency smoke
+  (`tools/scripts/bindings/node-smoke.script.mjs`); support-matrix.json
+  records tested minimums and verified combinations.
+- **Current libraries**: lopdf 0.42, zip 9 (verified-provisioning API
+  migration), pdfjs-dist 6.5.438 (same-origin resources; hidden-tab render
+  fix via print intent), prettier 3.10.2, typescript 5.9.3. Dependabot
+  watches cargo (/core), npm, pip, composer and github-actions weekly.
+- **Tiered CI (S12)**: pr.yml selects jobs by changed surface (docs-only PRs
+  never compile Rust) with an always-on aggregator; nightly.yml runs the
+  declared Tier-1 matrix + package smoke + bench artifacts; release.yml is
+  workflow_dispatch-only dry-run. The toolbox image is built per job. No
+  automated registry publication anywhere (owner-gated).
+- Engine manager fully native (`yampdf-engine status|ensure|pin`): pinned
+  158.0.8127.107, SHA-256 streaming verification, 512MB cap, safe unzip,
+  O_EXCL lock, atomic activation; fetch-engine is a thin wrapper.
+
+### Added
+- Owner shortcuts: `bun run preview`, `build`, `validate`, `test`,
+  `test:fixtures|pdf|engine|worker|parity|planner`, `package`, `smoke`,
+  `fetch-engine`, `release` (gate-audited).
+- Shared fixtures gate renders all 7 neutral cases through the native core
+  with the independent qpdf oracle (`bun run test:fixtures`).
+- Parity gates judge the core against recorded qpdf-measured baselines
+  (engine reality: A4 = 210.227x297.011mm) — never another yampdf path.
+
+### Removed
+- Provisional TypeScript core, S0 spike prototypes, tracked Python
+  bytecode, PROVISIONAL wording (honest status: pre-alpha, contract v0),
+  monolithic validate.yml workflow.
+
 ## [0.5.0] - 2026-12-03
 
 Fifth minor: preview UX overhaul (f-bca4e5ec, four independently reviewed
