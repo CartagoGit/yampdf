@@ -31,12 +31,14 @@ The owner authorized cutting the first minor once S0 evidence lands and patches 
 - global_gate: none
 
 ### S1 — Release tooling, CI, version and ownership fixes
-- **Status**: pending
+- **Status**: review
 - **Files**: `scripts/release.sh`, `.github/workflows/validate.yml`, `CHANGELOG.md`, `package.json`, `scripts/toolbox.sh`, `spike/merge.mjs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with version 0.1.0 declared"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
