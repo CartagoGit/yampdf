@@ -16,9 +16,12 @@ pub mod render_service;
 pub mod capi_service;
 pub mod pdf_service;
 pub mod save_service;
+pub mod styles_service;
+pub mod planner_service;
 
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};
+pub use planner_service::{execute, execute_json, PlannerOptions};
 
 /// High-level safe API (Rust adapters / crates.io surface): render a neutral
 /// job JSON to PDF bytes. repeat-count returns the single source PDF here;
