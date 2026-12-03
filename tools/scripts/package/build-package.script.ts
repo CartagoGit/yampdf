@@ -40,7 +40,7 @@ mkdirSync(STAGE, { recursive: true });
 
 // 1. Compiled standalone worker (self-contained; no bun runtime at install).
 console.log('compiling standalone worker…');
-run('bun', ['build', '--compile', join(ROOT, 'core/worker/standalone.ts'), '--outfile', join(STAGE, 'yampdf-worker')]);
+run('bun', ['build', '--compile', join(ROOT, 'core/worker/standalone.script.ts'), '--outfile', join(STAGE, 'yampdf-worker')]);
 
 // 2. Core sources (TS binding consumes them; also the contract of record).
 copyDir(join(ROOT, 'core'), join(STAGE, 'core'), (p) => !p.endsWith('.spec.ts'));

@@ -2,9 +2,9 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { ensureEngine, engineStatus, ENGINE_PIN } from './manager.ts';
-import { cacheDir } from '../paths.ts';
-import { YamPdfError } from '../contract/errors.ts';
+import { ensureEngine, engineStatus, ENGINE_PIN } from './manager.service.ts';
+import { cacheDir } from '../paths.helper.ts';
+import { YamPdfError } from '../contract/errors.constant.ts';
 
 const root = join(import.meta.dir, '../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -49,7 +49,7 @@ describe('engine manager: offline policy', () => {
 		const home = join(cacheDir(), 'offline-empty-home');
 		mkdirSync(join(home, 'core'), { recursive: true });
 		const r = spawnSync('bun', ['-e', `
-			import { ensureEngine } from '${join(root, 'core/engine/manager.ts')}';
+			import { ensureEngine } from '${join(root, 'core/engine/manager.service.ts')}';
 			try { await ensureEngine('offline'); console.log('UNEXPECTED'); }
 			catch (e) { console.log(e.diagnostic?.code ?? String(e)); }
 		`], { encoding: 'utf8', timeout: 30000, env: { ...process.env, YAMPDF_HOME: home } });
@@ -66,7 +66,7 @@ describe('engine manager: negative tests (corrupt / interrupted / concurrent)', 
 		const home = join(cacheDir(), 'corrupt-home');
 		mkdirSync(join(home, 'core'), { recursive: true });
 		const script = `
-			import { ensureEngine, ENGINE_PIN } from '${join(root, 'core/engine/manager.ts')}';
+			import { ensureEngine, ENGINE_PIN } from '${join(root, 'core/engine/manager.service.ts')}';
 			// Tamper the expected digest: the real download will not match.
 			(ENGINE_PIN as { sha256: string }).sha256 = '0'.repeat(64);
 			try { await ensureEngine('pinned'); console.log('UNEXPECTED'); }
@@ -82,7 +82,7 @@ describe('engine manager: negative tests (corrupt / interrupted / concurrent)', 
 		const home = join(cacheDir(), 'concurrent-home');
 		mkdirSync(join(home, 'core'), { recursive: true });
 		const script = `
-			import { ensureEngine } from '${join(root, 'core/engine/manager.ts')}';
+			import { ensureEngine } from '${join(root, 'core/engine/manager.service.ts')}';
 			try { const p = await ensureEngine('pinned'); console.log('OK', p); }
 			catch (e) { console.log('ERR', e.diagnostic?.code ?? String(e)); }
 		`;
@@ -101,7 +101,7 @@ describe('engine manager: negative tests (corrupt / interrupted / concurrent)', 
 		const home = join(cacheDir(), 'revoked-home');
 		mkdirSync(join(home, 'core'), { recursive: true });
 		const script = `
-			import { ensureEngine, ENGINE_PIN } from '${join(root, 'core/engine/manager.ts')}';
+			import { ensureEngine, ENGINE_PIN } from '${join(root, 'core/engine/manager.service.ts')}';
 			(ENGINE_PIN as { revoked: string[] }).revoked.push(ENGINE_PIN.version);
 			try { await ensureEngine('pinned'); console.log('UNEXPECTED'); }
 			catch (e) { console.log(e.diagnostic?.code ?? String(e)); }

@@ -5,8 +5,8 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { Planner } from '../planner/planner.ts';
-import { inspect } from '../pdf/backend.ts';
+import { Planner } from '../planner/planner.service.ts';
+import { inspect } from '../pdf/backend.service.ts';
 
 const root = join(import.meta.dir, '../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');

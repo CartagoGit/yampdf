@@ -7,10 +7,10 @@
 // Tools convention §3.1 (TS + Bun). Launch: bun tools/scripts/preview/preview.script.ts
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { Planner } from '../../../core/planner/planner.ts';
-import { inspect } from '../../../core/pdf/backend.ts';
-import { save } from '../../../core/io/save.ts';
-import { engineStatus } from '../../../core/engine/manager.ts';
+import { Planner } from '../../../core/planner/planner.service.ts';
+import { inspect } from '../../../core/pdf/backend.service.ts';
+import { save } from '../../../core/io/save.service.ts';
+import { engineStatus } from '../../../core/engine/manager.service.ts';
 import { YamPdfError } from '../../../core/contract/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));

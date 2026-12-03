@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 const HERE = dirname(fileURLToPath(import.meta.url));
 /** Repo root (workspace layout; packaging resolves this at build time, S6). */
 const ROOT = join(HERE, '../../..');
-const WORKER = join(ROOT, 'core/worker/worker.ts');
+const WORKER = join(ROOT, 'core/worker/worker.service.ts');
 /** Packaged layout: a compiled yampdf-worker sits at the package root and
  * needs no bun runtime; prefer it when present (S6 slim TAR). */
 const COMPILED_WORKER = join(ROOT, 'yampdf-worker');

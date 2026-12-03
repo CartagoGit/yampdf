@@ -2,13 +2,13 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { decodeFrame, type FrameHeader } from './protocol.ts';
-import { inspect } from '../pdf/backend.ts';
-import { Planner } from '../planner/planner.ts';
+import { decodeFrame, type FrameHeader } from './protocol.contract.ts';
+import { inspect } from '../pdf/backend.service.ts';
+import { Planner } from '../planner/planner.service.ts';
 
 const root = join(import.meta.dir, '../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-const WORKER = join(root, 'core/worker/worker.ts');
+const WORKER = join(root, 'core/worker/worker.service.ts');
 
 let label: Buffer;
 let dir: string;

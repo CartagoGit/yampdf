@@ -39,13 +39,48 @@ The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago)
 - Exception: the toolchain already present and standard for the repo (bun/node, git, gh) is used from the host.
 - **Rendering engine**: ALWAYS a pinned, checksum-verified headless engine (chrome-headless-shell from Chrome for Testing, fetched by `tools/scripts/engine/fetch-engine.script.ts`). NEVER launch the host's desktop Chrome/Chromium under WSL — it pops keyring/password dialogs and breaks the machine. Use `/usr/bin/docker` (native WSL daemon); the Windows Docker Desktop CLI on PATH talks to a different daemon.
 
-## 3.1 Tools convention (owner rule, ALWAYS)
+## 3.1 Naming convention (owner rule, ALWAYS — every source file)
 
-- Every project tool lives under `tools/`, named `{name}.{type}.ts` — the double extension declares the tool kind.
-- **Scripts**: `tools/scripts/{purpose}/{name}.script.ts`, written in **TypeScript** and run with **Bun** (`bun tools/scripts/…/x.script.ts`). Shell scripts and plain `.mjs` are not acceptable for new tools; migrate existing ones.
-- Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.ts` (e.g. a future `tools/hooks/…`).
-- Non-TypeScript files are allowed **only by necessity** and must say why in a header comment (e.g. PHP/Python consumption smokes exercise those exact runtimes; Dockerfiles stay Dockerfiles).
-- `package.json` scripts, CI and docs reference the `tools/` paths; the gate runs with Bun.
+Every source file in the repository is named `{name}.{type}.{ext}`: the middle
+segment declares WHAT the file is (its kind), the extension declares the
+language. Example: `pepe.service.ts`. This binds product sources (core,
+bindings) exactly as it binds tools — not only `tools/`.
+
+- **Kinds (vocabulary, extend when a new kind appears)**: `service` (logic with
+  behavior), `model` (data shape/types), `interface` (pure type contracts),
+  `contract` (versioned neutral schemas/protocols), `constant` (fixed values),
+  `component` (UI unit), `script` (executable entrypoint), `helper` (small pure
+  utilities), `registry` (catalogs), `client` (SDK transport consumer), `ui`
+  (browser-side module bundled into a page).
+- **TypeScript**: double extension `{name}.{type}.ts` (`planner.service.ts`,
+  `errors.constant.ts`, `app.ui.ts`). Exceptions: `index.ts` entrypoints (the
+  package/module barrel keeps the language's resolver convention) and
+  `*.spec.ts` tests (the test runner's discovery convention). Both exceptions
+  are the ONLY allowed single-segment TS names.
+- **Rust** (production core candidate): points are illegal in module names, so
+  the pertinent format is `{name}_{type}.rs` in snake_case
+  (`planner_service.rs`, `job_contract.rs`, `errors_constant.rs`); `mod.rs`,
+  `lib.rs`, `main.rs` keep Rust's resolver convention (same role as `index.ts`).
+- **PHP**: `{Name}{Type}.php` PascalCase per PSR-4 (`ClientService.php` →
+  `ClientService` class already carries the kind; file suffix mirrors it:
+  `client.service.php` for function files, class files keep PSR-4 autoload
+  names with the kind in the class name). Document the choice in the file head.
+- **Python**: `{name}_{type}.py` snake_case (`client_service.py`);
+  `__init__.py` keeps the package convention (same role as `index.ts`).
+- **Tools**: every project tool lives under `tools/`, named `{name}.{type}.ts`.
+  - **Scripts**: `tools/scripts/{purpose}/{name}.script.ts`, written in
+    **TypeScript** and run with **Bun** (`bun tools/scripts/…/x.script.ts`).
+    Shell scripts and plain `.mjs` are not acceptable for new tools; migrate
+    existing ones.
+  - Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.ts`
+    (e.g. a future `tools/hooks/…`).
+- Non-TypeScript files are allowed **only by necessity** and must say why in a
+  header comment (e.g. PHP/Python consumption smokes exercise those exact
+  runtimes; Dockerfiles stay Dockerfiles).
+- `package.json` scripts, CI and docs reference the real paths; the gate runs
+  with Bun and audits the double extension on product sources too.
+- Renames are behavior-free: same exports, same entrypoints, imports updated
+  in the same commit; tests stay green through the rename.
 
 ## 4. UX/UI of every visual surface
 
