@@ -12,6 +12,8 @@ last-transition-id: 0019e966-8b07-455a-8c04-1fc3bbfc2c1a
 last-correlation-id: 0019e966-8b07-455a-8c04-1fc3bbfc2c1a
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T06:26:26.014Z
+shipped-in:
+  - "272123702754"
 ---
 
 # f-0f5a9c94 — S5: contract worker transport + functional TS/PHP/Python bindings over local packages
@@ -36,15 +38,17 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 - global_gate: none
 
 ### S1 — Contract worker: framed transport over the full v0 job surface
-- **Status**: review
+- **Status**: done
 - **Files**: `core/worker/worker.ts`, `core/worker/protocol.ts`, `core/worker/worker.spec.ts`
 - **Gate**: none
 - **Decisions**: protocol v0: request = one JSON job per invocation batch line-framed; response frames = length-prefixed JSON header + optional binary payload; repeat data+template callbacks CANNOT cross the transport (host-side expansion in bindings before sending renderBatch); worker never prints logs into the PDF stream
 - acceptance:
   - "`bun test core/worker` exits 0: render/repeat-count/merge/inspect jobs over stdin produce framed PDF or JSON results, diagnostics carry stable codes on stderr-free framed channel, invalid job -> INVALID_INPUT frame, worker exits clean with zero orphan engines"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `272123702754`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 272123702754, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 1/1: (1) Reproduced in reviewer worktree g3: exit 0, 7/7 pass 18 expects (9.1s); every stdout byte framed (decodeFrame consumes all, unframed trailing throws); repeat c… — framed protocol v0: 4-byte BE header len + JSON header + payload; diagnostics inside frames never text
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
 - **Status**: review
