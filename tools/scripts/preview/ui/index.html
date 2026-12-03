@@ -65,6 +65,36 @@
 					<textarea id="css" spellcheck="false" aria-label="CSS"></textarea>
 				</div>
 			</div>
+			<details class="repeat-wrap" id="repeatPanel">
+				<summary data-i18n="repeatPanel">Repeat</summary>
+				<div class="repeat-body">
+					<label class="field"><span class="field-label" data-i18n="repeatMode">Mode</span>
+						<select id="repeatMode">
+							<option value="off" data-i18n="repeatOff">Off (single document)</option>
+							<option value="count" data-i18n="repeatCount">Identical × count</option>
+							<option value="data" data-i18n="repeatData">Data + JS template</option>
+						</select>
+					</label>
+					<label class="field" id="countField" hidden><span class="field-label" data-i18n="repeatCountLabel">Copies</span>
+						<input type="number" id="repeatCount" min="1" max="1000" value="3">
+					</label>
+					<div id="dataFields" hidden>
+						<p class="repeat-hint" data-i18n="repeatDataHint">Data is a JSON array. The template is JS run HERE in your browser (host-side, never sent to the engine): return {html, styles?, size?} per item.</p>
+						<div class="editor-block">
+							<div class="editor-label-row"><label for="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
+							<div class="editor compact"><textarea id="repeatData" spellcheck="false" aria-label="Data JSON">[{"name":"Producto A","price":"4,50 €"},{"name":"Producto B","price":"6,20 €"}]</textarea></div>
+						</div>
+						<div class="editor-block">
+							<div class="editor-label-row"><label for="repeatTemplate" data-i18n="repeatTemplateLabel">Template (JS)</label></div>
+							<div class="editor compact"><textarea id="repeatTemplate" spellcheck="false" aria-label="Template JS">return {
+  html: `&lt;h1&gt;${item.name}&lt;/h1&gt;&lt;p&gt;${item.price}&lt;/p&gt;`,
+  styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:5mm}h1{color:#0A1E5E;font-size:14pt}' }],
+  size: ['100mm', '50mm']
+};</textarea></div>
+						</div>
+					</div>
+				</div>
+			</details>
 			<div class="row action-row">
 				<label class="field"><span class="field-label" data-i18n="sizeLabel">Page size</span>
 					<select id="size">
