@@ -44,7 +44,7 @@ Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo est
 - **DependsOn**: [S1]
 - **Files**: `core/README.md`, `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `.gitignore`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: PROVISIONAL wording removed from bindings metadata/index/pyproject/composer/job.schema.json/build-package README/docs/packaging/bindings README (honest 'pre-alpha, contract v0'); 4 tracked .pyc removed from index + .gitignore bytecode exclusion; checkNoBytecode gate audits git ls-files + wording surfaces; core/README documents domain layout + Rust naming constraint. Commit 5bb10a8+amend. Gates: validate PASS, preview 57/57.
 - acceptance:
   - "`bun run validate` exits 0; grep -rn 'PROVISIONAL' across bindings/ core/ contract returns nothing (honest 'pre-alpha, contract v0' wording kept); git ls-files contains no __pycache__/.pyc and .gitignore excludes them; core/README.md documents the domain layout; `bun test tools/scripts/preview/ --timeout 60000` 57+ green"
 
