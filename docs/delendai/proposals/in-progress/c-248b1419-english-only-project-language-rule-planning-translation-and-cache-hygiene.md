@@ -2,12 +2,16 @@
 id: c-248b1419
 title: "English-only project language rule, planning translation and cache hygiene"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T00:47:07.784Z
+last-transition-id: 9084b167-6ebe-42cc-aeac-bd1ab5c96810
+last-correlation-id: 9084b167-6ebe-42cc-aeac-bd1ab5c96810
+last-transition-from: ready
+last-transition-at: 2026-12-03T00:58:27.646Z
 ---
 
 # c-248b1419 — English-only project language rule, planning translation and cache hygiene
