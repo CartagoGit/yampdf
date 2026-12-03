@@ -30,9 +30,21 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **Benchmark**: 1/100/1000 labels on the described reference machine; both
   roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
   zero orphans; direct-CLI cold baseline compared.
-- **CI per change**: gate (validate + tsc) + core-suite (engine cached,
-  toolbox built, cargo test + native fixtures + TS binding + Python smoke)
-  + always-run aggregator for branch protection.
+- **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
+  PR (`pr.yml`): changed-surface selection — docs-only PRs run just the
+  documents gate + typecheck + workflow audit; core/tools changes add the
+  Rust suite + fixtures + pdf-parity; core/bindings changes add every Tier-1
+  consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
+  worker-parity with PHP in the toolbox) + the preview suite; one aggregator
+  ALWAYS runs for branch protection; obsolete runs cancelled. Nightly
+  (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
+  on linux-x64 only), full parity battery, slim-TAR package + clean-install
+  smoke, comparable bench record retained as artifacts. Release
+  (`release.yml`): workflow_dispatch ONLY (human decision), version
+  consistency check, full gate + parity battery + TAR + SHA256SUMS + license
+  inventory + install smoke; NO registry publication step exists in any
+  workflow (owner-gated). The monolithic validate.yml is retired. Structural
+  audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
 
 ## Deferred honestly (not claimed)
 

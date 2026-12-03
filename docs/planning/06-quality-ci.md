@@ -11,6 +11,13 @@ Target dimension: page error <=0.2 mm (provisional; measure engine quantization,
 Described reference machine (CPU, RAM, OS, engine, font, fixtures, date); p50/p95 and peak RSS of the whole tree, CPU, PDF bytes, startup time, compilation, render, composition and cleanup; record the first download separately. At least 20 iterations for small operations and a declared reasonable sample for large batches; no network. Compare with direct Chromium (same parameters) and a PDF processor baseline. Initial hypotheses, not guarantees: simple PDF 0.3–2 s with an already installed engine and per-job startup; 100 labels <=5 s and 1000 <=30 s on reference hardware to be defined, bounded memory; verify whether achievable. If not reached, profile, review the architecture or declare realistic targets. Do not sacrifice sandbox or precision to obtain numbers. No benchmark validated yet.
 
 ## CI per change — four validation levels (no Cartesian explosion)
+
+**Implemented (S12)**: `.github/workflows/pr.yml` (changed-surface selection
+via paths-filter + always-on aggregator + cancel-in-progress),
+`nightly.yml` (cron, declared Tier-1 runtime matrix, package smoke, bench
+artifacts), `release.yml` (workflow_dispatch only, dry-run artifacts, no
+publication). Structural audit: `bun tools/scripts/ci/workflows.script.ts`.
+The table below is the design contract the workflows implement.
 One declarative support matrix (`docs/planning/support-matrix.json`) drives job generation; workflows select jobs by **changed surface**: docs-only changes never compile Rust or start runtimes; an adapter change tests that adapter + core smoke; a core/ABI change expands to all affected Tier-1 consumers. Never 50 containers per PR — native runners for Windows/macOS/Linux, small Linux containers only for distro/libc checks.
 
 | Test level | PR | Merge to main | Nightly | Release |
