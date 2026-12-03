@@ -2,16 +2,16 @@
 id: v-8c2c694f
 title: "Target reuse in render session to close the batch gap"
 kind: perf
-status: review
+status: done
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:24:03.751Z
-last-transition-id: 25947ebe-b2b8-4570-8aff-da2ef0c92b2c
-last-correlation-id: 25947ebe-b2b8-4570-8aff-da2ef0c92b2c
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T03:30:52.857Z
+last-transition-id: f7717516-d664-4a9f-b5b2-ed57ae3ea031
+last-correlation-id: f7717516-d664-4a9f-b5b2-ed57ae3ea031
+last-transition-from: review
+last-transition-at: 2026-12-03T03:35:43.035Z
 shipped-in:
   - "df3558dc9f94"
 ---
