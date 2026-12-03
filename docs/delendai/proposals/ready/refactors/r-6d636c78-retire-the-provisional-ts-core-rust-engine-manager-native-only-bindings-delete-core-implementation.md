@@ -40,9 +40,10 @@ Owner: 'sigo viendo todo en ts... cuando esto ultimo que dijiste no se ha cumpli
 
 ### S2 — Bindings require the native worker; preview engine status via Rust; TS runtime fallbacks removed
 - **Status**: pending
-- **Files**: `bindings/ts/src/client.service.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/Client.php`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/native.helper.ts`, `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`
+- **DependsOn**: [S3]
+- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Delivered sources (src/ paths omitted per delendai 0.4.4 bug): bindings/ts/src/client.service.ts (workerCmd native-only: YAMPDF_WORKER > packaged yampdf-worker > rust-core release build > actionable ENGINE_UNAVAILABLE; bun fallback deleted), bindings/python/src/yampdf/client.py (_worker_cmd same ladder), bindings/php/src/Client.php (constructor native-only, compiled=true always, argv array, stale bun message fixed). native.helper.ts adds nativeEngineStatus via yampdf-engine bin. validate gate inverted: bindings MUST reference native worker, MUST NOT reference TS worker (pathlib joins normalized). Commit fd5a20a. Gates: TS 15/15, Python 10/10, PHP green, worker-parity PASS, preview 57/57, validate 0, tsc 0.
 - acceptance:
   - "`bun test bindings/ts` and `python3 bindings/python/tests/test_contract.py` exit 0 with bindings spawning ONLY the native Rust worker (no bun/TS worker path in runtime code; missing native binary yields an actionable ENGINE_UNAVAILABLE-style diagnostic telling how to build it); preview /api/health served from Rust engine status; worker-parity gate still PASS"
 
