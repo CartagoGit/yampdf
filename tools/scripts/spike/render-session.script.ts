@@ -40,6 +40,7 @@ export class RenderSession {
 	private id = 0;
 	private pending = new Map<number, Pending>();
 	private handlers = new Map<string, Set<EventHandler>>();
+	private reusableTarget: { targetId: string; sessionId: string } | null = null;
 	engineVersion = '';
 
 	constructor({ chrome = process.env.YAMPDF_CHROME ?? DEFAULT_ENGINE, timeoutMs = 30000 }: { chrome?: string; timeoutMs?: number } = {}) {
@@ -105,13 +106,21 @@ export class RenderSession {
 	}
 
 	async render({ htmlPath, preferCssPageSize = true, js = false, sizeMm, waitForNetwork = false }: RenderOptions): Promise<Buffer> {
-		const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' }) as { targetId: string };
-		const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true }) as { sessionId: string };
+		// Target reuse (v-8c2c694f): one target per session for sequential
+		// renders — create/attach/close per label cost ~20-30 ms of the ~50 ms
+		// budget. The target is closed in close(); on error it is dropped so
+		// the next render starts clean (no state bleed between jobs).
+		if (!this.reusableTarget) {
+			const { targetId } = await this.send('Target.createTarget', { url: 'about:blank' }) as { targetId: string };
+			const { sessionId } = await this.send('Target.attachToTarget', { targetId, flatten: true }) as { sessionId: string };
+			this.reusableTarget = { targetId, sessionId };
+			await this.send('Page.enable', {}, sessionId);
+			await this.send('Page.setLifecycleEventsEnabled', { enabled: true }, sessionId);
+		}
+		const { targetId, sessionId } = this.reusableTarget;
 		const s = (m: string, p: Record<string, unknown> = {}) => this.send(m, p, sessionId);
 		try {
-			await s('Page.enable');
-			await s('Page.setLifecycleEventsEnabled', { enabled: true });
-			if (!js) await s('Emulation.setScriptExecutionDisabled', { value: true });
+			await s('Emulation.setScriptExecutionDisabled', { value: !js });
 			const waitFor = (predicate: (p: Record<string, unknown>) => boolean, label: string) => new Promise<void>((resolve, reject) => {
 				const off = this.on('Page.lifecycleEvent', (p, sid) => {
 					if (sid === sessionId && predicate(p)) { clearTimeout(t); off(); resolve(); }
@@ -138,12 +147,19 @@ export class RenderSession {
 			}
 			const { data } = await s('Page.printToPDF', params) as { data: string };
 			return Buffer.from(data, 'base64');
-		} finally {
+		} catch (e) {
+			// Drop the reused target on any failure: the next render starts clean.
 			await this.send('Target.closeTarget', { targetId }).catch(() => {});
+			this.reusableTarget = null;
+			throw e;
 		}
 	}
 
 	async close(): Promise<void> {
+		if (this.reusableTarget) {
+			await this.send('Target.closeTarget', { targetId: this.reusableTarget.targetId }).catch(() => {});
+			this.reusableTarget = null;
+		}
 		try { this.ws?.close(); } catch { /* already closed */ }
 		this.proc?.kill('SIGKILL');
 		if (this.profileDir) rmSync(this.profileDir, { recursive: true, force: true });
