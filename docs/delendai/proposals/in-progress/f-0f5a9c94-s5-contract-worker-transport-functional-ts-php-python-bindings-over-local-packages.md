@@ -47,7 +47,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
 - **Status**: review
-- **Files**: `new:bindings/ts/package.json`, `new:bindings/ts/src/index.ts`, `new:bindings/ts/src/client.ts`, `new:bindings/ts/test/contract.test.ts`, `new:bindings/ts/README.md`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/ts/src/client.ts`, `bindings/ts/test/contract.test.ts`, `bindings/ts/README.md`
 - **Gate**: none
 - **Decisions**: workspace-local package (file: dependency on core not needed — spawns bun core/worker/worker.ts); ESM only for now; explicit engine path option, never PATH search
 - acceptance:
