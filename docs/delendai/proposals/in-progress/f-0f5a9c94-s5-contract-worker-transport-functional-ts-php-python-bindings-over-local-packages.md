@@ -37,7 +37,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S1 — Contract worker: framed transport over the full v0 job surface
 - **Status**: review
-- **Files**: `new:core/worker/worker.ts`, `new:core/worker/protocol.ts`, `new:core/worker/worker.spec.ts`
+- **Files**: `core/worker/worker.ts`, `core/worker/protocol.ts`, `core/worker/worker.spec.ts`
 - **Gate**: none
 - **Decisions**: protocol v0: request = one JSON job per invocation batch line-framed; response frames = length-prefixed JSON header + optional binary payload; repeat data+template callbacks CANNOT cross the transport (host-side expansion in bindings before sending renderBatch); worker never prints logs into the PDF stream
 - acceptance:
@@ -47,7 +47,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
 - **Status**: review
-- **Files**: `new:bindings/ts/package.json`, `new:bindings/ts/src/index.ts`, `new:bindings/ts/src/client.ts`, `new:bindings/ts/test/contract.test.ts`, `new:bindings/ts/README.md`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/ts/src/client.ts`, `bindings/ts/test/contract.test.ts`, `bindings/ts/README.md`
 - **Gate**: none
 - **Decisions**: workspace-local package (file: dependency on core not needed — spawns bun core/worker/worker.ts); ESM only for now; explicit engine path option, never PATH search
 - acceptance:
@@ -57,7 +57,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
 - **Status**: review
-- **Files**: `new:bindings/python/pyproject.toml`, `new:bindings/python/src/yampdf/__init__.py`, `new:bindings/python/src/yampdf/client.py`, `new:bindings/python/tests/test_contract.py`, `new:bindings/php/composer.json`, `new:bindings/php/src/functions.php`, `new:bindings/php/src/Client.php`, `new:bindings/php/tests/contract.php`, `new:bindings/README.md`, `new:tools/scripts/bindings/test-bindings.script.ts`
+- **Files**: `bindings/python/pyproject.toml`, `bindings/python/src/yampdf/__init__.py`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/composer.json`, `bindings/php/src/functions.php`, `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`, `bindings/README.md`, `tools/scripts/bindings/test-bindings.script.ts`
 - **Gate**: none
 - **Decisions**: Python stdlib-only subprocess client (no pip deps at runtime); PHP proc_open wrapper (no FFI requirement, no composer scripts); both spawn the same bun worker; test runner is TS+Bun per convention, invoking toolbox runtimes
 - acceptance:
