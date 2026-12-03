@@ -51,7 +51,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - **Status**: pending
 - **Files**: `new:.github/dependabot.yml`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: Delivered: new .github/dependabot.yml (cargo /core, npm / + /bindings/ts, pip /bindings/python, composer /bindings/php, github-actions /; weekly). validate gate checkDependabot audits version 2 + each ecosystem/directory block. Commit 1e720a3. Gate: validate PASS.
 - acceptance:
   - "`bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory"
 
