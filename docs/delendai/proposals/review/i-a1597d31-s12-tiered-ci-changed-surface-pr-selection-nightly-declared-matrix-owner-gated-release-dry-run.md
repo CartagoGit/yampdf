@@ -12,6 +12,8 @@ last-transition-id: a6b2c155-c67c-4d7e-9daa-afd3f39930a2
 last-correlation-id: a6b2c155-c67c-4d7e-9daa-afd3f39930a2
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T22:37:03.165Z
+shipped-in:
+  - "5502683129b63b63c91f85c3fd272b6e2c4ef959"
 ---
 
 # i-a1597d31 — S12 tiered CI: changed-surface PR selection, nightly declared matrix, owner-gated release dry-run
@@ -36,17 +38,19 @@ Roadmap S12 (docs/planning/06-quality-ci.md four-level table): one declarative s
 - global_gate: none
 
 ### S1 — Tiered workflows: pr.yml (changed-surface selection + aggregator), nightly.yml (matrix + smoke), release.yml (owner-gated dry-run)
-- **Status**: review
+- **Status**: done
 - **Files**: `new:.github/workflows/pr.yml`, `new:.github/workflows/nightly.yml`, `new:.github/workflows/release.yml`, `new:tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: lint
 - **Decisions**: Delivered: new .github/workflows/{pr,nightly,release}.yml + tools/scripts/ci/workflows.script.ts audit; validate.yml retired; checkWorkflows gate. PyYAML parse proof: 3 workflows, jobs enumerated. CI audit PASS (surface filter, aggregator, cron, matrix, dispatch-only, no publication). Commits in unit. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and parses every .github/workflows/*.yml as valid YAML; `bun tools/scripts/ci/workflows.script.ts` exits 0 auditing: PR workflow has paths-filter job selection (docs/core/bindings surfaces) + always-on aggregator; nightly has schedule cron + declared-matrix jobs + package smoke; release workflow is workflow_dispatch only (owner-gated) and builds TAR + checksums + smoke; no workflow publishes to any registry"
 - shipped-in: `747a18bcbc1a`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: glm-4.6
 - review-log: requested_changes by claude-opus-4.5 — Structural verification ALL PASS in review worktree: 3 workflows present (pr/nightly/release), validate.yml absent; PyYAML safe_load exit 0 (jobs: pr=changes/gate/core-suite/bindings-tier1/preview-suite/ci, nightly=tier1-matrix/package-smoke/bench/nightly-aggregate, release=release-dry-run); bun tools/scripts/ci/workflows.script.ts exit 0 (8 ok lines, AUDIT PASS); negative proof: injected 'npm publish' into release.yml -> audit exit 1 FAIL publication line, restored -> exit 0 PASS; bun run validate exit 0 (30 ok incl. tiered workflows line); bunx tsc --noEmit exit 0; pr.yml surface if-conditions/always() aggregator treating skipped as pass/cancel-in-progress confirmed; nightly ubuntu-latest only, cron 30 3 * * *, matrix [bun,node,python,php]; release workflow_dispatch-only with version input, version-consistency, license inventory, no publish step. BLOCKER (functional regression vs retired validate.yml): no workflow builds the yampdf-toolbox Docker image. Old validate.yml:45-46 had 'Build toolbox image ... bun tools/scripts/toolbox/toolbox.script.ts build'. New pr.yml bindings-tier1 runs bun run test:worker (worker-parity.script.ts:51 docker-runs yampdf-toolbox directly, hard-fails if missing) and nightly.yml tier1-matrix php leg docker-runs yampdf-toolbox — neither builds it, and no invoked script (build/fetch-engine/validate/package/smoke) builds it. The image is unpublished (docs/quality.md:56 admits 'the toolbox image is not published'), so on fresh GitHub-hosted runners every PHP leg fails 'Unable to find image yampdf-toolbox:latest locally' -> any core/bindings/tools PR goes red and nightly is never green, contradicting the acceptance claim that nightly 'covers the declared matrix'. Static audit cannot catch this (it checks structure only). Fix: add '- run: bun tools/scripts/toolbox/toolbox.script.ts build' before PHP consumers in pr.yml bindings-tier1 and nightly.yml tier1-matrix (php leg), and extend workflows.script.ts to audit that any workflow docker-running yampdf-toolbox builds it first.
 - review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Reviewer findings fixed at 5ccb51a8: toolbox build in all 3 consumer workflows + audit rule 4b with negative proof; quality.md contradiction resolved (nightly implemented, only security scanning deferred)
+- review-log: approved by glm-4.6 — verified at 5502683129b6, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) Round-2 fresh reviewer glm-4.6 in worktree at 5502683: validate exit 0 (30 ok lines incl. tiered workflows), PyYAML safe_load exit 0 (pr=changes/gate/core-suit…
 
 ### S2 — Retire the monolithic validate.yml; docs describe the tiered CI honestly
 - **Status**: review
