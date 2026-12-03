@@ -2,16 +2,16 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T18:19:30.098Z
-last-transition-id: 204f5fce-1c72-4a00-acf3-fb4438b4d267
-last-correlation-id: 204f5fce-1c72-4a00-acf3-fb4438b4d267
-last-transition-from: ready
-last-transition-at: 2026-12-03T19:27:48.384Z
+last-transition-id: cb8b7fc7-a0a1-4abc-87b5-c693e700ae5f
+last-correlation-id: cb8b7fc7-a0a1-4abc-87b5-c693e700ae5f
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T19:29:16.276Z
 ---
 
 # f-21c4e253 — Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)
@@ -44,6 +44,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `0cb53b9391ee`
 
 ### S2 — Bun deps current: pdfjs-dist, prettier, typescript pins updated; preview + typecheck green
 - **Status**: review
@@ -54,6 +55,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
   - "`bun install` resolves updated pins; `bunx tsc --noEmit` exits 0; `bun test tools/scripts/preview/ --timeout 60000` 57+ green with the updated pdfjs-dist/prettier; `bun run validate` exits 0"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `0cb53b9391ee`
 
 ### S3 — Dependabot config for the Rust-first layout (core/, npm, pip, composer, actions)
 - **Status**: review
@@ -64,14 +66,18 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
   - "`bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `0cb53b9391ee`
 
 ### S4 — Language/version agnosticism: wide tested minimums + universal worker proof
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `docs/planning/support-matrix.json`, `docs/planning/04-integrations.md`, `bindings/README.md`, `new:tools/scripts/bindings/node-smoke.script.mjs`
 - **Gate**: type
 - **Decisions**: Delivered: Python >=3.8 (pyproject), PHP >=7.4 (composer + YamPdfException without readonly/promotion + tests substr instead of str_starts_with); new tools/scripts/bindings/node-smoke.script.mjs (plain Node 24, zero deps, render+inspect+stable errors via native worker; necessity header audited by validate .mjs exception); support-matrix.json runtimeVersions policy + 4 verifiedCombinations with evidence; 04-integrations agnostic-by-construction section; bindings/README minimums. Commit 89f659b. Gates: node smoke ALL PASS, Python 10 OK, PHP ALL PASS, worker-parity PASS, TS 15/15, validate 0, tsc 0.
 - acceptance:
   - "bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums"
+- review-state: in_review
+- review-implementer: qwen-4-max
+- shipped-in: `0cb53b9391ee`
 
 ## acceptance
 
