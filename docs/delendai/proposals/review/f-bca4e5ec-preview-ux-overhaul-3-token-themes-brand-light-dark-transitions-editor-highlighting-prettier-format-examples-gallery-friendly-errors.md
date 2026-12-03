@@ -12,6 +12,8 @@ last-transition-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
 last-correlation-id: ac861e53-533f-4edd-b3dd-4414fbb8a93b
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T11:39:25.049Z
+shipped-in:
+  - "5adb5f7a14c3"
 ---
 
 # f-bca4e5ec — Preview UX overhaul: 3 token themes (brand/light/dark), transitions, editor highlighting + Prettier format, examples gallery, friendly errors
@@ -36,15 +38,17 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - global_gate: none
 
 ### S1 — Editor tooling: syntax highlighter, Prettier format, examples module
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/preview/ui/highlight.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/format.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
 - **Gate**: none
 - **Decisions**: prettier devDependency (standalone + html/css parsers) bundled by Bun.build — reuse a real formatter instead of hand-rolling indentation; highlighter is a small pure tokenizer (no deps) rendering escaped spans behind a transparent textarea
 - acceptance:
   - "`bun test tools/scripts/preview/editor.spec.ts` exits 0: HTML/CSS tokenizer produces escaped highlighted markup (tags/attrs/strings/comments/selectors/properties/values/at-rules), formatter indents nested HTML and expands CSS one-declaration-per-line via bundled Prettier standalone, examples module ships >=5 bilingual named examples with valid html/css/size and roundtrips user examples through a storage adapter"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `5adb5f7a14c3`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 11/11 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test editor.spec.ts exit 0, 11 pass 0 fail, 95 expect() calls — independently reproduced in review worktree
 
 ### S2 — UX rebuild: brand+light+dark token themes, transitions, states, friendly errors, wire editor tools
 - **Status**: review
