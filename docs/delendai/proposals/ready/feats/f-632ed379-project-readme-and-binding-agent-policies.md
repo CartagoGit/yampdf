@@ -43,13 +43,15 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - review-implementer: qwen-4-max
 
 ### S2 — Binding workflow and UX obligations for agents + validate gate
-- **Status**: pending
+- **Status**: review
 - **Files**: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `new:docs/delendai/PROJECT-POLICY.md`, `delendai.config.json`, `new:package.json`, `new:scripts/validate.mjs`, `new:.gitignore`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 on the merged worktree"
 - shipped-in: `e6ce5bbce67b`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
