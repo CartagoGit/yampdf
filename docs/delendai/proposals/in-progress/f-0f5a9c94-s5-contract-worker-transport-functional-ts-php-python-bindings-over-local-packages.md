@@ -37,7 +37,7 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 
 ### S1 — Contract worker: framed transport over the full v0 job surface
 - **Status**: review
-- **Files**: `new:core/worker/worker.ts`, `new:core/worker/protocol.ts`, `new:core/worker/worker.spec.ts`
+- **Files**: `core/worker/worker.ts`, `core/worker/protocol.ts`, `core/worker/worker.spec.ts`
 - **Gate**: none
 - **Decisions**: protocol v0: request = one JSON job per invocation batch line-framed; response frames = length-prefixed JSON header + optional binary payload; repeat data+template callbacks CANNOT cross the transport (host-side expansion in bindings before sending renderBatch); worker never prints logs into the PDF stream
 - acceptance:
