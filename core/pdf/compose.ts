@@ -9,6 +9,8 @@ import { fileURLToPath } from 'node:url';
 import { YamPdfError, lengthToMm, formatToMm, type RenderJob } from '../contract/index.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
+const TOP_MOUNT = TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [];
 const DOCKER = '/usr/bin/docker';
 const IMAGE = 'yampdf-toolbox';
 const PT_PER_MM = 72 / 25.4;
@@ -45,17 +47,23 @@ export function compose(inputs: (Buffer | string)[], opts: ComposeOptions, op = 
 	const gapPt = toPt(opts.gap ?? '0mm') as number;
 	const dir = mkdtempSync(join(ROOT, '.cache/yampdf/compose-'));
 	try {
+		// Stage EVERYTHING (inputs + the impose helper) into the mounted dir:
+		// absolute host paths are invisible to the daemon, and in nested
+		// container setups /work paths must not leak into inner mounts.
 		const paths = inputs.map((b, i) => {
-			if (Buffer.isBuffer(b)) { const p = join(dir, `in-${i}.pdf`); writeFileSync(p, b); return p; }
+			const p = join(dir, `in-${i}.pdf`);
+			if (Buffer.isBuffer(b)) { writeFileSync(p, b); return p; }
 			if (!existsSync(b)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${b}`);
-			return b;
+			writeFileSync(p, readFileSync(b));
+			return p;
 		});
+		writeFileSync(join(dir, 'impose.py'), readFileSync(join(ROOT, 'tools/scripts/pdf/impose.script.py')));
 		const out = join(dir, 'composed.pdf');
 		const args = ['run', '--rm', '--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-			'-v', `${ROOT}:/work`, '-v', `${dir}:/pdf`, '-w', '/work', IMAGE,
-			'python3', '/work/tools/scripts/pdf/impose.script.py',
+			'-v', `${dir}:/pdf`, '-w', '/pdf', IMAGE,
+			'python3', '/pdf/impose.py',
 			String(sheetPt[0]), String(sheetPt[1]), String(marginPt), String(gapPt), '/pdf/composed.pdf',
-			...paths.map((p) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p)];
+			...paths.map((p) => p.replace(dir, '/pdf'))];
 		let lastDetail = '';
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const r = spawnSync(DOCKER, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
