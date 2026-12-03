@@ -2,16 +2,16 @@
 id: f-3f11647b
 title: "S8: hardening — shared contract fixtures, edge-case tests, CI core suite, benchmark evidence refresh"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:35:48.472Z
-last-transition-id: 68f90812-4ac6-467f-80f7-1ddc41778ed3
-last-correlation-id: 68f90812-4ac6-467f-80f7-1ddc41778ed3
-last-transition-from: ready
-last-transition-at: 2026-12-03T07:36:09.806Z
+last-transition-id: 202e14bc-d60c-427c-b547-8becf42a6520
+last-correlation-id: 202e14bc-d60c-427c-b547-8becf42a6520
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T07:50:07.585Z
 ---
 
 # f-3f11647b — S8: hardening — shared contract fixtures, edge-case tests, CI core suite, benchmark evidence refresh
@@ -36,20 +36,26 @@ Quality doc: shared declarative fixtures + independent oracle, minimum cases lis
 - global_gate: none
 
 ### S1 — Shared fixtures + edge-case negative tests (damaged PDF, permissions, engine failure, concurrent jobs, blocked network)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:fixtures/contract/cases.json`, `new:core/contract/fixtures.spec.ts`, `new:core/hardening.spec.ts`
 - **Gate**: none
 - **Decisions**: fixtures/contract/cases.json is the versioned declarative list each SDK can execute; oracle = qpdf --json (independent of the renderer); no visual baselines yet; concurrency test uses two planner instances in parallel
 - acceptance:
   - "`bun test core/contract/fixtures.spec.ts core/hardening.spec.ts` exits 0: shared cases (grid/flex/calc/gradient/SVG/@page/breaks/tables, 100x50+A4+mixed, unicode+local fonts, callback labels, scss imports) render real PDFs verified by independent qpdf oracle (pages/boxes/text-bearing); damaged PDF -> PDF_INVALID, permission error -> IO_ERROR, engine failure -> cleanup zero orphans, two simultaneous jobs both succeed, blocked network resource does not hang (load-only default)"
+- shipped-in: `0b4e19d20deb`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — CI executes core suite + bindings smoke; benchmark evidence refresh; docs
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/validate.yml`, `new:docs/planning/S8-RESULTS.md`, `new:docs/quality.md`, `README.md`
 - **Gate**: none
 - **Decisions**: CI engine download cached per lockfile; bindings smoke (python host runtime) in CI; PHP smoke stays local-toolbox (documented); benchmark = existing bench tool re-run, p50/p95 + RSS recorded, no network during measurement
 - acceptance:
   - "CI workflow runs bun test core/ (engine provisioned via fetch script) + tsc + validate on Linux PR/push; `bun tools/scripts/spike/bench.script.ts` evidence recorded in S8-RESULTS.md with reference machine description; docs/quality.md states what is tested vs deferred honestly; README reflects current state"
+- shipped-in: `0b4e19d20deb`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
