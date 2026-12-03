@@ -22,8 +22,20 @@ function stage(): Staged {
 	return {
 		dir,
 		mount: ['-v', `${dir}:/pdf`],
-		map: (p: string) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p,
+		// External paths are only visible in the container when they live under
+		// the repo root (mounted /work); anything else must be staged first.
+		map: (p: string) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p.startsWith(ROOT) ? p.replace(ROOT, '/work') : p,
 	};
+}
+
+/** Copy an external (outside-repo) file into the staging dir so the container
+ * can see it; repo paths pass through unchanged. */
+function stageExternal(st: Staged, p: string, name: string, op: string): string {
+	if (!existsSync(p)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${p}`);
+	if (p.startsWith(ROOT)) return p;
+	const target = join(st.dir, name);
+	writeFileSync(target, readFileSync(p));
+	return target;
 }
 
 function run(st: Staged, args: string[], op: string): string {
@@ -51,8 +63,7 @@ export interface InspectResult {
 export function inspect(pdf: Buffer | string, op = 'inspect'): InspectResult {
 	const st = stage();
 	try {
-		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : pdf;
-		if (!Buffer.isBuffer(pdf) && !existsSync(input)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${input}`);
+		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : stageExternal(st, pdf, 'in.pdf', op);
 		const out = run(st, ['--json', st.map(input)], op);
 		const data = JSON.parse(out) as { pages: { object: string }[]; qpdf: [unknown, Record<string, { value?: Record<string, unknown> }>]; encrypt?: { encrypted?: boolean } };
 		const objs = data.qpdf[1];
@@ -73,8 +84,7 @@ export function merge(inputs: (Buffer | string)[], op = 'merge'): Buffer {
 	try {
 		const paths = inputs.map((b, i) => {
 			if (Buffer.isBuffer(b)) { const p = join(st.dir, `in-${i}.pdf`); writeFileSync(p, b); return p; }
-			if (!existsSync(b)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${b}`);
-			return b;
+			return stageExternal(st, b, `in-${i}.pdf`, op);
 		});
 		const out = join(st.dir, 'merged.pdf');
 		run(st, ['--empty', '--pages', ...paths, '--', out], op);
@@ -90,8 +100,7 @@ export function split(pdf: Buffer | string, ranges: string[], op = 'split'): Buf
 	}
 	const st = stage();
 	try {
-		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : pdf;
-		if (!Buffer.isBuffer(pdf) && !existsSync(input)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${input}`);
+		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : stageExternal(st, pdf, 'in.pdf', op);
 		const info = inspect(pdf, op);
 		const outs: Buffer[] = [];
 		for (let i = 0; i < ranges.length; i++) {

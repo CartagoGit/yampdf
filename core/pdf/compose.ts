@@ -48,6 +48,8 @@ export function compose(inputs: (Buffer | string)[], opts: ComposeOptions, op = 
 		const paths = inputs.map((b, i) => {
 			if (Buffer.isBuffer(b)) { const p = join(dir, `in-${i}.pdf`); writeFileSync(p, b); return p; }
 			if (!existsSync(b)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${b}`);
+			// Outside-repo paths are invisible to the container: stage a copy.
+			if (!b.startsWith(ROOT)) { const p = join(dir, `in-${i}.pdf`); writeFileSync(p, readFileSync(b)); return p; }
 			return b;
 		});
 		const out = join(dir, 'composed.pdf');
@@ -55,7 +57,7 @@ export function compose(inputs: (Buffer | string)[], opts: ComposeOptions, op = 
 			'-v', `${ROOT}:/work`, '-v', `${dir}:/pdf`, '-w', '/work', IMAGE,
 			'python3', '/work/tools/scripts/pdf/impose.script.py',
 			String(sheetPt[0]), String(sheetPt[1]), String(marginPt), String(gapPt), '/pdf/composed.pdf',
-			...paths.map((p) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p)];
+			...paths.map((p) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p.replace(ROOT, '/work'))];
 		let lastDetail = '';
 		for (let attempt = 0; attempt < 3; attempt++) {
 			const r = spawnSync(DOCKER, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
