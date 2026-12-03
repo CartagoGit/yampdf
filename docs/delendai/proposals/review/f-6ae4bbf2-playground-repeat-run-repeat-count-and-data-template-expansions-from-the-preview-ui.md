@@ -2,16 +2,16 @@
 id: f-6ae4bbf2
 title: "Playground repeat: run repeat{count} and data+template expansions from the preview UI"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T14:13:36.741Z
-last-transition-id: 7678caa3-2ebd-424c-9b21-7a7e111ca819
-last-correlation-id: 7678caa3-2ebd-424c-9b21-7a7e111ca819
-last-transition-from: ready
-last-transition-at: 2026-12-03T14:36:31.125Z
+last-transition-id: a4c19466-ed95-4f9d-b4fd-b452877cd87c
+last-correlation-id: a4c19466-ed95-4f9d-b4fd-b452877cd87c
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T14:36:37.582Z
 ---
 
 # f-6ae4bbf2 — Playground repeat: run repeat{count} and data+template expansions from the preview UI
@@ -35,12 +35,15 @@ Owner: 'el playground iba a tener la opcion de poner codigo para ver como se ver
 - global_gate: none
 
 ### S1 — Repeat panel in the preview UI + i18n + wiring through the existing render API
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/style.css`, `new:tools/scripts/preview/repeat.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "`bun test tools/scripts/preview/repeat.spec.ts` exits 0: repeat panel markup wired (mode selector, count input, data JSON + JS template editors), i18n en/es parity for new keys, count mode posts operation=repeat to /api/render, data+template expands host-side via new Function and posts renderBatch, template errors surface as CANCELLED-style friendly status, and a live-server test renders repeat count=3 to a 3-page PDF through the real core"
+- shipped-in: `b58931dfcbf3`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
