@@ -12,6 +12,8 @@ last-transition-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
 last-correlation-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T00:58:33.931Z
+shipped-in:
+  - "54e4a9ac4966"
 ---
 
 # c-248b1419 — English-only project language rule, planning translation and cache hygiene
@@ -36,15 +38,17 @@ The owner ordered that everything in the project be written in English (translat
 - global_gate: none
 
 ### S1 — English-only binding rule in policy, agent files and README
-- **Status**: review
+- **Status**: done
 - **Files**: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `docs/delendai/PROJECT-POLICY.md`, `README.md`, `scripts/validate.mjs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with English-only rule present in policy and agent files"
 - shipped-in: `54e4a9ac4966`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 54e4a9ac4966, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate at develop head 5827352: PASS exit 0 including 4 language checks; grep confirms English rule in all 5 carrier files. — Approved after checking policy §0, agent files and README fully in English; validate green in review worktree.
 
 ### S2 — Translate planning docs to English, Spanish originals as locale copies
 - **Status**: review
