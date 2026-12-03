@@ -46,12 +46,14 @@ Owner re-confirmed the original analysis: ONE Rust core + C ABI compiled once pe
 - review-implementer: qwen-4-max
 
 ### S2 — TS binding FFI smoke: consume the native core through bun:ffi with worker fallback intact
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:bindings/ts/src/native.client.ts`, `new:bindings/ts/test/native.contract.test.ts`, `bindings/ts/src/index.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun test bindings/ts/test/native.contract.test.ts` exits 0: bun:ffi loads the built libyampdf, renders the neutral label fixture through the C ABI to real PDF bytes with correct dimensions, error codes map to YamPdfError, and the existing worker-based contract tests stay green unchanged (fallback preserved)"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
