@@ -21,12 +21,18 @@ const job = JSON.parse(Buffer.concat(chunks).toString('utf8'));
 if (!job.htmlPath || !existsSync(job.htmlPath)) { console.error('RESOURCE_MISSING: htmlPath'); process.exit(3); }
 
 const profileDir = mkdtempSync(join(tmpdir(), 'yampdf-worker-'));
+// Inside a container the OS sandbox cannot initialize (no user namespaces);
+// the container itself is the isolation boundary. This is a documented,
+// conditional exception — NOT a way to hide failures on the host (policy §3).
+const inContainer = existsSync('/.dockerenv');
 let proc;
 try {
   proc = spawn(CHROME, ['--headless', '--remote-debugging-port=0', `--user-data-dir=${profileDir}`,
     '--no-first-run', '--no-default-browser-check', '--disable-background-networking',
     '--disable-component-update', '--disable-sync', '--metrics-recording-only',
-    '--password-store=basic', '--use-mock-keychain', 'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
+    '--password-store=basic', '--use-mock-keychain',
+    ...(inContainer ? ['--no-sandbox', '--disable-dev-shm-usage'] : []),
+    'about:blank'], { stdio: ['ignore', 'pipe', 'pipe'] });
   const wsUrl = await new Promise((resolve, reject) => {
     let buf = '';
     const t = setTimeout(() => reject(new Error('RENDER_TIMEOUT: devtools url')), 20000);

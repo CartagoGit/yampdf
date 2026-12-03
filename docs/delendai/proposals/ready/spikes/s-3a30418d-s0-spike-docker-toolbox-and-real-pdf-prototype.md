@@ -34,7 +34,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 
 ### S1 — Single Docker toolbox image with pinned tools
 - **Status**: pending
-- **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`
+- **Files**: `new:docker/toolbox/Dockerfile`, `new:docker/toolbox/README.md`, `new:scripts/toolbox.sh`, `new:scripts/sass-docker.sh`, `new:scripts/fetch-engine.sh`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
@@ -42,7 +42,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 
 ### S2 — Minimal render prototype: real 100x50mm Grid/SCSS PDF via CDP
 - **Status**: pending
-- **Files**: `new:spike/render.mjs`, `new:spike/fixtures/label.scss`, `new:spike/fixtures/label.html`, `new:spike/fixtures/invoice.html`, `new:spike/verify-pdf.mjs`, `new:spike/README.md`
+- **Files**: `new:spike/render.mjs`, `new:spike/fixtures/label.scss`, `new:spike/fixtures/label.html`, `new:spike/fixtures/invoice.html`, `new:spike/verify-pdf.mjs`, `new:spike/README.md`, `new:spike/worker.mjs`, `new:spike/smoke-js.mjs`, `new:spike/smoke-php.php`, `new:spike/smoke-python.py`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
@@ -50,7 +50,7 @@ The roadmap gates every later sprint on S0 evidence: real PDF with modern CSS, m
 
 ### S3 — Batch, merge, cleanup and benchmarks vs direct Chromium
 - **Status**: pending
-- **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`
+- **Files**: `new:spike/bench.mjs`, `new:spike/merge.mjs`, `new:docs/adr/ADR-S0-001-engine-and-transport.md`, `new:docs/planning/S0-RESULTS.md`, `LICENSE`, `README.md`, `package.json`, `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
