@@ -2,12 +2,16 @@
 id: f-3df8408b
 title: "S1: lifecycle-based rendering and minimal batch planner"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: s1
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T02:23:34.888Z
+last-transition-id: 6f3194f0-8503-46e7-916a-dc5ab0035deb
+last-correlation-id: 6f3194f0-8503-46e7-916a-dc5ab0035deb
+last-transition-from: ready
+last-transition-at: 2026-12-03T02:55:27.253Z
 ---
 
 # f-3df8408b — S1: lifecycle-based rendering and minimal batch planner
