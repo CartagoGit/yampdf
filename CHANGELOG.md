@@ -4,6 +4,32 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.4.0] - 2026-12-03
+
+Fourth minor: preview inspector (S9). The committed roadmap S0–S9 is now
+complete on `main`. Still pre-alpha — no registry publication; contract v0
+may change before v1.
+
+### Added
+- S9 preview inspector (`bun tools/scripts/preview/preview.script.ts`):
+  explicitly launched localhost-only tool (127.0.0.1, no resident process by
+  default). Renders through the real core, shows the actual PDF in an iframe,
+  reports real qpdf measurements (pages, mm boxes, encryption), and saves
+  explicitly (no overwrite by default). Business data stays in memory only.
+  API: `/api/health`, `/api/render`, `/api/inspect`, `/api/save` — stable
+  error codes, independently reviewed with live verification.
+- Multi-language UI (en/es, complete dictionary parity tested, browser
+  auto-detect + persisted choice) and multi-theme (light/dark) using ONLY the
+  brand palette `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946` (CSS hex audit
+  tested) — PROJECT-POLICY §4.
+- UI logic in TypeScript (`app.ui.ts`, `i18n.ui.ts` per tools convention),
+  bundled by `Bun.build` at serve time; no hand-written browser JS.
+
+### Changed
+- ROADMAP S9 row: preview inspector landed; editor/WYSIWYG stays out of scope
+  for v1; new languages by demand.
+- tsconfig: DOM lib for the preview UI sources.
+
 ## [0.3.0] - 2026-12-03
 
 Third minor: language bindings, distributable packaging, secure engine
