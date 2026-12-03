@@ -46,12 +46,14 @@ Roadmap S5: 'Functional TS/JS, PHP, Python bindings; ABI/worker; tests from real
 - review-implementer: qwen-4-max
 
 ### S2 — TS/JS binding package (bindings/ts) over the worker
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:bindings/ts/package.json`, `new:bindings/ts/src/index.ts`, `new:bindings/ts/src/client.ts`, `new:bindings/ts/test/contract.test.ts`, `new:bindings/ts/README.md`
 - **Gate**: none
 - **Decisions**: workspace-local package (file: dependency on core not needed — spawns bun core/worker/worker.ts); ESM only for now; explicit engine path option, never PATH search
 - acceptance:
   - "`bun test bindings/ts` exits 0: render/repeat/merge/inspect/save from the package entry produce real PDFs identical in shape to core fixtures; repeat data+template expands host-side; errors surface stable codes; no engine on import"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Python + PHP binding packages over the worker (toolbox runtimes)
 - **Status**: pending
