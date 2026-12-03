@@ -6,7 +6,8 @@ track: adoption-migration
 date: 2026-12-02
 kind: feat
 title: Adopt delendai workflow (yampdf)
-shipped-in: []
+shipped-in:
+  - "4d6680e1"
 recan: []
 related:
     - f00084 # init command that scaffolded this proposal
@@ -61,15 +62,17 @@ layout from scratch under `docs/delendai/adoption/f00001-a2-mapping.md`.
 
 ### S1 — inventory the foreign surface (read-only)
 
-- **Status**: review
+- **Status**: done
 - **Files**: `new:docs/delendai/adoption/f00001-a1-inventory.md`
 - **Gate**: bun run validate
 
 Capture every existing proposal/record, skill, and tool the project
 declares. Save the structured output under
 `docs/delendai/adoption/f00001-a1-inventory.md`. Touch nothing.
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 4d6680e1, validate exit 0 and tests 20/20 claimed, no recorded run cited — Independent Explore review APPROVE: verified at 4d6680e1; validate PASS in review worktree
 
 ### S2 — map foreign → canonical
 
