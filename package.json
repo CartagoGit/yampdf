@@ -6,6 +6,7 @@
 	"type": "module",
 	"scripts": {
 		"validate": "node scripts/validate.mjs",
+		"prove": "node scripts/validate.mjs",
 		"typecheck": "node scripts/validate.mjs --only=structure",
 		"test": "node scripts/validate.mjs"
 	},
