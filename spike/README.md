@@ -13,9 +13,10 @@ PDFs ──qpdf (toolbox)──▶ merged PDF (no browser)
 PDF ──spike/verify-pdf.mjs (independent byte parser)──▶ dimensions/pages/text
 ```
 
-- Engine: host `google-chrome` (version pinned in the results log). Production will
-  use a managed, integrity-verified Chrome-for-Testing download — S0 only needs a
-  pinned, provenance-known binary.
+- Engine: pinned **chrome-headless-shell 158.0.8127.107** (Chrome for Testing),
+  SHA-256-verified via `scripts/fetch-engine.sh`. Never the host's desktop Chrome
+  (owner veto; PROJECT-POLICY §3 — WSL keyring dialogs). Production will manage
+  the download/pinning lifecycle per `docs/planning/05-runtime-security.md`.
 - SCSS: real Dart Sass 1.83.4 inside the ONE toolbox image
   (`scripts/sass-docker.sh` wraps it as a local binary). Never hand-interpreted CSS.
 - qpdf 11.3.0 inside the same toolbox image for structural PDF ops.
@@ -28,6 +29,7 @@ PDF ──spike/verify-pdf.mjs (independent byte parser)──▶ dimensions/pag
 
 ```bash
 ./scripts/toolbox.sh build                       # once
+./scripts/fetch-engine.sh                        # pinned engine, checksum-verified
 node spike/render.mjs                            # label 100x50mm + A4 invoice
 node spike/verify-pdf.mjs .cache/yampdf/spike/label.pdf 100 50
 node spike/verify-pdf.mjs .cache/yampdf/spike/invoice.pdf 210 297 2
@@ -35,8 +37,8 @@ node spike/merge.mjs                             # qpdf merge, mixed sizes
 node spike/bench.mjs --counts 1,100 --direct 3   # batch vs direct Chromium CLI
 ```
 
-`YAMPDF_CHROME` / `YAMPDF_SASS` override the binaries (e.g. point SASS at a
-Chrome-for-Testing download or a host sass).
+`YAMPDF_CHROME` / `YAMPDF_SASS` override the binaries (e.g. point CHROME at
+another pinned headless engine, or SASS at a host sass).
 
 ## Known spike-grade limits (honest)
 
