@@ -52,6 +52,7 @@ S0 measured 172.9-202.3 ms per label dominated by a fixed 120 ms settle per rend
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with S1-RESULTS recorded"
+- shipped-in: `1ab68fef911c`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
