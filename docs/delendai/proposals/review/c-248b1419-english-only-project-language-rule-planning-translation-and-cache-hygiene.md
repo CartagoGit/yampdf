@@ -2,16 +2,16 @@
 id: c-248b1419
 title: "English-only project language rule, planning translation and cache hygiene"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: foundation
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T00:47:07.784Z
-last-transition-id: 9084b167-6ebe-42cc-aeac-bd1ab5c96810
-last-correlation-id: 9084b167-6ebe-42cc-aeac-bd1ab5c96810
-last-transition-from: ready
-last-transition-at: 2026-12-03T00:58:27.646Z
+last-transition-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
+last-correlation-id: f8cf0093-d703-4ec7-900c-ed71c89b0258
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T00:58:33.931Z
 ---
 
 # c-248b1419 — English-only project language rule, planning translation and cache hygiene
@@ -36,28 +36,37 @@ The owner ordered that everything in the project be written in English (translat
 - global_gate: none
 
 ### S1 — English-only binding rule in policy, agent files and README
-- **Status**: pending
+- **Status**: review
 - **Files**: `AGENTS.md`, `CLAUDE.md`, `.github/copilot-instructions.md`, `docs/delendai/PROJECT-POLICY.md`, `README.md`, `scripts/validate.mjs`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 with English-only rule present in policy and agent files"
+- shipped-in: `54e4a9ac4966`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Translate planning docs to English, Spanish originals as locale copies
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/PLAN.md`, `docs/planning/ROADMAP.md`, `docs/planning/RISK-ADR.md`, `docs/planning/01-producto.md`, `docs/planning/02-arquitectura.md`, `docs/planning/03-api-contrato.md`, `docs/planning/04-integraciones.md`, `docs/planning/05-runtime-seguridad.md`, `docs/planning/06-calidad-ci.md`, `docs/planning/07-preview.md`, `docs/planning/08-fuentes.md`, `docs/planning/PROMPT-AGENTE.md`, `new:docs/planning/es/.gitkeep`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 checking English planning docs exist"
+- shipped-in: `54e4a9ac4966`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Untrack committed .cache runtime artifacts
-- **Status**: pending
+- **Status**: review
 - **Files**: `.gitignore`, `.cache/delendai/proposals/index.json`, `.cache/delendai/state/proposals.sqlite`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`git ls-files .cache` prints nothing after the slice commit"
+- shipped-in: `54e4a9ac4966`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
