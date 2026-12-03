@@ -32,12 +32,14 @@ S0/S1 spikes proved the engine path and met the batch hypotheses, but there is n
 - global_gate: none
 
 ### S1 — Neutral contract schema + stable errors
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/contract/job.schema.json`, `new:core/contract/errors.ts`, `new:core/contract/index.ts`, `new:core/README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun test core/contract` exits 0 validating schema accept/reject cases and error codes"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Minimal planner with session recycling + contract tests
 - **Status**: pending
