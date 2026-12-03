@@ -24,3 +24,6 @@ export async function renderBatch(job: Omit<BatchJob, 'contractVersion' | 'opera
 export async function repeat(job: Omit<RepeatJob, 'contractVersion' | 'operation'>, opts?: PlannerOptions): Promise<Buffer> {
 	return new Planner(opts).execute({ ...job, contractVersion: 0, operation: 'repeat' });
 }
+
+export { compose, type ComposeOptions, type ComposeResult } from './pdf/compose.ts';
+export { save, type SaveOptions } from './io/save.ts';
