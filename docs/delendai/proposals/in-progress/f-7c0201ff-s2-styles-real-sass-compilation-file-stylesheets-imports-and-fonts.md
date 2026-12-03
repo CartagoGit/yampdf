@@ -53,6 +53,7 @@ The S1 planner rejects scss/sass with UNSUPPORTED_CAPABILITY and only executes i
 - **Decisions**: none
 - acceptance:
   - "`bun test core/planner` exits 0 including scss-file renders with imports and local fonts verified dimensionally"
+- shipped-in: `134440b31837`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
