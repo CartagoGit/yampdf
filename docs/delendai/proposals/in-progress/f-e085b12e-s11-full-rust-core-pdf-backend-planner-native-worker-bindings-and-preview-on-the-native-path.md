@@ -46,12 +46,14 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 - review-implementer: qwen-4-max
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:rust-core/src/planner_service.rs`, `new:rust-core/src/styles_service.rs`, `new:tools/scripts/rust/planner-parity.script.ts`, `new:rust-core/tests/planner_parity_spec.rs`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
   - "`bun tools/scripts/rust/planner-parity.script.ts` exits 0: Rust planner executes render/renderBatch/repeat-count jobs with one recycled engine session (recycleEvery honored), concatenates via the Rust PDF backend, compiles scss/sass through the real Dart Sass toolbox (never hand-parsed), and produces page counts + dimensions matching the TS oracle within 0.2mm on the neutral fixtures; invalid jobs fail INVALID_INPUT before any engine spawn"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Native worker binary (Rust) speaking the framed protocol; TS/Python/PHP bindings consume it
 - **Status**: pending
