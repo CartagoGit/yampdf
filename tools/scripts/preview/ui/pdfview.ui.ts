@@ -8,11 +8,22 @@ import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 
 pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
 
+/** pdf.js v6 loads binary resources (standard fonts, CMaps, ICC profiles,
+ * wasm decoders) from same-origin URLs — served by the preview from
+ * node_modules, never a CDN, never a runtime download. */
+const PDFJS_RESOURCES = {
+	standardFontDataUrl: '/pdfjs/standard_fonts/',
+	cMapUrl: '/pdfjs/cmaps/',
+	cMapPacked: true,
+	iccUrl: '/pdfjs/iccs/',
+	wasmUrl: '/pdfjs/wasm/',
+};
+
 /** Render every page of the PDF bytes into canvases at a readable scale.
  * `zoom` multiplies the fit-width scale (1 = fit). Caller keeps a copy of the
  * bytes: pdf.js transfers (detaches) the buffer it receives. */
 export async function renderPdfToCanvases(bytes: ArrayBuffer, maxWidthPx: number, zoom = 1): Promise<HTMLCanvasElement[]> {
-	const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false }).promise;
+	const doc = await pdfjs.getDocument({ data: bytes, isEvalSupported: false, ...PDFJS_RESOURCES }).promise;
 	const out: HTMLCanvasElement[] = [];
 	for (let p = 1; p <= doc.numPages; p++) {
 		const page = await doc.getPage(p);
@@ -25,7 +36,10 @@ export async function renderPdfToCanvases(bytes: ArrayBuffer, maxWidthPx: number
 		canvas.height = Math.floor(viewport.height);
 		canvas.className = 'pdf-page';
 		const ctx = canvas.getContext('2d')!;
-		await page.render({ canvasContext: ctx, viewport }).promise;
+		// intent 'print' renders via microtasks instead of requestAnimationFrame:
+		// rAF never fires in hidden/background tabs, which would hang the preview
+		// forever. Painted pixels are identical for our documents (no annotations).
+		await page.render({ canvasContext: ctx, viewport, intent: 'print' }).promise;
 		out.push(canvas);
 	}
 	await doc.destroy();

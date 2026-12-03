@@ -82,6 +82,20 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
 					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
 				}
+				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
+				// decoders) — same-origin, no CDN, no runtime downloads.
+				if (url.pathname.startsWith('/pdfjs/')) {
+					const rel = url.pathname.slice('/pdfjs/'.length);
+					if (rel.includes('..')) return new Response('bad path', { status: 400 });
+					const base = join(HERE, '../../../node_modules/pdfjs-dist');
+					const file = Bun.file(join(base, rel));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					const type = rel.endsWith('.wasm') ? 'application/wasm'
+						: rel.endsWith('.bcmap') ? 'application/octet-stream'
+						: rel.endsWith('.icc') ? 'application/vnd.iccprofile'
+						: 'application/octet-stream';
+					return new Response(file, { headers: { 'content-type': type } });
+				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
 					return json({ ok: true, engine: { available: s.available, version: s.version }, version: '0.3.0-preview' });
