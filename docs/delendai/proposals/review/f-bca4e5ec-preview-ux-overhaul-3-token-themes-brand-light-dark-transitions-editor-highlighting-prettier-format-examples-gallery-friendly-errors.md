@@ -65,7 +65,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 52/52 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test tools/scripts/preview/ exit 0, 52 pass 0 fail, 612 expect() calls across 4 files (design 1… — independently reproduced in review worktree
 
 ### S3 — Design system overhaul: tanit-style tokens with logo palette, custom animated dropdowns, themed scrollbars, real app logo, owner footer
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/dropdown.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: lint
@@ -73,8 +73,10 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 - acceptance:
   - "`bun test tools/scripts/preview/design.spec.ts` exits 0: token-based themes (brand primary keeps all 5 policy hexes), custom dropdown + scrollbar + footer styles asserted, footer shows owner copyright and GitHub/npm/Docker/LinkedIn links, header uses the canonical app logo served in place"
 - shipped-in: `5adb5f7a14c3`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at 5adb5f7a14c3, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 1/1: (1) reproduced in review worktree claude-opus-4.5-batch-all-g3: bun test design.spec.ts exit 0, 12 pass 0 fail, 56 expect() calls (standalone run); also 12/12 with… — independently reproduced in review worktree; design.spec ships 12 tests (not the 15 anticipated in the handoff), all passing
 
 ### S4 — PDF reader experience: fullscreen viewer with zoom, open-in-real-viewer/download, multi-page/multi-label/mixed-size examples gallery
 - **Status**: review
