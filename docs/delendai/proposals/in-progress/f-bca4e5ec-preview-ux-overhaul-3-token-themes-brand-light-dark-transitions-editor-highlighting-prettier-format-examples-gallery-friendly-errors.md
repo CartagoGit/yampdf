@@ -37,7 +37,7 @@ Owner explicitly requested: transitions everywhere, pleasant themes, fix render 
 
 ### S1 — Editor tooling: syntax highlighter, Prettier format, examples module
 - **Status**: pending
-- **Files**: `new:tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/ui/examples.ui.ts`, `new:tools/scripts/preview/editor.spec.ts`, `package.json`
+- **Files**: `tools/scripts/preview/ui/highlight.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/format.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
 - **Gate**: none
 - **Decisions**: prettier devDependency (standalone + html/css parsers) bundled by Bun.build — reuse a real formatter instead of hand-rolling indentation; highlighter is a small pure tokenizer (no deps) rendering escaped spans behind a transparent textarea
 - acceptance:
