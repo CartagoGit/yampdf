@@ -86,7 +86,7 @@ target's agents perform — `init` never converts them in place.
 
 ### S3 — skill migration
 
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/skills/manifest.json`
 - **Gate**: bun run validate
 
@@ -134,6 +134,8 @@ Bring the project's skill surface onto the canonical layout. `init` writes the b
 **Absorb the target's EXISTING skills** (inventory, do not clobber):
 
 No existing skills were detected in this project. The canonical skills above are migrated into `docs/delendai/skills/manifest.json` from scratch.
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — tool-namespace unification
 
