@@ -2,12 +2,16 @@
 id: f-f2f64ae5
 title: "bun run preview shortcut + Rust-first tooling policy with owner TS exception"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:13:31.064Z
+last-transition-id: 89a73b86-8578-4d5d-8bee-a7a4de64fcc2
+last-correlation-id: 89a73b86-8578-4d5d-8bee-a7a4de64fcc2
+last-transition-from: ready
+last-transition-at: 2026-12-03T22:19:00.213Z
 ---
 
 # f-f2f64ae5 — bun run preview shortcut + Rust-first tooling policy with owner TS exception
