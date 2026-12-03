@@ -2,16 +2,16 @@
 id: d-61d83073
 title: "Docs alignment: committed Rust-core production path (S10-S12), adapter tiers, validation levels"
 kind: docs
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T13:00:26.047Z
-last-transition-id: 1256dcae-2283-4e45-959a-49106148a6a8
-last-correlation-id: 1256dcae-2283-4e45-959a-49106148a6a8
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T13:04:07.212Z
+last-transition-id: c1ce1eba-89b2-4df9-b1ab-9fddd59f2d37
+last-correlation-id: c1ce1eba-89b2-4df9-b1ab-9fddd59f2d37
+last-transition-from: review
+last-transition-at: 2026-12-03T13:12:02.229Z
 shipped-in:
   - "4b1aefe2fc9a"
 ---
