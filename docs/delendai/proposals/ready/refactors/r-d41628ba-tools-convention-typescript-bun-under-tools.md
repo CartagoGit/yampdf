@@ -41,12 +41,14 @@ The owner works with Bun and TypeScript and ordered this layout for all project 
 - review-implementer: qwen-4-max
 
 ### S2 — Migrate scripts and spike tools to tools/scripts/**/*.script.ts (Bun)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/validate/validate.script.ts`, `new:tools/scripts/toolbox/toolbox.script.ts`, `new:tools/scripts/toolbox/sass-docker.script.ts`, `new:tools/scripts/engine/fetch-engine.script.ts`, `new:tools/scripts/release/release.script.ts`, `new:tools/scripts/spike/render-session.script.ts`, `new:tools/scripts/spike/render.script.ts`, `new:tools/scripts/spike/verify-pdf.script.ts`, `new:tools/scripts/spike/bench.script.ts`, `new:tools/scripts/spike/merge.script.ts`, `new:tools/scripts/spike/worker.script.ts`, `new:tools/scripts/spike/smoke-js.script.ts`, `new:tools/scripts/spike/smoke-php.php`, `new:tools/scripts/spike/smoke-python.py`, `new:tools/scripts/spike/fixtures/label.html`, `new:tools/scripts/spike/fixtures/label.scss`, `new:tools/scripts/spike/fixtures/invoice.html`, `new:tools/scripts/spike/README.md`, `new:tsconfig.json`, `new:bunfig.toml`, `package.json`, `.github/workflows/validate.yml`, `del:scripts/validate.mjs`, `del:scripts/toolbox.sh`, `del:scripts/sass-docker.sh`, `del:scripts/fetch-engine.sh`, `del:scripts/release.sh`, `del:spike/render-session.mjs`, `del:spike/render.mjs`, `del:spike/verify-pdf.mjs`, `del:spike/bench.mjs`, `del:spike/merge.mjs`, `del:spike/worker.mjs`, `del:spike/smoke-js.mjs`, `del:spike/smoke-php.php`, `del:spike/smoke-python.py`, `del:spike/fixtures/label.html`, `del:spike/fixtures/label.scss`, `del:spike/fixtures/invoice.html`, `del:spike/README.md`, `README.md`, `docs/planning/S0-RESULTS.md`, `docs/adr/ADR-S0-001-engine-and-transport.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 after the migration and `bun tools/scripts/spike/render.script.ts` produces a dimensionally verified PDF"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
