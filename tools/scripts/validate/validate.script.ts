@@ -195,26 +195,29 @@ function checkToolsConvention(): void {
 }
 
 function checkCrossLanguagePaths(): void {
-	// Foreign bindings reference core modules by literal path (Python pathlib
-	// joins, PHP strings). A TS-side rename cannot see those — audit them here
-	// so every referenced core file exists on disk (x-b27ab681 regression).
-	const refs: { file: string; re: RegExp }[] = [
-		{ file: 'bindings/python/src/yampdf/client.py', re: /_ROOT\s*\/\s*"core"\s*\/\s*"([a-z]+)"\s*\/\s*"([a-z.-]+\.ts)"/gu },
-		{ file: 'bindings/php/src/Client.php', re: /'\/core\/([a-z]+)\/([a-z.-]+\.ts)'/gu },
+	// r-6d636c78: the ONLY worker is the native Rust binary. Every binding
+	// must reference it (rust-core/target/release/yampdf-worker) and must NOT
+	// reference the retired TS worker — a bun fallback reintroducing the
+	// provisional core fails this gate.
+	const bindings = [
+		'bindings/ts/src/client.service.ts',
+		'bindings/python/src/yampdf/client.py',
+		'bindings/php/src/Client.php',
 	];
-	let checked = 0;
-	for (const { file, re } of refs) {
+	for (const file of bindings) {
 		const p = join(root, file);
 		if (!existsSync(p)) { fail(file, 'binding file missing'); continue; }
 		const text = readFileSync(p, 'utf8');
-		for (const m of text.matchAll(re)) {
-			const target = join(root, 'core', m[1]!, m[2]!);
-			checked++;
-			if (!existsSync(target)) fail(file, `references missing core module: core/${m[1]}/${m[2]} (rename not propagated?)`);
-		}
+		// Python uses pathlib joins — normalize separators before matching.
+		const flat = text.replace(/["']\s*\/\s*["']/g, '/');
+		if (!flat.includes('rust-core/target/release/yampdf-worker'))
+			fail(file, 'binding must reference the native Rust worker (rust-core/target/release/yampdf-worker)');
+		if (/worker\.service\.ts|standalone\.script\.ts/.test(text))
+			fail(file, 'references the retired TS worker — the native worker is the only runtime');
+		if (/'bun'|"bun"|\['bun'|spawn\('bun'/.test(text) && /worker/i.test(text) && file.endsWith('Client.php'))
+			fail(file, 'PHP must not spawn bun for the worker');
 	}
-	if (checked === 0) fail('cross-language paths', 'no core module references found in foreign bindings — audit regex stale?');
-	else ok(`cross-language core paths (${checked} refs exist)`);
+	ok('bindings reference the native Rust worker only (no TS-worker fallback)');
 }
 
 const steps: Record<string, () => void> = {

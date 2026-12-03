@@ -83,3 +83,15 @@ export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: n
 	if (!header.ok) throw new NativeError({ ok: false, code: header.code ?? 'IO_ERROR', operation: 'inspect', message: header.message ?? '' });
 	return JSON.parse(buf.subarray(4 + hlen, 4 + hlen + (header.payloadLength ?? 0)).toString('utf8'));
 }
+/** Engine status from the native Rust manager (yampdf-engine status). */
+const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
+export function nativeEngineStatus(): { available: boolean; version: string | null; path: string | null; policy: string } {
+	ensureNative();
+	if (!existsSync(ENGINE_BIN)) {
+		const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
+		if (r.status !== 0) throw new Error('native engine manager build failed');
+	}
+	const r = spawnSync(ENGINE_BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+	if (r.status !== 0) return { available: false, version: null, path: null, policy: 'pinned' };
+	return JSON.parse(r.stdout) as { available: boolean; version: string | null; path: string | null; policy: string };
+}
