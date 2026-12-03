@@ -1,27 +1,27 @@
-# YamPdf — especificación inicial de ingeniería
+# YamPdf — initial engineering specification
 
-**Estado:** propuesta de diseño v0.1, 2 de diciembre de 2026. No contiene una implementación ni resultados de benchmarks. Las decisiones propuestas deben validarse en el sprint 0; el alcance de producto recoge lo acordado en la conversación.
+**Status:** design proposal v0.1, December 2, 2026. Contains no implementation or benchmark results. Proposed decisions must be validated in sprint 0; the product scope records what was agreed in the conversation.
 
-## Objetivo
-Una dependencia importable para generar, repetir, concatenar y componer PDF con CSS moderno, sin servidor ni CLI obligatorios, sin procesos residentes y sin inventar un lenguaje de plantillas. Un solo núcleo y adaptadores idiomáticos por lenguaje; distribución nativa descargable además de los registros habituales.
+## Goal
+An importable dependency to generate, repeat, concatenate and compose PDF with modern CSS, with no mandatory server or CLI, no resident processes and no invented template language. A single core and idiomatic adapters per language; downloadable native distribution in addition to the usual registries.
 
-## Orden de lectura para el agente
+## Reading order for the agent
 
-1. `docs/01-producto.md`: alcance y exclusiones.
-2. `docs/02-arquitectura.md`: núcleo, renderizado y ciclo de vida.
-3. `docs/03-api-contrato.md`: contrato y semántica pública.
-4. `docs/04-integraciones.md`: lenguajes, distribución y compatibilidad.
-5. `docs/05-runtime-seguridad.md`: actualizaciones, caché y seguridad.
-6. `docs/06-calidad-ci.md`: pruebas, rendimiento, CI y release.
-7. `docs/07-preview.md`: herramienta opcional y límites.
-8. `planning/ROADMAP.md`: sprints y criterios de salida.
-9. `planning/RIESGOS-ADR.md`: decisiones y experimentos pendientes.
-10. `planning/support-matrix.json`: matriz objetivo, no soporte anunciado.
-11. `docs/08-fuentes.md`: documentación técnica consultada.
-12. `AGENTS.md` y `PROMPT-AGENTE.md`: reglas e inicio del trabajo.
+1. `docs/planning/01-product.md`: scope and exclusions.
+2. `docs/planning/02-architecture.md`: core, rendering and lifecycle.
+3. `docs/planning/03-api-contract.md`: contract and public semantics.
+4. `docs/planning/04-integrations.md`: languages, distribution and compatibility.
+5. `docs/planning/05-runtime-security.md`: updates, cache and security.
+6. `docs/planning/06-quality-ci.md`: testing, performance, CI and release.
+7. `docs/planning/07-preview.md`: optional tool and limits.
+8. `docs/planning/ROADMAP.md`: sprints and exit criteria.
+9. `docs/planning/RISK-ADR.md`: decisions and pending experiments.
+10. `docs/planning/support-matrix.json`: target matrix, not announced support.
+11. `docs/planning/08-sources.md`: technical documentation consulted.
+12. `AGENTS.md` and `AGENT-PROMPT.md`: rules and start of work.
 
-## Cómo utilizarlo
-Descomprimir en un repositorio nuevo o copiar estos archivos a su raíz. Entregar /docs/planning/`PROMPT-AGENTE.md` al agente de programación; pedir primero Sprint 0, no toda la implementación. Mantener el estado real de pruebas y decisiones en el repositorio. Antes de publicar, comprobar disponibilidad de nombres, licencias y requisitos de cada registro.
+## How to use it
+Unpack into a new repository or copy these files to its root. Hand `docs/planning/AGENT-PROMPT.md` to the coding agent; ask for Sprint 0 first, not the whole implementation. Keep the real state of tests and decisions in the repository. Before publishing, check name availability, licenses and requirements of each registry.
 
-## Principio rector
-No vender como implementado lo que solo está diseñado. No ampliar la matriz de soporte antes de validar el camino completo instalación → importación → render → PDF → limpieza de procesos.
+## Guiding principle
+Do not sell as implemented what is only designed. Do not expand the support matrix before validating the full path installation → import → render → PDF → process cleanup.

@@ -1,11 +1,8 @@
-# Reglas para agentes de programación en este proyecto
+# Rules for coding agents in this project
 
-Lee /docs/planning/PLAN.md, docs y planning antes de modificar código. Las propuestas técnicas se validan, los requisitos de producto no se cambian sin aprobación. No implementes un motor CSS ni lenguaje de templates. No introduzcas servicio/daemon obligatorio, dependencia CLI global, envío remoto de documentos o captura automática de datos. No añadas un framework específico para interpretar templates. No publiques paquetes, crees cuentas, uses secretos o cambies licencias sin autorización.
+**Canonical source of truth: [`docs/delendai/AGENT-BOOTSTRAP.md`](docs/delendai/AGENT-BOOTSTRAP.md).** Read it before working; binding obligations live in [`docs/delendai/PROJECT-POLICY.md`](docs/delendai/PROJECT-POLICY.md) (English-only repo — translations excepted; `develop` main branch, worktrees + `delendai work publish`; releases only via validated PR `develop`→`main`, tag on `main`, then rehydrate `develop`; one reusable Docker toolbox image on this WSL machine; every UI multi-language and multi-theme with the brand palette; proposals with gates; evidence-based autonomous work; commits under the owner's name).
 
-Trabaja en un sprint a la vez. Empieza por S0. Preferir un prototipo pequeño que produzca PDFs reales y resultados verificables a un monorepo lleno de stubs. No declarar soporte, rendimiento, seguridad ni pruebas superadas sin evidencia. Si no puedes ejecutar una prueba, indica por qué. Mantén ADR y registro de pruebas con versiones, OS, comandos, métricas y fallos. Toda decisión nueva debe indicar alternativas y consecuencias. No fijar APIs irreversibles antes de validar transporte, gestión de memoria, dimensiones y empaquetado.
-
-Caché `.cache/yampdf/` ignorada desde creación; nunca añadir archivos de negocio ni credenciales al repositorio. Fixtures sintéticas. Dependencias con licencia revisada, versiones fijadas para pruebas. No ejecutar binarios descargados sin integridad/procedencia y autorización apropiadas; no desactivar sandbox para ocultar fallos. Mantén procesos bajo demanda y cleanup incluso si falla un trabajo.
-
+This file is a thin pointer: edit the bootstrap, not this copy.
 
 <!-- delendai:begin -->
 

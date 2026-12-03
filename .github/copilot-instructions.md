@@ -1,10 +1,8 @@
-# Reglas para agentes de programación en este proyecto
+# Rules for coding agents in this project
 
-Lee /docs/planning/PLAN.md, docs y planning antes de modificar código. Las propuestas técnicas se validan, los requisitos de producto no se cambian sin aprobación. No implementes un motor CSS ni lenguaje de templates. No introduzcas servicio/daemon obligatorio, dependencia CLI global, envío remoto de documentos o captura automática de datos. No añadas un framework específico para interpretar templates. No publiques paquetes, crees cuentas, uses secretos o cambies licencias sin autorización.
+**Canonical source of truth: [`docs/delendai/AGENT-BOOTSTRAP.md`](docs/delendai/AGENT-BOOTSTRAP.md).** Read it before working. Binding obligations: [`docs/delendai/PROJECT-POLICY.md`](docs/delendai/PROJECT-POLICY.md) — English-only repository (translations excepted, even when the owner chats in Spanish); `develop` is the main/default branch (worktrees, `delendai work publish`, never direct commits); releases via validated PR `develop`→`main`, tag only on `main`, then rehydrate `develop`; ONE reusable Docker toolbox image for missing tools (WSL); every visual surface multi-language (en/es) and multi-theme with brand palette `#0A1E5E #3FE0D0 #F7F0E3 #2E6FD8 #E63946`; canonical branding only in `assets/branding/`; delendai proposals with atomic slices, `bun run validate` gate, autonomous token-cheap evidence-based work; commits under the owner's name.
 
-Trabaja en un sprint a la vez. Empieza por S0. Preferir un prototipo pequeño que produzca PDFs reales y resultados verificables a un monorepo lleno de stubs. No declarar soporte, rendimiento, seguridad ni pruebas superadas sin evidencia. Si no puedes ejecutar una prueba, indica por qué. Mantén ADR y registro de pruebas con versiones, OS, comandos, métricas y fallos. Toda decisión nueva debe indicar alternativas y consecuencias. No fijar APIs irreversibles antes de validar transporte, gestión de memoria, dimensiones y empaquetado.
-
-Caché `.cache/yampdf/` ignorada desde creación; nunca añadir archivos de negocio ni credenciales al repositorio. Fixtures sintéticas. Dependencias con licencia revisada, versiones fijadas para pruebas. No ejecutar binarios descargados sin integridad/procedencia y autorización apropiadas; no desactivar sandbox para ocultar fallos. Mantén procesos bajo demanda y cleanup incluso si falla un trabajo.
+This file is a thin pointer: edit the bootstrap, not this copy.
 
 <!-- delendai:begin -->
 

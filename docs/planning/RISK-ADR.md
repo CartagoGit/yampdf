@@ -1,44 +1,44 @@
-# Registro de riesgos y decisiones (ADR inicial)
+# Risk and decision register (initial ADR)
 
-Estados: A = acuerdo de producto; P = propuesta de arquitectura a validar; E = excluido de v1. No confundir con implementación.
+States: A = product agreement; P = architecture proposal to validate; E = excluded from v1. Do not confuse with implementation.
 
-| ID | Estado | Decisión |
+| ID | Status | Decision |
 |---|---|---|
-| ADR-001 | A | Dependencia importable, sin CLI/servidor obligatorio ni daemon |
-| ADR-002 | A | Funciones públicas, clases opcionales; un núcleo |
-| ADR-003 | A | Sin motor CSS propio ni sintaxis de interpolación propia/obligatoria |
-| ADR-004 | P | Rust + CDP + backend PDF; validar binario real, no fijar librerías prematuramente |
-| ADR-005 | P | Worker privado inicialmente; C ABI como frontera universal; FFI según pruebas |
-| ADR-006 | A | Lotes, tamaños físicos y composición; no escalar/rasterizar silenciosamente |
-| ADR-007 | P | Actualizaciones de motor verificadas, TTL, pinned/offline, core no auto-reemplazado |
-| ADR-008 | A | Caché ignorada; sin capturas automáticas de datos |
-| ADR-009 | P | TS/JS, PHP, Python primero; matriz pequeña, expansión por demanda |
-| ADR-010 | E | Preview integral antes de núcleo, intérpretes de frameworks, soporte universal navegador |
-| ADR-011 | P | MVP contenido de confianza; seguridad de contenido hostil es gate separado |
+| ADR-001 | A | Importable dependency, no mandatory CLI/server or daemon |
+| ADR-002 | A | Public functions, optional classes; a single core |
+| ADR-003 | A | No own CSS engine and no own/mandatory interpolation syntax |
+| ADR-004 | P | Rust + CDP + PDF backend; validate a real binary, do not pin libraries prematurely |
+| ADR-005 | P | Private worker initially; C ABI as universal boundary; FFI depending on tests |
+| ADR-006 | A | Batches, physical sizes and composition; no silent scaling/rasterization |
+| ADR-007 | P | Verified engine updates, TTL, pinned/offline, core not self-replaced |
+| ADR-008 | A | Ignored cache; no automatic data capture |
+| ADR-009 | P | TS/JS, PHP, Python first; small matrix, expansion by demand |
+| ADR-010 | E | Full preview before core, framework interpreters, universal browser support |
+| ADR-011 | P | MVP trusted content; hostile-content security is a separate gate |
 
-| Riesgo | Impacto | Acción y señal de parada |
+| Risk | Impact | Action and stop signal |
 |---|---|---|
-| Startup Chromium | Alto | Medir cold/warm instalado y lote; no prometer ms sin evidencia |
-| CSS de impresión incompleto | Alto | Fixtures reales, publicar capacidades y limitaciones, no inventar CSS |
-| Seguridad Chrome for Testing | Crítico | Restricción contenido confiable, sandbox y patches; no habilitar HTML hostil sin backend validado |
-| Dependencias sistema (libc, fuentes, librerías) | Alto | Test máquina limpia, mensajes accionables, targets explícitos |
-| Actualizador comprometido | Crítico | TUF/firmas, version lock, expiración, revocación, CI seguro |
-| Cambios visuales por actualización | Alto | pin, regresión visual, versión por trabajo; reproducibilidad no byte-identidad |
-| PHP FFI/proc_open deshabilitado | Alto | No ocultar restricción; adapter alternativo cuando disponible |
-| CI/SDK multiplicativo | Alto | Matriz declarativa, pruebas por cambios, maintainers, releases limitadas |
-| PDF malicioso/firmado/formularios | Alto | Límites y sandbox; documentar pérdida de propiedades o rechazar |
-| Precisión física y códigos de barras | Alto | Cajas reales, no escala, medición independiente; tolerancia impresora aparte |
-| Licencias/registro/nombre | Alto | Verificación previa a redistribución/publicación; no asumir permisos |
-| Mercado ya cubierto | Medio/alto | Comparar con Chromium directo, Gotenberg/Playwright y librerías existentes, medir conveniencia |
-| Scope creep Preview | Alto | Fase posterior; probar utilidad; no interpretar frameworks |
-| Datos sensibles en caché/diagnósticos | Alto | Sin persistencia por defecto, permisos, quotas, no logs de documentos |
+| Chromium startup | High | Measure installed cold/warm and batch; do not promise ms without evidence |
+| Incomplete print CSS | High | Real fixtures, publish capabilities and limitations, do not invent CSS |
+| Chrome for Testing security | Critical | Trusted-content restriction, sandbox and patches; do not enable hostile HTML without a validated backend |
+| System dependencies (libc, fonts, libraries) | High | Clean-machine test, actionable messages, explicit targets |
+| Compromised updater | Critical | TUF/signatures, version lock, expiration, revocation, secure CI |
+| Visual changes due to updates | High | pin, visual regression, per-job version; reproducibility not byte-identity |
+| PHP FFI/proc_open disabled | High | Do not hide the restriction; alternative adapter when available |
+| Multiplicative CI/SDK | High | Declarative matrix, tests per change, maintainers, limited releases |
+| Malicious/signed/form PDFs | High | Limits and sandbox; document property loss or reject |
+| Physical precision and barcodes | High | Real boxes, no scaling, independent measurement; printer tolerance separate |
+| Licenses/registry/name | High | Verification before redistribution/publication; do not assume permissions |
+| Market already covered | Medium/high | Compare with direct Chromium, Gotenberg/Playwright and existing libraries, measure convenience |
+| Preview scope creep | High | Later phase; prove usefulness; do not interpret frameworks |
+| Sensitive data in cache/diagnostics | High | No persistence by default, permissions, quotas, no document logs |
 
-## Preguntas que S0 debe cerrar con evidencia
-- ¿Qué distribución de Chromium funciona bajo demanda, con sandbox, licencias y dependencias aceptables en targets iniciales?
-- ¿Cuánto tarda y consume una etiqueta, 100, 1000; cuánto añade worker vs FFI respecto a Chromium directo?
-- ¿Qué backend PDF conserva páginas y recursos con tamaños mixtos, y cómo implementar composición?
-- ¿Qué formato de paquetes locales permite instalar y utilizar en Node/Bun, PHP y Python sin scripts privilegiados ni toolchain?
-- ¿Cuál es la tolerancia dimensional real de la ruta elegida? ¿Qué propiedades CSS de impresión fallan?
-- ¿Qué seguridad/actualización y distribución se pueden mantener con los recursos disponibles?
+## Questions S0 must close with evidence
+- Which Chromium distribution works on demand, with acceptable sandbox, licenses and dependencies on the initial targets?
+- How long does one label, 100, 1000 take and consume; how much does worker vs FFI add compared to direct Chromium?
+- Which PDF backend preserves pages and resources with mixed sizes, and how is composition implemented?
+- Which local package format allows installing and using in Node/Bun, PHP and Python without privileged scripts or toolchain?
+- What is the real dimensional tolerance of the chosen path? Which print CSS properties fail?
+- What security/update and distribution can be maintained with the available resources?
 
-Registrar resultados en nuevos ADR numerados con alternativas, fuentes, comandos, entorno, evidencia, decisión y consecuencias. Si no hay evidencia, marcar pendiente; no convertir suposiciones en requisitos de soporte.
+Record results in new numbered ADRs with alternatives, sources, commands, environment, evidence, decision and consequences. If there is no evidence, mark pending; do not turn assumptions into support requirements.

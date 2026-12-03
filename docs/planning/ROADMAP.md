@@ -1,30 +1,30 @@
-# Roadmap — sprints, dependencias y puertas de salida
+# Roadmap — sprints, dependencies and exit gates
 
-Estimaciones de planificación para una persona a tiempo completo con asistencia IA, no mediciones ni promesas. Cada sprint 1–2 semanas salvo indicación. Tiempo se revisa tras S0; las tareas pueden agruparse o partirse. No ejecutar todos los sprints a la vez. Aceptación y pruebas primero.
+Planning estimates for one full-time person with AI assistance, not measurements or promises. Each sprint 1–2 weeks unless stated otherwise. Timing is reviewed after S0; tasks may be grouped or split. Do not run all sprints at once. Acceptance and tests first.
 
-| Sprint | Trabajo | Puerta de salida verificable |
+| Sprint | Work | Verifiable exit gate |
 |---|---|---|
-| S0 (1–2 sem) | Spike Chromium/CDP, qpdf/alternativa, Sass, worker vs FFI, licencias, seguridad, benchmarks, paquetes de prueba | PDF real Grid/SCSS de 100×50 mm, lote y merge; importación de prueba TS/PHP/Python sin servicio; dimensiones medidas; tiempos y RSS; cleanup; ADR go/no-go |
-| S1 (2 sem) | Core y planner mínimos, contrato y errores, tamaño y render CSS, recursos aislados | Render reproducible, inputs inválidos, CSS moderno, fonts y cleanup; API neutral versionada provisional |
-| S2 (2 sem) | Sass, múltiples estilos, imports, fuentes/assets, unidades/paginación | Fixtures pasan, rutas de origen correctas y diagnósticos; sin interpretar CSS manualmente |
-| S3 (2 sem) | PDF backend, merge/split/inspect, repeat y batch | Páginas mixtas, orden correcto, 100/1000 etiquetas medidas, operaciones PDF puras sin iniciar browser |
-| S4 (2 sem) | Compose/imposición, geometría, sin escala, recursos/optimización | Tamaño y posición dentro tolerancia; overflow explícito; vectores/texto conservados en fixtures |
-| S5 (2 sem) | Bindings funcionales TS/JS, PHP, Python; ABI/worker; clases opcionales mínimas si necesarias | Pruebas desde paquetes locales reales y fixtures comunes; callbacks anfitrión; sin CLI manual |
-| S6 (2 sem) | Empaquetado Linux x64, macOS ARM64, Windows x64 según disponibilidad; SDK TAR, slim/full | Instalación limpia y offline preparada; compatibilidad en runners nativos; licencia e inventario; fallos honestos |
-| S7 (2 sem) | Runtime updater seguro, caché, políticas pinned/offline/auto, tests negativos | Descarga corrupta, firma inválida, locks, revocación, interrupción y activación verificadas |
-| S8 (2 sem) | Hardening y CI/release, regresión visual, benchmarks, docs y release candidate | Paquetes finales instalados desde staging, auditoría de superficie, resultados publicados; publicación solo con permiso |
-| S9+ | Preview inspector y editor, script runner opcional; luego nuevos lenguajes según demanda | PDF real, medidas, guardar archivos explícitos; cada nuevo SDK supera contrato, instalación y mantenimiento |
+| S0 (1–2 wk) | Chromium/CDP spike, qpdf/alternative, Sass, worker vs FFI, licenses, security, benchmarks, test packages | Real Grid/SCSS PDF of 100×50 mm, batch and merge; test import from TS/PHP/Python with no service; measured dimensions; timings and RSS; cleanup; go/no-go ADR |
+| S1 (2 wk) | Minimal core and planner, contract and errors, size and CSS render, isolated resources | Reproducible render, invalid inputs, modern CSS, fonts and cleanup; provisional versioned neutral API |
+| S2 (2 wk) | Sass, multiple styles, imports, fonts/assets, units/pagination | Fixtures pass, correct source paths and diagnostics; no manual CSS interpretation |
+| S3 (2 wk) | PDF backend, merge/split/inspect, repeat and batch | Mixed pages, correct order, 100/1000 labels measured, pure PDF operations without starting a browser |
+| S4 (2 wk) | Compose/imposition, geometry, no scaling, resources/optimization | Size and position within tolerance; explicit overflow; vectors/text preserved in fixtures |
+| S5 (2 wk) | Functional TS/JS, PHP, Python bindings; ABI/worker; minimal optional classes if needed | Tests from real local packages and common fixtures; host callbacks; no manual CLI |
+| S6 (2 wk) | Packaging Linux x64, macOS ARM64, Windows x64 as available; SDK TAR, slim/full | Clean installation and offline readiness; compatibility on native runners; license and inventory; honest failures |
+| S7 (2 wk) | Secure runtime updater, cache, pinned/offline/auto policies, negative tests | Corrupt download, invalid signature, locks, revocation, interruption and activation verified |
+| S8 (2 wk) | Hardening and CI/release, visual regression, benchmarks, docs and release candidate | Final packages installed from staging, surface audit, published results; publication only with permission |
+| S9+ | Preview inspector and editor, optional script runner; then new languages by demand | Real PDF, measurements, explicit file saving; each new SDK passes contract, installation and maintenance |
 
-S0 no es una demo cosmética: comparar Chromium directo, motor candidato y backend PDF. Si el coste de arranque impide el objetivo, evaluar batch, optimización de recursos y alternativas antes de fijar Rust/FFI como justificación de velocidad. Si no se puede distribuir con seguridad, limitar plataformas/contenido o cambiar motor. Si FFI PHP no es viable, worker privado incluido; si ambos bloqueados, documentar incompatibilidad.
+S0 is not a cosmetic demo: compare direct Chromium, candidate engine and PDF backend. If startup cost prevents the goal, evaluate batch, resource optimization and alternatives before settling on Rust/FFI as a speed justification. If it cannot be distributed safely, limit platforms/content or change engine. If PHP FFI is not viable, bundled private worker; if both blocked, document incompatibility.
 
-## Hitos orientativos acumulados
-- 1–2 semanas: evidencia inicial o decisión de parar/reformular.
-- 4–8 semanas: alpha de motor y operaciones básicas en una plataforma, según resultados.
-- 3–5 meses: beta de tres ecosistemas con lotes y empaquetado limitado.
-- 4–6 meses: primera versión estable acotada si pasa seguridad/QA/release; puede ampliarse si fallan gates.
-- 6–12 meses o más: inspector/playground y expansión de plataformas/adaptadores; 20+ ecosistemas mantenidos es un programa continuado, no una tarea finita de un sprint.
+## Indicative cumulative milestones
+- 1–2 weeks: initial evidence or decision to stop/reframe.
+- 4–8 weeks: alpha of engine and basic operations on one platform, depending on results.
+- 3–5 months: beta across three ecosystems with batches and limited packaging.
+- 4–6 months: first scoped stable version if security/QA/release pass; may extend if gates fail.
+- 6–12 months or more: inspector/playground and platform/adapter expansion; 20+ maintained ecosystems is a continuous program, not a finite one-sprint task.
 
-No se ha presupuestado certificación PDF/A/X/UA, soporte HTML hostil ni móvil. No usar estimaciones anteriores de latencia/plazos como mediciones. Priorizar casos reales de etiquetas, facturas y albaranes antes que número de SDK.
+PDF/A/X/UA certification, hostile HTML support and mobile have not been budgeted. Do not use earlier latency/timeline estimates as measurements. Prioritize real label, invoice and packing-slip cases over SDK count.
 
-## Inicio de cada sprint
-Leer ADR y restricciones, listar cambios/criterios, implementar mínimo vertical, ejecutar pruebas y registrar resultados con comandos y entorno, riesgos, cambios de alcance y siguiente puerta. No marcar completado por código generado o tests mock sin prueba real correspondiente.
+## Start of each sprint
+Read ADR and constraints, list changes/criteria, implement a minimal vertical slice, run tests and record results with commands and environment, risks, scope changes and next gate. Do not mark completed based on generated code or mock tests without a corresponding real test.
