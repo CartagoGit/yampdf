@@ -39,7 +39,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 
 ### S1 — Rust PDF backend: merge/split/inspect via lopdf + atomic save, qpdf-oracle parity
 - **Status**: done
-- **Files**: `rust-core/Cargo.toml`, `rust-core/tests/parity_spec.rs`, `new:rust-core/src/pdf_service.rs`, `new:rust-core/src/save_service.rs`, `new:tools/scripts/rust/pdf-parity.script.ts`
+- **Files**: `rust-core/Cargo.toml`, `rust-core/tests/pdf_parity_spec.rs`, `tools/scripts/rust/pdf-parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
@@ -51,7 +51,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 
 ### S2 — Rust planner: batch/repeat-count with session reuse + Sass via toolbox, full execute() parity
 - **Status**: done
-- **Files**: `new:rust-core/src/planner_service.rs`, `new:rust-core/src/styles_service.rs`, `new:tools/scripts/rust/planner-parity.script.ts`, `new:rust-core/tests/planner_parity_spec.rs`
+- **Files**: `rust-core/tests/planner_parity_spec.rs`, `tools/scripts/rust/planner-parity.script.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
@@ -63,7 +63,7 @@ Owner: 'sigo viendo todo el proyecto en ts... deberia estar en rust... siendo un
 
 ### S3 — Native worker binary (Rust) speaking the framed protocol; TS/Python/PHP bindings consume it
 - **Status**: done
-- **Files**: `rust-core/src/worker_service.rs`, `rust-core/src/compose_service.rs`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `bindings/ts/test/contract.test.ts`, `tools/scripts/rust/worker-parity.script.ts`
+- **Files**: `rust-core/tests/parity_spec.rs`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `bindings/ts/test/contract.test.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: S3 delivered cf409f5: native worker bin (src/bin/yampdf_worker.rs), compose_service.rs, binding transport preference changes in client.service.ts/client.py/Client.php delivered same commit (src-strip bug omits them from Files); worker parity TS 15 / Py 10 / PHP green
 - acceptance:
