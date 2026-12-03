@@ -37,6 +37,8 @@ jobs:
       - run: bun run fetch-engine
       - name: Build native core
         run: bun run build
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
+        run: bun run toolbox build
       - name: TS binding (bun)
         if: matrix.runtime == 'bun'
         run: bun test bindings/ts --timeout 60000

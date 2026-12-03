@@ -53,10 +53,12 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   oracles only.
 - **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
   does not prove them. No support claimed until native installation tests.
-- **PHP in GitHub CI**: the toolbox image is not published; per-PR build is
-  deferred to the nightly matrix. PHP smoke runs in the local pre-publish
-  gate (`bun tools/scripts/bindings/test-bindings.script.ts`).
-- **Nightly matrix / security scanning / scheduled comparable benchmarks**.
+- **PHP in GitHub CI**: the toolbox image is not published to any registry;
+  CI builds it per job (`bun run toolbox build`, one small reusable image —
+  no docker-in-docker). Local pre-publish gate also runs
+  `bun tools/scripts/bindings/test-bindings.script.ts`.
+- **Security scanning** (scheduled dependency/container advisories beyond
+  Dependabot version updates).
 - **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
   phase 1 is a verified fixed pin; see docs/engine-management.md.
 - **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
