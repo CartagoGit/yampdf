@@ -36,21 +36,25 @@ Owner: 'podrias estructurar mejor las carpetas para que cada tipo de archivo est
 - global_gate: none
 
 ### S1 — Domain-folder layout for core/src + Rust naming audit in the gate
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/Cargo.toml`, `core/src/lib.rs`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/rust/parity.script.ts`, `tools/scripts/rust/planner-parity.script.ts`, `tools/scripts/rust/pdf-parity.script.ts`
 - **Gate**: type
 - **Decisions**: Delivered (src/ paths omitted per 0.4.4 bug): core/src reorganized into 8 domain folders (contract/engine/render/pdf/io/styles/transport/abi) each with mod.rs barrel; bins moved to bin/yampdf_worker/main.rs + bin/yampdf_engine/main.rs with explicit Cargo.toml paths; lib.rs re-exports keep all public paths stable (harnesses unchanged). checkRustNaming gate audits {name}_{type}.rs + 8 domains. Commits f7e904c + amend. Gates: cargo build 0, cargo test 27, worker-parity TS15/Py10/PHP, fixtures 7/7, parity/planner/pdf PASS, preview 57/57, validate 0, tsc 0.
 - acceptance:
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with core/src grouped into domain folders (contract/, engine/, render/, pdf/, io/, styles/, transport/, abi/), each with mod.rs; `bun tools/scripts/rust/worker-parity.script.ts` exits 0 (TS15/Py10/PHP) proving public API unchanged; `bun run validate` exits 0 including a Rust naming audit that every core/src/**/*.rs file is {name}_{type}.rs or lib.rs/main.rs/mod.rs"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Zero legacy remnants: PROVISIONAL wording, tracked bytecode, README layout
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `core/README.md`, `bindings/ts/package.json`, `bindings/ts/src/index.ts`, `bindings/python/pyproject.toml`, `bindings/php/composer.json`, `.gitignore`
 - **Gate**: lint
 - **Decisions**: PROVISIONAL wording removed from bindings metadata/index/pyproject/composer/job.schema.json/build-package README/docs/packaging/bindings README (honest 'pre-alpha, contract v0'); 4 tracked .pyc removed from index + .gitignore bytecode exclusion; checkNoBytecode gate audits git ls-files + wording surfaces; core/README documents domain layout + Rust naming constraint. Commit 5bb10a8+amend. Gates: validate PASS, preview 57/57.
 - acceptance:
   - "`bun run validate` exits 0; grep -rn 'PROVISIONAL' across bindings/ core/ contract returns nothing (honest 'pre-alpha, contract v0' wording kept); git ls-files contains no __pycache__/.pyc and .gitignore excludes them; core/README.md documents the domain layout; `bun test tools/scripts/preview/ --timeout 60000` 57+ green"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
