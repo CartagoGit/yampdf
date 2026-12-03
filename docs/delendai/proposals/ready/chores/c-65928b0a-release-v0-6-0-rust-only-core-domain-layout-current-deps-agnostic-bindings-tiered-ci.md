@@ -34,7 +34,7 @@ All roadmap work through S12 is landed and independently reviewed (r-6d636c78, r
 - **Status**: pending
 - **Files**: `package.json`, `CHANGELOG.md`, `README.md`
 - **Gate**: type
-- **Decisions**: none
+- **Decisions**: Delivered: package.json 0.6.0, CHANGELOG v0.6.0 entry (six reviewed proposals), README status + shortcuts. Release PR opened via release.script.ts open 0.6.0 after publish. Gates validate 0 tsc 0.
 - acceptance:
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0 with package.json version 0.6.0; CHANGELOG.md has a v0.6.0 entry summarizing the Rust-only core, domain layout, deps, agnostic bindings, shortcuts and tiered CI; README status line says v0.6.0; `bun tools/scripts/release/release.script.ts open 0.6.0` opens the develop→main PR"
 
