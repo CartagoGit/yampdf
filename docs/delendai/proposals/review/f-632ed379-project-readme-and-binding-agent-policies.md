@@ -12,6 +12,8 @@ last-transition-id: ac483887-b52c-4efe-84ee-c0ee223e592b
 last-correlation-id: ac483887-b52c-4efe-84ee-c0ee223e592b
 last-transition-from: in-progress
 last-transition-at: 2026-12-03T00:39:38.379Z
+shipped-in:
+  - "e6ce5bbce67b"
 ---
 
 # f-632ed379 — Project README and binding agent policies
@@ -36,15 +38,17 @@ The repo has planning docs and branding but no README, no develop branch policy 
 - global_gate: none
 
 ### S1 — Root README with branding
-- **Status**: review
+- **Status**: done
 - **Files**: `new:README.md`
 - **Gate**: none
 - **Decisions**: none
 - acceptance:
   - "`bun run validate` exits 0 and checks README brand asset links"
 - shipped-in: `e6ce5bbce67b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.5
+- review-log: approved by claude-opus-4.5 — verified at e6ce5bbce67b, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 1/1: (1) Reviewer ran bun run validate in review worktree at develop head: PASS exit 0; output shows 'ok README references assets/branding/banner.png' and 'ok README re… — Independent peer review APPROVE (Explore subagent). Honest pre-alpha status verified, branding canon documented.
 
 ### S2 — Binding workflow and UX obligations for agents + validate gate
 - **Status**: review
