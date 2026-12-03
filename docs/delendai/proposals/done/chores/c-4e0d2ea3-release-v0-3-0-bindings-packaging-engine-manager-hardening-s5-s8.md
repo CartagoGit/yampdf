@@ -2,16 +2,16 @@
 id: c-4e0d2ea3
 title: "Release v0.3.0: bindings, packaging, engine manager, hardening (S5-S8)"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T07:59:26.749Z
-last-transition-id: 4c7a7f09-3975-4520-9de1-30300e38e9a6
-last-correlation-id: 4c7a7f09-3975-4520-9de1-30300e38e9a6
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T08:29:54.782Z
+last-transition-id: 243b368f-5e67-40e5-9234-fba982dee4ed
+last-correlation-id: 243b368f-5e67-40e5-9234-fba982dee4ed
+last-transition-from: review
+last-transition-at: 2026-12-03T08:38:55.630Z
 shipped-in:
   - "c2fe68fcb611"
 ---
