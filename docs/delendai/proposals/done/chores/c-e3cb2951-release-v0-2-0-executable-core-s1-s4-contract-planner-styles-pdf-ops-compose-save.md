@@ -2,16 +2,16 @@
 id: c-e3cb2951
 title: "Release v0.2.0: executable core S1-S4 (contract, planner, styles, PDF ops, compose, save)"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T05:02:36.883Z
-last-transition-id: 276613a5-e2e8-4fe4-846b-0a3a44b37490
-last-correlation-id: 276613a5-e2e8-4fe4-846b-0a3a44b37490
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T05:09:20.595Z
+last-transition-id: ed25984c-fde2-4b55-bcd4-c7c0d130c412
+last-correlation-id: ed25984c-fde2-4b55-bcd4-c7c0d130c412
+last-transition-from: review
+last-transition-at: 2026-12-03T05:13:23.639Z
 shipped-in:
   - "67b9a858e4e5"
 ---
