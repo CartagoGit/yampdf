@@ -36,20 +36,24 @@ Roadmap S6: 'Packaging Linux x64... SDK TAR, slim/full — clean installation an
 - global_gate: none
 
 ### S1 — Standalone resolution: worker/bindings locate packaged core without repo root
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/worker/worker.ts`, `bindings/ts/src/client.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/Client.php`, `new:core/paths.ts`, `new:core/paths.spec.ts`
 - **Gate**: none
 - **Decisions**: YAMPDF_HOME env or module-relative discovery; packaged layout dist/{worker.js,core/,bindings/}; engine never bundled by default, explicit provisioning; no downloads on import
 - acceptance:
   - "`bun test core/paths.spec.ts` exits 0: packaged-layout resolution (worker next to core/, engine via YAMPDF_ENGINE or explicit path, never PATH search) and repo-layout fallback both verified; `bun test core/ bindings/ts` exits 0 overall"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Package builder: slim/full TAR + checksums + license inventory + install smoke
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-install.script.ts`, `new:docs/packaging.md`, `CHANGELOG.md`
 - **Gate**: none
 - **Decisions**: bun build --compile for a self-contained worker binary (no bun runtime needed at install); slim excludes engine; full variant deferred until Chrome-for-Testing redistribution license review (documented in docs/packaging.md); tar via host tar; checksums sha256sum
 - acceptance:
   - "`bun tools/scripts/package/build-package.script.ts` exits 0 producing dist/yampdf-linux-x64-<version>-slim.tar.gz with SHA256SUMS, LICENSE, THIRD-PARTY.md, worker+core+bindings; `bun tools/scripts/package/smoke-install.script.ts` exits 0: extract to temp dir, render real PDF via packaged worker (engine provisioned explicitly), slim without engine -> honest ENGINE_UNAVAILABLE, no repo-root dependency"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
