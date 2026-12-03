@@ -2,16 +2,16 @@
 id: x-4520a1f7
 title: "Fix CI core-suite: engine sandbox fails as root on GitHub runners"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T08:05:22.277Z
-last-transition-id: fce2a8b9-b5c9-43b4-a398-edb958980615
-last-correlation-id: fce2a8b9-b5c9-43b4-a398-edb958980615
-last-transition-from: ready
-last-transition-at: 2026-12-03T08:05:45.606Z
+last-transition-id: f9ace25d-8154-434f-be0d-30e717e45254
+last-correlation-id: f9ace25d-8154-434f-be0d-30e717e45254
+last-transition-from: in-progress
+last-transition-at: 2026-12-03T08:30:25.714Z
 ---
 
 # x-4520a1f7 — Fix CI core-suite: engine sandbox fails as root on GitHub runners
@@ -34,12 +34,15 @@ PR #4 (v0.3.0) core-suite CI failed 1m22s: all render-dependent tests ENGINE_UNA
 - global_gate: none
 
 ### S1 — Root/CI sandbox detection in RenderSession
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/spike/render-session.script.ts`
 - **Gate**: none
 - **Decisions**: noSandbox = /.dockerenv || getuid()===0 || YAMPDF_NO_SANDBOX=1; documented exception, CI job is the isolation boundary
 - acceptance:
   - "`bun test core/ bindings/ts` exits 0 locally (no regression); CI core-suite renders real PDFs on ubuntu-latest (root) — verified on the release PR after this lands"
+- shipped-in: `c2fe68fcb611`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
