@@ -10,6 +10,7 @@ import { validateJob, YamPdfError } from '../contract/index.ts';
 import { inspect, merge, split } from '../pdf/backend.ts';
 import { compose } from '../pdf/compose.ts';
 import { okPdf, okJson, errFrame } from './protocol.ts';
+import { writeSync } from 'node:fs';
 
 const planner = new Planner();
 
@@ -60,7 +61,11 @@ for await (const c of process.stdin) chunks.push(c as Buffer);
 const lines = Buffer.concat(chunks).toString('utf8').split('\n').filter((l) => l.trim().length > 0);
 for (const line of lines) {
 	const frame = await handle(line);
-	process.stdout.write(frame);
-}// Explicit clean exit: Bun keeps the loop alive while the killed engine's
-// stdio pipes drain (~30s measured); all frames are already written above.
+	// Synchronous write: Bun's async stdout.write can truncate large payloads
+	// when the process exits right after (measured: damaged 30-page PDF).
+	let off = 0;
+	while (off < frame.length) off += writeSync(1, frame.subarray(off));
+}
+// Explicit clean exit: Bun keeps the loop alive while the killed engine's
+// stdio pipes drain (~30s measured); all frames are already flushed above.
 process.exit(0);

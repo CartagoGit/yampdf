@@ -10,6 +10,10 @@ import { fileURLToPath } from 'node:url';
 import { YamPdfError } from '../contract/index.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../..');
+// Worktree repos live under another checkout's .cache; mount that top root at
+// the same absolute path so external input paths stay visible in-container.
+const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
+const TOP_MOUNT = TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [];
 const DOCKER = '/usr/bin/docker';
 const IMAGE = 'yampdf-toolbox';
 const PT_PER_MM = 72 / 25.4;
@@ -24,15 +28,15 @@ function stage(): Staged {
 		mount: ['-v', `${dir}:/pdf`],
 		// External paths are only visible in the container when they live under
 		// the repo root (mounted /work); anything else must be staged first.
-		map: (p: string) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p.startsWith(ROOT) ? p.replace(ROOT, '/work') : p,
+		map: (p: string) => p.startsWith(dir) ? p.replace(dir, '/pdf') : p.startsWith(ROOT) ? p.replace(ROOT, '/work') : p.startsWith(TOP) ? p : p,
 	};
 }
 
-/** Copy an external (outside-repo) file into the staging dir so the container
- * can see it; repo paths pass through unchanged. */
+/** Copy an external file into the staging dir so the container can see it at
+ * a known mount; only paths already inside the staging dir pass through. */
 function stageExternal(st: Staged, p: string, name: string, op: string): string {
 	if (!existsSync(p)) throw new YamPdfError('RESOURCE_MISSING', op, `pdf not found: ${p}`);
-	if (p.startsWith(ROOT)) return p;
+	if (p.startsWith(st.dir)) return p;
 	const target = join(st.dir, name);
 	writeFileSync(target, readFileSync(p));
 	return target;
@@ -44,7 +48,10 @@ function run(st: Staged, args: string[], op: string): string {
 	// (status 2/3 with a diagnostic is final, never silently retried away).
 	let lastDetail = '';
 	for (let attempt = 0; attempt < 3; attempt++) {
-		const r = spawnSync(DOCKER, ['run', '--rm', '--user', user(), '-v', `${ROOT}:/work`, ...st.mount, '-w', '/work', IMAGE, 'qpdf', ...args.map((a) => st.map(a))], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+		const r = spawnSync(DOCKER, ['run', '--rm', '--user', user(), '-v', `${ROOT}:/work`, ...TOP_MOUNT, ...st.mount, '-w', '/work', IMAGE, 'qpdf', ...args.map((a) => st.map(a))], { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
+		// status 0 = clean; status 3 = qpdf WARNING (e.g. repaired xref) but the
+		// operation succeeded — the output is valid. Warnings go to stderr and
+		// must not fail the op; status 2 (errors) is final below.
 		if (r.status === 0 || r.status === 3) return r.stdout ?? '';
 		lastDetail = (r.stderr || r.stdout || (r.error ? String(r.error) : '') || (r.signal ? `killed by ${r.signal}` : '') || `qpdf failed (status=${r.status})`).split('\n').slice(0, 3).join(' ').slice(0, 300);
 		const transient = r.status === 125 || r.signal != null || /daemon|connection|cannot connect|error during connect|killed by/i.test(lastDetail);
@@ -63,6 +70,9 @@ export interface InspectResult {
 export function inspect(pdf: Buffer | string, op = 'inspect'): InspectResult {
 	const st = stage();
 	try {
+		// External inputs are ALWAYS staged into the mounted dir: an absolute
+		// host path outside ROOT is invisible to the daemon (and in nested
+		// container setups /work paths must not leak into inner mounts).
 		const input = Buffer.isBuffer(pdf) ? (() => { const p = join(st.dir, 'in.pdf'); writeFileSync(p, pdf); return p; })() : stageExternal(st, pdf, 'in.pdf', op);
 		const out = run(st, ['--json', st.map(input)], op);
 		const data = JSON.parse(out) as { pages: { object: string }[]; qpdf: [unknown, Record<string, { value?: Record<string, unknown> }>]; encrypt?: { encrypted?: boolean } };
