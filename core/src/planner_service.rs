@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::errors_constant::{YamPdfError, CANCELLED, IO_ERROR, UNSUPPORTED_CAPABILITY};
+use crate::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
 use crate::job_contract::{validate_job, Job, RenderJob};
 use crate::pdf_service::merge;
 use crate::render_service::{render_options, stage_html, staging_dir, RenderSession};

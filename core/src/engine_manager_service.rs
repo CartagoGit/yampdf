@@ -126,7 +126,9 @@ fn safe_unzip(zip_path: &Path, dest: &Path) -> Result<(), YamPdfError> {
     let mut archive = zip::ZipArchive::new(file).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("zip read: {e}")))?;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("zip entry: {e}")))?;
-        let name = entry.name().to_string();
+        // zip 9: entry.name() returns Result<Cow<str>, ZipError> (invalid
+        // UTF-8 names are an error, never silently replaced).
+        let name = entry.name().map_err(|e| YamPdfError::new(SECURITY_POLICY, "engine", format!("zip entry name: {e}")))?.to_string();
         if name.starts_with('/') || name.split('/').any(|c| c == "..") {
             return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("zip entry escapes destination: {name}")));
         }
