@@ -2,12 +2,16 @@
 id: r-365e9405
 title: "Rust-first layout: core/ is the Rust crate, no legacy narrative anywhere"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T17:50:08.175Z
+last-transition-id: def5bd8d-72f4-450e-af61-c1a224781530
+last-correlation-id: def5bd8d-72f4-450e-af61-c1a224781530
+last-transition-from: ready
+last-transition-at: 2026-12-03T18:00:44.431Z
 ---
 
 # r-365e9405 — Rust-first layout: core/ is the Rust crate, no legacy narrative anywhere
