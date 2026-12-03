@@ -1,0 +1,15 @@
+{
+	"proposalId": "s-3a30418d",
+	"slice": "S1",
+	"phase": "implement",
+	"agent": "qwen-4-max",
+	"unit": "wip/implement/qwen-4-max/s-3a30418d-S1/s0-spike-docker-toolbox-and-real-pdf-prototype",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T02:09:08.373Z"
+}
