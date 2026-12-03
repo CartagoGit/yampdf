@@ -4,6 +4,37 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.2.0] - 2026-12-03
+
+Second minor: the provisional core becomes executable end-to-end (S1–S4).
+Still pre-alpha — workspace module only, no packages published; contract v0
+may change before v1.
+
+### Added
+- S1 core: versioned neutral job contract (`core/contract/job.schema.json` +
+  runtime validator), 13 stable error codes with diagnostics, minimal TS
+  planner with session recycling (`recycleEvery`, default 250) and guaranteed
+  cleanup; functional `render()` / `renderBatch()`.
+- Target reuse inside a render session: 20.6 ms/label, 100 = 2.06 s,
+  1000 = 23.6 s — both roadmap throughput hypotheses met (≤5 s/100, ≤30 s/1000).
+- S2 styles: real Dart Sass (toolbox) for scss/sass, ordered sheets, `@import`
+  partials, file stylesheets, `htmlFile` injection, local-font fixture;
+  stable COMPILE_FAILED / RESOURCE_MISSING diagnostics.
+- S3 PDF backend: `merge` / `split` (1-based ranges) / `inspect` via qpdf —
+  no HTML engine; `repeat` with count (render once + qpdf duplication:
+  100 identical labels ≈ 1.4 s) or host-callback data+template (CANCELLED on
+  callback error, zero orphan engines).
+- S4 `compose`: row-major imposition onto physical sheets via pypdf in the ONE
+  toolbox image; explicit margin/gap, NO implicit scaling, explicit OVERFLOW,
+  0.3 mm fit tolerance for pt/mm rounding; `save`: explicit atomic write,
+  refuses overwrite by default (`overwrite:true` opt-in).
+- 69 tests (`bun test core/`), tsc strict clean; every slice independently
+  peer-reviewed with reproduced evidence.
+
+### Changed
+- Toolbox image: added pinned pypdf 5.1.0 (compose) to the single
+  `yampdf-toolbox` image; no second image, no host installs.
+
 ## [0.1.1] - 2026-12-03
 
 Patch: S1 rendering evidence + owner tools convention (still pre-alpha).
