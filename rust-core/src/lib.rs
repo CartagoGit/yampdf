@@ -14,6 +14,8 @@ pub mod job_contract;
 pub mod engine_service;
 pub mod render_service;
 pub mod capi_service;
+pub mod pdf_service;
+pub mod save_service;
 
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};
