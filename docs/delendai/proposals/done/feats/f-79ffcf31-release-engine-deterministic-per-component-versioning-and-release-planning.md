@@ -2,16 +2,16 @@
 id: f-79ffcf31
 title: "Release Engine — deterministic per-component versioning and release planning"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T01:05:05.096Z
-last-transition-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
-last-correlation-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T01:52:02.042Z
+last-transition-id: d48837d4-132a-4fd9-82e4-d57cab967eec
+last-correlation-id: d48837d4-132a-4fd9-82e4-d57cab967eec
+last-transition-from: review
+last-transition-at: 2026-12-04T02:39:08.166Z
 shipped-in:
   - "d297932140e4bc843c0babf13a380879decf6612"
 ---
