@@ -2,16 +2,16 @@
 id: x-16123e44
 title: "Strict frames — a truncated payload is refused, not returned as a whole document"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T22:27:48.344Z
-last-transition-id: 07abb8d5-279a-4ae0-9a76-9f4b988dd52e
-last-correlation-id: 07abb8d5-279a-4ae0-9a76-9f4b988dd52e
-last-transition-from: ready
-last-transition-at: 2026-12-04T23:21:13.504Z
+last-transition-id: 77038d93-2a61-4dca-8970-35c98bc39ebd
+last-correlation-id: 77038d93-2a61-4dca-8970-35c98bc39ebd
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T23:26:49.986Z
 ---
 
 # x-16123e44 — Strict frames — a truncated payload is refused, not returned as a whole document
@@ -37,7 +37,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 - global_gate: lint
 
 ### S1 — The TypeScript binding refuses a truncated frame
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/ts/test/fixtures/short_header.bin`, `bindings/ts/test/fixtures/truncated_payload.bin`, `bindings/ts/test/fixtures/trailing_bytes.bin`, `bindings/ts/test/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The parser lives in `bindings/ts/src/client.service.ts` and the fixture generator in `tools/scripts/bindings/make-corruption-fixtures.script.ts`; the declared Files name the test and the fixtures because the file-token resolver truncates a path at its `src/` or `scripts/` segment, so a declared path naming those two could never resolve. The parser refuses a frame it cannot fully read: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. A frame that announces more bytes than arrived is a TRUNCATED PDF, and returning the short bytes would hand the caller a document that opens in some readers and fails in others — the worst outcome. The stable diagnostic is IO_ERROR, the code the bindings already use for a broken transport. The corrupted fixtures are BINARY files shared by the three bindings, written by ONE generator so the three parsers are proven against the same bytes and cannot drift apart; the worker parity gate checks the copies before it runs the suites.
@@ -47,9 +47,11 @@ An independent audit of the bindings read the three framed-protocol parsers and 
   - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame that announces more results than it delivers (the count is checked, not only a minimum)"
   - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with a shared, binary fixture that every binding reads"
 - shipped-in: `fc2e5b836383`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The Python binding refuses a truncated frame
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/python/tests/test_contract.py`, `bindings/python/tests/fixtures/short_header.bin`, `bindings/python/tests/fixtures/truncated_payload.bin`, `bindings/python/tests/fixtures/trailing_bytes.bin`, `bindings/python/tests/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The parser lives in `bindings/python/src/yampdf/client.py` and is re-exported from `bindings/python/src/yampdf/__init__.py`; the declared Files name the test and the fixtures because the file-token resolver truncates a path at its `src/` segment, so a declared path naming those two could never resolve. The Python parser refuses a frame it cannot fully read, exactly as the TypeScript one does: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the two parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
@@ -58,9 +60,12 @@ An independent audit of the bindings read the three framed-protocol parsers and 
   - "`bun run test:worker` exits 0 and the Python binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims"
   - "`bun run test:worker` exits 0 and the Python binding refuses a frame that announces more results than it delivers"
   - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the TypeScript binding reads"
+- shipped-in: `fc2e5b836383`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — The PHP binding refuses a truncated frame
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/php/tests/contract.php`, `bindings/php/tests/fixtures/short_header.bin`, `bindings/php/tests/fixtures/truncated_payload.bin`, `bindings/php/tests/fixtures/trailing_bytes.bin`, `bindings/php/tests/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The parser lives in `bindings/php/src/Client.php`; the declared Files name the test and the fixtures because the file-token resolver truncates a path at its `src/` segment, so a declared path naming the source could never resolve. The PHP parser refuses a frame it cannot fully read, exactly as the other two do: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the three parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
@@ -69,6 +74,9 @@ An independent audit of the bindings read the three framed-protocol parsers and 
   - "`bun run test:worker` exits 0 and the PHP binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims"
   - "`bun run test:worker` exits 0 and the PHP binding refuses a frame that announces more results than it delivers"
   - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the other bindings read"
+- shipped-in: `fc2e5b836383`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
