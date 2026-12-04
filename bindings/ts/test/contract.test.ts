@@ -5,12 +5,24 @@ import { spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yampdf from '../src/index.ts';
+import { parseFrames } from '../src/client.service.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const opts = { enginePath: ENGINE };
 let dir: string;
 let labelPath: string;
+
+/** The stable code a refusal carries — the diagnostic, not only its text. */
+function refusalCode(run: () => unknown): string {
+	try {
+		run();
+	} catch (e) {
+		const err = e as { diagnostic?: { code?: string } };
+		return err.diagnostic?.code ?? 'NO_DIAGNOSTIC';
+	}
+	return 'NO_REFUSAL';
+}
 
 beforeAll(() => {
 	if (!existsSync(ENGINE)) {
@@ -111,6 +123,48 @@ describe('TS binding: contract operations over the worker', () => {
 		yampdf.save(pdf, p);
 		expect(yampdf.inspect(p, opts).pages).toBeGreaterThanOrEqual(1);
 	}, 60000);
+	test('a truncated frame is refused, not returned as a whole document', () => {
+		// The frame announces a payload that never arrived: returning the
+		// short bytes would hand the caller half a PDF as if it were whole.
+		const dir = join(import.meta.dir, 'fixtures');
+		const truncated = readFileSync(join(dir, 'truncated_payload.bin'));
+		expect(() => parseFrames(truncated, 1)).toThrow(/truncated frame payload/);
+		expect(refusalCode(() => parseFrames(truncated, 1))).toBe('IO_ERROR');
+	});
+	test('a frame with a short header is refused', () => {
+		const dir = join(import.meta.dir, 'fixtures');
+		const short = readFileSync(join(dir, 'short_header.bin'));
+		expect(() => parseFrames(short, 1)).toThrow(/truncated frame header/);
+		expect(refusalCode(() => parseFrames(short, 1))).toBe('IO_ERROR');
+	});
+	test('trailing bytes that no frame claims are refused', () => {
+		const dir = join(import.meta.dir, 'fixtures');
+		const trailing = readFileSync(join(dir, 'trailing_bytes.bin'));
+		expect(() => parseFrames(trailing, 1)).toThrow(/expected 1 results, got 2|truncated/);
+		expect(refusalCode(() => parseFrames(trailing, 1))).toBe('IO_ERROR');
+	});
+	test('a frame that announces more results than it delivers is refused', () => {
+		// Two whole frames where the caller asked for one: the extra frame is
+		// as much a lie as a missing one, and the count is checked exactly.
+		const dir = join(import.meta.dir, 'fixtures');
+		const two = readFileSync(join(dir, 'two_frames.bin'));
+		expect(() => parseFrames(two, 1)).toThrow(/expected 1 results, got 2/);
+		expect(refusalCode(() => parseFrames(two, 1))).toBe('IO_ERROR');
+	});
+	test('the three bindings read the SAME shared corruption fixtures', () => {
+		// The bytes are copied, never re-created: a drift here would mean one
+		// binding is proven against different corruption than another.
+		const names = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin'];
+		const dirs = [
+			join(import.meta.dir, 'fixtures'),
+			join(root, 'bindings/python/tests/fixtures'),
+			join(root, 'bindings/php/tests/fixtures'),
+		];
+		for (const name of names) {
+			const copies = dirs.map((d) => readFileSync(join(d, name)));
+			for (const copy of copies) expect(copy.equals(copies[0]!)).toBe(true);
+		}
+	});
 	test('invalid job -> stable INVALID_INPUT code', () => {
 		expect(() => yampdf.render({} as never, opts)).toThrow(/INVALID_INPUT/);
 	});

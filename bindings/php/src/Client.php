@@ -75,7 +75,13 @@ final class Client
     }
 
     /** @return list<mixed> */
-    private function parseFrames(string $buf, int $expected): array
+    /**
+     * Parse the worker's framed answer.
+     *
+     * Public so the corruption cases can be proven against the very bytes a
+     * hostile or broken transport would send.
+     */
+    public function parseFrames(string $buf, int $expected): array
     {
         $results = [];
         $pos = 0;
@@ -85,16 +91,33 @@ final class Client
                 throw new YamPdfException('IO_ERROR', 'worker', 'truncated frame header');
             }
             $hlen = unpack('N', substr($buf, $pos, 4))[1];
+            // The header must be WHOLE: a header that announces more bytes
+            // than arrived is a truncated frame, not a shorter one.
+            if ($len - $pos - 4 < $hlen) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'truncated frame header: ' . $hlen . ' bytes announced, '
+                    . max(0, $len - $pos - 4) . ' available');
+            }
             $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
             if (!$header['ok']) {
                 throw new YamPdfException($header['code'], $header['operation'], $header['message']);
             }
             $plen = $header['payloadLength'] ?? 0;
+            // The payload must be EXACTLY as long as it announces: a shorter
+            // one is a truncated document, and returning those bytes would
+            // hand the caller half a PDF as if it were whole.
+            $available = $len - $pos - 4 - $hlen;
+            if ($available < $plen) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'truncated frame payload: ' . $plen . ' bytes announced, '
+                    . max(0, $available) . ' available');
+            }
             $payload = substr($buf, $pos + 4 + $hlen, $plen);
             $results[] = $header['kind'] === 'pdf' ? $payload : json_decode($payload, true);
             $pos += 4 + $hlen + $plen;
         }
-        if (count($results) < $expected) {
+        // The count is EXACT: extra frames are as much a lie as missing ones.
+        if (count($results) !== $expected) {
             throw new YamPdfException('IO_ERROR', 'worker',
                 'expected ' . $expected . ' results, got ' . count($results));
         }
