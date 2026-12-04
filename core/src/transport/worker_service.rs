@@ -98,6 +98,29 @@ pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
             let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
             return Ok(ok_pdf(&res.pdf));
         }
+        if op == "save" {
+            // The save is a TRANSPORT operation, not a job: it takes bytes and
+            // a path. It calls the CORE's save, so there is one implementation
+            // of the atomic, no-overwrite guarantee in the whole project.
+            //
+            // The bytes travel base64-encoded in the job line: the worker's
+            // input is JSON lines, and a PDF as a JSON array of numbers would
+            // cost more than the document itself.
+            use base64::Engine as _;
+            let path = job.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            if path.is_empty() {
+                return Err(YamPdfError::new("INVALID_INPUT", &op, "save requires a path"));
+            }
+            let overwrite = job.get("overwrite").and_then(|v| v.as_bool()).unwrap_or(false);
+            let encoded = job.get("bytesBase64").and_then(|v| v.as_str()).ok_or_else(|| {
+                YamPdfError::new("INVALID_INPUT", &op, "save requires the bytes to write (bytesBase64)")
+            })?;
+            let buf = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|e| {
+                YamPdfError::new("INVALID_INPUT", &op, format!("save received bytes that are not base64: {e}"))
+            })?;
+            let saved = crate::io::save_service::save(&buf, path, &crate::io::save_service::SaveOptions { overwrite })?;
+            return Ok(ok_json(&json!({"path": saved.to_string_lossy()})));
+        }
         if (op == "render" || op == "renderBatch" || op == "repeat") && engine.is_none() {
             return Err(YamPdfError::new("ENGINE_UNAVAILABLE", &op, "no provisioned engine: set YAMPDF_ENGINE to an approved chrome-headless-shell binary (slim packages ship without the HTML runtime)"));
         }
