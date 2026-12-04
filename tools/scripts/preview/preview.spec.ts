@@ -131,6 +131,50 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(brandBlock).toContain('--accent:');
 		expect(cssText).toContain('var(--accent)');
 	});
+        test('CSS: every theme text token clears WCAG AA (4.5:1) on its surfaces', () => {
+                // The muted ink used to sit at 4.41:1 on the light surface and
+                // 3.78:1 on the PDF viewer background — below AA. This gate
+                // keeps every theme's ink and muted legible on every surface
+                // they can land on, so a future palette tweak cannot
+                // silently regress legibility.
+                const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+                const lum = (hex: string): number => {
+                        const v = hex.replace('#', '');
+                        const ch = [0, 2, 4]
+                                .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+                                .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+                        return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+                };
+                const ratio = (a: string, b: string): number => {
+                        const l1 = lum(a);
+                        const l2 = lum(b);
+                        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                };
+                const blockOf = (theme: string): string => {
+                        const start = cssText.indexOf(`[data-theme='${theme}']`);
+                        expect(start, `theme ${theme}`).toBeGreaterThan(-1);
+                        const rest = cssText.slice(start + 1);
+                        const end = rest.indexOf('\n}');
+                        return cssText.slice(start, start + 1 + end);
+                };
+                const token = (block: string, name: string): string => {
+                        const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
+                        expect(m, `${name} not declared`).not.toBeNull();
+                        return m![1]!;
+                };
+                for (const theme of ['brand', 'light', 'dark']) {
+                        const block = blockOf(theme);
+                        const muted = token(block, 'muted');
+                        const ink = token(block, 'ink');
+                        for (const surfaceName of ['surface', 'panel', 'panel-soft', 'surface-deep']) {
+                                const surface = token(block, surfaceName);
+                                expect(ratio(muted, surface), `${theme} muted ${muted} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                                expect(ratio(ink, surface), `${theme} ink ${ink} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                        }
+                }
+        });
 	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
 		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
 		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
