@@ -2,16 +2,16 @@
 id: d-c8b256df
 title: "Document the post-v0.6.0 work — Release Engine, current libraries, legibility"
 kind: docs
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T03:44:06.445Z
-last-transition-id: 5a7ee971-fd9e-4f33-91a3-c95fc7785f3a
-last-correlation-id: 5a7ee971-fd9e-4f33-91a3-c95fc7785f3a
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T03:57:44.143Z
+last-transition-id: f30fcf46-e6b8-40c8-8b74-1d5ff4bf5428
+last-correlation-id: f30fcf46-e6b8-40c8-8b74-1d5ff4bf5428
+last-transition-from: review
+last-transition-at: 2026-12-04T04:17:49.694Z
 shipped-in:
   - "40439a86f44fe653930f908fb4e4cf258de7e359"
 ---
