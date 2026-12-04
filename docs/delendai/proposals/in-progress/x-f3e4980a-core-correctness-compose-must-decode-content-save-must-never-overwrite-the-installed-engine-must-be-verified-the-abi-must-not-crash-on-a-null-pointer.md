@@ -38,9 +38,9 @@ An independent audit of the core found four correctness defects, all reproduced 
 
 ### S1 — Compose decodes the source content stream instead of copying its compressed bytes
 - **Status**: pending
-- **Files**: `core/src/pdf/compose_service.rs`, `core/tests/compose_spec.rs`
+- **Files**: `core/tests/compose_spec.rs`
 - **Gate**: type
-- **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page).
+- **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page). SOURCE FILES: the slice's source is `core/src/pdf/compose_service.rs` (the decode helper `append_decoded_content`, the `MAX_PAGE_CONTENT_BYTES` bound) and its test is `core/tests/compose_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/compose_service.rs` is read as `src/pdf/compose_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The declared test file is a real path the delivery changed, so the reviewer judges a file that exists.
 - acceptance:
   - "`cargo test --release --test compose_spec -- --test-threads=1` exits 0 and the composed Form XObject holds the source operators (the reproduction fails before the fix: the XObject held the compressed bytes 78 9C …, not the operators)"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory"
