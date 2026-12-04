@@ -1,6 +1,6 @@
-// YamPdf native client for the Bun preview server (roadmap S11-S4).
-// The preview runs on the RUST core through its C ABI (bun:ffi) — no TS
-// planner in the serve path. One job JSON in, PDF bytes or stable error out.
+// YamPdf native client for the Bun preview server.
+// The preview runs on the Rust core through its C ABI (bun:ffi). One job
+// JSON in, PDF bytes or stable error out.
 // The library is built on demand (cargo) so `bun …preview.script.ts` is the
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const CRATE = join(ROOT, 'rust-core');
+const CRATE = join(ROOT, 'core');
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
@@ -64,9 +64,8 @@ export function nativeExecute(job: unknown): Buffer {
 	throw new NativeError(d);
 }
 
-/** Inspect through the Rust worker path? No — the C ABI renders; inspect is
- * a PDF op. Use the native worker binary for inspect/merge/split (framed),
- * keeping ONE native implementation (no qpdf/Docker in the preview). */
+/** Inspect is a PDF op: the native worker binary (framed protocol) runs it
+ * in-process via lopdf — no qpdf/Docker in the preview. */
 const WORKER = join(CRATE, 'target/release/yampdf-worker');
 export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
 	ensureNative();
@@ -82,4 +81,16 @@ export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: n
 	const header = JSON.parse(buf.subarray(4, 4 + hlen).toString('utf8')) as { ok: boolean; code?: string; message?: string; payloadLength?: number };
 	if (!header.ok) throw new NativeError({ ok: false, code: header.code ?? 'IO_ERROR', operation: 'inspect', message: header.message ?? '' });
 	return JSON.parse(buf.subarray(4 + hlen, 4 + hlen + (header.payloadLength ?? 0)).toString('utf8'));
+}
+/** Engine status from the native Rust manager (yampdf-engine status). */
+const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
+export function nativeEngineStatus(): { available: boolean; version: string | null; path: string | null; policy: string } {
+	ensureNative();
+	if (!existsSync(ENGINE_BIN)) {
+		const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
+		if (r.status !== 0) throw new Error('native engine manager build failed');
+	}
+	const r = spawnSync(ENGINE_BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+	if (r.status !== 0) return { available: false, version: null, path: null, policy: 'pinned' };
+	return JSON.parse(r.stdout) as { available: boolean; version: string | null; path: string | null; policy: string };
 }

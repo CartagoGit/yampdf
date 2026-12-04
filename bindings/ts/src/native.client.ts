@@ -1,8 +1,7 @@
-// YamPdf TS binding — NATIVE client (roadmap S10/S11): consumes the Rust core
-// through its C ABI via bun:ffi. Thin adapter per the committed architecture:
-// no render logic here, only marshalling + memory ownership + error mapping.
-// The worker transport (client.service.ts) stays the universal fallback;
-// nothing is replaced until S11 parity evidence covers every operation.
+// YamPdf TS binding — native client: consumes the Rust core through its
+// C ABI via bun:ffi. Thin adapter per the architecture: no render logic here,
+// only marshalling + memory ownership + error mapping. The worker transport
+// (client.service.ts) spawns the SAME core as a framed-protocol binary.
 // Importing this module starts NOTHING (no engine, no downloads).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { existsSync } from 'node:fs';
@@ -13,7 +12,7 @@ import { YamPdfBindingError, type Diagnostic } from './client.service.ts';
 const HERE = dirname(fileURLToPath(import.meta.url));
 // repo: bindings/ts/src → root; packaged layout resolves via YAMPDF_NATIVE.
 const ROOT = join(HERE, '../../..');
-const DEFAULT_LIB = join(ROOT, 'rust-core/target/release/libyampdf.so');
+const DEFAULT_LIB = join(ROOT, 'core/target/release/libyampdf.so');
 
 export interface NativeOptions {
 	/** Explicit native library path (packaged installs set YAMPDF_NATIVE). */
@@ -38,7 +37,7 @@ function resolveLib(opts?: NativeOptions): string {
 	if (!existsSync(p)) {
 		throw new YamPdfBindingError({
 			code: 'ENGINE_UNAVAILABLE', operation: 'render',
-			message: `native core not built: ${p} (run bun tools/scripts/rust/build.script.ts, or use the worker transport)`,
+			message: `native core not built: ${p} (run bun tools/scripts/rust/build.script.ts; the worker transport uses the same native build)`,
 		});
 	}
 	return p;

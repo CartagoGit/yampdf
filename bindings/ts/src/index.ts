@@ -1,4 +1,4 @@
-// YamPdf TS/JS binding (PROVISIONAL v0, pre-alpha) — functional API.
+// YamPdf TS/JS binding (pre-alpha, contract v0) — functional API.
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
@@ -82,6 +82,6 @@ export function save(pdf: Buffer, path: string, opts: { overwrite?: boolean } = 
 		return target;
 	} finally { rmSync(staging, { recursive: true, force: true }); }
 }
-// Native core (Rust, S10): opt-in transport through the C ABI. The worker
-// remains the default until S11 parity covers every operation.
+// Native core: direct transport through the C ABI (bun:ffi). The worker
+// binary is the universal transport; both run the same Rust core.
 export { renderNative, nativeVersion, type NativeOptions } from './native.client.ts';

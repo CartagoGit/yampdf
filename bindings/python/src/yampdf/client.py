@@ -17,11 +17,10 @@ from typing import Any, Callable, Iterable, Optional, Sequence, Union
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
 _ROOT = Path(os.path.abspath(__file__)).parents[4]
-_WORKER = _ROOT / "core" / "worker" / "worker.service.ts"
-# Packaged layout (S6 slim TAR): compiled worker at the package root, no bun.
+# The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
+# at the package root) or the repo build (core/target/release/yampdf-worker).
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
-# S11: native Rust worker (repo build) — same framed protocol, no bun needed.
-_NATIVE_WORKER = _ROOT / "rust-core" / "target" / "release" / "yampdf-worker"
+_NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
 
 
 def _worker_cmd() -> list:
@@ -32,7 +31,11 @@ def _worker_cmd() -> list:
         return [str(_COMPILED_WORKER)]
     if _NATIVE_WORKER.is_file():
         return [str(_NATIVE_WORKER)]
-    return ["bun", str(_WORKER)]
+    raise YamPdfError(
+        "ENGINE_UNAVAILABLE", "worker",
+        "native yampdf-worker not built: run `cargo build --release` in core/ "
+        "(or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER",
+    )
 
 
 class YamPdfError(Exception):
@@ -58,7 +61,7 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             timeout=timeout, env=env,
         )
     except FileNotFoundError as e:
-        raise YamPdfError("IO_ERROR", "worker", f"bun runtime not available: {e}") from e
+        raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
     if r.returncode != 0:
         raise YamPdfError("IO_ERROR", "worker",
                           f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")

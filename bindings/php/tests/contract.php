@@ -39,7 +39,7 @@ mkdir($dir, 0777, true);
 $labelPdf = render($label, $client);
 $labelPath = $dir . '/label.pdf';
 save($labelPdf, $labelPath);
-check(str_starts_with($labelPdf, '%PDF-'), 'render returns real PDF bytes');
+check(substr($labelPdf, 0, 5) === '%PDF-', 'render returns real PDF bytes');
 
 $a5 = render(['html' => '<p>php</p>', 'size' => 'A5'], $client);
 $a5Path = $dir . '/a5.pdf';
@@ -79,7 +79,7 @@ save($parts[0], $p1); save($parts[1], $p2);
 check(inspect($p1, $client)['pages'] === 1 && inspect($p2, $client)['pages'] === 2, 'split ranges 1 / 2-3');
 
 $composed = compose(array_fill(0, 8, $labelPath), 'A4', '5mm', '2mm', $client);
-check(str_starts_with($composed, '%PDF-'), 'compose returns real PDF');
+check(substr($composed, 0, 5) === '%PDF-', 'compose returns real PDF');
 
 try {
     render([], $client);

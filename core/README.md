@@ -1,122 +1,81 @@
-# YamPdf core (PROVISIONAL TypeScript — contract v0)
+# YamPdf core (Rust)
 
-First executable core slice: a versioned neutral job contract, the stable error
-code set, and a minimal TypeScript planner over the proven render session
-(pinned headless-shell, lifecycle waits, target reuse, session recycling).
-
-**This is not the final architecture — and the final one is committed, not
-optional.** The owner's agreed design is ONE Rust core + C ABI compiled once
-per platform, with thin per-language adapters consuming it (01-product.md,
-ADR-004/005). That work is now scheduled as **roadmap S10–S12**: S10 builds the
-Rust core vertical slice and measures FFI vs worker, S11 switches the Tier-1
-bindings to the native core, S12 lands tiered CI and publication readiness.
-Until the Rust core passes the same neutral fixtures, this TS layer remains
-the executable reference (parity oracle) — it is provisional scaffolding, not
-the product. The contract is explicitly v0 and may change before v1.
-Sources follow the repo-wide `{name}.{type}.ts` convention (policy §3.1).
+ONE Rust implementation, compiled once per platform. The architecture from
+day one (ADR-004/005): this crate owns the neutral contract v0, the CDP
+render session over the pinned headless engine, PDF operations (lopdf),
+imposition, atomic save, real Sass styles and the framed worker transport.
+Every language binding is a thin adapter over the C ABI or the worker
+binary — there is no second implementation.
 
 ## Layout
 
+Architectural domains — each folder owns one responsibility, with a `mod.rs`
+barrel. Rust module identifiers cannot contain points (compiler constraint),
+so the repo naming rule takes its Rust-pertinent format `{name}_{type}.rs`
+(policy §3.1); `lib.rs`/`main.rs`/`mod.rs` are the resolver barrels, the same
+role as `index.ts` in TypeScript.
+
 ```
 core/
+  Cargo.toml            crate manifest (cdylib + staticlib + rlib)
   contract/
-    job.schema.json     # versioned neutral contract (source of truth for shape)
-    errors.ts           # 13 stable error codes + YamPdfError diagnostics
-    index.ts            # runtime validation mirroring the schema, units, formats
-    contract.spec.ts    # accept/reject cases, codes, conversions
-  planner/
-    planner.ts          # render/renderBatch/repeat, recycling, cleanup guarantee
-    planner.spec.ts     # REAL PDF renders + dimension checks + orphan assertion
-    repeat.spec.ts      # repeat count (render once + duplicate) + host callback
-  pdf/
-    backend.ts          # merge/split/inspect via qpdf (toolbox) — NO engine
-    backend.spec.ts     # mixed-size merge, 1-based split, inspect, no-engine proof
-    compose.ts          # imposition via pypdf (toolbox) — no scaling, OVERFLOW
-    compose.spec.ts     # sheet geometry within tolerance, overflow, no-engine proof
-  io/
-    save.ts             # explicit write: no overwrite by default, atomic rename
-    save.spec.ts        # overwrite refusal/opt-in, atomicity, validation
-  index.ts              # functional API: render(), renderBatch(), repeat(),
-                        # merge(), split(), inspect(), compose(), save()
+    job.schema.json     neutral contract v0 (source of truth for shape)
+  src/
+    contract/           job_contract.rs (executable validation),
+                        errors_constant.rs (13 stable codes)
+    engine/             engine_service.rs (explicit resolution + layout),
+                        engine_manager_service.rs (verified pinned provisioning)
+    render/             render_service.rs (CDP session lifecycle),
+                        planner_service.rs (execute: batch/repeat/compose)
+    pdf/                pdf_service.rs (merge/split/inspect via lopdf),
+                        compose_service.rs (imposition, Form XObjects)
+    io/                 save_service.rs (atomic explicit save)
+    styles/             styles_service.rs (css verbatim; scss/sass via Dart Sass)
+    transport/          worker_service.rs (framed protocol v0)
+    abi/                capi_service.rs (C boundary)
+    bin/
+      yampdf_worker/main.rs   universal worker binary (TS/Python/PHP spawn it)
+      yampdf_engine/main.rs   engine manager CLI (status|ensure|pin)
+    lib.rs              domain modules + stable public re-exports
+  include/yampdf.h      C header for the ABI
+  tests/                real-PDF specs (contract, pdf, planner)
 ```
+
+Public paths are stable: `yampdf::job_contract`, `yampdf::pdf_service`,
+`yampdf::planner_service`, … resolve through re-exports regardless of the
+internal domain folders.
+
+## Build & verify
+
+```bash
+cargo build --release                  # or: bun tools/scripts/rust/build.script.ts
+cargo test --release -- --test-threads=1   # real renders; engine provisioned
+bun tools/scripts/rust/fixtures.script.ts  # shared neutral fixtures, qpdf oracle
+bun tools/scripts/rust/parity.script.ts    # C ABI render + recorded baselines
+bun tools/scripts/rust/planner-parity.script.ts
+bun tools/scripts/rust/pdf-parity.script.ts
+bun tools/scripts/rust/engine-parity.script.ts
+bun tools/scripts/rust/worker-parity.script.ts  # all Tier-1 bindings
+```
+
+The independent judge is **qpdf** (toolbox image), never another yampdf
+path. Baseline geometry is qpdf-measured and recorded in the gates: the
+pinned engine emits A4 as 210.227×297.011 mm and a 100×50 mm label as
+100.161×50.123 mm — measured reality, not nominal sizes.
 
 ## Guarantees (tested)
 
 - Invalid input → `INVALID_INPUT` before any engine launch.
-- Missing file → `RESOURCE_MISSING`; scss/sass before the S2 compiler →
-  `UNSUPPORTED_CAPABILITY` (never a silent approximation).
+- Missing file → `RESOURCE_MISSING`; unsupported style kind → `COMPILE_FAILED`
+  (never a silent approximation; scss/sass compile through real Dart Sass).
 - One engine session per job; recycled every `recycleEvery` renders (default
-  250) to bound RSS — the trade-off measured in `docs/planning/S1-RESULTS.md`.
-- Cleanup on success/error/timeout; the test suite asserts zero orphan engines.
-- renderBatch concatenates through qpdf (toolbox, no browser); mixed page
+  250) to bound RSS; cleanup on success/error/timeout — zero orphan engines
+  asserted by the suites.
+- `renderBatch` concatenates through lopdf (no browser per item); mixed page
   sizes keep their source MediaBoxes.
+- Engine provisioning: pinned version, SHA-256 verified, size-capped, safe
+  unzip, O_EXCL lock, atomic activation; offline policy refuses honestly
+  (`ENGINE_UNAVAILABLE`), tampered digests refuse (`ENGINE_VERSION_MISMATCH`).
 
-## Run
-
-```bash
-bun test core/contract
-bun test core/planner      # needs the pinned engine: bun run fetch-engine
-bun test core/styles       # real Dart Sass via the toolbox image
-bun test core/pdf          # qpdf via the toolbox image; never starts the engine
-```
-
-## S2 landed: real styles
-
-- `core/styles/compiler.service.ts`: css verbatim; scss/sass through real Dart Sass
-  (toolbox), ordered sheets, `@import` partials against baseDir/source file,
-  inline staging inside the repo cache (container-visible), stable
-  COMPILE_FAILED / RESOURCE_MISSING / UNSUPPORTED_CAPABILITY diagnostics.
-- Planner compiles ALL sheets before staging HTML; file stylesheets and
-  htmlFile injection supported; local-font fixture verified (embedded fonts).
-- `fixtures/styles/`: label.scss + _vars.scss partial + fonts.css.
-- 42 tests green at S2 (`bun test core/`), tsc strict clean.
-
-## S3 landed: PDF backend + repeat
-
-- `core/pdf/backend.service.ts`: merge (ordered concat, mixed MediaBoxes preserved),
-  split (1-based ranges, bare `N` = N–N, open `N-` = N–end), inspect (page
-  count, per-page mm boxes, encryption flag) — all through qpdf in the
-  toolbox, **no engine process** (tests assert the engine never starts).
-  Transient docker-daemon failures retried (3 attempts); real qpdf failures
-  surface `PDF_INVALID` with stderr in the diagnostic.
-- `repeat`: count path renders the identical source ONCE and duplicates
-  pages with qpdf (100 identical labels in ~1.4 s measured); data+template
-  path runs the callback in the HOST runtime per item — never shipped to the
-  engine — and a callback error cancels with `CANCELLED` + full cleanup.
-- 55 tests green at S3 (`bun test core/`), tsc strict clean.
-
-## S4 landed: compose + save
-
-- `core/pdf/compose.service.ts`: row-major shelf imposition of source pages onto
-  physical sheets (named format or [w,h]), explicit margin/gap, pypdf inside
-  the ONE toolbox image (`tools/scripts/pdf/impose.script.py`, documented
-  necessity exception). NO implicit scaling — a page larger than the usable
-  sheet area is `OVERFLOW`; a 0.3mm fit tolerance absorbs pt/mm rounding
-  between declared sizes and engine MediaBoxes (Chrome A4 ≈ 210.23mm), never
-  resizes content. Returns sheet count + per-page placements (pt).
-- `core/io/save.service.ts`: explicit write, refuses overwrite by default (`IO_ERROR`),
-  `overwrite:true` opt-in, atomic temp-file + same-dir rename, no leftovers.
-- compose is also a contract v0 job (`operation:'compose'`, inputs/sheet/
-  margin/gap) executed by the planner without ever starting the engine.
-- 69 tests green (`bun test core/`), tsc strict clean.
-
-## S7 landed: engine manager (phase 1 — verified fixed version)
-
-- `core/engine/manager.service.ts`: `ensureEngine(policy)` / `engineStatus(policy)`;
-  pinned (default) and offline policies; SHA-256-verified download with size
-  cap, inter-process lock (O_EXCL + stale-pid detection), traversal-safe
-  extraction, atomic activation, `engine.lock.json`, revoked-pin refusal.
-  Negative tests: corrupt checksum, offline-without-engine, concurrent
-  provisioning, revoked pin — all honest stable codes, nothing activated.
-- Planner resolves the engine through the manager (explicit `chrome` wins);
-  `tools/scripts/engine/fetch-engine.script.ts` is a thin CLI over it.
-- Phase 2 (auto/latest-compatible, signed metadata/TUF) deferred and
-  documented in `docs/engine-management.md` — no fake "latest", no claim of
-  signature verification yet.
-- 97 tests green (`bun test core/ bindings/ts`), tsc strict clean.
-
-## Limits (honest, provisional)
-
-- rotate/extract/watermark/compress come after contract stabilization (product doc).
-- No remote font/asset fetching (security policy); local roots only.
-- No packaging: workspace module, relative imports; npm/PyPI/Packagist is S5+.
+Contract v0 may change before v1. Linux x64 measured; macOS/Windows
+unverified (no native runners yet).

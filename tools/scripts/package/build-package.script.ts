@@ -1,8 +1,8 @@
 #!/usr/bin/env bun
-// YamPdf package builder (roadmap S6) — Linux x64 SDK TAR, slim variant.
+// YamPdf package builder — Linux x64 SDK TAR, slim variant.
 // Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
-// with a compiled standalone worker (no bun needed at install), core sources
-// for the TS binding, Python/PHP binding packages, LICENSE, THIRD-PARTY.md,
+// with the NATIVE Rust worker + C ABI library (no bun needed at install), the
+// neutral contract schema, Python/PHP/TS binding packages, LICENSE, THIRD-PARTY.md,
 // SHA256SUMS and a README. Slim ships WITHOUT the HTML runtime: the engine is
 // provisioned explicitly (YAMPDF_ENGINE) — honest ENGINE_UNAVAILABLE otherwise.
 // Full variant (bundled engine) is deferred pending Chrome-for-Testing
@@ -38,15 +38,20 @@ function copyDir(src: string, dest: string, filter?: (p: string) => boolean): vo
 rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 
-// 1. Compiled standalone worker (self-contained; no bun runtime at install).
-console.log('compiling standalone worker…');
-run('bun', ['build', '--compile', join(ROOT, 'core/worker/standalone.script.ts'), '--outfile', join(STAGE, 'yampdf-worker')]);
+// 1. Native Rust core: worker binary + engine manager + C ABI library + header.
+// Nothing is compiled with bun here — the core is Rust.
+console.log('building native Rust core (cargo --release)…');
+run('cargo', ['build', '--release'], join(ROOT, 'core'));
+const REL = join(ROOT, 'core/target/release');
+copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
+copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
+copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
+mkdirSync(join(STAGE, 'include'), { recursive: true });
+copyFileSync(join(ROOT, 'core/include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
 
-// 2. Core sources (TS binding consumes them; also the contract of record).
-copyDir(join(ROOT, 'core'), join(STAGE, 'core'), (p) => !p.endsWith('.spec.ts'));
-// PDF backend shells out to qpdf/pypdf via the toolbox image; ship the helper.
-mkdirSync(join(STAGE, 'tools/scripts/pdf'), { recursive: true });
-copyFileSync(join(ROOT, 'tools/scripts/pdf/impose.script.py'), join(STAGE, 'tools/scripts/pdf/impose.script.py'));
+// 2. Contract of record (the neutral schema); the implementation is Rust.
+mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
+copyFileSync(join(ROOT, 'core/contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
 
 // 3. Bindings (python/php packages are runtime-agnostic; ts sources included).
 copyDir(join(ROOT, 'bindings/python'), join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
@@ -66,22 +71,27 @@ This slim distribution contains NO bundled third-party binaries. It declares:
 | qpdf | PDF merge/split/inspect, NOT bundled | Apache-2.0 | host install or the yampdf-toolbox Docker image (qpdf 11.3.0) |
 | pypdf | compose imposition, NOT bundled | BSD-3-Clause | yampdf-toolbox image (pypdf 5.1.0) |
 | Dart Sass | scss/sass compilation, NOT bundled | MIT | yampdf-toolbox image (1.83.4) |
-| Bun runtime | compile-time only (worker is self-contained) | MIT | build machine |
+| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 | Prettier (standalone) | preview editor Format button, bundled in UI | MIT | npm devDependency, bundled by Bun.build |
 | pdf.js (pdfjs-dist) | preview PDF page rendering, bundled in UI + worker served locally | Apache-2.0 | npm dependency, bundled/served same-origin |
 
-The compiled yampdf-worker embeds the Bun runtime (MIT) and YamPdf's own
-BSD-3-Clause code. No GPL components. Engine/license review for a FULL
+The native yampdf-worker and libyampdf.so are compiled from YamPdf's
+BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
+lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
+MIT, base64 MIT/Apache-2.0). No GPL components. No Bun runtime embedded. Engine/license review for a FULL
 package (bundled runtime) is tracked in docs/packaging.md.
 `;
 writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
-const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (PROVISIONAL, pre-alpha)
+const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (pre-alpha, contract v0)
 
 Contract v0 may change before v1. No registry publication yet.
 
 ## Layout
-- yampdf-worker      compiled contract worker (stdin JSON jobs -> framed PDF)
-- core/              neutral contract + planner + PDF backend (TS sources)
+- yampdf-worker      NATIVE Rust contract worker (stdin JSON jobs -> framed PDF)
+- yampdf-engine      native engine manager (status/ensure/pin)
+- libyampdf.so       Rust core C ABI (set YAMPDF_NATIVE for the TS native client)
+- include/yampdf.h   C header for the ABI
+- core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker
 - LICENSE, THIRD-PARTY.md, SHA256SUMS
 
@@ -90,8 +100,9 @@ Contract v0 may change before v1. No registry publication yet.
   at it (or place it at <pkg>/.cache/yampdf/engine/chrome-headless-shell-linux64/
   chrome-headless-shell). Without it, render jobs fail honestly with
   ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
-- Pure PDF ops (merge/split/inspect/compose) use qpdf + pypdf through the
-  yampdf-toolbox Docker image (see THIRD-PARTY.md); docker CLI required.
+- Pure PDF ops (merge/split/inspect) run in-process via lopdf — no Docker.
+  scss/sass compilation needs the yampdf-toolbox image (Dart Sass); compose
+  imposition uses pypdf through the toolbox. docker CLI required for those.
 - TS binding: bun. Python: >=3.9 stdlib. PHP: >=8.1.
 
 ## Smoke
