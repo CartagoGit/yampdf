@@ -1,0 +1,18 @@
+{
+  "$comment": "Release ledger — what is ACTUALLY published, per component. The engine compares against this, never against main (a component may stay unpublished for many releases). Written only after a real publication.",
+  "schemaVersion": 1,
+  "revision": "",
+  "versions": {
+    "core": "0.6.0",
+    "ts": "0.2.0",
+    "python": "0.2.0",
+    "php": "0.1.0"
+  },
+  "adopted": {
+    "ts": "0.6.0",
+    "python": "0.6.0",
+    "php": "0.6.0"
+  },
+  "publishedAt": "",
+  "publishedBy": ""
+}
