@@ -2,16 +2,16 @@
 id: c-a91c5016
 title: "Dependencies current — lopdf 0.47, tungstenite 0.30, base64 0.23, sha2 0.11 + CI actions"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T02:44:43.230Z
-last-transition-id: 373bbac3-9e3f-4e4b-b6fc-5e429ee7a781
-last-correlation-id: 373bbac3-9e3f-4e4b-b6fc-5e429ee7a781
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T03:07:42.634Z
+last-transition-id: c54cb923-bd96-4e20-a8f4-a3a89a35bd2d
+last-correlation-id: c54cb923-bd96-4e20-a8f4-a3a89a35bd2d
+last-transition-from: review
+last-transition-at: 2026-12-04T03:13:33.809Z
 shipped-in:
   - "9232e676dde5271fc3e32ad3713095c8a194182e"
 ---
