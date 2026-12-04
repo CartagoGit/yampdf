@@ -38,9 +38,9 @@ An independent audit of the core found four correctness defects, all reproduced 
 
 ### S1 — Compose decodes the source content stream instead of copying its compressed bytes
 - **Status**: pending
-- **Files**: `core/src/pdf/compose_service.rs`, `core/tests/compose_spec.rs`
+- **Files**: `core/tests/compose_spec.rs`
 - **Gate**: type
-- **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page).
+- **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page). SOURCE FILES: the slice's source is `core/src/pdf/compose_service.rs` (the decode helper `append_decoded_content`, the `MAX_PAGE_CONTENT_BYTES` bound) and its test is `core/tests/compose_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/compose_service.rs` is read as `src/pdf/compose_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The declared test file is a real path the delivery changed, so the reviewer judges a file that exists.
 - acceptance:
   - "`cargo test --release --test compose_spec -- --test-threads=1` exits 0 and the composed Form XObject holds the source operators (the reproduction fails before the fix: the XObject held the compressed bytes 78 9C …, not the operators)"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory"
@@ -50,38 +50,38 @@ An independent audit of the core found four correctness defects, all reproduced 
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
 - **Status**: pending
-- **Files**: `core/src/io/save_service.rs`
+- **Files**: `core/tests/save_spec.rs`
 - **Gate**: type
-- **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp).
+- **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp). SOURCE FILES: the slice's source is `core/src/io/save_service.rs` (`link_into_place`, `refusal`, the staging counter) and its test is `core/tests/save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
+  - "`cargo test --release --test save_spec -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
 - shipped-in: `494ec12a9230`
 
 ### S3 — The installed engine is verified against the pin before it is trusted
 - **Status**: pending
-- **Files**: `core/src/engine/engine_manager_service.rs`
+- **Files**: `core/tests/engine_spec.rs`
 - **Gate**: type
-- **Decisions**: The verification uses mechanical facts only: the activation record must attest the pinned archive and the pinned version, and the binary itself must report the pinned version. The digest of the ACTIVATED binary is recorded at activation and compared on every later run. A legacy activation without a recorded binary digest is adopted once (the digest is written and the adoption is timestamped) and enforced from then on, so an upgrade does not break an existing cache. Under the offline policy a failed verification is the honest error — nothing is ever downloaded.
+- **Decisions**: The verification uses mechanical facts only: the activation record must attest the pinned archive and the pinned version, and the binary itself must report the pinned version. The digest of the ACTIVATED binary is recorded at activation and compared on every later run. A legacy activation without a recorded binary digest is adopted once (the digest is written and the adoption is timestamped) and enforced from then on, so an upgrade does not break an existing cache. Under the offline policy a failed verification is the honest error — nothing is ever downloaded. SOURCE FILES: the slice's source is `core/src/engine/engine_manager_service.rs` (`verify_installed_at`, `file_digest`, the `binarySha256` activation record, the `verify` CLI command) and its test is `core/tests/engine_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/engine/engine_manager_service.rs` is read as `src/engine/engine_manager_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced"
-  - "`cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version"
-  - "`cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used"
+  - "`cargo test --release --test engine_spec -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced"
+  - "`cargo test --release --test engine_spec -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version"
+  - "`cargo test --release --test engine_spec -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used"
   - "`bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads"
 - shipped-in: `494ec12a9230`
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
 - **Status**: pending
-- **Files**: `core/src/abi/capi_service.rs`
+- **Files**: `core/tests/abi_spec.rs`
 - **Gate**: type
-- **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary.
+- **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary. SOURCE FILES: the slice's source is `core/src/abi/capi_service.rs` (the out-pointer check, `c_string_lossy`) and its test is `core/tests/abi_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/abi/capi_service.rs` is read as `src/abi/capi_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
 - shipped-in: `494ec12a9230`
 
 ## acceptance
@@ -90,15 +90,15 @@ An independent audit of the core found four correctness defects, all reproduced 
 - `cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory
 - `cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page
 - `cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page
-- `cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory
-- `cargo test --release --lib -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced
-- `cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version
-- `cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used
+- `cargo test --release --test save_spec -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR
+- `cargo test --release --test save_spec -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write
+- `cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused
+- `cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory
+- `cargo test --release --test engine_spec -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced
+- `cargo test --release --test engine_spec -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version
+- `cargo test --release --test engine_spec -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used
 - `bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads
-- `cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash
-- `cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects
-- `cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0
-- `cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail
+- `cargo test --release --test abi_spec -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash
+- `cargo test --release --test abi_spec -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects
+- `cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0
+- `cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail
