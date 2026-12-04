@@ -2,7 +2,7 @@
 // package entry, common fixtures, host callbacks stay host-side, stable codes.
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yampdf from '../src/index.ts';
 
@@ -26,6 +26,28 @@ beforeAll(() => {
 	labelPath = join(dir, 'label.pdf');
 	writeFileSync(labelPath, label);
 }, 200000);
+
+describe('TS binding: version information', () => {
+	test('version() reports the binding, core and contract versions', () => {
+		const v = yampdf.version();
+		const pkg = JSON.parse(readFileSync(join(root, 'bindings/ts/package.json'), 'utf8')) as { version: string; yampdfCore: string };
+		// The binding id is the registry's component id: ONE vocabulary
+		// across the ledger, the compatibility manifest, the tags and this API.
+		expect(v.binding).toBe('ts');
+		expect(v.bindingVersion).toBe(pkg.version);
+		expect(v.coreVersion).toMatch(/^\d+\.\d+\.\d+$/);
+		expect(v.coreVersionRange).toBe(pkg.yampdfCore);
+		expect(v.contractVersion).toBe(0);
+		expect(v.workerProtocolVersion).toBe(0);
+		expect(v.abiVersion).toBe(0);
+		expect(v.platform).toMatch(/^[a-z]+-[a-z0-9]+$/);
+	});
+	test('version() starts nothing', () => {
+		yampdf.version();
+		const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
+		expect(r.stdout.trim()).toBe('');
+	});
+});
 
 describe('TS binding: import is inert', () => {
 	test('no engine process exists after import', () => {

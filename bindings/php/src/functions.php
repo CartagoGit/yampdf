@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace YamPdf;
 
 require_once __DIR__ . '/Client.php';
+require_once __DIR__ . '/VersionConstant.php';
 
 /**
  * Functional API (pre-alpha, contract v0). Nothing runs on include.
@@ -113,4 +114,45 @@ function save(string $pdf, string $path, bool $overwrite = false): string
         throw new YamPdfException('IO_ERROR', 'save', 'atomic rename failed');
     }
     return $target;
+}
+
+/**
+ * What am I running? Binding version, certified core version, the
+ * contract / worker-protocol / ABI versions and the platform.
+ *
+ * Cheap, offline and side-effect free: it reads the GENERATED constants
+ * the Release Engine writes.
+ *
+ * @return array{binding:string,bindingVersion:string,coreVersion:string,coreVersionRange:string,contractVersion:int,workerProtocolVersion:int,abiVersion:int,platform:string}
+ */
+function version(): array
+{
+    return [
+        'binding' => VersionConstant::BINDING,
+        'bindingVersion' => VersionConstant::BINDING_VERSION,
+        'coreVersion' => VersionConstant::CORE_VERSION,
+        'coreVersionRange' => VersionConstant::CORE_VERSION_RANGE,
+        'contractVersion' => VersionConstant::CONTRACT_VERSION,
+        'workerProtocolVersion' => VersionConstant::WORKER_PROTOCOL_VERSION,
+        'abiVersion' => VersionConstant::ABI_VERSION,
+        'platform' => _platform_id(),
+    ];
+}
+
+/** The platform vocabulary the project uses everywhere ('linux-x64'). */
+function _platform_id(): string
+{
+    $os = strtolower(PHP_OS);
+    $os = match ($os) {
+        'linux' => 'linux',
+        'darwin' => 'macos',
+        default => 'windows',
+    };
+    $machine = strtolower(php_uname('m'));
+    $arch = match ($machine) {
+        'x86_64', 'amd64' => 'x64',
+        'aarch64', 'arm64' => 'arm64',
+        default => $machine !== '' ? $machine : 'unknown',
+    };
+    return $os . '-' . $arch;
 }

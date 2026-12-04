@@ -95,6 +95,16 @@ try {
     check($e->errorCode === 'IO_ERROR', 'save refuses overwrite');
 }
 
+$v = version();
+check($v['binding'] === 'php', 'version(): binding is php');
+check($v['contractVersion'] === 0, 'version(): contract version is 0');
+check($v['workerProtocolVersion'] === 0, 'version(): worker protocol version is 0');
+check($v['abiVersion'] === 0, 'version(): abi version is 0');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['bindingVersion']), 'version(): binding version is semver');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core version is semver');
+check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
+check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
+
 check(orphans() === '', 'zero orphan engines at end');
 
 // cleanup

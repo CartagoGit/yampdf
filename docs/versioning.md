@@ -90,6 +90,46 @@ bun tools/scripts/release/engine/changelog.script.ts    # render the changelog e
 Everything the engine does is reproducible: the same revisions always yield
 the same plan.
 
+## 4.1 What each component needs, and what you are running
+
+`releases/compatibility.json` is GENERATED (never hand-edited) and states, for
+every component: its version, the core version it was certified against, the
+core range it requires and the contract / worker-protocol / ABI versions it
+understands. The gate fails when it drifts from the repository.
+
+Every binding also declares the core range it requires in its own manifest —
+the file the user installs carries the requirement with it:
+
+| Ecosystem | Where the requirement lives |
+|---|---|
+| npm | `package.json` → `"yampdfCore"` |
+| PyPI | `pyproject.toml` → `[tool.yampdf] core` |
+| Packagist | `composer.json` → `extra["yampdf-core"]` |
+
+And every binding can report what it is running, offline and without side
+effects:
+
+```ts
+import { version } from 'yampdf';
+version();
+// { binding: 'ts', bindingVersion: '0.2.1', coreVersion: '0.1.1',
+//   coreVersionRange: '>=0.1.0 <0.2.0', contractVersion: 0,
+//   workerProtocolVersion: 0, abiVersion: 0, platform: 'linux-x64' }
+```
+
+```python
+import yampdf
+yampdf.version()   # the same facts, as a dict
+```
+
+```php
+use function YamPdf\version;
+version();          // the same facts, as an array
+```
+
+The values come from generated constant files the Release Engine writes, so
+they can never disagree with the ledger.
+
 ## 5. What the owner does
 
 The owner reviews the plan and authorizes the release. Nothing else. The
