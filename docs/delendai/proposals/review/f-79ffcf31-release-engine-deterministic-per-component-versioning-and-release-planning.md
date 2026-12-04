@@ -52,7 +52,7 @@ The owner requires that publishing to each package manager is decided automatica
 - review-log: approved by claude-sonnet-4.6 — verified at d297932140e4, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 2/2: (1) Inspected releases/components.json: 5 components (core, ts, python, php, preview), each with path, kind, registry, manifest, versionField, tagPrefix, dependenc… (2) Read docs/versioning.md: covers independent SemVer per component, 5 fingerprint types (implementation, public-API, contract, dependencies, package), classifica…
 
 ### S2 — Release Engine implementation (analyzers, fingerprints, planner, commands)
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/release/engine/analyzer.model.ts`, `new:tools/scripts/release/engine/git.helper.ts`, `new:tools/scripts/release/engine/hash.helper.ts`, `new:tools/scripts/release/engine/registry.helper.ts`, `new:tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/fingerprint.service.ts`, `new:tools/scripts/release/engine/classify.service.ts`, `new:tools/scripts/release/engine/version.helper.ts`, `new:tools/scripts/release/engine/planner.service.ts`, `new:tools/scripts/release/engine/plan.script.ts`, `new:tools/scripts/release/engine/prepare.script.ts`, `new:tools/scripts/release/engine/changelog.script.ts`, `new:tools/scripts/release/engine/tests/engine.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -61,9 +61,11 @@ The owner requires that publishing to each package manager is decided automatica
   - "`bun tools/scripts/release/engine/prepare.script.ts` writes the computed versions into the manifests and the ledger mechanically, is idempotent and refuses to run when the plan has blockers"
   - "`bun tools/scripts/release/engine/changelog.script.ts` renders the per-component changelog entries from the same plan (rule, reason, added/changed/removed symbols)"
   - "`bun test tools/scripts/release/engine/tests/` passes and proves: a pure reformat is never an API change, a removed symbol is breaking, a new symbol is minor, an implementation-only change is patch, accumulated bumps take the maximum and never the sum, a pre-1.0 breaking change is published as the next minor, and the same inputs always produce the same plan"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `16f5021648b2`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-sonnet-4.6
+- review-log: approved by claude-sonnet-4.6 — verified at d297932140e4, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 4/4: (1) Ran bun run release:plan (exit 0). Output shows baseline 20c338748384 (recorded release state.json lastRelease) → target d074cb578f84. For each component: skip… (2) Ran bun tools/scripts/release/engine/prepare.script.ts --dry-run (exit 0, modified nothing). The script reads the plan, skips components with no release, and w… (3) Ran changelog.script.ts (exit 0). Output shows php 0.1.1 changelog entry with implementation-changed rule, reason (dependencies changed), no symbol additions/r… (4) bun test tools/scripts/release/engine/tests/ exit 0, 25 pass, 0 fail. Named test coverage: 'normalization: comments and whitespace never change a signature', '…
 
 ### S3 — Gate, owner shortcut and CI for the Release Engine
 - **Status**: review
