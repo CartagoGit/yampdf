@@ -82,6 +82,7 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
   - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
   - "`cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
+- shipped-in: `494ec12a9230`
 
 ## acceptance
 
