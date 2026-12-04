@@ -188,12 +188,30 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                         append_decoded_content(op, &mut buf, s)?;
                     }
                     Ok(Object::Array(arr)) => {
+                        // EVERY member of a /Contents array must be a content
+                        // stream. A member that is not one (null, a number, a
+                        // dictionary) is a malformed page: skipping it would
+                        // compose a PARTIAL or blank page and the caller
+                        // would never learn the source was broken.
                         for c in arr {
-                            if let Object::Reference(rid) = c {
-                                let s = out.get_object(*rid).and_then(|o| o.as_stream())
-                                    .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a stream"))?;
-                                append_decoded_content(op, &mut buf, s)?;
-                                buf.push(b'\n');
+                            match c {
+                                Object::Reference(rid) => {
+                                    let s = out.get_object(*rid).and_then(|o| o.as_stream())
+                                        .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a stream"))?;
+                                    append_decoded_content(op, &mut buf, s)?;
+                                    buf.push(b'\n');
+                                }
+                                Object::Stream(s) => {
+                                    append_decoded_content(op, &mut buf, s)?;
+                                    buf.push(b'\n');
+                                }
+                                _ => {
+                                    return Err(YamPdfError::new(
+                                        PDF_INVALID,
+                                        op,
+                                        "compose: page /Contents array holds a member that is not a content stream",
+                                    ));
+                                }
                             }
                         }
                     }

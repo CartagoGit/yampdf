@@ -258,3 +258,91 @@ fn compose_reports_an_undecodable_content_stream() {
         err.message
     );
 }
+
+/// A page whose /Contents is an array holding a member that is NOT a content
+/// stream (null, a number, a dictionary). Skipping that member would compose
+/// a PARTIAL or blank page and hide the broken source from the caller, so the
+/// whole array must be refused.
+fn malformed_contents_array_page() -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+
+    let content_id = doc.new_object_id();
+    let mut content_dict = Dictionary::new();
+    let content = ops();
+    content_dict.set("Length", Object::Integer(content.len() as i64));
+    doc.objects.insert(
+        content_id,
+        Object::Stream(Stream::new(content_dict, content)),
+    );
+
+    let pages_id = doc.new_object_id();
+    let page_id = doc.new_object_id();
+
+    let mut page = Dictionary::new();
+    page.set("Type", Object::Name(b"Page".to_vec()));
+    page.set("Parent", Object::Reference(pages_id));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![
+            Object::Integer(0),
+            Object::Integer(0),
+            Object::Integer(200),
+            Object::Integer(100),
+        ]),
+    );
+    // One good stream reference and one member that is not a stream.
+    page.set(
+        "Contents",
+        Object::Array(vec![
+            Object::Reference(content_id),
+            Object::Null,
+        ]),
+    );
+    doc.objects.insert(page_id, Object::Dictionary(page));
+
+    doc.objects.insert(
+        pages_id,
+        Object::Dictionary(Dictionary::from_iter(vec![
+            ("Type", Object::Name(b"Pages".to_vec())),
+            ("Kids", Object::Array(vec![Object::Reference(page_id)])),
+            ("Count", Object::Integer(1)),
+        ])),
+    );
+
+    let catalog_id = doc.new_object_id();
+    doc.objects.insert(
+        catalog_id,
+        Object::Dictionary(Dictionary::from_iter(vec![(
+            "Type",
+            Object::Name(b"Catalog".to_vec()),
+        ), (
+            "Pages",
+            Object::Reference(pages_id),
+        )])),
+    );
+
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save");
+    out
+}
+
+#[test]
+fn compose_rejects_a_contents_array_with_a_non_stream_member() {
+    let opts = ComposeOptions {
+        sheet_pt: [400.0, 200.0],
+        margin_pt: 0.0,
+        gap_pt: 0.0,
+    };
+    let err = match compose(&[malformed_contents_array_page()], &opts, "compose") {
+        Ok(_) => panic!("a /Contents array with a non-stream member must fail loudly"),
+        Err(e) => e,
+    };
+    assert_eq!(err.code, "PDF_INVALID");
+    assert!(
+        err.message.contains("not a content stream"),
+        "the error must name the cause: {}",
+        err.message
+    );
+}
