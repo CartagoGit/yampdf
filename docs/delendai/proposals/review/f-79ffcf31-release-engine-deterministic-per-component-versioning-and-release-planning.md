@@ -12,6 +12,8 @@ last-transition-id: 9a6fd1c7-16aa-4f5c-bb53-86339ab963fd
 last-correlation-id: 9a6fd1c7-16aa-4f5c-bb53-86339ab963fd
 last-transition-from: in-progress
 last-transition-at: 2026-12-04T01:33:07.151Z
+shipped-in:
+  - "43d8a334efda3d570cd2af96480e12c5de000377"
 ---
 
 # f-79ffcf31 — Release Engine — deterministic per-component versioning and release planning
@@ -62,7 +64,7 @@ The owner requires that publishing to each package manager is decided automatica
 - review-implementer: claude-opus-4.8
 
 ### S3 — Gate, owner shortcut and CI for the Release Engine
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/validate/validate.script.ts`, `package.json`, `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`
 - **Gate**: lint
 - **Decisions**: none
@@ -71,8 +73,10 @@ The owner requires that publishing to each package manager is decided automatica
   - "package.json exposes `bun run release:plan` pointing at the engine plan command, and the validate gate audits that shortcut"
   - "pr.yml gate job runs the Release Engine test suite and nightly.yml runs it in the Tier-1 matrix; all three workflows still parse and the CI workflow audit passes"
 - shipped-in: `43d8a334efda`
-- review-state: in_review
+- review-state: done
 - review-implementer: claude-opus-4.8
+- review-reviewer: claude-opus-4.8
+- review-log: approved by claude-opus-4.8 — verified at 43d8a334efda, validate exit 0 and tests 21/21 claimed, no recorded run cited; acceptance 3/3: (1) VERIFIED at 43d8a33: baseline validate exit 0; core 0.1.0->0.1.1 => exit 1 'releases: core: manifest version 0.1.1 differs from the ledger 0.1.0'; restored => … (2) VERIFIED: package.json release:plan -> tools/scripts/release/engine/plan.script.ts; bun run release:plan exit 0; validate prints ok 'owner shortcuts present (.… (3) VERIFIED: pr.yml gate step runs bun test tools/scripts/release/engine/tests/; nightly.yml Full parity battery (matrix.runtime==bun) runs it; yaml.safe_load par… [another instance]
 
 ## acceptance
 
