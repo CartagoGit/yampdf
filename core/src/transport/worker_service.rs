@@ -1,0 +1,135 @@
+//! Worker transport — framed protocol v0: ONE JSON job per line on stdin;
+//! response frames = 4B BE header length + JSON header + optional payload.
+//! Diagnostics travel INSIDE frames. Host callbacks never cross the boundary.
+//! Pure std I/O with write-all loops (no async runtime, no truncation).
+
+use std::io::{Read, Write};
+
+use serde_json::{json, Value};
+
+use crate::contract::errors_constant::YamPdfError;
+use crate::pdf::pdf_service::{inspect, merge, split};
+use crate::render::planner_service::{execute, PlannerOptions};
+
+fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
+    let h = serde_json::to_vec(header).unwrap();
+    let mut out = Vec::with_capacity(4 + h.len() + payload.len());
+    out.extend_from_slice(&(h.len() as u32).to_be_bytes());
+    out.extend_from_slice(&h);
+    out.extend_from_slice(payload);
+    out
+}
+
+pub fn ok_pdf(pdf: &[u8]) -> Vec<u8> {
+    encode_frame(&json!({"ok":true,"kind":"pdf","payloadLength":pdf.len()}), pdf)
+}
+pub fn ok_json(v: &Value) -> Vec<u8> {
+    let p = serde_json::to_vec(v).unwrap();
+    encode_frame(&json!({"ok":true,"kind":"json","payloadLength":p.len()}), &p)
+}
+pub fn err_frame(code: &str, operation: &str, message: &str) -> Vec<u8> {
+    let msg: String = message.chars().take(500).collect();
+    encode_frame(&json!({"ok":false,"code":code,"operation":operation,"message":msg}), &[])
+}
+
+fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
+
+/// Handle one job line → response frame bytes (same dispatch as the TS worker).
+pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
+    let job: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => return err_frame("INVALID_INPUT", "worker", "request is not valid JSON"),
+    };
+    let op = job.get("operation").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+    let result: Result<Vec<u8>, YamPdfError> = (|| {
+        if op == "repeat" {
+            if let Some(rep) = job.get("repeat") {
+                if rep.get("data").is_some() {
+                    return Err(YamPdfError::new("UNSUPPORTED_CAPABILITY", &op, "host callbacks cannot cross the worker transport; expand to renderBatch in the binding"));
+                }
+            }
+        }
+        if op == "inspect" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array());
+            let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
+                return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
+            };
+            let p = inputs[0].as_str().unwrap_or("");
+            let bytes = std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+            let info = inspect(&bytes, &op)?;
+            let boxes: Vec<Value> = info.boxes_mm.iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
+            return Ok(ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})));
+        }
+        if op == "merge" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = v.as_str().unwrap_or("");
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
+            }
+            return Ok(ok_pdf(&merge(&bufs, &op)?));
+        }
+        if op == "split" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| a.len() == 1)
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?;
+            let ranges: Vec<String> = job.get("ranges").and_then(|v| v.as_array())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?
+                .iter().map(|v| v.as_str().unwrap_or("").to_string()).collect();
+            let p = inputs[0].as_str().unwrap_or("");
+            let bytes = std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+            let parts = split(&bytes, &ranges, &op)?;
+            let mut out = Vec::new();
+            for part in parts { out.extend_from_slice(&ok_pdf(&part)); }
+            return Ok(out);
+        }
+        if op == "compose" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
+            let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
+            let sheet_pt = crate::pdf::compose_service::sheet_to_pt(sheet)?;
+            let margin_pt = match job.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match job.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = v.as_str().unwrap_or("");
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
+            }
+            let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
+            return Ok(ok_pdf(&res.pdf));
+        }
+        if (op == "render" || op == "renderBatch" || op == "repeat") && engine.is_none() {
+            return Err(YamPdfError::new("ENGINE_UNAVAILABLE", &op, "no provisioned engine: set YAMPDF_ENGINE to an approved chrome-headless-shell binary (slim packages ship without the HTML runtime)"));
+        }
+        let opts = PlannerOptions { chrome: engine.map(String::from), recycle_every: None };
+        Ok(ok_pdf(&execute(&job, &opts)?))
+    })();
+    match result {
+        Ok(frame) => frame,
+        Err(e) => err_of(&e),
+    }
+}
+
+/// stdin loop: read all, split lines, handle each, write frames with a
+/// write-all loop (large PDFs never truncate), then exit 0.
+pub fn run() -> ! {
+    let engine = crate::engine::engine_service::resolve_engine().map(|p| p.to_string_lossy().to_string());
+    let mut input = String::new();
+    let _ = std::io::stdin().read_to_string(&mut input);
+    let stdout = std::io::stdout();
+    let mut lock = stdout.lock();
+    for line in input.lines().filter(|l| !l.trim().is_empty()) {
+        let frame = handle(line, engine.as_deref());
+        let mut off = 0;
+        while off < frame.len() {
+            match lock.write(&frame[off..]) {
+                Ok(0) => break,
+                Ok(n) => off += n,
+                Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(_) => break,
+            }
+        }
+    }
+    let _ = lock.flush();
+    std::process::exit(0);
+}
