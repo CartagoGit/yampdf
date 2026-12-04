@@ -2,12 +2,16 @@
 id: f-79ffcf31
 title: "Release Engine — deterministic per-component versioning and release planning"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T01:05:05.096Z
+last-transition-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
+last-correlation-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T01:52:02.042Z
 ---
 
 # f-79ffcf31 — Release Engine — deterministic per-component versioning and release planning
@@ -41,6 +45,7 @@ The owner requires that publishing to each package manager is decided automatica
   - "docs/versioning.md documents the model: independent SemVer lines per component, the fingerprints, the classification table, the propagation through the dependency graph, the commands and the owner's single approval step"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `16f5021648b2`
 
 ### S2 — Release Engine implementation (analyzers, fingerprints, planner, commands)
 - **Status**: review
@@ -54,9 +59,10 @@ The owner requires that publishing to each package manager is decided automatica
   - "`bun test tools/scripts/release/engine/tests/` passes and proves: a pure reformat is never an API change, a removed symbol is breaking, a new symbol is minor, an implementation-only change is patch, accumulated bumps take the maximum and never the sum, a pre-1.0 breaking change is published as the next minor, and the same inputs always produce the same plan"
 - review-state: in_review
 - review-implementer: qwen-4-max
+- shipped-in: `16f5021648b2`
 
 ### S3 — Gate, owner shortcut and CI for the Release Engine
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`, `package.json`, `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`
 - **Gate**: lint
 - **Decisions**: none
@@ -64,6 +70,9 @@ The owner requires that publishing to each package manager is decided automatica
   - "`bun run validate` fails when a manifest version differs from the ledger, when a version is not plain semver, when a dependency is unknown or when a publishable component is missing from the ledger (negative proof: change a manifest version and the gate fails naming the component)"
   - "package.json exposes `bun run release:plan` pointing at the engine plan command, and the validate gate audits that shortcut"
   - "pr.yml gate job runs the Release Engine test suite and nightly.yml runs it in the Tier-1 matrix; all three workflows still parse and the CI workflow audit passes"
+- review-state: in_review
+- review-implementer: qwen-4-max
+- shipped-in: `16f5021648b2`
 
 ## acceptance
 
