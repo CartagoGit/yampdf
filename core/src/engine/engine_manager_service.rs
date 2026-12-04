@@ -525,8 +525,15 @@ mod tests {
     }
 
     /// A fake engine binary that reports a version, like the real one does.
+    ///
+    /// `name` keeps two engines apart: overwriting the same path would also
+    /// change its digest, and the test would prove the wrong thing.
     fn fake_engine(dir: &Path, reported: &str) -> PathBuf {
-        let bin = dir.join("chrome-headless-shell");
+        fake_engine_named(dir, reported, "chrome-headless-shell")
+    }
+
+    fn fake_engine_named(dir: &Path, reported: &str, name: &str) -> PathBuf {
+        let bin = dir.join(name);
         fs::write(
             &bin,
             format!("#!/bin/sh\necho \"Chrome Headless Shell {reported}\"\n"),
@@ -564,13 +571,29 @@ mod tests {
         let bin = fake_engine(&dir, ENGINE_VERSION);
         let lock = write_lock(
             &dir,
-            json!({"version": ENGINE_VERSION, "sha256": ENGINE_SHA256}),
+            json!({
+                "version": ENGINE_VERSION,
+                "sha256": ENGINE_SHA256,
+                "binarySha256": file_digest(&bin).unwrap(),
+            }),
         );
         assert!(verify_installed_at(&bin, &lock).is_ok());
 
-        // A binary that reports another version is refused.
-        let other = fake_engine(&dir, "1.2.3.4");
-        let e = verify_installed_at(&other, &lock).unwrap_err();
+        // A binary that reports another version is refused. It is a DIFFERENT
+        // file with its own digest, so the refusal is about the version it
+        // reports and not about a digest that changed under the test.
+        let other_dir = dir.join("other");
+        fs::create_dir_all(&other_dir).unwrap();
+        let other = fake_engine_named(&other_dir, "1.2.3.4", "chrome-headless-shell");
+        let other_lock = write_lock(
+            &other_dir,
+            json!({
+                "version": ENGINE_VERSION,
+                "sha256": ENGINE_SHA256,
+                "binarySha256": file_digest(&other).unwrap(),
+            }),
+        );
+        let e = verify_installed_at(&other, &other_lock).unwrap_err();
         assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
         let _ = fs::remove_dir_all(&dir);
     }
@@ -606,23 +629,47 @@ mod tests {
     }
 
     #[test]
-    fn a_legacy_activation_is_adopted_once_and_then_enforced() {
+    fn an_unproven_activation_is_refused_and_never_adopted() {
+        // A record with no recorded binary digest says NOTHING about the
+        // bytes on disk: adopting them would be trust on first use. The
+        // honest answer is to re-provision from the verified archive.
         let dir = temp_dir("adopt");
         let bin = fake_engine(&dir, ENGINE_VERSION);
         let lock = write_lock(
             &dir,
             json!({"version": ENGINE_VERSION, "sha256": ENGINE_SHA256}),
         );
-        // First run: the digest is recorded.
-        assert!(verify_installed_at(&bin, &lock).is_ok());
+        let e = verify_installed_at(&bin, &lock).unwrap_err();
+        assert_eq!(e.code, SECURITY_POLICY);
+        assert!(
+            e.message.contains("no recorded binary digest"),
+            "the error must name the cause: {}",
+            e.message
+        );
+        // The refusal does not adopt the bytes: the record is untouched.
         let recorded = fs::read_to_string(&lock).unwrap();
         assert!(
-            recorded.contains("binarySha256"),
-            "the digest must be recorded: {recorded}"
+            !recorded.contains("binarySha256"),
+            "a refused activation must not adopt the digest: {recorded}"
         );
-        // Second run: unchanged engine passes.
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_recorded_digest_is_enforced_on_every_later_run() {
+        let dir = temp_dir("enforce");
+        let bin = fake_engine(&dir, ENGINE_VERSION);
+        let lock = write_lock(
+            &dir,
+            json!({
+                "version": ENGINE_VERSION,
+                "sha256": ENGINE_SHA256,
+                "binarySha256": file_digest(&bin).unwrap(),
+            }),
+        );
+        // First run: the verified engine passes.
         assert!(verify_installed_at(&bin, &lock).is_ok());
-        // A replaced engine is now refused.
+        // A replaced engine is refused: the recorded digest still holds.
         fs::write(
             &bin,
             format!("#!/bin/sh\necho \"Chrome Headless Shell {ENGINE_VERSION}\" # tampered\n"),
