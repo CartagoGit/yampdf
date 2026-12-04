@@ -2,16 +2,16 @@
 id: c-65928b0a
 title: "Release v0.6.0 — Rust-only core, domain layout, current deps, agnostic bindings, tiered CI"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T22:57:39.612Z
-last-transition-id: 87865a3a-4279-484f-b029-6b8af7ca93f5
-last-correlation-id: 87865a3a-4279-484f-b029-6b8af7ca93f5
-last-transition-from: in-progress
-last-transition-at: 2026-12-03T23:01:31.748Z
+last-transition-id: 989fc7ca-fa0e-4293-85ed-5146a03031c2
+last-correlation-id: 989fc7ca-fa0e-4293-85ed-5146a03031c2
+last-transition-from: review
+last-transition-at: 2026-12-04T00:48:32.973Z
 shipped-in:
   - "cfa3d1a4686bdd58d4a2785926a15e800d697291"
 ---
