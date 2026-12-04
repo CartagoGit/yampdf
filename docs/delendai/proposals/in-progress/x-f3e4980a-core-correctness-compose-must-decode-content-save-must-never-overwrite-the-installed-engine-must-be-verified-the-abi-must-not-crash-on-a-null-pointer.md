@@ -70,6 +70,7 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version"
   - "`cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used"
   - "`bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads"
+- shipped-in: `494ec12a9230`
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
 - **Status**: pending
