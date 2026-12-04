@@ -130,6 +130,28 @@ version();          // the same facts, as an array
 The values come from generated constant files the Release Engine writes, so
 they can never disagree with the ledger.
 
+## 4.2 Each component's own changelog and tag
+
+Every publishable component keeps its own changelog, written by the engine
+from the plan's own classification — the public symbols added, changed,
+deprecated or removed, and the core version a binding now adopts:
+
+| Component | Changelog | Tag |
+|---|---|---|
+| core | `core/CHANGELOG.md` | `core/v0.1.1` |
+| ts | `bindings/ts/CHANGELOG.md` | `ts/v0.2.1` |
+| python | `bindings/python/CHANGELOG.md` | `python/v0.2.1` |
+| php | `bindings/php/CHANGELOG.md` | `php/v0.1.1` |
+
+The gate fails when a component's changelog is missing or does not document
+the version the ledger records.
+
+The per-component tags point at the same main merge commit as the project
+tag and are created in dependency order. The tag script refuses to tag a
+revision that is not on `main` (PROJECT-POLICY §2.4) and never tags a
+version the ledger does not record — a tag always means exactly what the
+ledger says.
+
 ## 5. What the owner does
 
 The owner reviews the plan and authorizes the release. Nothing else. The
