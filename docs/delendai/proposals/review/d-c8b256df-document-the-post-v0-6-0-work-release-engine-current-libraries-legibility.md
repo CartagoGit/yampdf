@@ -43,9 +43,9 @@ CHANGELOG.md stopped at [0.6.0] while four reviewed changes landed afterwards, s
   - "CHANGELOG.md has an [Unreleased] section that records the Release Engine, the version-honesty gate, the contrast gate, the current libraries (lopdf 0.47, tungstenite 0.30, base64 0.23, sha2 0.11, actions checkout v7 + cache v6), the parity gates judging the native worker, the per-job toolbox rule and the preview legibility fix — and states that nothing is published to a registry yet"
   - "README.md links docs/versioning.md in the documentation table and its status line mentions the Release Engine, the mechanical version decision and the current libraries"
   - "`bun run validate` exits 0 and the README links still resolve"
+- shipped-in: `56c302d979cf`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- shipped-in: `56c302d979cf`
 
 ## acceptance
 
