@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-04T11:22:26.926Z
 shipped-in:
   - "b25358a181105b9a07b2f645e9f22be93cd84473"
+  - "31bde1e8a94a23f99393a6cfd2727e1145dba81c"
 ---
 
 # x-f3e4980a — Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer
@@ -39,7 +40,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - global_gate: lint
 
 ### S1 — Compose decodes the source content stream instead of copying its compressed bytes
-- **Status**: review
+- **Status**: done
 - **Files**: `core/tests/compose_spec.rs`
 - **Gate**: type
 - **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page). SOURCE FILES: the slice's source is `core/src/pdf/compose_service.rs` (the decode helper `append_decoded_content`, the `MAX_PAGE_CONTENT_BYTES` bound) and its test is `core/tests/compose_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/compose_service.rs` is read as `src/pdf/compose_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The declared test file is a real path the delivery changed, so the reviewer judges a file that exists.
@@ -49,8 +50,10 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page"
 - shipped-in: `494ec12a9230`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: deepseek-v4.1-flash
+- review-log: approved by deepseek-v4.1-flash — verified at 31bde1e8a94a, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) Ran the gate: exit 0, 4 passed. compose_keeps_compressed_page_content_readable asserts the composed Form XObject contains the source operators (Tj, Composed) a… (2) Inspected core/src/pdf/compose_service.rs: append_decoded_content uses decompressed_content_with_limit(MAX_PAGE_CONTENT_BYTES=64 MiB) and rejects buf.len()+dec… (3) compose_reports_an_undecodable_content_stream passes and asserts code PDF_INVALID with message 'cannot be decoded'; append_decoded_content maps the decode fail… (4) New compose_rejects_a_contents_array_with_a_non_stream_member passes: /Contents=[stream-ref, null] is refused with PDF_INVALID and message 'not a content strea… — Fix 016219c closes the array hole: every /Contents array member must be a content stream (reference, inline stream, or PDF_INVALID), no silent skipping. Gate compose_spec exit 0, 4/4 passed. Decode is bounded at 64 MiB.
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
 - **Status**: done
