@@ -70,7 +70,7 @@ An independent audit of the released v0.6.1 found the engine can enter a version
 - review-log: approved by claude-opus-4.8 — verified at fed86086b0a1, validate exit 0 and tests 70/70 claimed, no recorded run cited; acceptance 3/3: (1) VERIFIED: policy.json declares 7 ordered rules each with id+condition+bump; classify.service.ts loadPolicyRules()+classifyWith() iterate the policy array and t… (2) VERIFIED empirically: flipping public-api-added minor->patch in a policy copy changed the plan (ts/python 0.3.0->0.2.2, php 0.2.0->0.1.2); setting condition=bo… (3) VERIFIED: policy.spec.ts asserts every PREDICATE is declared, every rule names a known condition, unknown condition throws, unmatched change throws, flipping a…
 
 ### S3 — Precise fingerprints: source, dependencies, build inputs, artifact
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `new:tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -79,8 +79,10 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "the crate's lockfile is read from the component's own directory (not the repository root), and a lockfile outside the component's path never affects its fingerprint"
   - "a change that only touches tests, docs or CI leaves the source and artifact fingerprints untouched, and a change to the production dependency set moves the dependency fingerprint"
 - shipped-in: `fed86086b0a1`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.8
+- review-log: approved by claude-opus-4.8 — verified at fed86086b0a1, validate exit 0 and tests 70/70 claimed, no recorded run cited; acceptance 3/3: (1) VERIFIED: fingerprint.service.ts exposes four functions — implementationHash (source, no manifest/lock/build-config), dependenciesHash (manifest version-stripp… (2) VERIFIED: ownLockfiles() joins def.path with the lockfile name; test confirms core resolves core/Cargo.lock (every lock starts with core/) and ts (no own lock)… (3) VERIFIED: NEVER_SHIPS regex excludes tests/specs/fixtures/docs/.github/.cache/target/examples and every .md (so the engine's own generated CHANGELOG.md cannot …
 
 ## acceptance
 
