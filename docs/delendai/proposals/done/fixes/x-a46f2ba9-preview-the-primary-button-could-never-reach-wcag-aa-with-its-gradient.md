@@ -2,16 +2,16 @@
 id: x-a46f2ba9
 title: "Preview — the primary button could never reach WCAG AA with its gradient"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T07:23:24.845Z
-last-transition-id: 7c8f5be3-5791-4f47-842b-e18e94886094
-last-correlation-id: 7c8f5be3-5791-4f47-842b-e18e94886094
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T08:08:38.602Z
+last-transition-id: 59be0132-32dd-4682-a921-b4bc6ce5c286
+last-correlation-id: 59be0132-32dd-4682-a921-b4bc6ce5c286
+last-transition-from: review
+last-transition-at: 2026-12-04T08:24:13.094Z
 shipped-in:
   - "e549eba0a9f4fbdb2c4c11182e57405834bfe656"
 ---
