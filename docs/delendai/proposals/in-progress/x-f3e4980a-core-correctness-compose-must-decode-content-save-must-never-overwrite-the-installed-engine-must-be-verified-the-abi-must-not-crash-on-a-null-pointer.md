@@ -46,6 +46,7 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page"
+- shipped-in: `494ec12a9230`
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
 - **Status**: pending
