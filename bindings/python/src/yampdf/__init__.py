@@ -15,9 +15,11 @@ from .client import (
     compose,
     save,
     version,
+    parse_frames,
 )
 
 __all__ = [
     "YamPdfError", "render", "render_batch", "repeat",
     "merge", "split", "inspect", "compose", "save", "version",
+    "parse_frames",
 ]

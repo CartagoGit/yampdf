@@ -128,6 +128,62 @@ class ContractTests(unittest.TestCase):
         with open(target, "rb") as fh:
             self.assertRegex(fh.read().decode(), r"^writer-\d$")
 
+
+    def test_a_truncated_frame_is_refused(self):
+        # The frame announces a payload that never arrived: returning the
+        # short bytes would hand the caller half a PDF as if it were whole.
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "fixtures", "truncated_payload.bin"), "rb") as fh:
+            truncated = fh.read()
+        with self.assertRaises(yampdf.YamPdfError) as ctx:
+            yampdf.parse_frames(truncated, 1)
+        self.assertEqual(ctx.exception.code, "IO_ERROR")
+
+    def test_a_frame_with_a_short_header_is_refused(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "fixtures", "short_header.bin"), "rb") as fh:
+            short = fh.read()
+        with self.assertRaises(yampdf.YamPdfError) as ctx:
+            yampdf.parse_frames(short, 1)
+        self.assertEqual(ctx.exception.code, "IO_ERROR")
+
+    def test_trailing_bytes_that_no_frame_claims_are_refused(self):
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "fixtures", "trailing_bytes.bin"), "rb") as fh:
+            trailing = fh.read()
+        with self.assertRaises(yampdf.YamPdfError) as ctx:
+            yampdf.parse_frames(trailing, 1)
+        self.assertEqual(ctx.exception.code, "IO_ERROR")
+
+    def test_a_frame_that_announces_more_results_than_it_delivers_is_refused(self):
+        # Two whole frames where the caller asked for one: the extra frame is
+        # as much a lie as a missing one, and the count is checked exactly.
+        here = os.path.dirname(os.path.abspath(__file__))
+        with open(os.path.join(here, "fixtures", "two_frames.bin"), "rb") as fh:
+            two = fh.read()
+        with self.assertRaises(yampdf.YamPdfError) as ctx:
+            yampdf.parse_frames(two, 1)
+        self.assertEqual(ctx.exception.code, "IO_ERROR")
+        self.assertIn("expected 1 results, got 2", str(ctx.exception))
+
+    def test_the_three_bindings_read_the_same_shared_corruption_fixtures(self):
+        # The bytes are copied, never re-created: a drift here would mean one
+        # binding is proven against different corruption than another.
+        here = os.path.dirname(os.path.abspath(__file__))
+        names = ["short_header.bin", "truncated_payload.bin", "trailing_bytes.bin", "two_frames.bin"]
+        dirs = [
+            os.path.join(here, "fixtures"),
+            os.path.join(ROOT, "bindings", "ts", "test", "fixtures"),
+            os.path.join(ROOT, "bindings", "php", "tests", "fixtures"),
+        ]
+        for name in names:
+            copies = []
+            for d in dirs:
+                with open(os.path.join(d, name), "rb") as fh:
+                    copies.append(fh.read())
+            for copy in copies:
+                self.assertEqual(copy, copies[0])
+
     def test_version_information(self):
         v = yampdf.version()
         self.assertEqual(v["binding"], "python")
