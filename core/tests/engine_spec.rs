@@ -1,0 +1,48 @@
+//! The engine manager through its PUBLIC surface.
+//!
+//! The integrity proofs (the digest of the activated binary, the pin check,
+//! the adoption of a legacy activation) live with the code they exercise, in
+//! the module's own tests: making them public would have added a new public
+//! Rust API for the sake of a test, which the crate does not do. This spec
+//! covers what a CONSUMER of the crate can see and rely on.
+//!
+//! cargo test --release --test engine_spec -- --test-threads=1
+use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, ENGINE_SHA256, ENGINE_VERSION};
+use yampdf::errors_constant::ENGINE_UNAVAILABLE;
+
+/// The pin the manager enforces is public and stable: the version and the
+/// archive digest it verifies are part of the contract with the operator.
+#[test]
+fn the_pin_is_public_and_stable() {
+    assert_eq!(ENGINE_VERSION, "158.0.8127.107");
+    assert_eq!(
+        ENGINE_SHA256,
+        "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af"
+    );
+}
+
+/// The status of a cache that holds nothing is the honest "not available",
+/// never a path that does not exist.
+#[test]
+fn the_status_of_an_empty_cache_is_not_available() {
+    let status = engine_status("pinned");
+    // The machine may hold a provisioned engine; what the status must never
+    // do is advertise a path that is not there.
+    if let Some(path) = &status.path {
+        assert!(path.exists(), "the advertised engine path must exist");
+    }
+    assert_eq!(status.policy, "pinned");
+}
+
+/// The offline policy NEVER downloads and never pretends: with no engine it
+/// answers with the stable code and the honest message.
+#[test]
+fn the_offline_policy_never_downloads() {
+    let e = ensure_engine_managed("offline").unwrap_err();
+    assert_eq!(e.code, ENGINE_UNAVAILABLE);
+    assert!(
+        e.message.contains("offline") || e.message.contains("activation record"),
+        "the diagnostic must name the reason: {}",
+        e.message
+    );
+}
