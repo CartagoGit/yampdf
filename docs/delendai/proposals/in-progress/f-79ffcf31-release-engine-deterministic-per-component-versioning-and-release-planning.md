@@ -32,13 +32,15 @@ The owner requires that publishing to each package manager is decided automatica
 - global_gate: lint
 
 ### S1 — Component registry, release policy and ledger
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:releases/components.json`, `new:releases/policy.json`, `new:releases/state.json`, `new:docs/versioning.md`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "releases/components.json declares every component (core, ts, python, php, preview) with path, kind, registry, manifest, version field, tag prefix, dependencies and validations; releases/policy.json declares the ordered classification rules, the propagation rule and the validation rule; releases/state.json records the version every component carries, what was published to a registry and the last release"
   - "docs/versioning.md documents the model: independent SemVer lines per component, the fingerprints, the classification table, the propagation through the dependency graph, the commands and the owner's single approval step"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Release Engine implementation (analyzers, fingerprints, planner, commands)
 - **Status**: pending
