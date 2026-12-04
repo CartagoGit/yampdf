@@ -104,7 +104,9 @@ export function planRelease(
 	for (const id of topoOrder(registry)) {
 		const def = registry.components[id]!;
 		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined);
-		const beforeApi: ApiSurface = extractSurface(baseline, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined);
+		// The baseline may predate a declared file (added later): its
+		// symbols are new, not missing — so it is compared leniently.
+		const beforeApi: ApiSurface = extractSurface(baseline, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, { strict: false });
 		const apiChange = diffApi(beforeApi, api);
 
 		const implNow = implementationHash(target, def);

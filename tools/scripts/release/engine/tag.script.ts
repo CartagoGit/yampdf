@@ -15,7 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, resolveBaseline } from './planner.service.ts';
+import { loadPublishedState } from './planner.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -31,7 +31,7 @@ function git(args: string[]): string {
 }
 
 const registry = loadRegistry(ROOT);
-const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
+const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string>; lastRelease?: { versions?: Record<string, string> } };
 const published = loadPublishedState(ROOT);
 const target = flag('revision') ?? 'origin/main';
 
@@ -49,21 +49,22 @@ if (!onMain) {
 	process.exit(1);
 }
 
-const resolved = resolveBaseline(published, 'HEAD');
-const plan = planRelease(registry, published, resolved.revision, 'HEAD', {
-	preReleaseBumpAsMinor: true,
-	adoptDependencyAs: 'patch',
-	propagateBreakingToDependents: true,
-});
-
 // Which components have a version to tag? The ledger's versions, and only
 // those whose manifest agrees with it (the version-honesty gate guarantees
 // it, but the tag script must not rely on a gate having run).
+//
+// Only the components RELEASED since the last release are tagged: a
+// component whose version did not change gets no new tag (its previous tag
+// still describes it). The versions of the last release are the baseline.
+const lastRelease = ledger.lastRelease?.versions ?? {};
 const toTag: Array<{ component: string; version: string; tag: string }> = [];
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable || !def.tagPrefix) continue;
 	const version = ledger.versions[id];
 	if (!version) continue;
+	const previous = lastRelease[id];
+	// Not released since the last release → its existing tag still holds.
+	if (previous && previous === version) continue;
 	toTag.push({ component: id, version, tag: `${def.tagPrefix}${version}` });
 }
 

@@ -8,4 +8,3 @@ nothing here is typed by hand.
 
 ### Changed
 - implementation + dependencies + package changed, public API and contract unchanged
-
