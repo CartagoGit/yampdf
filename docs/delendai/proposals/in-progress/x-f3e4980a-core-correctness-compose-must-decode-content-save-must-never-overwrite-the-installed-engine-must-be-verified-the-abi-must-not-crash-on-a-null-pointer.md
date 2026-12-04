@@ -2,12 +2,16 @@
 id: x-f3e4980a
 title: "Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T09:52:01.238Z
+last-transition-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
+last-correlation-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
+last-transition-from: ready
+last-transition-at: 2026-12-04T09:54:32.332Z
 ---
 
 # x-f3e4980a — Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer
