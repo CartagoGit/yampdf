@@ -1,0 +1,217 @@
+import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createPreviewServer, type PreviewServer } from './preview.script.ts';
+import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
+
+const root = join(import.meta.dir, '../../..');
+const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let server: PreviewServer;
+let dir: string;
+
+beforeAll(async () => {
+	if (!existsSync(ENGINE)) {
+		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180000 });
+		if (r.status !== 0) throw new Error('engine fetch failed');
+	}
+	server = await createPreviewServer({ port: 0 });
+	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
+}, 200000);
+
+afterAll(() => {
+	server?.stop();
+	rmSync(dir, { recursive: true, force: true });
+	const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
+	expect(r.stdout.trim()).toBe('');
+});
+
+describe('preview server (localhost only, real core)', () => {
+	test('binds 127.0.0.1', () => {
+		expect(server.url.startsWith('http://127.0.0.1:')).toBe(true);
+	});
+	test('health reports engine status', async () => {
+		const r = await fetch(`${server.url}/api/health`);
+		const j = await r.json() as { ok: boolean; engine: { available: boolean } };
+		expect(j.ok).toBe(true);
+		expect(j.engine.available).toBe(true);
+	});
+	test('POST /api/render returns real PDF bytes', async () => {
+		const r = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main style="width:100mm;height:50mm">PREVIEW</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}*{margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		expect(r.status).toBe(200);
+		expect(r.headers.get('content-type')).toBe('application/pdf');
+		const buf = Buffer.from(await r.arrayBuffer());
+		expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
+	}, 60000);
+	test('GET /api/inspect reports qpdf measurements of last render', async () => {
+		const r = await fetch(`${server.url}/api/inspect`);
+		const j = await r.json() as { pages: number; boxesMm: { w: number; h: number }[] };
+		expect(j.pages).toBe(1);
+		expect(j.boxesMm[0]!.w).toBeCloseTo(100, 0);
+	}, 30000);
+	test('POST /api/save writes explicitly; refuses overwrite by default', async () => {
+		const p = join(dir, 'out.pdf');
+		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const j1 = await r1.json() as { ok: boolean; path: string };
+		expect(j1.ok).toBe(true);
+		expect(existsSync(p)).toBe(true);
+		const r2 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const j2 = await r2.json() as { ok: boolean; code: string };
+		expect(j2.ok).toBe(false);
+		expect(j2.code).toBe('IO_ERROR');
+		const r3 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p, overwrite: true }) });
+		expect(((await r3.json()) as { ok: boolean }).ok).toBe(true);
+	}, 30000);
+	test('invalid render job -> stable error code, no crash', async () => {
+		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'render' }) });
+		expect(r.status).toBe(400);
+		const j = await r.json() as { code: string };
+		expect(j.code).toBe('INVALID_INPUT');
+	});
+	test('serves UI shell, bundle and css', async () => {
+		const idx = await fetch(`${server.url}/`);
+		expect(idx.status).toBe(200);
+		const htmlText = await idx.text();
+		expect(htmlText).toContain('data-i18n');
+		expect(htmlText).toContain('/app.js');
+		const js = await fetch(`${server.url}/app.js`);
+		expect(js.status).toBe(200);
+		expect(js.headers.get('content-type')).toContain('javascript');
+		const cssR = await fetch(`${server.url}/style.css`);
+		expect(cssR.status).toBe(200);
+	});
+	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
+		const w = await fetch(`${server.url}/pdf.worker.js`);
+		expect(w.status).toBe(200);
+		expect(w.headers.get('content-type')).toContain('javascript');
+		expect((await w.text()).length).toBeGreaterThan(10000);
+		const f = await fetch(`${server.url}/favicon.svg`);
+		expect(f.status).toBe(200);
+		expect(f.headers.get('content-type')).toContain('svg');
+	});
+	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
+		const js = await (await fetch(`${server.url}/app.js`)).text();
+		expect(js).toContain('pdfjs');
+		expect(js.toLowerCase()).toContain('prettier');
+		expect(js).not.toContain('https://cdn.');
+		expect(js).not.toContain('unpkg.com');
+	});
+});
+
+describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
+	test('every key has BOTH en and es non-empty', () => {
+		for (const key of Object.keys(STRINGS) as (keyof typeof STRINGS)[]) {
+			for (const lang of LANGS) {
+				expect(typeof STRINGS[key][lang], `${key}.${lang}`).toBe('string');
+				expect(STRINGS[key][lang].length, `${key}.${lang}`).toBeGreaterThan(0);
+			}
+		}
+		expect(t('title', 'es')).not.toBe(t('title', 'en'));
+	});
+	test('every data-i18n key in index.html exists in dictionaries', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const keys = [...htmlText.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]!);
+		expect(keys.length).toBeGreaterThan(15);
+		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
+	});
+	test('CSS: brand PRIMARY theme with all 5 palette hexes + light + dark besides it (policy §4)', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("[data-theme='brand']");
+		expect(cssText).toContain("[data-theme='light']");
+		expect(cssText).toContain("[data-theme='dark']");
+		const brandBlock = cssText.slice(cssText.indexOf("[data-theme='brand']"), cssText.indexOf("[data-theme='light']"));
+		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
+			expect(brandBlock.toUpperCase(), `brand theme missing ${hex}`).toContain(hex);
+		}
+		// Token-based: themes define custom properties consumed elsewhere.
+		expect(brandBlock).toContain('--surface:');
+		expect(brandBlock).toContain('--accent:');
+		expect(cssText).toContain('var(--accent)');
+	});
+        test('CSS: every theme text token clears WCAG AA (4.5:1) on its surfaces', () => {
+                // The muted ink used to sit at 4.41:1 on the light surface and
+                // 3.78:1 on the PDF viewer background — below AA. This gate
+                // keeps every theme's ink and muted legible on every surface
+                // they can land on, so a future palette tweak cannot
+                // silently regress legibility.
+                const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+                const lum = (hex: string): number => {
+                        const v = hex.replace('#', '');
+                        const ch = [0, 2, 4]
+                                .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+                                .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+                        return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+                };
+                const ratio = (a: string, b: string): number => {
+                        const l1 = lum(a);
+                        const l2 = lum(b);
+                        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                };
+                const blockOf = (theme: string): string => {
+                        const start = cssText.indexOf(`[data-theme='${theme}']`);
+                        expect(start, `theme ${theme}`).toBeGreaterThan(-1);
+                        const rest = cssText.slice(start + 1);
+                        const end = rest.indexOf('\n}');
+                        return cssText.slice(start, start + 1 + end);
+                };
+                const token = (block: string, name: string): string => {
+                        const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
+                        expect(m, `${name} not declared`).not.toBeNull();
+                        return m![1]!;
+                };
+                for (const theme of ['brand', 'light', 'dark']) {
+                        const block = blockOf(theme);
+                        const muted = token(block, 'muted');
+                        const ink = token(block, 'ink');
+                        for (const surfaceName of ['surface', 'panel', 'panel-soft', 'surface-deep']) {
+                                const surface = token(block, surfaceName);
+                                expect(ratio(muted, surface), `${theme} muted ${muted} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                                expect(ratio(ink, surface), `${theme} ink ${ink} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                        }
+                }
+        });
+	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
+		expect(cssText).toContain('button:hover');
+		expect(cssText).toContain('button:active');
+		expect(cssText).toContain(':focus-visible');
+		expect(cssText).toContain('prefers-reduced-motion');
+		expect(cssText).toContain('--speed');
+	});
+	test('index.html wires lang/theme (3 themes), examples, format buttons, highlight overlays', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		expect(htmlText).toContain('id="lang"');
+		expect(htmlText).toContain('id="theme"');
+		expect(htmlText).toContain('value="es"');
+		expect(htmlText).toContain('value="brand"');
+		expect(htmlText).toContain('value="light"');
+		expect(htmlText).toContain('value="dark"');
+		expect(htmlText).toContain('id="examples"');
+		expect(htmlText).toContain('id="formatHtml"');
+		expect(htmlText).toContain('id="formatCss"');
+		expect(htmlText).toContain('id="htmlHl"');
+		expect(htmlText).toContain('id="cssHl"');
+		expect(htmlText).toContain('id="saveExample"');
+		expect(htmlText).toContain('data-theme="brand"'); // primary default
+		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
+	});
+	test('i18n covers new UX strings (format/examples/serverDown) in en+es', () => {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved'] as const) {
+			expect(STRINGS[k].en.length).toBeGreaterThan(0);
+			expect(STRINGS[k].es.length).toBeGreaterThan(0);
+			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
+		}
+	});
+	test('app maps connection TypeError to actionable serverDown message (never raw)', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		expect(appText).toContain('friendlyError');
+		expect(appText).toContain("e instanceof TypeError");
+		expect(appText).toContain("t('serverDown', lang)");
+	});
+});
