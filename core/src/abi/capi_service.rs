@@ -12,6 +12,16 @@ use crate::contract::errors_constant::{YamPdfError, IO_ERROR};
 pub const YAMPDF_OK: i32 = 0;
 pub const YAMPDF_ERR: i32 = 1;
 
+/// Build a NUL-terminated C string that can never fail: an interior NUL is
+/// replaced instead of panicking. A panic must never cross the FFI boundary.
+fn c_string_lossy(s: &str) -> CString {
+    match CString::new(s) {
+        Ok(c) => c,
+        Err(_) => CString::new(s.replace('\0', " "))
+            .unwrap_or_else(|_| CString::new("error").expect("literal without NUL")),
+    }
+}
+
 /// Render a neutral contract-v0 job (JSON, UTF-8, NUL-terminated).
 ///
 /// On success: *out_pdf / *out_len receive the PDF bytes (free with
@@ -35,8 +45,14 @@ pub unsafe extern "C" fn yampdf_render_json(
     out_len: *mut usize,
     out_json: *mut *mut c_char,
 ) -> i32 {
+    // The out pointers are written on EVERY exit path, so a null one must be
+    // rejected before anything is written: the error path must never
+    // dereference the very pointer it is complaining about.
+    if out_pdf.is_null() || out_len.is_null() || out_json.is_null() {
+        return YAMPDF_ERR;
+    }
     let result = std::panic::catch_unwind(|| {
-        if job_json.is_null() || out_pdf.is_null() || out_len.is_null() || out_json.is_null() {
+        if job_json.is_null() {
             return Err(YamPdfError::new(IO_ERROR, "render", "null argument"));
         }
         let json_str = CStr::from_ptr(job_json).to_str()
@@ -61,15 +77,15 @@ pub unsafe extern "C" fn yampdf_render_json(
         Ok(Err(e)) => {
             *out_pdf = ptr::null_mut();
             *out_len = 0;
-            *out_json = CString::new(e.to_json()).unwrap().into_raw();
+            *out_json = c_string_lossy(&e.to_json()).into_raw();
             YAMPDF_ERR
         }
         Err(_) => {
             *out_pdf = ptr::null_mut();
             *out_len = 0;
-            *out_json = CString::new(
-                YamPdfError::new(IO_ERROR, "render", "internal panic contained at the ABI boundary").to_json(),
-            ).unwrap().into_raw();
+            *out_json = c_string_lossy(
+                &YamPdfError::new(IO_ERROR, "render", "internal panic contained at the ABI boundary").to_json(),
+            ).into_raw();
             YAMPDF_ERR
         }
     }
@@ -104,4 +120,53 @@ fn render_json_inner(json_str: &str, chrome: Option<&str>) -> Result<Vec<u8>, Ya
         recycle_every: None,
     };
     crate::render::planner_service::execute_json(json_str, &opts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_null_out_pointer_is_refused_without_a_crash() {
+        // The error path writes to every out pointer, so it must never
+        // dereference one that is NULL: the call is refused BEFORE anything
+        // is written. A crash here would take the whole host process down.
+        let job = CString::new("{}").unwrap();
+        let mut pdf: *mut u8 = ptr::null_mut();
+        let mut len: usize = 0;
+        let mut json: *mut c_char = ptr::null_mut();
+        assert_eq!(
+            unsafe { yampdf_render_json(job.as_ptr(), ptr::null(), ptr::null_mut(), &mut len, &mut json) },
+            YAMPDF_ERR
+        );
+        assert_eq!(
+            unsafe { yampdf_render_json(job.as_ptr(), ptr::null(), &mut pdf, ptr::null_mut(), &mut json) },
+            YAMPDF_ERR
+        );
+        assert_eq!(
+            unsafe { yampdf_render_json(job.as_ptr(), ptr::null(), &mut pdf, &mut len, ptr::null_mut()) },
+            YAMPDF_ERR
+        );
+    }
+
+    #[test]
+    fn a_null_job_pointer_is_refused_with_a_diagnostic() {
+        let mut pdf: *mut u8 = ptr::null_mut();
+        let mut len: usize = 0;
+        let mut json: *mut c_char = ptr::null_mut();
+        assert_eq!(
+            unsafe { yampdf_render_json(ptr::null(), ptr::null(), &mut pdf, &mut len, &mut json) },
+            YAMPDF_ERR
+        );
+        assert!(pdf.is_null());
+        assert_eq!(len, 0);
+        assert!(!json.is_null(), "the diagnostic must be returned");
+        unsafe { yampdf_free(json as *mut u8, 0) };
+    }
+
+    #[test]
+    fn c_string_lossy_never_fails() {
+        assert_eq!(c_string_lossy("plain").to_bytes(), b"plain");
+        assert_eq!(c_string_lossy("a\0b").to_bytes(), b"a b");
+    }
 }
