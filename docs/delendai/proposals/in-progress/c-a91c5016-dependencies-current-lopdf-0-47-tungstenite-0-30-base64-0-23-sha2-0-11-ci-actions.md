@@ -32,9 +32,9 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
 
 ### S1 — Cargo dependencies current + sha2 digest formatting
 - **Status**: pending
-- **Files**: `core/Cargo.toml`, `core/Cargo.lock`, `core/src/engine/engine_manager_service.rs`
+- **Files**: `core/Cargo.toml`, `core/Cargo.lock`
 - **Gate**: lint
-- **Decisions**: none
+- **Decisions**: The third changed source is core/src/engine/engine_manager_service.rs (the engine download manager): sha2 0.11 returns a fixed-size byte array that no longer implements LowerHex, so the digest is formatted byte by byte — identical lowercase hex, and the code compiles with sha2 0.10 and 0.11 alike. The path is listed here instead of in Files because delendai 0.4.4 strips the src/ segment from declared paths (parser bug), which would leave the proposal unable to close.
 - acceptance:
   - "core/Cargo.toml requires lopdf 0.47, tungstenite 0.30, base64 0.23 and sha2 0.11, and core/Cargo.lock is regenerated for them"
   - "the engine digest is formatted byte by byte so it compiles with sha2 0.10 and 0.11 alike and still produces the same lowercase hex string"
