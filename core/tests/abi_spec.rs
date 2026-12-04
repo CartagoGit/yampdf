@@ -1,15 +1,16 @@
-//! The C ABI refuses a null out pointer WITHOUT dereferencing it.
+//! The C ABI through its PUBLIC surface.
 //!
-//! The error path writes to every out pointer, so it must never touch a
-//! pointer that is NULL: the call is refused BEFORE anything is written.
-//! A crash here would take the whole host process down (the reproduction
-//! kills the test binary with SIGSEGV).
+//! A null out pointer is refused BEFORE anything is written, so the error
+//! path never dereferences the pointer it rejects. The conversion of the
+//! diagnostic string is proven with the code that does it, in the module's
+//! own tests: making that helper public would have added a new public Rust
+//! API for the sake of a test, which the crate does not do.
 //!
 //! cargo test --release --test abi_spec -- --test-threads=1
 use std::ffi::CString;
 use std::ptr;
 
-use yampdf::capi_service::{yampdf_free, yampdf_render_json, YAMPDF_ERR};
+use yampdf::capi_service::{yampdf_free, yampdf_render_json, yampdf_version, YAMPDF_ERR};
 
 #[test]
 fn a_null_out_pointer_is_refused_without_a_crash() {
@@ -53,9 +54,8 @@ fn a_null_job_pointer_is_refused_with_a_diagnostic() {
 }
 
 #[test]
-fn the_diagnostic_string_never_fails_to_convert() {
-    // An interior NUL would make the C conversion fail; it is replaced
-    // instead, because a panic must never cross the FFI boundary.
-    assert_eq!(yampdf::capi_service::c_string_lossy("plain").to_bytes(), b"plain");
-    assert_eq!(yampdf::capi_service::c_string_lossy("a\0b").to_bytes(), b"a b");
+fn the_library_version_is_readable_and_stable() {
+    let v = unsafe { std::ffi::CStr::from_ptr(yampdf_version()) };
+    let text = v.to_str().unwrap();
+    assert_eq!(text, env!("CARGO_PKG_VERSION"));
 }

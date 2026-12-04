@@ -14,7 +14,7 @@ pub const YAMPDF_ERR: i32 = 1;
 
 /// Build a NUL-terminated C string that can never fail: an interior NUL is
 /// replaced instead of panicking. A panic must never cross the FFI boundary.
-pub fn c_string_lossy(s: &str) -> CString {
+fn c_string_lossy(s: &str) -> CString {
     match CString::new(s) {
         Ok(c) => c,
         Err(_) => CString::new(s.replace('\0', " "))
@@ -120,4 +120,17 @@ fn render_json_inner(json_str: &str, chrome: Option<&str>) -> Result<Vec<u8>, Ya
         recycle_every: None,
     };
     crate::render::planner_service::execute_json(json_str, &opts)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn c_string_lossy_never_fails() {
+        // An interior NUL would make the C conversion fail; it is replaced
+        // instead, because a panic must never cross the FFI boundary.
+        assert_eq!(c_string_lossy("plain").to_bytes(), b"plain");
+        assert_eq!(c_string_lossy("a\0b").to_bytes(), b"a b");
+    }
 }
