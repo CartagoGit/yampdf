@@ -12,6 +12,8 @@ last-transition-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
 last-correlation-id: f24b0024-49d6-42ed-afac-ab1d8e0adbd4
 last-transition-from: in-progress
 last-transition-at: 2026-12-04T01:52:02.042Z
+shipped-in:
+  - "d297932140e4bc843c0babf13a380879decf6612"
 ---
 
 # f-79ffcf31 — Release Engine — deterministic per-component versioning and release planning
@@ -36,16 +38,18 @@ The owner requires that publishing to each package manager is decided automatica
 - global_gate: lint
 
 ### S1 — Component registry, release policy and ledger
-- **Status**: review
+- **Status**: done
 - **Files**: `new:releases/components.json`, `new:releases/policy.json`, `new:releases/state.json`, `new:docs/versioning.md`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "releases/components.json declares every component (core, ts, python, php, preview) with path, kind, registry, manifest, version field, tag prefix, dependencies and validations; releases/policy.json declares the ordered classification rules, the propagation rule and the validation rule; releases/state.json records the version every component carries, what was published to a registry and the last release"
   - "docs/versioning.md documents the model: independent SemVer lines per component, the fingerprints, the classification table, the propagation through the dependency graph, the commands and the owner's single approval step"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `16f5021648b2`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-sonnet-4.6
+- review-log: approved by claude-sonnet-4.6 — verified at d297932140e4, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 2/2: (1) Inspected releases/components.json: 5 components (core, ts, python, php, preview), each with path, kind, registry, manifest, versionField, tagPrefix, dependenc… (2) Read docs/versioning.md: covers independent SemVer per component, 5 fingerprint types (implementation, public-API, contract, dependencies, package), classifica…
 
 ### S2 — Release Engine implementation (analyzers, fingerprints, planner, commands)
 - **Status**: review
