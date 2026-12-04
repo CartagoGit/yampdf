@@ -2,16 +2,16 @@
 id: c-bca4887b
 title: "Release v0.6.1 — versions decided by the Release Engine"
 kind: chore
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T04:19:50.572Z
-last-transition-id: f2a07cbd-af46-4e87-9cf5-47883bab8098
-last-correlation-id: f2a07cbd-af46-4e87-9cf5-47883bab8098
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T04:38:33.214Z
+last-transition-id: 1ec73011-a935-4aff-99ee-2dce0b5ec43d
+last-correlation-id: 1ec73011-a935-4aff-99ee-2dce0b5ec43d
+last-transition-from: review
+last-transition-at: 2026-12-04T04:49:17.796Z
 shipped-in:
   - "0608fc0860779c73342be38b18ea854bae81c0c7"
 ---
