@@ -43,7 +43,7 @@ The owner requires that publishing to each package manager is decided automatica
 - review-implementer: qwen-4-max
 
 ### S2 — Release Engine implementation (analyzers, fingerprints, planner, commands)
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/release/engine/analyzer.model.ts`, `new:tools/scripts/release/engine/git.helper.ts`, `new:tools/scripts/release/engine/hash.helper.ts`, `new:tools/scripts/release/engine/registry.helper.ts`, `new:tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/fingerprint.service.ts`, `new:tools/scripts/release/engine/classify.service.ts`, `new:tools/scripts/release/engine/version.helper.ts`, `new:tools/scripts/release/engine/planner.service.ts`, `new:tools/scripts/release/engine/plan.script.ts`, `new:tools/scripts/release/engine/prepare.script.ts`, `new:tools/scripts/release/engine/changelog.script.ts`, `new:tools/scripts/release/engine/tests/engine.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -52,6 +52,8 @@ The owner requires that publishing to each package manager is decided automatica
   - "`bun tools/scripts/release/engine/prepare.script.ts` writes the computed versions into the manifests and the ledger mechanically, is idempotent and refuses to run when the plan has blockers"
   - "`bun tools/scripts/release/engine/changelog.script.ts` renders the per-component changelog entries from the same plan (rule, reason, added/changed/removed symbols)"
   - "`bun test tools/scripts/release/engine/tests/` passes and proves: a pure reformat is never an API change, a removed symbol is breaking, a new symbol is minor, an implementation-only change is patch, accumulated bumps take the maximum and never the sum, a pre-1.0 breaking change is published as the next minor, and the same inputs always produce the same plan"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Gate, owner shortcut and CI for the Release Engine
 - **Status**: pending
