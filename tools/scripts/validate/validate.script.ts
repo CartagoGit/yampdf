@@ -12,6 +12,9 @@
 // then it must never claim to test code that does not exist.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
+import { checkCompatibility } from '../release/engine/compatibility.service.ts';
+import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -362,17 +365,20 @@ function checkReleaseEngine(): void {
 	for (const p of [registryPath, ledgerPath, policyPath]) {
 		if (!existsSync(p)) { fail('releases', `missing ${p.replace(`${root}/`, '')}`); return; }
 	}
-	let registry: { components: Record<string, { manifest: string | null; versionField: string | null; publishable: boolean; dependsOn: string[] }> };
-	let ledger: { versions: Record<string, string>; published: Record<string, string> };
+	let componentRegistry: Registry;
+	let ledgerVersions: Record<string, string>;
+	let ledgerPublished: Record<string, string>;
 	try {
-		registry = JSON.parse(readFileSync(registryPath, 'utf8'));
-		ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+		componentRegistry = loadRegistry(root);
+		const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as { versions: Record<string, string>; published: Record<string, string> };
+		ledgerVersions = ledger.versions;
+		ledgerPublished = ledger.published;
 	} catch (e) {
-		fail('releases', `registry/ledger not valid JSON: ${(e as Error).message}`);
+		fail('releases', `registry/ledger not valid: ${(e as Error).message}`);
 		return;
 	}
 	const semver = /^\d+\.\d+\.\d+$/;
-	for (const [id, c] of Object.entries(registry.components)) {
+	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		if (!c.publishable) continue;
 		if (!c.manifest || !c.versionField) { fail('releases', `${id}: publishable without manifest/versionField`); continue; }
 		const manifestPath = join(root, c.manifest);
@@ -382,23 +388,34 @@ function checkReleaseEngine(): void {
 		if (!m) { fail('releases', `${id}: no version field in ${c.manifest}`); continue; }
 		const manifestVersion = m[1]!;
 		if (!semver.test(manifestVersion)) fail('releases', `${id}: manifest version is not plain semver: ${manifestVersion}`);
-		const declared = ledger.versions[id];
+		const declared = ledgerVersions[id];
 		if (declared && !semver.test(declared)) fail('releases', `${id}: ledger version is not plain semver: ${declared}`);
 		// The manifest and the ledger must agree: the engine writes both, so
 		// a mismatch means a version was edited by hand.
 		if (declared && manifestVersion !== declared) {
 			fail('releases', `${id}: manifest version ${manifestVersion} differs from the ledger ${declared} — versions are decided by the Release Engine, never by hand`);
 		}
-		const published = ledger.published[id];
+		const published = ledgerPublished[id];
 		if (published && !semver.test(published)) fail('releases', `${id}: published version is not plain semver: ${published}`);
 	}
-	for (const [id, c] of Object.entries(registry.components)) {
+	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		for (const dep of c.dependsOn) {
-			if (!registry.components[dep]) fail('releases', `${id}: unknown dependency ${dep}`);
+			if (!componentRegistry.components[dep]) fail('releases', `${id}: unknown dependency ${dep}`);
 		}
-		if (c.publishable && !ledger.versions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
+		if (c.publishable && !ledgerVersions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
 	}
 	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
+
+	// The compatibility manifest and the per-component changelogs are
+	// GENERATED: they must describe the repository as it is, never as it
+	// was remembered. Both drift checks name the component at fault.
+	const drift = checkCompatibility(componentRegistry, ledgerVersions, root, 'releases/compatibility.json');
+	for (const d of drift) fail('releases', `${d.component}: ${d.problem}`);
+	if (!drift.length) ok('compatibility manifest matches the repository (no drift)');
+
+	const changelogProblems = checkChangelogs(componentRegistry, ledgerVersions, root);
+	for (const c of changelogProblems) fail('releases', `${c.component}: ${c.problem}`);
+	if (!changelogProblems.length) ok('every publishable component has its own changelog');
 }
 
 const steps: Record<string, () => void> = {
