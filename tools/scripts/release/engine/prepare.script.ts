@@ -15,6 +15,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { planRelease, loadPublishedState, manifestVersion, type PolicyOptions } from './planner.service.ts';
+import { writeComponentChangelogs } from './changelog_files.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -106,7 +107,14 @@ for (const c of plan.components) {
 	}
 }
 
-if (!dryRun) writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+if (!dryRun) {
+		writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+		// Every publishable component keeps its own changelog, written from
+		// this very plan: the entries describe what a consumer of THAT
+		// component sees.
+		const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT);
+		for (const p of written) console.log(`wrote ${p}`);
+	}
 
 if (asJson) {
 	console.log(JSON.stringify({ changes, dryRun }, null, 2));

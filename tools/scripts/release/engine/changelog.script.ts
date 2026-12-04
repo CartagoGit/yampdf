@@ -11,8 +11,10 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, type PolicyOptions } from './planner.service.ts';
+import { writeComponentChangelogs } from './changelog_files.service.ts';
 
 const args = process.argv.slice(2);
+const write = args.includes('--write');
 const flag = (name: string): string | undefined => {
 	const hit = args.find((a) => a.startsWith(`--${name}=`));
 	return hit?.slice(name.length + 3);
@@ -49,6 +51,14 @@ const entries = plan.components
 		removed: c.apiChange.removed,
 		deprecated: c.apiChange.deprecated,
 	}));
+
+// --write: also write each component's own changelog entry, so the file a
+// consumer reads describes the release they are getting.
+if (write) {
+	const written = writeComponentChangelogs(plan, registry, published.versions, published.versions.core ?? null, ROOT);
+	for (const p of written) console.log(`wrote ${p}`);
+	if (!written.length) console.log('every component changelog already documents the current version');
+}
 
 if (asJson) {
 	console.log(JSON.stringify(entries, null, 2));

@@ -56,6 +56,12 @@ if (cmd === 'open') {
 	// Tag ONLY the main merge commit, without switching the shared checkout.
 	git(['tag', '-a', `v${version}`, mainSha, '-m', `YamPdf v${version} (BSD-3-Clause)`]);
 	git(['push', 'origin', `v${version}`]);
+		// Per-component tags: each component can be released on its own, so it
+		// carries its own tag (core/v…, ts/v…, python/v…, php/v…). They point
+		// at the same main merge commit and are created in dependency order.
+		// A failure here must not undo the project tag.
+		const tagRun = run('bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`]);
+		if (tagRun !== 0) console.error('per-component tags failed — the project tag is in place; fix and re-run the tag script');
 	// Rehydrate develop from main (policy §2.5): merge, never reset.
 	git(['merge', '--ff-only', 'origin/develop']);
 	const merged = git(['merge', 'origin/main', '--no-edit', '-m', `chore: rehydrate develop from main after v${version}`], true);
