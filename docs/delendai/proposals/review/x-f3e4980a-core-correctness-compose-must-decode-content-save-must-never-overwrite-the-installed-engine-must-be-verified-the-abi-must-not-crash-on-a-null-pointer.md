@@ -2,16 +2,16 @@
 id: x-f3e4980a
 title: "Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T09:52:01.238Z
-last-transition-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
-last-correlation-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
-last-transition-from: ready
-last-transition-at: 2026-12-04T09:54:32.332Z
+last-transition-id: ae769fe3-29eb-4621-ad00-2e198cbe4a1d
+last-correlation-id: ae769fe3-29eb-4621-ad00-2e198cbe4a1d
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T11:22:26.926Z
 ---
 
 # x-f3e4980a — Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer
@@ -37,7 +37,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - global_gate: lint
 
 ### S1 — Compose decodes the source content stream instead of copying its compressed bytes
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/compose_spec.rs`
 - **Gate**: type
 - **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page). SOURCE FILES: the slice's source is `core/src/pdf/compose_service.rs` (the decode helper `append_decoded_content`, the `MAX_PAGE_CONTENT_BYTES` bound) and its test is `core/tests/compose_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/compose_service.rs` is read as `src/pdf/compose_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The declared test file is a real path the delivery changed, so the reviewer judges a file that exists.
@@ -47,9 +47,11 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page"
 - shipped-in: `494ec12a9230`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/save_spec.rs`
 - **Gate**: type
 - **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp). SOURCE FILES: the slice's source is `core/src/io/save_service.rs` (`link_into_place`, `refusal`, the staging counter) and its test is `core/tests/save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -59,9 +61,11 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
   - "`cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
 - shipped-in: `494ec12a9230`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — The installed engine is verified against the pin before it is trusted
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/engine_spec.rs`
 - **Gate**: type
 - **Decisions**: The verification uses mechanical facts only: the activation record must attest the pinned archive and the pinned version, and the binary itself must report the pinned version. The digest of the ACTIVATED binary is recorded at activation and compared on every later run. A legacy activation without a recorded binary digest is adopted once (the digest is written and the adoption is timestamped) and enforced from then on, so an upgrade does not break an existing cache. Under the offline policy a failed verification is the honest error — nothing is ever downloaded. SOURCE FILES: the slice's source is `core/src/engine/engine_manager_service.rs` (`verify_installed_at`, `file_digest`, the `binarySha256` activation record, the `verify` CLI command) and its test is `core/tests/engine_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/engine/engine_manager_service.rs` is read as `src/engine/engine_manager_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -71,9 +75,11 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test engine_spec -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used"
   - "`bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads"
 - shipped-in: `494ec12a9230`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/abi_spec.rs`
 - **Gate**: type
 - **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary. SOURCE FILES: the slice's source is `core/src/abi/capi_service.rs` (the out-pointer check, `c_string_lossy`) and its test is `core/tests/abi_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/abi/capi_service.rs` is read as `src/abi/capi_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -83,6 +89,8 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
   - "`cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
 - shipped-in: `494ec12a9230`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
