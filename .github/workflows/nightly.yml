@@ -59,6 +59,7 @@ jobs:
       - name: Full parity battery
         if: matrix.runtime == 'bun'
         run: |
+          bun test tools/scripts/release/engine/tests/
           bun run test:fixtures
           bun run test:parity
           bun run test:planner

@@ -61,6 +61,8 @@ jobs:
         run: bun run typecheck
       - name: Workflow audit (tiered CI structure)
         run: bun tools/scripts/ci/workflows.script.ts
+      - name: Release Engine tests (versioning rules are mechanical)
+        run: bun test tools/scripts/release/engine/tests/
 
   # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
   core-suite:
