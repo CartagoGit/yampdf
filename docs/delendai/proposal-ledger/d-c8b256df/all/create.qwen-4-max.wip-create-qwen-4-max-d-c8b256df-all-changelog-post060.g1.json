@@ -1,0 +1,15 @@
+{
+	"proposalId": "d-c8b256df",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/d-c8b256df-all/changelog-post060",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T03:44:09.115Z"
+}
