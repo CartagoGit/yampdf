@@ -2,16 +2,16 @@
 id: c-bca4887b
 title: "Release v0.6.1 — versions decided by the Release Engine"
 kind: chore
-status: review
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T04:19:50.572Z
-last-transition-id: 711825fe-54e2-4bac-9c95-d3f00f16baed
-last-correlation-id: 711825fe-54e2-4bac-9c95-d3f00f16baed
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T04:22:00.668Z
+last-transition-id: d593e278-d87b-4bd0-b3b1-74d4563410b8
+last-correlation-id: d593e278-d87b-4bd0-b3b1-74d4563410b8
+last-transition-from: review
+last-transition-at: 2026-12-04T04:36:51.602Z
 ---
 
 # c-bca4887b — Release v0.6.1 — versions decided by the Release Engine
@@ -50,8 +50,21 @@ The post-v0.6.0 work (Release Engine, lopdf 0.47 / tungstenite 0.30 / base64 0.2
 - review-reviewer: claude-opus-4.8
 - review-log: requested_changes by claude-opus-4.8 — DEFECT (release lockfile out of sync, in S1 declared Files): core/Cargo.toml bumped to 0.1.1 but core/Cargo.lock still pins [[package]] name=yampdf version=0.1.0. cargo check --locked exits 101 ('cannot update the lock file ... because --locked was passed'); cargo update -p yampdf --offline moves the lock yampdf 0.1.0 -> 0.1.1 (one-line change). FIX: run 'cargo update -p yampdf --offline' (or cargo build --release) in core/ and commit the Cargo.lock change on the release branch so the release tree is self-consistent (a plain cargo build currently silently rewrites the lock, dirtying the tree; core/Cargo.lock is listed in S1 Files but was never written by prepare, which only touches the manifest+ledger). Everything else verified PASS: bun install --frozen-lockfile / bun run validate / bunx tsc --noEmit all exit 0; version-honesty gate green; engine computed core 0.1.0->0.1.1, ts 0.2.0->0.2.1, python 0.2.0->0.2.1, php 0.1.0->0.1.1 (reasons+order core->ts->python->php, reproduced at 8623c4a^); release:plan deterministic (identical twice); manifests+ledger carry 0.1.1/0.2.1/0.2.1/0.1.1; package.json 0.6.1; CHANGELOG [0.6.1] 2026-12-04 engine-decided; README v0.6.1; honesty OK (no registry/macOS/Windows/1.0 claims); PR #18 OPEN develop->main green; finish guard requires MERGED + origin/main==mergeCommit + tag-on-main-only; diff stat clean.
 
+### S2 — Release Engine regenerates the Rust lockfile when it writes a version
+- **Status**: pending
+- **Files**: `tools/scripts/release/engine/prepare.script.ts`
+- **Gate**: none
+- **Decisions**: none
+- acceptance:
+  - "when prepare writes a version for a Rust component, it regenerates that crate's Cargo.lock (cargo update -p <crate> --offline, falling back to cargo generate-lockfile) so the lockfile pins the new crate version"
+  - "the delivered release leaves `cargo check --locked` exiting 0 in core/ and the working tree clean (no silent lock rewrite)"
+  - "`bun run validate` and `bunx tsc --noEmit` exit 0 and the engine suite still passes"
+
 ## acceptance
 
 - the Release Engine's prepare wrote the computed versions into the manifests and the ledger: core 0.1.1, ts 0.2.1, python 0.2.1, php 0.1.1 — and `bun run release:plan` reports them as the published set
 - package.json version is 0.6.1, CHANGELOG.md has a [0.6.1] entry (dated 2026-12-04) that states the component versions were decided by the Release Engine, and README's status line says v0.6.1
 - `bun run validate` exits 0 and `bunx tsc --noEmit` exits 0, and the version-honesty gate passes with the new ledger
+- when prepare writes a version for a Rust component, it regenerates that crate's Cargo.lock (cargo update -p <crate> --offline, falling back to cargo generate-lockfile) so the lockfile pins the new crate version
+- the delivered release leaves `cargo check --locked` exiting 0 in core/ and the working tree clean (no silent lock rewrite)
+- `bun run validate` and `bunx tsc --noEmit` exit 0 and the engine suite still passes

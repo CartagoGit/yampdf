@@ -11,6 +11,7 @@
 // agrees with them (the validate gate enforces that agreement).
 // Tools convention §3.1 (TS+Bun).
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { planRelease, loadPublishedState, manifestVersion, type PolicyOptions } from './planner.service.ts';
@@ -62,6 +63,32 @@ function writeManifestVersion(def: { manifest: string | null; versionField: stri
 	return after;
 }
 
+/**
+ * Regenerate a Rust crate's lockfile after its version changed: the lock
+ * pins the crate's own version, so it must follow the manifest.
+ */
+function syncRustLockfile(def: { manifest: string | null; path: string }): void {
+	const crateDir = join(ROOT, def.path);
+	if (!existsSync(join(crateDir, 'Cargo.lock'))) return;
+	const manifest = readFileSync(join(ROOT, def.manifest!), 'utf8');
+	const name = /^name\s*=\s*"([^"]+)"/m.exec(manifest)?.[1];
+	if (!name) return;
+	const r = spawnSync('cargo', ['update', '-p', name, '--offline'], {
+		cwd: crateDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+	});
+	if (r.status !== 0) {
+		// The offline update needs a registry index; fall back to a full
+		// lockfile generation (which needs the network).
+		const g = spawnSync('cargo', ['generate-lockfile'], {
+			cwd: crateDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
+		});
+		if (g.status !== 0) {
+			console.error(`WARNING: could not regenerate ${def.path}/Cargo.lock — the release would carry a stale lockfile`);
+			console.error((g.stderr ?? '').slice(-400));
+		}
+	}
+}
+
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const c of plan.components) {
 	if (!c.publish) continue;
@@ -71,6 +98,11 @@ for (const c of plan.components) {
 	if (!dryRun) {
 		writeFileSync(join(ROOT, def.manifest!), writeManifestVersion(def, c.nextVersion));
 		ledger.versions[c.component] = c.nextVersion;
+		// A Rust crate's lockfile pins the crate's OWN version: a manifest
+		// bump without regenerating it leaves `cargo check --locked`
+		// failing and a plain build silently rewriting the lock. The
+		// release must carry a self-consistent lockfile.
+		if (def.kind === 'rust') syncRustLockfile(def);
 	}
 }
 
