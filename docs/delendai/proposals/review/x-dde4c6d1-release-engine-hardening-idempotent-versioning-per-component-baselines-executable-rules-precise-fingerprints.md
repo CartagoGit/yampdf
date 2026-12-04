@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-04T07:48:14.240Z
 shipped-in:
   - "5620730f66a5"
+  - "fed86086b0a1"
 ---
 
 # x-dde4c6d1 — Release Engine hardening — idempotent versioning, per-component baselines, executable rules, precise fingerprints
@@ -54,7 +55,7 @@ An independent audit of the released v0.6.1 found the engine can enter a version
 - review-log: approved by claude-opus-4.8 — verified at 5620730f66a5, validate exit 0 and tests 70/70 claimed, no recorded run cited; acceptance 4/4: (1) VERIFIED: plan.script.ts shows base=core/v0.1.1, ts/v0.2.1, python/v0.2.1, php/v0.1.1 with refV=tag version; planner reads componentBaseline() tag, not the man… (2) VERIFIED on a fresh tagged clone with the reviewed engine overlaid: after run1 AND run3 manifests are identical (core 0.1.1, ts 0.3.0, python 0.3.0, php 0.2.0)… (3) VERIFIED: with ts/python/php bumping, core stays bump=none rule=docs-only publish=false (only its CHANGELOG.md changed since core/v0.1.1) (4) VERIFIED by code: release.script.ts finish invokes record.script.ts --revision=mainSha --tag, which writes lastRelease{tag,revision,versions} plus per-componen…
 
 ### S2 — The classification rules in releases/policy.json are what the engine executes
-- **Status**: review
+- **Status**: done
 - **Files**: `releases/policy.json`, `tools/scripts/release/engine/classify.service.ts`, `new:tools/scripts/release/engine/tests/policy.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -63,8 +64,10 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "changing a rule in releases/policy.json changes the engine's decision (negative proof: flip a rule's bump and the plan's outcome changes), and a rule with an unknown condition is a hard error rather than a silent default"
   - "the engine's own tests cover every rule in the policy and fail if the policy and the engine disagree"
 - shipped-in: `fed86086b0a1`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.8
+- review-log: approved by claude-opus-4.8 — verified at fed86086b0a1, validate exit 0 and tests 70/70 claimed, no recorded run cited; acceptance 3/3: (1) VERIFIED: policy.json declares 7 ordered rules each with id+condition+bump; classify.service.ts loadPolicyRules()+classifyWith() iterate the policy array and t… (2) VERIFIED empirically: flipping public-api-added minor->patch in a policy copy changed the plan (ts/python 0.3.0->0.2.2, php 0.2.0->0.1.2); setting condition=bo… (3) VERIFIED: policy.spec.ts asserts every PREDICATE is declared, every rule names a known condition, unknown condition throws, unmatched change throws, flipping a…
 
 ### S3 — Precise fingerprints: source, dependencies, build inputs, artifact
 - **Status**: review
