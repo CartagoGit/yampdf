@@ -86,7 +86,7 @@
 	--panel: #ffffff;
 	--panel-soft: #faf8f3;
 	--ink: #1c2340;
-	--muted: #6a7188;
+	--muted: #5d6479; /* AA 4.5:1 on every light surface (surface, viewer, cream) */
 	--line: #e2ddd0;
 	--line-soft: #ece8dd;
 	--accent: #2E6FD8;
@@ -112,7 +112,7 @@
 	--tk-pr: #1d5fbf;
 	--tk-vl: #a05a1f;
 	--tk-nm: #8a6d00;
-	--tk-pn: #6a7188;
+	--tk-pn: #5d6479;
 }
 [data-theme='light'] body { background: var(--surface); }
 
