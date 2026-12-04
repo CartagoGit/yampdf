@@ -176,7 +176,14 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
         hasher.update(&chunk[..n]);
         file.write_all(&chunk[..n]).map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("tmp write: {e}")))?;
     }
-    Ok(format!("{:x}", hasher.finalize()))
+    // sha2 0.11 returns a fixed-size byte array that does not implement
+    // LowerHex; format the digest byte by byte (works with 0.10 and 0.11).
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest.iter() {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    Ok(hex)
 }
 
 /// Provision the pinned engine. 'offline' NEVER downloads. Returns the binary

@@ -4,6 +4,58 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
+## [0.6.1] - 2026-12-04
+
+Work landed after v0.6.0, each piece independently peer-reviewed with
+reproduced evidence. Nothing here is published to any registry yet.
+
+The component versions in this release were DECIDED BY THE RELEASE ENGINE,
+not by hand: core 0.1.1, TypeScript 0.2.1, Python 0.2.1, PHP 0.1.1.
+
+### Added
+- **Release Engine** — every component (Rust core, TypeScript, Python, PHP)
+  now has its own SemVer line, and NO version is ever typed by a human or
+  by an AI. The engine computes fingerprints (implementation, public API,
+  contract, dependencies, package) against the LAST RELEASE, classifies the
+  impact with ordered rules, propagates it through the dependency graph and
+  prints a reviewable plan: `bun run release:plan`. `prepare` writes the
+  computed versions into the manifests, `changelog` renders the per-component
+  entries. Rules live in `releases/policy.json` (data, not code), the
+  components in `releases/components.json`, the ledger in
+  `releases/state.json`. Registry publication stays owner-gated: the engine
+  prepares and dry-runs, a human authorizes. See
+  [docs/versioning.md](docs/versioning.md).
+- **A gate that keeps versions honest**: `bun run validate` fails when a
+  manifest version differs from the ledger, when a version is not plain
+  SemVer, when a dependency is unknown, or when a publishable component is
+  missing from the ledger.
+- **A contrast gate for the preview**: the preview spec now computes the
+  WCAG ratio of every theme's ink and muted against every surface token and
+  fails below 4.5:1, naming the theme and the surface.
+
+### Changed
+- **Current libraries**: lopdf 0.42 → 0.47, tungstenite 0.24 → 0.30,
+  base64 0.22 → 0.23, sha2 0.10 → 0.11, plus actions/checkout v4 → v7 and
+  actions/cache v4 → v6. The bumps were analysed in an isolated sandbox
+  (whole core compiled, 27 tests run) before landing. The one API break —
+  sha2 0.11's digest no longer implements `LowerHex` — is handled by
+  formatting the digest byte by byte, which yields the identical lowercase
+  hex and compiles with sha2 0.10 and 0.11 alike.
+- **The Rust parity gates judge the real product surface**: the PDF and
+  planner parity gates now drive the native worker binary (framed protocol
+  v0, the surface the bindings consume) instead of compiling an ad-hoc
+  `rustc` harness, which could not resolve its dependencies on a fresh
+  runner.
+- **The CI audit checks the toolbox per JOB**: every job that consumes the
+  image (PHP legs, worker-parity and every qpdf-oracle gate) must build it
+  first — the file-level check had hidden a job that used it without
+  building it.
+
+### Fixed
+- **Preview legibility**: the light theme's muted text sat at 4.41:1 on the
+  page surface and 3.78:1 on the PDF viewer background, below WCAG AA. It
+  is now #5d6479 (4.59:1 on the darkest light surface, 5.36:1 on the page).
+
 ## [0.6.0] - 2026-12-03
 
 Sixth minor: the Rust-only architecture, structured as if designed from
