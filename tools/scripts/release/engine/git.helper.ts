@@ -58,3 +58,17 @@ export function tagRevision(tag: string): string {
 		return '';
 	}
 }
+
+/**
+ * The newest tag that is an ANCESTOR of the given revision. A tag that is
+ * not reachable from the target (e.g. a release cut on another branch) is
+ * not a valid baseline for the comparison.
+ */
+export function lastMergedTag(revision: string): string {
+	try {
+		const out = git(['tag', '--merged', revision, '--sort=-creatordate']);
+		return out.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
+	} catch {
+		return '';
+	}
+}

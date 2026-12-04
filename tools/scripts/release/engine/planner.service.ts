@@ -7,7 +7,8 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { resolveRevision, listFiles, readFile, lastReleaseTag, tagRevision } from './git.helper.ts';
+import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision } from './git.helper.ts';
+import { readFileSync } from 'node:fs';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
 import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
@@ -214,14 +215,28 @@ function describe(delta: FingerprintDelta, api: ApiChange, rule: string): string
 	}
 }
 
-/** Load the published state from releases/state.json (the release ledger). */
+/**
+ * Load the release ledger (releases/state.json). The baseline revision is
+ * the LAST RELEASE recorded there (its tag revision), so the engine always
+ * compares against what actually shipped — never against the parent of the
+ * target commit.
+ */
 export function loadPublishedState(root?: string): PublishedState {
 	const p = root ? `${root}/releases/state.json` : `${process.cwd()}/releases/state.json`;
 	try {
-		const raw = require('node:fs').readFileSync(p, 'utf8') as string;
-		return JSON.parse(raw) as PublishedState;
+		const raw = readFileSync(p, 'utf8');
+		const parsed = JSON.parse(raw) as {
+			versions?: Record<string, string>;
+			published?: Record<string, string>;
+			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string> };
+		};
+		return {
+			versions: parsed.versions ?? {},
+			adopted: parsed.published ?? {},
+			revision: parsed.lastRelease?.revision ?? '',
+		};
 	} catch {
-		return { versions: {}, adopted: {}, revision: 'HEAD~1' };
+		return { versions: {}, adopted: {}, revision: '' };
 	}
 }
 
@@ -235,6 +250,11 @@ export function loadPublishedState(root?: string): PublishedState {
 export function resolveBaseline(state: PublishedState, target: string): { revision: string; source: string } {
 	const recorded = state.revision && state.revision.length ? state.revision : '';
 	if (recorded) return { revision: recorded, source: 'recorded release' };
+	const merged = lastMergedTag(target);
+	if (merged) {
+		const rev = tagRevision(merged);
+		if (rev) return { revision: rev, source: `tag ${merged}` };
+	}
 	const tag = lastReleaseTag();
 	if (tag) {
 		const rev = tagRevision(tag);

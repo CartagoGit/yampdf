@@ -1,5 +1,5 @@
 {
-  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
+  "$comment": "Release ledger \u2014 the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
     "core": "0.1.0",
@@ -9,9 +9,14 @@
   },
   "published": {},
   "lastRelease": {
-    "tag": "",
-    "revision": "",
-    "versions": {}
+    "tag": "v0.6.0",
+    "revision": "20c338748384ddd7f7e64d8a92bee7b03a358df1",
+    "versions": {
+      "core": "0.1.0",
+      "ts": "0.2.0",
+      "python": "0.2.0",
+      "php": "0.1.0"
+    }
   },
   "publishedAt": "",
   "publishedBy": ""

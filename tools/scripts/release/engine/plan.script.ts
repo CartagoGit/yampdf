@@ -37,10 +37,7 @@ const policy: PolicyOptions = {
 	propagateBreakingToDependents: policyRaw.propagation.propagateBreakingToDependents,
 };
 
-const statePath = join(ROOT, 'releases/state.json');
-const published = existsSync(statePath)
-	? (JSON.parse(readFileSync(statePath, 'utf8')) as ReturnType<typeof loadPublishedState>)
-	: loadPublishedState(ROOT);
+const published = loadPublishedState(ROOT);
 
 const target = flag('target') ?? 'HEAD';
 // The baseline is the LAST RELEASE (recorded revision or last tag), never
