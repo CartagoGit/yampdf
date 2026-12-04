@@ -1,0 +1,107 @@
+# YamPdf versioning and releases
+
+How YamPdf versions itself, and how a release is decided. The rule that
+matters: **no human types a version, and no AI guesses one.** The Release
+Engine computes every version from the code itself, and the owner only
+approves the resulting plan.
+
+## 1. Components and their own version lines
+
+YamPdf is a monorepo of independently publishable components. Each one has
+its own SemVer line, its own changelog and its own publication cycle.
+
+| Component | Path | Registry | Tag prefix | Depends on |
+|---|---|---|---|---|
+| `core` (Rust) | `core/` | crates.io | `core/v` | — |
+| `ts` (TypeScript/JavaScript) | `bindings/ts/` | npm | `ts/v` | `core` |
+| `python` | `bindings/python/` | PyPI | `python/v` | `core` |
+| `php` | `bindings/php/` | Packagist | `php/v` | `core` |
+| `preview` (developer tool) | `tools/scripts/preview/` | — (never published) | — | `core` |
+
+The registry is the single source of truth: [`releases/components.json`](../releases/components.json).
+The rules live in [`releases/policy.json`](../releases/policy.json). What is
+actually released lives in [`releases/state.json`](../releases/state.json).
+
+Adding a language means: one registry entry + one analyzer rule. The engine
+logic does not change.
+
+## 2. What decides a version
+
+The engine compares the **last release** (the recorded revision, or the last
+git tag) with the target commit and computes fingerprints:
+
+| Fingerprint | What it covers |
+|---|---|
+| implementation | the files the component ships (tests, docs and CI excluded) |
+| publicApi | the normalized public API surface (symbols + signatures) |
+| contract | the neutral contract + the worker protocol |
+| dependencies | the production dependency set |
+| package | the packaged artifact content |
+
+From those it applies the ordered rules of `releases/policy.json`:
+
+| Detected change | Bump |
+|---|---|
+| nothing distributed changed | `none` |
+| the contract / worker protocol changed | breaking |
+| a published symbol was removed | breaking |
+| a published symbol's signature changed | breaking |
+| a published symbol was deprecated (still works) | minor |
+| a new published symbol was added | minor |
+| only the implementation changed | patch |
+
+Notes:
+
+- **The public API is compared as text, normalized.** A pure reformat (extra
+  spaces, a new comment, a different line break) is never an API change.
+- **Accumulated bumps take the maximum, never the sum.** Three patches and a
+  feature are one minor.
+- **While a component is pre-1.0, a breaking change is published as the next
+  minor** (0.x semantics), and it is recorded as breaking.
+- **A component reaches 1.0.0 independently** of the others.
+
+## 3. Propagation through the dependency graph
+
+The core is the shared dependency. When the core changes:
+
+- every binding that adopts it is published too, at least as a `patch`;
+- a binding whose own public API did not change stays at `patch`, even when
+  the core jumped a major;
+- a binding that exposes the new capability goes to `minor`;
+- a change exclusive to one language publishes **only** that language.
+
+The engine blocks any plan where a component would ship against a dependency
+version that is not being published in the same plan.
+
+## 4. The commands
+
+```bash
+bun run release:plan              # compute the plan (deterministic)
+bun tools/scripts/release/engine/prepare.script.ts      # write the computed versions
+bun tools/scripts/release/engine/changelog.script.ts    # render the changelog entries
+```
+
+- `plan` prints what would change, why (the rule that fired), the validations
+  each component needs and the publication order. It never asks anything.
+- `prepare` writes the computed versions into the manifests and the ledger.
+  It is mechanical and idempotent.
+- `changelog` renders the per-component entries from the same plan.
+
+Everything the engine does is reproducible: the same revisions always yield
+the same plan.
+
+## 5. What the owner does
+
+The owner reviews the plan and authorizes the release. Nothing else. The
+owner never chooses a version, a component, a registry or a test suite.
+
+Actual registry publication stays **owner-gated** (PROJECT-POLICY §2.6): the
+engine prepares and dry-runs; a human authorizes the upload.
+
+## 6. Protection against hand-edited versions
+
+`bun run validate` fails when a manifest version differs from the ledger,
+when a version is not plain SemVer, when a dependency is unknown, or when a
+publishable component is missing from the ledger. The engine's own test
+suite (`bun test tools/scripts/release/engine/tests/`) proves the rules are
+applied consistently.
