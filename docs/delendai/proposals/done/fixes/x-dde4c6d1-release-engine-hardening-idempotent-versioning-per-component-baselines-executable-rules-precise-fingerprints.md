@@ -2,16 +2,16 @@
 id: x-dde4c6d1
 title: "Release Engine hardening — idempotent versioning, per-component baselines, executable rules, precise fingerprints"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T07:28:04.441Z
-last-transition-id: e379d323-8c7e-4122-b832-375006d7587f
-last-correlation-id: e379d323-8c7e-4122-b832-375006d7587f
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T07:48:14.240Z
+last-transition-id: 437cdc07-7898-4935-a33f-28a6fb7868f5
+last-correlation-id: 437cdc07-7898-4935-a33f-28a6fb7868f5
+last-transition-from: review
+last-transition-at: 2026-12-04T08:43:25.274Z
 shipped-in:
   - "5620730f66a5"
   - "fed86086b0a1"
