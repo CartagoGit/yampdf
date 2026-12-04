@@ -43,13 +43,15 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
 - review-implementer: qwen-4-max
 
 ### S2 — GitHub Actions current (checkout v7, cache v6)
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "all three workflows use actions/checkout@v7 and actions/cache@v6"
   - "the three workflows still parse and `bun tools/scripts/ci/workflows.script.ts` exits 0 (the CI audit rules still hold)"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
