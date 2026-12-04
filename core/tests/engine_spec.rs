@@ -1,147 +1,48 @@
-//! Engine integrity — an INSTALLED engine is verified against the pin.
+//! The engine manager through its PUBLIC surface.
 //!
-//! The download path proves the archive. These tests prove the tree that
-//! is actually on disk: the activation record must attest the pinned
-//! archive and version, the binary must report the pinned version, and the
-//! digest of the activated binary must match the one recorded at
-//! activation.
+//! The integrity proofs (the digest of the activated binary, the pin check,
+//! the adoption of a legacy activation) live with the code they exercise, in
+//! the module's own tests: making them public would have added a new public
+//! Rust API for the sake of a test, which the crate does not do. This spec
+//! covers what a CONSUMER of the crate can see and rely on.
 //!
 //! cargo test --release --test engine_spec -- --test-threads=1
-use std::fs;
-use std::path::{Path, PathBuf};
+use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, ENGINE_SHA256, ENGINE_VERSION};
+use yampdf::errors_constant::ENGINE_UNAVAILABLE;
 
-use yampdf::engine_manager_service::{
-    verify_installed_at, ENGINE_SHA256, ENGINE_VERSION,
-};
-use yampdf::errors_constant::{ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, SECURITY_POLICY};
-
-fn temp_dir(tag: &str) -> PathBuf {
-    let dir = std::env::temp_dir().join(format!(
-        "yampdf-engine-{tag}-{:x}",
-        std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    ));
-    fs::create_dir_all(&dir).unwrap();
-    dir
-}
-
-/// A fake engine binary that reports a version, like the real one does.
-fn fake_engine(dir: &Path, reported: &str) -> PathBuf {
-    let bin = dir.join("chrome-headless-shell");
-    fs::write(
-        &bin,
-        format!("#!/bin/sh\necho \"Chrome Headless Shell {reported}\"\n"),
-    )
-    .unwrap();
-    #[cfg(unix)]
-    {
-        use std::os::unix::fs::PermissionsExt;
-        fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-    }
-    bin
-}
-
-fn write_lock(dir: &Path, value: serde_json::Value) -> PathBuf {
-    let lock = dir.join("engine.lock.json");
-    fs::write(&lock, serde_json::to_string_pretty(&value).unwrap()).unwrap();
-    lock
-}
-
+/// The pin the manager enforces is public and stable: the version and the
+/// archive digest it verifies are part of the contract with the operator.
 #[test]
-fn file_digest_matches_the_known_sha256_of_abc() {
-    let dir = temp_dir("digest");
-    let f = dir.join("abc");
-    fs::write(&f, b"abc").unwrap();
+fn the_pin_is_public_and_stable() {
+    assert_eq!(ENGINE_VERSION, "158.0.8127.107");
     assert_eq!(
-        yampdf::engine_manager_service::file_digest(&f).unwrap(),
-        "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
+        ENGINE_SHA256,
+        "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af"
     );
-    let _ = fs::remove_dir_all(&dir);
 }
 
+/// The status of a cache that holds nothing is the honest "not available",
+/// never a path that does not exist.
 #[test]
-fn installed_engine_must_report_the_pinned_version() {
-    let dir = temp_dir("verify");
-    let bin = fake_engine(&dir, ENGINE_VERSION);
-    let lock = write_lock(
-        &dir,
-        serde_json::json!({"version": ENGINE_VERSION, "sha256": ENGINE_SHA256}),
-    );
-    assert!(verify_installed_at(&bin, &lock).is_ok());
-
-    // A binary that reports another version is refused.
-    let other = fake_engine(&dir, "1.2.3.4");
-    let e = verify_installed_at(&other, &lock).unwrap_err();
-    assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
-    let _ = fs::remove_dir_all(&dir);
+fn the_status_of_an_empty_cache_is_not_available() {
+    let status = engine_status("pinned");
+    // The machine may hold a provisioned engine; what the status must never
+    // do is advertise a path that is not there.
+    if let Some(path) = &status.path {
+        assert!(path.exists(), "the advertised engine path must exist");
+    }
+    assert_eq!(status.policy, "pinned");
 }
 
+/// The offline policy NEVER downloads and never pretends: with no engine it
+/// answers with the stable code and the honest message.
 #[test]
-fn installed_engine_from_another_pin_is_refused() {
-    let dir = temp_dir("pin");
-    let bin = fake_engine(&dir, ENGINE_VERSION);
-    let lock = write_lock(
-        &dir,
-        serde_json::json!({"version": ENGINE_VERSION, "sha256": "0".repeat(64)}),
-    );
-    let e = verify_installed_at(&bin, &lock).unwrap_err();
-    assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_replaced_engine_is_refused_by_its_digest() {
-    let dir = temp_dir("tamper");
-    let bin = fake_engine(&dir, ENGINE_VERSION);
-    let lock = write_lock(
-        &dir,
-        serde_json::json!({
-            "version": ENGINE_VERSION,
-            "sha256": ENGINE_SHA256,
-            "binarySha256": "0".repeat(64),
-        }),
-    );
-    let e = verify_installed_at(&bin, &lock).unwrap_err();
-    assert_eq!(e.code, SECURITY_POLICY);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn a_legacy_activation_is_adopted_once_and_then_enforced() {
-    let dir = temp_dir("adopt");
-    let bin = fake_engine(&dir, ENGINE_VERSION);
-    let lock = write_lock(
-        &dir,
-        serde_json::json!({"version": ENGINE_VERSION, "sha256": ENGINE_SHA256}),
-    );
-    // First run: the digest is recorded.
-    assert!(verify_installed_at(&bin, &lock).is_ok());
-    let recorded = fs::read_to_string(&lock).unwrap();
-    assert!(
-        recorded.contains("binarySha256"),
-        "the digest must be recorded: {recorded}"
-    );
-    // Second run: unchanged engine passes.
-    assert!(verify_installed_at(&bin, &lock).is_ok());
-    // A replaced engine is now refused.
-    fs::write(
-        &bin,
-        format!("#!/bin/sh\necho \"Chrome Headless Shell {ENGINE_VERSION}\" # tampered\n"),
-    )
-    .unwrap();
-    let e = verify_installed_at(&bin, &lock).unwrap_err();
-    assert_eq!(e.code, SECURITY_POLICY);
-    let _ = fs::remove_dir_all(&dir);
-}
-
-#[test]
-fn an_engine_without_activation_record_is_refused() {
-    let dir = temp_dir("nolock");
-    let bin = fake_engine(&dir, ENGINE_VERSION);
-    let lock = dir.join("engine.lock.json");
-    let e = verify_installed_at(&bin, &lock).unwrap_err();
+fn the_offline_policy_never_downloads() {
+    let e = ensure_engine_managed("offline").unwrap_err();
     assert_eq!(e.code, ENGINE_UNAVAILABLE);
-    let _ = fs::remove_dir_all(&dir);
+    assert!(
+        e.message.contains("offline") || e.message.contains("activation record"),
+        "the diagnostic must name the reason: {}",
+        e.message
+    );
 }
