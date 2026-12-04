@@ -89,7 +89,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Round 2: the reviewer's finding is fixed. The helpers the proofs need (file_digest, verify_installed_at, c_string_lossy) are private again and their proofs live with the code they exercise, in the module's own internal tests, so the slice adds NO public Rust API (353b3d0). The integration specs prove only the public surface. cargo test --release: 49/49 green; bun run validate PASS.
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/abi_spec.rs`
 - **Gate**: type
 - **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary. SOURCE FILES: the slice's source is `core/src/abi/capi_service.rs` (the out-pointer check, `c_string_lossy`) and its test is `core/tests/abi_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/abi/capi_service.rs` is read as `src/abi/capi_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. REVIEW FINDING (gpt-6-luna, round 1): the delivery made `c_string_lossy` public, which — because lib.rs re-exports the module — widened the crate's public Rust API against the proposal's non-goal. FIX (353b3d0): the helper is private again and its proof lives in the module's own internal test, where an internal test can reach a private helper and a consumer cannot; the integration spec proves only the public surface (the null-pointer contract and the library version).
@@ -100,10 +100,10 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
   - "`cargo test --release --test abi_spec -- --test-threads=1` proves the slice adds NO public Rust API: the diagnostic helper is private and its proof lives with the code that does it"
 - shipped-in: `494ec12a9230`
-- review-state: changes_requested
+- review-state: in_review
 - review-implementer: qwen-4-max
-- review-reviewer: gpt-6-luna
 - review-log: requested_changes by gpt-6-luna — Changes required: core/src/abi/capi_service.rs makes c_string_lossy public (visibility added in b25358a; null-safe ABI fix is in 665549a). core/src/lib.rs publicly re-exports capi_service, so this test helper adds a new public Rust API despite the proposal non-goal that public API stay unchanged. Reproduce by inspecting `pub use abi::capi_service` and the new `pub fn c_string_lossy`; abi_spec.rs calls it through yampdf::capi_service. Keep the helper private and test its behavior internally or otherwise ensure the slice adds no public entry points. Gate evidence: `cd core && cargo test --release --test abi_spec -- --test-threads=1` exited 0 (3 passed, 0 failed); null out pointers return YAMPDF_ERR without touching output pointers, null job returns diagnostic JSON with NULL PDF and zero length, and the conversion test covers interior NUL replacement. Inspected b25358a first-parent diff and source commit 665549a.
+- review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: Round 2: the reviewer's finding is fixed. The helpers the proofs need (file_digest, verify_installed_at, c_string_lossy) are private again and their proofs live with the code they exercise, in the module's own internal tests, so the slice adds NO public Rust API (353b3d0). The integration specs prove only the public surface. cargo test --release: 49/49 green; bun run validate PASS.
 
 ## acceptance
 
