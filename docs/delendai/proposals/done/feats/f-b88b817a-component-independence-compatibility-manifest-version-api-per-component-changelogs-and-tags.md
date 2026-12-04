@@ -2,16 +2,16 @@
 id: f-b88b817a
 title: "Component independence — compatibility manifest, version API, per-component changelogs and tags"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T05:15:24.006Z
-last-transition-id: 37a44ff9-48fc-4fe8-8b15-08b555f008b4
-last-correlation-id: 37a44ff9-48fc-4fe8-8b15-08b555f008b4
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T05:38:22.442Z
+last-transition-id: 139ed570-18cf-4a5b-91bb-6cff8cd42602
+last-correlation-id: 139ed570-18cf-4a5b-91bb-6cff8cd42602
+last-transition-from: review
+last-transition-at: 2026-12-04T06:21:06.548Z
 shipped-in:
   - "44cdc42df6862bc84b7ad8bd72797967416ac8b0"
   - "b941b019ba7d6e8b60bbf2008821b497d7b4e0ca"
