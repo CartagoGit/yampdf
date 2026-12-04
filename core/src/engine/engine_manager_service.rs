@@ -174,7 +174,7 @@ fn hex(digest: &[u8]) -> String {
 }
 
 /// SHA-256 of a file on disk, hex-encoded.
-pub fn file_digest(path: &Path) -> Result<String, YamPdfError> {
+fn file_digest(path: &Path) -> Result<String, YamPdfError> {
     let mut file = fs::File::open(path)
         .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("digest open: {e}")))?;
     let mut hasher = Sha256::new();
@@ -204,15 +204,17 @@ fn read_lockfile(path: &Path) -> Option<Value> {
 /// actually on disk, with mechanical facts only — never a guess:
 ///   1. the activation record attests the verified archive and the pinned
 ///      version (a cache from another pin is refused);
-///   2. the binary itself reports the pinned version (the binary is the
-///      ground truth for its own version);
-///   3. the binary's digest matches the one recorded at activation (a
-///      replaced or corrupted engine is refused, not used silently).
+///   2. the binary's digest matches the one recorded at activation (a
+///      replaced or corrupted engine is refused, not used silently);
+///   3. only THEN the binary is executed, and it must report the pinned
+///      version (the binary is the ground truth for its own version).
 ///
-/// A legacy activation that predates the recorded binary digest is ADOPTED:
-/// the record already attests a verified archive, so the digest is written
-/// once and enforced from then on.
-pub fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
+/// The ORDER is the guarantee: the digest is compared BEFORE the binary
+/// runs, so a tampered engine is never executed. An activation that predates
+/// the recorded binary digest is REFUSED as unproven — its record says
+/// nothing about the bytes on disk, and the honest answer is to re-provision
+/// from the verified archive, not to adopt whatever is there.
+pub(crate) fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
     let lock = read_lockfile(lock_path).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -239,6 +241,35 @@ pub fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfErr
             format!("installed engine is version {recorded_version}, pin is {ENGINE_VERSION}"),
         ));
     }
+    // A revoked pin is refused BEFORE the binary is used, not only before a
+    // download: a revoked engine must never run, however it got installed.
+    if ENGINE_REVOKED.contains(&ENGINE_VERSION) {
+        return Err(YamPdfError::new(
+            SECURITY_POLICY,
+            "engine",
+            format!("pinned version {ENGINE_VERSION} is revoked"),
+        ));
+    }
+    // The digest is compared BEFORE the binary is executed. A record with no
+    // recorded digest proves nothing about these bytes: refusing is honest,
+    // adopting them would be trust on first use.
+    let recorded_binary = lock.get("binarySha256").and_then(|v| v.as_str());
+    let Some(recorded_binary) = recorded_binary else {
+        return Err(YamPdfError::new(
+            SECURITY_POLICY,
+            "engine",
+            "installed engine has no recorded binary digest (unproven); re-provision it from the verified archive",
+        ));
+    };
+    let current = file_digest(bin)?;
+    if recorded_binary != current {
+        return Err(YamPdfError::new(
+            SECURITY_POLICY,
+            "engine",
+            format!("installed engine digest mismatch: recorded {recorded_binary}, on disk {current}"),
+        ));
+    }
+    // Only a binary whose digest matches the recorded one is executed.
     let out = Command::new(bin)
         .arg("--version")
         .output()
@@ -261,28 +292,57 @@ pub fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfErr
             ),
         ));
     }
-    let current = file_digest(bin)?;
-    match lock.get("binarySha256").and_then(|v| v.as_str()) {
-        Some(recorded) if recorded != current => Err(YamPdfError::new(
-            SECURITY_POLICY,
-            "engine",
-            format!("installed engine digest mismatch: recorded {recorded}, on disk {current}"),
-        )),
-        Some(_) => Ok(()),
-        None => {
-            let mut lock = lock;
-            lock["binarySha256"] = json!(current);
-            lock["binaryDigestAdoptedAt"] = json!(chrono_lite_now());
-            fs::write(lock_path, serde_json::to_string_pretty(&lock).unwrap())
-                .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("lockfile write: {e}")))?;
-            Ok(())
-        }
-    }
+    Ok(())
 }
 
 /// Verify the installed engine in the managed cache.
 fn verify_installed(bin: &Path) -> Result<(), YamPdfError> {
     verify_installed_at(bin, &version_file())
+}
+
+/// The activation record that belongs to THIS binary.
+///
+/// The record and the binary are always in the same tree: the binary is
+/// `<engine>/chrome-headless-shell-linux64/chrome-headless-shell` and the
+/// record is `<engine>/engine.lock.json`. Looking the record up beside the
+/// binary (instead of at a fixed cache root) is what makes the verification
+/// hold in a worktree, where the engine is found by walking up to another
+/// checkout's cache.
+fn lock_file_for(bin: &Path) -> Option<PathBuf> {
+    let engine_dir = bin.parent()?.parent()?;
+    Some(engine_dir.join("engine.lock.json"))
+}
+
+/// Verify an engine that lives in the MANAGED CACHE.
+///
+/// The cache is the path the renderer uses, so this is the gate that decides
+/// whether a render may run: the activation record of that cache must attest
+/// the pinned archive and version, and the binary's digest must match the one
+/// recorded at activation. A binary found elsewhere (an operator override, a
+/// packaged copy without a record) is NOT a managed cache and is not
+/// verified here — the caller decides what an explicit approval means.
+pub(crate) fn verify_managed_engine(bin: &Path) -> Result<(), YamPdfError> {
+    let lock = lock_file_for(bin).ok_or_else(|| {
+        YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            "engine",
+            format!(
+                "engine at {} is not in a managed cache tree; it has no activation record",
+                bin.display()
+            ),
+        )
+    })?;
+    if !lock.exists() {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            "engine",
+            format!(
+                "installed engine has no activation record ({}); re-provision it",
+                lock.display()
+            ),
+        ));
+    }
+    verify_installed_at(bin, &lock)
 }
 
 /// Download with size cap + streaming SHA-256 (verified BEFORE extraction).
@@ -322,10 +382,10 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
                     // offline never downloads: the honest answer is the error.
                     return Err(e);
                 }
-                // A failed verification invalidates the cache: re-provision
-                // from the verified archive instead of using it.
-                let _ = fs::remove_dir_all(engine_root().join("chrome-headless-shell-linux64"));
-                let _ = fs::remove_file(version_file());
+                // A failed verification invalidates the cache, which is
+                // re-provisioned from the verified archive. The purge happens
+                // UNDER the provisioning lock (below), never here: two
+                // processes must not race on the same cache.
             }
         }
     }
@@ -344,6 +404,9 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
             if verify_installed(&bin_path()).is_ok() {
                 return Ok(bin_path());
             }
+            // The cache is invalid. Purging it happens HERE, under the lock:
+            // a concurrent process cannot purge a cache another one is
+            // repairing.
             let _ = fs::remove_dir_all(root.join("chrome-headless-shell-linux64"));
             let _ = fs::remove_file(version_file());
         }
