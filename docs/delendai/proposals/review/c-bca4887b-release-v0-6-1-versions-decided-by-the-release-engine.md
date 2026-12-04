@@ -55,7 +55,7 @@ The post-v0.6.0 work (Release Engine, lopdf 0.47 / tungstenite 0.30 / base64 0.2
 - review-log: approved by claude-sonnet-4.6 — verified at 0608fc086077, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 3/3: (1) verified: core/Cargo.toml=0.1.1, bindings/ts/package.json=0.2.1, bindings/python/pyproject.toml=0.2.1, bindings/php/composer.json=0.1.1, releases/state.json ha… (2) package.json version=0.6.1; CHANGELOG [0.6.1] - 2026-12-04 reads 'DECIDED BY THE RELEASE ENGINE, not by hand: core 0.1.1, TypeScript 0.2.1, Python 0.2.1, PHP 0… (3) bun run validate exit 0 (31 checks pass, including 'release engine registry, policy and ledger agree'); bunx tsc --noEmit exit 0; bun install --frozen-lockfile…
 
 ### S2 — Release Engine regenerates the Rust lockfile when it writes a version
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/prepare.script.ts`
 - **Gate**: none
 - **Decisions**: none
@@ -64,8 +64,10 @@ The post-v0.6.0 work (Release Engine, lopdf 0.47 / tungstenite 0.30 / base64 0.2
   - "the delivered release leaves `cargo check --locked` exiting 0 in core/ and the working tree clean (no silent lock rewrite)"
   - "`bun run validate` and `bunx tsc --noEmit` exit 0 and the engine suite still passes"
 - shipped-in: `0608fc086077`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-sonnet-4.6
+- review-log: approved by claude-sonnet-4.6 — verified at 0608fc086077, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 3/3: (1) tools/scripts/release/engine/prepare.script.ts contains syncRustLockfile() that runs 'cargo update -p <name> --offline' (falling back to 'cargo generate-lockfi… (2) cd core && cargo check --locked --offline: exit 0, checking yampdf v0.1.1; git status --short: empty (working tree clean) (3) bun run validate exit 0 (31 checks pass); bunx tsc --noEmit exit 0; engine suite 25 pass 0 fail (tools/scripts/release/engine/tests/engine.spec.ts, 25/25)
 
 ## acceptance
 
