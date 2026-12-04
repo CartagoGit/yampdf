@@ -31,7 +31,7 @@ The owner asked for the product to be reviewed down to the last detail, includin
 - global_gate: lint
 
 ### S1 — Light theme muted ink to AA + contrast gate
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -39,6 +39,7 @@ The owner asked for the product to be reviewed down to the last detail, includin
   - "the light theme's --muted (and the editor's plain-text token --tk-pn) is #5d6479, which measures 4.59:1 or better on every light surface (page, panel, panel-soft, viewer, code) and 5.36:1 on the page surface"
   - "a new preview gate test computes the WCAG ratio of every theme's --ink and --muted against every surface token and fails below 4.5:1 (negative proof: put the old #6a7188 back and the test must fail naming the theme and surface)"
   - "`bun test tools/scripts/preview/` exits 0 with no orphan engine processes, and `bun run validate` exits 0"
+- shipped-in: not recorded (closed without a known delivering commit)
 
 ## acceptance
 
