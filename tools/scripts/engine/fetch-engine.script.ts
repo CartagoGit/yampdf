@@ -3,7 +3,11 @@
 // wrapper over the Rust engine manager binary (yampdf-engine): the pin,
 // verification, lock and activation logic live in core. Builds the
 // binary on demand so this stays a single command. Tools convention §3.1.
-// Usage: bun tools/scripts/engine/fetch-engine.script.ts [status|pin]
+// Usage: bun tools/scripts/engine/fetch-engine.script.ts [status|pin|verify]
+//   status — what the cache holds, without touching it
+//   pin    — the pin (version + SHA-256 + URL) the manager enforces
+//   verify — re-check an ALREADY installed engine against the pin (exit 1 with
+//            the stable diagnostic when it does not match)
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +21,7 @@ if (!existsSync(BIN)) {
 	const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
 	if (r.status !== 0) process.exit(r.status ?? 1);
 }
-const cmd = process.argv[2] === 'status' ? 'status' : process.argv[2] === 'pin' ? 'pin' : 'ensure';
+const cmd = ['status', 'pin', 'verify'].includes(process.argv[2] ?? '') ? (process.argv[2] as string) : 'ensure';
 const r = spawnSync(BIN, [cmd, 'pinned'], { cwd: ROOT, encoding: 'utf8' });
 if (cmd === 'ensure') {
 	if (r.status !== 0) { console.error(r.stderr || r.stdout); process.exit(r.status ?? 1); }
@@ -28,5 +32,6 @@ if (cmd === 'ensure') {
 	console.log(j.path);
 } else {
 	process.stdout.write(r.stdout ?? '');
+	if (r.status !== 0 && r.stderr) process.stderr.write(r.stderr);
 	process.exit(r.status ?? 0);
 }
