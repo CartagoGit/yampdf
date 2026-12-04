@@ -2,12 +2,16 @@
 id: x-16123e44
 title: "Strict frames — a truncated payload is refused, not returned as a whole document"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T22:27:48.344Z
+last-transition-id: 07abb8d5-279a-4ae0-9a76-9f4b988dd52e
+last-correlation-id: 07abb8d5-279a-4ae0-9a76-9f4b988dd52e
+last-transition-from: ready
+last-transition-at: 2026-12-04T23:21:13.504Z
 ---
 
 # x-16123e44 — Strict frames — a truncated payload is refused, not returned as a whole document
