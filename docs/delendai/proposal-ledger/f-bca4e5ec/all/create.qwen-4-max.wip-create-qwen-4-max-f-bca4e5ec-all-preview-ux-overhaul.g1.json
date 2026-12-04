@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-bca4e5ec",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-bca4e5ec-all/preview-ux-overhaul",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T10:58:05.230Z"
+}
