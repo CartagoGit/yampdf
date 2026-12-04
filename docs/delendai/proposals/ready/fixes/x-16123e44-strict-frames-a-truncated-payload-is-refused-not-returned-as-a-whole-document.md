@@ -1,0 +1,81 @@
+---
+id: x-16123e44
+title: "Strict frames — a truncated payload is refused, not returned as a whole document"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-04
+delendai-version: 0.4.4
+createdAt: 2026-12-04T22:27:48.344Z
+---
+
+# x-16123e44 — Strict frames — a truncated payload is refused, not returned as a whole document
+
+## goal
+
+A truncated frame must be REFUSED, not returned as if it were whole. The framed protocol announces the length of the payload; all three bindings slice the buffer with that length and hand the result to the caller WITHOUT checking that the bytes arrived. A frame that announces 10,000 bytes and delivers 5,000 therefore yields a "PDF" that is half a document — a file that opens in some readers and fails in others, with no diagnostic anywhere. The three parsers also check that the number of results is AT LEAST the expected count, so extra frames pass unnoticed.
+
+## why
+
+An independent audit of the bindings read the three framed-protocol parsers and found that none of them verifies the payload it slices: the TypeScript parser (bindings/ts/src/client.service.ts, `buf.subarray(4 + hlen, 4 + hlen + plen)`), the Python one (bindings/python/src/yampdf/client.py) and the PHP one (bindings/php/src/Client.php, `substr($buf, $pos + 4 + $hlen, $plen)`) all take the announced length as a promise. The audit's example: a header that announces 10,000 bytes of PDF with only 5,000 delivered returns those 5,000 bytes as the document, silently. The same audit noted that the parsers check "at least the expected number of results" instead of exactly that number, so extra frames pass unnoticed. The worker itself always writes whole frames (the write-all loop), so the exposure is a corrupted or hostile transport — exactly the case a stable diagnostic exists for.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the framed protocol's format: the 4-byte length + JSON header + binary payload stays exactly as it is
+- No change to the worker's own writer
+- No new dependency in any binding
+- No change to the public API of the bindings: the same calls keep working, only malformed input is refused
+
+## slices
+
+- global_gate: lint
+
+### S1 — The TypeScript binding refuses a truncated frame
+- **Status**: pending
+- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/test/contract.test.ts`
+- **Gate**: type
+- **Decisions**: The parser refuses a frame it cannot fully read: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. A frame that announces more bytes than arrived is a TRUNCATED PDF, and returning the short bytes would hand the caller a document that opens in some readers and fails in others — the worst outcome. The stable diagnostic is IO_ERROR, the code the bindings already use for a broken transport. The corrupted fixtures are BINARY files shared by the three bindings, so the three parsers are proven against the same bytes.
+- acceptance:
+  - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes as if they were the whole PDF"
+  - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame whose HEADER is shorter than the announced length, and refuses trailing bytes that no frame claims"
+  - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame that announces more results than it delivers (the count is checked, not only a minimum)"
+  - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with a shared, binary fixture that every binding reads"
+
+### S2 — The Python binding refuses a truncated frame
+- **Status**: pending
+- **Files**: `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`
+- **Gate**: type
+- **Decisions**: The Python parser refuses a frame it cannot fully read, exactly as the TypeScript one does: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the two parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
+- acceptance:
+  - "`bun run test:worker` exits 0 and the Python binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes"
+  - "`bun run test:worker` exits 0 and the Python binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims"
+  - "`bun run test:worker` exits 0 and the Python binding refuses a frame that announces more results than it delivers"
+  - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the TypeScript binding reads"
+
+### S3 — The PHP binding refuses a truncated frame
+- **Status**: pending
+- **Files**: `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`
+- **Gate**: type
+- **Decisions**: The PHP parser refuses a frame it cannot fully read, exactly as the other two do: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the three parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
+- acceptance:
+  - "`bun run test:worker` exits 0 and the PHP binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes"
+  - "`bun run test:worker` exits 0 and the PHP binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims"
+  - "`bun run test:worker` exits 0 and the PHP binding refuses a frame that announces more results than it delivers"
+  - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the other bindings read"
+
+## acceptance
+
+- `bun run test:worker` exits 0 and the TypeScript binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes as if they were the whole PDF
+- `bun run test:worker` exits 0 and the TypeScript binding refuses a frame whose HEADER is shorter than the announced length, and refuses trailing bytes that no frame claims
+- `bun run test:worker` exits 0 and the TypeScript binding refuses a frame that announces more results than it delivers (the count is checked, not only a minimum)
+- `bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with a shared, binary fixture that every binding reads
+- `bun run test:worker` exits 0 and the Python binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes
+- `bun run test:worker` exits 0 and the Python binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims
+- `bun run test:worker` exits 0 and the Python binding refuses a frame that announces more results than it delivers
+- `bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the TypeScript binding reads
+- `bun run test:worker` exits 0 and the PHP binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes
+- `bun run test:worker` exits 0 and the PHP binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims
+- `bun run test:worker` exits 0 and the PHP binding refuses a frame that announces more results than it delivers
+- `bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with the SAME shared binary fixture the other bindings read
