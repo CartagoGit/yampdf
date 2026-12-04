@@ -2,16 +2,16 @@
 id: x-7b09457d
 title: "Preview UI — a real type hierarchy (title, section titles, legible labels)"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T06:31:51.683Z
-last-transition-id: 4856bbb5-97fd-4f09-92fd-348a1058fbf1
-last-correlation-id: 4856bbb5-97fd-4f09-92fd-348a1058fbf1
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T06:34:25.690Z
+last-transition-id: ecfa1a98-abe7-4269-8a60-6494eb61c204
+last-correlation-id: ecfa1a98-abe7-4269-8a60-6494eb61c204
+last-transition-from: review
+last-transition-at: 2026-12-04T08:46:03.792Z
 shipped-in:
   - "f348bdaefbcb0fdf59b19f379b5148b6d89a1252"
 ---
