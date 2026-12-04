@@ -12,6 +12,8 @@ last-transition-id: ae769fe3-29eb-4621-ad00-2e198cbe4a1d
 last-correlation-id: ae769fe3-29eb-4621-ad00-2e198cbe4a1d
 last-transition-from: in-progress
 last-transition-at: 2026-12-04T11:22:26.926Z
+shipped-in:
+  - "b25358a181105b9a07b2f645e9f22be93cd84473"
 ---
 
 # x-f3e4980a — Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer
@@ -51,7 +53,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - review-implementer: qwen-4-max
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
-- **Status**: review
+- **Status**: done
 - **Files**: `core/tests/save_spec.rs`
 - **Gate**: type
 - **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp). SOURCE FILES: the slice's source is `core/src/io/save_service.rs` (`link_into_place`, `refusal`, the staging counter) and its test is `core/tests/save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -61,8 +63,10 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
   - "`cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
 - shipped-in: `494ec12a9230`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at b25358a18110, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) Ran the requested gate: 4 passed, 0 failed; concurrent-writer test passed. (2) Inspected 1e8dcd8 and the integrated save_service implementation: hard_link is the commit operation and create_new is the fallback; either refuses AlreadyExist… (3) refuses_overwrite_by_default asserts IO_ERROR and unchanged old bytes; race test asserts seven losers receive IO_ERROR. (4) Inspected the monotonic STAGING_SEQ plus timestamp in staging directory names; concurrent save test passed. — Inspected b25358a first-parent diff and source implementation commit 1e8dcd8 with git show --stat and git show; ran `cd core && cargo test --release --test save_spec -- --test-threads=1`: exit 0, 4 passed, 0 failed. Exclusive hard-link/create_new placement preserves refusal semantics and staging names combine timestamp with atomic counter. No out-of-scope changes found in S2.
 
 ### S3 — The installed engine is verified against the pin before it is trusted
 - **Status**: review
