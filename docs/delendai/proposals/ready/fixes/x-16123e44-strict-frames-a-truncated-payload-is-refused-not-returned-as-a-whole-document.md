@@ -45,7 +45,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 
 ### S2 — The Python binding refuses a truncated frame
 - **Status**: pending
-- **Files**: `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`
+- **Files**: `bindings/python/src/yampdf/client.py`, `bindings/python/src/yampdf/__init__.py`, `bindings/python/tests/test_contract.py`, `bindings/python/tests/fixtures/short_header.bin`, `bindings/python/tests/fixtures/truncated_payload.bin`, `bindings/python/tests/fixtures/trailing_bytes.bin`, `bindings/python/tests/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The Python parser refuses a frame it cannot fully read, exactly as the TypeScript one does: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the two parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
 - acceptance:
