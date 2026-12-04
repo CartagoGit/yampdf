@@ -108,6 +108,17 @@ class ContractTests(unittest.TestCase):
             yampdf.save(b"x", self.label_path)
         self.assertEqual(ctx.exception.code, "IO_ERROR")
 
+    def test_version_information(self):
+        v = yampdf.version()
+        self.assertEqual(v["binding"], "python")
+        self.assertEqual(v["contractVersion"], 0)
+        self.assertEqual(v["workerProtocolVersion"], 0)
+        self.assertEqual(v["abiVersion"], 0)
+        self.assertRegex(v["bindingVersion"], r"^\d+\.\d+\.\d+$")
+        self.assertRegex(v["coreVersion"], r"^\d+\.\d+\.\d+$")
+        self.assertTrue(v["coreVersionRange"])
+        self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
+
     def test_zz_no_orphans(self):
         self.assertEqual(orphans(), "")
 

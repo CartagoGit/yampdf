@@ -7,6 +7,7 @@ import { writeFileSync, renameSync, existsSync, mkdtempSync, rmSync } from 'node
 import { join, dirname, resolve } from 'node:path';
 
 export { YamPdfBindingError, type ClientOptions, type Diagnostic };
+export { version, type YamPdfVersion } from './version.service.ts';
 
 type RenderFields = {
 	html?: string; htmlFile?: string; baseDir?: string;

@@ -5,6 +5,16 @@ engine or an explicit engine_path. No downloads on import.
 """
 from __future__ import annotations
 
+from .version_constant import (
+    ABI_VERSION,
+    BINDING,
+    BINDING_VERSION,
+    CONTRACT_VERSION,
+    CORE_VERSION,
+    CORE_VERSION_RANGE,
+    WORKER_PROTOCOL_VERSION,
+)
+
 import json
 import os
 import struct
@@ -21,6 +31,36 @@ _ROOT = Path(os.path.abspath(__file__)).parents[4]
 # at the package root) or the repo build (core/target/release/yampdf-worker).
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
 _NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
+
+
+def version() -> dict:
+    """What am I running? Binding version, certified core version, the
+    contract / worker-protocol / ABI versions and the platform.
+
+    Cheap, offline and side-effect free: it reads the GENERATED constants
+    the Release Engine writes.
+    """
+    return {
+        "binding": BINDING,
+        "bindingVersion": BINDING_VERSION,
+        "coreVersion": CORE_VERSION,
+        "coreVersionRange": CORE_VERSION_RANGE,
+        "contractVersion": CONTRACT_VERSION,
+        "workerProtocolVersion": WORKER_PROTOCOL_VERSION,
+        "abiVersion": ABI_VERSION,
+        "platform": _platform_id(),
+    }
+
+
+def _platform_id() -> str:
+    """The platform vocabulary the project uses everywhere ('linux-x64')."""
+    import platform as _platform
+    import sys as _sys
+
+    os_name = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(_sys.platform, _sys.platform)
+    machine = (_platform.machine() or "").lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine or "unknown")
+    return f"{os_name}-{arch}"
 
 
 def _worker_cmd() -> list:

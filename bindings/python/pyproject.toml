@@ -12,3 +12,7 @@ dependencies = []
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.yampdf]
+# The core version range this binding is certified against.
+core = ">=0.1.0,<0.2.0"

@@ -5,7 +5,8 @@
 	"type": "library",
 	"license": "BSD-3-Clause",
 	"require": { "php": ">=7.4" },
-	"autoload": {
+	"extra": { "yampdf-core": ">=0.1.0 <0.2.0" },
+        "autoload": {
 		"psr-4": { "YamPdf\\": "src/" },
 		"files": ["src/functions.php"]
 	}
