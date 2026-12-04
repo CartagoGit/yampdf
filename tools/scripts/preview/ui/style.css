@@ -393,8 +393,14 @@ button {
 	padding: 8px 16px;
 	border-radius: var(--radius-md);
 	border: 1px solid transparent;
-	background: linear-gradient(135deg, var(--accent-2), color-mix(in srgb, var(--accent-2) 70%, var(--accent)));
-	color: #fff;
+	/* The gradient stays inside the accent family (accent -> a darker
+	   accent). A gradient between two unrelated mid-tones can never
+	   carry a 4.5:1 ink: the light end rejects dark ink and the dark
+	   end rejects white. The ink is the theme's own --accent-ink token,
+	   so each theme pairs its accent with an ink that clears AA on
+	   both stops (worst case 6.3:1). */
+	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+	color: var(--accent-ink);
 	cursor: pointer;
 	transition: transform var(--speed-fast) var(--motion-standard),
 		box-shadow var(--speed) var(--motion-standard),
