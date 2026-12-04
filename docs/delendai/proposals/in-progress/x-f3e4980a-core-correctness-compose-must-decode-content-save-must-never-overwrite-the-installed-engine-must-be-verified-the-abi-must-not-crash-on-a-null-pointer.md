@@ -58,6 +58,7 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
   - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
   - "`cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
+- shipped-in: `494ec12a9230`
 
 ### S3 — The installed engine is verified against the pin before it is trusted
 - **Status**: pending
