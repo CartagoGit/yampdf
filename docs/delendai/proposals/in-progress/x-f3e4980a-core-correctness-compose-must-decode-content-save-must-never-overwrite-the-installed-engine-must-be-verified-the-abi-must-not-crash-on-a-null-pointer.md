@@ -74,14 +74,14 @@ An independent audit of the core found four correctness defects, all reproduced 
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
 - **Status**: pending
-- **Files**: `core/src/abi/capi_service.rs`
+- **Files**: `core/tests/abi_spec.rs`
 - **Gate**: type
-- **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary.
+- **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary. SOURCE FILES: the slice's source is `core/src/abi/capi_service.rs` (the out-pointer check, `c_string_lossy`) and its test is `core/tests/abi_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/abi/capi_service.rs` is read as `src/abi/capi_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
-  - "`cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
+  - "`cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
 - shipped-in: `494ec12a9230`
 
 ## acceptance
@@ -98,7 +98,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - `cargo test --release --test engine_spec -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version
 - `cargo test --release --test engine_spec -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used
 - `bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads
-- `cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash
-- `cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects
-- `cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0
-- `cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail
+- `cargo test --release --test abi_spec -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash
+- `cargo test --release --test abi_spec -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects
+- `cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0
+- `cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail
