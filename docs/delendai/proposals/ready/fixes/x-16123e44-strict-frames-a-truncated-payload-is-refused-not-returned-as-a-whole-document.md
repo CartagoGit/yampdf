@@ -34,7 +34,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 
 ### S1 — The TypeScript binding refuses a truncated frame
 - **Status**: pending
-- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/test/contract.test.ts`
+- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/test/contract.test.ts`, `bindings/ts/test/fixtures/short_header.bin`, `bindings/ts/test/fixtures/truncated_payload.bin`, `bindings/ts/test/fixtures/trailing_bytes.bin`, `bindings/ts/test/fixtures/two_frames.bin`, `tools/scripts/bindings/make-corruption-fixtures.script.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The parser refuses a frame it cannot fully read: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. A frame that announces more bytes than arrived is a TRUNCATED PDF, and returning the short bytes would hand the caller a document that opens in some readers and fails in others — the worst outcome. The stable diagnostic is IO_ERROR, the code the bindings already use for a broken transport. The corrupted fixtures are BINARY files shared by the three bindings, so the three parsers are proven against the same bytes.
 - acceptance:
