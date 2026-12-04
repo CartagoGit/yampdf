@@ -35,7 +35,9 @@ export function dependenciesHash(revision: string, def: ComponentDef): string {
 	const files: Array<{ path: string; content: string }> = [];
 	if (def.manifest) {
 		const c = readFile(revision, def.manifest);
-		if (c !== null) files.push({ path: def.manifest, content: c });
+		// The version is stripped: a version bump is not a dependency change
+		// (the implementation and package fingerprints do the same).
+		if (c !== null) files.push({ path: def.manifest, content: stripVersion(c, def) });
 	}
 	const lockCandidates = ['Cargo.lock', 'package-lock.json', 'bun.lock', 'bun.lockb', 'poetry.lock', 'composer.lock'];
 	for (const lock of lockCandidates) {

@@ -398,7 +398,7 @@ function checkReleaseEngine(): void {
 		}
 		if (c.publishable && !ledger.versions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
 	}
-	ok('release engine registry, policy and ledger agree (versions are engine-decided)');
+	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
 }
 
 const steps: Record<string, () => void> = {
