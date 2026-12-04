@@ -24,7 +24,7 @@ jobs:
       bindings: ${{ steps.filter.outputs.bindings }}
       tools: ${{ steps.filter.outputs.tools }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dorny/paths-filter@v3
         id: filter
         with:
@@ -50,7 +50,7 @@ jobs:
   gate:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -72,7 +72,7 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -82,7 +82,7 @@ jobs:
           workspaces: core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
@@ -109,7 +109,7 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -119,7 +119,7 @@ jobs:
           workspaces: core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
@@ -145,7 +145,7 @@ jobs:
     env:
       YAMPDF_NO_SANDBOX: '1'
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -155,7 +155,7 @@ jobs:
           workspaces: core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
