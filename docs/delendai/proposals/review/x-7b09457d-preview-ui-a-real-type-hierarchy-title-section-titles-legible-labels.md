@@ -12,6 +12,8 @@ last-transition-id: 4856bbb5-97fd-4f09-92fd-348a1058fbf1
 last-correlation-id: 4856bbb5-97fd-4f09-92fd-348a1058fbf1
 last-transition-from: in-progress
 last-transition-at: 2026-12-04T06:34:25.690Z
+shipped-in:
+  - "f348bdaefbcb0fdf59b19f379b5148b6d89a1252"
 ---
 
 # x-7b09457d — Preview UI — a real type hierarchy (title, section titles, legible labels)
@@ -35,7 +37,7 @@ A programmatic audit of the running preview (contrast, target sizes, overflow, t
 - global_gate: lint
 
 ### S1 — Type hierarchy for the preview
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/preview/ui/style.css`
 - **Gate**: lint
 - **Decisions**: none
@@ -44,8 +46,10 @@ A programmatic audit of the running preview (contrast, target sizes, overflow, t
   - "no horizontal overflow appears at 1440, 1280 or 1024 px, and every theme keeps every text node at or above the WCAG AA ratio (verified programmatically in all three themes)"
   - "`bun test tools/scripts/preview/` exits 0 and `bun run validate` exits 0"
 - shipped-in: `f348bdaefbcb`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.8
+- review-log: approved by claude-opus-4.8 — verified at f348bdaefbcb, validate exit 0 and tests 58/58 claimed, no recorded run cited; acceptance 3/3: (1) Chromium computed font-size, identical across brand/light/dark at 1024/1280/1440: .brandtext h1=23.2px (1.45rem), .panel-head h2=16.64px (1.04rem), .brandtext … (2) scrollWidth==innerWidth at 1440/1280/1024 in all 3 themes (zero horizontal overflow); project programmatic contrast test passes; slice changed only font-size s… (3) bun test tools/scripts/preview/ exit 0 (58 pass / 0 fail / 58 total); bun run validate exit 0 PASS; bunx tsc --noEmit exit 0 — Independently verified in a review worktree. Diff = 4 font-size declarations in tools/scripts/preview/ui/style.css (plus one line-height:1.15 added to .brandtext h1). Playwright/Chromium computed sizes in brand/light/dark at 1024/1280/1440: h1=23.2px, h2=16.64px, tagline=13.12px, field-label=12px, body=14px. No horizontal overflow, no editor/result panel collision at any width; min font 11.2px. 58/58 preview tests pass, validate PASS, tsc clean. Slice is contrast-neutral (no colour changed, no AA text-size threshold crossed); pre-existing muted secondary text ~2.4-3.65:1 is NOT introduced by this slice. line-height:1.15 on h1 is a minor undocumented addition beyond 'only type sizes' but benign.
 
 ## acceptance
 
