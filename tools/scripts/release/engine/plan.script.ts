@@ -14,7 +14,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, type PolicyOptions } from './planner.service.ts';
+import { planRelease, loadPublishedState, resolveBaseline, type PolicyOptions } from './planner.service.ts';
 import { resolveRevision } from './git.helper.ts';
 
 interface PolicyFile {
@@ -43,10 +43,11 @@ const published = existsSync(statePath)
 	: loadPublishedState(ROOT);
 
 const target = flag('target') ?? 'HEAD';
-// No published revision yet -> compare against the parent of the target, so
-// the first plan reports everything that has shipped so far.
-const publishedRevision = published.revision && published.revision.length ? published.revision : '';
-const baseline = flag('baseline') ?? (publishedRevision || `${target}~1`);
+// The baseline is the LAST RELEASE (recorded revision or last tag), never
+// the parent of the target commit: a diff against HEAD~1 would only see
+// the last commit and would miss every change since the release.
+const resolved = resolveBaseline(published, target);
+const baseline = flag('baseline') ?? resolved.revision;
 
 const plan = planRelease(registry, published, baseline, target, policy);
 
@@ -56,7 +57,7 @@ if (asJson) {
 }
 
 console.log('YamPdf Release Engine — deterministic plan');
-console.log(`  baseline ${plan.baseline.slice(0, 12)} → target ${plan.target.slice(0, 12)}`);
+console.log(`  baseline ${plan.baseline.slice(0, 12)} (${resolved.source}) → target ${plan.target.slice(0, 12)}`);
 console.log('');
 for (const c of plan.components) {
 	const mark = c.publish ? 'PUBLISH' : c.bump === 'none' ? 'skip   ' : 'held   ';

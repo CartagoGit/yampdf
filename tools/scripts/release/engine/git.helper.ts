@@ -35,3 +35,26 @@ export function readFile(revision: string, path: string): string | null {
 export function resolveRevision(rev: string): string {
 	return git(['rev-parse', rev]).trim();
 }
+
+/**
+ * The last release tag reachable from HEAD (empty when the repository has
+ * no tag yet). The engine compares against the last RELEASE, never against
+ * the parent of the target commit: a diff against HEAD~1 would only see
+ * the last commit and would miss every change since the release.
+ */
+export function lastReleaseTag(): string {
+	try {
+		return git(['describe', '--tags', '--abbrev=0']).trim();
+	} catch {
+		return '';
+	}
+}
+
+/** The commit a tag points at (empty when the tag does not exist). */
+export function tagRevision(tag: string): string {
+	try {
+		return git(['rev-list', '-n', '1', tag]).trim();
+	} catch {
+		return '';
+	}
+}

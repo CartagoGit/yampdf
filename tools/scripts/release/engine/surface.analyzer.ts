@@ -20,17 +20,27 @@
 import { listFiles, readFile } from './git.helper.ts';
 import type { ApiSymbol, ApiSurface } from './analyzer.model.ts';
 
-/** Strip comments and collapse whitespace so signatures compare stably. */
+/**
+ * Strip comments and canonicalize whitespace so signatures compare stably.
+ * A pure reformat (extra spaces, a new comment, a different line break)
+ * must NEVER look like a public-API change — otherwise the engine would
+ * publish a spurious breaking release. Punctuation spacing is normalized
+ * too, because signatures are compared as text.
+ */
 export function normalizeSource(src: string): string {
 	return src
 		.replace(/\/\*[\s\S]*?\*\//g, ' ')
 		.replace(/(^|[^:])\/\/[^\n]*/g, '$1 ')
 		.replace(/#[^\n]*/g, ' ')
 		.replace(/\s+/g, ' ')
+		.replace(/\s*([()\[\]{},:;])\s*/g, '$1')
+		.replace(/\s*([<>])\s*/g, '$1')
+		.replace(/\s*([=])\s*/g, '$1')
+		.replace(/\s+->\s*/g, '->')
 		.trim();
 }
 
-function rustSymbols(src: string): ApiSymbol[] {
+export function rustSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
 	const re = /pub\s+(?:unsafe\s+)?(fn|struct|enum|trait|const|type)\s+([A-Za-z0-9_]+)\s*(\([^)]*\))?\s*([^;{]*)[;{]/g;
 	let m: RegExpExecArray | null;
@@ -43,7 +53,7 @@ function rustSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
-function cAbiSymbols(src: string): ApiSymbol[] {
+export function cAbiSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
 	const re = /YAMPDF_API[^;]*?\b([a-zA-Z_][a-zA-Z0-9_]*)\s*\(([^)]*)\)\s*;/g;
 	let m: RegExpExecArray | null;
@@ -53,7 +63,7 @@ function cAbiSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
-function tsSymbols(src: string): ApiSymbol[] {
+export function tsSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
 	const re = /export\s+(?:declare\s+)?(?:async\s+)?(function|const|class|interface|type|enum)\s+([A-Za-z0-9_$]+)/g;
 	let m: RegExpExecArray | null;
@@ -68,7 +78,7 @@ function tsSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
-function pythonSymbols(src: string): ApiSymbol[] {
+export function pythonSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
 	const re = /^(?:async\s+)?(def|class)\s+([A-Za-z_][A-Za-z0-9_]*)\s*(\([^)]*\))?/gm;
 	let m: RegExpExecArray | null;
@@ -81,7 +91,7 @@ function pythonSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
-function phpSymbols(src: string): ApiSymbol[] {
+export function phpSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
 	const re = /public\s+(?:static\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/g;
 	let m: RegExpExecArray | null;

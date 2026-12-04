@@ -7,7 +7,7 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { resolveRevision, listFiles, readFile } from './git.helper.ts';
+import { resolveRevision, listFiles, readFile, lastReleaseTag, tagRevision } from './git.helper.ts';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
 import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
@@ -223,6 +223,24 @@ export function loadPublishedState(root?: string): PublishedState {
 	} catch {
 		return { versions: {}, adopted: {}, revision: 'HEAD~1' };
 	}
+}
+
+/**
+ * Resolve the baseline the engine compares against:
+ *   1. the recorded last release revision (releases/state.json),
+ *   2. the last git release tag,
+ *   3. the parent of the target (only when the repository has no release
+ *      yet — the engine says so, because that diff sees only one commit).
+ */
+export function resolveBaseline(state: PublishedState, target: string): { revision: string; source: string } {
+	const recorded = state.revision && state.revision.length ? state.revision : '';
+	if (recorded) return { revision: recorded, source: 'recorded release' };
+	const tag = lastReleaseTag();
+	if (tag) {
+		const rev = tagRevision(tag);
+		if (rev) return { revision: rev, source: `tag ${tag}` };
+	}
+	return { revision: `${target}~1`, source: 'no release yet — diffing against the parent commit only' };
 }
 
 export { loadRegistry };

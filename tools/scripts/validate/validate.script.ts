@@ -315,6 +315,7 @@ function checkShortcuts(): void {
 		'test:engine': 'tools/scripts/rust/engine-parity.script.ts',
 		'test:worker': 'tools/scripts/rust/worker-parity.script.ts',
 		package: 'tools/scripts/package/build-package.script.ts',
+		'release:plan': 'tools/scripts/release/engine/plan.script.ts',
 		smoke: 'tools/scripts/package/smoke-install.script.ts',
 	};
 	for (const [name, target] of Object.entries(required)) {
@@ -323,7 +324,7 @@ function checkShortcuts(): void {
 		if (!cmd.includes(target)) fail('package.json', `shortcut ${name} does not point at ${target}`);
 		else if (!existsSync(join(root, target))) fail('package.json', `shortcut ${name} target missing: ${target}`);
 	}
-	ok('owner shortcuts present (preview/build/validate/test/test:*/package/smoke)');
+	ok('owner shortcuts present (preview/build/validate/test/test:*/package/smoke/release:plan)');
 }
 
 function checkWorkflows(): void {
@@ -347,6 +348,59 @@ function checkWorkflows(): void {
 	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs`);
 }
 
+/**
+ * Release Engine consistency (owner rule: versions are NEVER edited by
+ * hand). The registry declares every component; the ledger declares what
+ * is actually published; the manifests carry the versions. They must agree,
+ * and every manifest version must be a plain semver. A human editing a
+ * version in a manifest without the engine fails this gate.
+ */
+function checkReleaseEngine(): void {
+	const registryPath = join(root, 'releases/components.json');
+	const ledgerPath = join(root, 'releases/state.json');
+	const policyPath = join(root, 'releases/policy.json');
+	for (const p of [registryPath, ledgerPath, policyPath]) {
+		if (!existsSync(p)) { fail('releases', `missing ${p.replace(`${root}/`, '')}`); return; }
+	}
+	let registry: { components: Record<string, { manifest: string | null; versionField: string | null; publishable: boolean; dependsOn: string[] }> };
+	let ledger: { versions: Record<string, string>; published: Record<string, string> };
+	try {
+		registry = JSON.parse(readFileSync(registryPath, 'utf8'));
+		ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+	} catch (e) {
+		fail('releases', `registry/ledger not valid JSON: ${(e as Error).message}`);
+		return;
+	}
+	const semver = /^\d+\.\d+\.\d+$/;
+	for (const [id, c] of Object.entries(registry.components)) {
+		if (!c.publishable) continue;
+		if (!c.manifest || !c.versionField) { fail('releases', `${id}: publishable without manifest/versionField`); continue; }
+		const manifestPath = join(root, c.manifest);
+		if (!existsSync(manifestPath)) { fail('releases', `${id}: manifest missing: ${c.manifest}`); continue; }
+		const raw = readFileSync(manifestPath, 'utf8');
+		const m = /^version\s*=\s*"([^"]+)"/m.exec(raw) ?? /"version"\s*:\s*"([^"]+)"/.exec(raw);
+		if (!m) { fail('releases', `${id}: no version field in ${c.manifest}`); continue; }
+		const manifestVersion = m[1]!;
+		if (!semver.test(manifestVersion)) fail('releases', `${id}: manifest version is not plain semver: ${manifestVersion}`);
+		const declared = ledger.versions[id];
+		if (declared && !semver.test(declared)) fail('releases', `${id}: ledger version is not plain semver: ${declared}`);
+		// The manifest and the ledger must agree: the engine writes both, so
+		// a mismatch means a version was edited by hand.
+		if (declared && manifestVersion !== declared) {
+			fail('releases', `${id}: manifest version ${manifestVersion} differs from the ledger ${declared} — versions are decided by the Release Engine, never by hand`);
+		}
+		const published = ledger.published[id];
+		if (published && !semver.test(published)) fail('releases', `${id}: published version is not plain semver: ${published}`);
+	}
+	for (const [id, c] of Object.entries(registry.components)) {
+		for (const dep of c.dependsOn) {
+			if (!registry.components[dep]) fail('releases', `${id}: unknown dependency ${dep}`);
+		}
+		if (c.publishable && !ledger.versions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
+	}
+	ok('release engine registry, policy and ledger agree (versions are engine-decided)');
+}
+
 const steps: Record<string, () => void> = {
 	structure: checkStructure,
 	readme: checkReadmeLinks,
@@ -360,6 +414,7 @@ const steps: Record<string, () => void> = {
 	bytecode: checkNoBytecode,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
+	releaseEngine: checkReleaseEngine,
 };
 
 console.log('yampdf validate (documents stage)');

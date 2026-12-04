@@ -1,17 +1,17 @@
 {
-  "$comment": "Release ledger — what is ACTUALLY published, per component. The engine compares against this, never against main (a component may stay unpublished for many releases). Written only after a real publication.",
+  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
-  "revision": "",
   "versions": {
-    "core": "0.6.0",
+    "core": "0.1.0",
     "ts": "0.2.0",
     "python": "0.2.0",
     "php": "0.1.0"
   },
-  "adopted": {
-    "ts": "0.6.0",
-    "python": "0.6.0",
-    "php": "0.6.0"
+  "published": {},
+  "lastRelease": {
+    "tag": "",
+    "revision": "",
+    "versions": {}
   },
   "publishedAt": "",
   "publishedBy": ""
