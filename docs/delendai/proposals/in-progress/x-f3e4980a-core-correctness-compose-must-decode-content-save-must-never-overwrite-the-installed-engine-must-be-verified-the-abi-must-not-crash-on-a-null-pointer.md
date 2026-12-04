@@ -1,0 +1,104 @@
+---
+id: x-f3e4980a
+title: "Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer"
+kind: fix
+status: in-progress
+type: proposal
+track: general
+date: 2026-12-04
+delendai-version: 0.4.4
+createdAt: 2026-12-04T09:52:01.238Z
+last-transition-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
+last-correlation-id: 5eee586d-7ae8-4eb0-9337-d29da21aae85
+last-transition-from: ready
+last-transition-at: 2026-12-04T09:54:32.332Z
+---
+
+# x-f3e4980a — Core correctness — compose must decode content, save must never overwrite, the installed engine must be verified, the ABI must not crash on a null pointer
+
+## goal
+
+The core must not corrupt, silently overwrite, trust an unverified engine or crash at the ABI boundary. Four defects, each reproduced and each fixed with a mechanical check: (1) compose copies the RAW bytes of a compressed content stream into a Form XObject that declares no filter, so the composed page renders as garbage; (2) save decides "no overwrite" with a check and then writes, so a concurrent writer can be overwritten; (3) an engine that is ALREADY installed is accepted without any verification, because the digest is only checked at download time; (4) the C ABI rejects a null out pointer and then dereferences it on the error path, killing the host process with SIGSEGV.
+
+## why
+
+An independent audit of the core found four correctness defects, all reproduced here before the fix. (1) compose_service.rs copied `s.content` — the compressed bytes — into the Form XObject whose dictionary declares no /Filter, so a page with a FlateDecode content stream was imposed as binary garbage: the reproduction shows the XObject holding the zlib header 78 9C instead of the operators. (2) save_service.rs decided "the target does not exist" with `exists()` and then renamed over it, so a writer that appeared in between was silently replaced — the guarantee was a check, not an atomic create. (3) engine_manager_service.rs verified the SHA-256 of the archive at download time and then trusted whatever sat in the cache forever: an installed engine was never compared with the pin, and the recorded version was never compared with the pinned version. (4) capi_service.rs checked `out_pdf.is_null() || out_len.is_null() || out_json.is_null()` INSIDE the closure and the error path then wrote `*out_pdf = ptr::null_mut()` — dereferencing the very pointer it had just rejected: the test binary dies with SIGSEGV.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the pinned engine version or its SHA-256
+- No contract change (job schema, error codes and the public API stay as they are)
+- No new dependency in core/
+- No behaviour change for a PDF whose content streams are not compressed
+
+## slices
+
+- global_gate: lint
+
+### S1 — Compose decodes the source content stream instead of copying its compressed bytes
+- **Status**: pending
+- **Files**: `core/src/pdf/compose_service.rs`, `core/tests/compose_spec.rs`
+- **Gate**: type
+- **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page).
+- acceptance:
+  - "`cargo test --release --test compose_spec -- --test-threads=1` exits 0 and the composed Form XObject holds the source operators (the reproduction fails before the fix: the XObject held the compressed bytes 78 9C …, not the operators)"
+  - "`cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory"
+  - "`cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page"
+  - "`cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page"
+- shipped-in: `494ec12a9230`
+
+### S2 — Save makes "no overwrite" atomic instead of a check-then-write
+- **Status**: pending
+- **Files**: `core/src/io/save_service.rs`
+- **Gate**: type
+- **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp).
+- acceptance:
+  - "`cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR"
+  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
+  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
+  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
+- shipped-in: `494ec12a9230`
+
+### S3 — The installed engine is verified against the pin before it is trusted
+- **Status**: pending
+- **Files**: `core/src/engine/engine_manager_service.rs`
+- **Gate**: type
+- **Decisions**: The verification uses mechanical facts only: the activation record must attest the pinned archive and the pinned version, and the binary itself must report the pinned version. The digest of the ACTIVATED binary is recorded at activation and compared on every later run. A legacy activation without a recorded binary digest is adopted once (the digest is written and the adoption is timestamped) and enforced from then on, so an upgrade does not break an existing cache. Under the offline policy a failed verification is the honest error — nothing is ever downloaded.
+- acceptance:
+  - "`cargo test --release --lib -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced"
+  - "`cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version"
+  - "`cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used"
+  - "`bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads"
+- shipped-in: `494ec12a9230`
+
+### S4 — The C ABI refuses a null out pointer without dereferencing it
+- **Status**: pending
+- **Files**: `core/src/abi/capi_service.rs`
+- **Gate**: type
+- **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary.
+- acceptance:
+  - "`cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash"
+  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects"
+  - "`cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
+  - "`cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
+- shipped-in: `494ec12a9230`
+
+## acceptance
+
+- `cargo test --release --test compose_spec -- --test-threads=1` exits 0 and the composed Form XObject holds the source operators (the reproduction fails before the fix: the XObject held the compressed bytes 78 9C …, not the operators)
+- `cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory
+- `cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page
+- `cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page
+- `cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR
+- `cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write
+- `cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused
+- `cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory
+- `cargo test --release --lib -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced
+- `cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version
+- `cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used
+- `bun tools/scripts/engine/fetch-engine.script.ts verify` exits 0 with a stable JSON result on a verified engine and exits 1 with the stable diagnostic otherwise; the offline policy never downloads
+- `cargo test --release --lib abi:: -- --test-threads=1` exits 0; with the check removed the same test kills the test binary with SIGSEGV (signal 11) — the reproduction of the crash
+- `cargo test --release --lib abi:: -- --test-threads=1` proves a null out pointer is refused with YAMPDF_ERR BEFORE anything is written, so the error path never dereferences the pointer it rejects
+- `cargo test --release --lib abi:: -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0
+- `cargo test --release --lib abi:: -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail
