@@ -2,12 +2,16 @@
 id: x-dde4c6d1
 title: "Release Engine hardening — idempotent versioning, per-component baselines, executable rules, precise fingerprints"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T07:28:04.441Z
+last-transition-id: e379d323-8c7e-4122-b832-375006d7587f
+last-correlation-id: e379d323-8c7e-4122-b832-375006d7587f
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T07:48:14.240Z
 ---
 
 # x-dde4c6d1 — Release Engine hardening — idempotent versioning, per-component baselines, executable rules, precise fingerprints
@@ -32,7 +36,7 @@ An independent audit of the released v0.6.1 found the engine can enter a version
 - global_gate: lint
 
 ### S1 — Idempotent versioning + per-component baselines + the ledger records the release
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/release.script.ts`, `new:tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -41,9 +45,12 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "prepare() run three times in a row leaves the manifests at the SAME version (reproduction: with the old arithmetic it moved core 0.1.1 → 0.1.2 → 0.1.3 → 0.1.4 and ts 0.2.1 → 0.3.0 → 0.4.0 → 0.5.0)"
   - "a component whose sources did not change since its own release tag is reported as unchanged and is not re-versioned, even when another component changed"
   - "the release tooling records the release it just cut in releases/state.json (tag, revision and the versions each component carried), and the ledger's recorded baseline matches the tags in git"
+- shipped-in: `5620730f66a5`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The classification rules in releases/policy.json are what the engine executes
-- **Status**: pending
+- **Status**: review
 - **Files**: `releases/policy.json`, `tools/scripts/release/engine/classify.service.ts`, `new:tools/scripts/release/engine/tests/policy.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -51,9 +58,12 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "the classification rules live in releases/policy.json as ordered, machine-readable rules (id + a declared condition + the bump), and classify.service.ts INTERPRETS them instead of re-implementing them as conditionals"
   - "changing a rule in releases/policy.json changes the engine's decision (negative proof: flip a rule's bump and the plan's outcome changes), and a rule with an unknown condition is a hard error rather than a silent default"
   - "the engine's own tests cover every rule in the policy and fail if the policy and the engine disagree"
+- shipped-in: `fed86086b0a1`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — Precise fingerprints: source, dependencies, build inputs, artifact
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `new:tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -61,6 +71,9 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "each component's fingerprint set distinguishes source (production code), dependencies (the effective production dependency set, including the crate's OWN lockfile), build inputs (everything the build reads) and the artifact (the content that actually ships)"
   - "the crate's lockfile is read from the component's own directory (not the repository root), and a lockfile outside the component's path never affects its fingerprint"
   - "a change that only touches tests, docs or CI leaves the source and artifact fingerprints untouched, and a change to the production dependency set moves the dependency fingerprint"
+- shipped-in: `fed86086b0a1`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
