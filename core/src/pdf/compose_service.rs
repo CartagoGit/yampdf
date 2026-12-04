@@ -14,6 +14,13 @@ use crate::contract::job_contract::{format_to_mm, length_to_mm};
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
 
+/// Upper bound for the DECODED content of one page (bytes).
+///
+/// Compose reads untrusted PDFs. A content stream that declares `/Filter`
+/// must be decoded before it is copied into the Form XObject, and the decode
+/// is bounded so a compression bomb cannot exhaust memory.
+const MAX_PAGE_CONTENT_BYTES: usize = 64 * 1024 * 1024;
+
 pub struct ComposeOptions {
     /// Sheet size in points [w, h].
     pub sheet_pt: [f64; 2],
@@ -69,6 +76,34 @@ fn page_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
         cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
     }
     [0.0, 0.0, 0.0, 0.0]
+}
+
+/// Decode one source content stream into plain operators and append it.
+///
+/// The bytes of a stream that declares `/Filter` are NOT operators: they are
+/// the compressed form. Copying them into the Form XObject — whose dictionary
+/// declares no filter — yields a page that renders as garbage. The content is
+/// therefore decoded first. A stream that cannot be decoded is an ERROR, never
+/// a silently empty page.
+fn append_decoded_content(op: &str, buf: &mut Vec<u8>, stream: &Stream) -> Result<(), YamPdfError> {
+    let decoded = stream
+        .decompressed_content_with_limit(MAX_PAGE_CONTENT_BYTES)
+        .map_err(|e| {
+            YamPdfError::new(
+                PDF_INVALID,
+                op,
+                format!("compose: content stream cannot be decoded: {e}"),
+            )
+        })?;
+    if buf.len() + decoded.len() > MAX_PAGE_CONTENT_BYTES {
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            op,
+            "compose: decoded page content exceeds the size limit",
+        ));
+    }
+    buf.extend_from_slice(&decoded);
+    Ok(())
 }
 
 /// Compose source PDFs onto physical sheets. Pure in-process (lopdf).
@@ -148,16 +183,28 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                 let mut buf: Vec<u8> = Vec::new();
                 match pd.get(b"Contents") {
                     Ok(Object::Reference(rid)) => {
-                        if let Ok(s) = out.get_object(*rid).and_then(|o| o.as_stream()) { buf.extend_from_slice(&s.content); }
+                        let s = out.get_object(*rid).and_then(|o| o.as_stream())
+                            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents is not a stream"))?;
+                        append_decoded_content(op, &mut buf, s)?;
                     }
                     Ok(Object::Array(arr)) => {
                         for c in arr {
                             if let Object::Reference(rid) = c {
-                                if let Ok(s) = out.get_object(*rid).and_then(|o| o.as_stream()) { buf.extend_from_slice(&s.content); buf.push(b'\n'); }
+                                let s = out.get_object(*rid).and_then(|o| o.as_stream())
+                                    .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a stream"))?;
+                                append_decoded_content(op, &mut buf, s)?;
+                                buf.push(b'\n');
                             }
                         }
                     }
-                    _ => {}
+                    Ok(Object::Stream(s)) => {
+                        append_decoded_content(op, &mut buf, s)?;
+                    }
+                    Ok(_) => {
+                        return Err(YamPdfError::new(PDF_INVALID, op, "compose: unsupported page /Contents"));
+                    }
+                    // No /Contents at all: a blank page is legitimate.
+                    Err(_) => {}
                 }
                 let res = pd.get(b"Resources").cloned().unwrap_or(Object::Dictionary(Dictionary::new()));
                 (buf, res)
