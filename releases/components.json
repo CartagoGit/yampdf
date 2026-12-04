@@ -1,5 +1,5 @@
 {
-  "$comment": "Component registry — the single source of truth for what YamPdf publishes, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "$comment": "Component registry \u2014 the single source of truth for what YamPdf publishes, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
   "schemaVersion": 1,
   "components": {
     "core": {
@@ -17,7 +17,12 @@
         "core/include/yampdf.h"
       ],
       "contract": "core/contract/job.schema.json",
-      "validations": ["cargo-test", "fixtures", "pdf-parity", "planner-parity"]
+      "validations": [
+        "cargo-test",
+        "fixtures",
+        "pdf-parity",
+        "planner-parity"
+      ]
     },
     "ts": {
       "title": "YamPdf TypeScript/JavaScript binding",
@@ -27,10 +32,18 @@
       "manifest": "bindings/ts/package.json",
       "versionField": "version",
       "tagPrefix": "ts/v",
-      "dependsOn": ["core"],
+      "dependsOn": [
+        "core"
+      ],
       "publishable": true,
-      "publicApi": ["bindings/ts/src/index.ts"],
-      "validations": ["ts-suite", "node-smoke", "worker-parity"]
+      "publicApi": [
+        "bindings/ts/src/index.ts"
+      ],
+      "validations": [
+        "ts-suite",
+        "node-smoke",
+        "worker-parity"
+      ]
     },
     "python": {
       "title": "YamPdf Python binding",
@@ -40,10 +53,17 @@
       "manifest": "bindings/python/pyproject.toml",
       "versionField": "project.version",
       "tagPrefix": "python/v",
-      "dependsOn": ["core"],
+      "dependsOn": [
+        "core"
+      ],
       "publishable": true,
-      "publicApi": ["bindings/python/src/yampdf/client_service.py"],
-      "validations": ["python-suite", "worker-parity"]
+      "publicApi": [
+        "bindings/python/src/yampdf/client.py"
+      ],
+      "validations": [
+        "python-suite",
+        "worker-parity"
+      ]
     },
     "php": {
       "title": "YamPdf PHP binding",
@@ -53,10 +73,17 @@
       "manifest": "bindings/php/composer.json",
       "versionField": "version",
       "tagPrefix": "php/v",
-      "dependsOn": ["core"],
+      "dependsOn": [
+        "core"
+      ],
       "publishable": true,
-      "publicApi": ["bindings/php/src/Client.php"],
-      "validations": ["php-suite", "worker-parity"]
+      "publicApi": [
+        "bindings/php/src/Client.php"
+      ],
+      "validations": [
+        "php-suite",
+        "worker-parity"
+      ]
     },
     "preview": {
       "title": "YamPdf preview inspector (developer tool, never published)",
@@ -66,10 +93,14 @@
       "manifest": null,
       "versionField": null,
       "tagPrefix": null,
-      "dependsOn": ["core"],
+      "dependsOn": [
+        "core"
+      ],
       "publishable": false,
       "publicApi": [],
-      "validations": ["preview-suite"]
+      "validations": [
+        "preview-suite"
+      ]
     }
   }
 }

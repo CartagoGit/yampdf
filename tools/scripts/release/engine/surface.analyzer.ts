@@ -113,7 +113,13 @@ export function extractSurface(revision: string, component: string, kind: string
 	const seen = new Set<string>();
 	for (const file of publicApi) {
 		const src = readFile(revision, file);
-		if (src === null) continue;
+		// A DECLARED public-API file that does not exist is a registry bug.
+		// Silently yielding an empty surface would blind the breaking/minor
+		// detection for that component, so it is a hard error (reviewer
+		// finding: the python path pointed at a file that never existed).
+		if (src === null) {
+			throw new Error(`${component}: declared public API file not found at this revision: ${file}`);
+		}
 		let found: ApiSymbol[] = [];
 		if (kind === 'rust') found = rustSymbols(src);
 		else if (kind === 'typescript') found = tsSymbols(src);
@@ -128,7 +134,10 @@ export function extractSurface(revision: string, component: string, kind: string
 	}
 	if (header) {
 		const src = readFile(revision, header);
-		if (src !== null) {
+		if (src === null) {
+			throw new Error(`${component}: declared public header not found at this revision: ${header}`);
+		}
+		{
 			for (const s of cAbiSymbols(src)) {
 				const key = `${header}::${s.name}`;
 				if (seen.has(key)) continue;

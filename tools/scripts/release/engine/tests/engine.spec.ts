@@ -8,9 +8,14 @@ import { test, expect } from 'bun:test';
 import { applyBump, formatVersion, maxBump, parseVersion } from '../version.helper.ts';
 import { classify } from '../classify.service.ts';
 import { diffApi } from '../analyzer.model.ts';
-import { hashFiles, hashJson } from '../hash.helper.ts';
+import { hashJson } from '../hash.helper.ts';
 import { normalizeSource, pythonSymbols, rustSymbols, tsSymbols, phpSymbols } from '../surface.analyzer.ts';
 import { loadRegistry, topoOrder, dependentsOf } from '../registry.helper.ts';
+import { extractSurface } from '../surface.analyzer.ts';
+import { stripVersion } from '../fingerprint.service.ts';
+import { hashFiles } from '../hash.helper.ts';
+import { readFileSync, existsSync } from 'node:fs';
+import { join } from 'node:path';
 
 const noDelta = {
 	implementationChanged: false,
@@ -157,6 +162,50 @@ test('registry: every component resolves and the graph is acyclic', () => {
 	const order = topoOrder(reg);
 	expect(order.length).toBe(Object.keys(reg.components).length);
 	expect(order.indexOf('core')).toBeLessThan(order.indexOf('ts'));
+});
+
+test('surface: a DECLARED but missing public-API file is a hard error', () => {
+	// Reviewer finding: a registry typo silently produced an empty surface,
+	// blinding the breaking/minor detection for that component.
+	const reg = loadRegistry();
+	for (const [id, c] of Object.entries(reg.components)) {
+		for (const file of c.publicApi) {
+			expect(existsSync(join(process.cwd(), file)), `${id} → ${file}`).toBe(true);
+		}
+	}
+	// And the analyzer itself must throw instead of returning an empty surface.
+	expect(() => extractSurface('HEAD', 'ghost', 'python', ['does/not/exist.py'])).toThrow(/not found/);
+});
+
+test('registry: every component declares a non-empty public API (except tools)', () => {
+	const reg = loadRegistry();
+	for (const [id, c] of Object.entries(reg.components)) {
+		if (!c.publishable) continue;
+		expect(c.publicApi.length, id).toBeGreaterThan(0);
+	}
+});
+
+test('surface: the real python surface is NOT empty', () => {
+	const reg = loadRegistry();
+	const def = reg.components.python!;
+	const surface = extractSurface('HEAD', 'python', 'python', def.publicApi);
+	expect(surface.symbols.length).toBeGreaterThan(0);
+	const names = surface.symbols.map((s) => s.name);
+	expect(names.some((n) => n.includes('render'))).toBe(true);
+	expect(names.some((n) => n.includes('YamPdfError'))).toBe(true);
+});
+
+test('fingerprint: a version bump alone does not change the dependency fingerprint', () => {
+	// Reviewer finding: the dependency fingerprint hashed the manifest WITH
+	// its version, so a version bump looked like a dependency change.
+	const reg = loadRegistry();
+	const def = reg.components.ts!;
+	const raw = readFileSync(def.manifest!, 'utf8');
+	const bumpedRaw = raw.replace(/"version"\s*:\s*"[^"]+"/, '"version": "9.9.9"');
+	expect(bumpedRaw).not.toBe(raw); // the replacement really happened
+	const before = hashFiles([{ path: def.manifest!, content: stripVersion(raw, def) }]);
+	const after = hashFiles([{ path: def.manifest!, content: stripVersion(bumpedRaw, def) }]);
+	expect(after).toBe(before);
 });
 
 test('registry: dependents are computed transitively', () => {
