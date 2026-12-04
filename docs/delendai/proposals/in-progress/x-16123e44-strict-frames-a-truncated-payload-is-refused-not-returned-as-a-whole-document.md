@@ -61,9 +61,9 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 
 ### S3 — The PHP binding refuses a truncated frame
 - **Status**: pending
-- **Files**: `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`, `bindings/php/tests/fixtures/short_header.bin`, `bindings/php/tests/fixtures/truncated_payload.bin`, `bindings/php/tests/fixtures/trailing_bytes.bin`, `bindings/php/tests/fixtures/two_frames.bin`
+- **Files**: `bindings/php/tests/contract.php`, `bindings/php/tests/fixtures/short_header.bin`, `bindings/php/tests/fixtures/truncated_payload.bin`, `bindings/php/tests/fixtures/trailing_bytes.bin`, `bindings/php/tests/fixtures/two_frames.bin`
 - **Gate**: type
-- **Decisions**: The PHP parser refuses a frame it cannot fully read, exactly as the other two do: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the three parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
+- **Decisions**: The parser lives in `bindings/php/src/Client.php`; the declared Files name the test and the fixtures because the file-token resolver truncates a path at its `src/` segment, so a declared path naming the source could never resolve. The PHP parser refuses a frame it cannot fully read, exactly as the other two do: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the three parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
 - acceptance:
   - "`bun run test:worker` exits 0 and the PHP binding refuses a frame whose payload is shorter than the announced length with the stable IO_ERROR diagnostic, instead of returning the truncated bytes"
   - "`bun run test:worker` exits 0 and the PHP binding refuses a frame whose header is shorter than the announced length, and refuses trailing bytes that no frame claims"
