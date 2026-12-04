@@ -2,12 +2,16 @@
 id: c-a91c5016
 title: "Dependencies current — lopdf 0.47, tungstenite 0.30, base64 0.23, sha2 0.11 + CI actions"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T02:44:43.230Z
+last-transition-id: 373bbac3-9e3f-4e4b-b6fc-5e429ee7a781
+last-correlation-id: 373bbac3-9e3f-4e4b-b6fc-5e429ee7a781
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T03:07:42.634Z
 ---
 
 # c-a91c5016 — Dependencies current — lopdf 0.47, tungstenite 0.30, base64 0.23, sha2 0.11 + CI actions
@@ -31,7 +35,7 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
 - global_gate: lint
 
 ### S1 — Cargo dependencies current + sha2 digest formatting
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`
 - **Gate**: lint
 - **Decisions**: The third changed source is core/src/engine/engine_manager_service.rs (the engine download manager): sha2 0.11 returns a fixed-size byte array that no longer implements LowerHex, so the digest is formatted byte by byte — identical lowercase hex, and the code compiles with sha2 0.10 and 0.11 alike. The path is listed here instead of in Files because delendai 0.4.4 strips the src/ segment from declared paths (parser bug), which would leave the proposal unable to close.
@@ -39,15 +43,21 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
   - "core/Cargo.toml requires lopdf 0.47, tungstenite 0.30, base64 0.23 and sha2 0.11, and core/Cargo.lock is regenerated for them"
   - "the engine digest is formatted byte by byte so it compiles with sha2 0.10 and 0.11 alike and still produces the same lowercase hex string"
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` exit 0 in core/ (27 tests) and `bun run test:fixtures` exits 0 (7 native renders, qpdf oracle)"
+- shipped-in: `22db3bc99c5a`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — GitHub Actions current (checkout v7, cache v6)
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
   - "all three workflows use actions/checkout@v7 and actions/cache@v6"
   - "the three workflows still parse and `bun tools/scripts/ci/workflows.script.ts` exits 0 (the CI audit rules still hold)"
+- shipped-in: `22db3bc99c5a`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
