@@ -4,10 +4,13 @@ All notable changes to YamPdf. Format: Keep a Changelog; versioning: SemVer.
 Releases follow PROJECT-POLICY §2: validated PR `develop`→`main`, tag on `main`
 only, then `develop` rehydrated.
 
-## [Unreleased]
+## [0.6.1] - 2026-12-04
 
 Work landed after v0.6.0, each piece independently peer-reviewed with
 reproduced evidence. Nothing here is published to any registry yet.
+
+The component versions in this release were DECIDED BY THE RELEASE ENGINE,
+not by hand: core 0.1.1, TypeScript 0.2.1, Python 0.2.1, PHP 0.1.1.
 
 ### Added
 - **Release Engine** — every component (Rust core, TypeScript, Python, PHP)
