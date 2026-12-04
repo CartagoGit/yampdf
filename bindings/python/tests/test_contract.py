@@ -108,6 +108,26 @@ class ContractTests(unittest.TestCase):
             yampdf.save(b"x", self.label_path)
         self.assertEqual(ctx.exception.code, "IO_ERROR")
 
+    def test_save_is_the_core_save_one_writer_wins(self):
+        # The binding keeps no second implementation: the write goes through
+        # the worker to the core's atomic save, so exactly ONE writer may
+        # create the file and the others are refused with the stable code.
+        import os
+        import tempfile
+        target = os.path.join(tempfile.mkdtemp(prefix="yampdf-race-"), "race.pdf")
+        outcomes = []
+        for i in range(6):
+            try:
+                yampdf.save(f"writer-{i}".encode(), target)
+                outcomes.append("written")
+            except yampdf.YamPdfError as e:
+                self.assertEqual(e.code, "IO_ERROR")
+                outcomes.append("refused")
+        self.assertEqual(outcomes.count("written"), 1)
+        self.assertEqual(outcomes.count("refused"), 5)
+        with open(target, "rb") as fh:
+            self.assertRegex(fh.read().decode(), r"^writer-\d$")
+
     def test_version_information(self):
         v = yampdf.version()
         self.assertEqual(v["binding"], "python")
