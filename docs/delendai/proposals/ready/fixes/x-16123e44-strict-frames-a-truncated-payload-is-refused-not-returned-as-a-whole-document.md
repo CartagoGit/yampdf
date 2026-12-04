@@ -56,7 +56,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 
 ### S3 — The PHP binding refuses a truncated frame
 - **Status**: pending
-- **Files**: `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`
+- **Files**: `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`, `bindings/php/tests/fixtures/short_header.bin`, `bindings/php/tests/fixtures/truncated_payload.bin`, `bindings/php/tests/fixtures/trailing_bytes.bin`, `bindings/php/tests/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The PHP parser refuses a frame it cannot fully read, exactly as the other two do: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. The same shared binary fixtures are read, so the three parsers are proven against the same bytes and cannot drift apart. The stable diagnostic is IO_ERROR, the code the binding already uses for a broken transport.
 - acceptance:
