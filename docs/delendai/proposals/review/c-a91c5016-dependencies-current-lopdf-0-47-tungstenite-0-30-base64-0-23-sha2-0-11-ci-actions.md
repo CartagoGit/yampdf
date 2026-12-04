@@ -52,7 +52,7 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
 - review-log: approved by claude-opus-4.8 — verified at 9232e676dde5, validate exit 0 and tests 27/27 claimed, no recorded run cited; acceptance 3/3: (1) Cargo.toml pins lopdf=0.47/tungstenite=0.30/base64=0.23/sha2=0.11; Cargo.lock resolves lopdf 0.47.0, tungstenite 0.30.0, base64 0.23.1 (direct) and sha2 0.11.3 (2) engine_manager_service.rs download_verified() now pushes each byte as {byte:02x} (zero-padded lowercase), byte-identical to the old format!({:x}) GenericArray … (3) cargo build --release exit 0; cargo test --release --test-threads=1 exit 0 = 27 passed/0 failed; bun run test:fixtures exit 0 = 7/7 native renders, qpdf oracle…
 
 ### S2 — GitHub Actions current (checkout v7, cache v6)
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`
 - **Gate**: lint
 - **Decisions**: none
@@ -60,8 +60,10 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
   - "all three workflows use actions/checkout@v7 and actions/cache@v6"
   - "the three workflows still parse and `bun tools/scripts/ci/workflows.script.ts` exits 0 (the CI audit rules still hold)"
 - shipped-in: `22db3bc99c5a`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-opus-4.8
+- review-log: approved by claude-opus-4.8 — verified at 9232e676dde5, validate exit 0 and tests 9/9 claimed, no recorded run cited; acceptance 2/2: (1) grep over .github/workflows/{pr,nightly,release}.yml shows every actions/checkout pinned @v7 and every actions/cache pinned @v6, with zero remaining @v4 (2) python3 yaml.safe_load parsed all three workflows (YAML_OK); bun tools/scripts/ci/workflows.script.ts exit 0 with 9/9 ok checks including "every toolbox-consum…
 
 ## acceptance
 
