@@ -85,7 +85,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - review-log: requested_changes by gpt-6-luna — Changes required: core/src/engine/engine_manager_service.rs exposes file_digest and verify_installed_at as pub (visibility added in the b25358a integration-spec commit; implementation is in 6d3609f). core/src/lib.rs publicly re-exports engine_manager_service, so these internal test helpers become new public Rust API, contrary to the proposal non-goal that the public API stay unchanged. Reproduce by inspecting `pub use engine::{engine_manager_service}` and the new `pub fn` declarations; `engine_spec.rs` currently calls both through yampdf::engine_manager_service. Keep the helpers out of the public API and adapt tests so this slice adds no public entry points. Gate evidence: `cd core && cargo test --release --test engine_spec -- --test-threads=1` exited 0 (6 passed, 0 failed); `bun tools/scripts/engine/fetch-engine.script.ts verify` exited 1 with stable JSON `ENGINE_UNAVAILABLE` because this worktree has no activation record. Inspected f2cc498 first-parent diff, b25358a first-parent diff, and source commit 6d3609f.
 
 ### S4 — The C ABI refuses a null out pointer without dereferencing it
-- **Status**: review
+- **Status**: pending
 - **Files**: `core/tests/abi_spec.rs`
 - **Gate**: type
 - **Decisions**: The out-pointer check moves BEFORE the guarded work, so the error path never touches a pointer it has rejected. The diagnostic string is built so the conversion can never fail: an interior NUL is replaced instead of panicking, because a panic must never cross the FFI boundary. SOURCE FILES: the slice's source is `core/src/abi/capi_service.rs` (the out-pointer check, `c_string_lossy`) and its test is `core/tests/abi_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/abi/capi_service.rs` is read as `src/abi/capi_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -95,8 +95,10 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test abi_spec -- --test-threads=1` proves a null job pointer is refused with the stable diagnostic JSON and the PDF pointer stays NULL with length 0"
   - "`cargo test --release --test abi_spec -- --test-threads=1` proves no panic can cross the FFI boundary: the diagnostic C string is built so the conversion can never fail"
 - shipped-in: `494ec12a9230`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — Changes required: core/src/abi/capi_service.rs makes c_string_lossy public (visibility added in b25358a; null-safe ABI fix is in 665549a). core/src/lib.rs publicly re-exports capi_service, so this test helper adds a new public Rust API despite the proposal non-goal that public API stay unchanged. Reproduce by inspecting `pub use abi::capi_service` and the new `pub fn c_string_lossy`; abi_spec.rs calls it through yampdf::capi_service. Keep the helper private and test its behavior internally or otherwise ensure the slice adds no public entry points. Gate evidence: `cd core && cargo test --release --test abi_spec -- --test-threads=1` exited 0 (3 passed, 0 failed); null out pointers return YAMPDF_ERR without touching output pointers, null job returns diagnostic JSON with NULL PDF and zero length, and the conversion test covers interior NUL replacement. Inspected b25358a first-parent diff and source commit 665549a.
 
 ## acceptance
 
