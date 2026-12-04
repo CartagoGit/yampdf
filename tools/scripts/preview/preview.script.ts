@@ -12,6 +12,9 @@ import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync }
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from './native.helper.ts';
 // Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from './native.helper.ts';
+// The core's save, through the public binding: the preview demonstrates the
+// same API a consumer uses, and keeps no second save implementation.
+import { save as coreSave } from '../../../bindings/ts/src/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -126,20 +129,13 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
-					const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
-					// explicit save, atomic rename, no overwrite by default (same
-					// guarantees as the core save_service — preview-local copy)
-					if (existsSync(path) && overwrite !== true) {
-						return json({ ok: false, code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${path}` }, 400);
-					}
-					const dir = dirname(path);
-					if (!existsSync(dir)) return json({ ok: false, code: 'RESOURCE_MISSING', operation: 'save', message: `directory does not exist: ${dir}` }, 400);
-					mkdirSync(join(dir, '.yampdf-save-tmp'), { recursive: true });
-					const tmp = join(dir, '.yampdf-save-tmp', `out-${Date.now()}.pdf`);
-					writeFileSync(tmp, session.pdf);
-					renameSync(tmp, path);
-					rmSync(join(dir, '.yampdf-save-tmp'), { recursive: true, force: true });
-					return json({ ok: true, path, bytes: session.pdf.length });
+     const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
+     // The write happens in the CORE (the worker calls the core's save),
+     // so the guarantee is the core's: an exclusive create that never
+     // replaces an existing file. The preview keeps no second save
+     // implementation that could drift from it.
+     const saved = coreSave(session.pdf, path, { overwrite: overwrite === true });
+     return json({ ok: true, path: saved, bytes: session.pdf.length });
 				}
 				return json({ ok: false, code: 'INVALID_INPUT', operation: 'preview', message: 'unknown route' }, 404);
 			} catch (e) { return errJson(e); }
