@@ -34,15 +34,33 @@ fn the_status_of_an_empty_cache_is_not_available() {
     assert_eq!(status.policy, "pinned");
 }
 
-/// The offline policy NEVER downloads and never pretends: with no engine it
-/// answers with the stable code and the honest message.
+/// The offline policy NEVER downloads.
+///
+/// It may USE an engine that is already provisioned and verified — refusing
+/// to use what is already there would be theatre — but it never fetches
+/// anything. The activation record proves it: if the offline call had
+/// downloaded, the record's timestamp would have changed.
 #[test]
 fn the_offline_policy_never_downloads() {
-    let e = ensure_engine_managed("offline").unwrap_err();
-    assert_eq!(e.code, ENGINE_UNAVAILABLE);
-    assert!(
-        e.message.contains("offline") || e.message.contains("activation record"),
-        "the diagnostic must name the reason: {}",
-        e.message
-    );
+    let record = std::path::Path::new(".cache/yampdf/engine/engine.lock.json");
+    let before = std::fs::read_to_string(record).ok();
+    let outcome = ensure_engine_managed("offline");
+    let after = std::fs::read_to_string(record).ok();
+    match outcome {
+        Ok(path) => {
+            // The engine was already there and verified: nothing was fetched.
+            assert!(path.exists(), "the offline policy hands over an engine that exists");
+            assert_eq!(before, after, "the offline policy must not change the activation record");
+        }
+        Err(e) => {
+            // Nothing to use: the honest answer is the stable code.
+            assert_eq!(e.code, ENGINE_UNAVAILABLE);
+            assert!(
+                e.message.contains("offline") || e.message.contains("activation record"),
+                "the diagnostic must name the reason: {}",
+                e.message
+            );
+            assert_eq!(before, after, "the offline policy must not change the activation record");
+        }
+    }
 }

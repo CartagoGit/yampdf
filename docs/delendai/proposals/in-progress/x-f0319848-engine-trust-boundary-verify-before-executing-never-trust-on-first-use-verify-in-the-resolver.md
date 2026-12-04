@@ -2,12 +2,16 @@
 id: x-f0319848
 title: "Engine trust boundary — verify before executing, never trust on first use, verify in the resolver"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T19:48:57.713Z
+last-transition-id: a54f7e92-bc86-43af-971c-ff8d491e021c
+last-correlation-id: a54f7e92-bc86-43af-971c-ff8d491e021c
+last-transition-from: ready
+last-transition-at: 2026-12-04T21:17:06.503Z
 ---
 
 # x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
