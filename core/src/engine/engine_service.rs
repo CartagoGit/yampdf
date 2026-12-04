@@ -65,7 +65,47 @@ pub fn resolve_engine() -> Option<PathBuf> {
 
 /// Resolve or fail with the stable code (pinned/offline never download).
 pub fn ensure_engine(policy: &str) -> Result<PathBuf, YamPdfError> {
-    resolve_engine().ok_or_else(|| {
+    ensure_engine_with_source(policy).map(|(path, _)| path)
+}
+
+/// Where the engine that will be RUN comes from, and whether that engine is
+/// PROVEN.
+///
+/// The operator overrides (YAMPDF_ENGINE / YAMPDF_CHROME) are an explicit
+/// approval: the operator chose that binary, so it is used as it is. Every
+/// other path is the managed cache, whose binary is verified against the
+/// activation record BEFORE it is handed over.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum EngineSource {
+    /// The operator named this binary: an explicit approval, not verified.
+    OperatorOverride,
+    /// The managed cache, verified against the activation record and the pin.
+    VerifiedCache,
+}
+
+/// The engine to run, with the provenance of that engine.
+///
+/// The MANAGED CACHE is verified before it is handed to the renderer: the
+/// activation record must attest the pinned archive and version, and the
+/// binary's digest must match the one recorded at activation. An
+/// unverifiable managed engine is an ERROR, never a render with an unchecked
+/// binary.
+pub(crate) fn ensure_engine_with_source(policy: &str) -> Result<(PathBuf, EngineSource), YamPdfError> {
+    // An explicit operator override stays an explicit approval.
+    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        if let Ok(env) = std::env::var(var) {
+            let p = PathBuf::from(env);
+            if !p.exists() {
+                return Err(YamPdfError::new(
+                    ENGINE_UNAVAILABLE,
+                    "render",
+                    format!("{var} points at a path that does not exist: {}", p.display()),
+                ));
+            }
+            return Ok((p, EngineSource::OperatorOverride));
+        }
+    }
+    let managed = resolve_engine().ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
             "render",
@@ -73,7 +113,15 @@ pub fn ensure_engine(policy: &str) -> Result<PathBuf, YamPdfError> {
                 "engine not provisioned (policy={policy}); run tools/scripts/engine/fetch-engine.script.ts or set YAMPDF_ENGINE"
             ),
         )
-    })
+    })?;
+    crate::engine::engine_manager_service::verify_managed_engine(&managed).map_err(|e| {
+        YamPdfError::new(
+            e.code,
+            "render",
+            format!("engine not verified (policy={policy}): {}", e.message),
+        )
+    })?;
+    Ok((managed, EngineSource::VerifiedCache))
 }
 
 /// Sandbox exception identical to the TS session: container, root, or
