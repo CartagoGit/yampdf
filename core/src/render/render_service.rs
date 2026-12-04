@@ -17,13 +17,15 @@ use tungstenite::{Message, WebSocket};
 
 use crate::engine::engine_service::{ensure_engine, no_sandbox};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
-use crate::contract::job_contract::{size_mm, RenderJob};
+use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
 pub struct RenderOptions {
     pub prefer_css_page_size: bool,
     pub size_mm: Option<[f64; 2]>,
+    /// Page margin in mm (None = no margin).
+    pub margin_mm: Option<f64>,
     pub js: bool,
     pub wait_for_network: bool,
 }
@@ -227,15 +229,19 @@ impl RenderSession {
             }
             self.send("Emulation.setEmulatedMedia", json!({"media": "print"}), Some(&session_id))?;
             let mut params = json!({"printBackground": true, "transferMode": "ReturnAsBase64"});
+            // The margin the job declares is the margin the document gets:
+            // a contract field that is validated and then thrown away would be
+            // a silent lie to the caller.
+            let margin_in = opts.margin_mm.unwrap_or(0.0) / 25.4;
             if opts.prefer_css_page_size {
                 params["preferCSSPageSize"] = json!(true);
             } else if let Some([w, h]) = opts.size_mm {
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
-                params["marginTop"] = json!(0);
-                params["marginBottom"] = json!(0);
-                params["marginLeft"] = json!(0);
-                params["marginRight"] = json!(0);
+                params["marginTop"] = json!(margin_in);
+                params["marginBottom"] = json!(margin_in);
+                params["marginLeft"] = json!(margin_in);
+                params["marginRight"] = json!(margin_in);
             }
             let r = self.send("Page.printToPDF", params, Some(&session_id))?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
@@ -324,8 +330,26 @@ fn resolve_relative(base_dir: Option<&str>, p: &str) -> PathBuf {
 /// Effective render options for a validated job (size 'css'/absent → honor @page).
 pub fn render_options(job: &RenderJob) -> Result<RenderOptions, YamPdfError> {
     let mm = size_mm(job)?;
+    let margin = margin_mm(job)?;
     let prefer_css = job.size.is_none() || job.size.as_ref().and_then(|s| s.as_str()) == Some("css");
-    Ok(RenderOptions { prefer_css_page_size: prefer_css, size_mm: mm, js: job.js, wait_for_network: job.wait_for_network })
+    // A margin that does not fit the page would produce a document whose
+    // content does not fit: the honest answer is to refuse it.
+    if let (Some(margin), Some([w, h])) = (margin, mm) {
+        if margin * 2.0 >= w.min(h) {
+            return Err(YamPdfError::new(
+                "INVALID_INPUT",
+                "render",
+                format!("margin {margin:.2}mm does not fit a {w:.2}x{h:.2}mm page"),
+            ));
+        }
+    }
+    Ok(RenderOptions {
+        prefer_css_page_size: prefer_css,
+        size_mm: mm,
+        margin_mm: margin,
+        js: job.js,
+        wait_for_network: job.wait_for_network,
+    })
 }
 
 /// Read helper used by the parity tooling (engine stderr drain on failure).
