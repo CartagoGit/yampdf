@@ -63,12 +63,13 @@ export function renderChangelog(
 	adoptedCore: string | null,
 ): string {
 	const head = header(title, registry);
-	const previous = existing && existing.includes('# ')
-		? existing.slice(existing.indexOf('\n') + 1).replace(/^#.*\n/, '')
-		: '';
-	// Keep the previous entries but drop the old header block.
-	const body = previous.replace(/^\s+/, '');
-	return `${head}\n${changelogEntry(plan, adoptedCore)}${body.startsWith('\n') ? body : `\n${body}`}`;
+	// Keep the PREVIOUS ENTRIES only: everything up to the first version
+	// heading is the old header block (title + preamble) and must be
+	// dropped, or it would be duplicated on every release.
+	const previous = existing ?? '';
+	const firstVersion = previous.indexOf('\n## ');
+	const body = firstVersion >= 0 ? previous.slice(firstVersion + 1) : '';
+	return `${head}\n${changelogEntry(plan, adoptedCore)}${body ? `\n${body}` : ''}`;
 }
 
 /**

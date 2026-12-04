@@ -9,4 +9,3 @@ nothing here is typed by hand.
 ### Changed
 - Updated YamPdf Core to 0.1.1.
 - Added: bindings/python/src/yampdf/client.py::def:version.
-

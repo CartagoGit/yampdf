@@ -8,13 +8,4 @@ nothing here is typed by hand.
 
 ### Changed
 - Updated YamPdf Core to 0.1.1.
-
-Format: Keep a Changelog; versioning: SemVer.
-Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
-nothing here is typed by hand.
-
-## 0.2.0 - 2026-12-04
-
-### Changed
-- Updated YamPdf Core to 0.1.1.
-
+- Added: bindings/ts/src/version.service.ts::function:version, bindings/ts/src/version.service.ts::interface:YamPdfVersion.

@@ -37,7 +37,8 @@
       ],
       "publishable": true,
       "publicApi": [
-        "bindings/ts/src/index.ts"
+        "bindings/ts/src/index.ts",
+        "bindings/ts/src/version.service.ts"
       ],
       "validations": [
         "ts-suite",
@@ -78,7 +79,9 @@
       ],
       "publishable": true,
       "publicApi": [
-        "bindings/php/src/Client.php"
+        "bindings/php/src/Client.php",
+        "bindings/php/src/functions.php",
+        "bindings/php/src/VersionConstant.php"
       ],
       "validations": [
         "php-suite",

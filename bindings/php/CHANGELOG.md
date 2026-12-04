@@ -8,4 +8,4 @@ nothing here is typed by hand.
 
 ### Changed
 - Updated YamPdf Core to 0.1.1.
-
+- Added: bindings/php/src/functions.php::function:version.
