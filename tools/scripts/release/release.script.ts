@@ -66,5 +66,19 @@ if (cmd === 'open') {
 	git(['merge', '--ff-only', 'origin/develop']);
 	const merged = git(['merge', 'origin/main', '--no-edit', '-m', `chore: rehydrate develop from main after v${version}`], true);
 	git(['push', 'origin', 'develop']);
+	// Record the release in the ledger: the tag, the revision it points at
+	// and the version each component carried AT THAT REVISION (read from the
+	// tagged commit, never from the working checkout). The ledger is the
+	// human-readable trace; the engine's baseline comes from each
+	// component's own release tag, so this never changes a decision — it
+	// keeps the history honest instead.
+	const rec = run('bun', ['tools/scripts/release/engine/record.script.ts', `--revision=${mainSha}`, `--tag=v${version}`]);
+	if (rec !== 0) {
+		console.error('could not record the release in releases/state.json — the tag is in place; run the record script by hand');
+	} else {
+		git(['add', 'releases/state.json']);
+		git(['commit', '-m', `chore(release): record v${version} in the release ledger`]);
+		git(['push', 'origin', 'develop']);
+	}
 	console.log(`tag v${version} on main (${mainSha.slice(0, 7)}); develop rehydrated. ${merged ? '' : '(merge needed review)'}`);
 }

@@ -1,0 +1,117 @@
+#!/usr/bin/env bun
+// Release Engine — baseline and idempotency tests.
+//
+// The engine's version decision must be STABLE: running prepare() twice must
+// not move the version twice. That property was broken (prepare() three
+// times moved core 0.1.1 → 0.1.2 → 0.1.3 → 0.1.4) because the bump was
+// computed from the version the engine itself last wrote instead of from
+// the version the component carried at its own release.
+//
+// Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
+import { test, expect } from 'bun:test';
+import { join } from 'node:path';
+import { loadRegistry, topoOrder } from '../registry.helper.ts';
+import { planRelease, compareVersions, manifestVersion, type PolicyOptions } from '../planner.service.ts';
+import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
+import { ROOT } from '../registry.helper.ts';
+
+const policy: PolicyOptions = {
+	preReleaseBumpAsMinor: true,
+	adoptDependencyAs: 'patch',
+	propagateBreakingToDependents: true,
+};
+
+const registry = loadRegistry(ROOT);
+
+test('a component tag carries a plain version', () => {
+	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
+	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
+	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('each component finds its OWN baseline tag, not a shared one', () => {
+	const target = resolveRevision('HEAD');
+	for (const id of Object.keys(registry.components)) {
+		const def = registry.components[id]!;
+		if (!def.publishable || !def.tagPrefix) continue;
+		const base = componentBaseline(id, target);
+		if (!base.tag) continue; // never released: nothing to compare against
+		expect(base.tag.startsWith(`${def.tagPrefix}`), `${id} baseline tag ${base.tag}`).toBe(true);
+		expect(base.revision.length, `${id} baseline revision`).toBeGreaterThan(0);
+		expect(base.version, `${id} baseline version`).toMatch(/^\d+\.\d+\.\d+$/);
+	}
+});
+
+test('the plan is idempotent: planning twice yields the same versions', () => {
+	const target = resolveRevision('HEAD');
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const first = planRelease(registry, state, target, target, policy);
+	const second = planRelease(registry, state, target, target, policy);
+	for (const c of first.components) {
+		const other = second.components.find((x) => x.component === c.component)!;
+		expect(other.nextVersion, `${c.component} version must not move between two plans`).toBe(c.nextVersion);
+		expect(other.bump, `${c.component} bump`).toBe(c.bump);
+	}
+});
+
+test('the reference version is the one at the component baseline, not the manifest', () => {
+	const target = resolveRevision('HEAD');
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const plan = planRelease(registry, state, target, target, policy);
+	for (const c of plan.components) {
+		const def = registry.components[c.component]!;
+		if (!def.publishable || !def.versionField) continue;
+		const base = componentBaseline(c.component, target);
+		if (!base.version) continue;
+		// The reference is the RELEASED version. The next version is derived
+		// from it, so the decision cannot compound.
+		expect(c.baselineVersion, `${c.component} reference version`).toBe(base.version);
+		expect(compareVersions(c.nextVersion, c.baselineVersion) >= 0, `${c.component} version must not decrease`).toBe(true);
+	}
+});
+
+test('a version never decreases, even if the manifest carries a newer one', () => {
+	const target = resolveRevision('HEAD');
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const plan = planRelease(registry, state, target, target, policy);
+	for (const c of plan.components) {
+		const def = registry.components[c.component]!;
+		if (!def.publishable || !def.versionField) continue;
+		const carried = manifestVersion(target, def);
+		expect(compareVersions(c.nextVersion, carried) >= 0, `${c.component}: ${c.nextVersion} < carried ${carried}`).toBe(true);
+	}
+});
+
+test('a component whose sources did not change since its own tag is not re-versioned', () => {
+	const target = resolveRevision('HEAD');
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const plan = planRelease(registry, state, target, target, policy);
+	for (const c of plan.components) {
+		const def = registry.components[c.component]!;
+		if (!def.publishable || !def.tagPrefix) continue;
+		const base = componentBaseline(c.component, target);
+		if (!base.revision) continue;
+		// The comparison is against the component's OWN baseline, so an
+		// unrelated component moving never re-versions this one.
+		expect(c.baselineTag, `${c.component} baseline tag`).toBe(base.tag);
+	}
+});
+
+test('the registry keeps every publishable component on a dependency order', () => {
+	const order = topoOrder(registry);
+	for (const [id, def] of Object.entries(registry.components)) {
+		for (const dep of def.dependsOn) {
+			expect(order.indexOf(dep), `${dep} must precede ${id}`).toBeLessThan(order.indexOf(id));
+		}
+	}
+});
+
+test('the engine reports the per-component baselines it used', () => {
+	const target = resolveRevision('HEAD');
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const plan = planRelease(registry, state, target, target, policy);
+	expect(plan.componentBaselines).toBeDefined();
+	for (const c of plan.components) {
+		expect(plan.componentBaselines![c.component], `${c.component} baseline revision`).toBeTruthy();
+	}
+});

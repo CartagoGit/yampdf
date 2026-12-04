@@ -7,7 +7,7 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision } from './git.helper.ts';
+import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision, componentBaseline } from './git.helper.ts';
 import { readFileSync } from 'node:fs';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
@@ -39,6 +39,10 @@ export interface ComponentPlan {
 	publish: boolean;
 	/** Validation suites this component requires. */
 	validations: string[];
+	/** The component's own release tag this comparison used (empty when never released). */
+	baselineTag: string;
+	/** The version the component carried at that baseline (the bump reference). */
+	baselineVersion: string;
 	/** Fingerprint evidence. */
 	fingerprints: {
 		implementation: string;
@@ -52,6 +56,8 @@ export interface ComponentPlan {
 
 export interface ReleasePlan {
 	baseline: string;
+	/** Each component's own baseline revision (its release tag). */
+	componentBaselines?: Record<string, string>;
 	target: string;
 	components: ComponentPlan[];
 	/** Components that must be published, dependencies first. */
@@ -96,13 +102,27 @@ export function planRelease(
 	policy: PolicyOptions,
 ): ReleasePlan {
 	const blockers: string[] = [];
-	const baseline = resolveRevision(baselineRevision);
+	const fallbackBaseline = resolveRevision(baselineRevision);
+	const baseline = fallbackBaseline;
 	const target = resolveRevision(targetRevision);
 	const plans: ComponentPlan[] = [];
 
-	// 1. Per-component analysis against the published baseline.
+	// 1. Per-component analysis against EACH COMPONENT'S OWN baseline.
 	for (const id of topoOrder(registry)) {
 		const def = registry.components[id]!;
+		// Every component ships its own release tag (core/v0.1.1,
+		// ts/v0.2.1, …), so every component has its OWN baseline: the
+		// newest tag of THAT component reachable from the target. Two
+		// consequences, both required:
+		//   - a component that did not change since its own tag is never
+		//     re-versioned because ANOTHER component moved;
+		//   - the reference version is the one the component carried at its
+		//     last release, so the bump never compounds. Computing it from
+		//     the version the engine itself last wrote is what made
+		//     prepare() loop (0.1.1 → 0.1.2 → 0.1.3 on three runs).
+		const componentBase = componentBaseline(id, target);
+		const baseline = componentBase.revision ? componentBase.revision : fallbackBaseline;
+
 		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined);
 		// The baseline may predate a declared file (added later): its
 		// symbols are new, not missing — so it is compared leniently.
@@ -131,11 +151,24 @@ export function planRelease(
 
 		// A non-publishable component (a developer tool) has no version: it
 		// is reported but never released.
-		const currentVersion = published.versions[id]
-			?? (def.manifest && def.versionField ? manifestVersion(target, def) : '0.0.0');
-		const nextVersion = def.manifest && def.versionField
-			? formatVersion(applyBump(parseVersion(currentVersion), bump, policy.preReleaseBumpAsMinor))
-			: currentVersion;
+		const carriedVersion = def.manifest && def.versionField
+			? manifestVersion(target, def)
+			: '0.0.0';
+		// The REFERENCE version is the one the component carried at its own
+		// last release. A component that was never released has no
+		// reference: the version it carries IS the version to publish (a
+		// first release is not a bump).
+		const referenceVersion = componentBase.version || carriedVersion;
+		let nextVersion = referenceVersion;
+		if (def.manifest && def.versionField) {
+			if (componentBase.version) {
+				nextVersion = formatVersion(applyBump(parseVersion(referenceVersion), bump, policy.preReleaseBumpAsMinor));
+			}
+			// A version NEVER decreases: if the manifest already carries
+			// something newer than the computed one, keep it.
+			if (compareVersions(carriedVersion, nextVersion) > 0) nextVersion = carriedVersion;
+		}
+		const currentVersion = carriedVersion;
 
 		plans.push({
 			component: id,
@@ -143,6 +176,8 @@ export function planRelease(
 			registry: def.registry,
 			currentVersion,
 			nextVersion,
+			baselineTag: componentBase.tag,
+			baselineVersion: referenceVersion,
 			bump,
 			rule,
 			reason: describe(delta, apiChange, rule),
@@ -196,7 +231,9 @@ export function planRelease(
 	const publishOrder = plans.filter((p) => p.publish).map((p) => p.component)
 		.sort((a, b) => topoOrder(registry).indexOf(a) - topoOrder(registry).indexOf(b));
 
-	return { baseline, target, components: plans, publishOrder, blockers };
+	const componentBaselines: Record<string, string> = {};
+	for (const p of plans) componentBaselines[p.component] = p.baselineTag || fallbackBaseline;
+	return { baseline, target, components: plans, publishOrder, blockers, componentBaselines };
 }
 
 function describe(delta: FingerprintDelta, api: ApiChange, rule: string): string {
@@ -263,6 +300,16 @@ export function resolveBaseline(state: PublishedState, target: string): { revisi
 		if (rev) return { revision: rev, source: `tag ${tag}` };
 	}
 	return { revision: `${target}~1`, source: 'no release yet — diffing against the parent commit only' };
+}
+
+/** Compare two semver strings: -1, 0 or 1. */
+export function compareVersions(a: string, b: string): number {
+	const pa = parseVersion(a);
+	const pb = parseVersion(b);
+	if (pa.major !== pb.major) return pa.major < pb.major ? -1 : 1;
+	if (pa.minor !== pb.minor) return pa.minor < pb.minor ? -1 : 1;
+	if (pa.patch !== pb.patch) return pa.patch < pb.patch ? -1 : 1;
+	return 0;
 }
 
 export { loadRegistry };
