@@ -2,12 +2,16 @@
 id: x-a46f2ba9
 title: "Preview — the primary button could never reach WCAG AA with its gradient"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T07:23:24.845Z
+last-transition-id: 7c8f5be3-5791-4f47-842b-e18e94886094
+last-correlation-id: 7c8f5be3-5791-4f47-842b-e18e94886094
+last-transition-from: in-progress
+last-transition-at: 2026-12-04T08:08:38.602Z
 ---
 
 # x-a46f2ba9 — Preview — the primary button could never reach WCAG AA with its gradient
@@ -31,7 +35,7 @@ An independent review measured the button's text against its background and foun
 - global_gate: lint
 
 ### S1 — Primary button: accent-family gradient + token ink + a gate at both stops
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -40,6 +44,9 @@ An independent review measured the button's text against its background and foun
   - "the measured contrast at BOTH gradient stops is at least 4.5:1 in all three themes: brand 9.46:1/6.35:1, light 4.79:1/6.48:1, dark 11.60:1/7.79:1"
   - "a new preview gate parses the button rule, requires the accent family and the token, and computes the ratio at both stops per theme (negative proof: restoring the previous gradient fails the gate)"
   - "`bun test tools/scripts/preview/` exits 0 and `bun run validate` exits 0"
+- shipped-in: `d5fdc645c651`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
