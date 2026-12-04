@@ -68,7 +68,7 @@ The owner requires that publishing to each package manager is decided automatica
 - review-log: approved by claude-sonnet-4.6 — verified at d297932140e4, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 4/4: (1) Ran bun run release:plan (exit 0). Output shows baseline 20c338748384 (recorded release state.json lastRelease) → target d074cb578f84. For each component: skip… (2) Ran bun tools/scripts/release/engine/prepare.script.ts --dry-run (exit 0, modified nothing). The script reads the plan, skips components with no release, and w… (3) Ran changelog.script.ts (exit 0). Output shows php 0.1.1 changelog entry with implementation-changed rule, reason (dependencies changed), no symbol additions/r… (4) bun test tools/scripts/release/engine/tests/ exit 0, 25 pass, 0 fail. Named test coverage: 'normalization: comments and whitespace never change a signature', '…
 
 ### S3 — Gate, owner shortcut and CI for the Release Engine
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/validate/validate.script.ts`, `package.json`, `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`
 - **Gate**: lint
 - **Decisions**: none
@@ -76,9 +76,11 @@ The owner requires that publishing to each package manager is decided automatica
   - "`bun run validate` fails when a manifest version differs from the ledger, when a version is not plain semver, when a dependency is unknown or when a publishable component is missing from the ledger (negative proof: change a manifest version and the gate fails naming the component)"
   - "package.json exposes `bun run release:plan` pointing at the engine plan command, and the validate gate audits that shortcut"
   - "pr.yml gate job runs the Release Engine test suite and nightly.yml runs it in the Tier-1 matrix; all three workflows still parse and the CI workflow audit passes"
-- review-state: in_review
-- review-implementer: qwen-4-max
 - shipped-in: `16f5021648b2`
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: claude-sonnet-4.6
+- review-log: approved by claude-sonnet-4.6 — verified at d297932140e4, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 3/3: (1) bun run validate exit 0 at d297932. Negative proof confirmed in prior round: mutating bindings/php/composer.json version to '9.9.9' caused validate to exit non… (2) package.json scripts.release:plan = 'bun tools/scripts/release/engine/plan.script.ts'. bun run release:plan exit 0 confirmed. validate.script.ts contains a che… (3) bun run validate (which includes the CI workflow audit) exit 0. Inspected .github/workflows/pr.yml: gate job runs bun test tools/scripts/release/engine/tests/.…
 
 ## acceptance
 
