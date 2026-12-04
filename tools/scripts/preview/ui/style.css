@@ -235,8 +235,8 @@ a { color: var(--accent); }
 	transition: transform var(--speed) var(--motion-standard);
 }
 .brandline:hover .app-logo { transform: scale(1.06) rotate(-2deg); }
-.brandtext h1 { font-size: 1.05rem; }
-.brandtext .sub { margin: 0; font-size: .74rem; color: var(--muted); }
+.brandtext h1 { font-size: 1.45rem; line-height: 1.15; }
+.brandtext .sub { margin: 0; font-size: .82rem; color: var(--muted); }
 .controls { display: flex; align-items: end; gap: var(--space-3); flex-wrap: wrap; }
 
 /* health pill */
@@ -269,7 +269,7 @@ a { color: var(--accent); }
 /* ---------- fields & custom dropdowns ---------- */
 .field { display: flex; flex-direction: column; gap: var(--space-1); min-width: 0; }
 .field-label {
-	font-size: .68rem;
+	font-size: .75rem;
 	font-weight: 600;
 	text-transform: uppercase;
 	letter-spacing: .06em;
@@ -383,7 +383,7 @@ main {
 	gap: var(--space-3);
 	margin-bottom: var(--space-3);
 }
-.panel-head h2 { font-size: .92rem; }
+.panel-head h2 { font-size: 1.04rem; }
 
 /* ---------- buttons ---------- */
 button {
