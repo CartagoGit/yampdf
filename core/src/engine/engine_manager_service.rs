@@ -174,7 +174,7 @@ fn hex(digest: &[u8]) -> String {
 }
 
 /// SHA-256 of a file on disk, hex-encoded.
-fn file_digest(path: &Path) -> Result<String, YamPdfError> {
+pub fn file_digest(path: &Path) -> Result<String, YamPdfError> {
     let mut file = fs::File::open(path)
         .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("digest open: {e}")))?;
     let mut hasher = Sha256::new();
@@ -212,7 +212,7 @@ fn read_lockfile(path: &Path) -> Option<Value> {
 /// A legacy activation that predates the recorded binary digest is ADOPTED:
 /// the record already attests a verified archive, so the digest is written
 /// once and enforced from then on.
-fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
+pub fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
     let lock = read_lockfile(lock_path).ok_or_else(|| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -443,118 +443,3 @@ pub fn cli(args: &[String]) -> i32 {
 
 /// Home helper re-exported for the CLI bin.
 pub fn home() -> PathBuf { package_home() }
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    /// A fake engine binary that reports a version, like the real one does.
-    fn fake_engine(dir: &Path, reported: &str) -> PathBuf {
-        let bin = dir.join("chrome-headless-shell");
-        fs::write(&bin, format!("#!/bin/sh\necho \"Chrome Headless Shell {reported}\"\n")).unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
-        }
-        bin
-    }
-
-    fn write_lock(dir: &Path, value: Value) -> PathBuf {
-        let lock = dir.join("engine.lock.json");
-        fs::write(&lock, serde_json::to_string_pretty(&value).unwrap()).unwrap();
-        lock
-    }
-
-    #[test]
-    fn file_digest_matches_the_known_sha256_of_abc() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-digest-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let f = dir.join("abc");
-        fs::write(&f, b"abc").unwrap();
-        assert_eq!(
-            file_digest(&f).unwrap(),
-            "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad"
-        );
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn installed_engine_must_report_the_pinned_version() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-verify-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let bin = fake_engine(&dir, ENGINE_VERSION);
-        let lock = write_lock(
-            &dir,
-            json!({"version": ENGINE_VERSION, "sha256": expected_digest()}),
-        );
-        assert!(verify_installed_at(&bin, &lock).is_ok());
-
-        // A binary that reports another version is refused.
-        let other = fake_engine(&dir, "1.2.3.4");
-        let e = verify_installed_at(&other, &lock).unwrap_err();
-        assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn installed_engine_from_another_pin_is_refused() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-pin-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let bin = fake_engine(&dir, ENGINE_VERSION);
-        let lock = write_lock(
-            &dir,
-            json!({"version": ENGINE_VERSION, "sha256": "0".repeat(64)}),
-        );
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
-        assert_eq!(e.code, ENGINE_VERSION_MISMATCH);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_replaced_engine_is_refused_by_its_digest() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-tamper-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let bin = fake_engine(&dir, ENGINE_VERSION);
-        let lock = write_lock(
-            &dir,
-            json!({"version": ENGINE_VERSION, "sha256": expected_digest(), "binarySha256": "0".repeat(64)}),
-        );
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
-        assert_eq!(e.code, SECURITY_POLICY);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn a_legacy_activation_is_adopted_once_and_then_enforced() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-adopt-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let bin = fake_engine(&dir, ENGINE_VERSION);
-        let lock = write_lock(
-            &dir,
-            json!({"version": ENGINE_VERSION, "sha256": expected_digest()}),
-        );
-        // First run: the digest is recorded.
-        assert!(verify_installed_at(&bin, &lock).is_ok());
-        let recorded = read_lockfile(&lock).unwrap();
-        assert!(recorded.get("binarySha256").is_some(), "the digest must be recorded");
-        // Second run: unchanged engine passes.
-        assert!(verify_installed_at(&bin, &lock).is_ok());
-        // A replaced engine is now refused.
-        fs::write(&bin, format!("#!/bin/sh\necho \"Chrome Headless Shell {ENGINE_VERSION}\" # tampered\n")).unwrap();
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
-        assert_eq!(e.code, SECURITY_POLICY);
-        let _ = fs::remove_dir_all(&dir);
-    }
-
-    #[test]
-    fn an_engine_without_activation_record_is_refused() {
-        let dir = std::env::temp_dir().join(format!("yampdf-engine-nolock-{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
-        fs::create_dir_all(&dir).unwrap();
-        let bin = fake_engine(&dir, ENGINE_VERSION);
-        let lock = dir.join("engine.lock.json");
-        let e = verify_installed_at(&bin, &lock).unwrap_err();
-        assert_eq!(e.code, ENGINE_UNAVAILABLE);
-        let _ = fs::remove_dir_all(&dir);
-    }
-}
