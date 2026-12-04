@@ -42,6 +42,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
   - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame whose HEADER is shorter than the announced length, and refuses trailing bytes that no frame claims"
   - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame that announces more results than it delivers (the count is checked, not only a minimum)"
   - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with a shared, binary fixture that every binding reads"
+- shipped-in: `fc2e5b836383`
 
 ### S2 — The Python binding refuses a truncated frame
 - **Status**: pending
