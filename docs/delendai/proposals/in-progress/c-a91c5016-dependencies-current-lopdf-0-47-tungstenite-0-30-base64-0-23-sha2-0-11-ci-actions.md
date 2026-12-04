@@ -31,7 +31,7 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
 - global_gate: lint
 
 ### S1 — Cargo dependencies current + sha2 digest formatting
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`, `core/src/engine/engine_manager_service.rs`
 - **Gate**: lint
 - **Decisions**: none
@@ -39,6 +39,8 @@ Dependabot has six open PRs against the released v0.6.0. Each was analysed inste
   - "core/Cargo.toml requires lopdf 0.47, tungstenite 0.30, base64 0.23 and sha2 0.11, and core/Cargo.lock is regenerated for them"
   - "the engine digest is formatted byte by byte so it compiles with sha2 0.10 and 0.11 alike and still produces the same lowercase hex string"
   - "`cargo build --release` and `cargo test --release -- --test-threads=1` exit 0 in core/ (27 tests) and `bun run test:fixtures` exits 0 (7 native renders, qpdf oracle)"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — GitHub Actions current (checkout v7, cache v6)
 - **Status**: pending
