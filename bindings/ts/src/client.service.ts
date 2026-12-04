@@ -71,19 +71,30 @@ export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}
 	return out as Buffer[];
 }
 
-function parseFrames(stdout: Buffer, expected: number): (Buffer | unknown)[] {
+/// Parse the worker's framed answer. Exported so the corruption cases can be
+/// proven against the very bytes a hostile or broken transport would send.
+export function parseFrames(stdout: Buffer, expected: number): (Buffer | unknown)[] {
 	const results: (Buffer | unknown)[] = [];
 	let buf = stdout;
 	while (buf.length > 0) {
 		if (buf.length < 4) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: 'truncated frame header' });
 		const hlen = buf.readUInt32BE(0);
+		// The header must be WHOLE: a header that announces more bytes than
+		// arrived is a truncated frame, not a shorter one.
+		if (buf.length < 4 + hlen) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `truncated frame header: ${hlen} bytes announced, ${Math.max(0, buf.length - 4)} available` });
 		const header = JSON.parse(buf.subarray(4, 4 + hlen).toString('utf8')) as Frame;
 		if (!header.ok) throw new YamPdfBindingError({ code: header.code!, operation: header.operation!, message: header.message! });
 		const plen = header.payloadLength ?? 0;
+		// The payload must be EXACTLY as long as it announces: a shorter one is
+		// a truncated document, and returning those bytes would hand the caller
+		// half a PDF as if it were whole.
+		const available = buf.length - 4 - hlen;
+		if (available < plen) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `truncated frame payload: ${plen} bytes announced, ${Math.max(0, available)} available` });
 		const payload = buf.subarray(4 + hlen, 4 + hlen + plen);
 		results.push(header.kind === 'pdf' ? Buffer.from(payload) : JSON.parse(payload.toString('utf8')));
 		buf = buf.subarray(4 + hlen + plen);
 	}
-	if (results.length < expected) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `expected ${expected} results, got ${results.length}` });
+	// The count is EXACT: extra frames are as much a lie as missing ones.
+	if (results.length !== expected) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `expected ${expected} results, got ${results.length}` });
 	return results;
 }

@@ -106,24 +106,44 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
     if r.returncode != 0:
         raise YamPdfError("IO_ERROR", "worker",
                           f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")
-    return _parse_frames(r.stdout, expected if expected is not None else len(jobs))
+    return parse_frames(r.stdout, expected if expected is not None else len(jobs))
 
 
-def _parse_frames(buf: bytes, expected: int) -> list:
+def parse_frames(buf: bytes, expected: int) -> list:
+    """Parse the worker's framed answer.
+
+    Public so the corruption cases can be proven against the very bytes a
+    hostile or broken transport would send.
+    """
     results: list = []
     pos = 0
     while pos < len(buf):
         if len(buf) - pos < 4:
             raise YamPdfError("IO_ERROR", "worker", "truncated frame header")
         (hlen,) = struct.unpack(">I", buf[pos:pos + 4])
+        # The header must be WHOLE: a header that announces more bytes than
+        # arrived is a truncated frame, not a shorter one.
+        if len(buf) - pos - 4 < hlen:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"truncated frame header: {hlen} bytes announced, "
+                              f"{max(0, len(buf) - pos - 4)} available")
         header = json.loads(buf[pos + 4:pos + 4 + hlen])
         if not header.get("ok"):
             raise YamPdfError(header["code"], header["operation"], header["message"])
         plen = header.get("payloadLength", 0)
+        # The payload must be EXACTLY as long as it announces: a shorter one is
+        # a truncated document, and returning those bytes would hand the
+        # caller half a PDF as if it were whole.
+        available = len(buf) - pos - 4 - hlen
+        if available < plen:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"truncated frame payload: {plen} bytes announced, "
+                              f"{max(0, available)} available")
         payload = buf[pos + 4 + hlen:pos + 4 + hlen + plen]
         results.append(payload if header["kind"] == "pdf" else json.loads(payload))
         pos += 4 + hlen + plen
-    if len(results) < expected:
+    # The count is EXACT: extra frames are as much a lie as missing ones.
+    if len(results) != expected:
         raise YamPdfError("IO_ERROR", "worker",
                           f"expected {expected} results, got {len(results)}")
     return results

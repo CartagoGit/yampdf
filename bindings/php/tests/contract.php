@@ -31,6 +31,48 @@ $label = [
     'size' => ['100mm', '50mm'],
 ];
 
+
+// A frame that announces a payload that never arrived: returning the short
+// bytes would hand the caller half a PDF as if it were whole.
+$fixtures = __DIR__ . '/fixtures';
+foreach ([
+    'truncated_payload.bin' => '/truncated frame payload/',
+    'short_header.bin' => '/truncated frame header/',
+    'trailing_bytes.bin' => '/expected 1 results, got 2|truncated/',
+    'two_frames.bin' => '/expected 1 results, got 2/',
+] as $file => $pattern) {
+    $raw = file_get_contents($fixtures . '/' . $file);
+    $refused = false;
+    try {
+        $client->parseFrames((string) $raw, 1);
+    } catch (YamPdfException $e) {
+        $refused = $e->errorCode === 'IO_ERROR' && preg_match($pattern, $e->getMessage()) === 1;
+    }
+    check($refused, 'a corrupted frame is refused: ' . $file);
+}
+
+// The bytes are copied, never re-created: a drift here would mean one
+// binding is proven against different corruption than another.
+$sharedDirs = [
+    $fixtures,
+    $root . '/bindings/ts/test/fixtures',
+    $root . '/bindings/python/tests/fixtures',
+];
+$sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin'];
+$identical = true;
+foreach ($sharedNames as $name) {
+    $copies = [];
+    foreach ($sharedDirs as $dir) {
+        $copies[] = file_get_contents($dir . '/' . $name);
+    }
+    foreach ($copies as $copy) {
+        if ($copy !== $copies[0]) {
+            $identical = false;
+        }
+    }
+}
+check($identical, 'the three bindings read the SAME shared corruption fixtures');
+
 check(orphans() === '', 'include is inert (no engine running)');
 
 $dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));

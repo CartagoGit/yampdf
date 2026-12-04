@@ -28,6 +28,11 @@ if (!existsSync(join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/c
 
 const env = { ...process.env, YAMPDF_WORKER: WORKER };
 
+console.log('· corruption fixtures are the ones the generator writes (no drift)');
+const fx = sh('bun', ['tools/scripts/bindings/make-corruption-fixtures.script.ts', '--check']);
+if (fx.status !== 0) fail(`corruption fixtures:\n${(fx.stdout + fx.stderr).slice(-1500)}`);
+console.log(`  ${(fx.stdout + fx.stderr).trim().split('\n').pop()}`);
+
 console.log('· TS binding contract suite against the native worker');
 const ts = sh('bun', ['test', 'bindings/ts'], { env, timeout: 300000 });
 if (ts.status !== 0) fail(`TS suite:\n${(ts.stdout + ts.stderr).slice(-1500)}`);
