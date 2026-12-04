@@ -50,14 +50,14 @@ An independent audit of the core found four correctness defects, all reproduced 
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
 - **Status**: pending
-- **Files**: `core/src/io/save_service.rs`
+- **Files**: `core/tests/save_spec.rs`
 - **Gate**: type
-- **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp).
+- **Decisions**: The decision to create the target is made by the filesystem in ONE step: an exclusive hard link (fails with AlreadyExists) with an exclusive create (`create_new`) as the fallback for filesystems without hard links. The staged file stays in the same directory, so the link never crosses a filesystem. Concurrent saves in one process get distinct staging directories (a monotonic counter joins the timestamp). SOURCE FILES: the slice's source is `core/src/io/save_service.rs` (`link_into_place`, `refusal`, the staging counter) and its test is `core/tests/save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
-  - "`cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
+  - "`cargo test --release --test save_spec -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused"
+  - "`cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory"
 - shipped-in: `494ec12a9230`
 
 ### S3 — The installed engine is verified against the pin before it is trusted
@@ -90,10 +90,10 @@ An independent audit of the core found four correctness defects, all reproduced 
 - `cargo test --release --test compose_spec -- --test-threads=1` proves the source page's content stream is DECODED with a bounded decode (64 MiB per page) before it is copied, so a decompression bomb cannot exhaust memory
 - `cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page
 - `cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page
-- `cargo test --release --lib -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused
-- `cargo test --release --lib io::save_service -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory
+- `cargo test --release --test save_spec -- --test-threads=1` exits 0 and the concurrent-writer test shows exactly ONE winner out of eight writers racing for the same path, the other seven refused with IO_ERROR
+- `cargo test --release --test save_spec -- --test-threads=1` proves the no-overwrite decision is made by an exclusive filesystem operation (hard link, with an exclusive create as the fallback), never by an existence check followed by a write
+- `cargo test --release --test save_spec -- --test-threads=1` proves the refusal diagnostic stays stable (IO_ERROR) and the existing file is never modified when the save is refused
+- `cargo test --release --test save_spec -- --test-threads=1` proves two concurrent saves in the same process never share a staging directory
 - `cargo test --release --lib -- --test-threads=1` exits 0 and the engine tests cover: the digest of a known file, an engine that reports another version, an engine activated from another archive, a replaced engine and a legacy activation that is adopted once and then enforced
 - `cargo test --release --lib engine:: -- --test-threads=1` proves an engine that is ALREADY installed is verified before it is trusted: the activation record must attest the pinned archive and version, and the binary must report the pinned version
 - `cargo test --release --lib engine:: -- --test-threads=1` proves the digest of the activated binary is recorded at activation and compared on every later run, so a replaced engine is refused with SECURITY_POLICY instead of being used
