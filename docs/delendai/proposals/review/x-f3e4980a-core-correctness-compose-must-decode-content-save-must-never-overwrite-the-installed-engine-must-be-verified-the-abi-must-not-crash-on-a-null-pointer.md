@@ -37,7 +37,7 @@ An independent audit of the core found four correctness defects, all reproduced 
 - global_gate: lint
 
 ### S1 — Compose decodes the source content stream instead of copying its compressed bytes
-- **Status**: review
+- **Status**: pending
 - **Files**: `core/tests/compose_spec.rs`
 - **Gate**: type
 - **Decisions**: Decode with lopdf's bounded API `decompressed_content_with_limit` (64 MiB per page) so a decompression bomb cannot exhaust memory; the Form XObject keeps no /Filter because it now holds plain operators. A stream that cannot be decoded is a PDF_INVALID error, never a silently blank page. A /Contents that is not a stream is a PDF_INVALID error too; an ABSENT /Contents stays legal (a blank page). SOURCE FILES: the slice's source is `core/src/pdf/compose_service.rs` (the decode helper `append_decoded_content`, the `MAX_PAGE_CONTENT_BYTES` bound) and its test is `core/tests/compose_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/compose_service.rs` is read as `src/pdf/compose_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The declared test file is a real path the delivery changed, so the reviewer judges a file that exists.
@@ -47,8 +47,10 @@ An independent audit of the core found four correctness defects, all reproduced 
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a content stream that cannot be decoded is a PDF_INVALID error naming the cause, never a silently blank page"
   - "`cargo test --release --test compose_spec -- --test-threads=1` proves a page whose /Contents is not a stream is a PDF_INVALID error, while a page with no /Contents at all stays a legal blank page"
 - shipped-in: `494ec12a9230`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — In core/src/pdf/compose_service.rs, the Object::Array branch processes only entries matching Object::Reference(rid) and silently ignores every other array member. A malformed /Contents array containing a non-stream value is therefore accepted and composed as partial or blank content, instead of returning PDF_INVALID. Reproduce by supplying /Contents [<valid stream reference>, (not-a-stream)] and calling cargo test --release --test compose_spec -- --test-threads=1 or compose directly; it succeeds rather than rejecting the invalid entry. Reject any array element that is not a stream reference, and add coverage for malformed /Contents plus absent /Contents remaining legal before approval. The delivered gate passed 3/3 tests, but it does not cover this acceptance edge.
 
 ### S2 — Save makes "no overwrite" atomic instead of a check-then-write
 - **Status**: review
