@@ -2,16 +2,16 @@
 id: x-2549072f
 title: "Preview UI — WCAG AA contrast for every theme + a gate that keeps it"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T03:23:39.782Z
-last-transition-id: 10a12292-8068-4329-bf1d-932a29df2e60
-last-correlation-id: 10a12292-8068-4329-bf1d-932a29df2e60
-last-transition-from: in-progress
-last-transition-at: 2026-12-04T03:37:46.802Z
+last-transition-id: b97e925f-2a55-40ad-bfcd-450f9e0eba1c
+last-correlation-id: b97e925f-2a55-40ad-bfcd-450f9e0eba1c
+last-transition-from: review
+last-transition-at: 2026-12-04T03:39:37.286Z
 shipped-in:
   - "de4bea59c5440a0a28ed7d1b755a14981e8fda21"
 ---
