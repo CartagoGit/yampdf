@@ -1,0 +1,115 @@
+<?php
+declare(strict_types=1);
+
+// Contract tests for the PHP binding (run inside the toolbox: php).
+// Real PDFs, common fixtures, host callbacks stay host-side, stable codes.
+// Plain assertions — no phpunit dependency (stdlib-only package).
+
+namespace YamPdf;
+
+require_once __DIR__ . '/../src/functions.php';
+
+$root = dirname(__DIR__, 3);
+$engine = $root . '/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell';
+$client = new Client(file_exists($engine) ? $engine : null);
+
+$failures = 0;
+function check(bool $ok, string $name): void
+{
+    global $failures;
+    if ($ok) { echo "ok   {$name}\n"; } else { $failures++; echo "FAIL {$name}\n"; }
+}
+
+function orphans(): string
+{
+    return trim(shell_exec("pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true") ?? '');
+}
+
+$label = [
+    'html' => '<main style="width:100mm;height:50mm">H</main>',
+    'styles' => [['type' => 'css', 'content' => '@page{size:100mm 50mm;margin:0}*{margin:0}']],
+    'size' => ['100mm', '50mm'],
+];
+
+check(orphans() === '', 'include is inert (no engine running)');
+
+$dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
+mkdir($dir, 0777, true);
+
+$labelPdf = render($label, $client);
+$labelPath = $dir . '/label.pdf';
+save($labelPdf, $labelPath);
+check(substr($labelPdf, 0, 5) === '%PDF-', 'render returns real PDF bytes');
+
+$a5 = render(['html' => '<p>php</p>', 'size' => 'A5'], $client);
+$a5Path = $dir . '/a5.pdf';
+save($a5, $a5Path);
+$info = inspect($a5Path, $client);
+check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
+
+$r30 = repeat(['count' => 30, 'source' => $label], $client);
+$r30Path = $dir . '/r30.pdf';
+save($r30, $r30Path);
+check(inspect($r30Path, $client)['pages'] === 30, 'repeat count=30 -> 30 pages');
+
+$seen = [];
+$cb = repeat(['data' => [4, 5, 6], 'template' => function ($item, $i) use (&$seen) {
+    $seen[] = $item;
+    return ['html' => "<p>{$item}</p>", 'size' => 'A5'];
+}], $client);
+check($seen === [4, 5, 6], 'host callback ran in PHP, in order');
+$cbPath = $dir . '/cb.pdf';
+save($cb, $cbPath);
+check(inspect($cbPath, $client)['pages'] === 3, 'callback repeat -> 3 pages');
+
+try {
+    repeat(['data' => [1], 'template' => function () { throw new \RuntimeException('hostboom'); }], $client);
+    check(false, 'callback error -> CANCELLED');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'CANCELLED', 'callback error -> CANCELLED');
+}
+
+$merged = merge([$labelPath, $labelPath, $labelPath], $client);
+$mergedPath = $dir . '/merged.pdf';
+save($merged, $mergedPath);
+$parts = split($mergedPath, ['1', '2-3'], $client);
+check(count($parts) === 2, 'split returns one PDF per range');
+$p1 = $dir . '/s1.pdf'; $p2 = $dir . '/s2.pdf';
+save($parts[0], $p1); save($parts[1], $p2);
+check(inspect($p1, $client)['pages'] === 1 && inspect($p2, $client)['pages'] === 2, 'split ranges 1 / 2-3');
+
+$composed = compose(array_fill(0, 8, $labelPath), 'A4', '5mm', '2mm', $client);
+check(substr($composed, 0, 5) === '%PDF-', 'compose returns real PDF');
+
+try {
+    render([], $client);
+    check(false, 'invalid job -> INVALID_INPUT');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'INVALID_INPUT', 'invalid job -> INVALID_INPUT');
+}
+
+try {
+    save('x', $labelPath);
+    check(false, 'save refuses overwrite');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'IO_ERROR', 'save refuses overwrite');
+}
+
+$v = version();
+check($v['binding'] === 'php', 'version(): binding is php');
+check($v['contractVersion'] === 0, 'version(): contract version is 0');
+check($v['workerProtocolVersion'] === 0, 'version(): worker protocol version is 0');
+check($v['abiVersion'] === 0, 'version(): abi version is 0');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['bindingVersion']), 'version(): binding version is semver');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core version is semver');
+check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
+check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
+
+check(orphans() === '', 'zero orphan engines at end');
+
+// cleanup
+array_map('unlink', glob($dir . '/*') ?: []);
+rmdir($dir);
+
+echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";
+exit($failures === 0 ? 0 : 1);
