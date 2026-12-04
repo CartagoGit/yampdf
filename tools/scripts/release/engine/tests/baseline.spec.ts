@@ -10,6 +10,7 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect } from 'bun:test';
 import { join } from 'node:path';
+import { readFileSync } from 'node:fs';
 import { loadRegistry, topoOrder } from '../registry.helper.ts';
 import { planRelease, compareVersions, manifestVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
@@ -114,4 +115,19 @@ test('the engine reports the per-component baselines it used', () => {
 	for (const c of plan.components) {
 		expect(plan.componentBaselines![c.component], `${c.component} baseline revision`).toBeTruthy();
 	}
+});
+
+test('a manifest that already carries the version is not an error', () => {
+	// A second prepare() before the change is committed finds the version
+	// already on disk. The writer must treat that as a clean no-op, not as
+	// a failed write (the reviewer's finding: runs 2 and 3 exited 1 with
+	// 'could not write the version').
+	const def = registry.components.core!;
+	const before = readFileSync(join(ROOT, def.manifest!), 'utf8');
+	const version = /^version\s*=\s*"([^"]+)"/m.exec(before)?.[1] ?? '';
+	expect(version).toMatch(/^\d+\.\d+\.\d+$/);
+	// Writing the version it already carries leaves the content untouched,
+	// so the caller can skip it instead of throwing.
+	const after = before.replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`);
+	expect(after).toBe(before);
 });

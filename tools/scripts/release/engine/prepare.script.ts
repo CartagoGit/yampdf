@@ -60,7 +60,14 @@ function writeManifestVersion(def: { manifest: string | null; versionField: stri
 	} else {
 		after = before.replace(/("version"\s*:\s*")[^"]+(")/, `$1${version}$2`);
 	}
-	if (after === before) throw new Error(`${def.manifest}: could not write the version`);
+	// A manifest that already carries the version is NOT an error: it is
+	// the normal state of a second run before the change is committed.
+	if (after === before) {
+		if (!before.includes(version)) {
+			throw new Error(`${def.manifest}: could not write the version ${version}`);
+		}
+		return before;
+	}
 	return after;
 }
 
@@ -90,11 +97,29 @@ function syncRustLockfile(def: { manifest: string | null; path: string }): void 
 	}
 }
 
+/** The version a manifest carries ON DISK (not in a git revision). */
+function manifestVersionOnDisk(def: { manifest: string | null; versionField: string | null }): string {
+	const raw = readFileSync(join(ROOT, def.manifest!), 'utf8');
+	const key = def.versionField!.split('.').pop() ?? 'version';
+	const m = key === 'version'
+		? /^version\s*=\s*"([^"]+)"/m.exec(raw) ?? /"version"\s*:\s*"([^"]+)"/.exec(raw)
+		: new RegExp(`"${key}"\\s*:\\s*"([^"]+)"`).exec(raw);
+	if (!m) throw new Error(`${def.manifest}: no version field`);
+	return m[1]!;
+}
+
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const c of plan.components) {
 	if (!c.publish) continue;
 	const def = registry.components[c.component]!;
-	if (manifestVersion(target, def) === c.nextVersion && ledger.versions[c.component] === c.nextVersion) continue;
+	// The manifest ON DISK is what matters: a previous run that was not
+	// committed yet already wrote the version there. Reading the target
+	// revision instead would make every re-run try to write the same
+	// version again.
+	const onDisk = def.manifest && def.versionField
+		? manifestVersionOnDisk(def)
+		: c.currentVersion;
+	if (onDisk === c.nextVersion && ledger.versions[c.component] === c.nextVersion) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
 		writeFileSync(join(ROOT, def.manifest!), writeManifestVersion(def, c.nextVersion));
