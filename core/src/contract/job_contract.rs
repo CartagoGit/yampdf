@@ -24,6 +24,8 @@ pub struct RenderJob {
     pub styles: Vec<StyleSpec>,
     /// ["100mm","50mm"] | named format | "css"
     pub size: Option<Value>,
+    /// Page margin, as declared ("20mm"). None = no margin (the default).
+    pub margin: Option<String>,
     pub js: bool,
     pub wait_for_network: bool,
     pub engine_policy: String,
@@ -114,6 +116,15 @@ pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
     Ok(format_to_mm(size))
 }
 
+/// Effective page margin in mm for a validated render job (None = no margin).
+///
+/// The margin is converted with the SAME rules as the size, so "20mm" and
+/// the other length forms a caller may write all mean the same thing.
+pub fn margin_mm(job: &RenderJob) -> Result<Option<f64>, YamPdfError> {
+    let Some(margin) = &job.margin else { return Ok(None) };
+    Ok(Some(length_to_mm(margin)?))
+}
+
 fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     let has_html = j.get("html").map(|v| v.is_string()).unwrap_or(false);
     let has_file = j.get("htmlFile").map(|v| v.is_string()).unwrap_or(false);
@@ -166,6 +177,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
         base_dir: j.get("baseDir").and_then(|v| v.as_str()).map(String::from),
         styles,
         size: j.get("size").filter(|v| !v.is_null()).cloned(),
+        margin: j.get("margin").and_then(|v| v.as_str()).map(String::from),
         js: j.get("js").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
         engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
