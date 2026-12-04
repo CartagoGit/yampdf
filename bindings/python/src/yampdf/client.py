@@ -15,6 +15,7 @@ from .version_constant import (
     WORKER_PROTOCOL_VERSION,
 )
 
+import base64
 import json
 import os
 import struct
@@ -195,20 +196,18 @@ def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
 
 
 def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:
-    """Explicit atomic write; refuses overwrite by default."""
-    target = Path(path).resolve()
-    if target.exists() and not overwrite:
-        raise YamPdfError("IO_ERROR", "save",
-                          f"refusing to overwrite existing file (pass overwrite=True): {target}")
-    if not target.parent.is_dir():
-        raise YamPdfError("RESOURCE_MISSING", "save",
-                          f"directory does not exist: {target.parent}")
-    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".yampdf-save-")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(pdf)
-        os.replace(tmp, target)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-    return str(target)
+    """Explicit atomic write; refuses overwrite by default.
+
+    The write happens in the CORE (the worker calls the core's save), so the
+    guarantee is the core's: the target is created with an exclusive create,
+    which never replaces an existing file and never leaves a partial one.
+    This binding keeps no second implementation that could drift from it.
+    """
+    target = str(Path(path).resolve())
+    result = _run([{
+        "operation": "save",
+        "path": target,
+        "bytesBase64": base64.b64encode(pdf).decode("ascii"),
+        "overwrite": overwrite,
+    }], None, 120.0, 1)[0]
+    return str(result["path"])

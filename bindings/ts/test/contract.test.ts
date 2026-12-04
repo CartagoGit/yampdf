@@ -117,6 +117,25 @@ describe('TS binding: contract operations over the worker', () => {
 	test('save refuses overwrite by default', () => {
 		expect(() => yampdf.save(Buffer.from('x'), labelPath)).toThrow(/refusing to overwrite/);
 	});
+    test('save is the CORE save: the first writer wins, the rest are refused', () => {
+        // The binding keeps no second implementation: the write goes
+        // through the worker to the core's atomic save, so exactly ONE
+        // writer may create the file and the others are refused with the
+        // stable code — the file is never replaced.
+        const p = join(dir, 'race.pdf');
+        const outcomes = Array.from({ length: 6 }, (_, i) => {
+            try {
+                yampdf.save(Buffer.from(`writer-${i}`), p);
+                return 'written';
+            } catch (e) {
+                expect((e as { diagnostic?: { code?: string } }).diagnostic?.code).toBe('IO_ERROR');
+                return 'refused';
+            }
+        });
+        expect(outcomes.filter((o) => o === 'written').length).toBe(1);
+        expect(outcomes.filter((o) => o === 'refused').length).toBe(5);
+        expect(readFileSync(p, 'utf8')).toMatch(/^writer-\d$/);
+    });
 });
 
 afterAll(() => {
