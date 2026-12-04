@@ -1,0 +1,213 @@
+"""Worker transport client — subprocess + framed protocol, stdlib only.
+
+Never searches PATH for an engine; the worker uses the pinned provisioned
+engine or an explicit engine_path. No downloads on import.
+"""
+from __future__ import annotations
+
+from .version_constant import (
+    ABI_VERSION,
+    BINDING,
+    BINDING_VERSION,
+    CONTRACT_VERSION,
+    CORE_VERSION,
+    CORE_VERSION_RANGE,
+    WORKER_PROTOCOL_VERSION,
+)
+
+import base64
+import json
+import os
+import struct
+import subprocess
+import tempfile
+from pathlib import Path
+from typing import Any, Callable, Iterable, Optional, Sequence, Union
+
+# Workspace layout: bindings/python/src/yampdf/client.py -> repo root.
+# abspath, not resolve(): the toolbox mounts the repo at /work and the worker
+# path must stay valid inside the container too.
+_ROOT = Path(os.path.abspath(__file__)).parents[4]
+# The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
+# at the package root) or the repo build (core/target/release/yampdf-worker).
+_COMPILED_WORKER = _ROOT / "yampdf-worker"
+_NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
+
+
+def version() -> dict:
+    """What am I running? Binding version, certified core version, the
+    contract / worker-protocol / ABI versions and the platform.
+
+    Cheap, offline and side-effect free: it reads the GENERATED constants
+    the Release Engine writes.
+    """
+    return {
+        "binding": BINDING,
+        "bindingVersion": BINDING_VERSION,
+        "coreVersion": CORE_VERSION,
+        "coreVersionRange": CORE_VERSION_RANGE,
+        "contractVersion": CONTRACT_VERSION,
+        "workerProtocolVersion": WORKER_PROTOCOL_VERSION,
+        "abiVersion": ABI_VERSION,
+        "platform": _platform_id(),
+    }
+
+
+def _platform_id() -> str:
+    """The platform vocabulary the project uses everywhere ('linux-x64')."""
+    import platform as _platform
+    import sys as _sys
+
+    os_name = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(_sys.platform, _sys.platform)
+    machine = (_platform.machine() or "").lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine or "unknown")
+    return f"{os_name}-{arch}"
+
+
+def _worker_cmd() -> list:
+    explicit = os.environ.get("YAMPDF_WORKER")
+    if explicit and Path(explicit).is_file():
+        return [explicit]
+    if _COMPILED_WORKER.is_file():
+        return [str(_COMPILED_WORKER)]
+    if _NATIVE_WORKER.is_file():
+        return [str(_NATIVE_WORKER)]
+    raise YamPdfError(
+        "ENGINE_UNAVAILABLE", "worker",
+        "native yampdf-worker not built: run `cargo build --release` in core/ "
+        "(or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER",
+    )
+
+
+class YamPdfError(Exception):
+    """Stable diagnostic: code, operation, message (no sensitive data)."""
+
+    def __init__(self, code: str, operation: str, message: str):
+        super().__init__(f"[{code}] {operation}: {message}")
+        self.code = code
+        self.operation = operation
+        self.message = message
+
+
+def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
+         expected: Optional[int] = None) -> list:
+    env = dict(os.environ)
+    if engine_path:
+        env["YAMPDF_CHROME"] = engine_path
+    payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
+    try:
+        r = subprocess.run(
+            _worker_cmd(), input=payload, cwd=str(_ROOT),
+            stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+            timeout=timeout, env=env,
+        )
+    except FileNotFoundError as e:
+        raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
+    if r.returncode != 0:
+        raise YamPdfError("IO_ERROR", "worker",
+                          f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")
+    return _parse_frames(r.stdout, expected if expected is not None else len(jobs))
+
+
+def _parse_frames(buf: bytes, expected: int) -> list:
+    results: list = []
+    pos = 0
+    while pos < len(buf):
+        if len(buf) - pos < 4:
+            raise YamPdfError("IO_ERROR", "worker", "truncated frame header")
+        (hlen,) = struct.unpack(">I", buf[pos:pos + 4])
+        header = json.loads(buf[pos + 4:pos + 4 + hlen])
+        if not header.get("ok"):
+            raise YamPdfError(header["code"], header["operation"], header["message"])
+        plen = header.get("payloadLength", 0)
+        payload = buf[pos + 4 + hlen:pos + 4 + hlen + plen]
+        results.append(payload if header["kind"] == "pdf" else json.loads(payload))
+        pos += 4 + hlen + plen
+    if len(results) < expected:
+        raise YamPdfError("IO_ERROR", "worker",
+                          f"expected {expected} results, got {len(results)}")
+    return results
+
+
+def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    """Render one resolved HTML document to PDF bytes."""
+    return _run([{**job, "contractVersion": 0, "operation": "render"}], engine_path, timeout)[0]
+
+
+def render_batch(documents: Iterable[dict], *, engine_path: Optional[str] = None,
+                 timeout: float = 120.0) -> bytes:
+    docs = [{**d, "contractVersion": 0, "operation": "render"} for d in documents]
+    return _run([{"contractVersion": 0, "operation": "renderBatch", "documents": docs}],
+                engine_path, timeout)[0]
+
+
+def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
+           data: Optional[Sequence[Any]] = None,
+           template: Optional[Callable[[Any, int], dict]] = None,
+           engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    """count + identical source, OR data + HOST callback (runs here, never in
+    the engine). A callback error cancels with CANCELLED."""
+    if (count is None) == (data is None):
+        raise YamPdfError("INVALID_INPUT", "repeat", "exactly one of count / data+template")
+    if count is not None:
+        if not source:
+            raise YamPdfError("INVALID_INPUT", "repeat", "count requires an identical source")
+        return _run([{**source, "contractVersion": 0, "operation": "repeat",
+                      "repeat": {"count": count}}], engine_path, timeout)[0]
+    if template is None:
+        raise YamPdfError("INVALID_INPUT", "repeat", "data requires a template callback")
+    docs = []
+    for i, item in enumerate(data):
+        try:
+            docs.append(template(item, i))
+        except Exception as e:  # host callback failure -> CANCELLED
+            raise YamPdfError("CANCELLED", "repeat",
+                              f"host callback failed at item {i}: {str(e)[:200]}") from e
+    return render_batch(docs, engine_path=engine_path, timeout=timeout)
+
+
+def merge(inputs: Sequence[str], *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    return _run([{"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}],
+                engine_path, timeout)[0]
+
+
+def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = None,
+          timeout: float = 120.0) -> list:
+    return _run([{"contractVersion": 0, "operation": "split",
+                  "inputs": [pdf_path], "ranges": list(ranges)}],
+                engine_path, timeout, expected=len(ranges))
+
+
+def inspect(pdf_path: str, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> dict:
+    return _run([{"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}],
+                engine_path, timeout)[0]
+
+
+def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
+            margin: Optional[str] = None, gap: Optional[str] = None,
+            engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    job: dict = {"contractVersion": 0, "operation": "compose",
+                 "inputs": list(inputs), "sheet": sheet}
+    if margin is not None:
+        job["margin"] = margin
+    if gap is not None:
+        job["gap"] = gap
+    return _run([job], engine_path, timeout)[0]
+
+
+def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:
+    """Explicit atomic write; refuses overwrite by default.
+
+    The write happens in the CORE (the worker calls the core's save), so the
+    guarantee is the core's: the target is created with an exclusive create,
+    which never replaces an existing file and never leaves a partial one.
+    This binding keeps no second implementation that could drift from it.
+    """
+    target = str(Path(path).resolve())
+    result = _run([{
+        "operation": "save",
+        "path": target,
+        "bytesBase64": base64.b64encode(pdf).decode("ascii"),
+        "overwrite": overwrite,
+    }], None, 120.0, 1)[0]
+    return str(result["path"])

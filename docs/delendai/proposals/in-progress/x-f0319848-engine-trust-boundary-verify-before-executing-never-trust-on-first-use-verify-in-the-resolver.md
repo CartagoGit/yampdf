@@ -1,0 +1,70 @@
+---
+id: x-f0319848
+title: "Engine trust boundary — verify before executing, never trust on first use, verify in the resolver"
+kind: fix
+status: in-progress
+type: proposal
+track: general
+date: 2026-12-04
+delendai-version: 0.4.4
+createdAt: 2026-12-04T19:48:57.713Z
+last-transition-id: a54f7e92-bc86-43af-971c-ff8d491e021c
+last-correlation-id: a54f7e92-bc86-43af-971c-ff8d491e021c
+last-transition-from: ready
+last-transition-at: 2026-12-04T21:17:06.503Z
+---
+
+# x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
+
+## goal
+
+The engine that the renderer runs must be PROVEN before it runs. Three holes close: (1) the installed engine is EXECUTED (`--version`) before its digest is compared, so a tampered binary already ran; (2) an activation record with no recorded digest is adopted on first use, which proves nothing about the bytes on disk; (3) the resolver that the renderer uses hands over the managed cache binary on EXISTENCE alone, so verifying through the provisioning tool does not protect a later render.
+
+## why
+
+An independent audit of the engine work landed in x-f3e4980a found the verification running in the wrong order. In `verify_installed_at` the binary is executed with `--version` BEFORE `file_digest(bin)` is compared against the recorded digest: a tampered engine has already run by the time the mismatch is noticed. The same audit found that an activation record without a recorded `binarySha256` is adopted (trust on first use), which cannot prove the bytes were ever the verified ones, and that `engine_service::resolve_engine()` — the path `render_service::ensure_engine` uses — returns the managed cache binary when it merely EXISTS, so a render can run an engine that was never verified. It also found the invalid cache is purged BEFORE the provisioning lock is taken, so two processes can race on the purge.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the pinned engine version or its SHA-256
+- No contract change (job schema, error codes and the public API stay as they are)
+- No new dependency in core/
+- No change to the operator overrides YAMPDF_ENGINE / YAMPDF_CHROME, which stay an explicit approval
+
+## slices
+
+- global_gate: lint
+
+### S1 — The engine is verified BEFORE it is executed and an unproven install is never trusted
+- **Status**: pending
+- **Files**: `core/src/engine/engine_manager_service.rs`, `new:core/tests/engine_trust_spec.rs`
+- **Gate**: type
+- **Decisions**: Verification order is mechanical: the digest is computed and COMPARED first; only a binary whose digest matches the recorded one is executed. An activation record without a recorded binary digest proves nothing about the bytes on disk, so the honest answer is to re-provision from the verified archive (the download path already verifies the archive digest) instead of adopting the bytes as trusted. The revoked-pin list is checked on every use, not only before a download. The invalid cache is purged while the provisioning lock is held, so a concurrent process cannot purge a cache another process is repairing. The engine stays a pinned, digest-verified binary; no new trust anchor is introduced.
+- acceptance:
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and the spec proves a tampered engine is refused with the digest mismatch BEFORE any execution: the test's fake engine writes a marker file when it runs, and the marker does not exist after the refusal"
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves an activation record with no recorded binary digest is REFUSED as unproven (never adopted on first use) and the honest answer is to re-provision from the verified archive"
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves a revoked pin is refused before the engine is used, not only before a download"
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves the invalid cache is removed only while the provisioning lock is held, so two concurrent processes cannot both purge it"
+
+### S2 — The renderer verifies the engine it is about to run
+- **Status**: pending
+- **Files**: `core/src/engine/engine_service.rs`
+- **Gate**: type
+- **Decisions**: The MANAGED CACHE is the path that is verified: `ensure_engine` (the path the renderer uses) verifies the activation record and the binary digest before it hands the binary over. The operator overrides YAMPDF_ENGINE / YAMPDF_CHROME stay an explicit approval and are NOT verified — the operator explicitly chose that binary — and the resolution reports which path was chosen, so the truth is visible instead of implied. The packaged layout and the worktree walk-up are the same managed cache in practice; a packaged engine without an activation record is refused with the honest diagnostic instead of being run unchecked.
+- acceptance:
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and the spec proves the managed cache is verified before it is handed to the renderer: a tampered managed engine is refused with the stable diagnostic instead of being rendered with"
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves the explicit operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working (an explicit approval stays an approval) while the managed cache is the path that is verified"
+  - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves an unverifiable managed engine produces the stable ENGINE_UNAVAILABLE / SECURITY_POLICY diagnostic and never a silent render with an unchecked binary"
+  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the render parity specs still render with the provisioned engine)"
+
+## acceptance
+
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and the spec proves a tampered engine is refused with the digest mismatch BEFORE any execution: the test's fake engine writes a marker file when it runs, and the marker does not exist after the refusal
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` proves an activation record with no recorded binary digest is REFUSED as unproven (never adopted on first use) and the honest answer is to re-provision from the verified archive
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` proves a revoked pin is refused before the engine is used, not only before a download
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` proves the invalid cache is removed only while the provisioning lock is held, so two concurrent processes cannot both purge it
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and the spec proves the managed cache is verified before it is handed to the renderer: a tampered managed engine is refused with the stable diagnostic instead of being rendered with
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` proves the explicit operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working (an explicit approval stays an approval) while the managed cache is the path that is verified
+- `cargo test --release --test engine_trust_spec -- --test-threads=1` proves an unverifiable managed engine produces the stable ENGINE_UNAVAILABLE / SECURITY_POLICY diagnostic and never a silent render with an unchecked binary
+- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the render parity specs still render with the provisioned engine)
