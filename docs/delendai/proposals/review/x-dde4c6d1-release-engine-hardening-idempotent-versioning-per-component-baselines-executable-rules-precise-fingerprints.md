@@ -48,7 +48,7 @@ An independent audit of the released v0.6.1 found the engine can enter a version
   - "prepare() run three times in a row leaves the manifests at the SAME version (reproduction: with the old arithmetic it moved core 0.1.1 → 0.1.2 → 0.1.3 → 0.1.4 and ts 0.2.1 → 0.3.0 → 0.4.0 → 0.5.0)"
   - "a component whose sources did not change since its own release tag is reported as unchanged and is not re-versioned, even when another component changed"
   - "the release tooling records the release it just cut in releases/state.json (tag, revision and the versions each component carried), and the ledger's recorded baseline matches the tags in git"
-- shipped-in: `5620730f66a5`
+- shipped-in: `540ad29ab7a3`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: claude-opus-4.8
