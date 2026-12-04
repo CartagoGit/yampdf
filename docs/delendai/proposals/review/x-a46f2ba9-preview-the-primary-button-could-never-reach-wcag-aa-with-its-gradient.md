@@ -12,6 +12,8 @@ last-transition-id: 7c8f5be3-5791-4f47-842b-e18e94886094
 last-correlation-id: 7c8f5be3-5791-4f47-842b-e18e94886094
 last-transition-from: in-progress
 last-transition-at: 2026-12-04T08:08:38.602Z
+shipped-in:
+  - "e549eba0a9f4fbdb2c4c11182e57405834bfe656"
 ---
 
 # x-a46f2ba9 — Preview — the primary button could never reach WCAG AA with its gradient
@@ -35,7 +37,7 @@ An independent review measured the button's text against its background and foun
 - global_gate: lint
 
 ### S1 — Primary button: accent-family gradient + token ink + a gate at both stops
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
@@ -45,8 +47,10 @@ An independent review measured the button's text against its background and foun
   - "a new preview gate parses the button rule, requires the accent family and the token, and computes the ratio at both stops per theme (negative proof: restoring the previous gradient fails the gate)"
   - "`bun test tools/scripts/preview/` exits 0 and `bun run validate` exits 0"
 - shipped-in: `d5fdc645c651`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: claude-sonnet-4.6
+- review-log: approved by claude-sonnet-4.6 — verified at e549eba0a9f4, validate exit 0 and tests 59/59 claimed, no recorded run cited; acceptance 4/4: (1) VERIFIED: style.css line 402-403 shows `background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000))` and `color: var(--acce… (2) INDEPENDENTLY COMPUTED via WCAG formula (sRGB->linear->luminance, Python): brand stop1=9.40:1/stop2=5.71:1, light stop1=4.79:1/stop2=7.02:1, dark stop1=11.58:1… (3) VERIFIED: gate exists in preview.spec.ts. NEGATIVE PROOF run: replaced gradient with `linear-gradient(135deg, var(--accent-2), ...)` -> bun test exited 1 with … (4) bun test tools/scripts/preview/ -> 59 pass, 0 fail, exit 0. bun run validate -> validate: PASS, exit 0. bunx tsc --noEmit -> exit 0.
 
 ## acceptance
 
