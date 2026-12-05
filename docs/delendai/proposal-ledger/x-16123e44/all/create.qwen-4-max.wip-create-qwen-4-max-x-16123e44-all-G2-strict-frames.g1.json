@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-16123e44",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-16123e44-all-G2/strict-frames",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T22:27:50.720Z"
+}
