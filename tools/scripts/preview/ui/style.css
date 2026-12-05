@@ -43,45 +43,45 @@
 /* ---------- PRIMARY theme: brand ---------- */
 [data-theme='brand'] {
 	color-scheme: dark;
-	--surface: #081540;
-	--surface-deep: #050e2c;
-	--panel: #0d1d4f;
-	--panel-soft: #12245e;
+	--surface: #0B1B3F;
+	--surface-deep: #07142F;
+	--panel: #12264D;
+	--panel-soft: #183158;
 	--ink: #F7F0E3;
-	--muted: #9fb0d8;
-	--line: #22366f;
-	--line-soft: #1a2c5e;
-	--accent: #3FE0D0;
+	--muted: #B2C0D8;
+	--line: #334866;
+	--line-soft: #263B5B;
+	--accent: #7FD6CC;
 	--accent-ink: #0A1E5E;
-	--accent-2: #2E6FD8;
-	--focus: #3FE0D0;
-	--danger: #E63946;
-	--ok: #3FE0D0;
-	--warn: #f0c060;
-	--shadow: rgba(2, 8, 30, .5);
-	--shadow-soft: rgba(2, 8, 30, .35);
-	--code-bg: #061030;
-	--code-ink: #dfe6f7;
-	--viewer-bg: #050e2c;
-	--thumb: #2a3f7d;
-	--thumb-hover: #3a54a0;
-	--tk-tg: #6fd3ff;
-	--tk-at: #3FE0D0;
-	--tk-st: #f4bf8a;
-	--tk-cm: #7d8cb8;
-	--tk-kw: #ff9db0;
-	--tk-sl: #8fe3d9;
-	--tk-pr: #9fc2ff;
-	--tk-vl: #f4bf8a;
-	--tk-nm: #ffd479;
-	--tk-pn: #93a1c8;
+	--accent-2: #7898C8;
+	--focus: #94E1D9;
+	--danger: #D86F7C;
+	--ok: #8EDCCF;
+	--warn: #E0C17B;
+	--shadow: rgba(3, 10, 28, .46);
+	--shadow-soft: rgba(3, 10, 28, .3);
+	--code-bg: #08162F;
+	--code-ink: #E3EAF4;
+	--viewer-bg: #07142F;
+	--thumb: #465C7C;
+	--thumb-hover: #5C7396;
+	--tk-tg: #8BC4DE;
+	--tk-at: #7FD6CC;
+	--tk-st: #E4B890;
+	--tk-cm: #8C9DBA;
+	--tk-kw: #DFA6B3;
+	--tk-sl: #92D5C7;
+	--tk-pr: #A6BCE2;
+	--tk-vl: #E1C39E;
+	--tk-nm: #D8C68F;
+	--tk-pn: #AAB8D0;
 }
 [data-theme='brand'] body {
 	background:
-		linear-gradient(128deg, rgba(46, 111, 216, .18), transparent 46%),
-		repeating-linear-gradient(90deg, transparent 0 79px, rgba(63, 224, 208, .025) 80px),
-		repeating-linear-gradient(0deg, transparent 0 79px, rgba(247, 240, 227, .018) 80px),
-		#0A1E5E;
+		linear-gradient(128deg, rgba(120, 152, 200, .14), transparent 46%),
+		repeating-linear-gradient(90deg, transparent 0 79px, rgba(127, 214, 204, .022) 80px),
+		repeating-linear-gradient(0deg, transparent 0 79px, rgba(247, 240, 227, .014) 80px),
+		var(--surface);
 	background-attachment: fixed;
 }
 
@@ -245,10 +245,12 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	gap: var(--space-4);
 	padding: var(--space-3) var(--space-4);
 	margin: var(--space-3) 0 var(--space-4);
-	background: color-mix(in srgb, var(--panel) 90%, transparent);
-	backdrop-filter: blur(18px) saturate(150%);
-	-webkit-backdrop-filter: blur(18px) saturate(150%);
-	border: 1px solid color-mix(in srgb, var(--line) 86%, var(--accent) 14%);
+	background:
+		linear-gradient(105deg, color-mix(in srgb, var(--panel-soft) 82%, transparent), transparent 38%),
+		color-mix(in srgb, var(--panel) 92%, transparent);
+	backdrop-filter: blur(18px) saturate(125%);
+	-webkit-backdrop-filter: blur(18px) saturate(125%);
+	border: 1px solid color-mix(in srgb, var(--line) 84%, var(--accent) 16%);
 	border-radius: var(--radius-xl);
 	box-shadow: 0 10px 28px var(--shadow-soft);
 	animation: rise var(--speed-slow) var(--motion-emphasized) both;
@@ -260,22 +262,17 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	min-width: 260px;
 }
 .brand-mark {
-	display: grid;
-	place-items: center;
-	width: 54px;
-	height: 54px;
-	flex: 0 0 54px;
-	border: 1px solid color-mix(in srgb, var(--accent) 30%, var(--line));
-	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--panel-soft) 88%, var(--accent) 12%);
-	box-shadow: inset 0 1px color-mix(in srgb, #fff 10%, transparent);
+	display: block;
+	width: 52px;
+	height: 52px;
+	flex: 0 0 52px;
 }
 .app-logo {
-	width: 48px;
-	height: 48px;
+	width: 52px;
+	height: 52px;
 	display: block;
-	filter: drop-shadow(0 4px 8px var(--shadow-soft));
-	transition: transform var(--speed-slow) var(--motion-emphasized);
+	filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--surface-deep) 72%, transparent));
+	transition: transform var(--speed-slow) var(--motion-emphasized), filter var(--speed-theme) var(--motion-standard);
 }
 .brandline:hover .app-logo { transform: translateY(-1px) rotate(-2deg); }
 .brandtext { min-width: 0; }
