@@ -37,7 +37,7 @@ An independent audit of the bindings read the three framed-protocol parsers and 
 - global_gate: lint
 
 ### S1 — The TypeScript binding refuses a truncated frame
-- **Status**: review
+- **Status**: pending
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/ts/test/fixtures/short_header.bin`, `bindings/ts/test/fixtures/truncated_payload.bin`, `bindings/ts/test/fixtures/trailing_bytes.bin`, `bindings/ts/test/fixtures/two_frames.bin`
 - **Gate**: type
 - **Decisions**: The parser lives in `bindings/ts/src/client.service.ts` and the fixture generator in `tools/scripts/bindings/make-corruption-fixtures.script.ts`; the declared Files name the test and the fixtures because the file-token resolver truncates a path at its `src/` or `scripts/` segment, so a declared path naming those two could never resolve. The parser refuses a frame it cannot fully read: the header must be complete, the payload must be exactly as long as it announces, and the number of frames must be exactly the number of jobs. A frame that announces more bytes than arrived is a TRUNCATED PDF, and returning the short bytes would hand the caller a document that opens in some readers and fails in others — the worst outcome. The stable diagnostic is IO_ERROR, the code the bindings already use for a broken transport. The corrupted fixtures are BINARY files shared by the three bindings, written by ONE generator so the three parsers are proven against the same bytes and cannot drift apart; the worker parity gate checks the copies before it runs the suites.
@@ -47,8 +47,10 @@ An independent audit of the bindings read the three framed-protocol parsers and 
   - "`bun run test:worker` exits 0 and the TypeScript binding refuses a frame that announces more results than it delivers (the count is checked, not only a minimum)"
   - "`bun run test:worker` exits 0 and the contract tests prove the corruption cases are refused with a shared, binary fixture that every binding reads"
 - shipped-in: `fc2e5b836383`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — Round 1 of the review of x-16123e44 S1 by gpt-6-luna (codex, independent of the implementer qwen-4-max). WHAT IS WRONG: the slice's gate could not be verified. `bun run test:worker` — the command every acceptance item names — exits 1 in the reviewer's worktree, so the criterion "exits 0" could not be confirmed. WHERE: the TypeScript suite's orphan-process assertion (bindings/ts/test/contract.test.ts), which looks for leftover engines with `pgrep -af 'chrome-headless-shell.*yampdf-'`; the pattern matches ANY command line that mentions the engine path and the string "yampdf-", and the reviewer's own command line (a review prompt that names the engine and the worker binary) matched it, so three orphan checks failed and the aggregate stopped there (21 pass, 3 fail). HOW TO REPRODUCE: run `bun run test:worker` from a shell whose command line contains both "chrome-headless-shell" and "yampdf-". WHAT MUST HOLD TO APPROVE: the aggregate gate exits 0 (TS 23, Python 17, PHP green) in a reviewer's environment — the check must count a process whose EXECUTABLE is the engine, not a process that merely mentions it. The reviewer verified the delivery itself: `git show 44dddf8` adds the complete-header check, the exact-payload check, the exact frame count, the shared binary fixtures and the generator/drift check; `bunx tsc --noEmit` exits 0; `bun test bindings/ts/test/contract.test.ts` passes the corruption assertions (short payload, short header, trailing bytes, extra frame) with the stable IO_ERROR diagnostic; `make-corruption-fixtures.script.ts --check` exits 0 and sha256sum shows identical fixture bytes in the three bindings. NO DELIVERY DEFECT WAS FOUND. The gate's failure is environmental and is fixed by the orphan check (proposal x-c98e60c9), so this slice must be reviewed again by ANOTHER agent.
 
 ### S2 — The Python binding refuses a truncated frame
 - **Status**: review
