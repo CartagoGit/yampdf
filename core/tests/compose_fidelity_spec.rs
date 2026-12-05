@@ -81,6 +81,102 @@ fn page_with_inherited_resources() -> Vec<u8> {
 }
 
 
+/// A one-page PDF that declares its OWN /Resources while the page tree
+/// declares a DIFFERENT one under the same name.
+///
+/// The page's own resources are the effective ones: a page that declares
+/// /Resources does not inherit the tree's. The two dictionaries carry the
+/// same font name with different faces, so the composed sheet says which one
+/// it used.
+fn page_with_own_and_inherited_resources() -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+
+    // The font the PAGE declares.
+    let own_font_id = doc.new_object_id();
+    let mut own_font = Dictionary::new();
+    own_font.set("Type", Object::Name(b"Font".to_vec()));
+    own_font.set("Subtype", Object::Name(b"Type1".to_vec()));
+    own_font.set("BaseFont", Object::Name(b"Helvetica".to_vec()));
+    doc.objects.insert(own_font_id, Object::Dictionary(own_font));
+
+    // The font the PAGE TREE declares: the same name, another face.
+    let inherited_font_id = doc.new_object_id();
+    let mut inherited_font = Dictionary::new();
+    inherited_font.set("Type", Object::Name(b"Font".to_vec()));
+    inherited_font.set("Subtype", Object::Name(b"Type1".to_vec()));
+    inherited_font.set("BaseFont", Object::Name(b"Times-Roman".to_vec()));
+    doc.objects.insert(inherited_font_id, Object::Dictionary(inherited_font));
+
+    let mut own_res = Dictionary::new();
+    own_res.set(
+        "Font",
+        Object::Dictionary(Dictionary::from_iter(vec![(
+            "F1",
+            Object::Reference(own_font_id),
+        )])),
+    );
+    let mut inherited_res = Dictionary::new();
+    inherited_res.set(
+        "Font",
+        Object::Dictionary(Dictionary::from_iter(vec![(
+            "F1",
+            Object::Reference(inherited_font_id),
+        )])),
+    );
+
+    let content_id = doc.new_object_id();
+    let mut content_dict = Dictionary::new();
+    let content = b"BT /F1 12 Tf 20 30 Td (Own) Tj ET\n".to_vec();
+    content_dict.set("Length", Object::Integer(content.len() as i64));
+    doc.objects.insert(content_id, Object::Stream(Stream::new(content_dict, content)));
+
+    let pages_id = doc.new_object_id();
+    let page_id = doc.new_object_id();
+
+    let mut page = Dictionary::new();
+    page.set("Type", Object::Name(b"Page".to_vec()));
+    page.set("Parent", Object::Reference(pages_id));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![
+            Object::Integer(0),
+            Object::Integer(0),
+            Object::Integer(200),
+            Object::Integer(100),
+        ]),
+    );
+    page.set("Contents", Object::Reference(content_id));
+    // The page declares its OWN resources: they are the effective ones.
+    page.set("Resources", Object::Dictionary(own_res));
+    doc.objects.insert(page_id, Object::Dictionary(page));
+
+    let mut pages = Dictionary::new();
+    pages.set("Type", Object::Name(b"Pages".to_vec()));
+    pages.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+    pages.set("Count", Object::Integer(1));
+    // The tree declares another font under the same name: the page must not
+    // inherit it.
+    pages.set("Resources", Object::Dictionary(inherited_res));
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+
+    let catalog_id = doc.new_object_id();
+    doc.objects.insert(
+        catalog_id,
+        Object::Dictionary(Dictionary::from_iter(vec![(
+            "Type",
+            Object::Name(b"Catalog".to_vec()),
+        ), (
+            "Pages",
+            Object::Reference(pages_id),
+        )])),
+    );
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save");
+    out
+}
+
 /// A one-page PDF with the geometry the caller declares: an optional
 /// /Rotate, an optional /CropBox and an optional /UserUnit.
 fn page_with_geometry(rotate: Option<i32>, crop: Option<[i64; 4]>, user_unit: Option<f64>) -> Vec<u8> {
@@ -229,6 +325,47 @@ fn an_inherited_resource_survives_the_imposition() {
     assert!(
         f.get(b"F1").is_ok(),
         "the inherited font must survive the imposition: {f:?}"
+    );
+}
+
+#[test]
+fn a_page_own_resources_win_over_the_inherited_ones() {
+    // A page that declares /Resources does not inherit the tree's: the two
+    // dictionaries here carry the same font name with DIFFERENT faces, so
+    // the composed sheet says which one it used. Taking the inherited one
+    // would draw the page with the wrong face.
+    let pdf = compose_once(page_with_own_and_inherited_resources());
+    let doc = Document::load_mem(&pdf).expect("the composed PDF must load");
+    let resources = composed_xobject_resources(&pdf);
+    assert_eq!(resources.len(), 1, "the sheet must draw exactly one Form XObject");
+    let res = resources[0]
+        .clone()
+        .expect("the Form XObject must carry the page's effective resources");
+    let fonts = match &res {
+        Object::Dictionary(d) => d.get(b"Font").ok().cloned(),
+        _ => None,
+    };
+    let fonts = fonts.expect("the effective resources must carry the fonts");
+    let Object::Dictionary(f) = fonts else {
+        panic!("the fonts must be a dictionary");
+    };
+    let face = f.get(b"F1").expect("the font must be there");
+    let face = match face {
+        Object::Reference(id) => doc.get_object(*id).ok().cloned(),
+        other => Some(other.clone()),
+    };
+    let face = face.expect("the font must resolve");
+    let Object::Dictionary(face) = face else {
+        panic!("the font must be a dictionary");
+    };
+    let base = face.get(b"BaseFont").expect("the font must name its face");
+    let Object::Name(base) = base else {
+        panic!("the face must be a name");
+    };
+    assert_eq!(
+        base.as_slice(),
+        b"Helvetica",
+        "the page's own font must win over the inherited one"
     );
 }
 
