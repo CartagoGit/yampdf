@@ -1,0 +1,66 @@
+---
+id: x-6940f381
+title: "develop must be GREEN — every TypeScript error the CI reports is fixed at its root"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-05
+delendai-version: 0.3.0
+createdAt: 2026-12-05T17:29:59.440Z
+---
+
+# x-6940f381 — develop must be GREEN — every TypeScript error the CI reports is fixed at its root
+
+## goal
+
+The integration branch must pass its own gate. Today `bunx tsc --noEmit` reports nine errors and the CI run fails on the typecheck, so every delivery is certified against a branch that does not compile.
+
+## why
+
+An independent audit read the GitHub Actions logs of the current develop and found the CI RED: the typecheck job fails with nine diagnostics and the workflow audit job fails with it, so the final aggregator never runs and the whole PR suite is skipped. The audit named every site: four unchecked index reads and a string compared with a number in `tools/scripts/ci/workflows.script.ts` (the audit's own new code), an incompatible `string | [string, string]` in the preview's editor spec, and two untyped module imports (pdf.js and Less) that the preview's new features brought in. The audit's judgement is the right one: the fix is to resolve the OFFICIAL type declarations, never to loosen the strict checks or to sprinkle `any`. The certification gap is the deeper problem: a delivery is certified on ITS branch, and the merge that follows can introduce errors nobody proved were absent — so the gate that runs on the integrated result is the one that matters.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the strict TypeScript settings: the checks stay strict
+- No `any` and no `@ts-ignore`: every error is fixed at its root
+- No change to what the preview does: only how its types are declared
+
+## slices
+
+- global_gate: none
+
+### S1 — The CI audit's own type errors are fixed
+- **Status**: pending
+- **Files**: `tools/scripts/ci/workflows.script.ts`
+- **Gate**: lint
+- **Decisions**: Four unchecked index reads become explicit: the line the loop reads falls back to an empty string, and the indent is read with the optional chain. The string compared with a number is split in two: the INDEX of the filters block is compared with 0 and the TEXT is what carries the paths, so the audit says which path is uncovered. SOURCE FILE: `tools/scripts/ci/workflows.script.ts`. It is declared in Files: it carries no `src/`-like segment, so the file-token resolver keeps it whole.
+- acceptance:
+  - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/ci/workflows.script.ts`"
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`"
+
+### S2 — The preview's type errors are fixed with the OFFICIAL declarations
+- **Status**: pending
+- **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/style-compiler.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
+- **Gate**: type
+- **Decisions**: pdf.js ships its OFFICIAL declarations at `pdfjs-dist/types/src/pdf.d.ts`; the import points at the ESM build (`pdfjs-dist/build/pdf.mjs`), which carries no types of its own. A local ambient declaration resolves that module to the official ones, so `getDocument` and `GlobalWorkerOptions` are typed by the library itself and the implicit `any` on the page disappears with them. Less ships no declarations, so `@types/less` is added as a devDependency — the types the ecosystem publishes, not a hand-written stub. The editor spec asserts the example's SIZE, which may be a name or a `[width, height]` tuple: the assertion reads the shape it really has instead of pretending it is always a string. SOURCE FILES: the three preview files and the manifest. The preview sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/preview/ui/pdfview.ui.ts` is read as `scripts/preview/ui/pdfview.ui.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
+- acceptance:
+  - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/pdfview.ui.ts` — the pdf.js module resolves to the library's own declarations"
+  - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/style-compiler.ui.ts` — the Less module resolves to the published `@types/less`"
+  - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/editor.spec.ts` — the example's size is asserted in the shape it has"
+  - "`bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0"
+
+## acceptance
+
+- `bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/ci/workflows.script.ts`
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`
+- `bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/pdfview.ui.ts` — the pdf.js module resolves to the library's own declarations
+- `bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/style-compiler.ui.ts` — the Less module resolves to the published `@types/less`
+- `bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/editor.spec.ts` — the example's size is asserted in the shape it has
+- `bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"qwen-4-max","at":"2026-12-05T17:30:02.286Z","generation":1,"models":[{"model":"qwen-4-max","role":"primary"}],"phase":"create","unit":"wip/create/qwen-4-max/x-6940f381-all-G2/green-develop"}
