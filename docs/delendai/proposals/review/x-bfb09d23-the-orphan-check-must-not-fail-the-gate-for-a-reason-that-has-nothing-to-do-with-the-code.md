@@ -45,7 +45,7 @@ The worker parity gate failed on a machine under load with three timeouts, and t
   - "`bun run test:worker` exits 0 and the orphan check in the Python contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the orphan check in the PHP contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the worker parity gate's own orphan check reads every executable in ONE process, and a real leftover engine still fails the gate"
-- shipped-in: `ce46ea3a5467`
+- shipped-in: `bdc5da374287`
 - review-state: in_review
 - review-implementer: qwen-4-max
 - ledger: {"activeMs":600000,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":22391313}
