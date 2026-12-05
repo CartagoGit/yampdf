@@ -122,8 +122,20 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             let saved = crate::io::save_service::save(&buf, path, &crate::io::save_service::SaveOptions { overwrite })?;
             return Ok(ok_json(&json!({"path": saved.to_string_lossy()})));
         }
-        if (op == "render" || op == "renderBatch" || op == "repeat") && engine.is_none() {
-            return Err(YamPdfError::new("ENGINE_UNAVAILABLE", &op, "no provisioned engine: set YAMPDF_ENGINE to an approved chrome-headless-shell binary (slim packages ship without the HTML runtime)"));
+        if op == "render" || op == "renderBatch" || op == "repeat" {
+            // The engine is resolved HERE, when the job asks for it. A save,
+            // a merge or an inspection must not pay for the verification of
+            // a 216 MB binary, and an engine that cannot be proven must not
+            // block the operations that do not need it.
+            let resolved = match engine {
+                Some(engine) => engine.clone(),
+                None => {
+                    crate::engine::engine_service::ensure_engine_with_source("pinned")
+                        .map_err(|e| YamPdfError::new(e.code, &op, e.message))?
+                }
+            };
+            let opts = PlannerOptions { chrome: Some(resolved), recycle_every: None };
+            return Ok(ok_pdf(&execute(&job, &opts)?));
         }
         let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
         Ok(ok_pdf(&execute(&job, &opts)?))
@@ -137,32 +149,22 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
 /// stdin loop: read all, split lines, handle each, write frames with a
 /// write-all loop (large PDFs never truncate), then exit 0.
 pub fn run() -> ! {
-    // The engine is resolved THROUGH THE TRUST BOUNDARY, not by path: the
-    // managed cache is VERIFIED against its activation record before it is
-    // handed to the renderer, and only the operator's explicit override
-    // (YAMPDF_ENGINE / YAMPDF_CHROME) travels as an override. Resolving the
-    // path here and passing it as an override would let an UNVERIFIED engine
-    // run — the hole this closes.
+    // The engine is NOT resolved here. It is resolved by the job that needs
+    // it, through the trust boundary: the managed cache is VERIFIED against
+    // its activation record before it is handed to the renderer, and only
+    // the operator's explicit override (YAMPDF_ENGINE / YAMPDF_CHROME)
+    // travels as an override.
     //
-    // An engine that cannot be proven is not fatal for the whole worker: a
-    // save or a merge does not need an engine. The render operations refuse
-    // it with the stable diagnostic.
-    let (engine, engine_error) = match crate::engine::engine_service::worker_engine() {
-        crate::engine::engine_service::WorkerEngine::Ready(engine) => (Some(engine), None),
-        crate::engine::engine_service::WorkerEngine::Missing => (None, None),
-        crate::engine::engine_service::WorkerEngine::Unproven(e) => (None, Some(e)),
-    };
+    // Resolving it at startup was wrong twice: a worker that only saves or
+    // merges paid for the verification of a 216 MB binary it never ran, and
+    // an engine that could not be proven refused EVERY job — including the
+    // ones that do not need Chromium at all.
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
     let stdout = std::io::stdout();
     let mut lock = stdout.lock();
     for line in input.lines().filter(|l| !l.trim().is_empty()) {
-        let frame = match &engine_error {
-            // The engine could not be proven: the render operations refuse
-            // it with the stable diagnostic, the others do not need it.
-            Some(e) if e.operation == "render" => err_of(e),
-            _ => handle(line, engine.as_ref()),
-        };
+        let frame = handle(line, None);
         let mut off = 0;
         while off < frame.len() {
             match lock.write(&frame[off..]) {
