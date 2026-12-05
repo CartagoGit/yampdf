@@ -68,12 +68,38 @@ impl ManagedCache {
     /// The activation record: the pinned archive, the pinned version and the
     /// digest of the binary that is on disk.
     fn write_record(&self, binary_sha: Option<&str>, archive_sha: &str) {
+        self.write_record_with_fingerprint(binary_sha, archive_sha, false);
+    }
+
+    /// The record the activation writes: the digest AND the file's size and
+    /// modification time.
+    ///
+    /// The fingerprint was a shortcut that skipped the digest comparison,
+    /// and it is exactly what the tampering test has to defeat.
+    fn write_record_with_fingerprint(
+        &self,
+        binary_sha: Option<&str>,
+        archive_sha: &str,
+        with_fingerprint: bool,
+    ) {
         let mut record = serde_json::json!({
             "version": yampdf::engine_manager_service::ENGINE_VERSION,
             "sha256": archive_sha,
         });
         if let Some(digest) = binary_sha {
             record["binarySha256"] = serde_json::json!(digest);
+        }
+        if with_fingerprint {
+            let meta = fs::metadata(&self.bin).unwrap();
+            let mtime = meta
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap();
+            record["binaryFingerprint"] = serde_json::json!({
+                "bytes": meta.len(),
+                "mtimeNanos": mtime.as_nanos().to_string(),
+            });
         }
         fs::write(&self.lock, serde_json::to_string_pretty(&record).unwrap()).unwrap();
     }
@@ -218,4 +244,82 @@ fn an_operator_override_stays_an_explicit_approval() {
     let path = resolved.expect("an explicit operator approval is honoured");
     assert_eq!(path, bin);
     let _ = fs::remove_dir_all(&dir);
+}
+
+/// The digest is ALWAYS compared — a shortcut that skips it is a hole.
+///
+/// The optimization that was tried kept the file's size and modification
+/// time in the activation record and skipped the digest comparison when
+/// both matched. That is a TOCTOU weakness: whoever replaces the binary
+/// can restore its modification time, so the comparison that would have
+/// caught it never runs. This test replaces the binary IN PLACE, keeping
+/// its size and its modification time, and the engine must still be
+/// refused.
+#[test]
+fn a_tampered_engine_is_refused_even_when_its_size_and_time_are_unchanged() {
+    let cache = ManagedCache::new("same-fingerprint", yampdf::engine_manager_service::ENGINE_VERSION);
+    // The record attests the engine as it is NOW — digest, size and
+    // modification time, exactly as the activation writes it.
+    let digest = cache.digest_of();
+    cache.write_record_with_fingerprint(
+        Some(&digest),
+        yampdf::engine_manager_service::ENGINE_SHA256,
+        true,
+    );
+    let size_before = fs::metadata(&cache.bin).unwrap().len();
+    let time_before = fs::metadata(&cache.bin).unwrap().modified().unwrap();
+
+    // Replace the binary with the SAME SIZE and the SAME modification time:
+    // a byte is changed and the length is restored, so only the digest can
+    // tell the difference.
+    let original = fs::read(&cache.bin).unwrap();
+    let mut tampered = original.clone();
+    tampered[0] = b'X';
+    fs::write(&cache.bin, &tampered).unwrap();
+    // Restore the size and the timestamp exactly.
+    fs::write(&cache.bin, &tampered).unwrap();
+    let file = fs::OpenOptions::new().write(true).open(&cache.bin).unwrap();
+    file.set_len(size_before).unwrap();
+    drop(file);
+    filetime_restore(&cache.bin, time_before);
+    assert_eq!(
+        fs::metadata(&cache.bin).unwrap().len(),
+        size_before,
+        "the size must be unchanged"
+    );
+    assert_eq!(
+        fs::metadata(&cache.bin).unwrap().modified().unwrap(),
+        time_before,
+        "the modification time must be unchanged"
+    );
+
+    with_home(&cache, || {
+        let e = ensure_engine("pinned").expect_err("a tampered engine must be refused");
+        assert_eq!(e.code, "SECURITY_POLICY");
+        assert!(
+            !cache.marker().exists(),
+            "the tampered engine must not be executed"
+        );
+    });
+    cache.cleanup();
+}
+
+/// Restore a file's modification time (the shortcut the audit found).
+fn filetime_restore(path: &std::path::Path, time: std::time::SystemTime) {
+    // The modification time is set with the `touch -d` syscall through the
+    // shell: the test only needs the file to LOOK untouched.
+    let secs = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_secs();
+    let nanos = time
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .subsec_nanos();
+    let stamp = format!("@{secs}.{nanos:09}");
+    let _ = std::process::Command::new("touch")
+        .arg("-d")
+        .arg(&stamp)
+        .arg(path)
+        .status();
 }

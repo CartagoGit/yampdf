@@ -167,7 +167,14 @@ fn the_status_reader_never_executes_the_binary_it_describes() {
         let digest = verified.digest_of();
         verified.write_record(ENGINE_VERSION, ENGINE_SHA256, Some(&digest));
         let status = engine_status("pinned");
-        assert_eq!(status.state, EngineState::Verified);
+        // The record attests a verification that happened AT ACTIVATION. The
+        // status does not compare the CURRENT bytes, so it must not claim
+        // more than it knows.
+        assert_eq!(
+            status.state,
+            EngineState::PreviouslyVerified,
+            "a status that does not compare the bytes must not claim they are verified"
+        );
         assert_eq!(status.version.as_deref(), Some(ENGINE_VERSION));
         assert!(status.available);
         assert!(
@@ -176,7 +183,7 @@ fn the_status_reader_never_executes_the_binary_it_describes() {
         );
         // The state is part of the machine-readable answer.
         let json = status.to_json();
-        assert_eq!(json["state"], serde_json::json!("verified"));
+        assert_eq!(json["state"], serde_json::json!("previously-verified"));
     });
 
     for cache in [&unrecorded, &no_record, &no_digest, &other_archive, &verified] {

@@ -251,3 +251,67 @@ fn an_operator_override_stays_an_explicit_approval_through_the_worker() {
     }
     let _ = fs::remove_dir_all(&dir);
 }
+
+/// An engine that cannot be proven must not block the operations that do
+/// not need Chromium.
+///
+/// The worker used to resolve the engine at STARTUP and refuse every job
+/// when it could not be proven — including a save, a merge or an
+/// inspection, none of which runs a browser. The engine is now resolved by
+/// the job that needs it.
+#[test]
+fn an_unproven_engine_does_not_block_the_operations_that_do_not_need_it() {
+    // A managed cache whose engine cannot be proven: the digest does not
+    // match the record.
+    let cache = ManagedCache::new("unproven-blocks-nothing");
+    cache.write_record(Some(&"0".repeat(64)));
+
+    with_home(&cache, || {
+        // A SAVE needs no engine: it must succeed.
+        let target = cache.home.join("out.pdf");
+        let job = serde_json::json!({
+            "operation": "save",
+            "path": target.to_str().unwrap(),
+            "bytesBase64": "JVBERi0xLjc=",
+        })
+        .to_string();
+        let frame = yampdf::worker_service::handle(&job, None);
+        let header = header_of(&frame);
+        assert_eq!(
+            header["ok"],
+            serde_json::json!(true),
+            "a save must not need the engine: {header}"
+        );
+        assert!(target.exists(), "the save must have written the file");
+
+        // A RENDER does need the engine: it must be refused with the
+        // stable diagnostic, and the binary must not run.
+        let job = serde_json::json!({
+            "contractVersion": 0,
+            "operation": "render",
+            "html": "<p>x</p>",
+            "size": "A5",
+        })
+        .to_string();
+        let frame = yampdf::worker_service::handle(&job, None);
+        let header = header_of(&frame);
+        assert_eq!(header["ok"], serde_json::json!(false), "a render must be refused");
+        assert_eq!(
+            header["code"],
+            serde_json::json!("SECURITY_POLICY"),
+            "the refusal must carry the stable code: {header}"
+        );
+        assert!(
+            !cache.marker().exists(),
+            "the unproven engine must not be executed"
+        );
+    });
+    cache.cleanup();
+}
+
+/// The frame the worker answers with, decoded back into its header.
+fn header_of(frame: &[u8]) -> serde_json::Value {
+    let len = u32::from_be_bytes([frame[0], frame[1], frame[2], frame[3]]) as usize;
+    let json = std::str::from_utf8(&frame[4..4 + len]).expect("the header must be UTF-8");
+    serde_json::from_str(json).expect("the header must be JSON")
+}
