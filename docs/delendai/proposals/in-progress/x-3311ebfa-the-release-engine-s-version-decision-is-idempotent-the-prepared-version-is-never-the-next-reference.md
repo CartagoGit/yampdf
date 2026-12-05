@@ -2,12 +2,16 @@
 id: x-3311ebfa
 title: "The Release Engine's version decision is idempotent — the prepared version is never the next reference"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T04:48:14.092Z
+last-transition-id: aa68adbb-dac6-4ea9-9af0-6186993b5733
+last-correlation-id: aa68adbb-dac6-4ea9-9af0-6186993b5733
+last-transition-from: ready
+last-transition-at: 2026-12-05T04:54:38.494Z
 ---
 
 # x-3311ebfa — The Release Engine's version decision is idempotent — the prepared version is never the next reference
