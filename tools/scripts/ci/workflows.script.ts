@@ -37,6 +37,28 @@ if (pr) {
 	else ok('pr.yml has an always-on aggregator');
 	if (!pr.includes('cancel-in-progress: true')) fail('pr.yml: obsolete PR runs not cancelled');
 	if (!/node tools\/scripts\/bindings\/node-smoke\.script\.mjs/.test(pr)) fail('pr.yml: plain-Node agnostic smoke missing from Tier-1');
+
+        // The surface must be detected against WHAT THE RUN CHANGES. The
+        // filter's default base is the default branch, and the default
+        // branch IS the integration branch here: a push to it compared the
+        // branch with itself, saw an empty diff and skipped every heavy
+        // suite over a real change.
+        const baseDecl = /base:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\|\|\s*github\.event\.before\s*\}\}/.test(pr);
+        if (!baseDecl) fail('pr.yml: the surface filter must name the base it compares against (the PR base or the commit before the push)');
+        else ok('pr.yml detects the changed surface on a push as well as on a PR');
+        if (!/fetch-depth:\s*0/.test(pr)) fail('pr.yml: the surface filter needs the history to compare against');
+        else ok('pr.yml checks out the history the surface is detected against');
+
+        // A selected job must have RUN and PASSED: a skip over a selected
+        // surface is a hole in the gate, not a pass.
+        if (!/required\(\)/.test(pr)) fail('pr.yml: the aggregator must require the selected jobs to have succeeded');
+        else ok('pr.yml requires a selected job to have succeeded');
+        if (!/CHANGES_RESULT[^\n]*!= *"success"/.test(pr) && !/CHANGES_RESULT"\s*!=\s*"success"/.test(pr)) {
+                fail('pr.yml: the aggregator must require the changed-surface detector to have succeeded');
+        } else ok('pr.yml requires the changed-surface detector to have succeeded');
+        // The old rule accepted `skipped` from every heavy job.
+        if (/success\|skipped\)/.test(pr)) fail('pr.yml: the aggregator still accepts a skipped result from a heavy job');
+        else ok('pr.yml no longer accepts a skipped heavy job as a pass');
 }
 
 // 2. Nightly level: schedule + declared matrix + package smoke + bench.
