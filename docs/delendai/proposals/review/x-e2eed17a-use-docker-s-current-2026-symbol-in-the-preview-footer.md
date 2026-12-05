@@ -37,7 +37,7 @@ The footer currently reproduces the portfolio's older Simple Icons Docker mark (
 - global_gate: e2e
 
 ### S1 — Adopt the official Docker 2026 footer symbol
-- **Status**: review
+- **Status**: pending
 - **Files**: `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Source the exact current symbol path from Docker's official media-resources page (`#dk-symbol`): viewBox `0 0 1252 757.78` and one `currentColor` path. Render it locally with Base `#6172FF`, a 24px CSS height and preserved 1252:757.78 aspect ratio. Add a Docker-specific profile class so only that link grows horizontally; keep the other profile buttons and all links unchanged. Do not copy or modify the portfolio repository; it remains a reference for layout, but its #2496ed asset is explicitly not the current official mark.
@@ -46,9 +46,6 @@ The footer currently reproduces the portfolio's older Simple Icons Docker mark (
   - "`bunx tsc --noEmit` exits 0 after the Docker symbol change."
   - "`bun run validate` exits 0 with repository conventions unchanged."
   - "Browser inspection at 1440px and 390px shows the current Docker 2026 symbol with no distortion or footer overflow and a rendered height of at least 24px."
-- review-state: in_review
-- review-implementer: mai-code-2
-- shipped-in: `4b2f4e02a191`
 
 ## acceptance
 
