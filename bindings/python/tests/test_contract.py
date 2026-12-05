@@ -81,9 +81,12 @@ class ContractTests(unittest.TestCase):
         # failure says whether the process never started or the check never
         # saw it.
         fake = str(Path(self.dir.name) / "chrome-headless-shell")
-        shutil.copyfile("/bin/sleep", fake)
+        # The leftover is a copy of `cat` that reads from a pipe this test
+        # holds OPEN: it blocks on the read and cannot end by itself, so the
+        # proof never depends on a process that decides to leave.
+        shutil.copyfile("/bin/cat", fake)
         os.chmod(fake, 0o755)
-        child = subprocess.Popen([fake, "30"], stdin=subprocess.DEVNULL,
+        child = subprocess.Popen([fake], stdin=subprocess.PIPE,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             # The child is a FORK of Python until it execs, and until then its
@@ -105,14 +108,19 @@ class ContractTests(unittest.TestCase):
             # leftover engine, and the proof must say so instead of
             # blaming the check.
             state = ""
+            exit_status = "?"
             try:
                 with open(f"/proc/{child.pid}/stat", encoding="utf8") as handle:
                     raw = handle.read()
-                state = raw[raw.rfind(")") + 2]
+                fields = raw[raw.rfind(")") + 2:].split(" ")
+                state = fields[0]
+                # The exit status of a process that is already dead: the
+                # exit code, or the signal that killed it.
+                exit_status = fields[49]
             except OSError:
                 state = "gone"
             self.assertIn(state, ("R", "S", "D", "I", "T", "t", "W"),
-                          f"the leftover engine is not running: state={state}")
+                          f"the leftover engine is not running: state={state} exit={exit_status}")
             # The leftover's OWN pid must be among them: a count would also
             # be satisfied by an engine that has nothing to do with the one
             # this test started.

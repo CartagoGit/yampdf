@@ -46,20 +46,26 @@ function orphanPids(): number[] {
 }
 
 /**
- * What the machine says about a process: its state, its name and its
- * executable. A proof that fails must say WHICH of the three was wrong:
- * a process that never started, a process that died and a check that
- * looked in the wrong place are three different defects.
+ * What the machine says about a process: its state, its name, its
+ * executable and WHY it ended. A proof that fails must say WHICH of
+ * the things was wrong: a process that never started, a process that
+ * died (and what killed it) and a check that looked in the wrong place
+ * are three different defects.
  */
 function processFacts(pid: number): string {
-        const state = (() => {
-                try {
-                        const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-                        return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3);
-                } catch {
-                        return 'gone';
-                }
-        })();
+        let state = 'gone';
+        let exit = '?';
+        try {
+                const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+                const after = stat.slice(stat.lastIndexOf(')') + 2);
+                const fields = after.split(' ');
+                state = fields[0] ?? '?';
+                // The exit status of a process that is already dead: the
+                // exit code, or the signal that killed it.
+                exit = fields[49] ?? '?';
+        } catch {
+                /* the process is gone */
+        }
         let comm = 'gone';
         try {
                 comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
@@ -72,7 +78,7 @@ function processFacts(pid: number): string {
         } catch {
                 /* the process is gone or its exe is unreadable */
         }
-        return `state=${state} comm=${comm} exe=${exe}`;
+        return `state=${state} exit=${exit} comm=${comm} exe=${exe}`;
 }
 
 const root = join(import.meta.dir, '../../..');
@@ -139,11 +145,13 @@ describe('TS binding: import is inert', () => {
         // pass while an engine was running.
         test('the orphan check counts a real leftover engine', () => {
                 const fake = join(dir, 'chrome-headless-shell');
-                copyFileSync('/bin/sleep', fake);
+                // The leftover is a copy of `cat` that reads from a pipe
+                // this test holds OPEN: it blocks on the read and cannot
+                // end by itself, so the proof never depends on a process
+                // that decides to leave.
+                copyFileSync('/bin/cat', fake);
                 chmodSync(fake, 0o755);
-                // Bun.spawn forks AT ONCE, so the leftover is running before
-                // the first check and not one event-loop turn later.
-                const child = Bun.spawn([fake, '30'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+                const child = Bun.spawn([fake], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
                 try {
                         // The child is a FORK of the test runner until it
                         // execs, and until then its own /proc/<pid>/exe

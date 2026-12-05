@@ -120,9 +120,12 @@ check($identical, 'the three bindings read the SAME shared corruption fixtures')
 // counted. The leftover's OWN executable is read back first, so a failure
 // says whether the process never started or the check never saw it.
 $fakeEngine = sys_get_temp_dir() . '/chrome-headless-shell-' . getmypid();
-copy('/bin/sleep', $fakeEngine);
+// The leftover is a copy of `cat` that reads from a pipe this test holds
+// OPEN: it blocks on the read and cannot end by itself, so the proof never
+// depends on a process that decides to leave.
+copy('/bin/cat', $fakeEngine);
 chmod($fakeEngine, 0755);
-$leftover = proc_open([$fakeEngine, '30'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$leftover = proc_open([$fakeEngine], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 $leftoverExe = '';
 $leftoverPid = 0;
 $seenPids = [];
@@ -144,12 +147,17 @@ if (is_resource($leftover)) {
     // The leftover must be ALIVE: a process that died is not a leftover
     // engine, and the proof must say so instead of blaming the check.
     $state = 'gone';
+    $exitStatus = '?';
     $stat = @file_get_contents('/proc/' . $leftoverPid . '/stat');
     if (is_string($stat)) {
-        $state = substr($stat, strrpos($stat, ')') + 2, 1);
+        $fields = preg_split('/\s+/', substr($stat, strrpos($stat, ')') + 2)) ?: [];
+        $state = $fields[0] ?? 'gone';
+        // The exit status of a process that is already dead: the exit code,
+        // or the signal that killed it.
+        $exitStatus = $fields[49] ?? '?';
     }
     if (!in_array($state, ['R', 'S', 'D', 'I', 'T', 't', 'W'], true)) {
-        check(false, 'the leftover engine is not running: state=' . $state);
+        check(false, 'the leftover engine is not running: state=' . $state . ' exit=' . $exitStatus);
     }
     // The check runs WHILE the leftover is still alive: a check that ran
     // after the kill would find nothing and prove nothing.
