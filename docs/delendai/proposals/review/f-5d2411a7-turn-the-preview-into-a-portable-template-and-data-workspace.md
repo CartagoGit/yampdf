@@ -98,6 +98,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun run validate` exits 0."
 - review-state: in_review
 - review-implementer: claude-haiku-4.5
+- ledger: {"activeMs":609436,"agent":"claude-haiku-4.5","at":"2026-12-05T23:37:07.436Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S4/turn-the-preview-into-a-portable-template-and","wallMs":1911436}
 
 ## acceptance
 
