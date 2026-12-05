@@ -42,10 +42,10 @@ An independent audit of the core read compose_service.rs and found three things:
 - **Gate**: type
 - **Decisions**: The resources are resolved the SAME way merge already resolves them (walk the page's ancestors until a /Resources is found), and the resolution happens in the SOURCE document BEFORE the objects are copied, so the inherited resources can be remapped to the output's object ids — the same rule merge uses. A page that declares its own /Resources keeps them: the page's own declaration always wins.
 - acceptance:
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that INHERITS its /Resources from the page tree keeps them: the composed sheet's Form XObject carries the inherited resources, so the text that needs the inherited font still renders"
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page with its OWN /Resources is unaffected by the inheritance rule (the page's own resources win)"
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it"
-  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that INHERITS its /Resources from the page tree keeps them: the composed sheet's Form XObject carries the inherited resources, so the text that needs the inherited font still renders"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page with its OWN /Resources is unaffected by the inheritance rule (the page's own resources win)"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - shipped-in: `f8b8ab02b2ba`
 - review-state: in_review
 - review-implementer: qwen-4-max
@@ -57,10 +57,10 @@ An independent audit of the core read compose_service.rs and found three things:
 - **Gate**: type
 - **Decisions**: Only the geometry the page declares is honoured: /Rotate (0/90/180/270) is applied to the Form XObject's placement matrix, /CropBox is the VISIBLE box and wins over the MediaBox when it is declared, and /UserUnit scales the box (a page in units other than 1 must not be imposed at the wrong size). A page that declares none of them keeps its current behaviour, so the recorded baselines do not move. The source of truth is the page's own dictionary, walked through its ancestors exactly as the MediaBox already is. The changed source is `core/src/pdf/compose_service.rs`; the declared Files name the spec because the file-token resolver truncates a path at its `src/` segment, so a declared path naming the source could never resolve.
 - acceptance:
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that inherits its /Rotate is composed with that rotation applied to the XObject's matrix, so the imposed page is not rotated wrongly"
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before"
-  - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly"
-  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that inherits its /Rotate is composed with that rotation applied to the XObject's matrix, so the imposed page is not rotated wrongly"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before"
+  - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)"
 - shipped-in: `f8b8ab02b2ba`
 - review-state: in_review
 - review-implementer: qwen-4-max
@@ -72,26 +72,26 @@ An independent audit of the core read compose_service.rs and found three things:
 - **Gate**: type
 - **Decisions**: The importer lives in its own module (`core/src/pdf/compose_import_service.rs` — the repository's {name}_{type}.rs rule forbids a point in a module name) so the change is disjoint from the geometry work: it owns the source-to-output object map, copies each object ONCE and remaps the references into the output. The compose service (`core/src/pdf/compose_service.rs`) uses it. The map is built once per source document, outside the page loop; an object a page needs that was not copied yet is copied on demand into the SAME map, so nothing is duplicated and every reference still resolves. The page's effective /Resources are imported too: the fonts and images they name exist in the composed document, and the pages that inherit the same declaration share ONE imported copy. The result is validated: every reference in the output must resolve, or the composition fails with a stable diagnostic instead of writing a broken document. The declared Files name the two specs because the file-token resolver truncates a path at its `src/` segment, so a declared path naming the source could never resolve.
 - acceptance:
-  - "`cargo test --release --test compose_import_spec -- --test-threads=1` exits 0 and the spec proves the objects of a source document are imported ONCE, not once per page: ten pages that share one font yield ONE copy of it, and the composed sheet's pages still reference the right objects"
-  - "`cargo test --release --test compose_import_spec -- --test-threads=1` proves the shared objects are SHARED in the output: the output does not grow with the number of pages (ten pages grow it by at most one object per page, the Form XObject each page needs)"
-  - "`cargo test --release --test compose_import_spec -- --test-threads=1` proves the composed document is still VALID: every reference in the output resolves, and a source whose ids do not coincide with the output's (they start at 40, the output numbers its own from 1) composes into a document with no dangling reference"
-  - "`cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference"
-  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+  - "`cd core && cargo test --release --test compose_import_spec -- --test-threads=1` exits 0 and the spec proves the objects of a source document are imported ONCE, not once per page: ten pages that share one font yield ONE copy of it, and the composed sheet's pages still reference the right objects"
+  - "`cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves the shared objects are SHARED in the output: the output does not grow with the number of pages (ten pages grow it by at most one object per page, the Form XObject each page needs)"
+  - "`cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves the composed document is still VALID: every reference in the output resolves, and a source whose ids do not coincide with the output's (they start at 40, the output numbers its own from 1) composes into a document with no dangling reference"
+  - "`cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - shipped-in: `f543218ef617`
 - review-state: in_review
 - review-implementer: qwen-4-max
 
 ## acceptance
 
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that INHERITS its /Resources from the page tree keeps them: the composed sheet's Form XObject carries the inherited resources, so the text that needs the inherited font still renders
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page with its OWN /Resources is unaffected by the inheritance rule (the page's own resources win)
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it
-- `cargo test --release --test compose_import_spec -- --test-threads=1` exits 0 and the spec proves the objects of a source document are imported ONCE, not once per page: ten pages that share one font yield ONE copy of it, and the composed sheet's pages still reference the right objects
-- `cargo test --release --test compose_import_spec -- --test-threads=1` proves the shared objects are SHARED in the output: the output does not grow with the number of pages (ten pages grow it by at most one object per page, the Form XObject each page needs)
-- `cargo test --release --test compose_import_spec -- --test-threads=1` proves the composed document is still VALID: every reference in the output resolves, and a source whose ids do not coincide with the output's (they start at 40, the output numbers its own from 1) composes into a document with no dangling reference
-- `cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference
-- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that inherits its /Rotate is composed with that rotation applied to the XObject's matrix, so the imposed page is not rotated wrongly
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before
-- `cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly
-- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that INHERITS its /Resources from the page tree keeps them: the composed sheet's Form XObject carries the inherited resources, so the text that needs the inherited font still renders
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page with its OWN /Resources is unaffected by the inheritance rule (the page's own resources win)
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it
+- `cd core && cargo test --release --test compose_import_spec -- --test-threads=1` exits 0 and the spec proves the objects of a source document are imported ONCE, not once per page: ten pages that share one font yield ONE copy of it, and the composed sheet's pages still reference the right objects
+- `cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves the shared objects are SHARED in the output: the output does not grow with the number of pages (ten pages grow it by at most one object per page, the Form XObject each page needs)
+- `cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves the composed document is still VALID: every reference in the output resolves, and a source whose ids do not coincide with the output's (they start at 40, the output numbers its own from 1) composes into a document with no dangling reference
+- `cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that inherits its /Rotate is composed with that rotation applied to the XObject's matrix, so the imposed page is not rotated wrongly
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before
+- `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)
