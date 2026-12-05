@@ -8,6 +8,7 @@ import { allExamples, saveUserExample, loadUserExamples, type Example, type Stor
 import { renderPdfToCanvases } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
+import { uiIcon, type UiIconName } from './icons.ui.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');
@@ -16,6 +17,7 @@ const htmlHl = $<HTMLPreElement>('htmlHl');
 const cssHl = $<HTMLPreElement>('cssHl');
 const size = $<HTMLSelectElement>('size');
 const renderBtn = $<HTMLButtonElement>('render');
+const renderLabel = $<HTMLSpanElement>('renderLabel');
 const saveBtn = $<HTMLButtonElement>('save');
 const status = $<HTMLParagraphElement>('status');
 const pagesEl = $<HTMLDivElement>('pages');
@@ -56,11 +58,18 @@ let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: st
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
 let zoom = 1;
+let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
 function syncDropdowns(): void { for (const d of dds) d.refresh(); }
+function mountIcons(): void {
+	document.querySelectorAll<HTMLElement>('[data-ui-icon]').forEach((slot) => {
+		const name = slot.dataset.uiIcon as UiIconName | undefined;
+		if (name) slot.innerHTML = uiIcon(name);
+	});
+}
 
 /* ---------- i18n / theme ---------- */
 function applyI18n(): void {
@@ -73,6 +82,10 @@ function applyI18n(): void {
 		const key = el.getAttribute('data-i18n-title') as StringKey;
 		if (key in STRINGS) el.setAttribute('title', t(key, lang));
 	});
+	document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+		const key = el.getAttribute('data-i18n-aria-label') as StringKey;
+		if (key in STRINGS) el.setAttribute('aria-label', t(key, lang));
+	});
 	document.title = t('title', lang);
 	renderMeasures();
 	renderStatus();
@@ -81,9 +94,18 @@ function applyI18n(): void {
 	appFooter.innerHTML = footerHtml(lang);
 	void health();
 }
-function applyTheme(): void {
-	document.documentElement.setAttribute('data-theme', theme);
+function applyTheme(animate = false): void {
+	const root = document.documentElement;
+	if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
+	if (animate) root.setAttribute('data-theme-transition', '1');
+	root.setAttribute('data-theme', theme);
 	themeSel.value = theme;
+	if (animate) {
+		themeTransitionTimer = setTimeout(() => {
+			root.removeAttribute('data-theme-transition');
+			themeTransitionTimer = null;
+		}, 460);
+	}
 }
 function renderStatus(): void {
 	status.textContent = t(lastStatus.key, lang) + lastStatus.suffix;
@@ -108,7 +130,7 @@ langSel.addEventListener('change', () => {
 themeSel.addEventListener('change', () => {
 	theme = themeSel.value;
 	localStorage.setItem('yampdf-theme', theme);
-	applyTheme();
+	applyTheme(true);
 	syncDropdowns();
 });
 
@@ -278,7 +300,8 @@ function buildRepeatJob(): Record<string, unknown> | null {
 
 renderBtn.addEventListener('click', async () => {
 	renderBtn.disabled = true;
-	renderBtn.innerHTML = `<span class="spin"></span>${t('rendering', lang)}`;
+	renderBtn.classList.add('is-busy');
+	renderLabel.textContent = t('rendering', lang);
 	setStatus('rendering', 'busy');
 	try {
 		const job = buildRepeatJob();
@@ -304,7 +327,8 @@ renderBtn.addEventListener('click', async () => {
 		void health();
 	} finally {
 		renderBtn.disabled = false;
-		renderBtn.textContent = t('renderBtn', lang);
+		renderBtn.classList.remove('is-busy');
+		renderLabel.textContent = t('renderBtn', lang);
 	}
 });
 
@@ -366,6 +390,7 @@ wireEditor(css, cssHl, highlightCss);
 for (const sel of [examplesSel, langSel, themeSel, size, repeatModeSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }
+mountIcons();
 applyI18n();
 applyTheme();
 setViewerEnabled(false);

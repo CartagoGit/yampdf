@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
+import { footerHtml, PROFILE_LINKS } from './ui/footer.ui.ts';
+import { profileIcon, uiIcon } from './ui/icons.ui.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -117,15 +119,21 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(keys.length).toBeGreaterThan(15);
 		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
 	});
-	test('CSS: brand PRIMARY theme with all 5 palette hexes + light + dark besides it (policy §4)', () => {
+	test('CSS: brand PRIMARY theme preserves all 5 canonical tokens + uses softened derivatives (policy §4)', () => {
 		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
 		expect(cssText).toContain("[data-theme='brand']");
 		expect(cssText).toContain("[data-theme='light']");
 		expect(cssText).toContain("[data-theme='dark']");
-		const brandBlock = cssText.slice(cssText.indexOf("[data-theme='brand']"), cssText.indexOf("[data-theme='light']"));
+		const brandStart = cssText.indexOf("[data-theme='brand']");
+		const rootBlock = cssText.slice(0, brandStart);
+		const brandBlock = cssText.slice(brandStart, cssText.indexOf("[data-theme='light']"));
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
-			expect(brandBlock.toUpperCase(), `brand theme missing ${hex}`).toContain(hex);
+			expect(rootBlock.toUpperCase(), `canonical brand token missing ${hex}`).toContain(hex);
 		}
+		expect(brandBlock.toUpperCase()).toContain('--ACCENT: #7FD6CC');
+		expect(brandBlock.toUpperCase()).toContain('--ACCENT-2: #7898C8');
+		expect(brandBlock.toUpperCase()).not.toContain('--ACCENT: #3FE0D0');
+		expect(brandBlock.toUpperCase()).not.toContain('--DANGER: #E63946');
 		// Token-based: themes define custom properties consumed elsewhere.
 		expect(brandBlock).toContain('--surface:');
 		expect(brandBlock).toContain('--accent:');
@@ -260,8 +268,52 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-theme="brand"'); // primary default
 		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
 	});
-	test('i18n covers new UX strings (format/examples/serverDown) in en+es', () => {
-		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved'] as const) {
+	test('visual shell uses the branded structure and reusable local SVG controls', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		expect(htmlText).toContain('class="app-shell"');
+		expect(htmlText).toContain('brand-wordmark');
+		expect(htmlText).toContain('viewer-workspace');
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fullscreen', 'openPdf', 'downloadPdf']) {
+			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
+		}
+		expect(htmlText).toContain('data-ui-icon="zoom-out"');
+		expect(htmlText).toContain('data-ui-icon="external-link"');
+		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
+		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8'));
+		expect(brandMark, 'brand mark rule missing').not.toBeNull();
+		expect(brandMark![1]).not.toContain('border:');
+		expect(brandMark![1]).not.toContain('background:');
+		expect(brandMark![1]).not.toContain('box-shadow:');
+	});
+	test('local icon vocabulary renders profile marks, including a full-size Docker logo', () => {
+		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fullscreen', 'external-link', 'download'] as const) {
+			const svg = uiIcon(name);
+			expect(svg).toContain('<svg');
+			expect(svg).toContain('aria-hidden="true"');
+		}
+		const docker = profileIcon('docker');
+		expect(docker).toContain('fill="currentColor"');
+		expect(docker).not.toContain('scale(.72)');
+		expect(docker).not.toContain('undefined');
+		const footer = footerHtml('es');
+		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length);
+		expect(footer).toContain('Solo localhost');
+		expect(footer).toContain('Perfiles del autor');
+	});
+	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("data-theme-transition='1'");
+		expect(cssText).toContain('@media (max-width: 640px)');
+		expect(cssText).toContain('.viewer-workspace');
+		expect(cssText).toContain('.app-footer');
+		expect(cssText).not.toContain('radial-gradient');
+		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
+			.map((match) => match[1]!.trim())
+			.filter((value) => value !== '0');
+		expect(nonZeroTracking).toEqual([]);
+	});
+	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);

@@ -97,3 +97,27 @@ fn overwrite_true_replaces_the_file() {
     assert_eq!(std::fs::read(&p).unwrap(), b"new");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn the_saved_file_is_whole_and_leaves_no_staging_behind() {
+    let dir = temp_dir("whole");
+    let p = dir.join("whole.pdf");
+    // A payload bigger than one filesystem block: a partial write would
+    // leave a file of a different size, and a staging file left behind
+    // would litter the caller's directory.
+    let payload = vec![b'p'; 512 * 1024];
+    save(&payload, p.to_str().unwrap(), &SaveOptions { overwrite: false }).unwrap();
+    assert_eq!(
+        std::fs::metadata(&p).unwrap().len(),
+        payload.len() as u64,
+        "the published file must hold the whole document"
+    );
+    let leftovers: Vec<String> = std::fs::read_dir(&dir)
+        .unwrap()
+        .filter_map(|e| e.ok())
+        .map(|e| e.file_name().to_string_lossy().into_owned())
+        .filter(|n| n.starts_with(".yampdf-save-"))
+        .collect();
+    assert!(leftovers.is_empty(), "the staging must be gone: {leftovers:?}");
+    let _ = std::fs::remove_dir_all(&dir);
+}
