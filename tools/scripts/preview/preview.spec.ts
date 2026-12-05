@@ -273,9 +273,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
 		expect(htmlText).toContain('viewer-workspace');
-		expect(htmlText).toContain('data-ui-icon="file-code"');
-		expect(htmlText).toContain('data-ui-icon="file-text"');
+		expect(htmlText).toContain('data-ui-icon="code"');
+		expect(htmlText).toContain('data-ui-icon="eye"');
 		expect(htmlText).not.toContain('class="panel-index"');
+		expect(htmlText).not.toContain('id="health"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
@@ -306,8 +307,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const footer = footerHtml('es');
 		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length);
 		expect(footer).not.toContain('f-link--docker');
-		expect(footer).toContain('Solo localhost');
+		expect(footer).toContain('Guardado explícito');
+		expect(footer).toContain('id="health"');
+		expect(footer).toContain('f-session-status');
 		expect(footer).toContain('Perfiles del autor');
+		const portfolio = profileIcon('portfolio');
+		for (const color of ['#0A1E5E', '#3FE0D0', '#7CE5EA', '#B9EF73']) expect(portfolio).toContain(color);
 	});
 	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
 		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
@@ -315,8 +320,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('@media (max-width: 640px)');
 		expect(cssText).toContain('.viewer-workspace');
 		expect(cssText).toContain('.app-footer');
+		expect(cssText).toContain('.f-session-status');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
+		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*width:\s*548px;[^}]*grid-template-columns:\s*260px 132px 132px;/s);
+		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
+		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
 			.map((match) => match[1]!.trim())
@@ -324,16 +333,27 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(nonZeroTracking).toEqual([]);
 	});
 	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
-		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles'] as const) {
+			for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
 		}
+		expect(STRINGS.serverDown.en).toContain('bun run preview');
+		expect(STRINGS.serverDown.es).toContain('bun run preview');
 	});
-	test('app maps connection TypeError to actionable serverDown message (never raw)', () => {
+	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
 		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
 		expect(appText).toContain('friendlyError');
-		expect(appText).toContain("e instanceof TypeError");
-		expect(appText).toContain("t('serverDown', lang)");
+		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
+		expect(appText).toContain("t('viewerError', lang)");
+		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
+		expect(appText.indexOf('const job = buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+	});
+	test('PDF viewer uses the PDF.js v6 loading-task cleanup API and explicit canvas', () => {
+		const viewerText = readFileSync(join(import.meta.dir, 'ui/pdfview.ui.ts'), 'utf8');
+		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument');
+		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
+		expect(viewerText).toContain('await loadingTask.destroy()');
+		expect(viewerText).not.toContain('doc.destroy()');
 	});
 });

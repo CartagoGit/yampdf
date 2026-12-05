@@ -84,9 +84,9 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('<img class="app-logo" src="/favicon.svg"');
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
 	});
-	test('section headings use semantic SVG symbols instead of numeric badges', () => {
-		expect(html).toContain('data-ui-icon="file-code"');
-		expect(html).toContain('data-ui-icon="file-text"');
+	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
+		expect(html).toContain('data-ui-icon="code"');
+		expect(html).toContain('data-ui-icon="eye"');
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
@@ -106,6 +106,8 @@ describe('real app logo + owner footer', () => {
 		expect(docker).not.toContain('M13.983 11.078');
 		expect(css).not.toContain('.f-link--docker');
 		expect(css).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px/s);
+		const portfolio = profileIcon('portfolio');
+		for (const color of ['#0A1E5E', '#3FE0D0', '#7CE5EA', '#B9EF73']) expect(portfolio).toContain(color);
 	});
 	test('copyright line is bilingual and footer HTML is safe (noopener, aria)', () => {
 		expect(copyrightLine('en')).toContain(`© 2026 ${OWNER_NAME}`);
@@ -114,6 +116,9 @@ describe('real app logo + owner footer', () => {
 		expect(fh).toContain('rel="noopener noreferrer"');
 		expect(fh).toContain('aria-label');
 		expect(fh).toContain('<svg');
+		expect(fh).toContain('Guardado explícito');
+		expect(fh).toContain('id="health"');
+		expect(fh).toContain('f-session-status');
 		expect(fh).not.toContain('<script');
 	});
 	test('app wires the footer and re-renders it on language change', () => {

@@ -58,5 +58,5 @@ export function footerHtml(lang: Lang): string {
 	const links = PROFILE_LINKS.map(
 		(link) => `<a class="f-link" href="${link.href}" target="_blank" rel="noopener noreferrer" aria-label="${link.label}" title="${link.label}">${profileIcon(link.icon)}</a>`,
 	).join('');
-	return `<p class="f-copy">${copyrightLine(lang)}</p><p class="f-note">${t('footerLocalNote', lang)}</p><nav class="f-links" aria-label="${t('authorProfiles', lang)}">${links}</nav>`;
+	return `<p class="f-copy">${copyrightLine(lang)}</p><div class="f-session-status"><p class="f-note">${t('footerLocalNote', lang)}</p><span id="health" class="health" role="status" aria-live="polite"><span class="dot" aria-hidden="true"></span><span id="healthText">…</span></span></div><nav class="f-links" aria-label="${t('authorProfiles', lang)}">${links}</nav>`;
 }
