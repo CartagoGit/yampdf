@@ -1,9 +1,11 @@
 // Editor tooling tests (S1): highlighter escaping/tokens, Prettier format
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
-import { highlightHtml, highlightCss } from './ui/highlight.ui.ts';
-import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, deleteUserExample, allExamples, type StorageAdapter } from './ui/examples.ui.ts';
-import { formatHtml, formatCss } from './ui/format.ui.ts';
+import { highlightHtml, highlightCss, highlightSdk } from './ui/highlight.ui.ts';
+import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
+import { formatHtml, formatCss, formatStyle } from './ui/format.ui.ts';
+import { pageSizeControlState, resolvePageSize } from './ui/page-size.ui.ts';
+import { compilePreviewStyle } from './ui/style-compiler.ui.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const m = new Map<string, string>();
@@ -34,9 +36,26 @@ describe('syntax highlighter (pure, escaped)', () => {
 		expect(out).toContain('tk-nm');
 		expect(out).toContain('tk-cm');
 	});
+	test('SDK examples: TS, PHP, Python and C receive escaped language tokens', () => {
+		const samples = {
+			ts: `import { render } from 'yampdf';\nconst pdf = render({ html: "<main>x</main>" });`,
+			php: `<?php\nuse function YamPdf\\render;\n$pdf = render(['html' => '<main>x</main>']);`,
+			python: `from yampdf import render\npdf = render({'html': '<main>x</main>'})`,
+			c: `#include <stdio.h>\n#include "yampdf.h"\nint32_t result = yampdf_render_json(job, NULL, &pdf, &len, &err);`,
+		};
+		for (const [language, sample] of Object.entries(samples)) {
+			const out = highlightSdk(sample, language as keyof typeof samples);
+			expect(out).toContain('tk-kw');
+			expect(out).toContain('tk-st');
+			expect(out).toContain('tk-pn');
+			expect(out).toContain('tk-pr');
+			expect(out).not.toContain('<main>x</main>');
+		}
+	});
 	test('empty input -> empty output', () => {
 		expect(highlightHtml('')).toBe('');
 		expect(highlightCss('')).toBe('');
+		expect(highlightSdk('', 'ts')).toBe('');
 	});
 });
 
@@ -50,6 +69,11 @@ describe('formatter (real Prettier, bundled)', () => {
 		const out = await formatCss('.a{color:red;margin:0}.b{padding:1mm}');
 		expect(out).toMatch(/\.a \{\n {2}color: red;\n {2}margin: 0;\n\}/);
 		expect(out).toContain('.b {');
+		const less = await formatStyle('@ink:#0A1E5E;.a{color:@ink}', 'less');
+		expect(less).toContain('color: @ink');
+		const scss = await formatStyle('$ink:#0A1E5E;.a{color:$ink}', 'scss');
+		expect(scss).toContain('color: $ink');
+		expect(await formatStyle('a\n  color: red', 'sass')).toBe('a\n  color: red');
 	}, 30000);
 	test('formatter preserves content (roundtrip token check)', async () => {
 		const html = '<main class="x"><h1>Título</h1><p>ñ &amp; ü</p></main>';
@@ -57,6 +81,33 @@ describe('formatter (real Prettier, bundled)', () => {
 		expect(out).toContain('Título');
 		expect(out).toContain('ñ');
 	}, 30000);
+});
+
+describe('stylesheet compiler', () => {
+	test('Less compiles to CSS locally; native core types pass through unchanged', async () => {
+		const compiled = await compilePreviewStyle('less', '@ink: #0A1E5E; main { color: @ink; }');
+		expect(compiled.type).toBe('css');
+		expect(compiled.content).toContain('color: #0A1E5E');
+		expect(await compilePreviewStyle('scss', '$ink: red; .a { color: $ink; }')).toEqual({ type: 'scss', content: '$ink: red; .a { color: $ink; }' });
+		expect(await compilePreviewStyle('sass', 'a\n  color: red')).toEqual({ type: 'sass', content: 'a\n  color: red' });
+	});
+	test('remote Less imports are rejected before the compiler can request them', async () => {
+		await expect(compilePreviewStyle('less', '@import "https://example.com/x.less";')).rejects.toThrow('Remote Less imports');
+	});
+});
+
+describe('custom page sizes', () => {
+	test('accepts positive mm/cm/in/pt pairs and rejects empty or non-positive values', () => {
+		expect(resolvePageSize('custom', '74', '52', 'mm')).toEqual(['74mm', '52mm']);
+		expect(resolvePageSize('custom', '8.5', '11', 'in')).toEqual(['8.5in', '11in']);
+		expect(resolvePageSize('custom', '12', '18', 'pt')).toEqual(['12pt', '18pt']);
+		expect(resolvePageSize('custom', '', '20', 'cm')).toBeNull();
+		expect(resolvePageSize('custom', '0', '20', 'cm')).toBeNull();
+	});
+	test('restores a saved custom pair, converting mixed units to millimeters', () => {
+		expect(pageSizeControlState(['74mm', '52mm'])).toEqual({ selection: 'custom', width: '74', height: '52', unit: 'mm' });
+		expect(pageSizeControlState(['4in', '10cm'])).toEqual({ selection: 'custom', width: '101.6', height: '100', unit: 'mm' });
+	});
 });
 
 describe('examples gallery', () => {
@@ -74,20 +125,46 @@ describe('examples gallery', () => {
 	test('user example roundtrip: save -> load -> delete', () => {
 		const s = memoryStorage();
 		expect(loadUserExamples(s)).toEqual([]);
-		const created = saveUserExample(s, { name: { en: 'Mine', es: 'Mío' }, html: '<p>x</p>', css: 'p{color:red}', size: 'A5' });
+		const created = saveUserExample(s, { name: { en: 'Mine', es: 'Mío' }, html: '<p>x</p>', css: 'p{color:red}', size: ['74mm', '52mm'] });
 		expect(created.id.startsWith('user-')).toBe(true);
 		const loaded = loadUserExamples(s);
 		expect(loaded.length).toBe(1);
 		expect(loaded[0]!.name.es).toBe('Mío');
+		expect(loaded[0]!.size).toEqual(['74mm', '52mm']);
+		expect(loaded[0]!.styleType).toBe('css');
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length + 1);
+		const updated = updateUserExample(s, created.id, { name: { en: 'Renamed', es: 'Renombrado' }, html: '<p>updated</p>', css: 'p{color:blue}', size: 'A4' });
+		expect(updated?.id).toBe(created.id);
+		expect(loadUserExamples(s)).toHaveLength(1);
+		expect(loadUserExamples(s)[0]!.name.es).toBe('Renombrado');
 		deleteUserExample(s, created.id);
 		expect(loadUserExamples(s)).toEqual([]);
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length);
 	});
-	test('corrupt storage -> empty, never throws', () => {
+	test('template archive exports portable source and imports without duplicating equivalent code', () => {
+		const source = memoryStorage();
+		saveUserExample(source, {
+			name: { en: 'Less card', es: 'Tarjeta Less' },
+			html: '<main>Less</main>',
+			css: '@ink: #0A1E5E; main { color: @ink; }',
+			styleType: 'less',
+			size: ['74mm', '52mm'],
+		});
+		const archiveText = exportUserExamples(source);
+		const archive = JSON.parse(archiveText) as { format: string; version: number; templates: unknown[] };
+		expect(archive.format).toBe(TEMPLATE_ARCHIVE_FORMAT);
+		expect(archive.version).toBe(TEMPLATE_ARCHIVE_VERSION);
+		expect(archive.templates.length).toBe(1);
+		const target = memoryStorage();
+		expect(importUserExamples(target, archiveText)).toEqual({ imported: 1, skipped: 0 });
+		expect(importUserExamples(target, archiveText)).toEqual({ imported: 0, skipped: 1 });
+		expect(loadUserExamples(target)[0]!.styleType).toBe('less');
+	});
+	test('invalid archive shape throws; corrupt storage stays empty', () => {
 		const s = memoryStorage();
 		s.set('yampdf-examples', '{oops');
 		expect(loadUserExamples(s)).toEqual([]);
+		expect(() => importUserExamples(s, '{"format":"wrong","templates":{}}')).toThrow();
 	});
 	test('every built-in example formats cleanly (valid HTML/CSS)', async () => {
 		for (const e of BUILTIN_EXAMPLES) {

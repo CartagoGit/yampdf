@@ -1,8 +1,8 @@
 // Contract tests for the TS binding package (roadmap S5): real PDFs from the
 // package entry, common fixtures, host callbacks stay host-side, stable codes.
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { spawnSync, spawn } from 'node:child_process';
+import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync, copyFileSync, chmodSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
@@ -13,8 +13,12 @@ import { parseFrames } from '../src/client.service.ts';
  * The check reads /proc/<pid>/exe, not the command line: a command that
  * merely MENTIONS the engine (a reviewer's own command, a grep, a log line)
  * is not an engine, and counting it would fail a healthy run.
+ *
+ * `ls -l` prints the TARGET of every symlink in ONE process: a fork per PID
+ * costs seconds on a busy machine, and a gate that fails because the
+ * machine is loaded teaches the reader to ignore it.
  */
-const ORPHAN_ENGINES = `for d in /proc/[0-9]*; do readlink "$d/exe" 2>/dev/null; done | grep -c 'chrome-headless-shell' || true`;
+const ORPHAN_ENGINES = `ls -l /proc/[0-9]*/exe 2>/dev/null | grep -c 'chrome-headless-shell' || true`;
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -75,6 +79,32 @@ describe('TS binding: import is inert', () => {
                 const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
                 expect(r.stdout.trim()).toBe('0');
 	});
+
+        // The check is not vacuous: a REAL leftover engine — a process whose
+        // EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
+        // counted. A check that reads the wrong thing would report 0 and
+        // pass while an engine was running.
+        test('the orphan check counts a real leftover engine', () => {
+                const fake = join(dir, 'chrome-headless-shell');
+                copyFileSync('/bin/sleep', fake);
+                chmodSync(fake, 0o755);
+                const child = spawn(fake, ['30'], { stdio: 'ignore' });
+                try {
+                        // The child needs a moment to exist.
+                        const deadline = Date.now() + 2000;
+                        let counted = '0';
+                        while (Date.now() < deadline) {
+                                const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+                                counted = r.stdout.trim();
+                                if (counted !== '0') break;
+                                Bun.sleep(50);
+                        }
+                        expect(Number(counted)).toBeGreaterThan(0);
+                } finally {
+                        child.kill('SIGKILL');
+                        rmSync(fake, { force: true });
+                }
+        });
 });
 
 describe('TS binding: contract operations over the worker', () => {

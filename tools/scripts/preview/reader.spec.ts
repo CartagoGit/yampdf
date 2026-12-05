@@ -19,7 +19,7 @@ const i18n = readFileSync(join(HERE, 'ui/i18n.ui.ts'), 'utf8');
 
 describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('toolbar wires zoom out/in, fit, level readout, fullscreen, open and download', () => {
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'zoomLevel', 'fullscreen', 'openPdf', 'downloadPdf']) {
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('href="/api/pdf"'); // real browser viewer, new tab
@@ -32,7 +32,8 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		expect(app).toContain('ZOOM_MAX');
 		expect(app).toContain('lastPdf.slice(0)'); // pdf.js detaches its buffer
 		expect(pdfview).toContain('zoom = 1');
-		expect(pdfview).toContain('fit * zoom');
+		expect(pdfview).toContain('calculatePdfPageScales');
+		expect(pdfview).toContain('scale * zoom');
 	});
 	test('fullscreen uses the Fullscreen API on the result panel and re-fits pages', () => {
 		expect(app).toContain('requestFullscreen');
@@ -42,11 +43,11 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 	});
 	test('toolbar buttons stay disabled until a PDF exists', () => {
 		expect(app).toContain('setViewerEnabled(false)');
-		expect(app).toContain('setViewerEnabled(true)');
+		expect(app).toContain('setViewerEnabled(true,');
 		expect(css).toContain('.icon-btn.disabled');
 	});
 	test('reader strings are bilingual (en/es parity for the new keys)', () => {
-		for (const key of ['zoomOutTitle', 'zoomInTitle', 'fitWidthTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
+		for (const key of ['zoomOutTitle', 'zoomInTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
 			const m = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
 			expect(m).not.toBeNull();
 			expect(m![1]!.length).toBeGreaterThan(2);

@@ -66,8 +66,8 @@ describe('custom animated dropdowns', () => {
 		expect(css).toContain('select.dd-native { display: none; }');
 		expect(app).toContain('enhanceDropdown');
 	});
-	test('all selects are enhanced (examples, lang, theme, size, repeat mode)', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, size, repeatModeSel]');
+	test('all selects are enhanced (examples, localization, size, operation, preset, SDK language)', () => {
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
 	});
 });
 
@@ -90,6 +90,10 @@ describe('real app logo + owner footer', () => {
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
+		expect(css).toContain('.examples-control');
+		expect(css).toContain('.panel-actions #render');
+		expect(css).toContain('.template-code-summary');
+		expect(css).toContain('.template-transfer-actions');
 	});
 	test('footer catalog: owner copyright + GitHub/npm/Docker/LinkedIn/portfolio links', () => {
 		expect(OWNER_NAME).toBe('Mario Cabrero Volarich');
@@ -107,7 +111,11 @@ describe('real app logo + owner footer', () => {
 		expect(css).not.toContain('.f-link--docker');
 		expect(css).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px/s);
 		const portfolio = profileIcon('portfolio');
-		for (const color of ['#0A1E5E', '#3FE0D0', '#7CE5EA', '#B9EF73']) expect(portfolio).toContain(color);
+		expect(portfolio).toContain('profile-icon--cartago');
+		expect(portfolio).toContain('aria-hidden="true"');
+		expect(portfolio).not.toContain('<svg');
+		expect(css).toContain("mask: url('/branding/cartago-current.svg')");
+		expect(css).toContain('background: currentColor');
 	});
 	test('copyright line is bilingual and footer HTML is safe (noopener, aria)', () => {
 		expect(copyrightLine('en')).toContain(`© 2026 ${OWNER_NAME}`);
