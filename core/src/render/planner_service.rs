@@ -7,7 +7,7 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::contract::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
+use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::merge;
@@ -80,10 +80,26 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
         Job::RepeatCount { source, count } => {
             // identical source: render ONCE, duplicate via the PDF backend —
             // no per-item engine work (roadmap: repeat idéntico sin browser).
+            //
+            // The document is repeated, not the BYTES: the core's repeat
+            // imports the body once and gives every page its own page
+            // dictionary that points at it. Cloning the rendered bytes once
+            // per page would ask for the whole document count times.
+            //
+            // The count is bounded: every page is a dictionary, and a job
+            // that asks for ten billion of them would ask for ten billion
+            // dictionaries.
+            const MAX_REPEAT_PAGES: u64 = 100_000;
+            if count > MAX_REPEAT_PAGES {
+                return Err(YamPdfError::new(
+                    INVALID_INPUT,
+                    "repeat",
+                    format!("the count is too large: {count} (the maximum is {MAX_REPEAT_PAGES})"),
+                ));
+            }
             let parts = run_documents(&[source], recycle, opts)?;
             let single = parts.into_iter().next().unwrap();
-            let copies: Vec<Vec<u8>> = (0..count).map(|_| single.clone()).collect();
-            merge(&copies, "repeat")
+            crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")
         }
     }
 }
