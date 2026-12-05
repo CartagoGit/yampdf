@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeDropdownIconSrc, normalizeDropdownSwatch } from './ui/dropdown.ui.ts';
+import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from './ui/dropdown.ui.ts';
 import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from './ui/icons.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
@@ -36,6 +36,9 @@ describe('dropdown decoration contract', () => {
 		expect(normalizeDropdownSwatch('#3FE0D0')).toBe('#3FE0D0');
 		expect(normalizeDropdownSwatch('var(--accent)')).toBeUndefined();
 		expect(normalizeDropdownSwatch('#fff')).toBeUndefined();
+		expect(normalizeDropdownText('  Live\n\t preview\u0000 ')).toBe('Live preview');
+		expect(normalizeDropdownText(' \t\n ')).toBeUndefined();
+		expect(normalizeDropdownText('x'.repeat(130))).toHaveLength(120);
 	});
 
 	test('uses the same image, swatch, and secondary text in the control and menu', () => {

@@ -30,15 +30,19 @@ export function normalizeDropdownIconSrc(value: string | undefined): string | un
 export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
 	return value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
 }
+export function normalizeDropdownText(value: string | undefined): string | undefined {
+	const normalized = value?.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+	return normalized ? normalized.slice(0, 120) : undefined;
+}
 function optionFromElement(option: HTMLOptionElement, group?: string): DropdownOption {
 	return {
 		value: option.value,
 		label: option.textContent ?? option.value,
 		group,
 		iconSrc: normalizeDropdownIconSrc(option.dataset.iconSrc),
-		iconAlt: option.dataset.iconAlt,
+		iconAlt: normalizeDropdownText(option.dataset.iconAlt),
 		swatch: normalizeDropdownSwatch(option.dataset.swatch),
-		detail: option.dataset.detail,
+		detail: normalizeDropdownText(option.dataset.detail),
 	};
 }
 function collectOptions(select: HTMLSelectElement): DropdownOption[] {
