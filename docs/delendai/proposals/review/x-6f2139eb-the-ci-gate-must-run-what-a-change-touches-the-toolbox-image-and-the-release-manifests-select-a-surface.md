@@ -48,7 +48,7 @@ An independent audit compared the paths the CI filter watches with the paths the
 - shipped-in: `b33de2c75703`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- ledger: {"activeMs":23000,"agent":"qwen-4-max","at":"2026-12-05T16:16:34.345Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6f2139eb-S1/ci-surface","wallMs":4917655}
+- ledger: {"activeMs":116000,"agent":"qwen-4-max","at":"2026-12-05T16:16:34.345Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6f2139eb-S1/ci-surface","wallMs":5010655}
 
 ## acceptance
 
