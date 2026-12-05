@@ -479,25 +479,23 @@ select.dd-native { display: none; }
 }
 .panel-heading { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .panel-heading h2 { font-size: 1rem; line-height: 1.2; }
-.panel-index {
-	display: inline-grid;
-	width: 26px;
-	height: 26px;
-	place-items: center;
-	flex: 0 0 26px;
-	border: 1px solid color-mix(in srgb, var(--accent) 38%, var(--line));
-	border-radius: var(--radius-sm);
-	background: color-mix(in srgb, var(--accent) 10%, transparent);
+.panel-icon {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 22px;
+	height: 22px;
+	flex: 0 0 22px;
 	color: var(--accent);
-	font-family: var(--font-code);
-	font-size: .66rem;
-	font-weight: 700;
 }
-.editor-panel .panel-index {
-	border-color: color-mix(in srgb, var(--danger) 32%, var(--line));
-	background: color-mix(in srgb, var(--danger) 8%, transparent);
-	color: var(--danger);
+.panel-icon .ui-icon {
+	width: 20px;
+	height: 20px;
+	flex: 0 0 20px;
+	aspect-ratio: 1;
+	stroke-width: 1.7;
 }
+.editor-panel .panel-icon { color: var(--danger); }
 @media (max-width: 1120px) {
 	.workspace { grid-template-columns: 1fr; }
 }
@@ -922,7 +920,7 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 		background-color var(--speed) var(--motion-standard),
 		box-shadow var(--speed) var(--motion-standard);
 }
-.f-link .profile-icon { width: 18px; height: 18px; }
+.f-link .profile-icon { width: 19px; height: 19px; flex: 0 0 19px; aspect-ratio: 1; }
 .f-link:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
 .f-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
 
