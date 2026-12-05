@@ -12,6 +12,9 @@ namespace YamPdf;
  */
 final class Client
 {
+    /** The cap on a frame header: JSON metadata, never a document. */
+    private const HEADER_CAP = 65536;
+
     private string $root;
     private string $worker;
 
@@ -138,6 +141,14 @@ final class Client
                 throw new YamPdfException('IO_ERROR', 'worker', 'truncated frame header');
             }
             $hlen = unpack('N', substr($buf, $pos, 4))[1];
+            // The header is JSON METADATA: a header that announces more than
+            // the cap allows is a lie, and it is refused before anything is
+            // allocated for it.
+            if ($hlen > self::HEADER_CAP) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'frame header too large: ' . $hlen . ' bytes announced '
+                    . '(the cap is ' . self::HEADER_CAP . ')');
+            }
             // The header must be WHOLE: a header that announces more bytes
             // than arrived is a truncated frame, not a shorter one.
             if ($len - $pos - 4 < $hlen) {
@@ -145,11 +156,49 @@ final class Client
                     'truncated frame header: ' . $hlen . ' bytes announced, '
                     . max(0, $len - $pos - 4) . ' available');
             }
-            $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
-            if (!$header['ok']) {
-                throw new YamPdfException($header['code'], $header['operation'], $header['message']);
+            // The header must be JSON: a raw parse error is the LANGUAGE's
+            // exception, and the contract promises the binding's own stable
+            // diagnostic.
+            try {
+                $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not JSON');
             }
+            if (!is_array($header)) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not an object');
+            }
+            if (($header['ok'] ?? null) === false) {
+                // An error frame must CARRY its diagnostic: a frame that
+                // says "not ok" and names no code is still a broken frame.
+                $code = $header['code'] ?? null;
+                $operation = $header['operation'] ?? null;
+                $message = $header['message'] ?? null;
+                if (!is_string($code) || !is_string($operation) || !is_string($message)) {
+                    throw new YamPdfException('IO_ERROR', 'worker',
+                        'the error frame carries no diagnostic');
+                }
+                throw new YamPdfException($code, $operation, $message);
+            }
+            if (($header['ok'] ?? null) !== true) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'the frame header has no ok flag');
+            }
+            // The kind is WHITELISTED: an unknown kind is not a document and
+            // not an answer, and parsing it as JSON would throw the
+            // language's own exception.
+            $kind = $header['kind'] ?? null;
+            if ($kind !== 'pdf' && $kind !== 'json') {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'unknown frame kind: ' . var_export($kind, true));
+            }
+            // The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
+            // slice arithmetic throw, a fraction truncates it and a negative
+            // one produces an empty payload where a document was announced.
             $plen = $header['payloadLength'] ?? 0;
+            if (!is_int($plen) || $plen < 0) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'the frame header announces an invalid payload length: '
+                    . var_export($header['payloadLength'] ?? null, true));
+            }
             // The payload must be EXACTLY as long as it announces: a shorter
             // one is a truncated document, and returning those bytes would
             // hand the caller half a PDF as if it were whole.
@@ -160,7 +209,17 @@ final class Client
                     . max(0, $available) . ' available');
             }
             $payload = substr($buf, $pos + 4 + $hlen, $plen);
-            $results[] = $header['kind'] === 'pdf' ? $payload : json_decode($payload, true);
+            if ($kind === 'pdf') {
+                $results[] = $payload;
+            } else {
+                // A JSON answer is JSON: a payload that is not JSON is a
+                // broken frame, answered with the stable code.
+                try {
+                    $results[] = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+                } catch (\JsonException) {
+                    throw new YamPdfException('IO_ERROR', 'worker', 'the frame payload is not JSON');
+                }
+            }
             $pos += 4 + $hlen + $plen;
         }
         // The count is EXACT: extra frames are as much a lie as missing ones.

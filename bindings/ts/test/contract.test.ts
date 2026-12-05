@@ -179,7 +179,7 @@ describe('TS binding: contract operations over the worker', () => {
 	test('trailing bytes that no frame claims are refused', () => {
 		const dir = join(import.meta.dir, 'fixtures');
 		const trailing = readFileSync(join(dir, 'trailing_bytes.bin'));
-		expect(() => parseFrames(trailing, 1)).toThrow(/expected 1 results, got 2|truncated/);
+		expect(() => parseFrames(trailing, 1)).toThrow(/expected 1 results, got 2|truncated|frame header too large/);
 		expect(refusalCode(() => parseFrames(trailing, 1))).toBe('IO_ERROR');
 	});
 	test('a frame that announces more results than it delivers is refused', () => {
@@ -190,10 +190,32 @@ describe('TS binding: contract operations over the worker', () => {
 		expect(() => parseFrames(two, 1)).toThrow(/expected 1 results, got 2/);
 		expect(refusalCode(() => parseFrames(two, 1))).toBe('IO_ERROR');
 	});
+	test('a malformed header is refused with the stable code, never with a raw exception', () => {
+			// The HEADER is validated too, not only the lengths. Every case
+			// below must answer with the binding's own stable diagnostic: a
+			// caller that catches the documented error type must not meet
+			// the language's own exception.
+			const dir = join(import.meta.dir, 'fixtures');
+			const cases: [string, RegExp][] = [
+					['header_not_json.bin', /frame header is not JSON/],
+					['length_string.bin', /invalid payload length/],
+					['length_negative.bin', /invalid payload length/],
+					['length_fractional.bin', /invalid payload length/],
+					['unknown_kind.bin', /unknown frame kind/],
+					['header_too_large.bin', /frame header too large/],
+			];
+			for (const [name, pattern] of cases) {
+					const bytes = readFileSync(join(dir, name));
+					expect(() => parseFrames(bytes, 1)).toThrow(pattern);
+					expect(refusalCode(() => parseFrames(bytes, 1))).toBe('IO_ERROR');
+			}
+	});
 	test('the three bindings read the SAME shared corruption fixtures', () => {
 		// The bytes are copied, never re-created: a drift here would mean one
 		// binding is proven against different corruption than another.
-		const names = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin'];
+		const names = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin',
+                        'header_not_json.bin', 'length_string.bin', 'length_negative.bin', 'length_fractional.bin',
+                        'unknown_kind.bin', 'header_too_large.bin'];
 		const dirs = [
 			join(import.meta.dir, 'fixtures'),
 			join(root, 'bindings/python/tests/fixtures'),

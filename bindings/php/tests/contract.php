@@ -48,8 +48,14 @@ $fixtures = __DIR__ . '/fixtures';
 foreach ([
     'truncated_payload.bin' => '/truncated frame payload/',
     'short_header.bin' => '/truncated frame header/',
-    'trailing_bytes.bin' => '/expected 1 results, got 2|truncated/',
+    'trailing_bytes.bin' => '/expected 1 results, got 2|truncated|frame header too large/',
     'two_frames.bin' => '/expected 1 results, got 2/',
+    'header_not_json.bin' => '/frame header is not JSON/',
+    'length_string.bin' => '/invalid payload length/',
+    'length_negative.bin' => '/invalid payload length/',
+    'length_fractional.bin' => '/invalid payload length/',
+    'unknown_kind.bin' => '/unknown frame kind/',
+    'header_too_large.bin' => '/frame header too large/',
 ] as $file => $pattern) {
     $raw = file_get_contents($fixtures . '/' . $file);
     $refused = false;
@@ -68,7 +74,9 @@ $sharedDirs = [
     $root . '/bindings/ts/test/fixtures',
     $root . '/bindings/python/tests/fixtures',
 ];
-$sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin'];
+$sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin',
+    'header_not_json.bin', 'length_string.bin', 'length_negative.bin',
+    'length_fractional.bin', 'unknown_kind.bin', 'header_too_large.bin'];
 $identical = true;
 foreach ($sharedNames as $name) {
     $copies = [];

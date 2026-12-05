@@ -24,6 +24,9 @@ import tempfile
 from pathlib import Path
 from typing import Any, Callable, Iterable, Optional, Sequence, Union
 
+# The cap on a frame header: JSON metadata, never a document.
+HEADER_CAP = 64 * 1024
+
 # Workspace layout: bindings/python/src/yampdf/client.py -> repo root.
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
 # path must stay valid inside the container too.
@@ -121,16 +124,55 @@ def parse_frames(buf: bytes, expected: int) -> list:
         if len(buf) - pos < 4:
             raise YamPdfError("IO_ERROR", "worker", "truncated frame header")
         (hlen,) = struct.unpack(">I", buf[pos:pos + 4])
+        # The header is JSON METADATA: a header that announces more than the
+        # cap allows is a lie, and it is refused before anything is allocated
+        # for it.
+        if hlen > HEADER_CAP:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"frame header too large: {hlen} bytes announced "
+                              f"(the cap is {HEADER_CAP})")
         # The header must be WHOLE: a header that announces more bytes than
         # arrived is a truncated frame, not a shorter one.
         if len(buf) - pos - 4 < hlen:
             raise YamPdfError("IO_ERROR", "worker",
                               f"truncated frame header: {hlen} bytes announced, "
                               f"{max(0, len(buf) - pos - 4)} available")
-        header = json.loads(buf[pos + 4:pos + 4 + hlen])
-        if not header.get("ok"):
-            raise YamPdfError(header["code"], header["operation"], header["message"])
+        # The header must be JSON: a raw parse error is the LANGUAGE's
+        # exception, and the contract promises the binding's own stable
+        # diagnostic.
+        try:
+            header = json.loads(buf[pos + 4:pos + 4 + hlen])
+        except (ValueError, UnicodeDecodeError):
+            raise YamPdfError("IO_ERROR", "worker", "frame header is not JSON")
+        if not isinstance(header, dict):
+            raise YamPdfError("IO_ERROR", "worker", "frame header is not an object")
+        if header.get("ok") is False:
+            # An error frame must CARRY its diagnostic: a frame that says
+            # "not ok" and names no code is still a broken frame.
+            code = header.get("code")
+            operation = header.get("operation")
+            message = header.get("message")
+            if not (isinstance(code, str) and isinstance(operation, str)
+                    and isinstance(message, str)):
+                raise YamPdfError("IO_ERROR", "worker",
+                                  "the error frame carries no diagnostic")
+            raise YamPdfError(code, operation, message)
+        if header.get("ok") is not True:
+            raise YamPdfError("IO_ERROR", "worker", "the frame header has no ok flag")
+        # The kind is WHITELISTED: an unknown kind is not a document and not
+        # an answer, and parsing it as JSON would throw the language's own
+        # exception.
+        kind = header.get("kind")
+        if kind not in ("pdf", "json"):
+            raise YamPdfError("IO_ERROR", "worker", f"unknown frame kind: {kind}")
+        # The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
+        # slice arithmetic throw, a fraction truncates it and a negative one
+        # produces an empty payload where a document was announced.
         plen = header.get("payloadLength", 0)
+        if isinstance(plen, bool) or not isinstance(plen, int) or plen < 0:
+            raise YamPdfError("IO_ERROR", "worker",
+                              "the frame header announces an invalid payload "
+                              f"length: {header.get('payloadLength')}")
         # The payload must be EXACTLY as long as it announces: a shorter one is
         # a truncated document, and returning those bytes would hand the
         # caller half a PDF as if it were whole.
@@ -140,7 +182,15 @@ def parse_frames(buf: bytes, expected: int) -> list:
                               f"truncated frame payload: {plen} bytes announced, "
                               f"{max(0, available)} available")
         payload = buf[pos + 4 + hlen:pos + 4 + hlen + plen]
-        results.append(payload if header["kind"] == "pdf" else json.loads(payload))
+        if kind == "pdf":
+            results.append(payload)
+        else:
+            # A JSON answer is JSON: a payload that is not JSON is a broken
+            # frame, answered with the stable code.
+            try:
+                results.append(json.loads(payload))
+            except (ValueError, UnicodeDecodeError):
+                raise YamPdfError("IO_ERROR", "worker", "the frame payload is not JSON")
         pos += 4 + hlen + plen
     # The count is EXACT: extra frames are as much a lie as missing ones.
     if len(results) != expected:
