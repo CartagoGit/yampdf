@@ -34,11 +34,11 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 
 ### S1 — Add official selector assets and dropdown decoration primitives
 - **Status**: pending
-- **Files**: `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/dropdown.ui.ts`
+- **Files**: `new:assets/preview/flags/ar.svg`, `new:assets/preview/flags/bn.svg`, `new:assets/preview/flags/de.svg`, `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/flags/fr.svg`, `new:assets/preview/flags/hi.svg`, `new:assets/preview/flags/hr.svg`, `new:assets/preview/flags/id.svg`, `new:assets/preview/flags/it.svg`, `new:assets/preview/flags/ja.svg`, `new:assets/preview/flags/ko.svg`, `new:assets/preview/flags/pl.svg`, `new:assets/preview/flags/pt.svg`, `new:assets/preview/flags/ru.svg`, `new:assets/preview/flags/tr.svg`, `new:assets/preview/flags/uk.svg`, `new:assets/preview/flags/zh-cn.svg`, `new:assets/preview/flags/zh-tw.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/dropdown.ui.ts`, `new:tools/scripts/preview/dropdown.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Copy SVG assets from the sibling portfolio and the installed simple-icons package; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
+- **Decisions**: Copy all flag SVGs from the sibling portfolio and the installed simple-icons technology SVGs; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
 - acceptance:
-  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves local icon/flag viewBoxes plus image, color-swatch and technology-icon decoration in selected controls and menus."
+  - "`bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus."
 
 ### S2 — Make code templates and data presets portable named records
 - **Status**: pending
@@ -72,7 +72,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 
 ## acceptance
 
-- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves local icon/flag viewBoxes plus image, color-swatch and technology-icon decoration in selected controls and menus.
+- `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
 - `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other.
 - `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives.
 - `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 with template/data modal lists, syntax-highlighted JSON/callback editors, SDK inline/files tabs, icon selectors, media inputs, persistent final measurements, and successful import/apply/close behavior covered.
