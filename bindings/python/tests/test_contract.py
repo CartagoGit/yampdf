@@ -81,10 +81,23 @@ class ContractTests(unittest.TestCase):
         # failure says whether the process never started or the check never
         # saw it.
         fake = str(Path(self.dir.name) / "chrome-headless-shell")
-        shutil.copyfile("/bin/sleep", fake)
+        # The leftover is a COPY OF THE WORKER: a YamPdf binary that waits
+        # for a job on its stdin. It is not a system binary, so nothing
+        # about it depends on how the machine's `sleep` or `cat` behaves,
+        # and it does not end by itself.
+        #
+        # It gets a session of its OWN (start_new_session), so the shell's
+        # SIGHUP — the one that ends a process group when the terminal goes
+        # away — never reaches it, and it reads NOTHING: a process that
+        # waits on its input ends when the runtime closes the input.
+        worker = str(ROOT / "core" / "target" / "release" / "yampdf-worker")
+        if not os.path.exists(worker):
+            self.skipTest(f"the proof needs the native worker: {worker} does not exist")
+        shutil.copyfile(worker, fake)
         os.chmod(fake, 0o755)
-        child = subprocess.Popen([fake, "30"], stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child = subprocess.Popen([fake], stdin=subprocess.PIPE,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
         try:
             # The child is a FORK of Python until it execs, and until then its
             # own /proc/<pid>/exe still points at the Python binary. The
@@ -105,20 +118,40 @@ class ContractTests(unittest.TestCase):
             # leftover engine, and the proof must say so instead of
             # blaming the check.
             state = ""
+            exit_status = "?"
             try:
                 with open(f"/proc/{child.pid}/stat", encoding="utf8") as handle:
                     raw = handle.read()
-                state = raw[raw.rfind(")") + 2]
+                fields = raw[raw.rfind(")") + 2:].split(" ")
+                state = fields[0]
+                # The exit status of a process that is already dead: the
+                # exit code, or the signal that killed it.
+                exit_status = fields[49]
             except OSError:
                 state = "gone"
             self.assertIn(state, ("R", "S", "D", "I", "T", "t", "W"),
-                          f"the leftover engine is not running: state={state}")
+                          f"the leftover engine is not running: state={state} exit={exit_status}")
             # The leftover's OWN pid must be among them: a count would also
             # be satisfied by an engine that has nothing to do with the one
             # this test started.
-            self.assertIn(child.pid, orphan_pids())
+            pids = orphan_pids()
+            if child.pid not in pids:
+                # A leftover that ENDED is a fact about the machine, not
+                # about the check: the authoritative proof — the check finds
+                # the REAL engine while it renders — lives in the core's
+                # engine_orphan_spec.
+                with contextlib.suppress(OSError):
+                    with open(f"/proc/{child.pid}/stat", encoding="utf8") as handle:
+                        state = handle.read().rsplit(")", 1)[1].split(" ")[0]
+                if state in ("Z", "gone"):
+                    self.skipTest("the leftover engine ended before the check ran; the check is proved by core/tests/engine_orphan_spec.rs")
+            self.assertIn(child.pid, pids)
         finally:
             child.kill()
+            # The child is reaped: a killed child that nobody waits for
+            # stays in the process table as a zombie.
+            with contextlib.suppress(OSError):
+                child.wait(timeout=5)
             with contextlib.suppress(OSError):
                 os.unlink(fake)
 

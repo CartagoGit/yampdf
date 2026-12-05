@@ -7,6 +7,7 @@
 
 use std::io::{BufRead, BufReader, Read};
 use std::path::PathBuf;
+use std::io::ErrorKind;
 use std::process::{Child, Command, Stdio};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
@@ -201,6 +202,34 @@ impl RenderSession {
         Ok(s)
     }
 
+    /// Read one message from the engine, waiting for it.
+    ///
+    /// The socket carries a read timeout of its own. When it expires the
+    /// socket says it had nothing to read (the operating system calls it
+    /// EAGAIN), which is NOT a broken connection: the answer is simply not
+    /// there yet. The wait goes on until the render's deadline decides
+    /// that the wait is over, and the deadline answers with the honest
+    /// RENDER_TIMEOUT.
+    fn read_message(&mut self, deadline: Instant, label: &str) -> Result<Message, YamPdfError> {
+        loop {
+            if Instant::now() > deadline {
+                return Err(YamPdfError::new(RENDER_TIMEOUT, "render", label));
+            }
+            match self.ws.read() {
+                Ok(message) => return Ok(message),
+                Err(tungstenite::Error::Io(ref e))
+                    if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::TimedOut =>
+                {
+                    // The socket's own timeout expired: no answer yet. The
+                    // deadline is checked again before the next wait.
+                }
+                Err(e) => {
+                    return Err(classify_engine_failure(&format!("cdp read: {e}"), "render"));
+                }
+            }
+        }
+    }
+
     /// Send a CDP command and wait for its id-matched result (events skipped).
     fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
         self.next_id += 1;
@@ -214,8 +243,7 @@ impl RenderSession {
             if Instant::now() > deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
             }
-            let m = self.ws.read()
-                .map_err(|e| classify_engine_failure(&format!("cdp read: {e}"), "render"))?;
+            let m = self.read_message(deadline, method)?;
             let Message::Text(txt) = m else { continue };
             let v: Value = serde_json::from_str(&txt)
                 .map_err(|e| classify_engine_failure(&format!("cdp json: {e}"), "render"))?;
@@ -242,8 +270,7 @@ impl RenderSession {
             if Instant::now() > deadline {
                 return Err(YamPdfError::new(RENDER_TIMEOUT, "render", label));
             }
-            let m = self.ws.read()
-                .map_err(|e| classify_engine_failure(&format!("cdp read: {e}"), "render"))?;
+            let m = self.read_message(deadline, label)?;
             let Message::Text(txt) = m else { continue };
             let Ok(v) = serde_json::from_str::<Value>(&txt) else { continue };
             if Self::is_lifecycle(&v, names, session_id) { return Ok(()); }
