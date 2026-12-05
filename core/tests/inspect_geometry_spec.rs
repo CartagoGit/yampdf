@@ -132,3 +132,43 @@ fn the_rotation_and_the_user_unit_compose() {
     assert!((w - 100.0).abs() < 0.5, "the sides are swapped and scaled: {w}");
     assert!((h - 200.0).abs() < 0.5, "the sides are swapped and scaled: {h}");
 }
+
+#[test]
+fn the_rotation_is_applied_the_way_a_reader_applies_it() {
+    // A reader turns the page by the rotation MODULO 360. A page turned
+    // -90 degrees is turned the same way a page turned 270 degrees is, and
+    // a page turned 450 degrees is turned the same way a page turned 90
+    // degrees is: the sides are swapped in both cases.
+    let negative = box_of(&page_with(Some(-90), None, None));
+    let two_seventy = box_of(&page_with(Some(270), None, None));
+    assert!(
+        (negative.0 - two_seventy.0).abs() < 0.01 && (negative.1 - two_seventy.1).abs() < 0.01,
+        "a page turned -90 degrees shows what a page turned 270 degrees shows: {negative:?} vs {two_seventy:?}"
+    );
+    assert!((negative.0 - 50.0).abs() < 0.5, "the sides are swapped: {negative:?}");
+
+    let over = box_of(&page_with(Some(450), None, None));
+    let ninety = box_of(&page_with(Some(90), None, None));
+    assert!(
+        (over.0 - ninety.0).abs() < 0.01 && (over.1 - ninety.1).abs() < 0.01,
+        "a page turned 450 degrees shows what a page turned 90 degrees shows: {over:?} vs {ninety:?}"
+    );
+    assert!((over.0 - 50.0).abs() < 0.5, "the sides are swapped: {over:?}");
+}
+
+#[test]
+fn the_rotation_it_reports_is_the_one_it_always_reported() {
+    // The normalization must not move the rotations that were already
+    // right: 0, 90, 180 and 270 keep the size they had.
+    let plain = box_of(&page_with(None, None, None));
+    for rotate in [0, 90, 180, 270] {
+        let (w, h) = box_of(&page_with(Some(rotate), None, None));
+        if rotate == 90 || rotate == 270 {
+            assert!((w - 50.0).abs() < 0.5, "a page rotated {rotate} is 50mm wide: {w}");
+            assert!((h - 100.0).abs() < 0.5, "a page rotated {rotate} is 100mm tall: {h}");
+        } else {
+            assert!((w - plain.0).abs() < 0.5, "a page rotated {rotate} keeps its width: {w}");
+            assert!((h - plain.1).abs() < 0.5, "a page rotated {rotate} keeps its height: {h}");
+        }
+    }
+}

@@ -10,6 +10,28 @@ import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { STRINGS } from './ui/i18n.ui.ts';
 import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from './ui/repeat-presets.ui.ts';
+import { loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from './ui/examples.ui.ts';
+import {
+	ACTUAL_DATA_PRESET_ID,
+	BUILTIN_DATA_PRESETS,
+	DATA_PRESET_ARCHIVE_FORMAT,
+	DATA_PRESET_ARCHIVE_VERSION,
+	allDataPresets,
+	dataPresetManagerEntries,
+	deleteUserDataPreset,
+	exportUserDataPresets,
+	importUserDataPresets,
+	loadUserDataPresets,
+	parseDataPresetArchive,
+	saveUserDataPreset,
+	updateUserDataPreset,
+} from './ui/data-presets.ui.ts';
+import { DuplicateRecordNameError } from './ui/template-manager.ui.ts';
+
+function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
+	const memory = new Map<string, string>();
+	return { get: (key) => memory.get(key) ?? null, set: (key, value) => { memory.set(key, value); }, dump: () => memory };
+}
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
@@ -63,6 +85,109 @@ describe('repeat panel wiring', () => {
 		expect(suggestRepeatPreset('grid')).toBe('catalog-card');
 		expect(suggestRepeatPreset('badge')).toBe('event-badge');
 		expect(suggestRepeatPreset('report')).toBe('document-section');
+	});
+});
+
+describe('portable data preset store', () => {
+	test('roundtrips named data and callback records, with Actual first and separate archives', () => {
+		const storage = memoryStorage();
+		expect(BUILTIN_DATA_PRESETS).toHaveLength(REPEAT_PRESETS.length);
+		const created = saveUserDataPreset(storage, {
+			name: { en: 'Campaign items', es: 'Elementos de campana' },
+			data: [{ sku: 'A-1' }],
+			callback: 'return { html: item.sku };',
+		});
+		expect(created.id.startsWith('data-')).toBe(true);
+		expect(loadUserDataPresets(storage)).toHaveLength(1);
+		expect(allDataPresets(storage)).toHaveLength(BUILTIN_DATA_PRESETS.length + 1);
+		const entries = dataPresetManagerEntries({ data: created.data, callback: created.callback }, loadUserDataPresets(storage));
+		expect(entries.map((entry) => entry.kind)).toEqual(['actual', 'saved']);
+		expect(entries[0]!.id).toBe(ACTUAL_DATA_PRESET_ID);
+		const updated = updateUserDataPreset(storage, created.id, {
+			name: { en: 'Renamed data', es: 'Datos renombrados' },
+			data: [{ sku: 'B-2' }],
+			callback: 'return { html: item.sku + index };',
+		});
+		expect(updated?.id).toBe(created.id);
+		const archiveText = exportUserDataPresets(storage);
+		const archive = JSON.parse(archiveText) as { format: string; version: number; presets: unknown[] };
+		expect(archive.format).toBe(DATA_PRESET_ARCHIVE_FORMAT);
+		expect(archive.version).toBe(DATA_PRESET_ARCHIVE_VERSION);
+		expect(archive.presets).toHaveLength(1);
+		deleteUserDataPreset(storage, created.id);
+		expect(loadUserDataPresets(storage)).toEqual([]);
+	});
+
+	test('data names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
+		const storage = memoryStorage();
+		const original = saveUserDataPreset(storage, {
+			name: { en: '  ＣＡＭＰＡＩＧＮ  ', es: '  ＣＡＭＰＡＩＧＮ  ' },
+			data: [{ value: 1 }],
+			callback: 'return item;',
+		});
+		expect(() => saveUserDataPreset(storage, {
+			name: { en: BUILTIN_DATA_PRESETS[0]!.name.en.toUpperCase(), es: BUILTIN_DATA_PRESETS[0]!.name.en.toUpperCase() },
+			data: [{ value: 0 }],
+			callback: 'return item;',
+		})).toThrow(DuplicateRecordNameError);
+		expect(() => saveUserDataPreset(storage, {
+			name: { en: 'campaign', es: 'CAMPAIGN' },
+			data: [{ value: 2 }],
+			callback: 'return index;',
+		})).toThrow(DuplicateRecordNameError);
+		const overwritten = saveUserDataPreset(storage, {
+			name: { en: 'Campaign', es: 'campaign' },
+			data: [{ value: 3 }],
+			callback: 'return { index };',
+		}, { overwrite: true });
+		expect(overwritten.id).toBe(original.id);
+		expect(loadUserDataPresets(storage)).toHaveLength(1);
+		expect(loadUserDataPresets(storage)[0]!.data).toEqual([{ value: 3 }]);
+	});
+
+	test('imports without side effects and data records never mutate the template store', () => {
+		const storage = memoryStorage();
+		const template = saveUserExample(storage, {
+			name: { en: 'Invoice template', es: 'Plantilla de factura' },
+			html: '<main>invoice</main>',
+			css: 'main{color:navy}',
+			size: 'A4',
+		});
+		const templateBefore = loadUserExamples(storage);
+		const source = memoryStorage();
+		saveUserDataPreset(source, {
+			name: { en: 'Invoice rows', es: 'Lineas de factura' },
+			data: [{ total: 10 }],
+			callback: 'return { html: item.total };',
+		});
+		const archive = exportUserDataPresets(source);
+		expect(parseDataPresetArchive(archive)).toHaveLength(1);
+		expect(loadUserDataPresets(storage)).toEqual([]);
+		const withTemplateFields = JSON.parse(archive) as { presets: Record<string, unknown>[] };
+		withTemplateFields.presets[0]!.html = '<main>must not leak</main>';
+		withTemplateFields.presets[0]!.css = 'main{color:red}';
+		expect(importUserDataPresets(storage, JSON.stringify(withTemplateFields))).toEqual({ imported: 1, skipped: 0 });
+		const imported = loadUserDataPresets(storage)[0]!;
+		expect('html' in imported).toBe(false);
+		expect('css' in imported).toBe(false);
+		updateUserDataPreset(storage, imported.id, {
+			name: imported.name,
+			data: [{ total: 20 }],
+			callback: 'return { html: item.total * 2 };',
+		});
+		expect(loadUserExamples(storage)).toEqual(templateBefore);
+		updateUserExample(storage, template.id, {
+			name: template.name,
+			html: '<main>updated template</main>',
+			css: template.css,
+			styleType: template.styleType,
+			size: template.size,
+		});
+		expect(loadUserDataPresets(storage)[0]!.data).toEqual([{ total: 20 }]);
+		expect(loadUserDataPresets(storage)[0]!.callback).toBe('return { html: item.total * 2 };');
+		expect([...storage.dump().keys()].sort()).toEqual(['yampdf-data-presets', 'yampdf-examples']);
+		deleteUserDataPreset(storage, imported.id);
+		expect(loadUserExamples(storage)).toHaveLength(1);
 	});
 });
 
