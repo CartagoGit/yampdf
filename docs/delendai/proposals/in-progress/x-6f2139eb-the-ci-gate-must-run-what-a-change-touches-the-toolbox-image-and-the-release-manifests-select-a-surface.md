@@ -2,12 +2,16 @@
 id: x-6f2139eb
 title: "The CI gate must RUN what a change touches — the toolbox image and the release manifests select a surface"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:12:06.200Z
+last-transition-id: 62213138-d4aa-4032-9b8e-7a233cdfeac2
+last-correlation-id: 62213138-d4aa-4032-9b8e-7a233cdfeac2
+last-transition-from: ready
+last-transition-at: 2026-12-05T16:16:30.438Z
 ---
 
 # x-6f2139eb — The CI gate must RUN what a change touches — the toolbox image and the release manifests select a surface
