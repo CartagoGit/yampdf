@@ -145,13 +145,13 @@ describe('TS binding: import is inert', () => {
         // pass while an engine was running.
         test('the orphan check counts a real leftover engine', () => {
                 const fake = join(dir, 'chrome-headless-shell');
-                // The leftover is a copy of `cat` that reads from a pipe
-                // this test holds OPEN: it blocks on the read and cannot
-                // end by itself, so the proof never depends on a process
-                // that decides to leave.
-                copyFileSync('/bin/cat', fake);
+                // The leftover sleeps for an eternity: it cannot end by
+                // itself, so the proof never depends on a process that
+                // decides to leave. It reads NOTHING: a process that waits
+                // on its input ends when the runtime closes the input.
+                copyFileSync('/bin/sleep', fake);
                 chmodSync(fake, 0o755);
-                const child = Bun.spawn([fake], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
+                const child = Bun.spawn([fake, 'infinity'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
                 try {
                         // The child is a FORK of the test runner until it
                         // execs, and until then its own /proc/<pid>/exe
