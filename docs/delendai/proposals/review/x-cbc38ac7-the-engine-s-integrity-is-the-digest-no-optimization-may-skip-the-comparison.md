@@ -46,7 +46,7 @@ An independent audit read the engine trust boundary and found that the optimizat
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the status NEVER executes the binary (the marker file does not exist after a status call) and that the verification path still refuses an engine whose digest does not match"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":44624,"agent":"qwen-4-max","at":"2026-12-05T10:35:00.624Z","generation":1,"models":[{"model":"claude-haiku-4.5","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-cbc38ac7-S1/engine-integrity","wallMs":44624}
-- shipped-in: `91eec1aca128`
+- shipped-in: `61179fe213e4`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: deepseek-v4.1-flash
