@@ -2,12 +2,16 @@
 id: x-6e50b0b4
 title: "The document's relative resources resolve against the document's own directory"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:38:39.758Z
+last-transition-id: 0368a55c-8feb-4787-be30-ed6813ff172c
+last-correlation-id: 0368a55c-8feb-4787-be30-ed6813ff172c
+last-transition-from: ready
+last-transition-at: 2026-12-05T10:49:28.564Z
 ---
 
 # x-6e50b0b4 — The document's relative resources resolve against the document's own directory
