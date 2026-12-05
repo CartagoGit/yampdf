@@ -42,10 +42,10 @@ An independent audit compared the four save implementations against the core's a
 - **Gate**: type
 - **Decisions**: The save is a TRANSPORT operation, not a job: it takes bytes and a path, so it does not touch the neutral job contract. The worker gains one operation in its existing JSON-line protocol (`operation: "save"` with `path`, `bytesBase64` and `overwrite`), and the answer is the resolved absolute path or the stable diagnostic JSON. The bytes travel base64-encoded because the worker's input is JSON lines and a PDF as a JSON array of numbers would cost more than the document itself; base64 is already a dependency of the core, so no new dependency is added. The worker keeps the same guarantees as the core's save because it CALLS the core's save: there is no second implementation to drift. The worker still spawns per call — a library never starts a server. SOURCE FILES: the slice's source is `core/src/transport/worker_service.rs` (the `save` branch of the dispatcher) and its test is `core/tests/worker_save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/transport/worker_service.rs` is read as `src/transport/worker_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --test worker_save_spec -- --test-threads=1` exits 0 and the spec proves the worker writes the bytes through the core's atomic save: a refused overwrite answers IO_ERROR and the existing file keeps its bytes"
-  - "`cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker refuses a path whose directory does not exist with RESOURCE_MISSING, the same stable code the core's save uses"
-  - "`cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker's save is the CORE's save and not a second implementation: the bytes land through `yampdf::save_service::save`, so the atomic-create guarantee is the core's"
-  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing worker parity specs keep passing)"
+  - "`cd core && cargo test --release --test worker_save_spec -- --test-threads=1` exits 0 and the spec proves the worker writes the bytes through the core's atomic save: a refused overwrite answers IO_ERROR and the existing file keeps its bytes"
+  - "`cd core && cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker refuses a path whose directory does not exist with RESOURCE_MISSING, the same stable code the core's save uses"
+  - "`cd core && cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker's save is the CORE's save and not a second implementation: the bytes land through `yampdf::save_service::save`, so the atomic-create guarantee is the core's"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing worker parity specs keep passing)"
 - shipped-in: `9859075aa434`
 - review-state: in_review
 - review-implementer: qwen-4-max
@@ -85,10 +85,10 @@ An independent audit compared the four save implementations against the core's a
 - **Gate**: type
 - **Decisions**: The core's save publishes the staged file with `renameat2(RENAME_NOREPLACE)` (Linux x64, a raw syscall like the engine's), falling back to an exclusive hard link and finally to an exclusive create. Every primitive decides the existence of the target in ONE filesystem step, so the no-overwrite guarantee stays ATOMIC. The kernel does the exclusive lookup itself, so the rename works on every filesystem that can rename, and it needs no extra space: a save onto a full filesystem still lands. The exclusive create is the only primitive that writes INTO the target, so it is the only place a truncated file can appear; it now removes what it created when the write fails, and a spec proves it by making the write fail under a file-size limit (the child process runs under `ulimit -f`, with SIGXFSZ ignored so the limit surfaces as an error instead of killing the process). SOURCE FILES: `core/src/io/save_service.rs` (the publish primitives and the unit specs). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
-  - "`cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF"
-  - "`cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there"
-  - "`cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory"
-  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)"
+  - "`cd core && cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF"
+  - "`cd core && cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there"
+  - "`cd core && cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)"
 - shipped-in: `1dc33fea26e7`
 - ledger: {"agent":"qwen-4-max","at":"2026-12-05T11:43:53.965Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-d49a1657-S4/atomic-save"}
 - review-state: in_review
@@ -96,10 +96,10 @@ An independent audit compared the four save implementations against the core's a
 
 ## acceptance
 
-- `cargo test --release --test worker_save_spec -- --test-threads=1` exits 0 and the spec proves the worker writes the bytes through the core's atomic save: a refused overwrite answers IO_ERROR and the existing file keeps its bytes
-- `cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker refuses a path whose directory does not exist with RESOURCE_MISSING, the same stable code the core's save uses
-- `cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker's save is the CORE's save and not a second implementation: the bytes land through `yampdf::save_service::save`, so the atomic-create guarantee is the core's
-- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing worker parity specs keep passing)
+- `cd core && cargo test --release --test worker_save_spec -- --test-threads=1` exits 0 and the spec proves the worker writes the bytes through the core's atomic save: a refused overwrite answers IO_ERROR and the existing file keeps its bytes
+- `cd core && cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker refuses a path whose directory does not exist with RESOURCE_MISSING, the same stable code the core's save uses
+- `cd core && cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker's save is the CORE's save and not a second implementation: the bytes land through `yampdf::save_service::save`, so the atomic-create guarantee is the core's
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing worker parity specs keep passing)
 - `bun run test:worker` exits 0 and the TypeScript binding's `save` no longer contains its own existence check: the write happens in the core through the worker
 - `bun run test:worker` exits 0 and the Python binding's `save` no longer contains its own existence check: the write happens in the core through the worker
 - `bun run test:worker` exits 0 and a binding that is asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched
@@ -109,7 +109,7 @@ An independent audit compared the four save implementations against the core's a
 - `bun run test:worker` exits 0 and a binding asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched
 - `bun run test:worker` exits 0 and the preview's own save endpoint keeps its behaviour: the same resolved path is returned to the caller
 - `bun run test:worker` exits 0 and the PHP binding's save hands the worker an ABSOLUTE path: a relative path lands in the caller's own directory, not in the package root where the worker runs
-- `cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF
-- `cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there
-- `cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory
-- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)
+- `cd core && cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF
+- `cd core && cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there
+- `cd core && cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)
