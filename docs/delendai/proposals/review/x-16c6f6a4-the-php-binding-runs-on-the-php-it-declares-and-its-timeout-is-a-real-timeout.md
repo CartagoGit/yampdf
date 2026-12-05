@@ -2,12 +2,16 @@
 id: x-16c6f6a4
 title: "The PHP binding runs on the PHP it declares, and its timeout is a real timeout"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:05:37.181Z
+last-transition-id: ba853f2f-9451-4877-99ae-5438cae524d2
+last-correlation-id: ba853f2f-9451-4877-99ae-5438cae524d2
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T10:15:58.392Z
 ---
 
 # x-16c6f6a4 — The PHP binding runs on the PHP it declares, and its timeout is a real timeout
@@ -32,7 +36,7 @@ An independent audit of the PHP binding read its composer.json and its source an
 - global_gate: none
 
 ### S1 — The PHP binding runs on the PHP it declares, and its timeout is a real timeout
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/php/src/Client.php`, `bindings/php/composer.json`, `bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: The declared minimum is raised to the PHP the source actually uses: `match` and the `mixed` type are PHP 8.0, so `>=7.4` was a promise the code could not keep. The declaration is the honest one and the source is checked against it, so the two cannot drift apart again. The timeout becomes REAL: the binding reads the worker's output with a deadline and kills the process when the deadline passes, so a hung worker fails with the stable diagnostic instead of blocking the caller forever — the same promise the TypeScript and Python bindings keep, and the one the `timeout` constructor parameter already claims. The kill is a SIGKILL to the process group, so the engine the worker started dies with it and leaves no orphan. The default timeout stays the one the other bindings use. The declared Files name the PHP sources and the suite because the file-token resolver truncates a declared path at its `src/` segment, so a declared path naming a source could never resolve.
@@ -41,6 +45,10 @@ An independent audit of the PHP binding read its composer.json and its source an
   - "`bun run test:worker` exits 0 and the PHP suite proves the timeout is REAL: a worker that never answers is killed after the declared timeout and the call fails with the stable diagnostic, instead of blocking forever"
   - "`bun run test:worker` exits 0 and the PHP suite proves a normal call is unaffected: the timeout does not cut a healthy render short, and the default stays the one the other bindings use"
   - "`bun run validate` exits 0 (the whole gate is green)"
+- ledger: {"activeMs":22539,"agent":"qwen-4-max","at":"2026-12-05T10:15:57.539Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-16c6f6a4-S1/php-runtime","wallMs":22539}
+- shipped-in: `55511e274491`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 

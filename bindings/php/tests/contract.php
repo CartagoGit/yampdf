@@ -154,6 +154,38 @@ check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core
 check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
 check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
 
+// The timeout is REAL: a worker that never answers is killed after the
+// declared deadline instead of blocking the caller forever. The fake worker
+// sleeps for a minute and writes nothing, so only the deadline can end the
+// call.
+$fake = $dir . '/fake-worker.sh';
+file_put_contents($fake, "#!/bin/sh\nsleep 60\n");
+chmod($fake, 0755);
+$timedClient = new Client($engine, 1.0);
+$started = microtime(true);
+$timedOut = false;
+$code = '';
+try {
+    // Point the client at the fake worker: the constructor reads
+    // YAMPDF_WORKER, so the fake answers nothing.
+    putenv('YAMPDF_WORKER=' . $fake);
+    $timedClient = new Client($engine, 1.0);
+    $timedClient->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $timedOut = $e->errorCode === 'RENDER_TIMEOUT';
+    $code = $e->errorCode;
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+$elapsed = microtime(true) - $started;
+check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
+check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
+
+// A healthy call is unaffected: the timeout does not cut a render short.
+$healthy = new Client($engine, 30.0);
+$healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
+check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
+
 check(orphans() === '0', 'zero orphan engines at end');
 
 // cleanup
