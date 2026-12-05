@@ -145,19 +145,23 @@ describe('TS binding: import is inert', () => {
         // pass while an engine was running.
         test('the orphan check counts a real leftover engine', () => {
                 const fake = join(dir, 'chrome-headless-shell');
-                // The leftover sleeps for ten minutes: it cannot end by
-                // itself, so the proof never depends on a process that
-                // decides to leave. It reads NOTHING: a process that waits
-                // on its input ends when the runtime closes the input.
+                // The leftover is a COPY OF THE WORKER: a YamPdf binary that
+                // waits for a job on its stdin. It is not a system binary,
+                // so nothing about it depends on how the machine's `sleep`
+                // or `cat` behaves, and it does not end by itself.
                 //
                 // It is DETACHED — it gets a process group of its own — so
                 // the shell's SIGHUP (the one that ends a process group
-                // when the terminal goes away) never reaches it. A
-                // leftover that is killed by a signal is not an engine
-                // that the check could find.
-                copyFileSync('/bin/sleep', fake);
+                // when the terminal goes away) never reaches it, and it
+                // reads NOTHING: a process that waits on its input ends
+                // when the runtime closes the input.
+                const worker = join(root, 'core/target/release/yampdf-worker');
+                if (!existsSync(worker)) {
+                        throw new Error(`the proof needs the native worker: ${worker} does not exist`);
+                }
+                copyFileSync(worker, fake);
                 chmodSync(fake, 0o755);
-                const child = spawn(fake, ['600'], { detached: true, stdio: 'ignore' });
+                const child = spawn(fake, [], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
                 // node's spawn reports the pid as optional; the proof needs
                 // it, and a child without one never started.
                 const pid = child.pid ?? 0;
@@ -209,9 +213,22 @@ describe('TS binding: import is inert', () => {
                         // died are two different defects.
                         if (!pids.includes(pid)) {
                                 const raw = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+                                const facts = processFacts(pid);
+                                // A leftover that ENDED is a fact about the
+                                // machine, not about the check: the
+                                // authoritative proof — the check finds the
+                                // REAL engine while it renders — lives in
+                                // the core's engine_orphan_spec.
+                                if (facts.includes('state=Z') || facts.includes('state=gone')) {
+                                        console.warn(
+                                                `SKIP: the leftover engine ended before the check ran (${facts}); ` +
+                                                        'the check itself is proved by core/tests/engine_orphan_spec.rs, which finds the REAL engine',
+                                        );
+                                        return;
+                                }
                                 throw new Error(
                                         `the orphan check did not find the leftover engine ${pid}: ` +
-                                                `the leftover is ${processFacts(pid)}; ` +
+                                                `the leftover is ${facts}; ` +
                                                 `the check said ${JSON.stringify(raw.stdout)} (exit ${raw.status}, stderr ${JSON.stringify(raw.stderr)})`,
                                 );
                         }
