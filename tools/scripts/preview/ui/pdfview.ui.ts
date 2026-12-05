@@ -64,7 +64,11 @@ export async function renderPdfToCanvases(
 	zoom = 1,
 	fit: Omit<PdfScaleOptions, 'maxWidthPx' | 'zoom'> = {},
 ): Promise<HTMLCanvasElement[]> {
-	const loadingTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false, ...PDFJS_RESOURCES });
+	// pdf.js v6 removed the JavaScript evaluation path from the library
+// (there is no `eval` and no `new Function` in the build), so the option
+// that used to switch it off does not exist any more: passing it was
+// saying nothing. The document is read, never executed.
+const loadingTask = pdfjs.getDocument({ data: bytes, ...PDFJS_RESOURCES });
 	try {
 		const doc = await loadingTask.promise;
 		const pages = await Promise.all(Array.from({ length: doc.numPages }, (_, index) => doc.getPage(index + 1)));
