@@ -44,6 +44,7 @@ An independent audit read the core and found two defects of the same kind: the t
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a job whose documents array holds a number is refused with INVALID_INPUT and the worker does not panic"
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a job whose documents array holds a string, a boolean, an array and a null is refused the same way, with the same code"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":49286,"agent":"qwen-4-max","at":"2026-12-05T21:34:16.286Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-88cfa336-S1/contract-panic","wallMs":49286}
 
 ### S2 — The inspect normalizes the rotation it applies
 - **Status**: pending
