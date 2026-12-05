@@ -4,6 +4,8 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
+import { footerHtml, PROFILE_LINKS } from './ui/footer.ui.ts';
+import { profileIcon, uiIcon } from './ui/icons.ui.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -260,8 +262,47 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-theme="brand"'); // primary default
 		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
 	});
-	test('i18n covers new UX strings (format/examples/serverDown) in en+es', () => {
-		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved'] as const) {
+	test('visual shell uses the branded structure and reusable local SVG controls', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		expect(htmlText).toContain('class="app-shell"');
+		expect(htmlText).toContain('brand-wordmark');
+		expect(htmlText).toContain('viewer-workspace');
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fullscreen', 'openPdf', 'downloadPdf']) {
+			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
+		}
+		expect(htmlText).toContain('data-ui-icon="zoom-out"');
+		expect(htmlText).toContain('data-ui-icon="external-link"');
+		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
+	});
+	test('local icon vocabulary renders profile marks, including a full-size Docker logo', () => {
+		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fullscreen', 'external-link', 'download'] as const) {
+			const svg = uiIcon(name);
+			expect(svg).toContain('<svg');
+			expect(svg).toContain('aria-hidden="true"');
+		}
+		const docker = profileIcon('docker');
+		expect(docker).toContain('fill="currentColor"');
+		expect(docker).not.toContain('scale(.72)');
+		expect(docker).not.toContain('undefined');
+		const footer = footerHtml('es');
+		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length);
+		expect(footer).toContain('Solo localhost');
+		expect(footer).toContain('Perfiles del autor');
+	});
+	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("data-theme-transition='1'");
+		expect(cssText).toContain('@media (max-width: 640px)');
+		expect(cssText).toContain('.viewer-workspace');
+		expect(cssText).toContain('.app-footer');
+		expect(cssText).not.toContain('radial-gradient');
+		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
+			.map((match) => match[1]!.trim())
+			.filter((value) => value !== '0');
+		expect(nonZeroTracking).toEqual([]);
+	});
+	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
