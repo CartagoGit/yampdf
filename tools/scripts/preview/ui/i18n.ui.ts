@@ -5,6 +5,7 @@ export type Lang = typeof LANGS[number];
 
 export const STRINGS = {
 	title: { en: 'YamPdf Preview', es: 'Vista previa YamPdf' },
+	brandMode: { en: 'Preview studio', es: 'Estudio de vista previa' },
 	subtitle: { en: 'Real PDF · real measurements · explicit save', es: 'PDF real · medidas reales · guardado explícito' },
 	htmlLabel: { en: 'HTML', es: 'HTML' },
 	cssLabel: { en: 'CSS', es: 'CSS' },
@@ -51,8 +52,12 @@ export const STRINGS = {
 	language: { en: 'Language', es: 'Idioma' },
 	theme: { en: 'Theme', es: 'Tema' },
 	previewFrame: { en: 'PDF preview', es: 'Vista previa del PDF' },
+	viewerToolsLabel: { en: 'PDF viewer controls', es: 'Controles del visor de PDF' },
 	bytes: { en: 'bytes', es: 'bytes' },
 	localhostNote: { en: 'Localhost only · nothing is persisted until you save explicitly', es: 'Solo localhost · nada se persiste hasta que guardes explícitamente' },
+	footerLocalNote: { en: 'Localhost only · explicit save', es: 'Solo localhost · guardado explícito' },
+	allRights: { en: 'All rights reserved.', es: 'Todos los derechos reservados.' },
+	authorProfiles: { en: 'Author profiles', es: 'Perfiles del autor' },
 	editorPanel: { en: 'Editor', es: 'Editor' },
 	resultPanel: { en: 'Result', es: 'Resultado' },
 	emptyPreview: { en: 'The rendered PDF will appear here', es: 'El PDF generado aparecerá aquí' },
