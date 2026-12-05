@@ -365,6 +365,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('id="sdkModeFiles"');
 		expect(htmlText).toContain('id="sdkFileTabs"');
 		expect(htmlText).toContain('id="sdkSetup"');
+		expect(htmlText).toMatch(/<label class="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
+		expect(htmlText).not.toMatch(/label class="file-button" data-i18n=/);
 		expect(htmlText).toContain('id="sdkExample"');
 		expect(htmlText).toContain('class="result-body"');
 		expect(htmlText).toContain('class="measure-rail"');
