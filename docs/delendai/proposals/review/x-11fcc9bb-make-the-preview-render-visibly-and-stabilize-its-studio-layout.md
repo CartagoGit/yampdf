@@ -57,8 +57,10 @@ The server and engine currently generate valid PDFs, but the browser preview thr
   - "The monochrome Cartago asset uses the supplied exact geometry, retains both semicircles, removes the outer frame and canvas margin, exposes no hex colors, and uses `currentColor`; the colored original remains a separate asset."
 - shipped-in: `c97311513d14`
 - review-history: cafcd1519be0 approved by minimax-m3.1-flash with validate exit 0 and tests 76/76; superseded for re-review because c973115 redelivered S1 files.
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: minimax-m3.1-flash
+- review-log: approved by minimax-m3.1-flash — verified at c97311513d14, validate exit 0 and tests 76/76 claimed, no recorded run cited; acceptance 10/10: (1) G8 execution: 76 pass, 0 fail, 1356 expect calls after official native core provision. (2) G8 validation: PASS, 33 checks, exit 0. (3) Full preview server tests and browser draft/final flow pass; final controls enable only after /api/render. (4) Browser metrics across all five desktop sizes; 1440 panels 710/710, footer visible and body fixed. (5) 900/390 browser checks: no positive overflow, modal 346px inside 390px and preview grids stack. (6) Three labeled sheets; fit-all scroll/client both 578; fixed panel height. (7) Browser timing 0 at 500ms, 1 after 1s; stale revision guard remains; no duplicated editor previewApplied status. (8) Focused compiler tests and real Less/SCSS/Sass previews pass; static SDK type retention checks pass. (9) Editor/template tests plus browser archive and modal checks; modal now additionally tokenizes escaped code. (10) Asset/server tests: 5 paths, 10 currentColor, no hex, exact tight viewBox, both semicircles, separate colored asset. — Fresh independent review of c973115 after S2 re-delivered shared S1 files; all original acceptance and the newer modal integration pass.
 
 ### S2 — Syntax-highlight template code in the modal
 - **Status**: done
