@@ -101,7 +101,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
-					return json({ ok: true, engine: { available: s.available, version: s.version }, version: '0.3.0-preview' });
+					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;

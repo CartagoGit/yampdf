@@ -15,7 +15,7 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
-use crate::engine::engine_service::{ensure_engine, no_sandbox};
+use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
 
@@ -61,9 +61,9 @@ fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
 
 impl RenderSession {
     /// Start the pinned engine and attach to its browser-level CDP socket.
-    pub fn start(chrome_override: Option<&str>, timeout_ms: u64) -> Result<Self, YamPdfError> {
+    pub fn start(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64) -> Result<Self, YamPdfError> {
         let chrome = match chrome_override {
-            Some(c) => PathBuf::from(c),
+            Some(engine) => engine.path().to_path_buf(),
             None => ensure_engine("pinned")?,
         };
         if !chrome.exists() {

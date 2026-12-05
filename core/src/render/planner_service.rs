@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
+use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::merge;
 use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
 use crate::styles::styles_service::compile_styles;
@@ -16,7 +17,11 @@ use crate::styles::styles_service::compile_styles;
 const DEFAULT_RECYCLE: u64 = 250;
 
 pub struct PlannerOptions {
-    pub chrome: Option<String>,
+    /// The engine the renderer may run, when the caller already approved one.
+    ///
+    /// The type is `ApprovedEngine`, not a path: a bare path would let any
+    /// caller hand the renderer an unverified binary.
+    pub chrome: Option<ApprovedEngine>,
     pub recycle_every: Option<u64>,
 }
 
@@ -98,7 +103,7 @@ fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) 
             let html_path = stage_doc(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
-                session = Some(RenderSession::start(opts.chrome.as_deref(), 30000)?);
+                session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
                 used = 0;
             }
             let ropts = render_options(doc)?;
