@@ -12,6 +12,8 @@ last-transition-id: b27f8869-197f-4e63-9194-2946c21a49b7
 last-correlation-id: b27f8869-197f-4e63-9194-2946c21a49b7
 last-transition-from: in-progress
 last-transition-at: 2026-12-05T11:43:54.303Z
+shipped-in:
+  - "9859075aa434"
 ---
 
 # x-d49a1657 — One save, one guarantee — the atomic save lives in the core and every consumer uses it
@@ -37,7 +39,7 @@ An independent audit compared the four save implementations against the core's a
 - global_gate: lint
 
 ### S1 — The worker exposes the core's atomic save
-- **Status**: review
+- **Status**: done
 - **Files**: `core/tests/worker_save_spec.rs`
 - **Gate**: type
 - **Decisions**: The save is a TRANSPORT operation, not a job: it takes bytes and a path, so it does not touch the neutral job contract. The worker gains one operation in its existing JSON-line protocol (`operation: "save"` with `path`, `bytesBase64` and `overwrite`), and the answer is the resolved absolute path or the stable diagnostic JSON. The bytes travel base64-encoded because the worker's input is JSON lines and a PDF as a JSON array of numbers would cost more than the document itself; base64 is already a dependency of the core, so no new dependency is added. The worker keeps the same guarantees as the core's save because it CALLS the core's save: there is no second implementation to drift. The worker still spawns per call — a library never starts a server. SOURCE FILES: the slice's source is `core/src/transport/worker_service.rs` (the `save` branch of the dispatcher) and its test is `core/tests/worker_save_spec.rs`. The source path is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/transport/worker_service.rs` is read as `src/transport/worker_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -47,8 +49,10 @@ An independent audit compared the four save implementations against the core's a
   - "`cd core && cargo test --release --test worker_save_spec -- --test-threads=1` proves the worker's save is the CORE's save and not a second implementation: the bytes land through `yampdf::save_service::save`, so the atomic-create guarantee is the core's"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing worker parity specs keep passing)"
 - shipped-in: `9859075aa434`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 9859075aa434, validate exit 0 and tests 104/104 claimed, no recorded run cited; acceptance 4/4: (1) focused gate passed (4/4); a_refused_overwrite_keeps_the_existing_file asserts IO_ERROR and unchanged original bytes, while the_worker_writes_through_the_core_… (2) focused gate passed (4/4); a_missing_directory_is_refused_with_the_stable_code asserts RESOURCE_MISSING (3) worker_service dispatch calls crate::io::save_service::save; core/src/lib.rs re-exports io::save_service as yampdf::save_service; focused gate passed (4/4) (4) full core gate passed (exit 0; 100 passed, 0 failed), including existing parity specs and all 4 worker_save_spec tests — Verified S1 diff adds only the worker save operation and focused specs; no new dependency, job contract change, existing operation protocol version change, public binding signature change, or registry publication.
 
 ### S2 — The TypeScript and Python bindings use the core's save
 - **Status**: review
