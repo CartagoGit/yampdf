@@ -84,8 +84,12 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     let crop = inherited_box(doc, page_id, b"CropBox");
     let media = inherited_box(doc, page_id, b"MediaBox");
     let (w, h) = crop.unwrap_or(media.unwrap_or((0.0, 0.0)));
-    // The rotation swaps the sides.
+    // The rotation swaps the sides. A reader turns the page by the
+    // rotation MODULO 360: a page turned -90 degrees is turned the same
+    // way a page turned 270 degrees is, and a page turned 450 degrees is
+    // turned the same way a page turned 90 degrees is.
     let rotate = inherited_number(doc, page_id, b"Rotate").unwrap_or(0.0) as i64;
+    let rotate = rotate.rem_euclid(360);
     let (w, h) = if rotate == 90 || rotate == 270 { (h, w) } else { (w, h) };
     // The /UserUnit scales the page.
     let unit = inherited_number(doc, page_id, b"UserUnit").unwrap_or(1.0);
