@@ -1,0 +1,360 @@
+//! CDP render session — Rust port of tools/scripts/spike/render-session.script.ts
+//! (the proven S1 lifecycle). Same flags, same waits:
+//!   1. Page.lifecycleEvent "load" (document + blocking subresources)
+//!   2. opt-in networkAlmostIdle/networkIdle (measured ~500ms floor; off by default)
+//! Target reuse across sequential renders; drop target on failure; SIGKILL +
+//! profile cleanup on close (no orphan processes — tested).
+
+use std::io::{BufRead, BufReader, Read};
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::sync::mpsc;
+use std::time::{Duration, Instant};
+
+use base64::Engine as _;
+use serde_json::{json, Value};
+use tungstenite::{Message, WebSocket};
+
+use crate::engine::engine_service::{ensure_engine, no_sandbox};
+use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
+use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
+
+type Ws = WebSocket<std::net::TcpStream>;
+
+pub struct RenderOptions {
+    pub prefer_css_page_size: bool,
+    pub size_mm: Option<[f64; 2]>,
+    /// Page margin in mm (None = no margin).
+    pub margin_mm: Option<f64>,
+    pub js: bool,
+    pub wait_for_network: bool,
+}
+
+pub struct RenderSession {
+    proc: Child,
+    ws: Ws,
+    profile_dir: PathBuf,
+    next_id: u64,
+    reusable_target: Option<(String, String)>,
+    timeout: Duration,
+    pending_events: Vec<Value>,
+    pub engine_version: String,
+}
+
+/// Public staging dir for the C ABI path (created under the system temp).
+pub fn staging_dir() -> Result<PathBuf, YamPdfError> {
+    temp_dir("yampdf-rs-planner-")
+}
+
+fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
+    let base = std::env::temp_dir();
+    for _ in 0..64 {
+        let n = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap()
+            .as_nanos();
+        let p = base.join(format!("{prefix}{n:x}"));
+        if std::fs::create_dir(&p).is_ok() { return Ok(p); }
+    }
+    Err(YamPdfError::new(IO_ERROR, "render", "cannot create staging dir"))
+}
+
+impl RenderSession {
+    /// Start the pinned engine and attach to its browser-level CDP socket.
+    pub fn start(chrome_override: Option<&str>, timeout_ms: u64) -> Result<Self, YamPdfError> {
+        let chrome = match chrome_override {
+            Some(c) => PathBuf::from(c),
+            None => ensure_engine("pinned")?,
+        };
+        if !chrome.exists() {
+            return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("{} (run fetch-engine)", chrome.display())));
+        }
+        let timeout = Duration::from_millis(timeout_ms.max(1000));
+        let profile_dir = temp_dir("yampdf-rs-session-")?;
+        let mut args: Vec<String> = vec![
+            "--headless".into(),
+            "--remote-debugging-port=0".into(),
+            format!("--user-data-dir={}", profile_dir.display()),
+            "--no-first-run".into(),
+            "--no-default-browser-check".into(),
+            "--disable-background-networking".into(),
+            "--disable-component-update".into(),
+            "--disable-sync".into(),
+            "--metrics-recording-only".into(),
+            "--password-store=basic".into(),
+            "--use-mock-keychain".into(),
+        ];
+        if no_sandbox() {
+            args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
+        }
+        args.push("about:blank".into());
+        let mut proc = Command::new(&chrome)
+            .args(&args)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::piped())
+            .spawn()
+            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display())))?;
+
+        // Read "DevTools listening on ws://…" from stderr with a deadline.
+        let stderr = proc.stderr.take().unwrap();
+        let (tx, rx) = mpsc::channel::<String>();
+        std::thread::spawn(move || {
+            let mut reader = BufReader::new(stderr);
+            let mut line = String::new();
+            loop {
+                line.clear();
+                match reader.read_line(&mut line) {
+                    Ok(0) | Err(_) => break,
+                    Ok(_) => {
+                        if let Some(idx) = line.find("DevTools listening on ") {
+                            let url = line[idx + "DevTools listening on ".len()..].trim().to_string();
+                            let _ = tx.send(url);
+                            break;
+                        }
+                    }
+                }
+            }
+        });
+        let ws_url = rx.recv_timeout(timeout).map_err(|_| {
+            let _ = proc.kill();
+            YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")
+        })?;
+
+        // ws://127.0.0.1:PORT/devtools/browser/UUID → plain TCP + handshake.
+        let rest = ws_url.strip_prefix("ws://").ok_or_else(|| YamPdfError::new(ENGINE_UNAVAILABLE, "render", "bad devtools url"))?;
+        let (hostport, path) = rest.split_once('/').unwrap_or((rest, ""));
+        let addr = hostport.to_string();
+        let stream = std::net::TcpStream::connect(&addr)
+            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp connect: {e}")))?;
+        stream.set_read_timeout(Some(timeout)).ok();
+        stream.set_write_timeout(Some(timeout)).ok();
+        let url = format!("ws://{hostport}/{path}");
+        let (ws, _resp) = tungstenite::client(url, stream)
+            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
+
+        let mut s = Self {
+            proc,
+            ws,
+            profile_dir,
+            next_id: 0,
+            reusable_target: None,
+            timeout,
+            pending_events: Vec::new(),
+            engine_version: String::new(),
+        };
+        // Browser version via /json/version is optional; Target.getVersion works over CDP.
+        if let Ok(v) = s.send("Browser.getVersion", json!({}), None) {
+            s.engine_version = v.get("product").and_then(|p| p.as_str()).unwrap_or("").to_string();
+        }
+        Ok(s)
+    }
+
+    /// Send a CDP command and wait for its id-matched result (events skipped).
+    fn send(&mut self, method: &str, params: Value, session_id: Option<&str>) -> Result<Value, YamPdfError> {
+        self.next_id += 1;
+        let id = self.next_id;
+        let mut msg = json!({"id": id, "method": method, "params": params});
+        if let Some(sid) = session_id { msg["sessionId"] = json!(sid); }
+        self.ws.send(Message::Text(msg.to_string().into()))
+            .map_err(|e| classify_engine_failure(&format!("cdp send: {e}"), "render"))?;
+        let deadline = Instant::now() + self.timeout;
+        loop {
+            if Instant::now() > deadline {
+                return Err(YamPdfError::new(RENDER_TIMEOUT, "render", method));
+            }
+            let m = self.ws.read()
+                .map_err(|e| classify_engine_failure(&format!("cdp read: {e}"), "render"))?;
+            let Message::Text(txt) = m else { continue };
+            let v: Value = serde_json::from_str(&txt)
+                .map_err(|e| classify_engine_failure(&format!("cdp json: {e}"), "render"))?;
+            if v.get("id").and_then(|i| i.as_u64()) == Some(id) {
+                if let Some(err) = v.get("error") {
+                    return Err(classify_engine_failure(&err.to_string(), "render"));
+                }
+                return Ok(v.get("result").cloned().unwrap_or(json!({})));
+            }
+            // events (Page.lifecycleEvent etc.) handled by wait_lifecycle below
+            if v.get("method").is_some() { self.pending_events.push(v); }
+        }
+    }
+
+    /// Wait for a Page.lifecycleEvent matching `names` on the session.
+    fn wait_lifecycle(&mut self, names: &[&str], session_id: &str, label: &str) -> Result<(), YamPdfError> {
+        let deadline = Instant::now() + self.timeout;
+        // drain already-buffered events first
+        let buffered: Vec<Value> = self.pending_events.drain(..).collect();
+        for v in buffered {
+            if Self::is_lifecycle(&v, names, session_id) { return Ok(()); }
+        }
+        loop {
+            if Instant::now() > deadline {
+                return Err(YamPdfError::new(RENDER_TIMEOUT, "render", label));
+            }
+            let m = self.ws.read()
+                .map_err(|e| classify_engine_failure(&format!("cdp read: {e}"), "render"))?;
+            let Message::Text(txt) = m else { continue };
+            let Ok(v) = serde_json::from_str::<Value>(&txt) else { continue };
+            if Self::is_lifecycle(&v, names, session_id) { return Ok(()); }
+        }
+    }
+
+    fn is_lifecycle(v: &Value, names: &[&str], session_id: &str) -> bool {
+        v.get("method").and_then(|m| m.as_str()) == Some("Page.lifecycleEvent")
+            && v.get("sessionId").and_then(|s| s.as_str()) == Some(session_id)
+            && v.pointer("/params/name").and_then(|n| n.as_str()).map(|n| names.contains(&n)).unwrap_or(false)
+    }
+
+    /// Render one staged HTML file to PDF bytes.
+    pub fn render(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<Vec<u8>, YamPdfError> {
+        if !html_path.exists() {
+            return Err(YamPdfError::new(RESOURCE_MISSING, "render", format!("html not found: {}", html_path.display())));
+        }
+        if self.reusable_target.is_none() {
+            let t = self.send("Target.createTarget", json!({"url": "about:blank"}), None)?;
+            let target_id = t["targetId"].as_str().unwrap_or("").to_string();
+            let a = self.send("Target.attachToTarget", json!({"targetId": target_id, "flatten": true}), None)?;
+            let session_id = a["sessionId"].as_str().unwrap_or("").to_string();
+            self.send("Page.enable", json!({}), Some(&session_id))?;
+            self.send("Page.setLifecycleEventsEnabled", json!({"enabled": true}), Some(&session_id))?;
+            self.reusable_target = Some((target_id, session_id));
+        }
+        let (target_id, session_id) = self.reusable_target.clone().unwrap();
+        let result = (|| -> Result<Vec<u8>, YamPdfError> {
+            self.send("Emulation.setScriptExecutionDisabled", json!({"value": !opts.js}), Some(&session_id))?;
+            self.send("Page.navigate", json!({"url": format!("file://{}", html_path.display())}), Some(&session_id))?;
+            self.wait_lifecycle(&["load"], &session_id, "load")?;
+            if opts.wait_for_network {
+                self.wait_lifecycle(&["networkIdle", "networkAlmostIdle"], &session_id, "networkIdle")?;
+            }
+            self.send("Emulation.setEmulatedMedia", json!({"media": "print"}), Some(&session_id))?;
+            let mut params = json!({"printBackground": true, "transferMode": "ReturnAsBase64"});
+            // The margin the job declares is the margin the document gets:
+            // a contract field that is validated and then thrown away would be
+            // a silent lie to the caller.
+            let margin_in = opts.margin_mm.unwrap_or(0.0) / 25.4;
+            if opts.prefer_css_page_size {
+                params["preferCSSPageSize"] = json!(true);
+            } else if let Some([w, h]) = opts.size_mm {
+                params["paperWidth"] = json!(w / 25.4);
+                params["paperHeight"] = json!(h / 25.4);
+                params["marginTop"] = json!(margin_in);
+                params["marginBottom"] = json!(margin_in);
+                params["marginLeft"] = json!(margin_in);
+                params["marginRight"] = json!(margin_in);
+            }
+            let r = self.send("Page.printToPDF", params, Some(&session_id))?;
+            let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
+            base64::engine::general_purpose::STANDARD
+                .decode(data)
+                .map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("base64: {e}")))
+        })();
+        if result.is_err() {
+            // Drop the reused target on failure: next render starts clean.
+            let _ = self.send("Target.closeTarget", json!({"targetId": target_id}), None);
+            self.reusable_target = None;
+        }
+        result
+    }
+
+    /// Close target, socket, SIGKILL the engine, remove the profile.
+    pub fn close(&mut self) {
+        if let Some((target_id, _)) = self.reusable_target.take() {
+            let _ = self.send("Target.closeTarget", json!({"targetId": target_id}), None);
+        }
+        let _ = self.ws.close(None);
+        let _ = self.proc.kill();
+        let _ = self.proc.wait();
+        let _ = std::fs::remove_dir_all(&self.profile_dir);
+    }
+}
+
+impl Drop for RenderSession {
+    fn drop(&mut self) { self.close(); }
+}
+
+/// Stage a validated render job's HTML (+ inline CSS styles) to a temp file.
+/// scss/sass styles are compiled by the styles service before staging; this
+/// function accepts css content only (COMPILE_FAILED otherwise) — never
+/// hand-interpreted CSS.
+pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfError> {
+    let mut css = String::new();
+    for s in &job.styles {
+        match s.kind.as_str() {
+            "css" => {
+                if let Some(c) = &s.content { css.push_str(c); css.push('\n'); }
+                else if let Some(f) = &s.file {
+                    let p = resolve_relative(job.base_dir.as_deref(), f);
+                    let content = std::fs::read_to_string(&p)
+                        .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("style file not found: {f}")))?;
+                    css.push_str(&content); css.push('\n');
+                }
+            }
+            other => {
+                return Err(YamPdfError::new(
+                    crate::contract::errors_constant::COMPILE_FAILED,
+                    "render",
+                    format!("{other} styles must be compiled by the styles service (Dart Sass) before staging"),
+                ));
+            }
+        }
+    }
+    let src = if let Some(f) = &job.html_file {
+        let p = resolve_relative(job.base_dir.as_deref(), f);
+        std::fs::read_to_string(&p)
+            .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("htmlFile not found: {f}")))?
+    } else {
+        job.html.clone().unwrap_or_default()
+    };
+    let html = if css.is_empty() {
+        src
+    } else if src.contains("<head>") {
+        src.replacen("<head>", &format!("<head>\n<style>{css}</style>"), 1)
+    } else {
+        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+    };
+    let out = staging.join(format!("doc-{:x}.html", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
+    std::fs::write(&out, html).map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("stage write: {e}")))?;
+    Ok(out)
+}
+
+fn resolve_relative(base_dir: Option<&str>, p: &str) -> PathBuf {
+    let path = PathBuf::from(p);
+    if path.is_absolute() { return path; }
+    match base_dir {
+        Some(b) => PathBuf::from(b).join(path),
+        None => std::env::current_dir().unwrap_or_default().join(path),
+    }
+}
+
+/// Effective render options for a validated job (size 'css'/absent → honor @page).
+pub fn render_options(job: &RenderJob) -> Result<RenderOptions, YamPdfError> {
+    let mm = size_mm(job)?;
+    let margin = margin_mm(job)?;
+    let prefer_css = job.size.is_none() || job.size.as_ref().and_then(|s| s.as_str()) == Some("css");
+    // A margin that does not fit the page would produce a document whose
+    // content does not fit: the honest answer is to refuse it.
+    if let (Some(margin), Some([w, h])) = (margin, mm) {
+        if margin * 2.0 >= w.min(h) {
+            return Err(YamPdfError::new(
+                "INVALID_INPUT",
+                "render",
+                format!("margin {margin:.2}mm does not fit a {w:.2}x{h:.2}mm page"),
+            ));
+        }
+    }
+    Ok(RenderOptions {
+        prefer_css_page_size: prefer_css,
+        size_mm: mm,
+        margin_mm: margin,
+        js: job.js,
+        wait_for_network: job.wait_for_network,
+    })
+}
+
+/// Read helper used by the parity tooling (engine stderr drain on failure).
+pub fn drain(mut r: impl Read) -> String {
+    let mut s = String::new();
+    let _ = r.read_to_string(&mut s);
+    s
+}
