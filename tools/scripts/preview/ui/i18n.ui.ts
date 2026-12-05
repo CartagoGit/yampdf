@@ -155,6 +155,7 @@ export const STRINGS = {
 	dataTransferTitle: { en: 'Move data presets', es: 'Mover presets de datos' },
 	exportDataPresets: { en: 'Export data presets', es: 'Exportar presets de datos' },
 	dataPresetsExported: { en: 'Data presets exported', es: 'Presets de datos exportados' },
+	dataPresetSaved: { en: 'Data preset saved', es: 'Preset de datos guardado' },
 	importDataPresets: { en: 'Import data presets', es: 'Importar presets de datos' },
 	dataImported: { en: 'Data presets imported', es: 'Presets de datos importados' },
 	dataImportInvalid: { en: 'The selected file is not a valid YamPdf data preset archive.', es: 'El archivo seleccionado no es un archivo válido de presets de datos YamPdf.' },

@@ -40,7 +40,7 @@ const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: mode selector, count input, data + template editors', () => {
-		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'repeatDataHl', 'repeatTemplateHl', 'countField', 'dataFields', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('value="off"');
@@ -72,6 +72,15 @@ describe('repeat panel wiring', () => {
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
+	});
+	test('Actual data is edited in a separate modal draft and item dimensions are applied per document', () => {
+		const manager = app.slice(app.indexOf('function selectDataPresetRecord'), app.indexOf('function renderDataPresetManager'));
+		expect(manager).toContain('dataEditorTa.value = selectedDataSnapshot.dataJson');
+		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
+		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
+		expect(app).toContain('writeManagedData(data, false)');
+		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
+		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
 	});
 	test('data/callback presets are executable and follow the loaded example type', () => {
 		expect(REPEAT_PRESETS.length).toBeGreaterThanOrEqual(5);

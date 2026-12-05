@@ -704,10 +704,10 @@ function fillDataPresets(): void {
 	renderDataSummary();
 }
 
-function writeManagedData(data: unknown[]): void {
+function writeManagedData(data: unknown[], refreshItems = true): void {
 	dataEditorTa.value = JSON.stringify(data, null, 2);
 	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
-	renderDataItemControls();
+	if (refreshItems) renderDataItemControls();
 }
 
 function syncDataEditors(): void {
@@ -822,7 +822,7 @@ function updateDataItem(index: number, update: (record: Record<string, unknown>)
 	const record = { ...(current as Record<string, unknown>) };
 	update(record);
 	data[index] = record;
-	writeManagedData(data);
+	writeManagedData(data, false);
 }
 
 function renderDataItemControls(): void {
@@ -874,7 +874,7 @@ function renderDataItemControls(): void {
 			const asset = mediaAssets.find((candidate) => candidate.id === imageSelect.value);
 			if (asset) {
 				const updated = currentManagedData();
-				if (updated) writeManagedData(assignMediaAsset(updated, index, 'image', asset));
+				if (updated) writeManagedData(assignMediaAsset(updated, index, 'image', asset), false);
 			} else {
 				updateDataItem(index, (target) => { delete target.image; });
 			}
@@ -984,7 +984,7 @@ dataConfirmBtn.addEventListener('click', () => {
 			renderDataSummary();
 		}
 		dataDialog.close();
-		setStatus('dataImported', 'ok', `: ${name}`);
+		setStatus('dataPresetSaved', 'ok', `: ${name}`);
 	} catch (error) {
 		dataTransferStatus.textContent = error instanceof DuplicateRecordNameError
 			? t('dataNameExists', lang)
@@ -1061,7 +1061,6 @@ repeatCountInput.addEventListener('input', markPreviewDirty);
 dataEditorTa.addEventListener('input', () => {
 	renderDataItemControls();
 });
-dataCallbackTa.addEventListener('input', () => {});
 repeatPresetSel.addEventListener('change', () => {
 	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value);
 	else renderDataSummary();

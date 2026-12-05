@@ -95,11 +95,17 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('data-ui-icon="code"');
 		expect(html).toContain('data-ui-icon="eye"');
 		expect(html).toContain('id="templateList"');
+		expect(html).toContain('id="dataPresetList"');
+		expect(html).toContain('id="dataEditorJsonHl"');
+		expect(html).toContain('id="dataEditorCallbackHl"');
 		expect(html).toContain('class="record-manager-layout"');
 		expect(html).toContain('id="templateLoad"');
 		expect(html).toContain('id="templateDelete"');
 		expect(html).toContain('id="templateOverwrite"');
 		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
+		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr 1fr');
+		expect(css).toContain('.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4))');
+		expect(css).toContain('.data-item-row { grid-template-columns: 1fr 1fr');
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');

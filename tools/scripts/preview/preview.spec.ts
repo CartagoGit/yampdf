@@ -471,10 +471,25 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("applyFitMode('page-height')");
 		expect(appText).toContain("applyFitMode('document-height')");
 		expect(appText).toContain("applyFitMode('width')");
-		expect(appText).toContain('templateHtmlPreview.innerHTML = highlightHtml(html.value)');
-		expect(appText).toContain('templateStylePreview.innerHTML = highlightCss(css.value)');
+		expect(appText).toContain('templateHtmlPreview.innerHTML = highlightHtml(snapshot.html)');
+		expect(appText).toContain('templateStylePreview.innerHTML = highlightCss(snapshot.css)');
 		expect(appText).not.toContain('templateHtmlPreview.textContent = html.value');
 		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
+	});
+	test('template and data managers keep Actual independent and apply imports explicitly', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const loadExample = appText.slice(appText.indexOf('function loadExample'), appText.indexOf('function templateRecordName'));
+		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
+		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
+		expect(loadExample).not.toContain('applyRepeatPreset');
+		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage))');
+		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage))');
+		expect(templateImport).toContain('applyTemplateToActual(actual)');
+		expect(templateImport).toContain('exampleDialog.close()');
+		expect(dataImport).toContain('dataDialog.close()');
+		expect(dataImport).toContain('repeatDataTa.value = JSON.stringify(actual.data');
+		expect(dataImport).toContain('repeatTemplateTa.value = actual.callback');
+		expect(appText).toContain("if (!editingDataPresetId) {\n\t\t\trepeatDataTa.value = dataEditorTa.value");
 	});
 	test('SDK tabs render inline and external file source sets', () => {
 		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
