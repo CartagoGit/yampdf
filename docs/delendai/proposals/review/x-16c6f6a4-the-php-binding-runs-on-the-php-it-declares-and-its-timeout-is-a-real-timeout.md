@@ -46,7 +46,7 @@ An independent audit of the PHP binding read its composer.json and its source an
   - "`bun run test:worker` exits 0 and the PHP suite proves a normal call is unaffected: the timeout does not cut a healthy render short, and the default stays the one the other bindings use"
   - "`bun run validate` exits 0 (the whole gate is green)"
 - ledger: {"activeMs":22539,"agent":"qwen-4-max","at":"2026-12-05T10:15:57.539Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-16c6f6a4-S1/php-runtime","wallMs":22539}
-- shipped-in: `55511e274491`
+- shipped-in: `ebc8f658557c`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
