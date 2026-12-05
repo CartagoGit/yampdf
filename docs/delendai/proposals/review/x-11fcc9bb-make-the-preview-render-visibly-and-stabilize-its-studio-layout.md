@@ -12,6 +12,8 @@ last-transition-id: 9a394dfe-d28a-45a7-9af6-64c9e5eb17b5
 last-correlation-id: 9a394dfe-d28a-45a7-9af6-64c9e5eb17b5
 last-transition-from: in-progress
 last-transition-at: 2026-12-05T14:18:09.488Z
+shipped-in:
+  - "cafcd1519be03137c806631cfef4ee02c0cc6975"
 ---
 
 # x-11fcc9bb — Make the preview render visibly and stabilize its studio layout
@@ -37,7 +39,7 @@ The server and engine currently generate valid PDFs, but the browser preview thr
 - global_gate: e2e
 
 ### S1 — Repair the viewer and align the studio shell
-- **Status**: review
+- **Status**: done
 - **Files**: `package.json`, `assets/branding/cartago.svg`, `assets/branding/cartago-current.svg`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/format.ui.ts`, `tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/ui/sdk-examples.ui.ts`, `new:tools/scripts/preview/ui/repeat-presets.ui.ts`, `new:tools/scripts/preview/ui/page-size.ui.ts`, `new:tools/scripts/preview/ui/style-compiler.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/editor.spec.ts`, `tools/scripts/preview/repeat.spec.ts`, `tools/scripts/preview/reader.spec.ts`, `tools/scripts/preview/preview.script.ts`
 - **Gate**: e2e
 - **Decisions**: Keep vanilla TypeScript and the neutral PDF contract. Add a 1s-debounced /api/preview draft route that never replaces the explicit /api/render session, and keep all draft/final status in the global header while errors/actions remain local. Contain header/main/footer within desktop `100dvh`; tablet/mobile may flow vertically, while editor and viewer overflow internally. Render numbered page sheets with fit-width, per-page-height, all-pages-height, reset, zoom, fullscreen, open and final-save controls. Convert Repeat into animated Options with off/count/data modes, custom physical sizes, data/callback presets and syntax-highlighted SDK examples. Put the template action beside Examples; the modal shows saved code, updates personal templates in place, and imports/exports a versioned JSON archive through local-only endpoints. Expose CSS, SCSS, Sass and Less: CSS/SCSS/Sass use the existing contract; Less compiles locally to CSS and rejects remote imports. Use the exact supplied Cartago logo geometry in separate colored and tight borderless `currentColor` assets, retaining both semicircles.
@@ -53,8 +55,10 @@ The server and engine currently generate valid PDFs, but the browser preview thr
   - "A personal template can be saved/renamed with HTML and stylesheet code, exported as an attachment, imported without content duplication, and reopened with its style type and size."
   - "The monochrome Cartago asset uses the supplied exact geometry, retains both semicircles, removes the outer frame and canvas margin, exposes no hex colors, and uses `currentColor`; the colored original remains a separate asset."
 - shipped-in: `26689ed2fdb3`
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: minimax-m3.1-flash
+- review-log: approved by minimax-m3.1-flash — verified at cafcd1519be0, validate exit 0 and tests 76/76 claimed, no recorded run cited; acceptance 10/10: (1) Independent run: 76 pass, 0 fail, 1350 assertions across all 5 preview spec files. (2) Independent and landing certification runs both returned exit 0 / validate PASS. (3) Browser draft produced one canvas with Save/Open/Download non-exportable; explicit /api/render returned 200 and Save in .viewer-tools became enabled. (4) Measured body scroll equal viewport; 1440 panel heights 710/710, editor overflow auto, viewer overflow auto; footer visible at every desktop size. (5) 900/390 measurements had no positive horizontal overflow; mobile modal was 346px inside a 390px viewport and code previews stacked. (6) Browser: 3 figures labeled 1/3, 2/3, 3/3; fit-all viewer clientHeight 578 and scrollHeight 578; workspace/panel heights unchanged. (7) Browser recorded zero requests at 500ms and one after 1s; app captures autoPreviewRevision before await; no setStatus('previewApplied') remains. (8) Less unit compile and 200 preview; real SCSS and Sass previews 200; SDK generator carries styleType; remote Less import test rejects. (9) Browser modal displayed both code sources, stored Less styleType, export returned 200 attachment/no-store, import merged Sass without duplicates, and updateUse… (10) Asset tests and browser fetch: 5 paths, 10 currentColor, 0 hex, viewBox 117.285 73.79 859.95 933.83, M161.71 and M812.5 present; colored cartago.svg remains se… — Independent review of landed cafcd151 passed; every acceptance criterion is mapped to executed tests or browser evidence.
 
 ## acceptance
 
