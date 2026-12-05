@@ -12,6 +12,8 @@ last-transition-id: c49dbe24-bb11-4910-8251-fbdf974f10a9
 last-correlation-id: c49dbe24-bb11-4910-8251-fbdf974f10a9
 last-transition-from: in-progress
 last-transition-at: 2026-12-05T00:59:38.442Z
+shipped-in:
+  - "f888975946121fdb4e747afd9579a45a8b0a2822"
 ---
 
 # x-841e1f6e — Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once
@@ -70,7 +72,7 @@ An independent audit of the core read compose_service.rs and found three things:
 - review-log: requested_changes by gpt-6-luna — S2 acceptance item 1 is not demonstrated: core/tests/compose_fidelity_spec.rs::a_rotated_page_is_placed_rotated uses page_with_geometry(Some(90), ...) and puts /Rotate on the Page itself; it does not exercise an inherited /Rotate. Reproduce with cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1 (passes, but no test covers inheritance). Add a fixture with /Rotate on the parent /Pages node and no page-level /Rotate, then assert the composed placement applies that inherited rotation; rerun the named gate.
 
 ### S3 — The source objects are imported once, not once per page
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `new:core/tests/compose_import_spec.rs`, `core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
@@ -82,8 +84,10 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cd core && cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - shipped-in: `f543218ef617`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at f88897594612, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 5/5: (1) focused gate: 5 passed; font-count and referenced-font assertions pass (2) focused gate: output-growth assertion passes for ten pages (3) focused gate: explicit source ids start at 40; every-reference assertion passes (4) focused gate: missing-resource test confirms PDF_INVALID and diagnostic text (5) full core gate exits 0; 100 passed, 0 failed — Reviewed the S3 importer and tests; all five compose_import_spec tests and the whole core suite pass. Non-goals remain intact: no dependency or public contract change, row-major shelf layout remains, overflow still rejects pages that do not fit, and no publication occurs.
 
 ## acceptance
 
