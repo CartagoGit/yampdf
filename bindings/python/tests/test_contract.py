@@ -148,6 +148,27 @@ class ContractTests(unittest.TestCase):
             yampdf.parse_frames(truncated, 1)
         self.assertEqual(ctx.exception.code, "IO_ERROR")
 
+    def test_a_malformed_header_is_refused_with_the_stable_code(self):
+        # The HEADER is validated too, not only the lengths. Every case below
+        # must answer with the binding's own stable diagnostic: a caller that
+        # catches the documented error type must not meet a raw exception.
+        here = os.path.dirname(os.path.abspath(__file__))
+        cases = [
+            ("header_not_json.bin", "frame header is not JSON"),
+            ("length_string.bin", "invalid payload length"),
+            ("length_negative.bin", "invalid payload length"),
+            ("length_fractional.bin", "invalid payload length"),
+            ("unknown_kind.bin", "unknown frame kind"),
+            ("header_too_large.bin", "frame header too large"),
+        ]
+        for name, message in cases:
+            with open(os.path.join(here, "fixtures", name), "rb") as fh:
+                raw = fh.read()
+            with self.assertRaises(yampdf.YamPdfError) as ctx:
+                yampdf.parse_frames(raw, 1)
+            self.assertEqual(ctx.exception.code, "IO_ERROR")
+            self.assertIn(message, ctx.exception.message)
+
     def test_a_frame_with_a_short_header_is_refused(self):
         here = os.path.dirname(os.path.abspath(__file__))
         with open(os.path.join(here, "fixtures", "short_header.bin"), "rb") as fh:
@@ -179,7 +200,9 @@ class ContractTests(unittest.TestCase):
         # The bytes are copied, never re-created: a drift here would mean one
         # binding is proven against different corruption than another.
         here = os.path.dirname(os.path.abspath(__file__))
-        names = ["short_header.bin", "truncated_payload.bin", "trailing_bytes.bin", "two_frames.bin"]
+        names = ["short_header.bin", "truncated_payload.bin", "trailing_bytes.bin", "two_frames.bin",
+                 "header_not_json.bin", "length_string.bin", "length_negative.bin",
+                 "length_fractional.bin", "unknown_kind.bin", "header_too_large.bin"]
         dirs = [
             os.path.join(here, "fixtures"),
             os.path.join(ROOT, "bindings", "ts", "test", "fixtures"),
