@@ -26,8 +26,6 @@ const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
 const langSel = $<HTMLSelectElement>('lang');
 const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
-const healthEl = $<HTMLSpanElement>('health');
-const healthText = $<HTMLSpanElement>('healthText');
 const saveDialog = $<HTMLDialogElement>('saveDialog');
 const savePath = $<HTMLInputElement>('savePath');
 const overwrite = $<HTMLInputElement>('overwrite');
@@ -115,10 +113,12 @@ function setStatus(key: StringKey, kind: '' | 'ok' | 'error' | 'busy' = '', suff
 	lastStatus = { key, kind, suffix };
 	renderStatus();
 }
-/** Human, actionable errors — raw TypeError never reaches the user. */
+/** Human, actionable errors — transport failures do not masquerade as viewer failures. */
 function friendlyError(e: unknown): string {
-	if (e instanceof TypeError) return t('serverDown', lang);
-	return String((e as Error).message ?? e).slice(0, 220);
+	const message = String((e as Error).message ?? e).trim();
+	if (e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)) return t('serverDown', lang);
+	if (e instanceof TypeError) return `${t('viewerError', lang)} ${message}`.trim().slice(0, 220);
+	return message.slice(0, 220);
 }
 
 langSel.value = lang;
@@ -222,6 +222,9 @@ $<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat
 
 /* ---------- health ---------- */
 async function health(): Promise<void> {
+	const healthEl = document.getElementById('health');
+	const healthText = document.getElementById('healthText');
+	if (!healthEl || !healthText) return;
 	try {
 		const r = await fetch('/api/health');
 		const j = await r.json() as { engine: { available: boolean; version: string | null } };
@@ -268,8 +271,12 @@ interface RepeatDoc { html: string; styles?: { type: string; content?: string; f
  * callback runs HERE (browser host) — never shipped to the engine, exactly
  * like the SDK contract. Errors cancel with a friendly status. */
 function buildRepeatJob(): Record<string, unknown> | null {
-	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: sizeValue() };
 	const mode = repeatModeSel.value;
+	if (mode !== 'data' && !html.value.trim()) {
+		setStatus('emptyHtml', 'error');
+		return null;
+	}
+	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: sizeValue() };
 	if (mode === 'count') {
 		const count = Math.max(1, Math.min(1000, Math.floor(Number(repeatCountInput.value) || 1)));
 		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
@@ -299,13 +306,13 @@ function buildRepeatJob(): Record<string, unknown> | null {
 }
 
 renderBtn.addEventListener('click', async () => {
+	const job = buildRepeatJob();
+	if (!job) return;
 	renderBtn.disabled = true;
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
 	setStatus('rendering', 'busy');
 	try {
-		const job = buildRepeatJob();
-		if (!job) return; // friendly status already set by buildRepeatJob
 		const r = await fetch('/api/render', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
 		if (!r.ok) {
 			const j = await r.json() as { code: string; message: string };

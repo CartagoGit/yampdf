@@ -243,7 +243,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	align-items: center;
 	justify-content: space-between;
 	gap: var(--space-4);
-	padding: var(--space-3) var(--space-4);
+	min-height: 74px;
+	padding: var(--space-1) var(--space-4);
 	margin: var(--space-3) 0 var(--space-4);
 	background:
 		linear-gradient(105deg, color-mix(in srgb, var(--panel-soft) 82%, transparent), transparent 38%),
@@ -263,13 +264,13 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 }
 .brand-mark {
 	display: block;
-	width: 52px;
-	height: 52px;
-	flex: 0 0 52px;
+	width: 64px;
+	height: 64px;
+	flex: 0 0 64px;
 }
 .app-logo {
-	width: 52px;
-	height: 52px;
+	width: 64px;
+	height: 64px;
 	display: block;
 	filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--surface-deep) 72%, transparent));
 	transition: transform var(--speed-slow) var(--motion-emphasized), filter var(--speed-theme) var(--motion-standard);
@@ -312,7 +313,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 }
 .global-controls {
 	display: grid;
-	grid-template-columns: minmax(190px, 1.35fr) minmax(132px, .75fr) minmax(132px, .75fr);
+	width: 548px;
+	grid-template-columns: 260px 132px 132px;
 	gap: var(--space-3);
 	align-items: end;
 }
@@ -323,8 +325,9 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	align-items: center;
 	gap: var(--space-2);
 	align-self: center;
-	padding: 5px 12px;
-	font-size: .74rem;
+	min-width: 168px;
+	padding: 4px 10px;
+	font-size: .7rem;
 	border: 1px solid var(--line);
 	border-radius: 999px;
 	background: var(--panel-soft);
@@ -366,8 +369,8 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	color: var(--accent-2);
 }
 .field-icon .ui-icon { width: 100%; height: 100%; }
-.field-examples .dd { min-width: 190px; }
-.field-compact .dd { min-width: 132px; }
+.field-examples .dd { width: 260px; min-width: 260px; }
+.field-compact .dd { width: 132px; min-width: 132px; }
 select.dd-native { display: none; }
 .dd { position: relative; min-width: 0; }
 .dd-btn {
@@ -391,7 +394,7 @@ select.dd-native { display: none; }
 .dd-btn:hover { border-color: var(--accent); background: color-mix(in srgb, var(--panel-soft) 80%, var(--accent) 6%); }
 .dd-btn:focus-visible { outline: none; border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 30%, transparent); }
 .dd.open .dd-btn { border-color: var(--focus); box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 22%, transparent); }
-.dd-value { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.dd-value { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-placeholder .dd-value { color: var(--muted); }
 .dd-caret {
 	display: inline-flex;
@@ -453,7 +456,7 @@ select.dd-native { display: none; }
 	display: grid;
 	grid-template-columns: minmax(330px, .8fr) minmax(500px, 1.4fr);
 	gap: var(--space-4);
-	align-items: start;
+	align-items: stretch;
 	flex: 1;
 }
 .panel {
@@ -467,7 +470,11 @@ select.dd-native { display: none; }
 	transition: background-color var(--speed-theme) var(--motion-standard), border-color var(--speed-theme) var(--motion-standard);
 }
 .editor-panel { animation-delay: 40ms; }
-.result-panel { animation-delay: 90ms; }
+.result-panel {
+	display: flex;
+	flex-direction: column;
+	animation-delay: 90ms;
+}
 .panel-head {
 	display: flex;
 	align-items: center;
@@ -731,6 +738,10 @@ button.is-busy .render-spinner { display: inline-block; }
 
 /* ---------- PDF viewer ---------- */
 .viewer-workspace {
+	display: flex;
+	flex: 1;
+	flex-direction: column;
+	min-height: 0;
 	overflow: hidden;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-lg);
@@ -766,8 +777,9 @@ button.is-busy .render-spinner { display: inline-block; }
 .vsep { width: 1px; height: 18px; background: var(--line); margin: 0 var(--space-1); }
 .frame-wrap {
 	position: relative;
+	flex: 1;
 	min-height: 470px;
-	max-height: 72vh;
+	max-height: none;
 	overflow: auto;
 	background:
 		repeating-linear-gradient(0deg, transparent 0 31px, color-mix(in srgb, var(--line) 18%, transparent) 32px),
@@ -890,13 +902,21 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 	line-height: 1.35;
 }
 .f-copy { justify-self: start; }
-.f-note {
+.f-session-status {
 	justify-self: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.f-note {
 	font-family: var(--font-code);
 	font-size: .66rem;
 	text-transform: uppercase;
 	letter-spacing: 0;
 	color: color-mix(in srgb, var(--muted) 88%, var(--accent) 12%);
+	white-space: nowrap;
 }
 .f-links {
 	justify-self: end;
@@ -951,8 +971,14 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 		align-items: stretch;
 		gap: var(--space-3);
 	}
-	.health { align-self: flex-start; }
-	.global-controls { width: 100%; flex: none; }
+	.global-controls {
+		width: 100%;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		flex: none;
+	}
+	.field-examples { grid-column: 1 / -1; }
+	.field-examples .dd,
+	.field-compact .dd { width: 100%; min-width: 0; }
 	.action-row { flex-wrap: wrap; }
 	.action-row .field { flex-basis: 180px; }
 	.action-buttons { flex: 1 1 auto; }
@@ -961,9 +987,12 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 	.app-shell { width: calc(100% - 16px); }
 	.app-bar {
 		top: var(--space-2);
+		min-height: 0;
 		margin: var(--space-2) 0 var(--space-3);
-		padding: var(--space-3);
+		padding: var(--space-2) var(--space-3);
 	}
+	.brand-mark,
+	.app-logo { width: 54px; height: 54px; flex-basis: 54px; }
 	.brandtext .sub { white-space: normal; }
 	.global-controls {
 		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
@@ -1001,8 +1030,9 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 		text-align: center;
 	}
 	.f-copy,
-	.f-note,
+	.f-session-status,
 	.f-links { justify-self: center; }
+	.f-session-status { flex-wrap: wrap; }
 }
 @media (max-width: 390px) {
 	.brandtext h1 { font-size: 1.1rem; }
