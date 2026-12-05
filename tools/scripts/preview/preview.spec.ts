@@ -440,6 +440,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("applyFitMode('page-height')");
 		expect(appText).toContain("applyFitMode('document-height')");
 		expect(appText).toContain("applyFitMode('width')");
+		expect(appText).toContain('templateHtmlPreview.innerHTML = highlightHtml(html.value)');
+		expect(appText).toContain('templateStylePreview.innerHTML = highlightCss(css.value)');
+		expect(appText).not.toContain('templateHtmlPreview.textContent = html.value');
+		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
 	});
 	test('SDK examples expose real import/use code in every selectable language', () => {
 		const input = { html: '<main>Hi</main>', css: '@page{size:A4}', size: 'A4' as const, count: 3, dataJson: '[{"name":"A"}]' };
