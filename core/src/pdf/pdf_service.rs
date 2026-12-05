@@ -7,12 +7,22 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Document, Object, ObjectId};
+use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::BTreeMap;
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
+
+/// The most pages a repeat may produce. Every page of a repeated document
+/// is a page dictionary, so a job that asks for ten billion of them would
+/// ask for ten billion dictionaries.
+pub const MAX_REPEAT_PAGES: usize = 100_000;
+
+/// The keys a page INHERITS from the page tree: the visible box, the turn
+/// and the scale. A repeated document has a FLAT page tree, so the
+/// inherited state has to be written on the page itself.
+const INHERITED_PAGE_KEYS: [&[u8]; 3] = [b"CropBox", b"Rotate", b"UserUnit"];
 
 #[derive(Debug, Clone)]
 pub struct InspectResult {
@@ -309,11 +319,17 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         }
     }
 
-    // 3. the pages: the source's page dictionary, materialized ONCE and
-    //    copied per repetition. Only the dictionary is new; the content
-    //    streams, the fonts and the images are shared by every page.
+    // 3. the pages: the source's page dictionaries, materialized ONCE as
+    //    templates and then copied per repetition. Only the dictionary is
+    //    new; the content streams, the fonts and the images are shared by
+    //    every page.
+    //
+    //    The templates are prepared BEFORE the repetitions, so the repeated
+    //    document reads the source's page sequence ONCE PER REPETITION: a
+    //    three-page document repeated twice is A B C A B C, and not
+    //    A A A B B B.
     let pages_id = out.new_object_id();
-    let mut page_ids: Vec<ObjectId> = Vec::new();
+    let mut templates: Vec<Dictionary> = Vec::new();
     for old_page_id in src.get_pages().values().copied() {
         let new_page_id = mapping[&old_page_id];
         // the effective box from the source tree
@@ -343,11 +359,44 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
                         d.set("Resources", res);
                     }
                 }
+                // the visible box, the turn and the scale are INHERITED too:
+                // a page that takes its CropBox, its Rotate or its UserUnit
+                // from the page tree must carry it on its own, because the
+                // flat tree has no ancestor left to inherit it from.
+                for key in INHERITED_PAGE_KEYS {
+                    if d.get(key).is_err() {
+                        if let Some(mut value) = inherited_value(&src, old_page_id, key) {
+                            remap(&mut value, &mapping);
+                            d.set(key, value);
+                        }
+                    }
+                }
                 d
             }
             _ => continue,
         };
-        for _ in 0..count {
+        templates.push(template);
+    }
+    if templates.is_empty() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+    }
+    // the bound is on the TOTAL number of pages: the pages of the document
+    // multiplied by the count, because every page is a dictionary and a job
+    // that asks for ten billion of them asks for ten billion dictionaries.
+    let total = templates.len().saturating_mul(count);
+    if total > MAX_REPEAT_PAGES {
+        return Err(YamPdfError::new(
+            INVALID_INPUT,
+            op,
+            format!(
+                "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
+                templates.len()
+            ),
+        ));
+    }
+    let mut page_ids: Vec<ObjectId> = Vec::new();
+    for _ in 0..count {
+        for template in &templates {
             let mut page = template.clone();
             page.set("Parent", Object::Reference(pages_id));
             let id = out.new_object_id();
