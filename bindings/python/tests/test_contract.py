@@ -31,8 +31,11 @@ def orphans() -> str:
     # The check reads /proc/<pid>/exe, not the command line: a command that
     # merely MENTIONS the engine (a reviewer's own command, a grep, a log
     # line) is not an engine, and counting it would fail a healthy run.
+    # `ls -l` prints the TARGET of every symlink in ONE process: a fork per
+    # PID costs seconds on a busy machine, and a gate that fails because the
+    # machine is loaded teaches the reader to ignore it.
     r = subprocess.run(["bash", "-c",
-                        "for d in /proc/[0-9]*; do readlink \"$d/exe\" 2>/dev/null; done "
+                        "ls -l /proc/[0-9]*/exe 2>/dev/null "
                         "| grep -c 'chrome-headless-shell' || true"],
                        capture_output=True, text=True)
     return r.stdout.strip()
