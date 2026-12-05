@@ -167,13 +167,13 @@ fn the_status_reader_never_executes_the_binary_it_describes() {
         let digest = verified.digest_of();
         verified.write_record(ENGINE_VERSION, ENGINE_SHA256, Some(&digest));
         let status = engine_status("pinned");
-        // The record attests a verification that happened AT ACTIVATION. The
-        // status does not compare the CURRENT bytes, so it must not claim
-        // more than it knows.
+        // The status COMPARED the bytes on disk with the digest the record
+        // carries: they are the bytes that were verified at activation, so
+        // the state is `verified` — and the binary never ran.
         assert_eq!(
             status.state,
-            EngineState::PreviouslyVerified,
-            "a status that does not compare the bytes must not claim they are verified"
+            EngineState::Verified,
+            "the status must report the bytes it compared"
         );
         assert_eq!(status.version.as_deref(), Some(ENGINE_VERSION));
         assert!(status.available);
@@ -183,8 +183,36 @@ fn the_status_reader_never_executes_the_binary_it_describes() {
         );
         // The state is part of the machine-readable answer.
         let json = status.to_json();
-        assert_eq!(json["state"], serde_json::json!("previously-verified"));
+        assert_eq!(json["state"], serde_json::json!("verified"));
     });
+
+    // An installation that was verified at activation and whose CONTENT
+    // changed since is CORRUPTED, not verified: the status compares the
+    // bytes, and the bytes are not the ones that were verified.
+    let tampered = ManagedCache::new("tampered");
+    with_home(&tampered, || {
+        let digest = tampered.digest_of();
+        tampered.write_record(ENGINE_VERSION, ENGINE_SHA256, Some(&digest));
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+        // The binary is replaced in place: the same size, the same
+        // modification time, different bytes.
+        let bytes = fs::read(&tampered.bin).unwrap();
+        let mut changed = bytes.clone();
+        changed.push(b'\n');
+        fs::write(&tampered.bin, &changed).unwrap();
+        let status = engine_status("pinned");
+        assert_eq!(
+            status.state,
+            EngineState::Corrupted,
+            "an installation whose bytes changed since activation must be corrupted"
+        );
+        assert!(
+            !tampered.marker().exists(),
+            "the status reader must NOT execute the binary it describes"
+        );
+        assert_eq!(status.to_json()["state"], serde_json::json!("corrupted"));
+    });
+    tampered.cleanup();
 
     for cache in [&unrecorded, &no_record, &no_digest, &other_archive, &verified] {
         cache.cleanup();
