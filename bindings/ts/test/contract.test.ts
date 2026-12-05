@@ -18,17 +18,20 @@ import { parseFrames } from '../src/client.service.ts';
  * costs seconds on a busy machine, and a gate that fails because the
  * machine is loaded teaches the reader to ignore it.
  *
- * The same processes are found a second way, through /proc/<pid>/comm (the
- * NAME of the executable, which the kernel truncates to fifteen
+ * The same processes are found a second way, through the NAME of the
+ * executable (`ps -eo comm`, which the kernel truncates to fifteen
  * characters), so a leftover engine is still found on a machine where the
- * exe symlink cannot be resolved.
+ * exe symlink cannot be resolved. That second way also sees the ZOMBIES a
+ * dead engine leaves behind — a process that is already dead, waiting for
+ * its parent to reap it, holding no memory and no CPU — so the state is
+ * asked for and a zombie is NOT a leftover engine.
  *
  * The check REPORTS THE PIDS, one per line: an empty answer means there is
  * no leftover engine, and the PIDs are what a proof needs — a proof that
- * only counts can be satisfied by an engine that has nothing to do with the
- * one it started.
+ * only counts can be satisfied by an engine that has nothing to do with
+ * the one it started.
  */
-const ORPHAN_ENGINES = `{ ls -l /proc/[0-9]*/exe 2>/dev/null | grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*'; grep -l '^chrome-headless' /proc/[0-9]*/comm 2>/dev/null | grep -o '/proc/[0-9][0-9]*'; } | sort -u`;
+const ORPHAN_ENGINES = `{ ls -l /proc/[0-9]*/exe 2>/dev/null | grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u`;
 
 /** The PIDs of the leftover engines — empty when there are none. */
 function orphanPids(): number[] {
@@ -111,18 +114,25 @@ describe('TS binding: import is inert', () => {
                 // the first check and not one event-loop turn later.
                 const child = Bun.spawn([fake, '30'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
                 try {
-                        // The leftover's OWN executable is read back first: a
-                        // check that finds nothing because the process never
-                        // started proves nothing, and the failure must say
-                        // which of the two it was.
+                        // The child is a FORK of the test runner until it
+                        // execs, and until then its own /proc/<pid>/exe
+                        // still points at the runner's binary. The proof
+                        // waits for the exec, so it never reads the
+                        // executable of a process that has not become the
+                        // engine yet.
                         let exe = '';
-                        try {
-                                exe = readlinkSync(`/proc/${child.pid}/exe`, 'utf8');
-                        } catch (e) {
-                                throw new Error(`the leftover engine never started: /proc/${child.pid}/exe is unreadable (${(e as Error).message})`);
+                        const execDeadline = Date.now() + 2000;
+                        while (Date.now() < execDeadline) {
+                                try {
+                                        exe = readlinkSync(`/proc/${child.pid}/exe`, 'utf8');
+                                } catch {
+                                        exe = '';
+                                }
+                                if (exe.includes('chrome-headless-shell')) break;
+                                Bun.sleep(20);
                         }
                         if (!exe.includes('chrome-headless-shell')) {
-                                throw new Error(`the leftover engine is not the one the check looks for: ${exe}`);
+                                throw new Error(`the leftover engine never became the engine: /proc/${child.pid}/exe is ${exe || 'unreadable'}`);
                         }
                         // The child needs a moment to exist.
                         const deadline = Date.now() + 2000;

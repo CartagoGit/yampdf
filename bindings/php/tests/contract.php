@@ -29,24 +29,33 @@ function orphanPids(): array
     // `ls -l` prints the TARGET of every symlink in ONE process: a fork per
     // PID costs seconds on a busy machine, and a gate that fails because the
     // machine is loaded teaches the reader to ignore it.
-    // The same processes are found a second way, through /proc/<pid>/comm
-    // (the NAME of the executable, which the kernel truncates to fifteen
+    // The same processes are found a second way, through the NAME of the
+    // executable (`ps -eo comm`, which the kernel truncates to fifteen
     // characters), so a leftover engine is still found on a machine where the
-    // exe symlink cannot be resolved.
+    // exe symlink cannot be resolved. That second way also sees the ZOMBIES
+    // a dead engine leaves behind — a process that is already dead, waiting
+    // for its parent to reap it, holding no memory and no CPU — so the state
+    // is asked for and a zombie is NOT a leftover engine.
     // The check REPORTS THE PIDS, one per line: an empty answer means there
     // is no leftover engine, and the PIDs are what a proof needs — a proof
     // that only counts can be satisfied by an engine that has nothing to do
     // with the one it started.
     $out = trim(shell_exec(
-        '{ ls -l /proc/[0-9]*/exe 2>/dev/null '
-        . "| grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*'; "
-        . "grep -l '^chrome-headless' /proc/[0-9]*/comm 2>/dev/null "
-        . "| grep -o '/proc/[0-9][0-9]*'; } | sort -u"
+        "{ ls -l /proc/[0-9]*/exe 2>/dev/null "
+        . "| grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; "
+        . "ps -eo pid=,stat=,comm= 2>/dev/null "
+        . "| awk '\$3 ~ /^chrome-headless/ && \$2 !~ /^Z/ { print \$1 }'; } | sort -u"
     ) ?? '');
     if ($out === '') {
         return [];
     }
-    return array_map('intval', preg_split('/\s+/', $out) ?: []);
+    $pids = [];
+    foreach (preg_split('/\s+/', $out) ?: [] as $entry) {
+        if ($entry !== '' && ctype_digit($entry)) {
+            $pids[] = (int) $entry;
+        }
+    }
+    return $pids;
 }
 
 $label = [
@@ -118,8 +127,19 @@ $leftoverPid = 0;
 $seenPids = [];
 if (is_resource($leftover)) {
     $leftoverPid = (int) (proc_get_status($leftover)['pid'] ?? 0);
-    $read = @readlink('/proc/' . $leftoverPid . '/exe');
-    $leftoverExe = is_string($read) ? $read : '';
+    // The child is a FORK of PHP until it execs, and until then its own
+    // /proc/<pid>/exe still points at the PHP binary. The proof waits for
+    // the exec, so it never reads the executable of a process that has not
+    // become the engine yet.
+    $deadline = microtime(true) + 2.0;
+    while (microtime(true) < $deadline) {
+        $read = @readlink('/proc/' . $leftoverPid . '/exe');
+        $leftoverExe = is_string($read) ? $read : '';
+        if (strpos($leftoverExe, 'chrome-headless-shell') !== false) {
+            break;
+        }
+        usleep(20000);
+    }
     // The check runs WHILE the leftover is still alive: a check that ran
     // after the kill would find nothing and prove nothing.
     $seenPids = orphanPids();
@@ -258,7 +278,15 @@ $healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
 check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
 
 $endOrphans = orphanPids();
-check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(', ', $endOrphans) . ')' : ''));
+$detail = [];
+foreach ($endOrphans as $pid) {
+    $stat = @file_get_contents("/proc/$pid/stat");
+    $state = $stat ? substr($stat, strpos($stat, ')') + 2, 1) : '?';
+    $comm = trim((string) @file_get_contents("/proc/$pid/comm"));
+    $exe = @readlink("/proc/$pid/exe");
+    $detail[] = "{$pid}:{$state}:{$comm}:" . var_export($exe, true);
+}
+check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(' | ', $detail) . ')' : ''));
 
 // cleanup
 foreach (glob($dir . '/*') ?: [] as $entry) {
