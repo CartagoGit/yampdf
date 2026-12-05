@@ -63,13 +63,16 @@ final class Client
         if (!is_resource($proc)) {
             throw new YamPdfException('IO_ERROR', 'worker', 'cannot start native worker');
         }
+        // The timeout is REAL: it covers the WHOLE call — the write of the
+        // job AND the wait for the answer. A write to a pipe blocks until
+        // the reader drains it, and the pipe holds 64 KB, so a job bigger
+        // than that blocks the caller until the worker reads it. A worker
+        // that never reads its stdin would block the caller FOREVER if the
+        // deadline did not exist yet, so the deadline is armed BEFORE the
+        // write and the write itself waits with it.
+        $deadline = microtime(true) + $this->timeout;
         fwrite($pipes[0], $input);
         fclose($pipes[0]);
-        // The timeout is REAL: the output is read with a deadline, and a
-        // worker that does not answer in time is KILLED instead of blocking
-        // the caller forever. The promise the constructor parameter makes is
-        // the promise the TypeScript and Python bindings keep.
-        $deadline = microtime(true) + $this->timeout;
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
         $stdout = '';
