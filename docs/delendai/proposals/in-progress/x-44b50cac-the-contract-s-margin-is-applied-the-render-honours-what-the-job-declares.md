@@ -2,12 +2,16 @@
 id: x-44b50cac
 title: "The contract's margin is applied — the render honours what the job declares"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:23:51.612Z
+last-transition-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
+last-correlation-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
+last-transition-from: ready
+last-transition-at: 2026-12-05T04:30:35.830Z
 ---
 
 # x-44b50cac — The contract's margin is applied — the render honours what the job declares
@@ -54,6 +58,20 @@ An independent audit of the core read the contract and the render path and found
   - "`bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it"
   - "`bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)"
 
+### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
+- **Status**: pending
+- **DependsOn**: [S1, S2]
+- **Files**: `core/src/render/render_service.rs`, `core/src/contract/job_contract.rs`, `core/tests/render_margin_spec.rs`, `docs/quality.md`
+- **Gate**: type
+- **Decisions**: The margin is applied as a CSS RULE on the staged document (`@page { margin: X !important }`), not only as Chromium's printToPDF margin parameter. The measurement is why: Chromium's printToPDF margin parameters are IGNORED when the document declares its own `@page` margin — measured with the engine itself, a document with a zero page margin and a printToPDF margin of 5mm produced a content shift of 0.000mm. The contract's margin was therefore a silent lie for every document that styles its own page, and it was dropped entirely when the page size came from the document's CSS. The injected rule wins in every case (measured: 5.027mm in all of them) and the document's own page SIZE survives it, because the CSS cascade merges the two properties independently. The rule carries `!important` so the contract's margin is the last word; a document that declares `!important` itself keeps its own margin, which is the only case where the document's explicit intent survives, and it is documented. The margin is also measured on the REAL PDF the core produced (the content's shift in the page's content stream), not on the options that reach Rust: the options were already correct and the promise was still broken.
+- acceptance:
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` exits 0 and the spec proves the contract's margin reaches the DOCUMENT and not only the options: the rendered page's content starts exactly the declared margin from the edge, measured on the real PDF the core produced"
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin wins over the DOCUMENT's own page margin: a document that declares a zero page margin still gets the margin the job declared, because the contract's margin is the last word"
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied when the page SIZE comes from the document's CSS, which used to drop it entirely"
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, and that a job WITHOUT a margin keeps the document's own margin (the default is unchanged)"
+  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":305000,"agent":"qwen-4-max","at":"2026-12-05T04:30:35.652Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-44b50cac-all/margin-real","wallMs":1441000}
+
 ## acceptance
 
 - `cargo test --release --test render_margin_spec -- --test-threads=1` exits 0 and the spec proves the margin is STORED: a job with `margin: "20mm"` produces a PDF whose MediaBox is the A4 size and whose content starts 20mm from the edge, while a job without `margin` produces the same PDF as before (zero margins)
@@ -64,3 +82,8 @@ An independent audit of the core read the contract and the render path and found
 - `bun run test:parity` exits 0 and the recorded baseline proves the margin is applied: the rendered page's content box is the page size MINUS the margin, measured in millimetres against the independent oracle
 - `bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it
 - `bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)
+- `cargo test --release --test render_margin_spec -- --test-threads=1` exits 0 and the spec proves the contract's margin reaches the DOCUMENT and not only the options: the rendered page's content starts exactly the declared margin from the edge, measured on the real PDF the core produced
+- `cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin wins over the DOCUMENT's own page margin: a document that declares a zero page margin still gets the margin the job declared, because the contract's margin is the last word
+- `cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied when the page SIZE comes from the document's CSS, which used to drop it entirely
+- `cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, and that a job WITHOUT a margin keeps the document's own margin (the default is unchanged)
+- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)

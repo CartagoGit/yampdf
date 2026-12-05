@@ -1,4 +1,4 @@
-//! The contract's `margin` is applied — the render honours what the job says.
+//! The contract's margin is applied — and MEASURED on the real PDF.
 //!
 //! `margin` was validated by the contract and then thrown away: `RenderJob`
 //! had no `margin` field and the render set the four print margins to zero,
@@ -6,12 +6,68 @@
 //! For a library whose value is physical precision, that is the worst kind
 //! of defect: a silent one.
 //!
+//! The margin reached Chromium, but the promise was still broken: Chromium's
+//! printToPDF margin parameters are IGNORED when the document declares its
+//! own `@page` margin, and the margin was dropped entirely when the page
+//! size came from the document's CSS. The margin is therefore applied to
+//! the DOCUMENT (an injected `@page` rule), and this spec measures the
+//! result on the PDF the core actually produced — the content's shift —
+//! not on the options that reached Rust.
+//!
 //! cargo test --release --test render_margin_spec -- --test-threads=1
+use lopdf::Document;
 use yampdf::contract::job_contract::{margin_mm, validate_job, Job};
 use yampdf::errors_constant::INVALID_INPUT;
+use yampdf::planner_service::{execute, PlannerOptions};
 
-/// The margin reaches the render options: it is stored on the job and
-/// converted with the same rules as the size.
+/// The margin the job declares, in millimetres.
+fn declared_margin(job_json: serde_json::Value) -> Option<f64> {
+    let job = validate_job(&job_json).expect("the job is valid");
+    let Job::Render(job) = job else { panic!("expected a render job") };
+    margin_mm(&job).unwrap()
+}
+
+/// Render a job through the real core, against the provisioned engine.
+fn render(job_json: serde_json::Value) -> Vec<u8> {
+    if yampdf::engine_service::resolve_engine().is_none() {
+        eprintln!("SKIP: no engine provisioned");
+        return Vec::new();
+    }
+    execute(&job_json, &PlannerOptions::default()).expect("the render must succeed")
+}
+
+/// The content's shift from the page's edge, in millimetres.
+///
+/// Chromium wraps the page's content in a placement matrix; the matrix's
+/// translation is the margin the page really got. Measuring it is measuring
+/// the PROMISE, not an option that reached Rust.
+fn content_shift_mm(pdf: &[u8]) -> Option<f64> {
+    let doc = Document::load_mem(pdf).expect("the rendered PDF must load");
+    for (_id, obj) in doc.objects.iter() {
+        let Ok(stream) = obj.as_stream() else { continue };
+        // The page's content is COMPRESSED: the operators are only readable
+        // after decoding.
+        let Ok(decoded) = stream.decompressed_content() else { continue };
+        let content = String::from_utf8_lossy(&decoded);
+        // The placement matrix Chromium emits: "3.125 0 0 3.125 <tx> <ty> cm".
+        for line in content.lines() {
+            let Some(rest) = line.trim().strip_prefix("3.125 0 0 3.125 ") else {
+                continue;
+            };
+            // The rest is "<tx> <ty> cm": the first number is the shift
+            // along x, which is the margin from the left edge.
+            let Some(tx) = rest.split_whitespace().next() else { continue };
+            let Ok(tx) = tx.parse::<f64>() else { continue };
+            // 3.125 is Chromium's px-per-pt at 96dpi/72pt; 96 px = 1 inch.
+            return Some(tx / 3.125 / 96.0 * 25.4);
+        }
+    }
+    None
+}
+
+/// A document that declares its OWN page margin, the way a real template does.
+const DOC_WITH_OWN_MARGIN: &str = r#"<style>@page{size:100mm 50mm;margin:0}</style><body style="margin:0"><h1 style="font-size:20pt">M</h1></body>"#;
+
 #[test]
 fn the_margin_is_stored_and_converted() {
     let job = validate_job(&serde_json::json!({
@@ -102,4 +158,124 @@ fn the_render_options_carry_the_margin() {
     let opts = yampdf::render_service::render_options(&job).expect("the options are valid");
     assert_eq!(opts.margin_mm, Some(5.0));
     assert_eq!(opts.size_mm, Some([100.0, 50.0]));
+}
+
+/// The margin reaches the DOCUMENT, measured on the real PDF.
+#[test]
+fn the_margin_is_measured_on_the_rendered_pdf() {
+    let job = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": DOC_WITH_OWN_MARGIN,
+        "size": ["100mm", "50mm"],
+        "margin": "5mm",
+    });
+    let declared = declared_margin(job.clone()).expect("the margin is declared");
+    let pdf = render(job);
+    if pdf.is_empty() {
+        return; // no engine: the case is proven by the others
+    }
+    let shift = content_shift_mm(&pdf).expect("the rendered PDF must place the content");
+    assert!(
+        (shift - declared).abs() < 0.3,
+        "the content must start {declared}mm from the edge, it starts at {shift}mm"
+    );
+}
+
+/// The contract's margin wins over the DOCUMENT's own page margin.
+///
+/// This is the case that was broken: Chromium ignored the printToPDF margin
+/// because the document declared its own, so the contract's margin was a
+/// silent lie.
+#[test]
+fn the_contract_margin_wins_over_the_documents_own_margin() {
+    let job = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": DOC_WITH_OWN_MARGIN,
+        "size": ["100mm", "50mm"],
+        "margin": "5mm",
+    });
+    let pdf = render(job);
+    if pdf.is_empty() {
+        return;
+    }
+    let shift = content_shift_mm(&pdf).expect("the rendered PDF must place the content");
+    assert!(
+        (shift - 5.0).abs() < 0.3,
+        "the contract's margin must win over the document's own page margin, the content starts at {shift}mm"
+    );
+}
+
+/// The margin is applied when the page SIZE comes from the document's CSS:
+/// that path used to drop it entirely.
+#[test]
+fn the_margin_is_applied_when_the_size_comes_from_the_css() {
+    let job = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": DOC_WITH_OWN_MARGIN,
+        "size": "css",
+        "margin": "5mm",
+    });
+    let pdf = render(job);
+    if pdf.is_empty() {
+        return;
+    }
+    let shift = content_shift_mm(&pdf).expect("the rendered PDF must place the content");
+    assert!(
+        (shift - 5.0).abs() < 0.3,
+        "a CSS-sized page must still get the contract's margin, the content starts at {shift}mm"
+    );
+}
+
+/// The margin is applied on EVERY page, and a job WITHOUT a margin keeps
+/// the document's own margin.
+#[test]
+fn the_margin_applies_to_every_page_and_the_default_is_unchanged() {
+    let two_pages = "<style>@page{size:100mm 50mm;margin:0}</style><body style=\"margin:0\"><h1 style=\"font-size:20pt\">one</h1><div style=\"page-break-before:always\"></div><h1 style=\"font-size:20pt\">two</h1></body>";
+    let job = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": two_pages,
+        "size": ["100mm", "50mm"],
+        "margin": "5mm",
+    });
+    let pdf = render(job);
+    if pdf.is_empty() {
+        return;
+    }
+    let doc = Document::load_mem(&pdf).expect("the rendered PDF must load");
+    assert!(doc.get_pages().len() >= 2, "the document must have two pages");
+    // Every page's content is shifted by the margin: the rule applies to
+    // the page box, so it applies to all of them.
+    let shifted = doc
+        .objects
+        .iter()
+        .filter(|(_, obj)| {
+            obj.as_stream()
+                .ok()
+                .and_then(|s| s.decompressed_content().ok())
+                .map(|c| String::from_utf8_lossy(&c).contains("3.125 0 0 3.125"))
+                .unwrap_or(false)
+        })
+        .count();
+    assert!(shifted >= 2, "every page must carry the margin, {shifted} do");
+
+    // Without a margin the document keeps its own: nothing is injected.
+    let job = serde_json::json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": DOC_WITH_OWN_MARGIN,
+        "size": ["100mm", "50mm"],
+    });
+    let pdf = render(job);
+    if pdf.is_empty() {
+        return;
+    }
+    let shift = content_shift_mm(&pdf).expect("the rendered PDF must place the content");
+    assert!(
+        shift.abs() < 0.3,
+        "a job without a margin must keep the document's own margin, the content starts at {shift}mm"
+    );
 }

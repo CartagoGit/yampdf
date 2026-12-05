@@ -22,6 +22,16 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
   failure cleanup (zero orphan processes asserted), two simultaneous jobs,
   blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Render geometry measured on the real PDF**: the margin the contract
+  declares is measured on the produced document (the content's shift in the
+  page's content stream), not on the options that reached Rust. The
+  contract's margin is the LAST WORD: it wins over a document's own page
+  margin, it applies when the page size comes from the document's CSS, and
+  it applies to every page. A job that declares no margin keeps the
+  document's own margin unchanged. The same rule applies to the
+  imposition: the rotation and the `/UserUnit` are ONE affine transform,
+  proven by transforming the page's four corners and checking that they
+  span exactly the cell the caller reserved.
 - **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
   docker socket shim) — same fixtures, host callbacks stay host-side, stable
   error codes, inert import.
