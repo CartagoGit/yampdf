@@ -161,12 +161,7 @@ export function planRelease(
 		const referenceVersion = componentBase.version || carriedVersion;
 		let nextVersion = referenceVersion;
 		if (def.manifest && def.versionField) {
-			if (componentBase.version) {
-				nextVersion = formatVersion(applyBump(parseVersion(referenceVersion), bump, policy.preReleaseBumpAsMinor));
-			}
-			// A version NEVER decreases: if the manifest already carries
-			// something newer than the computed one, keep it.
-			if (compareVersions(carriedVersion, nextVersion) > 0) nextVersion = carriedVersion;
+                        nextVersion = publishedVersion(referenceVersion, carriedVersion, bump, policy.preReleaseBumpAsMinor);
 		}
 		const currentVersion = carriedVersion;
 
@@ -206,12 +201,12 @@ export function planRelease(
 				plan.rule = 'adopts-dependency';
 				plan.reason = `adopts ${dep} ${depPlan.nextVersion} (${depPlan.rule}); own public API unchanged`;
 				plan.nextVersion = def.manifest && def.versionField
-					? formatVersion(applyBump(parseVersion(plan.currentVersion), plan.bump, policy.preReleaseBumpAsMinor))
+					? publishedVersion(plan.baselineVersion || plan.currentVersion, plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
 					: plan.currentVersion;
 				plan.publish = def.publishable;
 			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking') {
 				plan.bump = maxBump(plan.bump, 'patch');
-				plan.nextVersion = formatVersion(applyBump(parseVersion(plan.currentVersion), plan.bump, policy.preReleaseBumpAsMinor));
+				plan.nextVersion = publishedVersion(plan.baselineVersion || plan.currentVersion, plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
 				plan.reason += `; dependency ${dep} has a breaking change`;
 			}
 		}
@@ -300,6 +295,30 @@ export function resolveBaseline(state: PublishedState, target: string): { revisi
 		if (rev) return { revision: rev, source: `tag ${tag}` };
 	}
 	return { revision: `${target}~1`, source: 'no release yet — diffing against the parent commit only' };
+}
+
+/**
+ * The version a component publishes.
+ *
+ * ONE rule, used by the per-component analysis AND by the propagation, so
+ * the two cannot drift apart: the bump is applied to the component's
+ * REFERENCE version — the one it carried at its own baseline.
+ *
+ * The version the manifest already carries is NEVER the base of the bump.
+ * That is how prepare() compounds: after a prepare wrote 0.1.2 into the
+ * manifest, a bump applied to the carried version gives 0.1.3 for a
+ * component whose baseline is still 0.1.1. The carried version is only
+ * used for the promise that a version never DECREASES: a manifest that
+ * already carries something newer keeps it.
+ */
+export function publishedVersion(
+        reference: string,
+        carried: string,
+        bump: Bump,
+        preReleaseBumpAsMinor: boolean,
+): string {
+        const next = formatVersion(applyBump(parseVersion(reference), bump, preReleaseBumpAsMinor));
+        return compareVersions(carried, next) > 0 ? carried : next;
 }
 
 /** Compare two semver strings: -1, 0 or 1. */
