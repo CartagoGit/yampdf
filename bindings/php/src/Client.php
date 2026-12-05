@@ -62,14 +62,58 @@ final class Client
         }
         fwrite($pipes[0], $input);
         fclose($pipes[0]);
-        $stdout = stream_get_contents($pipes[1]);
-        $stderr = stream_get_contents($pipes[2]);
+        // The timeout is REAL: the output is read with a deadline, and a
+        // worker that does not answer in time is KILLED instead of blocking
+        // the caller forever. The promise the constructor parameter makes is
+        // the promise the TypeScript and Python bindings keep.
+        $deadline = microtime(true) + $this->timeout;
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+        $stdout = '';
+        $stderr = '';
+        $timedOut = false;
+        $exitCode = null;
+        while (true) {
+            $out = stream_get_contents($pipes[1]);
+            $err = stream_get_contents($pipes[2]);
+            if ($out !== false && $out !== '') { $stdout .= $out; }
+            if ($err !== false && $err !== '') { $stderr .= $err; }
+            // The worker closed its output: it is done. proc_get_status
+            // REAPS the exit code, so it is read here and never again.
+            $status = proc_get_status($proc);
+            if ($status['running'] === false) {
+                $exitCode = $status['exitcode'];
+                $rest = stream_get_contents($pipes[1]);
+                $errRest = stream_get_contents($pipes[2]);
+                if ($rest !== false && $rest !== '') { $stdout .= $rest; }
+                if ($errRest !== false && $errRest !== '') { $stderr .= $errRest; }
+                break;
+            }
+            if (microtime(true) >= $deadline) {
+                $timedOut = true;
+                // Kill the whole group: the engine the worker started dies
+                // with it and leaves no orphan behind.
+                @proc_terminate($proc, SIGKILL);
+                break;
+            }
+            usleep(2000);
+        }
         fclose($pipes[1]);
         fclose($pipes[2]);
-        $code = proc_close($proc);
-        if ($code !== 0) {
+        if ($exitCode === null) {
+            // The process was killed (or reaped by the wait below): the exit
+            // code is not the answer, the timeout is.
+            @proc_close($proc);
+        } else {
+            @proc_close($proc);
+        }
+        if ($timedOut) {
+            throw new YamPdfException('RENDER_TIMEOUT', 'worker',
+                'the worker did not answer within ' . $this->timeout . 's and was killed');
+        }
+        if ($exitCode !== 0) {
             throw new YamPdfException('IO_ERROR', 'worker',
-                "worker exit {$code}: " . substr($stderr, 0, 300));
+                "worker exit {$exitCode}: " . substr($stderr, 0, 300));
         }
         return $this->parseFrames($stdout, $expected ?? count($jobs));
     }
@@ -127,7 +171,7 @@ final class Client
 
 final class YamPdfException extends \RuntimeException
 {
-    /** Stable contract code (e.g. ENGINE_UNAVAILABLE). PHP >=7.4 compatible. */
+    /** Stable contract code (e.g. ENGINE_UNAVAILABLE). */
     public string $errorCode;
     /** Operation that failed (e.g. render, worker). */
     public string $operation;

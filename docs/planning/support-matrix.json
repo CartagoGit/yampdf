@@ -118,11 +118,11 @@
       "notes": "stdlib only; from __future__ import annotations keeps type hints 3.8-compatible"
     },
     "php": {
-      "minimum": "7.4",
+      "minimum": "8.0",
       "tested": [
         "8.2 (toolbox)"
       ],
-      "notes": "typed properties + arrow fns (7.4); no readonly/promotion/str_starts_with; proc_open argv array"
+      "notes": "typed properties + arrow fns (7.4); match expressions and the mixed type (8.0); proc_open argv array; the timeout is a real deadline"
     },
     "js": {
       "minimum": "node 18 (spawnSync with argv array, ESM)",
@@ -174,7 +174,7 @@
       "libc": "glibc",
       "runtime": "php 8.2 (toolbox)",
       "binding": "php worker",
-      "evidence": "php bindings/php/tests/contract.php ALL PASS (7.4-compatible syntax)",
+      "evidence": "php bindings/php/tests/contract.php ALL PASS (8.0-compatible syntax)",
       "date": "2026-12-03"
     }
   ],
