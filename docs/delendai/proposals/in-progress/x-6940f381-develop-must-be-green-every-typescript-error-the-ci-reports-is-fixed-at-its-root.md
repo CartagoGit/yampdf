@@ -2,12 +2,16 @@
 id: x-6940f381
 title: "develop must be GREEN — every TypeScript error the CI reports is fixed at its root"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T17:29:59.440Z
+last-transition-id: f3b48122-a668-424f-9def-20dc97a94109
+last-correlation-id: f3b48122-a668-424f-9def-20dc97a94109
+last-transition-from: ready
+last-transition-at: 2026-12-05T17:39:00.104Z
 ---
 
 # x-6940f381 — develop must be GREEN — every TypeScript error the CI reports is fixed at its root
@@ -50,6 +54,7 @@ An independent audit read the GitHub Actions logs of the current develop and fou
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/style-compiler.ui.ts` — the Less module resolves to the published `@types/less`"
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/editor.spec.ts` — the example's size is asserted in the shape it has"
   - "`bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0"
+- ledger: {"activeMs":71919,"agent":"qwen-4-max","at":"2026-12-05T17:39:02.919Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6940f381-S2/preview-types","wallMs":71919}
 
 ## acceptance
 
