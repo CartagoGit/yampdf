@@ -1,0 +1,68 @@
+---
+id: x-af2aa6c8
+title: "The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source"
+kind: fix
+status: in-progress
+type: proposal
+track: general
+date: 2026-12-05
+delendai-version: 0.4.4
+createdAt: 2026-12-05T12:05:14.706Z
+last-transition-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-correlation-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-transition-from: ready
+last-transition-at: 2026-12-05T12:12:22.079Z
+---
+
+# x-af2aa6c8 — The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source
+
+## goal
+
+The repeated document must hold ONE body, not N copies of it. Today the repeat path clones the rendered bytes N times and the merge copies every object of the source N times, so a 700 KB document repeated 1000 times asks for 700 MB of memory and writes a 700 MB PDF. The pages of the repeated document must share the imported objects: the output grows with the page count, not with the body.
+
+## why
+
+An independent audit measured the repeat path and found that it copies the whole document once per page: `core/src/render/planner_service.rs` builds `let copies: Vec<Vec<u8>> = (0..count).map(|_| single.clone()).collect()` and the merge then copies EVERY object of the source once per copy. A 700 KB document repeated 1000 times therefore asks for 700 MB of memory and writes a 700 MB PDF whose body is 1000 times bigger than it needs to be. The PDF format does not require that: the pages of the repeated document can share the imported body, so the output grows with the page count (a page dictionary each) and not with the body.
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the job contract: the repeat job keeps its current shape
+- No change to the public signature of the bindings: the same call keeps working
+- No new dependency in core/
+- The general merge keeps copying every input: sharing the body is the repeat path's guarantee, not a change to what merging two different documents does
+
+## slices
+
+- global_gate: none
+
+### S1 — The repeated document holds ONE body, not a copy per page
+- **Status**: pending
+- **Files**: `new:core/tests/repeat_spec.rs`
+- **Gate**: type
+- **Decisions**: The repeated document gets its OWN page objects: each page is a copy of the source's page dictionary (a few hundred bytes), and the BODY (the content streams, the fonts, the images) is imported ONCE and shared by every page. Sharing the page object itself would be smaller still, but a page that appears twice in the page tree is unusual and some readers dislike it; distinct page dictionaries that point at the same body are the ordinary PDF shape. The merge keeps its behaviour: merging two DIFFERENT documents still copies every object, because sharing is only safe when the sources are the same document. The spec measures the size instead of asserting a formula: the output of a repeat must not grow with the count times the body. SOURCE FILES: `core/src/pdf/pdf_service.rs` (the repeat that imports the body once and writes the pages) and the spec `core/tests/repeat_spec.rs`. The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/pdf_service.rs` is read as `src/pdf/pdf_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
+- acceptance:
+  - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document holds ONE copy of the source body: repeating a document with a large body 200 times produces an output that is not 200 times the source (the size grows with the page count, not with the body)"
+  - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document has the pages it declares: repeating a one-page document 200 times gives 200 pages, each with the geometry the source declared"
+  - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document is VALID: it loads, its page tree has the pages, and the content of every page is the source's content"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
+
+### S2 — The repeat asks for the rendered bytes ONCE
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:core/tests/repeat_memory_spec.rs`
+- **Gate**: type
+- **Decisions**: The planner's repeat renders ONCE and then repeats the DOCUMENT, not the bytes: the rendered bytes are handed to the core's repeat by reference, so the memory grows with the rendered document, not with the count. The engine is still resolved once for the whole repeat, and the count of copies is the only thing that changes. SOURCE FILES: `core/src/render/planner_service.rs` (the RepeatCount branch) and the spec `core/tests/repeat_memory_spec.rs`. The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/planner_service.rs` is read as `src/render/planner_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
+- acceptance:
+  - "`cd core && cargo test --release --test repeat_memory_spec -- --test-threads=1` exits 0 and the spec proves the repeat path does not ask for the rendered bytes once per page: the memory the repeat needs does not grow with the count times the body"
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+
+## acceptance
+
+- `cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document holds ONE copy of the source body: repeating a document with a large body 200 times produces an output that is not 200 times the source (the size grows with the page count, not with the body)
+- `cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document has the pages it declares: repeating a one-page document 200 times gives 200 pages, each with the geometry the source declared
+- `cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document is VALID: it loads, its page tree has the pages, and the content of every page is the source's content
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
+- `cd core && cargo test --release --test repeat_memory_spec -- --test-threads=1` exits 0 and the spec proves the repeat path does not ask for the rendered bytes once per page: the memory the repeat needs does not grow with the count times the body
+- `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
