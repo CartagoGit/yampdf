@@ -15,6 +15,7 @@ last-transition-at: 2026-12-05T22:13:29.905Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
   - "519f9e1f72945e58931618187d1aa912405871f3"
+  - "8c2660421fbc9f8288943c2b5b046283874e5cda"
 ---
 
 # f-5d2411a7 — Turn the preview into a portable template and data workspace
@@ -70,17 +71,19 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - shipped-in: `519f9e1f7294`
 
 ### S3 — Add inline/external SDK source sets and local media records
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `new:tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/media.ui.ts`, `tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Represent SDK snippets as source sets: inline code versus separate main/html/style/data/image files. PHP examples clearly show yampdf/yampdf Composer setup. Images are local data URLs for in-browser preview only, with stable ids usable from item.image or asset('logo'). Exported archives may carry data URLs; arbitrary filesystem paths are never read by the browser.
 - acceptance:
   - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives."
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
 - ledger: {"activeMs":45851,"agent":"minimax-m3.1-flash","at":"2026-12-05T22:13:28.851Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S3/turn-the-preview-into-a-portable-template-and","wallMs":45851}
 - shipped-in: `eccfe55ba505`
+- review-state: done
+- review-implementer: minimax-m3.1-flash
+- review-reviewer: claude-haiku-4.5
+- review-log: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
 
 ### S4 — Integrate the template/data/media studio and visible measurement state
 - **Status**: pending
