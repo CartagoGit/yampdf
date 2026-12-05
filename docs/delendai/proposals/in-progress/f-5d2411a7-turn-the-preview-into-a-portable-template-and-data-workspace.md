@@ -2,12 +2,16 @@
 id: f-5d2411a7
 title: "Turn the preview into a portable template and data workspace"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T19:41:54.637Z
+last-transition-id: 2ab524b8-b9d2-477d-adf0-62941d7ae0f1
+last-correlation-id: 2ab524b8-b9d2-477d-adf0-62941d7ae0f1
+last-transition-from: ready
+last-transition-at: 2026-12-05T20:39:29.622Z
 ---
 
 # f-5d2411a7 — Turn the preview into a portable template and data workspace
