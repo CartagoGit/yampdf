@@ -44,6 +44,7 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release --test errors_classification_spec -- --test-threads=1` exits 0 and the spec proves the classification of the failure the socket reports when its read timeout expires is RENDER_TIMEOUT and not IO_ERROR"
   - "`cd core && cargo test --release --test errors_classification_spec -- --test-threads=1` exits 0 and the spec proves the OTHER failures keep their own codes: a missing engine is still ENGINE_UNAVAILABLE and a broken connection is still IO_ERROR"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":20588,"agent":"qwen-4-max","at":"2026-12-05T22:27:46.588Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S1/classify-timeout","wallMs":20588}
 
 ### S2 — The render waits for its deadline instead of reading a timeout as a broken pipe
 - **Status**: pending
