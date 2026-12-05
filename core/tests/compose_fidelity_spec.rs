@@ -258,11 +258,18 @@ fn the_composed_document_is_valid_and_keeps_the_geometry() {
 fn a_rotated_page_is_placed_rotated() {
     // A page that declares /Rotate 90 is displayed with its sides swapped:
     // the sheet must place it with a rotation matrix, not unrotated.
+    //
+    // The DIRECTION is the PDF specification's: "/Rotate ... shall be
+    // rotated CLOCKWISE". The independent oracle is a real renderer (PDF.js):
+    // its own viewport transform for /Rotate 90 is the clockwise turn, and a
+    // marker in the page's bottom-left corner appears at the displayed
+    // page's top-left. The old formula turned the page the OTHER way and
+    // placed it outside its own cell.
     let pdf = compose_once(page_with_geometry(Some(90), None, None));
     let matrix = composed_matrix(&pdf);
     assert!(
-        matrix.contains("0 1 -1 0"),
-        "a 90 degree page must be placed with the rotation matrix: {matrix}"
+        matrix.contains("0 -1 1 0"),
+        "a 90 degree page must be placed with the clockwise rotation matrix: {matrix}"
     );
 }
 
@@ -312,6 +319,11 @@ fn a_cropped_page_is_imposed_by_its_crop_box() {
 #[test]
 fn a_user_unit_scales_the_page() {
     // A page with /UserUnit 2 is physically twice as big as its box says.
+    //
+    // The scale lives in the PLACEMENT, not in the XObject: the BBox is the
+    // page's own box (the XObject carries the page as it is) and the matrix
+    // scales it by the /UserUnit. Before the fix the box was scaled and the
+    // CONTENT was not: the space was right and the drawing was not.
     let pdf = compose_once(page_with_geometry(None, None, Some(2.0)));
     let doc = Document::load_mem(&pdf).expect("load");
     let mut bbox = None;
@@ -336,7 +348,18 @@ fn a_user_unit_scales_the_page() {
         }
     };
     assert!(
-        (get(2) - 400.0).abs() < 1.0 && (get(3) - 200.0).abs() < 1.0,
-        "the user unit must scale the box: {bbox:?}"
+        (get(2) - 200.0).abs() < 1.0 && (get(3) - 100.0).abs() < 1.0,
+        "the BBox must be the page's own box: {bbox:?}"
+    );
+    // The matrix scales it: the page occupies twice the space AND its
+    // content is drawn twice as big.
+    let matrix = composed_matrix(&pdf);
+    let nums: Vec<f64> = matrix
+        .split_whitespace()
+        .filter_map(|v| v.parse::<f64>().ok())
+        .collect();
+    assert!(
+        nums.len() >= 4 && (nums[0] - 2.0).abs() < 0.01 && (nums[3] - 2.0).abs() < 0.01,
+        "the /UserUnit must scale the content: {matrix}"
     );
 }

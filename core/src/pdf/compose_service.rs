@@ -90,6 +90,128 @@ fn rotated_bbox(bbox: [f64; 4], rotate: i32) -> [f64; 4] {
     }
 }
 
+/// ONE affine transform: the page's own space to the sheet's space.
+///
+/// The rotation and the /UserUnit are the SAME transform, applied to the
+/// CONTENT, so the space a page is reserved and the size its content is
+/// drawn can never disagree. Four independent formulas could not be checked
+/// against each other; one matrix can.
+///
+/// The matrix is [a b c d e f] in PDF terms: x' = a·x + c·y + e,
+/// y' = b·x + d·y + f.
+#[derive(Debug, Clone, Copy)]
+struct Affine {
+    a: f64,
+    b: f64,
+    c: f64,
+    d: f64,
+    e: f64,
+    f: f64,
+}
+
+impl Affine {
+    fn identity() -> Self {
+        Self { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: 0.0, f: 0.0 }
+    }
+
+    /// The rotation of a page, as PDF displays it (clockwise, in a
+    /// y-up space): 90 degrees turns the page a quarter turn clockwise.
+    fn rotation(degrees: i32) -> Self {
+        match ((degrees % 360) + 360) % 360 {
+            90 => Self { a: 0.0, b: -1.0, c: 1.0, d: 0.0, e: 0.0, f: 0.0 },
+            180 => Self { a: -1.0, b: 0.0, c: 0.0, d: -1.0, e: 0.0, f: 0.0 },
+            270 => Self { a: 0.0, b: 1.0, c: -1.0, d: 0.0, e: 0.0, f: 0.0 },
+            _ => Self::identity(),
+        }
+    }
+
+    /// A uniform scale (the /UserUnit): the page's unit is that many
+    /// times bigger, so its CONTENT is scaled by the same factor as the
+    /// space it is reserved.
+    fn scaled(&self, factor: f64) -> Self {
+        Self { a: self.a * factor, b: self.b * factor, c: self.c * factor, d: self.d * factor, e: self.e, f: self.f }
+    }
+
+    /// This transform, then another one.
+    fn then(&self, other: &Affine) -> Self {
+        Self {
+            a: other.a * self.a + other.c * self.b,
+            b: other.b * self.a + other.d * self.b,
+            c: other.a * self.c + other.c * self.d,
+            d: other.b * self.c + other.d * self.d,
+            e: other.a * self.e + other.c * self.f + other.e,
+            f: other.b * self.e + other.d * self.f + other.f,
+        }
+    }
+
+    fn apply(&self, x: f64, y: f64) -> (f64, f64) {
+        (self.a * x + self.c * y + self.e, self.b * x + self.d * y + self.f)
+    }
+
+    /// The PDF matrix operator's arguments.
+    fn to_pdf(&self) -> String {
+        format!(
+            "{} {} {} {} {} {}",
+            fmt(self.a),
+            fmt(self.b),
+            fmt(self.c),
+            fmt(self.d),
+            fmt(self.e),
+            fmt(self.f)
+        )
+    }
+}
+
+/// A matrix argument with three decimals: the sheet's coordinates are in
+/// points and a thousandth of a point is far below any visible difference.
+fn fmt(v: f64) -> String {
+    let r = (v * 1000.0).round() / 1000.0;
+    let s = format!("{r:.3}");
+    // Trim the trailing zeros so the matrix reads the way a PDF writes it.
+    let t = s.trim_end_matches('0').trim_end_matches('.').to_string();
+    if t.is_empty() || t == "-0" { "0".to_string() } else { t }
+}
+
+/// The rectangle the four corners of a box span after a transform.
+fn transformed_bounds(m: &Affine, bbox: [f64; 4]) -> [f64; 4] {
+    let corners = [
+        m.apply(bbox[0], bbox[1]),
+        m.apply(bbox[2], bbox[1]),
+        m.apply(bbox[0], bbox[3]),
+        m.apply(bbox[2], bbox[3]),
+    ];
+    let mut xs = corners.iter().map(|p| p.0).collect::<Vec<_>>();
+    let mut ys = corners.iter().map(|p| p.1).collect::<Vec<_>>();
+    let x0 = xs.iter().copied().fold(f64::INFINITY, f64::min);
+    let x1 = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    let y0 = ys.iter().copied().fold(f64::INFINITY, f64::min);
+    let y1 = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    [x0, y0, x1, y1]
+}
+
+/// The transform that places a page in the cell reserved for it.
+///
+/// The page's own space is scaled by its /UserUnit and turned by its
+/// /Rotate; the result is then moved so the space the page occupies starts
+/// exactly at the cell's lower-left corner. One rule, for every rotation:
+/// the four corners are transformed and the rectangle they span is the
+/// space the page takes, so the content and the space can never disagree.
+fn placement_transform(
+    bbox: [f64; 4],
+    rotate: i32,
+    unit: f64,
+    cell_x: f64,
+    cell_y: f64,
+) -> (Affine, [f64; 4]) {
+    // The content transform: the page's unit is `unit` times bigger, and it
+    // is turned by its /Rotate.
+    let content = Affine::rotation(rotate).scaled(unit);
+    let bounds = transformed_bounds(&content, bbox);
+    // Move it so the occupied space starts at the cell's corner.
+    let move_to = Affine { a: 1.0, b: 0.0, c: 0.0, d: 1.0, e: cell_x - bounds[0], f: cell_y - bounds[1] };
+    (content.then(&move_to), bounds)
+}
+
 /// The VISIBLE box of a page: its /CropBox when it declares one, its
 /// /MediaBox otherwise.
 ///
@@ -237,24 +359,20 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         // copied into the output once, and the pages below reuse it.
         let mut importer = ComposeImporter::new(&src);
         for (page_num, page_id) in src.get_pages() {
-            // The VISIBLE box (CropBox when declared, MediaBox otherwise),
-            // scaled by the page's /UserUnit: a page in other units is
-            // physically bigger than its box says.
+            // The VISIBLE box (CropBox when declared, MediaBox otherwise) in
+            // the page's OWN space, and the /UserUnit that says how big one
+            // of its units is.
             let unit = page_user_unit(&src, page_id);
             let raw = page_visible_box(&src, page_id);
-            let bbox = [
-                raw[0] * unit,
-                raw[1] * unit,
-                raw[2] * unit,
-                raw[3] * unit,
-            ];
             // A page that declares a rotation is displayed rotated: a 90 or
             // 270 degree page is imposed with its sides swapped.
             let rotate = page_rotate(&src, page_id);
-            let (w, h) = match rotate {
-                90 | 270 => (bbox[3] - bbox[1], bbox[2] - bbox[0]),
-                _ => (bbox[2] - bbox[0], bbox[3] - bbox[1]),
-            };
+            // The space the page OCCUPIES on the sheet: its own box, scaled
+            // by its /UserUnit and turned by its /Rotate. The same transform
+            // scales the CONTENT, so the two can never disagree.
+            let content = Affine::rotation(rotate).scaled(unit);
+            let occupied = transformed_bounds(&content, raw);
+            let (w, h) = (occupied[2] - occupied[0], occupied[3] - occupied[1]);
             if w > usable_w + TOL_PT || h > usable_h + TOL_PT {
                 return Err(YamPdfError::new(OVERFLOW, op, format!(
                     "OVERFLOW: page {page_num} of input {input_idx} is {w:.2}x{h:.2}pt, usable sheet area is {usable_w:.2}x{usable_h:.2}pt; no implicit scaling")));
@@ -348,9 +466,12 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                 ("Type", Object::Name(b"XObject".to_vec())),
                 ("Subtype", Object::Name(b"Form".to_vec())),
                 ("FormType", Object::Integer(1)),
-                // The BBox of a rotated page is the ROTATED box: the space
-                // the page visually occupies on the sheet.
-                ("BBox", Object::Array(rotated_bbox(bbox, rotate).iter().map(|v| Object::Real(*v as f32)).collect())),
+                // The BBox is the page's OWN box: the XObject carries the page
+                // as it is, and the placement matrix below turns and scales
+                // it. The transform lives in ONE place, so the space the
+                // page is reserved and the size its content is drawn can
+                // never disagree.
+                ("BBox", Object::Array(raw.iter().map(|v| Object::Real(*v as f32)).collect())),
                 ("Resources", res_obj),
             ]);
             xdict.set("Length", Object::Integer(content_bytes.len() as i64));
@@ -358,31 +479,11 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
 
             let name = format!("Fm{}", xobj_id.0);
             sheet_resources[si].push((name.clone(), xobj_id));
-            // Placement: place the source box origin at (x, y_bottom),
-            // applying the page's rotation when it declares one.
-            //
-            // The rotation is applied around the box origin, and the BBox of
-            // the XObject is the ROTATED box, so the placed page occupies the
-            // space it visually occupies.
-            let (matrix, tx, ty) = match rotate {
-                90 => (
-                    "0 1 -1 0",
-                    x - bbox[1],
-                    y_bottom + bbox[0],
-                ),
-                180 => (
-                    "-1 0 0 -1",
-                    x + bbox[2],
-                    y_bottom + bbox[3],
-                ),
-                270 => (
-                    "0 -1 1 0",
-                    x + bbox[3],
-                    y_bottom - bbox[2],
-                ),
-                _ => ("1 0 0 1", x - bbox[0], y_bottom - bbox[1]),
-            };
-            let cmd = format!("q {matrix} {tx:.3} {ty:.3} cm /{name} Do Q\n");
+            // The placement: the content transform (the /UserUnit scale and
+            // the /Rotate turn) followed by the move that puts the space the
+            // page occupies exactly at the cell's lower-left corner.
+            let (matrix, _) = placement_transform(raw, rotate, unit, x, y_bottom);
+            let cmd = format!("q {} cm /{name} Do Q\n", matrix.to_pdf());
             sheet_contents[si].extend_from_slice(cmd.as_bytes());
 
             placements.push(Placement { input: input_idx, page: page_num as usize, sheet: si + 1, x_pt: (x * 1000.0).round() / 1000.0, y_pt: (y_bottom * 1000.0).round() / 1000.0 });
