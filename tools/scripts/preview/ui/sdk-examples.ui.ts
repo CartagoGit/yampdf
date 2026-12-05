@@ -1,4 +1,4 @@
-export const SDK_LANGUAGES = ['ts', 'php', 'python', 'c'] as const;
+export const SDK_LANGUAGES = ['ts', 'js', 'php', 'python', 'c'] as const;
 export type SdkLanguage = typeof SDK_LANGUAGES[number];
 export type PreviewOperation = 'off' | 'count' | 'data';
 
@@ -19,7 +19,7 @@ function source(input: SdkExampleInput): Record<string, unknown> {
 	};
 }
 
-function dataValue(dataJson: string): unknown[] {
+export function dataValue(dataJson: string): unknown[] {
 	try {
 		const parsed = JSON.parse(dataJson);
 		return Array.isArray(parsed) ? parsed : [];
@@ -34,12 +34,12 @@ function tsExample(operation: PreviewOperation, input: SdkExampleInput): string 
 		return `import { repeat, save } from 'yampdf';\n\nconst source = ${job};\nconst pdf = repeat({ repeat: { count: ${input.count}, ...source } });\nsave(pdf, './output.pdf');`;
 	}
 	if (operation === 'data') {
-		return `import { repeat, save } from 'yampdf';\n\nconst data = ${JSON.stringify(dataValue(input.dataJson), null, 2)};\nconst pdf = await repeat({\n  repeat: {\n    data,\n    template: (item, index) => ({\n      html: \`<main>\${item.name ?? index}</main>\`,\n      styles: [{ type: ${JSON.stringify(input.styleType ?? 'css')}, content: ${JSON.stringify(input.css)} }],\n      size: ${JSON.stringify(input.size)},\n    }),\n  },\n});\nsave(pdf, './output.pdf');`;
+		return `import { repeat, save } from 'yampdf';\n\nconst data = ${JSON.stringify(dataValue(input.dataJson), null, 2)};\nconst pdf = await repeat({\n  repeat: {\n    data,\n    template: (item, index) => {\n      const name = item && typeof item === 'object' && 'name' in item ? String(item.name) : String(index);\n      return {\n        html: \`<main>\${name}</main>\`,\n        styles: [{ type: ${JSON.stringify(input.styleType ?? 'css')}, content: ${JSON.stringify(input.css)} }],\n        size: ${JSON.stringify(input.size)},\n      };\n    },\n  },\n});\nsave(pdf, './output.pdf');`;
 	}
 	return `import { render, save } from 'yampdf';\n\nconst pdf = render(${job});\nsave(pdf, './output.pdf');`;
 }
 
-function phpArray(value: unknown, depth = 0): string {
+export function phpArray(value: unknown, depth = 0): string {
 	const indent = '  '.repeat(depth);
 	const child = '  '.repeat(depth + 1);
 	if (Array.isArray(value)) {
@@ -62,19 +62,34 @@ function phpExample(operation: PreviewOperation, input: SdkExampleInput): string
 	return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\render;\nuse function YamPdf\\save;\n\n$pdf = render(${job});\nsave($pdf, __DIR__ . '/output.pdf');`;
 }
 
+function pythonValue(value: unknown, depth = 0): string {
+	const indent = '    '.repeat(depth);
+	const child = '    '.repeat(depth + 1);
+	if (Array.isArray(value)) {
+		return `[\n${value.map((item) => `${child}${pythonValue(item, depth + 1)}`).join(',\n')}\n${indent}]`;
+	}
+	if (value && typeof value === 'object') {
+		return `{\n${Object.entries(value).map(([key, item]) => `${child}${JSON.stringify(key)}: ${pythonValue(item, depth + 1)}`).join(',\n')}\n${indent}}`;
+	}
+	if (value === true) return 'True';
+	if (value === false) return 'False';
+	if (value === null) return 'None';
+	return JSON.stringify(value);
+}
+
 function pythonExample(operation: PreviewOperation, input: SdkExampleInput): string {
-	const job = JSON.stringify(source(input), null, 2);
+	const job = pythonValue(source(input));
 	if (operation === 'count') {
 		return `from yampdf import repeat, save\n\nsource = ${job}\npdf = repeat(count=${input.count}, source=source)\nsave(pdf, 'output.pdf')`;
 	}
 	if (operation === 'data') {
-		return `from yampdf import repeat, save\n\ndata = ${JSON.stringify(dataValue(input.dataJson), null, 2)}\npdf = repeat(\n    data=data,\n    template=lambda item, index: {\n        'html': f'<main>{item.get("name", index)}</main>',\n        'styles': [{'type': ${JSON.stringify(input.styleType ?? 'css')}, 'content': ${JSON.stringify(input.css)}}],\n        'size': ${JSON.stringify(input.size)},\n    },\n)\nsave(pdf, 'output.pdf')`;
+		return `from yampdf import repeat, save\n\ndata = ${pythonValue(dataValue(input.dataJson))}\npdf = repeat(\n    data=data,\n    template=lambda item, index: {\n        'html': f'<main>{item.get("name", index)}</main>',\n        'styles': [{'type': ${JSON.stringify(input.styleType ?? 'css')}, 'content': ${JSON.stringify(input.css)}}],\n        'size': ${JSON.stringify(input.size)},\n    },\n)\nsave(pdf, 'output.pdf')`;
 	}
 	return `from yampdf import render, save\n\npdf = render(${job})\nsave(pdf, 'output.pdf')`;
 }
 
 function cString(value: string): string {
-	return JSON.stringify(value).replace(/\\u([0-9a-fA-F]{4})/g, '\\x$1');
+	return JSON.stringify(value);
 }
 
 function cJob(operation: PreviewOperation, input: SdkExampleInput): string {
@@ -94,8 +109,12 @@ function cJob(operation: PreviewOperation, input: SdkExampleInput): string {
 	return JSON.stringify({ contractVersion: 0, operation: 'render', ...source(input) });
 }
 
+export function cExampleFromJson(job: string): string {
+	return `#include <stdio.h>\n#include "yampdf.h"\n\nint main(void) {\n  const char *job = ${cString(job)};\n  uint8_t *pdf = NULL;\n  size_t pdf_len = 0;\n  char *diagnostic = NULL;\n\n  int32_t result = yampdf_render_json(job, NULL, &pdf, &pdf_len, &diagnostic);\n  if (result != YAMPDF_OK) {\n    fprintf(stderr, "%s\\n", diagnostic);\n    yampdf_free((uint8_t *)diagnostic, 0);\n    return 1;\n  }\n\n  FILE *out = fopen("output.pdf", "wb");\n  fwrite(pdf, 1, pdf_len, out);\n  fclose(out);\n  yampdf_free(pdf, pdf_len);\n  return 0;\n}`;
+}
+
 function cExample(operation: PreviewOperation, input: SdkExampleInput): string {
-	return `#include <stdio.h>\n#include "yampdf.h"\n\nint main(void) {\n  const char *job = ${cString(cJob(operation, input))};\n  uint8_t *pdf = NULL;\n  size_t pdf_len = 0;\n  char *diagnostic = NULL;\n\n  int32_t result = yampdf_render_json(job, NULL, &pdf, &pdf_len, &diagnostic);\n  if (result != YAMPDF_OK) {\n    fprintf(stderr, "%s\\n", diagnostic);\n    yampdf_free((uint8_t *)diagnostic, 0);\n    return 1;\n  }\n\n  FILE *out = fopen("output.pdf", "wb");\n  fwrite(pdf, 1, pdf_len, out);\n  fclose(out);\n  yampdf_free(pdf, pdf_len);\n  return 0;\n}`;
+	return cExampleFromJson(cJob(operation, input));
 }
 
 export function sdkExample(language: SdkLanguage, operation: PreviewOperation, input: SdkExampleInput): string {
@@ -103,6 +122,6 @@ export function sdkExample(language: SdkLanguage, operation: PreviewOperation, i
 		case 'php': return phpExample(operation, input);
 		case 'python': return pythonExample(operation, input);
 		case 'c': return cExample(operation, input);
-		default: return tsExample(operation, input);
+		case 'js': case 'ts': return tsExample(operation, input);
 	}
 }
