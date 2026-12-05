@@ -9,6 +9,10 @@ export interface DropdownOption {
 	value: string;
 	label: string;
 	group?: string;
+	iconSrc?: string;
+	iconAlt?: string;
+	swatch?: string;
+	detail?: string;
 }
 
 export interface Dropdown {
@@ -20,18 +24,84 @@ export interface Dropdown {
 	destroy(): void;
 }
 
+export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
+	return value && /^\/assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+}
+export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
+	return value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+}
+export function normalizeDropdownText(value: string | undefined): string | undefined {
+	const normalized = value?.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+	return normalized ? normalized.slice(0, 120) : undefined;
+}
+function optionFromElement(option: HTMLOptionElement, group?: string): DropdownOption {
+	return {
+		value: option.value,
+		label: option.textContent ?? option.value,
+		group,
+		iconSrc: normalizeDropdownIconSrc(option.dataset.iconSrc),
+		iconAlt: normalizeDropdownText(option.dataset.iconAlt),
+		swatch: normalizeDropdownSwatch(option.dataset.swatch),
+		detail: normalizeDropdownText(option.dataset.detail),
+	};
+}
 function collectOptions(select: HTMLSelectElement): DropdownOption[] {
 	const out: DropdownOption[] = [];
 	for (const child of Array.from(select.children)) {
 		if (child instanceof HTMLOptGroupElement) {
 			for (const opt of Array.from(child.children)) {
-				if (opt instanceof HTMLOptionElement) out.push({ value: opt.value, label: opt.textContent ?? opt.value, group: child.label });
+				if (opt instanceof HTMLOptionElement) out.push(optionFromElement(opt, child.label));
 			}
 		} else if (child instanceof HTMLOptionElement) {
-			out.push({ value: child.value, label: child.textContent ?? child.value });
+			out.push(optionFromElement(child));
 		}
 	}
 	return out;
+}
+
+function optionVisual(option: DropdownOption): HTMLElement | null {
+	if (option.iconSrc) {
+		const image = document.createElement('img');
+		image.className = 'dd-option-icon';
+		image.src = option.iconSrc;
+		image.alt = option.iconAlt ?? '';
+		image.style.width = '18px';
+		image.style.height = '18px';
+		image.style.objectFit = 'contain';
+		image.style.flex = '0 0 18px';
+		image.setAttribute('aria-hidden', option.iconAlt ? 'false' : 'true');
+		return image;
+	}
+	if (option.swatch) {
+		const swatch = document.createElement('span');
+		swatch.className = 'dd-option-swatch';
+		swatch.style.backgroundColor = option.swatch;
+		swatch.style.width = '14px';
+		swatch.style.height = '14px';
+		swatch.style.borderRadius = '3px';
+		swatch.style.flex = '0 0 14px';
+		swatch.setAttribute('aria-hidden', 'true');
+		return swatch;
+	}
+	return null;
+}
+function optionText(option: DropdownOption, className: string): HTMLSpanElement {
+	const text = document.createElement('span');
+	text.className = className;
+	text.style.display = 'flex';
+	text.style.flexDirection = 'column';
+	text.style.minWidth = '0';
+	const label = document.createElement('span');
+	label.className = 'dd-option-label';
+	label.textContent = option.label;
+	text.append(label);
+	if (option.detail) {
+		const detail = document.createElement('small');
+		detail.className = 'dd-option-detail';
+		detail.textContent = option.detail;
+		text.append(detail);
+	}
+	return text;
 }
 
 /**
@@ -51,13 +121,15 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 	btn.className = 'dd-btn';
 	btn.setAttribute('aria-haspopup', 'listbox');
 	btn.setAttribute('aria-expanded', 'false');
+	const btnVisual = document.createElement('span');
+	btnVisual.className = 'dd-visual';
 	const btnLabel = document.createElement('span');
 	btnLabel.className = 'dd-value';
 	const caret = document.createElement('span');
 	caret.className = 'dd-caret';
 	caret.setAttribute('aria-hidden', 'true');
 	caret.innerHTML = '<svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-	btn.append(btnLabel, caret);
+	btn.append(btnVisual, btnLabel, caret);
 
 	const menu = document.createElement('div');
 	menu.className = 'dd-menu';
@@ -74,7 +146,10 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 		return cur && cur.value !== '' ? cur.label : (opts.placeholder ?? cur?.label ?? '');
 	}
 	function syncButton(): void {
-		btnLabel.textContent = currentLabel();
+		const option = options.find((candidate) => candidate.value === select.value);
+		btnVisual.replaceChildren(...(option ? [optionVisual(option)].filter((value): value is HTMLElement => value !== null) : []));
+		btnVisual.hidden = btnVisual.childElementCount === 0;
+		btnLabel.replaceChildren(optionText(option ?? { value: select.value, label: currentLabel() }, 'dd-option-copy'));
 		btn.classList.toggle('dd-placeholder', select.value === '');
 	}
 	function renderMenu(): void {
@@ -90,10 +165,15 @@ export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?:
 			}
 			const item = document.createElement('div');
 			item.className = 'dd-option';
+			item.style.display = 'flex';
+			item.style.alignItems = 'center';
+			item.style.gap = '8px';
 			item.setAttribute('role', 'option');
 			item.id = `${select.id}-opt-${i}`;
 			item.dataset.value = o.value;
-			item.textContent = o.label;
+			const visual = optionVisual(o);
+			if (visual) item.append(visual);
+			item.append(optionText(o, 'dd-option-copy'));
 			item.setAttribute('aria-selected', String(o.value === select.value));
 			item.classList.toggle('selected', o.value === select.value);
 			item.addEventListener('pointerenter', () => setActive(i, false));
