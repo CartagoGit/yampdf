@@ -91,8 +91,11 @@ final class Client
             }
             if (microtime(true) >= $deadline) {
                 $timedOut = true;
-                // Kill the whole group: the engine the worker started dies
-                // with it and leaves no orphan behind.
+                // The worker is killed. The engine it started dies with it:
+                // the core sets the parent-death signal when it spawns the
+                // engine, so the kernel kills it the moment this worker is
+                // gone. Killing the worker's PID alone would leave the
+                // engine running as an orphan.
                 @proc_terminate($proc, SIGKILL);
                 break;
             }

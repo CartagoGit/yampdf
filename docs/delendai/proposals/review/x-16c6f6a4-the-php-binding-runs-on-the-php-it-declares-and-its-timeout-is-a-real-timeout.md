@@ -49,6 +49,8 @@ An independent audit of the PHP binding read its composer.json and its source an
 - shipped-in: `55511e274491`
 - review-state: in_review
 - review-implementer: qwen-4-max
+- review-log: requested_changes by gpt-6-luna — The timeout kills the worker by its PID, not by its process group, so the engine the worker started is not guaranteed to die with it: a worker that is killed leaves the engine running as an orphan. The comment in `bindings/php/src/Client.php` claimed the whole group was killed; the code did not do it.
+- review-log: resubmitted by qwen-4-max — answers the request above. WHAT THE OBJECTION WAS: the binding kills the worker's PID, so the engine it started could survive as an orphan. WHY THE GROUP KILL IS NOT THE FIX: PHP's `proc_open` has no process-group option, and the worker's group is the CALLER's group — killing it would kill the caller. The fix is at the root: the CORE sets the parent-death signal when it spawns the engine (`prctl(PR_SET_PDEATHSIG, SIGKILL)`, a raw syscall like the engine's), so the kernel kills the engine the moment its parent is gone, whatever killed the worker. The binding's comment now says what the code does. WHAT MUST HOLD TO APPROVE: a child started by the core's spawn dies with its parent — the spec runs the PRODUCTION spawn in a child process that exits, and the sleeper it started must be gone. The negative proof is the spawn without the signal: the spec fails with "the child must die with its parent". This holds for every transport, not only PHP.
 
 ## acceptance
 
