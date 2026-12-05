@@ -273,6 +273,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
 		expect(htmlText).toContain('viewer-workspace');
+		expect(htmlText).toContain('data-ui-icon="file-code"');
+		expect(htmlText).toContain('data-ui-icon="file-text"');
+		expect(htmlText).not.toContain('class="panel-index"');
+		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
@@ -292,7 +296,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 			expect(svg).toContain('aria-hidden="true"');
 		}
 		const docker = profileIcon('docker');
-		expect(docker).toContain('fill="currentColor"');
+		expect(docker).toContain('fill="#2496ed"');
+		expect(docker).toContain('M13.983 11.078');
 		expect(docker).not.toContain('scale(.72)');
 		expect(docker).not.toContain('undefined');
 		const footer = footerHtml('es');
