@@ -78,18 +78,6 @@ fn page_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
     [0.0, 0.0, 0.0, 0.0]
 }
 
-/// The box a page occupies AFTER its rotation is applied.
-///
-/// A page rotated 90 or 270 degrees is displayed with its sides swapped, so
-/// its box is [x0, y1, x1, y0] in the page's own space; 180 degrees keeps
-/// the box and turns the content inside it.
-fn rotated_bbox(bbox: [f64; 4], rotate: i32) -> [f64; 4] {
-    match rotate {
-        90 | 270 => [bbox[0], bbox[3], bbox[2], bbox[1]],
-        _ => bbox,
-    }
-}
-
 /// ONE affine transform: the page's own space to the sheet's space.
 ///
 /// The rotation and the /UserUnit are the SAME transform, applied to the
@@ -180,12 +168,15 @@ fn transformed_bounds(m: &Affine, bbox: [f64; 4]) -> [f64; 4] {
         m.apply(bbox[0], bbox[3]),
         m.apply(bbox[2], bbox[3]),
     ];
-    let mut xs = corners.iter().map(|p| p.0).collect::<Vec<_>>();
-    let mut ys = corners.iter().map(|p| p.1).collect::<Vec<_>>();
-    let x0 = xs.iter().copied().fold(f64::INFINITY, f64::min);
-    let x1 = xs.iter().copied().fold(f64::NEG_INFINITY, f64::max);
-    let y0 = ys.iter().copied().fold(f64::INFINITY, f64::min);
-    let y1 = ys.iter().copied().fold(f64::NEG_INFINITY, f64::max);
+    // Four points: the bounds are folded without allocating.
+    let (mut x0, mut y0) = (f64::INFINITY, f64::INFINITY);
+    let (mut x1, mut y1) = (f64::NEG_INFINITY, f64::NEG_INFINITY);
+    for (x, y) in corners {
+        x0 = x0.min(x);
+        x1 = x1.max(x);
+        y0 = y0.min(y);
+        y1 = y1.max(y);
+    }
     [x0, y0, x1, y1]
 }
 

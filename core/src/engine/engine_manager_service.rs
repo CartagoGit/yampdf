@@ -29,18 +29,22 @@ pub const ENGINE_REVOKED: &[&str] = &[];
 /// What is KNOWN about the installed engine.
 ///
 /// The status is a READING, never an execution: a status call must not run
-/// a binary it cannot vouch for. The state names what the bytes on disk are,
-/// so a consumer can tell "nothing is installed" from "something is
-/// installed but nothing proves it is what it claims to be".
+/// a binary it cannot vouch for. The state names exactly what is known, so
+/// a consumer can tell "nothing is installed" from "something is installed
+/// but nothing proves it is what it claims to be" from "it was proven when
+/// it was activated, and this call did not re-prove it".
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum EngineState {
     /// No binary is installed.
     Missing,
-    /// The binary is installed but there is no activation record: nothing
-    /// proves what it is.
+    /// The binary is installed but there is no activation record, or the
+    /// record carries no digest: nothing proves what it is.
     Unverified,
-    /// The activation record attests the pinned archive and version and the
-    /// binary's digest matches the one recorded at activation.
+    /// The activation record attests a verification that happened AT
+    /// ACTIVATION. The bytes on disk have not been compared by this call, so
+    /// this is what the RECORD knows, not what the disk proves.
+    PreviouslyVerified,
+    /// The CURRENT bytes were compared and match the recorded digest.
     Verified,
     /// The activation record names a version the project has revoked.
     Revoked,
@@ -54,6 +58,7 @@ impl EngineState {
         match self {
             EngineState::Missing => "missing",
             EngineState::Unverified => "unverified",
+            EngineState::PreviouslyVerified => "previously-verified",
             EngineState::Verified => "verified",
             EngineState::Revoked => "revoked",
             EngineState::Corrupted => "corrupted",
@@ -124,12 +129,14 @@ pub fn engine_status(policy: &str) -> EngineStatus {
             } else if recorded_version != ENGINE_VERSION || recorded_archive != expected_digest() {
                 EngineState::Corrupted
             } else {
-                // The digest is the proof that these bytes are the bytes the
-                // activation verified. Comparing 216 MB costs about a second,
-                // so the state is read from the record's own attestation: the
-                // record was written with the digest of the tree it activated.
+                // The record attests a verification that happened AT
+                // ACTIVATION. It does not attest that the bytes on disk are
+                // still those bytes: the binary may have been replaced
+                // since. So the state is only `previously-verified` until
+                // the CURRENT bytes are compared — and a status call that
+                // never compares must not claim more than it knows.
                 match v.get("binarySha256").and_then(|x| x.as_str()) {
-                    Some(_) => EngineState::Verified,
+                    Some(_) => EngineState::PreviouslyVerified,
                     None => EngineState::Unverified,
                 }
             }
@@ -270,36 +277,6 @@ fn read_lockfile(path: &Path) -> Option<Value> {
         .and_then(|text| serde_json::from_str::<Value>(&text).ok())
 }
 
-/// The digest of the binary AND the cheap facts that say "these are the same
-/// bytes as when the digest was taken".
-///
-/// The engine is 216 MB: comparing its digest costs about a second, which
-/// the worker would pay on EVERY call. The fingerprint (size + mtime) says
-/// in microseconds whether the file has been touched since the digest was
-/// taken. It is a fast path, never the proof: a file whose fingerprint
-/// changed is hashed and compared as before, and only the DIGEST decides.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct BinaryFingerprint {
-    bytes: u64,
-    mtime_nanos: u128,
-}
-
-fn fingerprint_of(bin: &Path) -> Option<BinaryFingerprint> {
-    let meta = fs::metadata(bin).ok()?;
-    let mtime = meta.modified().ok()?.duration_since(std::time::UNIX_EPOCH).ok()?;
-    Some(BinaryFingerprint { bytes: meta.len(), mtime_nanos: mtime.as_nanos() })
-}
-
-fn fingerprint_json(fp: &BinaryFingerprint) -> Value {
-    json!({ "bytes": fp.bytes, "mtimeNanos": fp.mtime_nanos.to_string() })
-}
-
-fn fingerprint_from_json(v: &Value) -> Option<BinaryFingerprint> {
-    let bytes = v.get("bytes")?.as_u64()?;
-    let mtime_nanos = v.get("mtimeNanos")?.as_str()?.parse::<u128>().ok()?;
-    Some(BinaryFingerprint { bytes, mtime_nanos })
-}
-
 /// Verify an ALREADY-INSTALLED engine against the pin.
 ///
 /// The download path proves the ARCHIVE. This proves the TREE that is
@@ -317,13 +294,13 @@ fn fingerprint_from_json(v: &Value) -> Option<BinaryFingerprint> {
 /// nothing about the bytes on disk, and the honest answer is to re-provision
 /// from the verified archive, not to adopt whatever is there.
 ///
-/// The COST is kept proportionate: the digest of a 216 MB engine takes about
-/// a second, which every worker call would pay. The record also carries the
-/// FINGERPRINT (size + mtime) of the binary it verified; when the file still
-/// has that fingerprint, the digest it recorded still describes these bytes
-/// and the comparison is skipped. A file whose fingerprint changed is
-/// hashed and compared as before — the fingerprint is a fast path, never the
-/// proof.
+/// The digest is ALWAYS compared. A shortcut was tried here — the record
+/// also carried the file's size and modification time, and an untouched file
+/// skipped the comparison — and it is a TOCTOU weakness: whoever replaces
+/// the binary can restore its modification time, so the comparison that
+/// would have caught it would never run. The engine is 216 MB and the
+/// comparison takes about a second: that second is the price of the
+/// guarantee, and the guarantee is not optional.
 fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> {
     let lock = read_lockfile(lock_path).ok_or_else(|| {
         YamPdfError::new(
@@ -371,27 +348,20 @@ fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> 
             "installed engine has no recorded binary digest (unproven); re-provision it from the verified archive",
         ));
     };
-    // The digest of 216 MB costs about a second, which every worker call
-    // would pay. The record also carries the FINGERPRINT (size + mtime) of
-    // the binary whose digest it holds: while the file still has that
-    // fingerprint, the recorded digest still describes these bytes and the
-    // comparison is skipped. A file whose fingerprint changed is hashed and
-    // compared as before — the fingerprint is a fast path, never the proof.
-    let fingerprint_matches = lock
-        .get("binaryFingerprint")
-        .and_then(fingerprint_from_json)
-        .zip(fingerprint_of(bin))
-        .map(|(recorded, current)| recorded == current)
-        .unwrap_or(false);
-    if !fingerprint_matches {
-        let current = file_digest(bin)?;
-        if recorded_binary != current {
-            return Err(YamPdfError::new(
-                SECURITY_POLICY,
-                "engine",
-                format!("installed engine digest mismatch: recorded {recorded_binary}, on disk {current}"),
-            ));
-        }
+    // The digest is ALWAYS compared. A shortcut was tried here — the record
+    // also carried the file's size and modification time, and an untouched
+    // file skipped the comparison — and it is a TOCTOU weakness: whoever
+    // replaces the binary can restore its modification time, so the
+    // comparison that would have caught it would never run. The engine is
+    // 216 MB and the comparison takes about a second: that second is the
+    // price of the guarantee, and the guarantee is not optional.
+    let current = file_digest(bin)?;
+    if recorded_binary != current {
+        return Err(YamPdfError::new(
+            SECURITY_POLICY,
+            "engine",
+            format!("installed engine digest mismatch: recorded {recorded_binary}, on disk {current}"),
+        ));
     }
     // Only a binary whose digest matches the recorded one is executed.
     let out = Command::new(bin)
@@ -564,20 +534,14 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
         fs::rename(extract.join("chrome-headless-shell-linux64"), &target)
             .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("activation rename: {e}")))?;
         // The digest of the ACTIVATED binary closes the loop: every later run
-        // compares the tree on disk with the bytes that were verified. The
-        // FINGERPRINT (size + mtime) travels with it so a later run can tell
-        // in microseconds that the file has not been touched, instead of
-        // hashing 216 MB on every call.
+        // compares the tree on disk with the bytes that were verified.
         let binary_digest = file_digest(&bin_path())?;
-        let mut lockfile = json!({
+        let lockfile = json!({
             "version": ENGINE_VERSION,
             "sha256": digest,
             "binarySha256": binary_digest,
             "activatedAt": chrono_lite_now(),
         });
-        if let Some(fp) = fingerprint_of(&bin_path()) {
-            lockfile["binaryFingerprint"] = fingerprint_json(&fp);
-        }
         fs::write(version_file(), serde_json::to_string_pretty(&lockfile).unwrap())
             .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("lockfile write: {e}")))?;
         Ok(bin_path())

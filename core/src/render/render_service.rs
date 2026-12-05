@@ -293,6 +293,71 @@ fn margin_rule(job: &RenderJob) -> Option<String> {
     ))
 }
 
+/// The base URL of the staged document: the directory the document CAME
+/// from.
+///
+/// Chromium resolves a relative URL against the document's own URL — and the
+/// staged document's URL is the temporary directory. So `<img
+/// src="./images/logo.png">` looked for the image in the temporary
+/// directory, where it does not exist, and the image silently disappeared.
+///
+/// A `<base href>` points the resolution at the document's own directory:
+/// the file's parent for `htmlFile`, the declared `baseDir` for an inline
+/// document. Nothing is invented: a document with no known origin gets no
+/// base URL, and the current behaviour is kept.
+fn document_base_url(job: &RenderJob, source: Option<&PathBuf>) -> Option<String> {
+    let dir = match source {
+        // The file's own directory: the document's siblings are there.
+        Some(path) => path.parent()?.to_path_buf(),
+        // An inline document: the directory the caller declared.
+        None => PathBuf::from(job.base_dir.as_deref()?),
+    };
+    let dir = std::fs::canonicalize(&dir).unwrap_or(dir);
+    let text = dir.to_str()?;
+    Some(format!("file://{}/", percent_encode_path(text)))
+}
+
+/// Percent-encode a path for a file URL.
+///
+/// A path with a space or a non-ASCII character must be encoded: the URL
+/// would otherwise be malformed and the browser would resolve it against
+/// the wrong base.
+fn percent_encode_path(path: &str) -> String {
+    let mut out = String::with_capacity(path.len());
+    for byte in path.bytes() {
+        match byte {
+            b'A'..=b'Z' | b'a'..=b'z' | b'0'..=b'9' | b'-' | b'.' | b'_' | b'~' | b'/' => {
+                out.push(byte as char)
+            }
+            _ => out.push_str(&format!("%{byte:02X}")),
+        }
+    }
+    out
+}
+
+/// The `<base>` tag injected into the staged document.
+fn base_tag(base: &str) -> String {
+    format!("<base href=\"{base}\">")
+}
+
+/// Insert the base tag as the FIRST thing in the document, so it governs
+/// every relative reference that follows.
+fn inject_base(html: &str, base: &str) -> String {
+    let tag = base_tag(base);
+    if let Some(idx) = html.find("<head>") {
+        let at = idx + "<head>".len();
+        return format!("{}
+{}{}", &html[..at], tag, &html[at..]);
+    }
+    if let Some(idx) = html.find("<html>") {
+        let at = idx + "<html>".len();
+        return format!("{}
+<head>{tag}</head>{}", &html[..at], &html[at..]);
+    }
+    // No head and no html: the tag goes first, which is still early enough.
+    format!("{tag}\n{html}")
+}
+
 /// Stage a validated render job's HTML (+ inline CSS styles) to a temp file.
 /// scss/sass styles are compiled by the styles service before staging; this
 /// function accepts css content only (COMPILE_FAILED otherwise) — never
@@ -319,19 +384,27 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
             }
         }
     }
-    let src = if let Some(f) = &job.html_file {
+    let (src, source_path) = if let Some(f) = &job.html_file {
         let p = resolve_relative(job.base_dir.as_deref(), f);
-        std::fs::read_to_string(&p)
-            .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("htmlFile not found: {f}")))?
+        let text = std::fs::read_to_string(&p)
+            .map_err(|_| YamPdfError::new(RESOURCE_MISSING, "render", format!("htmlFile not found: {f}")))?;
+        (text, Some(p))
     } else {
-        job.html.clone().unwrap_or_default()
+        (job.html.clone().unwrap_or_default(), None)
     };
+    // The document's own directory, so its relative resources resolve
+    // against it and not against the temporary directory it is staged in.
+    let base = document_base_url(job, source_path.as_ref());
     let html = if css.is_empty() {
         src
     } else if src.contains("<head>") {
         src.replacen("<head>", &format!("<head>\n<style>{css}</style>"), 1)
     } else {
         format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+    };
+    let html = match &base {
+        Some(base) => inject_base(&html, base),
+        None => html,
     };
     // The contract's margin, applied to the DOCUMENT: it must survive a
     // document that styles its own page, and it must apply when the page
