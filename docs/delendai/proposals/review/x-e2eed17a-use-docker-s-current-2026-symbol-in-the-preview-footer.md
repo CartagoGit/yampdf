@@ -40,7 +40,7 @@ The footer currently reproduces the portfolio's older Simple Icons Docker mark (
 - **Status**: pending
 - **Files**: `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Source the exact current symbol path from Docker's official media-resources page (`#dk-symbol`): viewBox `0 0 1252 757.78` and one `currentColor` path. Render it locally with Base `#6172FF`, a 24px CSS height and preserved 1252:757.78 aspect ratio. Add a Docker-specific profile class so only that link grows horizontally; keep the other profile buttons and all links unchanged. Do not copy or modify the portfolio repository; it remains a reference for layout, but its #2496ed asset is explicitly not the current official mark.
+- **Decisions**: Use the exact current Docker 2026 symbol geometry from the official #dk-symbol, but render it through the footer's common profile-icon styling: currentColor, 19x19 SVG box, 36x36 link control, and no Docker-specific class or size rule.
 - acceptance:
   - "`bun test tools/scripts/preview/preview.spec.ts tools/scripts/preview/design.spec.ts --bail` exits 0 and proves the official Docker path, Base color, symbol viewBox, 24px minimum height, URL, and footer behavior."
   - "`bunx tsc --noEmit` exits 0 after the Docker symbol change."
