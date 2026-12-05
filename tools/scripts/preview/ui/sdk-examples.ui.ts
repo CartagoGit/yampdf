@@ -5,6 +5,7 @@ export type PreviewOperation = 'off' | 'count' | 'data';
 export interface SdkExampleInput {
 	html: string;
 	css: string;
+	styleType?: 'css' | 'scss' | 'sass';
 	size: string | [string, string];
 	count: number;
 	dataJson: string;
@@ -13,7 +14,7 @@ export interface SdkExampleInput {
 function source(input: SdkExampleInput): Record<string, unknown> {
 	return {
 		html: input.html,
-		styles: [{ type: 'css', content: input.css }],
+		styles: [{ type: input.styleType ?? 'css', content: input.css }],
 		size: input.size,
 	};
 }
@@ -33,7 +34,7 @@ function tsExample(operation: PreviewOperation, input: SdkExampleInput): string 
 		return `import { repeat, save } from 'yampdf';\n\nconst source = ${job};\nconst pdf = repeat({ repeat: { count: ${input.count}, ...source } });\nsave(pdf, './output.pdf');`;
 	}
 	if (operation === 'data') {
-		return `import { repeat, save } from 'yampdf';\n\nconst data = ${JSON.stringify(dataValue(input.dataJson), null, 2)};\nconst pdf = await repeat({\n  repeat: {\n    data,\n    template: (item, index) => ({\n      html: \`<main>\${item.name ?? index}</main>\`,\n      styles: [{ type: 'css', content: ${JSON.stringify(input.css)} }],\n      size: ${JSON.stringify(input.size)},\n    }),\n  },\n});\nsave(pdf, './output.pdf');`;
+		return `import { repeat, save } from 'yampdf';\n\nconst data = ${JSON.stringify(dataValue(input.dataJson), null, 2)};\nconst pdf = await repeat({\n  repeat: {\n    data,\n    template: (item, index) => ({\n      html: \`<main>\${item.name ?? index}</main>\`,\n      styles: [{ type: ${JSON.stringify(input.styleType ?? 'css')}, content: ${JSON.stringify(input.css)} }],\n      size: ${JSON.stringify(input.size)},\n    }),\n  },\n});\nsave(pdf, './output.pdf');`;
 	}
 	return `import { render, save } from 'yampdf';\n\nconst pdf = render(${job});\nsave(pdf, './output.pdf');`;
 }
@@ -56,7 +57,7 @@ function phpExample(operation: PreviewOperation, input: SdkExampleInput): string
 		return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n$source = ${job};\n$pdf = repeat(['count' => ${input.count}, 'source' => $source]);\nsave($pdf, __DIR__ . '/output.pdf');`;
 	}
 	if (operation === 'data') {
-		return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n$data = ${phpArray(dataValue(input.dataJson))};\n$pdf = repeat([\n  'data' => $data,\n  'template' => static fn ($item, $index) => [\n    'html' => '<main>' . ($item['name'] ?? $index) . '</main>',\n    'styles' => [['type' => 'css', 'content' => ${JSON.stringify(input.css)}]],\n    'size' => ${phpArray(input.size)},\n  ],\n]);\nsave($pdf, __DIR__ . '/output.pdf');`;
+		return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n$data = ${phpArray(dataValue(input.dataJson))};\n$pdf = repeat([\n  'data' => $data,\n  'template' => static fn ($item, $index) => [\n    'html' => '<main>' . ($item['name'] ?? $index) . '</main>',\n    'styles' => [['type' => ${JSON.stringify(input.styleType ?? 'css')}, 'content' => ${JSON.stringify(input.css)}]],\n    'size' => ${phpArray(input.size)},\n  ],\n]);\nsave($pdf, __DIR__ . '/output.pdf');`;
 	}
 	return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\render;\nuse function YamPdf\\save;\n\n$pdf = render(${job});\nsave($pdf, __DIR__ . '/output.pdf');`;
 }
@@ -67,7 +68,7 @@ function pythonExample(operation: PreviewOperation, input: SdkExampleInput): str
 		return `from yampdf import repeat, save\n\nsource = ${job}\npdf = repeat(count=${input.count}, source=source)\nsave(pdf, 'output.pdf')`;
 	}
 	if (operation === 'data') {
-		return `from yampdf import repeat, save\n\ndata = ${JSON.stringify(dataValue(input.dataJson), null, 2)}\npdf = repeat(\n    data=data,\n    template=lambda item, index: {\n        'html': f'<main>{item.get("name", index)}</main>',\n        'styles': [{'type': 'css', 'content': ${JSON.stringify(input.css)}}],\n        'size': ${JSON.stringify(input.size)},\n    },\n)\nsave(pdf, 'output.pdf')`;
+		return `from yampdf import repeat, save\n\ndata = ${JSON.stringify(dataValue(input.dataJson), null, 2)}\npdf = repeat(\n    data=data,\n    template=lambda item, index: {\n        'html': f'<main>{item.get("name", index)}</main>',\n        'styles': [{'type': ${JSON.stringify(input.styleType ?? 'css')}, 'content': ${JSON.stringify(input.css)}}],\n        'size': ${JSON.stringify(input.size)},\n    },\n)\nsave(pdf, 'output.pdf')`;
 	}
 	return `from yampdf import render, save\n\npdf = render(${job})\nsave(pdf, 'output.pdf')`;
 }
@@ -85,7 +86,7 @@ function cJob(operation: PreviewOperation, input: SdkExampleInput): string {
 			contractVersion: 0,
 			operation: 'render',
 			html: `<main>${typeof item === 'object' && item && 'name' in item ? String((item as { name: unknown }).name) : index}</main>`,
-			styles: [{ type: 'css', content: input.css }],
+			styles: [{ type: input.styleType ?? 'css', content: input.css }],
 			size: input.size,
 		}));
 		return JSON.stringify({ contractVersion: 0, operation: 'renderBatch', documents: docs });

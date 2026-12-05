@@ -67,7 +67,7 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced (examples, localization, size, operation, preset, SDK language)', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
 	});
 });
 

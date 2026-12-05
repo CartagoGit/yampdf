@@ -327,7 +327,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('id="sdkExample"');
 		expect(htmlText).toContain('class="result-body"');
 		expect(htmlText).toContain('class="measure-rail"');
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'openPdf', 'downloadPdf']) {
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
@@ -340,7 +340,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(brandMark![1]).not.toContain('box-shadow:');
 	});
 	test('local icon vocabulary renders profile marks with the official Docker 2026 symbol', () => {
-		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fit-page-height', 'fit-all-pages', 'reset-view', 'fullscreen', 'external-link', 'download'] as const) {
+		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fit-page-height', 'fit-all-pages', 'reset-view', 'refresh', 'template-save', 'upload', 'fullscreen', 'external-link', 'download'] as const) {
 			const svg = uiIcon(name);
 			expect(svg).toContain('<svg');
 			expect(svg).toContain('aria-hidden="true"');
@@ -403,7 +403,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
 		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
-		expect(appText.indexOf('const job = buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
 		expect(appText).toContain('finalPdfReady = false');
 		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');

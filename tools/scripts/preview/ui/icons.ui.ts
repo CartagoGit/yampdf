@@ -9,6 +9,9 @@ export type UiIconName =
 	| 'fit-page-height'
 	| 'fit-all-pages'
 	| 'reset-view'
+	| 'refresh'
+	| 'template-save'
+	| 'upload'
 	| 'fullscreen'
 	| 'language'
 	| 'palette'
@@ -35,6 +38,9 @@ const UI_ICONS: Record<UiIconName, IconDefinition> = {
 	'fit-page-height': { content: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="m9 8 3-3 3 3M9 16l3 3 3-3M12 5v14"/>' },
 	'fit-all-pages': { content: '<path d="M8 3h11v15H8zM5 6H3v15h11"/><path d="m10 8 3-3 3 3M10 13l3 3 3-3M13 5v11"/>' },
 	'reset-view': { content: '<path d="M4 4v5h5M4.8 9A8 8 0 1 1 5 17"/><path d="M9 9h6v6H9z"/>' },
+	refresh: { content: '<path d="M20 6v5h-5"/><path d="M4 18v-5h5"/><path d="M5.6 9a7 7 0 0 1 11.7-2.7L20 11M4 13l2.7 4.7A7 7 0 0 0 18.4 15"/>' },
+	'template-save': { content: '<path d="M5 3h10l4 4v14H5z"/><path d="M8 3v6h6M8 15h8M12 11v8"/>' },
+	upload: { content: '<path d="M12 16V4m-4 4 4-4 4 4"/><path d="M5 14v5a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-5"/>' },
 	fullscreen: { content: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>' },
 	language: { content: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>' },
 	palette: { content: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 0-4H13a1.5 1.5 0 0 1 0-3h2.5A5.5 5.5 0 0 0 21 8.5 5.5 5.5 0 0 0 15.5 3H12Z"/><circle cx="7.5" cy="10" r=".8"/><circle cx="9.5" cy="6.8" r=".8"/><circle cx="14" cy="6.5" r=".8"/>' },

@@ -3,8 +3,8 @@
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightSdk } from './highlight.ui.ts';
-import { formatHtml, formatCss } from './format.ui.ts';
-import { allExamples, saveUserExample, loadUserExamples, type Example, type StorageAdapter } from './examples.ui.ts';
+import { formatHtml, formatStyle } from './format.ui.ts';
+import { allExamples, saveUserExample, loadUserExamples, exportUserExamples, importUserExamples, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { renderPdfToCanvases, type PdfFitMode } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
@@ -12,12 +12,14 @@ import { uiIcon, type UiIconName } from './icons.ui.ts';
 import { sdkExample, type PreviewOperation, type SdkLanguage } from './sdk-examples.ui.ts';
 import { findRepeatPreset, suggestRepeatPreset, type RepeatPresetId } from './repeat-presets.ui.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
+import { compilePreviewStyle } from './style-compiler.ui.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');
 const css = $<HTMLTextAreaElement>('css');
 const htmlHl = $<HTMLPreElement>('htmlHl');
 const cssHl = $<HTMLPreElement>('cssHl');
+const styleType = $<HTMLSelectElement>('styleType');
 const size = $<HTMLSelectElement>('size');
 const customSizeFields = $<HTMLDivElement>('customSizeFields');
 const customSizeWidth = $<HTMLInputElement>('customSizeWidth');
@@ -38,6 +40,14 @@ const savePath = $<HTMLInputElement>('savePath');
 const overwrite = $<HTMLInputElement>('overwrite');
 const exampleDialog = $<HTMLDialogElement>('exampleDialog');
 const exampleName = $<HTMLInputElement>('exampleName');
+const templateHtmlCount = $<HTMLElement>('templateHtmlCount');
+const templateStyleCount = $<HTMLElement>('templateStyleCount');
+const templateHtmlPreview = $<HTMLPreElement>('templateHtmlPreview');
+const templateStylePreview = $<HTMLPreElement>('templateStylePreview');
+const exportTemplatesBtn = $<HTMLButtonElement>('exportTemplates');
+const importTemplatesBtn = $<HTMLButtonElement>('importTemplates');
+const importTemplatesFile = $<HTMLInputElement>('importTemplatesFile');
+const templateTransferStatus = $<HTMLParagraphElement>('templateTransferStatus');
 const viewerEl = $<HTMLDivElement>('viewer');
 const resultPanel = document.querySelector('.result-panel') as HTMLElement;
 const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
@@ -119,19 +129,28 @@ function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 	lastCodeState = { key, kind };
 	renderCodeState();
 }
-function renderSdkExample(): void {
+let sdkRenderRevision = 0;
+async function renderSdkExample(): Promise<void> {
 	if (!sdkExampleEl || !sdkLangSel || !repeatModeSel) return;
-	const language = sdkLangSel.value as SdkLanguage;
-	sdkExampleEl.innerHTML = highlightSdk(
-		sdkExample(language, repeatModeSel.value as PreviewOperation, {
-			html: html.value,
-			css: css.value,
-			size: sizeValue() ?? ['100mm', '50mm'],
-			count: Math.max(1, Math.min(1000, Number(repeatCountInput.value) || 1)),
-			dataJson: repeatDataTa.value,
-		}),
-		language,
-	);
+	const revision = ++sdkRenderRevision;
+	try {
+		const style = await compilePreviewStyle(styleType.value as StyleLanguage, css.value);
+		if (revision !== sdkRenderRevision) return;
+		const language = sdkLangSel.value as SdkLanguage;
+		sdkExampleEl.innerHTML = highlightSdk(
+			sdkExample(language, repeatModeSel.value as PreviewOperation, {
+				html: html.value,
+				css: style.content,
+				styleType: style.type,
+				size: sizeValue() ?? ['100mm', '50mm'],
+				count: Math.max(1, Math.min(1000, Number(repeatCountInput.value) || 1)),
+				dataJson: repeatDataTa.value,
+			}),
+			language,
+		);
+	} catch {
+		if (revision === sdkRenderRevision) sdkExampleEl.textContent = '';
+	}
 }
 
 /* ---------- i18n / theme ---------- */
@@ -157,7 +176,7 @@ function applyI18n(): void {
 	syncDropdowns();
 	appFooter.innerHTML = footerHtml(lang);
 	renderCodeState();
-	renderSdkExample();
+	void renderSdkExample();
 	void health();
 }
 function applyTheme(animate = false): void {
@@ -255,6 +274,7 @@ function loadExample(id: string): void {
 	if (!ex) return;
 	html.value = ex.html;
 	css.value = ex.css;
+	styleType.value = ex.styleType ?? 'css';
 	applyPageSize(ex.size);
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
@@ -265,8 +285,17 @@ function loadExample(id: string): void {
 	markPreviewDirty();
 }
 examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExample(examplesSel.value); });
+function renderTemplatePreview(): void {
+	templateHtmlCount.textContent = `${html.value.length}`;
+	templateStyleCount.textContent = `${styleType.value.toUpperCase()} · ${css.value.length}`;
+	templateHtmlPreview.textContent = html.value;
+	templateStylePreview.textContent = css.value;
+}
 $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
-	exampleName.value = '';
+	const selected = allExamples(storage).find((example) => example.id === examplesSel.value);
+	exampleName.value = selected && !selected.builtin ? (selected.name[lang] || selected.name.en) : '';
+	templateTransferStatus.textContent = '';
+	renderTemplatePreview();
 	exampleDialog.showModal();
 	exampleName.focus();
 });
@@ -276,10 +305,49 @@ $<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
 	if (!name) { exampleName.focus(); return; }
 	const savedSize = sizeValue();
 	if (!savedSize) { setStatus('customSizeInvalid', 'error'); return; }
-	saveUserExample(storage, { name: { en: name, es: name }, html: html.value, css: css.value, size: savedSize });
+	const saved = saveUserExample(storage, {
+		name: { en: name, es: name },
+		html: html.value,
+		css: css.value,
+		styleType: styleType.value as StyleLanguage,
+		size: savedSize,
+	});
 	exampleDialog.close();
 	fillExamples();
+	examplesSel.value = saved.id;
+	syncDropdowns();
 	setStatus('exampleSaved', 'ok', `: ${name}`);
+});
+exportTemplatesBtn.addEventListener('click', () => {
+	const frame = document.createElement('iframe');
+	frame.name = `template-export-${Date.now()}`;
+	frame.hidden = true;
+	const form = document.createElement('form');
+	form.method = 'post';
+	form.action = '/api/templates/export';
+	form.target = frame.name;
+	const archive = document.createElement('input');
+	archive.type = 'hidden';
+	archive.name = 'archive';
+	archive.value = exportUserExamples(storage);
+	form.append(archive);
+	document.body.append(frame, form);
+	form.submit();
+	setTimeout(() => { form.remove(); frame.remove(); }, 2000);
+	templateTransferStatus.textContent = `${t('templatesExported', lang)} · ${loadUserExamples(storage).length}`;
+});
+importTemplatesBtn.addEventListener('click', () => importTemplatesFile.click());
+importTemplatesFile.addEventListener('change', async () => {
+	const file = importTemplatesFile.files?.[0];
+	if (!file) return;
+	try {
+		const result = importUserExamples(storage, await file.text());
+		fillExamples();
+		templateTransferStatus.textContent = `${t('templatesImported', lang)}: ${result.imported}; ${result.skipped} ${t('templatesSkipped', lang)}`;
+	} catch {
+		templateTransferStatus.textContent = t('templateImportInvalid', lang);
+	}
+	importTemplatesFile.value = '';
 });
 
 /* ---------- format (real Prettier) ---------- */
@@ -295,7 +363,11 @@ async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: s
 	}
 }
 $<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
-$<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat(css, cssHl, formatCss, highlightCss));
+$<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat(css, cssHl, (source) => formatStyle(source, styleType.value as StyleLanguage), highlightCss));
+styleType.addEventListener('change', () => {
+	syncHighlight(css, cssHl, highlightCss);
+	markPreviewDirty();
+});
 
 /* ---------- health ---------- */
 async function health(): Promise<void> {
@@ -395,17 +467,46 @@ repeatTemplateTa.addEventListener('input', () => {
 repeatPresetSel.addEventListener('change', () => {
 	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value as RepeatPresetId);
 });
-sdkLangSel.addEventListener('change', renderSdkExample);
+sdkLangSel.addEventListener('change', () => void renderSdkExample());
 livePreview.addEventListener('change', () => {
 	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
 	scheduleLivePreview();
 });
 
 interface RepeatDoc { html: string; styles?: { type: string; content?: string; file?: string }[]; size?: string | [string, string] }
+async function resolveStyle(type: string, content: string, notify: boolean): Promise<{ type: string; content: string } | null> {
+	try {
+		if (type === 'css' || type === 'scss' || type === 'sass' || type === 'less') {
+			return await compilePreviewStyle(type, content);
+		}
+		return { type, content };
+	} catch (error) {
+		if (notify) setStatus('styleCompileError', 'error', `: ${String((error as Error).message ?? error).slice(0, 180)}`);
+		return null;
+	}
+}
+async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Promise<RepeatDoc | null> {
+	if (!document.styles) return document;
+	const styles: { type: string; content?: string; file?: string }[] = [];
+	for (const style of document.styles) {
+		if (style.type === 'less') {
+			if (style.content === undefined) {
+				if (notify) setStatus('styleCompileError', 'error');
+				return null;
+			}
+			const resolved = await resolveStyle('less', style.content, notify);
+			if (!resolved) return null;
+			styles.push(resolved);
+		} else {
+			styles.push(style);
+		}
+	}
+	return { ...document, styles };
+}
 /** Build the neutral job for the current repeat mode. The data+template
  * callback runs HERE (browser host) — never shipped to the engine, exactly
- * like the SDK contract. Errors cancel with a friendly status. */
-function buildRepeatJob(notify = true): Record<string, unknown> | null {
+ * like the SDK contract. Less is resolved to CSS before crossing the API. */
+async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 	const mode = repeatModeSel.value;
 	if (mode !== 'data' && !html.value.trim()) {
 		if (notify) setStatus('emptyHtml', 'error');
@@ -416,7 +517,9 @@ function buildRepeatJob(notify = true): Record<string, unknown> | null {
 		if (notify) setStatus('customSizeInvalid', 'error');
 		return null;
 	}
-	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: resolvedSize };
+	const baseStyle = await resolveStyle(styleType.value, css.value, notify);
+	if (!baseStyle) return null;
+	const base = { html: html.value, styles: [baseStyle], size: resolvedSize };
 	if (mode === 'count') {
 		const count = Math.max(1, Math.min(1000, Math.floor(Number(repeatCountInput.value) || 1)));
 		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
@@ -436,8 +539,10 @@ function buildRepeatJob(notify = true): Record<string, unknown> | null {
 		const documents: RepeatDoc[] = [];
 		for (let i = 0; i < data.length; i++) {
 			try {
-				const document = fn(data[i], i);
-				if (!document || typeof document !== 'object') throw new Error(t('repeatBadTemplate', lang));
+				const generated = fn(data[i], i);
+				if (!generated || typeof generated !== 'object') throw new Error(t('repeatBadTemplate', lang));
+				const document = await resolveDocumentStyles(generated, notify);
+				if (!document) return null;
 				documents.push(document);
 			} catch (e) {
 				if (notify) setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)} ${i}: ${String((e as Error).message ?? e).slice(0, 160)}`);
@@ -460,11 +565,9 @@ function scheduleLivePreview(): void {
 	cancelAutoPreview();
 	if (!livePreview.checked) {
 		setCodeState('previewPaused', 'idle');
-		setStatus('previewPaused', '');
 		return;
 	}
 	setCodeState('previewWaiting', 'idle');
-	setStatus('previewWaiting', 'busy');
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
 function markPreviewDirty(): void {
@@ -473,20 +576,18 @@ function markPreviewDirty(): void {
 	measures.innerHTML = '';
 	saveBtn.disabled = true;
 	setViewerEnabled(Boolean(lastPdf), false);
-	renderSdkExample();
+	void renderSdkExample();
 	scheduleLivePreview();
 }
 async function renderLivePreview(): Promise<void> {
-	const job = buildRepeatJob(false);
+	const job = await buildRepeatJob(false);
 	if (!job) {
 		setCodeState('previewBlocked', 'error');
-		setStatus('previewBlocked', 'error');
 		return;
 	}
 	const revision = ++autoPreviewRevision;
 	autoPreviewController = new AbortController();
 	setCodeState('previewUpdating', 'busy');
-	setStatus('previewUpdating', 'busy');
 	try {
 		const response = await fetch('/api/preview', {
 			method: 'POST',
@@ -508,7 +609,6 @@ async function renderLivePreview(): Promise<void> {
 		if (revision !== autoPreviewRevision) return;
 		setViewerEnabled(true, finalPdfReady);
 		setCodeState('previewApplied', 'ok');
-		setStatus('previewApplied', 'ok');
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') return;
 		if (revision === autoPreviewRevision) {
@@ -520,7 +620,7 @@ async function renderLivePreview(): Promise<void> {
 }
 
 renderBtn.addEventListener('click', async () => {
-	const job = buildRepeatJob();
+	const job = await buildRepeatJob();
 	if (!job) return;
 	cancelAutoPreview();
 	finalPdfReady = false;
@@ -680,7 +780,7 @@ $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
-for (const sel of [examplesSel, langSel, themeSel, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }
 wireFoldouts();

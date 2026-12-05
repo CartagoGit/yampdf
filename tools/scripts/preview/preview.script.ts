@@ -107,6 +107,24 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					const s = nativeEngineStatus();
 					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
 				}
+				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
+					const form = await req.formData();
+					const archive = String(form.get('archive') ?? '');
+					if (archive.length === 0 || archive.length > 5_000_000) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					const parsed = JSON.parse(archive) as { format?: unknown; templates?: unknown };
+					if (parsed.format !== 'yampdf-templates' || !Array.isArray(parsed.templates)) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					return new Response(archive, {
+						headers: {
+							'content-type': 'application/json; charset=utf-8',
+							'content-disposition': 'attachment; filename="yampdf-templates.json"',
+							'cache-control': 'no-store',
+						},
+					});
+				}
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;
 					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });

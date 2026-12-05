@@ -44,7 +44,7 @@ describe('repeat panel wiring', () => {
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('repeatModeSel');
-		expect(app).toContain('[examplesSel, langSel, themeSel, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');

@@ -29,9 +29,12 @@
 			<div class="global-controls">
 				<label class="field field-examples">
 					<span class="field-label"><span class="field-icon" data-ui-icon="sparkles"></span><span data-i18n="examplesLabel">Examples</span></span>
-					<select id="examples">
-						<option value="" data-i18n="examplesPlaceholder">Load an example…</option>
-					</select>
+					<div class="examples-control">
+						<select id="examples">
+							<option value="" data-i18n="examplesPlaceholder">Load an example…</option>
+						</select>
+						<button id="saveExample" class="icon-btn" data-i18n-title="saveExampleTitle" data-i18n-aria-label="saveExampleTitle" title="Save the current code as a template" aria-label="Save the current code as a template"><span class="button-icon" data-ui-icon="template-save"></span></button>
+					</div>
 				</label>
 				<label class="field field-compact">
 					<span class="field-label"><span class="field-icon" data-ui-icon="language"></span><span data-i18n="language">Language</span></span>
@@ -59,18 +62,10 @@
 					<h2 id="editorTitle" data-i18n="editorPanel">Editor</h2>
 				</div>
 				<div class="panel-actions">
-					<button id="saveExample" class="mini icon-text-btn" data-i18n-title="saveExampleTitle" data-i18n-aria-label="saveExampleTitle" title="Save current HTML/CSS as a personal example" aria-label="Save current HTML/CSS as a personal example">
-						<span class="button-icon" data-ui-icon="save"></span>
-						<span data-i18n="saveExampleBtn">Save as example</span>
-					</button>
-					<button id="render" class="primary icon-text-btn">
-						<span class="button-icon" data-ui-icon="sparkles"></span>
+					<button id="render" class="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render PDF" aria-label="Render PDF">
+						<span class="button-icon" data-ui-icon="refresh"></span>
 						<span class="render-spinner" aria-hidden="true"></span>
-						<span id="renderLabel" data-i18n="renderBtn">Render PDF</span>
-					</button>
-					<button id="save" class="ghost icon-text-btn" disabled>
-						<span class="button-icon" data-ui-icon="download"></span>
-						<span data-i18n="saveBtn">Save PDF…</span>
+						<span id="renderLabel" class="sr-only" data-i18n="renderBtn">Render PDF</span>
 					</button>
 				</div>
 			</div>
@@ -97,17 +92,27 @@
 					<div class="foldout-head">
 						<button class="foldout-toggle" type="button" data-foldout-toggle aria-expanded="true" aria-controls="cssFoldoutContent">
 							<span class="foldout-chevron" aria-hidden="true"></span>
-							<span data-i18n="cssLabel">CSS</span>
+							<span data-i18n="styleLabel">Stylesheet</span>
 						</button>
-						<button id="formatCss" class="mini icon-text-btn" data-i18n-title="formatCssTitle" title="Format CSS (Prettier)">
-							<span class="button-icon" data-ui-icon="sparkles"></span>
-							<span data-i18n="formatBtn">Format</span>
-						</button>
+						<div class="foldout-actions">
+							<label class="style-picker"><span class="sr-only" data-i18n="styleLabel">Stylesheet</span>
+								<select id="styleType" data-i18n-aria-label="styleLabel" aria-label="Stylesheet">
+									<option value="css">CSS</option>
+									<option value="scss">SCSS</option>
+									<option value="less">Less</option>
+									<option value="sass">Sass</option>
+								</select>
+							</label>
+							<button id="formatCss" class="mini icon-text-btn" data-i18n-title="formatCssTitle" title="Format stylesheet (Prettier)">
+								<span class="button-icon" data-ui-icon="sparkles"></span>
+								<span data-i18n="formatBtn">Format</span>
+							</button>
+						</div>
 					</div>
 					<div id="cssFoldoutContent" class="foldout-content"><div class="foldout-inner">
 						<div class="editor">
 							<pre id="cssHl" aria-hidden="true"></pre>
-							<textarea id="css" spellcheck="false" data-i18n-aria-label="cssLabel" aria-label="CSS"></textarea>
+							<textarea id="css" spellcheck="false" data-i18n-aria-label="styleLabel" aria-label="Stylesheet"></textarea>
 						</div>
 					</div></div>
 				</section>
@@ -212,6 +217,7 @@
 							<button id="resetView" class="icon-btn" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span class="button-icon" data-ui-icon="reset-view"></span></button>
 							<span class="vsep" aria-hidden="true"></span>
 							<button id="fullscreen" class="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span class="button-icon" data-ui-icon="fullscreen"></span></button>
+							<button id="save" class="icon-btn" data-i18n-title="saveBtn" data-i18n-aria-label="saveBtn" title="Save PDF…" aria-label="Save PDF…" disabled><span class="button-icon" data-ui-icon="save"></span></button>
 							<a id="openPdf" class="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span class="button-icon" data-ui-icon="external-link"></span></a>
 							<a id="downloadPdf" class="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span class="button-icon" data-ui-icon="download"></span></a>
 						</div>
@@ -246,14 +252,29 @@
 		</div>
 	</dialog>
 
-	<dialog id="exampleDialog">
-		<h2 data-i18n="saveExampleBtn">Save as example</h2>
-		<label><span data-i18n="exampleNameLabel">Example name</span>
+	<dialog id="exampleDialog" class="template-dialog">
+		<h2 data-i18n="templateDialogTitle">Save as template</h2>
+		<p class="dialog-copy" data-i18n="templateDialogHelp">The current HTML and stylesheet code will be saved locally as a reusable template.</p>
+		<label><span data-i18n="templateNameLabel">Template name</span>
 			<input type="text" id="exampleName" maxlength="60">
 		</label>
+		<div class="template-code-summary" aria-live="polite">
+			<div><span data-i18n="htmlLabel">HTML</span><strong id="templateHtmlCount">0</strong><pre id="templateHtmlPreview"></pre></div>
+			<div><span data-i18n="styleLabel">Stylesheet</span><strong id="templateStyleCount">0</strong><pre id="templateStylePreview"></pre></div>
+		</div>
+		<section class="template-transfer" aria-labelledby="templateTransferTitle">
+			<h3 id="templateTransferTitle" data-i18n="templateTransferTitle">Move templates between computers or repositories</h3>
+			<p class="dialog-copy" data-i18n="templateTransferHelp">Export all personal templates as JSON, or import and merge a YamPdf template file.</p>
+			<div class="template-transfer-actions">
+				<button id="exportTemplates" class="ghost icon-text-btn"><span class="button-icon" data-ui-icon="download"></span><span data-i18n="exportTemplates">Export templates</span></button>
+				<button id="importTemplates" class="ghost icon-text-btn" type="button"><span class="button-icon" data-ui-icon="upload"></span><span data-i18n="importTemplates">Import templates</span></button>
+				<input id="importTemplatesFile" type="file" accept="application/json,.json" hidden>
+			</div>
+			<p id="templateTransferStatus" class="template-transfer-status" role="status" aria-live="polite"></p>
+		</section>
 		<div class="row">
 			<button id="exampleCancel" class="ghost" data-i18n="cancel">Cancel</button>
-			<button id="exampleConfirm" data-i18n="confirmSave">Save</button>
+			<button id="exampleConfirm" data-i18n="saveTemplateBtn">Save template</button>
 		</div>
 	</dialog>
 	<script type="module" src="/app.js"></script>
