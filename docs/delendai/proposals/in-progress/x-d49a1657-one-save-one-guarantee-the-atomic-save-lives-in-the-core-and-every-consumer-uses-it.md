@@ -69,6 +69,17 @@ An independent audit compared the four save implementations against the core's a
   - "`bun run test:worker` exits 0 and a binding asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched"
   - "`bun run test:worker` exits 0 and the preview's own save endpoint keeps its behaviour: the same resolved path is returned to the caller"
 
+### S4 — The save never leaves a partial file, and the publish is atomic on every filesystem
+- **Status**: pending
+- **Files**: `core/tests/save_spec.rs`
+- **Gate**: type
+- **Decisions**: The core's save publishes the staged file with `renameat2(RENAME_NOREPLACE)` (Linux x64, a raw syscall like the engine's), falling back to an exclusive hard link and finally to an exclusive create. Every primitive decides the existence of the target in ONE filesystem step, so the no-overwrite guarantee stays ATOMIC. The kernel does the exclusive lookup itself, so the rename works on every filesystem that can rename, and it needs no extra space: a save onto a full filesystem still lands. The exclusive create is the only primitive that writes INTO the target, so it is the only place a truncated file can appear; it now removes what it created when the write fails, and a spec proves it by making the write fail under a file-size limit (the child process runs under `ulimit -f`, with SIGXFSZ ignored so the limit surfaces as an error instead of killing the process). SOURCE FILES: `core/src/io/save_service.rs` (the publish primitives and the unit specs). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/io/save_service.rs` is read as `src/io/save_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
+- acceptance:
+  - "`cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF"
+  - "`cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there"
+  - "`cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory"
+  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)"
+
 ## acceptance
 
 - `cargo test --release --test worker_save_spec -- --test-threads=1` exits 0 and the spec proves the worker writes the bytes through the core's atomic save: a refused overwrite answers IO_ERROR and the existing file keeps its bytes
@@ -83,3 +94,7 @@ An independent audit compared the four save implementations against the core's a
 - `bun run test:worker` exits 0 and the preview's save no longer contains its own existence check: the write happens in the core through the worker
 - `bun run test:worker` exits 0 and a binding asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched
 - `bun run test:worker` exits 0 and the preview's own save endpoint keeps its behaviour: the same resolved path is returned to the caller
+- `cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves a write that FAILS leaves no file behind: the target the failed save created is removed, so a failed save never leaves a truncated PDF
+- `cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there
+- `cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory
+- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)
