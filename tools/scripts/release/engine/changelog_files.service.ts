@@ -1,0 +1,150 @@
+#!/usr/bin/env bun
+// Release Engine — per-component changelogs. Each component keeps its own
+// changelog, written from the PLAN's own classification: the entries say
+// what a consumer of THAT component sees (the core version it now adopts,
+// the public symbols added, changed or removed) — never a hand-written
+// summary. The root CHANGELOG.md stays the project-level index.
+//
+// Tools convention §3.1 (TS+Bun).
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { join } from 'node:path';
+import type { Registry } from './registry.helper.ts';
+
+/** The changelog of a component lives next to it. */
+export function changelogPath(componentPath: string): string {
+	return `${componentPath}/CHANGELOG.md`;
+}
+
+/** The header every component changelog starts with. */
+function header(title: string, registry: string | null): string {
+	const where = registry ? ` (published on ${registry})` : '';
+	return `# ${title} — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan${where};
+nothing here is typed by hand.
+`;
+}
+
+/** One entry for one component release. */
+export function changelogEntry(plan: ChangelogFacts, adoptedCore: string | null): string {
+	const lines: string[] = [];
+	lines.push(`## ${plan.nextVersion} - ${new Date().toISOString().slice(0, 10)}`);
+	lines.push('');
+	const changed: string[] = [];
+	if (adoptedCore) changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
+	if (plan.apiChange.added.length) changed.push(`Added: ${plan.apiChange.added.join(', ')}.`);
+	if (plan.apiChange.changed.length) changed.push(`Changed: ${plan.apiChange.changed.join(', ')}.`);
+	if (plan.apiChange.deprecated.length) changed.push(`Deprecated: ${plan.apiChange.deprecated.join(', ')}.`);
+	if (plan.apiChange.removed.length) changed.push(`Removed: ${plan.apiChange.removed.join(', ')}.`);
+	if (!changed.length) changed.push(plan.reason);
+	lines.push('### Changed');
+	for (const c of changed) lines.push(`- ${c}`);
+	lines.push('');
+	return lines.join('\n');
+}
+
+/**
+ * The full changelog text for a component: its existing entries (kept) with
+ * the new one on top.
+ */
+/** The plan facts a changelog entry needs (narrower than ComponentPlan). */
+export interface ChangelogFacts {
+	nextVersion: string;
+	reason: string;
+	apiChange: { added: string[]; changed: string[]; deprecated: string[]; removed: string[] };
+}
+
+export function renderChangelog(
+	existing: string | null,
+	plan: ChangelogFacts,
+	title: string,
+	registry: string | null,
+	adoptedCore: string | null,
+): string {
+	const head = header(title, registry);
+	// Keep the PREVIOUS ENTRIES only: everything up to the first version
+	// heading is the old header block (title + preamble) and must be
+	// dropped, or it would be duplicated on every release.
+	const previous = existing ?? '';
+	const firstVersion = previous.indexOf('\n## ');
+	const body = firstVersion >= 0 ? previous.slice(firstVersion + 1) : '';
+	return `${head}\n${changelogEntry(plan, adoptedCore)}${body ? `\n${body}` : ''}`;
+}
+
+/**
+ * Write the per-component changelog entry for the version each component
+ * carries NOW (the ledger's version). The description comes from the plan's
+ * own classification: the public symbols added, changed or removed since
+ * the last release, and the core version a binding now adopts.
+ *
+ * The entries are appended under the newest version, so a component's
+ * changelog reads as its own release line.
+ */
+export function writeComponentChangelogs(
+	plan: { components: Array<{ component: string; reason: string; apiChange: { added: string[]; changed: string[]; deprecated: string[]; removed: string[] } }> },
+	registry: Registry,
+	versions: Record<string, string>,
+	coreVersion: string | null,
+	root: string,
+): string[] {
+	const written: string[] = [];
+	for (const entry of plan.components) {
+		const def = registry.components[entry.component];
+		if (!def || !def.publishable) continue;
+		const version = versions[entry.component];
+		if (!version) continue;
+		const path = changelogPath(def.path);
+		const abs = join(root, path);
+		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+		// Already documented? Then the changelog is already in step.
+		if (existing && existing.includes(`## ${version}`)) continue;
+		const plan2 = {
+			nextVersion: version,
+			reason: entry.reason,
+			apiChange: entry.apiChange,
+		};
+		// The core does not adopt a core: it IS the core. Only a component
+		// that depends on it mentions the core version.
+		const adopts = def.dependsOn.includes('core') ? coreVersion : null;
+		const text = renderChangelog(existing, plan2, def.title, def.registry, adopts);
+		writeFileSync(abs, text);
+		written.push(path);
+	}
+	return written;
+}
+
+/** A problem found while checking the per-component changelogs. */
+export interface ChangelogProblem {
+	component: string;
+	problem: string;
+}
+
+/**
+ * Every publishable component must have a changelog that mentions its
+ * current version. A component whose changelog is missing or stale is a
+ * release defect: the consumer would not know what changed.
+ */
+export function checkChangelogs(
+	registry: Registry,
+	versions: Record<string, string>,
+	root: string,
+): ChangelogProblem[] {
+	const problems: ChangelogProblem[] = [];
+	for (const [id, def] of Object.entries(registry.components)) {
+		if (!def.publishable) continue;
+		const path = changelogPath(def.path);
+		const abs = join(root, path);
+		if (!existsSync(abs)) {
+			problems.push({ component: id, problem: `${path} is missing — every publishable component keeps its own changelog` });
+			continue;
+		}
+		const text = readFileSync(abs, 'utf8');
+		const version = versions[id];
+		if (!version) continue;
+		if (!text.includes(`## ${version}`)) {
+			problems.push({ component: id, problem: `${path} does not mention the current version ${version}` });
+		}
+	}
+	return problems;
+}
