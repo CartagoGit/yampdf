@@ -289,19 +289,22 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(brandMark![1]).not.toContain('background:');
 		expect(brandMark![1]).not.toContain('box-shadow:');
 	});
-	test('local icon vocabulary renders profile marks, including a full-size Docker logo', () => {
+	test('local icon vocabulary renders profile marks with the official Docker 2026 symbol', () => {
 		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fullscreen', 'external-link', 'download'] as const) {
 			const svg = uiIcon(name);
 			expect(svg).toContain('<svg');
 			expect(svg).toContain('aria-hidden="true"');
 		}
 		const docker = profileIcon('docker');
-		expect(docker).toContain('fill="#2496ed"');
-		expect(docker).toContain('M13.983 11.078');
-		expect(docker).not.toContain('scale(.72)');
+		expect(docker).toContain('viewBox="0 0 1252 757.78"');
+		expect(docker).toContain('fill="#6172FF"');
+		expect(docker).toContain('M1077.76,0c-75.81');
+		expect(docker).not.toContain('M13.983 11.078');
+		expect(docker).not.toContain('#2496ed');
 		expect(docker).not.toContain('undefined');
 		const footer = footerHtml('es');
 		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length);
+		expect(footer).toContain('f-link f-link--docker');
 		expect(footer).toContain('Solo localhost');
 		expect(footer).toContain('Perfiles del autor');
 	});
@@ -311,6 +314,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('@media (max-width: 640px)');
 		expect(cssText).toContain('.viewer-workspace');
 		expect(cssText).toContain('.app-footer');
+		expect(cssText).toMatch(/\.f-link--docker\s*\{[^}]*width:\s*52px;[^}]*height:\s*40px;/s);
+		expect(cssText).toMatch(/\.f-link--docker \.profile-icon\s*\{[^}]*height:\s*24px;[^}]*aspect-ratio:\s*1252 \/ 757\.78;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
 			.map((match) => match[1]!.trim())

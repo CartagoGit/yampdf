@@ -56,7 +56,7 @@ export function copyrightLine(lang: Lang): string {
 /** Footer inner HTML (escaped, fixed catalog — no user input). */
 export function footerHtml(lang: Lang): string {
 	const links = PROFILE_LINKS.map(
-		(link) => `<a class="f-link" href="${link.href}" target="_blank" rel="noopener noreferrer" aria-label="${link.label}" title="${link.label}">${profileIcon(link.icon)}</a>`,
+		(link) => `<a class="f-link f-link--${link.id}" href="${link.href}" target="_blank" rel="noopener noreferrer" aria-label="${link.label}" title="${link.label}">${profileIcon(link.icon)}</a>`,
 	).join('');
 	return `<p class="f-copy">${copyrightLine(lang)}</p><p class="f-note">${t('footerLocalNote', lang)}</p><nav class="f-links" aria-label="${t('authorProfiles', lang)}">${links}</nav>`;
 }
