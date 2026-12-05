@@ -63,7 +63,7 @@ console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 // command that merely MENTIONS the engine (a reviewer's own command, a
 // grep, a log line) is not an engine, and counting it would fail a
 // healthy run.
-const ps = sh('sh', ['-c', "for d in /proc/[0-9]*; do readlink \"$d/exe\" 2>/dev/null; done | grep -c 'chrome-headless-shell' || true"]);
+const ps = sh('sh', ['-c', "ls -l /proc/[0-9]*/exe 2>/dev/null | grep -c 'chrome-headless-shell' || true"]);
 if (Number(ps.stdout.trim()) > 0) fail(`orphan engines: ${ps.stdout.trim()}`);
 console.log('· zero orphan engine processes');
 console.log(`WORKER PARITY PASS (native worker; TS ${tsPass}, Python ${pyPass}, PHP green)`);

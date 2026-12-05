@@ -2,12 +2,16 @@
 id: x-bfb09d23
 title: "The orphan check must not fail the gate for a reason that has nothing to do with the code"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:29:03.897Z
+last-transition-id: 4f3c9a87-63da-48a1-8357-d566909255dd
+last-correlation-id: 4f3c9a87-63da-48a1-8357-d566909255dd
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T16:39:44.719Z
 ---
 
 # x-bfb09d23 — The orphan check must not fail the gate for a reason that has nothing to do with the code
@@ -32,7 +36,7 @@ The worker parity gate failed on a machine under load with three timeouts, and t
 - global_gate: none
 
 ### S1 — The orphan check reads every executable in ONE process
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The check keeps its meaning and drops its cost: `ls -l /proc/[0-9]*/exe` prints the TARGET of every symlink in one process, and the target IS the executable path. The anti-vacuous proof is a real orphan: a process whose executable is a copy of sleep named chrome-headless-shell is counted by the new form exactly as the old one counted it (measured: 1 and 1), and the cost drops from 1.814 s to 0.064 s with 971 processes. A command line that merely MENTIONS the engine is still not an orphan: the check reads the executable, not the arguments. SOURCE FILES: the four files that carry the check (the TypeScript contract test, the Python contract test, the PHP contract test and the worker parity gate). They are declared in Files: none of them carries a `src/`-like segment, so the file-token resolver keeps them whole.
@@ -41,6 +45,10 @@ The worker parity gate failed on a machine under load with three timeouts, and t
   - "`bun run test:worker` exits 0 and the orphan check in the Python contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the orphan check in the PHP contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the worker parity gate's own orphan check reads every executable in ONE process, and a real leftover engine still fails the gate"
+- ledger: {"activeMs":14687,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":14687}
+- shipped-in: `d5e58b4c192c`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
