@@ -2,16 +2,16 @@
 id: x-88cfa336
 title: "The contract refuses a malformed job instead of panicking, and the inspect normalizes the rotation it applies"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T21:17:48.831Z
-last-transition-id: cee0896d-165f-4f2c-a607-9fefc79958ce
-last-correlation-id: cee0896d-165f-4f2c-a607-9fefc79958ce
-last-transition-from: ready
-last-transition-at: 2026-12-05T21:34:05.574Z
+last-transition-id: 7eb0f8df-4eeb-4318-a487-5104dd5a650a
+last-correlation-id: 7eb0f8df-4eeb-4318-a487-5104dd5a650a
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T21:40:32.729Z
 ---
 
 # x-88cfa336 — The contract refuses a malformed job instead of panicking, and the inspect normalizes the rotation it applies
@@ -36,7 +36,7 @@ An independent audit read the core and found two defects of the same kind: the t
 - global_gate: none
 
 ### S1 — The contract never panics on a malformed job
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/job_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Every entry of the documents array is checked to be an object BEFORE it is written to: the renderer stamps the operation into the document it is given, and stamping a number is a panic, not an error. A malformed entry is refused with INVALID_INPUT, the same code the other malformed jobs get, and the refusal names the entry. The repeat branch removes its repeat key without unwrapping, because the job it edits is a job it has already proved to be an object. SOURCE FILE: `core/src/contract/job_contract.rs` (the renderBatch branch and the repeat branch). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/contract/job_contract.rs` is read as `src/contract/job_contract.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -45,9 +45,12 @@ An independent audit read the core and found two defects of the same kind: the t
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a job whose documents array holds a string, a boolean, an array and a null is refused the same way, with the same code"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":49286,"agent":"qwen-4-max","at":"2026-12-05T21:34:16.286Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-88cfa336-S1/contract-panic","wallMs":49286}
+- shipped-in: `a7b1fc1f090e`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The inspect normalizes the rotation it applies
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/tests/inspect_geometry_spec.rs`
 - **Gate**: type
 - **Decisions**: The rotation a page inherits is NORMALIZED before it is applied: a reader turns the page by the rotation modulo 360, so -90 is 270 and 450 is 90. The inspect reports the box a reader SEES, so it applies the normalized rotation: a page turned -90 degrees shows its sides the other way round, exactly like a page turned 270 degrees. SOURCE FILE: `core/src/pdf/pdf_service.rs` (the helper that computes the physical box). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/pdf_service.rs` is read as `src/pdf/pdf_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -55,6 +58,10 @@ An independent audit read the core and found two defects of the same kind: the t
   - "`cd core && cargo test --release --test inspect_geometry_spec -- --test-threads=1` exits 0 and the spec proves the inspect reports the same size for a page turned -90 degrees as for one turned 270 degrees, and the same size for a page turned 450 degrees as for one turned 90 degrees"
   - "`cd core && cargo test --release --test inspect_geometry_spec -- --test-threads=1` exits 0 and the spec proves the inspect still reports the size it reported before: a page turned 0, 90, 180 or 270 degrees keeps its size"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":37685,"agent":"qwen-4-max","at":"2026-12-05T21:40:31.685Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-88cfa336-S2/inspect-rotation","wallMs":37685}
+- shipped-in: `3dc152ce2b96`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
