@@ -88,8 +88,12 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             //
             // The count is bounded: every page is a dictionary, and a job
             // that asks for ten billion of them would ask for ten billion
-            // dictionaries.
-            const MAX_REPEAT_PAGES: u64 = 100_000;
+            // dictionaries. The bound is on the TOTAL number of pages: the
+            // pages of the document multiplied by the count. The count is
+            // checked on its own FIRST, so that an absurd count is refused
+            // before the render, and the total is checked after it, because
+            // only the document knows how many pages it has.
+            const MAX_REPEAT_PAGES: u64 = crate::pdf::pdf_service::MAX_REPEAT_PAGES as u64;
             if count > MAX_REPEAT_PAGES {
                 return Err(YamPdfError::new(
                     INVALID_INPUT,
@@ -99,6 +103,17 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             }
             let parts = run_documents(&[source], recycle, opts)?;
             let single = parts.into_iter().next().unwrap();
+            let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
+            let total = pages.saturating_mul(count);
+            if total > MAX_REPEAT_PAGES {
+                return Err(YamPdfError::new(
+                    INVALID_INPUT,
+                    "repeat",
+                    format!(
+                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})"
+                    ),
+                ));
+            }
             crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")
         }
     }

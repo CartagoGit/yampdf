@@ -154,3 +154,207 @@ fn a_repeat_of_zero_is_refused() {
     let err = repeat(&source, 0, "repeat").expect_err("a repeat of zero must be refused");
     assert_eq!(err.code, "INVALID_INPUT");
 }
+
+/// A document of `pages` pages, each with a content stream that says its
+/// own name: page A says A, page B says B. The pages are told apart by
+/// what they draw, not by their position.
+fn document_with_pages_named(names: &[&str]) -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+    let pages_id = doc.new_object_id();
+    let mut kids: Vec<Object> = Vec::new();
+    for name in names {
+        let content_id = doc.new_object_id();
+        let mut content_dict = Dictionary::new();
+        let content = format!("BT /F1 24 Tf 20 40 Td ({name}) Tj ET\n");
+        content_dict.set("Length", Object::Integer(content.len() as i64));
+        doc.objects.insert(content_id, Object::Stream(Stream::new(content_dict, content.into_bytes())));
+
+        let page_id = doc.new_object_id();
+        let mut page = Dictionary::new();
+        page.set("Type", Object::Name(b"Page".to_vec()));
+        page.set("Parent", Object::Reference(pages_id));
+        page.set(
+            "MediaBox",
+            Object::Array(vec![
+                Object::Integer(0),
+                Object::Integer(0),
+                Object::Integer(200),
+                Object::Integer(100),
+            ]),
+        );
+        page.set("Contents", Object::Reference(content_id));
+        doc.objects.insert(page_id, Object::Dictionary(page));
+        kids.push(Object::Reference(page_id));
+    }
+    let mut pages = Dictionary::new();
+    pages.set("Type", Object::Name(b"Pages".to_vec()));
+    pages.set("Kids", Object::Array(kids));
+    pages.set("Count", Object::Integer(names.len() as i64));
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+
+    let catalog_id = doc.new_object_id();
+    doc.objects.insert(
+        catalog_id,
+        Object::Dictionary(Dictionary::from_iter(vec![
+            ("Type", Object::Name(b"Catalog".to_vec())),
+            ("Pages", Object::Reference(pages_id)),
+        ])),
+    );
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save");
+    out
+}
+
+/// What every page of a PDF DRAWS, in the order the pages come: the
+/// decompressed content stream of each page. Two pages that draw the same
+/// thing have the same entry.
+fn what_every_page_draws(pdf: &[u8]) -> Vec<String> {
+    let doc = Document::load_mem(pdf).expect("the PDF must load");
+    doc.get_pages()
+        .values()
+        .map(|id| {
+            let page = doc.get_object(*id).unwrap().as_dict().unwrap();
+            let content_id = page.get(b"Contents").unwrap().as_reference().unwrap();
+            let content = doc.get_object(content_id).unwrap().as_stream().unwrap();
+            let bytes = content.decompressed_content().expect("the content stream must decode");
+            String::from_utf8_lossy(&bytes).to_string()
+        })
+        .collect()
+}
+
+/// A one-page document whose PAGE TREE declares the CropBox, the Rotate
+/// and the UserUnit: the page itself declares none of them, so it inherits
+/// all three.
+fn page_that_inherits_its_geometry() -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+    let content_id = doc.new_object_id();
+    let mut content_dict = Dictionary::new();
+    let content = b"BT /F1 24 Tf 20 40 Td (inherited) Tj ET\n";
+    content_dict.set("Length", Object::Integer(content.len() as i64));
+    doc.objects.insert(content_id, Object::Stream(Stream::new(content_dict, content.to_vec())));
+
+    let pages_id = doc.new_object_id();
+    let page_id = doc.new_object_id();
+    let mut page = Dictionary::new();
+    page.set("Type", Object::Name(b"Page".to_vec()));
+    page.set("Parent", Object::Reference(pages_id));
+    page.set("Contents", Object::Reference(content_id));
+    doc.objects.insert(page_id, Object::Dictionary(page));
+
+    // the page tree carries the geometry the page inherits
+    let mut pages = Dictionary::new();
+    pages.set("Type", Object::Name(b"Pages".to_vec()));
+    pages.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+    pages.set("Count", Object::Integer(1));
+    pages.set(
+        "CropBox",
+        Object::Array(vec![
+            Object::Integer(10),
+            Object::Integer(20),
+            Object::Integer(110),
+            Object::Integer(70),
+        ]),
+    );
+    pages.set("Rotate", Object::Integer(90));
+    pages.set("UserUnit", Object::Real(2.0));
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+
+    let catalog_id = doc.new_object_id();
+    doc.objects.insert(
+        catalog_id,
+        Object::Dictionary(Dictionary::from_iter(vec![
+            ("Type", Object::Name(b"Catalog".to_vec())),
+            ("Pages", Object::Reference(pages_id)),
+        ])),
+    );
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save");
+    out
+}
+
+#[test]
+fn the_repeated_document_keeps_the_document_order() {
+    // A three-page document repeated twice reads A B C A B C: the source's
+    // page sequence once per repetition. It does NOT read A A A B B B,
+    // which is what a loop over the pages that duplicates each one in turn
+    // produces.
+    let source = document_with_pages_named(&["A", "B", "C"]);
+    let pdf = repeat(&source, 2, "repeat").expect("repeat must succeed");
+    let drawn = what_every_page_draws(&pdf);
+    assert_eq!(drawn.len(), 6, "the repeated document must have six pages");
+    let source_drawn = what_every_page_draws(&source);
+    assert_eq!(source_drawn.len(), 3, "the source must have three pages");
+    let mut expected: Vec<String> = Vec::new();
+    for _ in 0..2 {
+        expected.extend(source_drawn.iter().cloned());
+    }
+    assert_eq!(
+        drawn, expected,
+        "the repeated document must read the source's page sequence once per repetition"
+    );
+    // the order is the ORDER, not merely the same multiset
+    assert!(drawn[0].contains("(A)"), "the first page must draw A: {drawn:?}");
+    assert!(drawn[1].contains("(B)"), "the second page must draw B: {drawn:?}");
+    assert!(drawn[2].contains("(C)"), "the third page must draw C: {drawn:?}");
+    assert!(drawn[3].contains("(A)"), "the fourth page must draw A: {drawn:?}");
+    assert!(drawn[4].contains("(B)"), "the fifth page must draw B: {drawn:?}");
+    assert!(drawn[5].contains("(C)"), "the sixth page must draw C: {drawn:?}");
+}
+
+#[test]
+fn the_repeated_page_carries_what_the_page_inherits() {
+    // The repeated document has a FLAT page tree: the page it writes has
+    // no ancestor left to inherit from. So the CropBox, the Rotate and the
+    // UserUnit the source's page tree gave the page must be written on
+    // the repeated page itself, or the repeated document shows something
+    // else than the source shows.
+    let source = page_that_inherits_its_geometry();
+    let pdf = repeat(&source, 3, "repeat").expect("repeat must succeed");
+    let doc = Document::load_mem(&pdf).expect("the repeated PDF must load");
+    let pages = doc.get_pages();
+    assert_eq!(pages.len(), 3, "the repeated document must have three pages");
+    for (_num, id) in pages {
+        let page = doc.get_object(id).unwrap().as_dict().unwrap();
+        let crop = page.get(b"CropBox").expect("the repeated page must carry the CropBox");
+        let Object::Array(crop) = crop else { panic!("the CropBox must be an array") };
+        assert_eq!(crop.len(), 4, "the CropBox must have four corners");
+        assert_eq!(crop[0], Object::Integer(10), "the CropBox must be the inherited one");
+        assert_eq!(crop[3], Object::Integer(70), "the CropBox must be the inherited one");
+        assert_eq!(
+            page.get(b"Rotate").expect("the repeated page must carry the Rotate"),
+            &Object::Integer(90),
+            "the Rotate must be the inherited one"
+        );
+        assert_eq!(
+            page.get(b"UserUnit").expect("the repeated page must carry the UserUnit"),
+            &Object::Real(2.0),
+            "the UserUnit must be the inherited one"
+        );
+    }
+}
+
+#[test]
+fn a_repeat_that_asks_for_too_many_pages_is_refused() {
+    // The bound is on the TOTAL number of pages: three pages repeated
+    // 40 000 times is 120 000 pages, which is more than the bound allows
+    // even though the count alone is under it.
+    let source = document_with_pages_named(&["A", "B", "C"]);
+    let err = repeat(&source, 40_000, "repeat").expect_err("the repeat must be refused");
+    assert_eq!(err.code, "INVALID_INPUT", "the refusal must be INVALID_INPUT");
+    assert!(
+        err.message.contains("120000"),
+        "the message must name the total number of pages: {}",
+        err.message
+    );
+    // a repeat that fits is not refused
+    let ok = repeat(&source, 33_333, "repeat").expect("a repeat that fits must succeed");
+    assert_eq!(
+        Document::load_mem(&ok).unwrap().get_pages().len(),
+        99_999,
+        "the repeated document must have 99 999 pages"
+    );
+}
