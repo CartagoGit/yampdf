@@ -52,9 +52,9 @@ The server and engine currently generate valid PDFs, but the browser preview thr
   - "Less compiles locally to CSS; SCSS and Sass render through the existing core; exported SDK samples retain the resolved stylesheet type and remote Less imports are rejected."
   - "A personal template can be saved/renamed with HTML and stylesheet code, exported as an attachment, imported without content duplication, and reopened with its style type and size."
   - "The monochrome Cartago asset uses the supplied exact geometry, retains both semicircles, removes the outer frame and canvas margin, exposes no hex colors, and uses `currentColor`; the colored original remains a separate asset."
+- shipped-in: `26689ed2fdb3`
 - review-state: in_review
 - review-implementer: mai-code-2
-- shipped-in: `26689ed2fdb3`
 
 ## acceptance
 
