@@ -2,12 +2,16 @@
 id: x-af2aa6c8
 title: "The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T12:05:14.706Z
+last-transition-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-correlation-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-transition-from: ready
+last-transition-at: 2026-12-05T12:12:22.079Z
 ---
 
 # x-af2aa6c8 — The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source
