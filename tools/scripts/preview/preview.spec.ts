@@ -50,6 +50,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect(await response.text()).toBe(archive);
 		const invalid = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: JSON.stringify({ format: 'other', templates: [] }) }) });
 		expect(invalid.status).toBe(400);
+		const malformed = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: '{broken' }) });
+		expect(malformed.status).toBe(400);
 	});
 	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
 		const r = await fetch(`${server.url}/api/preview`, {
@@ -334,6 +336,20 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
 		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
 		expect(htmlText).toContain('id="optionsFoldoutContent"');
+		expect(htmlText).toContain('class="examples-control"');
+		expect(htmlText.indexOf('id="saveExample"')).toBeLessThan(htmlText.indexOf('<main class="workspace">'));
+		expect(htmlText).toContain('id="renderLabel" class="sr-only"');
+		expect(htmlText).toContain('id="styleType"');
+		expect(htmlText).toContain('value="scss"');
+		expect(htmlText).toContain('value="less"');
+		expect(htmlText).toContain('value="sass"');
+		const editorStart = htmlText.indexOf('class="panel editor-panel"');
+		const resultStart = htmlText.indexOf('class="panel result-panel"');
+		expect(htmlText.slice(editorStart, resultStart)).not.toContain('id="save"');
+		expect(htmlText.slice(resultStart)).toContain('id="save"');
+		for (const id of ['exampleDialog', 'templateHtmlPreview', 'templateStylePreview', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
+			expect(htmlText).toContain(`id="${id}"`);
+		}
 		expect(htmlText).toContain('id="sdkLang"');
 		expect(htmlText).toContain('id="sdkExample"');
 		expect(htmlText).toContain('class="result-body"');

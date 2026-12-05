@@ -4,7 +4,7 @@
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightSdk } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
-import { allExamples, saveUserExample, loadUserExamples, exportUserExamples, importUserExamples, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
+import { allExamples, saveUserExample, updateUserExample, loadUserExamples, exportUserExamples, importUserExamples, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { renderPdfToCanvases, type PdfFitMode } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
@@ -20,6 +20,7 @@ const css = $<HTMLTextAreaElement>('css');
 const htmlHl = $<HTMLPreElement>('htmlHl');
 const cssHl = $<HTMLPreElement>('cssHl');
 const styleType = $<HTMLSelectElement>('styleType');
+const formatStyleBtn = $<HTMLButtonElement>('formatCss');
 const size = $<HTMLSelectElement>('size');
 const customSizeFields = $<HTMLDivElement>('customSizeFields');
 const customSizeWidth = $<HTMLInputElement>('customSizeWidth');
@@ -89,6 +90,7 @@ let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
 let finalPdfReady = false;
 let lastPageCount = 0;
+let editingTemplateId: string | null = null;
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
@@ -293,6 +295,7 @@ function renderTemplatePreview(): void {
 }
 $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 	const selected = allExamples(storage).find((example) => example.id === examplesSel.value);
+	editingTemplateId = selected && !selected.builtin ? selected.id : null;
 	exampleName.value = selected && !selected.builtin ? (selected.name[lang] || selected.name.en) : '';
 	templateTransferStatus.textContent = '';
 	renderTemplatePreview();
@@ -305,13 +308,17 @@ $<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
 	if (!name) { exampleName.focus(); return; }
 	const savedSize = sizeValue();
 	if (!savedSize) { setStatus('customSizeInvalid', 'error'); return; }
-	const saved = saveUserExample(storage, {
+	const fields = {
 		name: { en: name, es: name },
 		html: html.value,
 		css: css.value,
 		styleType: styleType.value as StyleLanguage,
 		size: savedSize,
-	});
+	};
+	const saved = editingTemplateId
+		? updateUserExample(storage, editingTemplateId, fields) ?? saveUserExample(storage, fields)
+		: saveUserExample(storage, fields);
+	editingTemplateId = null;
 	exampleDialog.close();
 	fillExamples();
 	examplesSel.value = saved.id;
@@ -365,6 +372,7 @@ async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: s
 $<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
 $<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat(css, cssHl, (source) => formatStyle(source, styleType.value as StyleLanguage), highlightCss));
 styleType.addEventListener('change', () => {
+	formatStyleBtn.disabled = styleType.value === 'sass';
 	syncHighlight(css, cssHl, highlightCss);
 	markPreviewDirty();
 });
@@ -580,12 +588,13 @@ function markPreviewDirty(): void {
 	scheduleLivePreview();
 }
 async function renderLivePreview(): Promise<void> {
+	const revision = autoPreviewRevision;
 	const job = await buildRepeatJob(false);
+	if (revision !== autoPreviewRevision) return;
 	if (!job) {
 		setCodeState('previewBlocked', 'error');
 		return;
 	}
-	const revision = ++autoPreviewRevision;
 	autoPreviewController = new AbortController();
 	setCodeState('previewUpdating', 'busy');
 	try {
@@ -620,9 +629,9 @@ async function renderLivePreview(): Promise<void> {
 }
 
 renderBtn.addEventListener('click', async () => {
+	cancelAutoPreview();
 	const job = await buildRepeatJob();
 	if (!job) return;
-	cancelAutoPreview();
 	finalPdfReady = false;
 	saveBtn.disabled = true;
 	setViewerEnabled(Boolean(lastPdf), false);
@@ -790,6 +799,7 @@ applyTheme();
 setViewerEnabled(false);
 syncRepeatVisibility();
 syncSizeVisibility();
+formatStyleBtn.disabled = styleType.value === 'sass';
 applyRepeatPreset('product-label', false);
 // First visit: load the first built-in example so the tool is never empty.
 if (!localStorage.getItem('yampdf-visited')) {

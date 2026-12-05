@@ -90,6 +90,10 @@ describe('real app logo + owner footer', () => {
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
+		expect(css).toContain('.examples-control');
+		expect(css).toContain('.panel-actions #render');
+		expect(css).toContain('.template-code-summary');
+		expect(css).toContain('.template-transfer-actions');
 	});
 	test('footer catalog: owner copyright + GitHub/npm/Docker/LinkedIn/portfolio links', () => {
 		expect(OWNER_NAME).toBe('Mario Cabrero Volarich');

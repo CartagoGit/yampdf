@@ -113,7 +113,9 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (archive.length === 0 || archive.length > 5_000_000) {
 						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
 					}
-					const parsed = JSON.parse(archive) as { format?: unknown; templates?: unknown };
+					let parsed: { format?: unknown; templates?: unknown };
+					try { parsed = JSON.parse(archive) as typeof parsed; }
+					catch { return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400); }
 					if (parsed.format !== 'yampdf-templates' || !Array.isArray(parsed.templates)) {
 						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
 					}
