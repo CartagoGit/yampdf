@@ -921,13 +921,6 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 		box-shadow var(--speed) var(--motion-standard);
 }
 .f-link .profile-icon { width: 19px; height: 19px; flex: 0 0 19px; aspect-ratio: 1; }
-.f-link--docker { width: 52px; height: 40px; }
-.f-link--docker .profile-icon {
-	width: auto;
-	height: 24px;
-	flex: 0 0 auto;
-	aspect-ratio: 1252 / 757.78;
-}
 .f-link:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
 .f-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
 
