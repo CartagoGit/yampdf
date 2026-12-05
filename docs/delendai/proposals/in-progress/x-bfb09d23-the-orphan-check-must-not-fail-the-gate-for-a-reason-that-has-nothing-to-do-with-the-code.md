@@ -2,12 +2,16 @@
 id: x-bfb09d23
 title: "The orphan check must not fail the gate for a reason that has nothing to do with the code"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:29:03.897Z
+last-transition-id: d6993cab-cd59-4b93-a272-7ea35563767e
+last-correlation-id: d6993cab-cd59-4b93-a272-7ea35563767e
+last-transition-from: ready
+last-transition-at: 2026-12-05T16:39:38.722Z
 ---
 
 # x-bfb09d23 — The orphan check must not fail the gate for a reason that has nothing to do with the code
