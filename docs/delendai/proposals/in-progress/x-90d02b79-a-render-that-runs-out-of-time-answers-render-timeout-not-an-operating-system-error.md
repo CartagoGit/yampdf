@@ -2,12 +2,16 @@
 id: x-90d02b79
 title: "A render that runs out of time answers RENDER_TIMEOUT, not an operating-system error"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T22:24:06.731Z
+last-transition-id: d7212ddd-8c95-4932-8f27-1bca21f1c5f1
+last-correlation-id: d7212ddd-8c95-4932-8f27-1bca21f1c5f1
+last-transition-from: ready
+last-transition-at: 2026-12-05T22:27:40.853Z
 ---
 
 # x-90d02b79 — A render that runs out of time answers RENDER_TIMEOUT, not an operating-system error
