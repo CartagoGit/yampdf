@@ -2,16 +2,16 @@
 id: x-11fcc9bb
 title: "Make the preview render visibly and stabilize its studio layout"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T13:58:08.852Z
-last-transition-id: b2bd2e71-5ebc-4336-8cef-166031171b36
-last-correlation-id: b2bd2e71-5ebc-4336-8cef-166031171b36
-last-transition-from: review
-last-transition-at: 2026-12-05T18:33:02.718Z
+last-transition-id: 7832c40f-631a-4c14-aa9e-2e06f52a0bb9
+last-correlation-id: 7832c40f-631a-4c14-aa9e-2e06f52a0bb9
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T18:39:18.570Z
 shipped-in:
   - "cafcd1519be03137c806631cfef4ee02c0cc6975"
   - "c97311513d14c24b00ed67c2840dd75e514d3ad1"
@@ -55,11 +55,10 @@ The server and engine currently generate valid PDFs, but the browser preview thr
   - "Less compiles locally to CSS; SCSS and Sass render through the existing core; exported SDK samples retain the resolved stylesheet type and remote Less imports are rejected."
   - "A personal template can be saved/renamed with HTML and stylesheet code, exported as an attachment, imported without content duplication, and reopened with its style type and size."
   - "The monochrome Cartago asset uses the supplied exact geometry, retains both semicircles, removes the outer frame and canvas margin, exposes no hex colors, and uses `currentColor`; the colored original remains a separate asset."
-- shipped-in: `26689ed2fdb3`
-- review-state: done
+- shipped-in: `c97311513d14`
+- review-history: cafcd1519be0 approved by minimax-m3.1-flash with validate exit 0 and tests 76/76; superseded for re-review because c973115 redelivered S1 files.
+- review-state: in_review
 - review-implementer: mai-code-2
-- review-reviewer: minimax-m3.1-flash
-- review-log: approved by minimax-m3.1-flash — verified at cafcd1519be0, validate exit 0 and tests 76/76 claimed, no recorded run cited; acceptance 10/10: (1) Independent run: 76 pass, 0 fail, 1350 assertions across all 5 preview spec files. (2) Independent and landing certification runs both returned exit 0 / validate PASS. (3) Browser draft produced one canvas with Save/Open/Download non-exportable; explicit /api/render returned 200 and Save in .viewer-tools became enabled. (4) Measured body scroll equal viewport; 1440 panel heights 710/710, editor overflow auto, viewer overflow auto; footer visible at every desktop size. (5) 900/390 measurements had no positive horizontal overflow; mobile modal was 346px inside a 390px viewport and code previews stacked. (6) Browser: 3 figures labeled 1/3, 2/3, 3/3; fit-all viewer clientHeight 578 and scrollHeight 578; workspace/panel heights unchanged. (7) Browser recorded zero requests at 500ms and one after 1s; app captures autoPreviewRevision before await; no setStatus('previewApplied') remains. (8) Less unit compile and 200 preview; real SCSS and Sass previews 200; SDK generator carries styleType; remote Less import test rejects. (9) Browser modal displayed both code sources, stored Less styleType, export returned 200 attachment/no-store, import merged Sass without duplicates, and updateUse… (10) Asset tests and browser fetch: 5 paths, 10 currentColor, 0 hex, viewBox 117.285 73.79 859.95 933.83, M161.71 and M812.5 present; colored cartago.svg remains se… — Independent review of landed cafcd151 passed; every acceptance criterion is mapped to executed tests or browser evidence.
 
 ### S2 — Syntax-highlight template code in the modal
 - **Status**: done
