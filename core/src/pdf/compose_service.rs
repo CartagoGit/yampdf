@@ -5,11 +5,11 @@
 //! preserved, never rasterized). Fit tolerance 0.3mm absorbs pt↔mm rounding
 //! between declared sheets and engine MediaBoxes — not a scaling allowance.
 
-use lopdf::{Document, Object, ObjectId, Stream, Dictionary};
-use std::collections::BTreeMap;
+use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
 use crate::contract::job_contract::{format_to_mm, length_to_mm};
+use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
@@ -156,13 +156,16 @@ fn page_user_unit(doc: &Document, page_id: ObjectId) -> f64 {
 /// page below inherits them. Reading only the page's own dictionary would
 /// drop them: the imposed page would lose its fonts and images. Merge
 /// already resolves this inheritance; compose must too.
-fn page_resources(doc: &Document, page_id: ObjectId) -> Option<Object> {
+///
+/// The id of the object that DECLARES the resources comes with them: the
+/// pages that inherit the same declaration must share ONE imported copy.
+fn page_resources(doc: &Document, page_id: ObjectId) -> Option<(ObjectId, Object)> {
     let mut cur = Some(page_id);
     while let Some(id) = cur {
         let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
         if let Ok(res) = dict.get(b"Resources") {
             if !matches!(res, Object::Null) {
-                return Some(res.clone());
+                return Some((id, res.clone()));
             }
         }
         cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
@@ -230,6 +233,9 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         }
         let src = Document::load_mem(bytes)
             .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("input {input_idx} damaged: {e}").chars().take(200).collect::<String>()))?;
+        // ONE map for this source document: every object it contributes is
+        // copied into the output once, and the pages below reuse it.
+        let mut importer = ComposeImporter::new(&src);
         for (page_num, page_id) in src.get_pages() {
             // The VISIBLE box (CropBox when declared, MediaBox otherwise),
             // scaled by the page's /UserUnit: a page in other units is
@@ -272,26 +278,20 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
             let y_bottom = y_top - h;
             let si = sheets.len() - 1;
 
-            // Copy the source page subtree into out as a Form XObject.
-            let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
-            for (old_id, obj) in &src.objects {
-                let nid = out.new_object_id();
-                mapping.insert(*old_id, nid);
-                out.objects.insert(nid, obj.clone());
-            }
-            for nid in mapping.values() {
-                if let Some(o) = out.objects.get_mut(nid) { remap(o, &mapping); }
-            }
-            let new_page_id = mapping[&page_id];
-            // page dict → XObject stream: take /Contents (concatenated) and
-            // /Resources from the copied page; BBox = source MediaBox.
+            // The page becomes a Form XObject: its /Contents are DECODED and
+            // its effective /Resources are IMPORTED into the output.
+            //
+            // The source objects are copied ONCE per source document, into
+            // the importer's map: a font shared by ten pages is copied once,
+            // and the output grows with the objects the pages use, not with
+            // the number of pages.
             let (content_bytes, res_obj) = {
-                let pd = out.get_object(new_page_id).and_then(|o| o.as_dict())
-                    .map_err(|_| YamPdfError::new(IO_ERROR, op, "compose: copied page missing"))?;
+                let pd = src.get_object(page_id).and_then(|o| o.as_dict())
+                    .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: source page is not a dictionary"))?;
                 let mut buf: Vec<u8> = Vec::new();
                 match pd.get(b"Contents") {
                     Ok(Object::Reference(rid)) => {
-                        let s = out.get_object(*rid).and_then(|o| o.as_stream())
+                        let s = src.get_object(*rid).and_then(|o| o.as_stream())
                             .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents is not a stream"))?;
                         append_decoded_content(op, &mut buf, s)?;
                     }
@@ -304,7 +304,7 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                         for c in arr {
                             match c {
                                 Object::Reference(rid) => {
-                                    let s = out.get_object(*rid).and_then(|o| o.as_stream())
+                                    let s = src.get_object(*rid).and_then(|o| o.as_stream())
                                         .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a stream"))?;
                                     append_decoded_content(op, &mut buf, s)?;
                                     buf.push(b'\n');
@@ -334,9 +334,13 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                 }
                 // The EFFECTIVE resources: the page's own, or the ones it
                 // inherits from the page tree. Resolved in the SOURCE
-                // document, so they can be remapped to the output.
-                let res = page_resources(&src, page_id)
-                    .unwrap_or(Object::Dictionary(Dictionary::new()));
+                // document and IMPORTED into the output, so the fonts and
+                // images they name exist in the composed document and their
+                // references point at the output's objects.
+                let res = match page_resources(&src, page_id) {
+                    Some((owner, r)) => importer.import_resources(&mut out, owner, &r, op)?,
+                    None => empty_resources(),
+                };
                 (buf, res)
             };
             let xobj_id = out.new_object_id();
@@ -426,17 +430,10 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
     ])));
     out.trailer.set("Root", Object::Reference(catalog_id));
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
+    // Every reference of the composed document must resolve: a dangling one
+    // is a document that opens in some readers and fails in others.
+    assert_resolvable(&out, op)?;
     let mut buf = Vec::new();
     out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("compose save: {e}")))?;
     Ok(ComposeResult { pdf: buf, sheets: count as usize, placements })
-}
-
-fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
-    match obj {
-        Object::Reference(id) => { if let Some(n) = mapping.get(id) { *id = *n; } }
-        Object::Array(a) => { for o in a.iter_mut() { remap(o, mapping); } }
-        Object::Dictionary(d) => { for (_, o) in d.iter_mut() { remap(o, mapping); } }
-        Object::Stream(s) => { for (_, o) in s.dict.iter_mut() { remap(o, mapping); } }
-        _ => {}
-    }
 }

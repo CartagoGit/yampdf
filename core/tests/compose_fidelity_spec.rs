@@ -174,6 +174,10 @@ fn composed_matrix(pdf: &[u8]) -> String {
 }
 
 /// The Form XObjects of a composed sheet, with their /Resources.
+///
+/// The XObject POINTS AT the imported resources dictionary: the output holds
+/// it once and the pages of a source share it, so the reference is resolved
+/// before the dictionary is compared.
 fn composed_xobject_resources(pdf: &[u8]) -> Vec<Option<Object>> {
     let doc = Document::load_mem(pdf).expect("the composed PDF must load");
     let mut found = Vec::new();
@@ -185,7 +189,12 @@ fn composed_xobject_resources(pdf: &[u8]) -> Vec<Option<Object>> {
         if subtype != b"Form" {
             continue;
         }
-        found.push(stream.dict.get(b"Resources").ok().cloned());
+        let value = stream.dict.get(b"Resources").ok().cloned();
+        let resolved = match value {
+            Some(Object::Reference(id)) => doc.get_object(id).ok().cloned(),
+            other => other,
+        };
+        found.push(resolved);
     }
     found
 }
