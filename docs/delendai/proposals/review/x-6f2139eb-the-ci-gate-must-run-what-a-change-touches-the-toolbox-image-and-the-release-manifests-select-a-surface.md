@@ -2,16 +2,16 @@
 id: x-6f2139eb
 title: "The CI gate must RUN what a change touches — the toolbox image and the release manifests select a surface"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:12:06.200Z
-last-transition-id: 62213138-d4aa-4032-9b8e-7a233cdfeac2
-last-correlation-id: 62213138-d4aa-4032-9b8e-7a233cdfeac2
-last-transition-from: ready
-last-transition-at: 2026-12-05T16:16:30.438Z
+last-transition-id: e8af6de8-dda6-4a8b-9cad-058e978a8762
+last-correlation-id: e8af6de8-dda6-4a8b-9cad-058e978a8762
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T16:16:34.980Z
 ---
 
 # x-6f2139eb — The CI gate must RUN what a change touches — the toolbox image and the release manifests select a surface
@@ -36,7 +36,7 @@ An independent audit compared the paths the CI filter watches with the paths the
 - global_gate: none
 
 ### S1 — The toolbox image and the release manifests select a surface
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: The toolbox image belongs to the CORE surface: the core suite builds that image and runs the suites that need it (php, qpdf, the sass toolchain), so a change to it must run that suite. The release manifests belong to the TOOLS surface: they are the inputs the release engine reads, and the tools surface is what runs the engine's checks. The audit PROVES the coverage instead of reading it: it checks that each of the paths the repository really has that a suite consumes is in a filter, and the negative proof is the removal of the entry — the audit must fail with a message naming the path that is uncovered. SOURCE FILES: `.github/workflows/pr.yml` (the filters) and `tools/scripts/ci/workflows.script.ts` (the audit that proves them). Both are declared in Files: neither carries a `src/`-like segment, so the file-token resolver keeps them whole.
@@ -45,6 +45,10 @@ An independent audit compared the paths the CI filter watches with the paths the
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the release manifests select a surface: `releases/**` is watched, so a change to the component registry is not classified as nothing changed"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit's negative proof holds: with `docker/**` removed from the filters the audit FAILS and names the uncovered path"
   - "`bun run validate` exits 0 (the whole gate stays green)"
+- ledger: {"activeMs":14345,"agent":"qwen-4-max","at":"2026-12-05T16:16:34.345Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6f2139eb-S1/ci-surface","wallMs":14345}
+- shipped-in: `1b9957ae4078`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
