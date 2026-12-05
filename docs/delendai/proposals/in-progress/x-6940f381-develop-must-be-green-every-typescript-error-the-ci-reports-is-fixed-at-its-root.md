@@ -36,13 +36,15 @@ An independent audit read the GitHub Actions logs of the current develop and fou
 - global_gate: none
 
 ### S1 — The CI audit's own type errors are fixed
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: Four unchecked index reads become explicit: the line the loop reads falls back to an empty string, and the indent is read with the optional chain. The string compared with a number is split in two: the INDEX of the filters block is compared with 0 and the TEXT is what carries the paths, so the audit says which path is uncovered. SOURCE FILE: `tools/scripts/ci/workflows.script.ts`. It is declared in Files: it carries no `src/`-like segment, so the file-token resolver keeps it whole.
 - acceptance:
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/ci/workflows.script.ts`"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`"
+- shipped-in: `b33de2c75703875aa68347cba4cfad9b4ee99051`
+- review-state: in_review
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
 - **Status**: pending
@@ -54,6 +56,8 @@ An independent audit read the GitHub Actions logs of the current develop and fou
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/ui/style-compiler.ui.ts` — the Less module resolves to the published `@types/less`"
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/editor.spec.ts` — the example's size is asserted in the shape it has"
   - "`bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0"
+- shipped-in: `b8c5aa75e370af034bcec3aece8d58a09f4de531`
+- review-state: in_review
 - ledger: {"activeMs":71919,"agent":"qwen-4-max","at":"2026-12-05T17:39:02.919Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6940f381-S2/preview-types","wallMs":71919}
 
 ## acceptance
