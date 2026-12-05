@@ -11,6 +11,7 @@
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { spawnSync } from 'node:child_process';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
@@ -22,6 +23,31 @@ function read(name: string): string | null {
 	const p = join(WF, name);
 	if (!existsSync(p)) { fail(`${name} missing`); return null; }
 	return readFileSync(p, 'utf8');
+}
+
+/**
+ * The aggregator's shell block, extracted from the workflow.
+ *
+ * The audit must PROVE the aggregator's decision, not read it: a `required()`
+ * that is never called, or that accepts a skipped selected job, is a hole in
+ * the gate that only running the block can show.
+ */
+function aggregatorShell(wf: string): string | null {
+	const lines = wf.split('\n');
+	const job = lines.findIndex((l) => /^\s{2}ci:\s*$/.test(l));
+	if (job < 0) return null;
+	const run = lines.findIndex((l, i) => i > job && /^\s*run:\s*\|\s*$/.test(l));
+	if (run < 0) return null;
+	const indent = (lines[run].match(/^\s*/)?.[0].length ?? 0) + 2;
+	const body: string[] = [];
+	for (let i = run + 1; i < lines.length; i++) {
+		const line = lines[i];
+		if (line.trim() === '') { body.push(''); continue; }
+		const ind = line.match(/^\s*/)?.[0].length ?? 0;
+		if (ind < indent) break;
+		body.push(line.slice(indent));
+	}
+	return body.length ? body.join('\n') : null;
 }
 
 // 1. PR level: surface selection + aggregator.
@@ -59,6 +85,44 @@ if (pr) {
         // The old rule accepted `skipped` from every heavy job.
         if (/success\|skipped\)/.test(pr)) fail('pr.yml: the aggregator still accepts a skipped result from a heavy job');
         else ok('pr.yml no longer accepts a skipped heavy job as a pass');
+
+        // The aggregator's DECISION is proved, not read: the workflow's own
+        // shell block is extracted and RUN with the cases that must fail and
+        // the case that must pass. A `required()` that is never called, or
+        // that lets a skipped selected job through, fails HERE.
+        const aggregator = aggregatorShell(pr);
+        if (!aggregator) {
+                fail('pr.yml: the aggregator job must carry a shell block the audit can run');
+        } else {
+                const every = {
+                        CHANGES_RESULT: 'success', GATE_RESULT: 'success',
+                        CORE_RESULT: 'success', BINDINGS_RESULT: 'success', PREVIEW_RESULT: 'success',
+                        SURFACE_CORE: 'true', SURFACE_BINDINGS: 'true', SURFACE_TOOLS: 'true',
+                };
+                const decide = (over: Record<string, string>): number => {
+                        const r = spawnSync('sh', ['-c', aggregator], {
+                                env: { ...process.env, ...every, ...over },
+                                encoding: 'utf8',
+                        });
+                        return r.status === null ? 1 : r.status;
+                };
+                if (decide({}) !== 0) fail('pr.yml: the aggregator rejects a run where every selected job succeeded');
+                else ok('pr.yml the aggregator accepts a run where every selected job succeeded');
+                if (decide({ CORE_RESULT: 'skipped' }) === 0) fail('pr.yml: the aggregator accepts a SKIPPED selected job as a pass');
+                else ok('pr.yml the aggregator rejects a skipped selected job');
+                if (decide({ CORE_RESULT: 'cancelled' }) === 0) fail('pr.yml: the aggregator accepts a CANCELLED selected job as a pass');
+                else ok('pr.yml the aggregator rejects a cancelled selected job');
+                if (decide({ CHANGES_RESULT: 'failure' }) === 0) fail('pr.yml: the aggregator accepts a failed changed-surface detector');
+                else ok('pr.yml the aggregator rejects a failed changed-surface detector');
+                if (decide({ GATE_RESULT: 'failure' }) === 0) fail('pr.yml: the aggregator accepts a failed gate');
+                else ok('pr.yml the aggregator rejects a failed gate');
+                // A docs-only PR selects no heavy job: their skips are legal.
+                if (decide({
+                        SURFACE_CORE: 'false', SURFACE_BINDINGS: 'false', SURFACE_TOOLS: 'false',
+                        CORE_RESULT: 'skipped', BINDINGS_RESULT: 'skipped', PREVIEW_RESULT: 'skipped',
+                }) !== 0) fail('pr.yml: the aggregator rejects a docs-only run where the heavy jobs were skipped');
+                else ok('pr.yml the aggregator accepts a docs-only run where the heavy jobs were skipped');
+        }
 }
 
 // 2. Nightly level: schedule + declared matrix + package smoke + bench.
