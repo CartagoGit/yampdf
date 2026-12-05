@@ -2,12 +2,16 @@
 id: x-4fb69a62
 title: "The timeout covers the whole call — a job the worker never reads is refused at the deadline"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T22:10:59.237Z
+last-transition-id: 3a47beae-7f09-4902-9094-a5b1d0bd3a87
+last-correlation-id: 3a47beae-7f09-4902-9094-a5b1d0bd3a87
+last-transition-from: ready
+last-transition-at: 2026-12-05T22:19:26.538Z
 ---
 
 # x-4fb69a62 — The timeout covers the whole call — a job the worker never reads is refused at the deadline
