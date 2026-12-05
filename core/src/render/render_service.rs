@@ -539,7 +539,7 @@ mod tests {
         if std::env::var("YAMPDF_PDEATHSIG_CHILD").is_ok() {
             // The PRODUCTION spawn: the engine is started by the same helper
             // the render session uses.
-            let mut child = spawn_engine(std::path::Path::new("sleep"), &["30".to_string()])
+            let child = spawn_engine(std::path::Path::new("sleep"), &["30".to_string()])
                 .expect("the sleeper must start");
             let pid = child.id();
             assert!(alive(pid), "the sleeper must be alive before its parent dies");
