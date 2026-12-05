@@ -48,12 +48,13 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document keeps the DOCUMENT'S ORDER: a three-page document whose pages read A, B and C, repeated twice, gives six pages that read A B C A B C and not A A A B B B"
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated page carries what the page INHERITS: the CropBox, the Rotate and the UserUnit the page tree gives the page are written on the repeated page, so the repeated document shows what the source shows"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
 - shipped-in: `1456e0273cb2`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
 - review-log: requested_changes by gpt-6-luna — core/src/pdf/pdf_service.rs: repeat loops over source pages first, then duplicates each page count times. For a two-page source [A, B] and count=2, get_pages() will produce [A, A, B, B], while the prior repeat behavior and document-repeat semantics require [A, B, A, B]. Reproduce with a two-page PDF whose pages have distinct content, call repeat(&source, 2, "repeat"), and inspect page content order. Approve only when repeat emits the entire source page sequence once per repetition (and the repeat spec covers that multi-page ordering).
+- ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
+- ledger: {"activeMs":35570,"agent":"qwen-4-max","at":"2026-12-05T18:21:14.570Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-all/repeat-order","wallMs":1104570}
 
 ### S2 — The repeat asks for the rendered bytes ONCE
 - **Status**: pending
