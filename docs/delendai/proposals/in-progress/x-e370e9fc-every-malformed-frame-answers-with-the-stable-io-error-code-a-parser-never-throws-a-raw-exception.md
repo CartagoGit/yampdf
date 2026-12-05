@@ -2,12 +2,16 @@
 id: x-e370e9fc
 title: "Every malformed frame answers with the stable IO_ERROR code — a parser never throws a raw exception"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:50:57.549Z
+last-transition-id: d3a736e1-5e18-4c0e-8081-3c7eff592e80
+last-correlation-id: d3a736e1-5e18-4c0e-8081-3c7eff592e80
+last-transition-from: ready
+last-transition-at: 2026-12-05T17:11:05.002Z
 ---
 
 # x-e370e9fc — Every malformed frame answers with the stable IO_ERROR code — a parser never throws a raw exception
