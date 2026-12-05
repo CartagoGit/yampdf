@@ -58,8 +58,12 @@ if (php.status !== 0) fail(`PHP suite:\n${(php.stdout + php.stderr).slice(-1500)
 const phpPass = Number(((php.stdout + php.stderr).match(/(\d+) (?:pass|PASS|ok)/) ?? [])[1] ?? 0);
 console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 
-// zero orphan engines after all suites
-const ps = sh('sh', ['-c', "ps -eo args | grep '[c]hrome-headless-shell.*yampdf-' | wc -l"]);
+// zero orphan engines after all suites: the processes whose EXECUTABLE is
+// the engine. The check reads /proc/<pid>/exe, not the command line: a
+// command that merely MENTIONS the engine (a reviewer's own command, a
+// grep, a log line) is not an engine, and counting it would fail a
+// healthy run.
+const ps = sh('sh', ['-c', "for d in /proc/[0-9]*; do readlink \"$d/exe\" 2>/dev/null; done | grep -c 'chrome-headless-shell' || true"]);
 if (Number(ps.stdout.trim()) > 0) fail(`orphan engines: ${ps.stdout.trim()}`);
 console.log('· zero orphan engine processes');
 console.log(`WORKER PARITY PASS (native worker; TS ${tsPass}, Python ${pyPass}, PHP green)`);

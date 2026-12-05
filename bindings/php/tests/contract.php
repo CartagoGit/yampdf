@@ -22,7 +22,14 @@ function check(bool $ok, string $name): void
 
 function orphans(): string
 {
-    return trim(shell_exec("pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true") ?? '');
+    // The processes whose EXECUTABLE is the engine — the leftover engines.
+    // The check reads /proc/<pid>/exe, not the command line: a command that
+    // merely MENTIONS the engine (a reviewer's own command, a grep, a log
+    // line) is not an engine, and counting it would fail a healthy run.
+    return trim(shell_exec(
+        'for d in /proc/[0-9]*; do readlink "$d/exe" 2>/dev/null; done '
+        . "| grep -c 'chrome-headless-shell' || true"
+    ) ?? '');
 }
 
 $label = [
@@ -73,7 +80,7 @@ foreach ($sharedNames as $name) {
 }
 check($identical, 'the three bindings read the SAME shared corruption fixtures');
 
-check(orphans() === '', 'include is inert (no engine running)');
+check(orphans() === '0', 'include is inert (no engine running)');
 
 $dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
 mkdir($dir, 0777, true);
@@ -147,7 +154,7 @@ check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core
 check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
 check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
 
-check(orphans() === '', 'zero orphan engines at end');
+check(orphans() === '0', 'zero orphan engines at end');
 
 // cleanup
 array_map('unlink', glob($dir . '/*') ?: []);
