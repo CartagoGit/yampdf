@@ -71,8 +71,40 @@ final class Client
         // deadline did not exist yet, so the deadline is armed BEFORE the
         // write and the write itself waits with it.
         $deadline = microtime(true) + $this->timeout;
-        fwrite($pipes[0], $input);
-        fclose($pipes[0]);
+        stream_set_blocking($pipes[0], false);
+        $written = 0;
+        $length = strlen($input);
+        while ($written < $length) {
+            $piece = substr($input, $written, 65536);
+            $count = @fwrite($pipes[0], $piece);
+            if ($count === false) {
+                break; // the worker closed its input: it answered or died
+            }
+            $written += $count;
+            if ($written >= $length) {
+                break;
+            }
+            if (microtime(true) >= $deadline) {
+                // The worker is killed. The engine it started dies with
+                // it: the core sets the parent-death signal when it spawns
+                // the engine, so the kernel kills it the moment this worker
+                // is gone.
+                @proc_terminate($proc, SIGKILL);
+                @fclose($pipes[0]);
+                @fclose($pipes[1]);
+                @fclose($pipes[2]);
+                @proc_close($proc);
+                throw new YamPdfException('RENDER_TIMEOUT', 'worker',
+                    'the worker did not read the job within ' . $this->timeout . 's and was killed');
+            }
+            // The pipe is full: wait for it to drain, but never past the
+            // deadline.
+            $writable = [$pipes[0]];
+            $readable = null;
+            $errored = null;
+            @stream_select($readable, $writable, $errored, 0, 20000);
+        }
+        @fclose($pipes[0]);
         stream_set_blocking($pipes[1], false);
         stream_set_blocking($pipes[2], false);
         $stdout = '';
