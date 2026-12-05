@@ -273,6 +273,26 @@ impl Drop for RenderSession {
     fn drop(&mut self) { self.close(); }
 }
 
+/// The CSS rule that applies the contract's margin to the DOCUMENT.
+///
+/// Chromium's printToPDF margin parameters are IGNORED when the document
+/// declares its own `@page` margin: measured with the engine itself, a
+/// document that declares a zero page margin and a printToPDF margin of
+/// 5mm produced a content shift of 0.000mm. The contract's margin was
+/// therefore a silent lie for every document that styles its own page.
+///
+/// The rule is injected into the staged document, after the document's own
+/// styles, and carries `!important`: the contract's margin is the last
+/// word. The document's page SIZE is untouched — the CSS cascade merges the
+/// two properties independently — so a document that declares its own page
+/// size keeps it.
+fn margin_rule(job: &RenderJob) -> Option<String> {
+    let mm = margin_mm(job).ok().flatten()?;
+    Some(format!(
+        "\n<style>@page{{margin:{mm:.4}mm !important}}</style>\n"
+    ))
+}
+
 /// Stage a validated render job's HTML (+ inline CSS styles) to a temp file.
 /// scss/sass styles are compiled by the styles service before staging; this
 /// function accepts css content only (COMPILE_FAILED otherwise) — never
@@ -312,6 +332,13 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
         src.replacen("<head>", &format!("<head>\n<style>{css}</style>"), 1)
     } else {
         format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+    };
+    // The contract's margin, applied to the DOCUMENT: it must survive a
+    // document that styles its own page, and it must apply when the page
+    // size comes from the document's CSS.
+    let html = match margin_rule(job) {
+        Some(rule) => format!("{html}{rule}"),
+        None => html,
     };
     let out = staging.join(format!("doc-{:x}.html", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos()));
     std::fs::write(&out, html).map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("stage write: {e}")))?;
