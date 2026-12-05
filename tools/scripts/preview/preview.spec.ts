@@ -1,0 +1,482 @@
+import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
+import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createPreviewServer, type PreviewServer } from './preview.script.ts';
+import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
+import { footerHtml, PROFILE_LINKS } from './ui/footer.ui.ts';
+import { profileIcon, uiIcon } from './ui/icons.ui.ts';
+import { SDK_LANGUAGES, sdkExample } from './ui/sdk-examples.ui.ts';
+import { calculatePdfPageScales } from './ui/pdfview.ui.ts';
+
+const root = join(import.meta.dir, '../../..');
+const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let server: PreviewServer;
+let dir: string;
+
+beforeAll(async () => {
+	if (!existsSync(ENGINE)) {
+		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180000 });
+		if (r.status !== 0) throw new Error('engine fetch failed');
+	}
+	server = await createPreviewServer({ port: 0 });
+	dir = mkdtempSync(join(root, '.cache/yampdf/preview-test-'));
+}, 200000);
+
+afterAll(() => {
+	server?.stop();
+	rmSync(dir, { recursive: true, force: true });
+	const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
+	expect(r.stdout.trim()).toBe('');
+});
+
+describe('preview server (localhost only, real core)', () => {
+	test('binds 127.0.0.1', () => {
+		expect(server.url.startsWith('http://127.0.0.1:')).toBe(true);
+	});
+	test('health reports engine status', async () => {
+		const r = await fetch(`${server.url}/api/health`);
+		const j = await r.json() as { ok: boolean; engine: { available: boolean } };
+		expect(j.ok).toBe(true);
+		expect(j.engine.available).toBe(true);
+	});
+	test('POST /api/templates/export returns a JSON attachment without persisting templates', async () => {
+		const archive = JSON.stringify({ format: 'yampdf-templates', version: 1, templates: [{ id: 'u1', name: { en: 'Card', es: 'Tarjeta' }, html: '<main>Card</main>', css: 'main{}', styleType: 'css', size: 'A5' }] });
+		const body = new URLSearchParams({ archive });
+		const response = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body });
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-disposition')).toBe('attachment; filename="yampdf-templates.json"');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.text()).toBe(archive);
+		const invalid = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: JSON.stringify({ format: 'other', templates: [] }) }) });
+		expect(invalid.status).toBe(400);
+		const malformed = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: '{broken' }) });
+		expect(malformed.status).toBe(400);
+	});
+	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
+		const r = await fetch(`${server.url}/api/preview`, {
+			method: 'POST', headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main>DRAFT</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		expect(r.status).toBe(200);
+		expect(r.headers.get('x-yampdf-draft')).toBe('1');
+		expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+		const inspect = await fetch(`${server.url}/api/inspect`);
+		const pdf = await fetch(`${server.url}/api/pdf`);
+		expect(inspect.status).toBe(400);
+		expect(pdf.status).toBe(400);
+	}, 60000);
+	test('POST /api/render returns real PDF bytes', async () => {
+		const r = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main style="width:100mm;height:50mm">PREVIEW</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}*{margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		expect(r.status).toBe(200);
+		expect(r.headers.get('content-type')).toBe('application/pdf');
+		const buf = Buffer.from(await r.arrayBuffer());
+		expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
+	}, 60000);
+	test('GET /api/inspect reports qpdf measurements of last render', async () => {
+		const r = await fetch(`${server.url}/api/inspect`);
+		const j = await r.json() as { pages: number; boxesMm: { w: number; h: number }[] };
+		expect(j.pages).toBe(1);
+		expect(j.boxesMm[0]!.w).toBeCloseTo(100, 0);
+	}, 30000);
+	test('POST /api/save writes explicitly; refuses overwrite by default', async () => {
+		const p = join(dir, 'out.pdf');
+		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const j1 = await r1.json() as { ok: boolean; path: string };
+		expect(j1.ok).toBe(true);
+		expect(existsSync(p)).toBe(true);
+		const r2 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const j2 = await r2.json() as { ok: boolean; code: string };
+		expect(j2.ok).toBe(false);
+		expect(j2.code).toBe('IO_ERROR');
+		const r3 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p, overwrite: true }) });
+		expect(((await r3.json()) as { ok: boolean }).ok).toBe(true);
+	}, 30000);
+	test('invalid render job -> stable error code, no crash', async () => {
+		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'render' }) });
+		expect(r.status).toBe(400);
+		const j = await r.json() as { code: string };
+		expect(j.code).toBe('INVALID_INPUT');
+	});
+	test('serves UI shell, bundle and css', async () => {
+		const idx = await fetch(`${server.url}/`);
+		expect(idx.status).toBe(200);
+		const htmlText = await idx.text();
+		expect(htmlText).toContain('data-i18n');
+		expect(htmlText).toContain('/app.js');
+		const js = await fetch(`${server.url}/app.js`);
+		expect(js.status).toBe(200);
+		expect(js.headers.get('content-type')).toContain('javascript');
+		const cssR = await fetch(`${server.url}/style.css`);
+		expect(cssR.status).toBe(200);
+	});
+	test('serves canonical branding assets and the exact Cartago logo variants', async () => {
+		const color = await fetch(`${server.url}/branding/cartago.svg`);
+		const current = await fetch(`${server.url}/branding/cartago-current.svg`);
+		expect(color.status).toBe(200);
+		expect(current.status).toBe(200);
+		expect(color.headers.get('content-type')).toContain('svg');
+		expect(current.headers.get('content-type')).toContain('svg');
+		const colorText = await color.text();
+		const currentText = await current.text();
+		expect(colorText).toContain('viewBox="0 0 1095 1095"');
+		expect(colorText).toContain('#33f1fb');
+		expect((colorText.match(/<path\b/g) ?? []).length).toBe(29);
+		expect(currentText).toContain('viewBox="117.285 73.79 859.95 933.83"');
+		expect(currentText).toContain('width="859.95"');
+		expect(currentText).toContain('height="933.83"');
+		expect(currentText).toContain('currentColor');
+		expect(currentText).toContain('M318.06 204.99');
+		expect(currentText).toContain('M541.49 215.35');
+		expect(currentText).toContain('M161.71 428.5');
+		expect(currentText).toContain('M812.5 847.16');
+		expect(currentText).not.toContain('M223.94 0.17');
+		expect(currentText).not.toContain('M1060.19 907.42');
+		expect(currentText).not.toContain('M143.38 1043.94');
+		expect(currentText).not.toMatch(/fill="#[0-9a-f]{6}"/i);
+		expect(currentText).not.toMatch(/stroke="#[0-9a-f]{6}"/i);
+		expect((currentText.match(/<path\b/g) ?? []).length).toBe(5);
+	});
+	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
+		const w = await fetch(`${server.url}/pdf.worker.js`);
+		expect(w.status).toBe(200);
+		expect(w.headers.get('content-type')).toContain('javascript');
+		expect((await w.text()).length).toBeGreaterThan(10000);
+		const f = await fetch(`${server.url}/favicon.svg`);
+		expect(f.status).toBe(200);
+		expect(f.headers.get('content-type')).toContain('svg');
+	});
+	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
+		const js = await (await fetch(`${server.url}/app.js`)).text();
+		expect(js).toContain('pdfjs');
+		expect(js.toLowerCase()).toContain('prettier');
+		expect(js).not.toContain('https://cdn.');
+		expect(js).not.toContain('unpkg.com');
+	});
+});
+
+describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
+	test('every key has BOTH en and es non-empty', () => {
+		for (const key of Object.keys(STRINGS) as (keyof typeof STRINGS)[]) {
+			for (const lang of LANGS) {
+				expect(typeof STRINGS[key][lang], `${key}.${lang}`).toBe('string');
+				expect(STRINGS[key][lang].length, `${key}.${lang}`).toBeGreaterThan(0);
+			}
+		}
+		expect(t('title', 'es')).not.toBe(t('title', 'en'));
+	});
+	test('every data-i18n key in index.html exists in dictionaries', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const keys = [...htmlText.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]!);
+		expect(keys.length).toBeGreaterThan(15);
+		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
+	});
+	test('CSS: brand PRIMARY theme preserves all 5 canonical tokens + uses softened derivatives (policy §4)', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("[data-theme='brand']");
+		expect(cssText).toContain("[data-theme='light']");
+		expect(cssText).toContain("[data-theme='dark']");
+		const brandStart = cssText.indexOf("[data-theme='brand']");
+		const rootBlock = cssText.slice(0, brandStart);
+		const brandBlock = cssText.slice(brandStart, cssText.indexOf("[data-theme='light']"));
+		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
+			expect(rootBlock.toUpperCase(), `canonical brand token missing ${hex}`).toContain(hex);
+		}
+		expect(brandBlock.toUpperCase()).toContain('--ACCENT: #7FD6CC');
+		expect(brandBlock.toUpperCase()).toContain('--ACCENT-2: #7898C8');
+		expect(brandBlock.toUpperCase()).not.toContain('--ACCENT: #3FE0D0');
+		expect(brandBlock.toUpperCase()).not.toContain('--DANGER: #E63946');
+		// Token-based: themes define custom properties consumed elsewhere.
+		expect(brandBlock).toContain('--surface:');
+		expect(brandBlock).toContain('--accent:');
+		expect(cssText).toContain('var(--accent)');
+	});
+        test('CSS: every theme text token clears WCAG AA (4.5:1) on its surfaces', () => {
+                // The muted ink used to sit at 4.41:1 on the light surface and
+                // 3.78:1 on the PDF viewer background — below AA. This gate
+                // keeps every theme's ink and muted legible on every surface
+                // they can land on, so a future palette tweak cannot
+                // silently regress legibility.
+                const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+                const lum = (hex: string): number => {
+                        const v = hex.replace('#', '');
+                        const ch = [0, 2, 4]
+                                .map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+                                .map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+                        return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+                };
+                const ratio = (a: string, b: string): number => {
+                        const l1 = lum(a);
+                        const l2 = lum(b);
+                        return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+                };
+                const blockOf = (theme: string): string => {
+                        const start = cssText.indexOf(`[data-theme='${theme}']`);
+                        expect(start, `theme ${theme}`).toBeGreaterThan(-1);
+                        const rest = cssText.slice(start + 1);
+                        const end = rest.indexOf('\n}');
+                        return cssText.slice(start, start + 1 + end);
+                };
+                const token = (block: string, name: string): string => {
+                        const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
+                        expect(m, `${name} not declared`).not.toBeNull();
+                        return m![1]!;
+                };
+                for (const theme of ['brand', 'light', 'dark']) {
+                        const block = blockOf(theme);
+                        const muted = token(block, 'muted');
+                        const ink = token(block, 'ink');
+                        for (const surfaceName of ['surface', 'panel', 'panel-soft', 'surface-deep']) {
+                                const surface = token(block, surfaceName);
+                                expect(ratio(muted, surface), `${theme} muted ${muted} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                                expect(ratio(ink, surface), `${theme} ink ${ink} on ${surfaceName} ${surface}`)
+                                        .toBeGreaterThanOrEqual(4.5);
+                        }
+                }
+        });
+		test('CSS: the primary button clears WCAG AA on BOTH gradient stops', () => {
+				// A gradient between two unrelated mid-tones can NEVER carry a
+				// 4.5:1 ink: the light end rejects dark ink and the dark end
+				// rejects white. The button gradient must therefore stay inside
+				// the accent family (accent -> a darker accent), and the ink
+				// must be the theme's own --accent-ink token. This gate proves
+				// both, per theme, at both stops.
+				const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+				const lum = (hex: string): number => {
+						const v = hex.replace('#', '');
+						const ch = [0, 2, 4]
+								.map((i) => parseInt(v.slice(i, i + 2), 16) / 255)
+								.map((c) => (c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
+						return 0.2126 * ch[0]! + 0.7152 * ch[1]! + 0.0722 * ch[2]!;
+				};
+				const ratio = (a: string, b: string): number => {
+						const l1 = lum(a);
+						const l2 = lum(b);
+						return (Math.max(l1, l2) + 0.05) / (Math.min(l1, l2) + 0.05);
+				};
+				const blockOf = (theme: string): string => {
+						const start = cssText.indexOf(`[data-theme='${theme}']`);
+						expect(start, `theme ${theme}`).toBeGreaterThan(-1);
+						const rest = cssText.slice(start + 1);
+						return cssText.slice(start, start + 1 + rest.indexOf('\n}'));
+				};
+				const token = (block: string, name: string): string => {
+						const m = new RegExp(`--${name}:\\s*(#[0-9a-fA-F]{6})`).exec(block);
+						expect(m, `${name} not declared`).not.toBeNull();
+						return m![1]!;
+				};
+				// The base button declaration starts at a line boundary; nested
+				// .panel-actions button rules are intentionally compact overrides.
+				const btn = /(?:^|\n)button\s*\{([^}]*)\}/.exec(cssText);
+				expect(btn, 'button rule missing').not.toBeNull();
+				const btnCss = btn![1]!;
+				expect(btnCss, 'the button must use the --accent-ink token').toContain('color: var(--accent-ink)');
+				expect(btnCss, 'the button gradient must stay in the accent family')
+						.toMatch(/linear-gradient\(\s*135deg,\s*var\(--accent\)/);
+				// Parse the accent-family mix: color-mix(in srgb, var(--accent) N%, #000).
+				const mix = /color-mix\(in srgb,\s*var\(--accent\)\s*(\d+)%,\s*#000\)/.exec(btnCss);
+				expect(mix, 'the accent mix percentage must be explicit').not.toBeNull();
+				const pct = Number(mix![1]) / 100;
+				const darken = (hex: string): string => {
+						const v = hex.replace('#', '');
+						const ch = [0, 2, 4].map((i) => parseInt(v.slice(i, i + 2), 16));
+						const out = ch.map((c) => Math.round(c * pct));
+						return `#${out.map((c) => c.toString(16).padStart(2, '0')).join('')}`;
+				};
+				for (const theme of ['brand', 'light', 'dark']) {
+						const block = blockOf(theme);
+						const accent = token(block, 'accent');
+						const ink = token(block, 'accent-ink');
+						const stops = [accent, darken(accent)];
+						for (const stop of stops) {
+								expect(ratio(ink, stop), `${theme} ink ${ink} on stop ${stop}`)
+										.toBeGreaterThanOrEqual(4.5);
+						}
+				}
+		});
+	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
+		expect(cssText).toContain('button:hover');
+		expect(cssText).toContain('button:active');
+		expect(cssText).toContain(':focus-visible');
+		expect(cssText).toContain('prefers-reduced-motion');
+		expect(cssText).toContain('--speed');
+	});
+	test('index.html wires lang/theme (3 themes), examples, format buttons, highlight overlays', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		expect(htmlText).toContain('id="lang"');
+		expect(htmlText).toContain('id="theme"');
+		expect(htmlText).toContain('value="es"');
+		expect(htmlText).toContain('value="brand"');
+		expect(htmlText).toContain('value="light"');
+		expect(htmlText).toContain('value="dark"');
+		expect(htmlText).toContain('id="examples"');
+		expect(htmlText).toContain('id="formatHtml"');
+		expect(htmlText).toContain('id="formatCss"');
+		expect(htmlText).toContain('id="htmlHl"');
+		expect(htmlText).toContain('id="cssHl"');
+		expect(htmlText).toContain('id="saveExample"');
+		expect(htmlText).toContain('data-theme="brand"'); // primary default
+		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
+	});
+	test('visual shell uses the branded structure and reusable local SVG controls', () => {
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		expect(htmlText).toContain('class="app-shell"');
+		expect(htmlText).toContain('brand-wordmark');
+		expect(htmlText).toContain('viewer-workspace');
+		expect(htmlText).toContain('data-ui-icon="code"');
+		expect(htmlText).toContain('data-ui-icon="eye"');
+		expect(htmlText).not.toContain('class="panel-index"');
+		expect(htmlText).not.toContain('id="health"');
+		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
+		expect(htmlText).toContain('id="optionsFoldoutContent"');
+		expect(htmlText).toContain('class="examples-control"');
+		expect(htmlText.indexOf('id="saveExample"')).toBeLessThan(htmlText.indexOf('<main class="workspace">'));
+		expect(htmlText).toContain('id="renderLabel" class="sr-only"');
+		expect(htmlText).toContain('id="styleType"');
+		expect(htmlText).toContain('value="scss"');
+		expect(htmlText).toContain('value="less"');
+		expect(htmlText).toContain('value="sass"');
+		const editorStart = htmlText.indexOf('class="panel editor-panel"');
+		const resultStart = htmlText.indexOf('class="panel result-panel"');
+		expect(htmlText.slice(editorStart, resultStart)).not.toContain('id="save"');
+		expect(htmlText.slice(resultStart)).toContain('id="save"');
+		for (const id of ['exampleDialog', 'templateHtmlPreview', 'templateStylePreview', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
+			expect(htmlText).toContain(`id="${id}"`);
+		}
+		expect(htmlText).toContain('id="sdkLang"');
+		expect(htmlText).toContain('id="sdkExample"');
+		expect(htmlText).toContain('class="result-body"');
+		expect(htmlText).toContain('class="measure-rail"');
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
+			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
+		}
+		expect(htmlText).toContain('data-ui-icon="zoom-out"');
+		expect(htmlText).toContain('data-ui-icon="external-link"');
+		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
+		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8'));
+		expect(brandMark, 'brand mark rule missing').not.toBeNull();
+		expect(brandMark![1]).not.toContain('border:');
+		expect(brandMark![1]).not.toContain('background:');
+		expect(brandMark![1]).not.toContain('box-shadow:');
+	});
+	test('local icon vocabulary renders profile marks with the official Docker 2026 symbol', () => {
+		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fit-page-height', 'fit-all-pages', 'reset-view', 'refresh', 'template-save', 'upload', 'fullscreen', 'external-link', 'download'] as const) {
+			const svg = uiIcon(name);
+			expect(svg).toContain('<svg');
+			expect(svg).toContain('aria-hidden="true"');
+		}
+		const docker = profileIcon('docker');
+		expect(docker).toContain('viewBox="0 0 1252 757.78"');
+		expect(docker).toContain('fill="currentColor"');
+		expect(docker).toContain('M1077.76,0c-75.81');
+		expect(docker).not.toContain('M13.983 11.078');
+		expect(docker).not.toContain('#2496ed');
+		expect(docker).not.toContain('#6172FF');
+		expect(docker).not.toContain('undefined');
+		const footer = footerHtml('es');
+		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length - 1);
+		expect(footer).toContain('profile-icon--cartago');
+		expect(footer).not.toContain('f-link--docker');
+		expect(footer).toContain('Guardado explícito');
+		expect(footer).toContain('id="health"');
+		expect(footer).toContain('f-session-status');
+		expect(footer).toContain('Perfiles del autor');
+		const portfolio = profileIcon('portfolio');
+		expect(portfolio).toContain('profile-icon--cartago');
+		expect(portfolio).toContain('aria-hidden="true"');
+		expect(portfolio).not.toContain('<svg');
+	});
+	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		expect(cssText).toContain("data-theme-transition='1'");
+		expect(cssText).toContain('@media (max-width: 640px)');
+		expect(cssText).toContain('.viewer-workspace');
+		expect(cssText).toContain('.app-footer');
+		expect(cssText).toContain('.f-session-status');
+		expect(cssText).not.toContain('.f-link--docker');
+		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
+		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*width:\s*548px;[^}]*grid-template-columns:\s*260px 132px 132px;/s);
+		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
+		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
+		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
+		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
+		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 164px;/s);
+		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
+		expect(cssText).not.toContain('radial-gradient');
+		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
+			.map((match) => match[1]!.trim())
+			.filter((value) => value !== '0');
+		expect(nonZeroTracking).toEqual([]);
+	});
+	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
+			for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError'] as const) {
+			expect(STRINGS[k].en.length).toBeGreaterThan(0);
+			expect(STRINGS[k].es.length).toBeGreaterThan(0);
+			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
+		}
+		expect(STRINGS.serverDown.en).toContain('bun run preview');
+		expect(STRINGS.serverDown.es).toContain('bun run preview');
+	});
+	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		expect(appText).toContain('friendlyError');
+		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
+		expect(appText).toContain("t('viewerError', lang)");
+		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
+		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+		expect(appText).toContain("fetch('/api/preview'");
+		expect(appText).toContain('finalPdfReady = false');
+		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
+		expect(appText).toContain('setViewerEnabled(true, true)');
+		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
+		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
+		expect(appText).toContain("applyFitMode('page-height')");
+		expect(appText).toContain("applyFitMode('document-height')");
+		expect(appText).toContain("applyFitMode('width')");
+	});
+	test('SDK examples expose real import/use code in every selectable language', () => {
+		const input = { html: '<main>Hi</main>', css: '@page{size:A4}', size: 'A4' as const, count: 3, dataJson: '[{"name":"A"}]' };
+		for (const lang of SDK_LANGUAGES) {
+			for (const operation of ['off', 'count', 'data'] as const) {
+				const sample = sdkExample(lang, operation, input);
+				expect(sample.length).toBeGreaterThan(80);
+				if (lang === 'ts') expect(sample).toContain("from 'yampdf'");
+				if (lang === 'php') expect(sample).toContain('use function YamPdf\\');
+				if (lang === 'python') expect(sample).toContain('from yampdf import');
+				if (lang === 'c') expect(sample).toContain('#include "yampdf.h"');
+			}
+		}
+	});
+	test('PDF fit scales support width, one-page height, and the complete document height', () => {
+		const pages = [
+			{ width: 600, height: 800 },
+			{ width: 420, height: 595 },
+			{ width: 300, height: 900 },
+		];
+		const width = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'width' });
+		const pageHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'page-height', pageLabelHeightPx: 18 });
+		const documentHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'document-height', pageLabelHeightPx: 18, pageGapPx: 16 });
+		expect(width.every((scale) => scale > 0)).toBe(true);
+		for (let i = 0; i < pages.length; i++) {
+			expect(pageHeight[i]! * pages[i]!.height + 18).toBeLessThanOrEqual(600.01);
+			expect(documentHeight[i]! * pages[i]!.width).toBeLessThanOrEqual(500.01);
+		}
+		const totalHeight = documentHeight.reduce((total, scale, index) => total + scale * pages[index]!.height + 18, 0) + 2 * 16;
+		expect(totalHeight).toBeLessThanOrEqual(600.01);
+		expect(new Set(documentHeight).size).toBe(1);
+	});
+	test('PDF viewer uses the PDF.js v6 loading-task cleanup API and explicit canvas', () => {
+		const viewerText = readFileSync(join(import.meta.dir, 'ui/pdfview.ui.ts'), 'utf8');
+		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument');
+		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
+		expect(viewerText).toContain('await loadingTask.destroy()');
+		expect(viewerText).not.toContain('doc.destroy()');
+	});
+});
