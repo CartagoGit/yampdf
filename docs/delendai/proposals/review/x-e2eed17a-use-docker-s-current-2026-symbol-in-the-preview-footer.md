@@ -46,6 +46,11 @@ The footer currently reproduces the portfolio's older Simple Icons Docker mark (
   - "`bunx tsc --noEmit` exits 0 after the Docker symbol change."
   - "`bun run validate` exits 0 with repository conventions unchanged."
   - "Browser inspection at 1440px and 390px shows the current Docker 2026 symbol with no distortion or footer overflow and a rendered height of at least 24px."
+- review-state: changes_requested
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — The delivery does not meet the 24px rendered-height acceptance item, and it does not prove the required Base color. Where: tools/scripts/preview/ui/style.css sets .f-link .profile-icon to 19px by 19px; tools/scripts/preview/ui/icons.ui.ts removes #6172FF in favor of currentColor, while preview.spec.ts and design.spec.ts assert currentColor and 19px styling instead of Base color and a 24px minimum. Reproduce: run the accepted Bun test command (it passes 44/44), then inspect the footer in the headless browser at 1440px and 390px; the symbol's preserved 1252:757.78 aspect ratio makes its painted height about 11.5px. The footer has no visible overflow at either width, but the icon is below 24px and is not Base blue. What must hold to approve: restore a Base-colored Docker symbol with a painted height of at least 24px at both viewport widths, and make the tests assert both conditions while preserving the official path, URL, and footer behavior.
+- review-attribution: mai-code-2 from commit d7ce9900c2b3 names refs/heads/wip/create/mai-code-2/x-e2eed17a-all/docker-2026-symbol (d7ce9900c2b37abf94b9890b766ebe2cbfef8434), opened by gpt-6-luna
 
 ## acceptance
 
