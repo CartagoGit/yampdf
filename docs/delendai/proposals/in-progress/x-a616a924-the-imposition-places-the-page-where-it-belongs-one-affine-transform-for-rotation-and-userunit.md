@@ -2,12 +2,16 @@
 id: x-a616a924
 title: "The imposition places the page where it belongs — one affine transform for rotation and /UserUnit"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T03:33:43.053Z
+last-transition-id: 3369712d-695e-4bdd-894d-b548cb0e889c
+last-correlation-id: 3369712d-695e-4bdd-894d-b548cb0e889c
+last-transition-from: ready
+last-transition-at: 2026-12-05T03:54:56.780Z
 ---
 
 # x-a616a924 — The imposition places the page where it belongs — one affine transform for rotation and /UserUnit
