@@ -36,7 +36,7 @@ An independent audit re-read the Release Engine's version decision and found tha
 - global_gate: none
 
 ### S1 — The Release Engine's version decision is idempotent — the prepared version is never the next reference
-- **Status**: review
+- **Status**: pending
 - **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: lint
 - **Decisions**: There is ONE rule for the published version and it is stated in one place: the bump is applied to the component's REFERENCE version — the one it carried at its own baseline — and the version the manifest already carries is only used to keep the promise that a version never decreases. The propagation path (a component that adopts a changed dependency) used the CARRIED version as the base of the bump, which is how prepare() compounds: after a prepare wrote 0.1.2 into the manifest, the next prepare computed 0.1.2 + patch = 0.1.3 for a component that had only adopted a dependency. The rule is now a single exported function used by BOTH the first computation and the propagation, so they cannot drift apart, and the test proves it on the numbers that broke it (a baseline of 0.1.1 with a manifest that already carries 0.1.2). The decision stays mechanical: no version is ever guessed, and the same inputs always give the same version.
@@ -47,8 +47,10 @@ An independent audit re-read the Release Engine's version decision and found tha
   - "`bun run validate` exits 0 (the whole gate is green)"
 - ledger: {"activeMs":24753,"agent":"qwen-4-max","at":"2026-12-05T04:54:40.753Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-3311ebfa-S1/idem","wallMs":24753}
 - shipped-in: `70e48792796e`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — Regression in tools/scripts/release/engine/planner.service.ts: when componentBaseline() returns no tag/version, referenceVersion falls back to the carried manifest version, then the new unconditional publishedVersion() applies the classified bump. Reproduce with a publishable component at manifest 0.1.1 with no release tag and a source change classified as patch: planRelease now chooses 0.1.2. Before this delivery the componentBase.version guard kept its first release at 0.1.1; the source comment also says a first release is not a bump. Preserve that behavior for components without a baseline tag while using publishedVersion for tagged components; add a test covering an untagged first release, and retain the baseline/idempotency and never-decrease cases.
 
 ## acceptance
 

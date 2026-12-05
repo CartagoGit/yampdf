@@ -2,16 +2,16 @@
 id: x-af2aa6c8
 title: "The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T12:05:14.706Z
-last-transition-id: b4993c71-1417-4eed-9643-d0ac1907497d
-last-correlation-id: b4993c71-1417-4eed-9643-d0ac1907497d
-last-transition-from: ready
-last-transition-at: 2026-12-05T12:12:22.079Z
+last-transition-id: a5293ee0-aa65-40f5-a425-f172b482a639
+last-correlation-id: a5293ee0-aa65-40f5-a425-f172b482a639
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T12:23:42.163Z
 ---
 
 # x-af2aa6c8 — The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source
@@ -47,6 +47,11 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document is VALID: it loads, its page tree has the pages, and the content of every page is the source's content"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
+- shipped-in: `1456e0273cb2`
+- review-state: changes_requested
+- review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — core/src/pdf/pdf_service.rs: repeat loops over source pages first, then duplicates each page count times. For a two-page source [A, B] and count=2, get_pages() will produce [A, A, B, B], while the prior repeat behavior and document-repeat semantics require [A, B, A, B]. Reproduce with a two-page PDF whose pages have distinct content, call repeat(&source, 2, "repeat"), and inspect page content order. Approve only when repeat emits the entire source page sequence once per repetition (and the repeat spec covers that multi-page ordering).
 
 ### S2 — The repeat asks for the rendered bytes ONCE
 - **Status**: pending
@@ -57,6 +62,12 @@ An independent audit measured the repeat path and found that it copies the whole
 - acceptance:
   - "`cd core && cargo test --release --test repeat_memory_spec -- --test-threads=1` exits 0 and the spec proves the repeat path does not ask for the rendered bytes once per page: the memory the repeat needs does not grow with the count times the body"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":15304,"agent":"qwen-4-max","at":"2026-12-05T12:23:40.304Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S2/repeat-bytes","wallMs":15304}
+- shipped-in: `0ff466ef15bc`
+- review-state: changes_requested
+- review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — The planner now routes repeat jobs through core::pdf_service::repeat, whose page loop in core/src/pdf/pdf_service.rs iterates source pages first and then count. A two-page source with distinct page content A and B repeated twice therefore emits A,A,B,B instead of the prior document-repeat order A,B,A,B. Reproduce with a two-page PDF containing distinct content on each page, call repeat(&source, 2, "repeat"), and inspect the page content order. Approval requires emitting the full source page sequence once per repetition (and a regression spec for multi-page ordering); this S2 route must preserve that behavior.
 
 ## acceptance
 
