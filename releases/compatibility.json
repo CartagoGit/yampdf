@@ -1,0 +1,98 @@
+{
+  "schemaVersion": 1,
+  "contractVersion": 0,
+  "workerProtocolVersion": 0,
+  "abiVersion": 0,
+  "components": {
+    "core": {
+      "component": "core",
+      "title": "YamPdf Rust core",
+      "version": "0.1.1",
+      "registry": "crates.io",
+      "path": "core",
+      "coreVersion": null,
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "php": {
+      "component": "php",
+      "title": "YamPdf PHP binding",
+      "version": "0.1.1",
+      "registry": "packagist",
+      "path": "bindings/php",
+      "coreVersion": "0.1.1",
+      "coreVersionRange": ">=0.1.0 <0.2.0",
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "preview": {
+      "component": "preview",
+      "title": "YamPdf preview inspector (developer tool, never published)",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "tools/scripts/preview",
+      "coreVersion": null,
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "python": {
+      "component": "python",
+      "title": "YamPdf Python binding",
+      "version": "0.2.1",
+      "registry": "pypi",
+      "path": "bindings/python",
+      "coreVersion": "0.1.1",
+      "coreVersionRange": ">=0.1.0,<0.2.0",
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "ts": {
+      "component": "ts",
+      "title": "YamPdf TypeScript/JavaScript binding",
+      "version": "0.2.1",
+      "registry": "npm",
+      "path": "bindings/ts",
+      "coreVersion": "0.1.1",
+      "coreVersionRange": ">=0.1.0 <0.2.0",
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    }
+  }
+}
