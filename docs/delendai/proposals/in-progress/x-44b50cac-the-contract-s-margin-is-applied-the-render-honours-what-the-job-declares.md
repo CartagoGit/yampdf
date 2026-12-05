@@ -46,6 +46,7 @@ An independent audit of the core read the contract and the render path and found
   - "`cd core && cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is CONVERTED with the same units as the size: "20mm", "20mm " and the numeric millimetre form all give the same result, and a margin larger than the page is refused with a stable diagnostic instead of producing a broken PDF"
   - "`cd core && cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, not only the first"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the parity specs that render without a margin are unchanged)"
+- shipped-in: `022b65f7dadf`
 
 ### S2 — The margin is a recorded capability, not only a new test
 - **Status**: pending
