@@ -2,12 +2,16 @@
 id: x-92072fa7
 title: "The inspect reports the page size a reader SEES — the rotation, the /UserUnit and the CropBox applied"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T13:41:02.822Z
+last-transition-id: 93900aae-8ce0-40c6-a65e-fb0f7f511890
+last-correlation-id: 93900aae-8ce0-40c6-a65e-fb0f7f511890
+last-transition-from: ready
+last-transition-at: 2026-12-05T13:52:45.481Z
 ---
 
 # x-92072fa7 — The inspect reports the page size a reader SEES — the rotation, the /UserUnit and the CropBox applied
