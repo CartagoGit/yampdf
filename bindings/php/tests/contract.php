@@ -144,6 +144,19 @@ try {
     check($e->errorCode === 'IO_ERROR', 'save refuses overwrite');
 }
 
+// A RELATIVE path must land where the CALLER is, not where the worker runs:
+// the worker is started in the package root, so the binding resolves the path
+// before it hands it over. The file does not exist yet — that is the whole
+// point of a save — so `realpath` cannot be the resolver.
+$relDir = $dir . '/relative';
+mkdir($relDir, 0777, true);
+$callerDir = getcwd();
+chdir($relDir);
+$relativeSaved = save($labelPdf, 'relative.pdf');
+chdir((string) $callerDir);
+check(file_exists($relDir . '/relative.pdf'), 'a relative path lands in the caller directory');
+check(str_starts_with($relativeSaved, DIRECTORY_SEPARATOR), 'the saved path is absolute');
+
 $v = version();
 check($v['binding'] === 'php', 'version(): binding is php');
 check($v['contractVersion'] === 0, 'version(): contract version is 0');
@@ -189,7 +202,10 @@ check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by
 check(orphans() === '0', 'zero orphan engines at end');
 
 // cleanup
-array_map('unlink', glob($dir . '/*') ?: []);
+foreach (glob($dir . '/*') ?: [] as $entry) {
+    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
+    is_dir($entry) ? rmdir($entry) : null;
+}
 rmdir($dir);
 
 echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";

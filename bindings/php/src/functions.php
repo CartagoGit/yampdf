@@ -11,6 +11,28 @@ require_once __DIR__ . '/VersionConstant.php';
  * Host callbacks stay in PHP; the worker only sees resolved render jobs.
  */
 
+/**
+ * The absolute path of a target that does not exist yet.
+ *
+ * The worker runs in the PACKAGE root, not in the caller's directory: a
+ * relative path handed to it would land in the wrong place. `realpath`
+ * cannot be used here, because it answers false for a file that does not
+ * exist — and the file not existing is the whole point of a save. The
+ * DIRECTORY is what gets resolved, and the file name is appended to it.
+ */
+function absolutePath(string $path): string
+{
+    if ($path === '' || $path[0] === DIRECTORY_SEPARATOR) {
+        return $path;
+    }
+    $dir = realpath(dirname($path));
+    if ($dir !== false) {
+        return $dir . DIRECTORY_SEPARATOR . basename($path);
+    }
+    $cwd = getcwd();
+    return $cwd === false ? $path : $cwd . DIRECTORY_SEPARATOR . $path;
+}
+
 function render(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
@@ -102,7 +124,7 @@ function save(string $pdf, string $path, bool $overwrite = false, ?Client $clien
     // partial one. This binding keeps no second implementation that could
     // drift from it.
     $c = $client ?? new Client();
-    $target = realpath($path) ?: $path;
+    $target = absolutePath($path);
     $frames = $c->call([[
         'operation' => 'save',
         'path' => $target,
