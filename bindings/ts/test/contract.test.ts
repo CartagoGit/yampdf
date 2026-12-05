@@ -1,7 +1,7 @@
 // Contract tests for the TS binding package (roadmap S5): real PDFs from the
 // package entry, common fixtures, host callbacks stay host-side, stable codes.
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync, copyFileSync, chmodSync, readlinkSync } from 'node:fs';
 import { join } from 'node:path';
 import * as yampdf from '../src/index.ts';
@@ -145,13 +145,25 @@ describe('TS binding: import is inert', () => {
         // pass while an engine was running.
         test('the orphan check counts a real leftover engine', () => {
                 const fake = join(dir, 'chrome-headless-shell');
-                // The leftover sleeps for an eternity: it cannot end by
+                // The leftover sleeps for ten minutes: it cannot end by
                 // itself, so the proof never depends on a process that
                 // decides to leave. It reads NOTHING: a process that waits
                 // on its input ends when the runtime closes the input.
+                //
+                // It is DETACHED — it gets a process group of its own — so
+                // the shell's SIGHUP (the one that ends a process group
+                // when the terminal goes away) never reaches it. A
+                // leftover that is killed by a signal is not an engine
+                // that the check could find.
                 copyFileSync('/bin/sleep', fake);
                 chmodSync(fake, 0o755);
-                const child = Bun.spawn([fake, 'infinity'], { stdin: 'ignore', stdout: 'ignore', stderr: 'ignore' });
+                const child = spawn(fake, ['600'], { detached: true, stdio: 'ignore' });
+                // node's spawn reports the pid as optional; the proof needs
+                // it, and a child without one never started.
+                const pid = child.pid ?? 0;
+                if (pid === 0) {
+                        throw new Error('the leftover engine never started: the spawn reported no pid');
+                }
                 try {
                         // The child is a FORK of the test runner until it
                         // execs, and until then its own /proc/<pid>/exe
@@ -163,7 +175,7 @@ describe('TS binding: import is inert', () => {
                         const execDeadline = Date.now() + 2000;
                         while (Date.now() < execDeadline) {
                                 try {
-                                        exe = readlinkSync(`/proc/${child.pid}/exe`, 'utf8');
+                                        exe = readlinkSync(`/proc/${pid}/exe`, 'utf8');
                                 } catch {
                                         exe = '';
                                 }
@@ -171,21 +183,21 @@ describe('TS binding: import is inert', () => {
                                 Bun.sleep(20);
                         }
                         if (!exe.includes('chrome-headless-shell')) {
-                                throw new Error(`the leftover engine never became the engine: /proc/${child.pid}/exe is ${exe || 'unreadable'} (${processFacts(child.pid)})`);
+                                throw new Error(`the leftover engine never became the engine: /proc/${pid}/exe is ${exe || 'unreadable'} (${processFacts(pid)})`);
                         }
                         // The leftover must be ALIVE: a process that died is
                         // not a leftover engine, and a proof that fails on a
                         // dead process must say so instead of blaming the
                         // check.
-                        if (!processFacts(child.pid).startsWith('state=R') && !processFacts(child.pid).startsWith('state=S')) {
-                                throw new Error(`the leftover engine is not running: ${processFacts(child.pid)}`);
+                        if (!processFacts(pid).startsWith('state=R') && !processFacts(pid).startsWith('state=S')) {
+                                throw new Error(`the leftover engine is not running: ${processFacts(pid)}`);
                         }
                         // The child needs a moment to exist.
                         const deadline = Date.now() + 2000;
                         let pids: number[] = [];
                         while (Date.now() < deadline) {
                                 pids = orphanPids();
-                                if (pids.includes(child.pid)) break;
+                                if (pids.includes(pid)) break;
                                 Bun.sleep(50);
                         }
                         // The leftover's OWN pid must be among them: a count
@@ -195,11 +207,11 @@ describe('TS binding: import is inert', () => {
                         // leftover and what the check saw: a check that
                         // looked in the wrong place and a leftover that
                         // died are two different defects.
-                        if (!pids.includes(child.pid)) {
+                        if (!pids.includes(pid)) {
                                 const raw = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
                                 throw new Error(
-                                        `the orphan check did not find the leftover engine ${child.pid}: ` +
-                                                `the leftover is ${processFacts(child.pid)}; ` +
+                                        `the orphan check did not find the leftover engine ${pid}: ` +
+                                                `the leftover is ${processFacts(pid)}; ` +
                                                 `the check said ${JSON.stringify(raw.stdout)} (exit ${raw.status}, stderr ${JSON.stringify(raw.stderr)})`,
                                 );
                         }

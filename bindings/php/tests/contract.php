@@ -120,13 +120,13 @@ check($identical, 'the three bindings read the SAME shared corruption fixtures')
 // counted. The leftover's OWN executable is read back first, so a failure
 // says whether the process never started or the check never saw it.
 $fakeEngine = sys_get_temp_dir() . '/chrome-headless-shell-' . getmypid();
-// The leftover sleeps for an eternity: it cannot end by itself, so the
+// The leftover sleeps for ten minutes: it cannot end by itself, so the
 // proof never depends on a process that decides to leave. It reads
 // NOTHING: a process that waits on its input ends when the runtime closes
 // the input.
 copy('/bin/sleep', $fakeEngine);
 chmod($fakeEngine, 0755);
-$leftover = proc_open([$fakeEngine, 'infinity'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$leftover = proc_open([$fakeEngine, '600'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
 $leftoverExe = '';
 $leftoverPid = 0;
 $seenPids = [];
