@@ -1,0 +1,11 @@
+{
+	"files.associations": {
+		"delendai.config.json": "jsonc"
+	},
+	"files.watcherExclude": {
+		".cache/**": true
+	},
+	"search.exclude": {
+		".cache/**": true
+	}
+}
