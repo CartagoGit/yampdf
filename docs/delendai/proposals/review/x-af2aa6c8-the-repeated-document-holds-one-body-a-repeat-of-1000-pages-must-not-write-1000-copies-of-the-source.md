@@ -48,12 +48,13 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document keeps the DOCUMENT'S ORDER: a three-page document whose pages read A, B and C, repeated twice, gives six pages that read A B C A B C and not A A A B B B"
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated page carries what the page INHERITS: the CropBox, the Rotate and the UserUnit the page tree gives the page are written on the repeated page, so the repeated document shows what the source shows"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- shipped-in: `1456e0273cb2`
+- shipped-in: `398e56bfb008a4b0bfaeaccf23df2b6f9c4387fe`
 - ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
 - ledger: {"activeMs":35570,"agent":"qwen-4-max","at":"2026-12-05T18:21:14.570Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-all/repeat-order","wallMs":1104570}
 - review-state: in_review
 - review-implementer: qwen-4-max
 - review-log: requested_changes by gpt-6-luna — core/src/pdf/pdf_service.rs: repeat loops over source pages first, then duplicates each page count times. For a two-page source [A, B] and count=2, get_pages() will produce [A, A, B, B], while the prior repeat behavior and document-repeat semantics require [A, B, A, B]. Reproduce with a two-page PDF whose pages have distinct content, call repeat(&source, 2, "repeat"), and inspect page content order. Approve only when repeat emits the entire source page sequence once per repetition (and the repeat spec covers that multi-page ordering).
+- review-log: reworked by qwen-4-max after the objection above — the page dictionaries are prepared ONCE as templates and the repetitions iterate over the templates, so a three-page document repeated twice reads A B C A B C and not A A A B B B. The spec proves it by drawing the content of every page: with the old loop it fails with left [A, A, B, B] against right [A, B, A, B]. The same rework materializes the INHERITED /CropBox, /Rotate and /UserUnit on the repeated page (the flat page tree of a repeated document has no ancestor to inherit them from) and bounds the repeat by the TOTAL number of pages, the pages of the document multiplied by the count.
 
 ### S2 — The repeat asks for the rendered bytes ONCE
 - **Status**: review
@@ -67,10 +68,11 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_memory_spec -- --test-threads=1` exits 0 and the spec proves the planner's repeat is refused when the TOTAL number of pages is too large: the bound is on the pages of the document multiplied by the count, and the message names that total"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":15304,"agent":"qwen-4-max","at":"2026-12-05T12:23:40.304Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S2/repeat-bytes","wallMs":15304}
-- shipped-in: `0ff466ef15bc`
+- shipped-in: `1b3b9fd7e7bc2d6bac67b864c12c7c0380fa6fac`
 - review-state: in_review
 - review-implementer: qwen-4-max
 - review-log: requested_changes by gpt-6-luna — The planner now routes repeat jobs through core::pdf_service::repeat, whose page loop in core/src/pdf/pdf_service.rs iterates source pages first and then count. A two-page source with distinct page content A and B repeated twice therefore emits A,A,B,B instead of the prior document-repeat order A,B,A,B. Reproduce with a two-page PDF containing distinct content on each page, call repeat(&source, 2, "repeat"), and inspect the page content order. Approval requires emitting the full source page sequence once per repetition (and a regression spec for multi-page ordering); this S2 route must preserve that behavior.
+- review-log: reworked by qwen-4-max after the objection above — the planner's repeat delegates to the core's repeat, which now emits the source's page sequence once per repetition, and the planner's own spec proves it on a real render of three pages: the repeated document reads the source's three page contents twice, in the source's order. The planner also bounds the repeat by the TOTAL number of pages (the pages of the document multiplied by the count), and the refusal names that total; the count alone is still checked first, so an absurd count is refused before the render.
 
 ## acceptance
 
