@@ -36,7 +36,7 @@ An independent audit read the recent GitHub Actions runs and found that the heav
 - global_gate: none
 
 ### S1 — The CI gate must not pass a change it never tested
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: The changed surface is detected against WHAT THIS RUN CHANGES: the pull request's base SHA, or the commit before the push. The filter's default base is the repository's default branch, and the default branch IS the integration branch here — so a push to it compared the branch with itself, saw an empty diff, and every heavy job was skipped. The aggregator then ACCEPTED the skips, so the run was green over a core change that was never compiled or tested. The two rules are independent and both are needed: the surface must be detected correctly, and a job the surface selected must have RUN and PASSED — a skip over a selected surface is a hole in the gate, not a pass. The aggregator reads the same outputs the jobs are selected by, so the rule it enforces is the rule the selection uses; there is no second description of what must run. The audit script asserts both rules statically, so the gate cannot be weakened without failing the gate that runs on every PR.
@@ -45,11 +45,11 @@ An independent audit read the recent GitHub Actions runs and found that the heav
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator REQUIRES a selected job to have succeeded: a job the surface selected but that was SKIPPED fails the gate, and only a job the surface did not select may be skipped"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator requires the surface detection itself to have SUCCEEDED, so a detector that failed cannot silently pass the whole run"
   - "`bun run validate` exits 0 (the workflow YAML is still valid and the whole gate is green)"
-- ledger: {"activeMs":22694,"agent":"qwen-4-max","at":"2026-12-05T04:39:00.694Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-1b0bb5c3-S1/ci-gate","wallMs":22694}
 - shipped-in: `4483fc742221`
-- review-state: changes_requested
+- ledger: {"activeMs":16130,"agent":"qwen-4-max","at":"2026-12-05T12:32:32.130Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-1b0bb5c3-S1-G2/aggregator-proof","wallMs":16130}
+- ledger: {"activeMs":22694,"agent":"qwen-4-max","at":"2026-12-05T04:39:00.694Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-1b0bb5c3-S1/ci-gate","wallMs":22694}
+- review-state: in_review
 - review-implementer: qwen-4-max
-- review-reviewer: gpt-6-luna
 - review-log: requested_changes by gpt-6-luna — Acceptance gap in tools/scripts/ci/workflows.script.ts: the selected-job check only tests for the text required() and that the old success|skipped pattern is absent; it does not assert that required() is called or that it rejects a selected job with result skipped. Reproduce by changing required() in .github/workflows/pr.yml to a no-op (or leaving it unused) while retaining the same selected-surface conditionals, then run bun tools/scripts/ci/workflows.script.ts: it still exits 0 although a selected skipped suite can pass the aggregator. To approve, the audit must fail when the selected-job enforcement is removed or changed to accept skipped, and pass only when selected jobs require success while unselected jobs may skip.
 
 ## acceptance
