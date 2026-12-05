@@ -18,19 +18,62 @@ const PDFJS_RESOURCES = {
 	wasmUrl: '/pdfjs/wasm/',
 };
 
+export type PdfFitMode = 'width' | 'page-height' | 'document-height';
+export interface PdfPageBounds { width: number; height: number }
+export interface PdfScaleOptions {
+	maxWidthPx: number;
+	maxHeightPx?: number;
+	zoom?: number;
+	fitMode?: PdfFitMode;
+	pageGapPx?: number;
+	pageLabelHeightPx?: number;
+}
+
+function bounded(value: number, minimum: number, maximum: number): number {
+	return Math.min(maximum, Math.max(minimum, value));
+}
+
+/** Calculate one scale per page for width, single-page-height, or full-document-height fit. */
+export function calculatePdfPageScales(pages: PdfPageBounds[], options: PdfScaleOptions): number[] {
+	if (pages.length === 0) return [];
+	const zoom = options.zoom ?? 1;
+	const fitMode = options.fitMode ?? 'width';
+	const widthFits = pages.map((page) => bounded(options.maxWidthPx / page.width, 0.02, 2));
+	if (fitMode === 'width' || options.maxHeightPx === undefined) {
+		return widthFits.map((scale) => bounded(scale * zoom, 0.02, 6));
+	}
+	const labelHeight = options.pageLabelHeightPx ?? 18;
+	const gap = options.pageGapPx ?? 16;
+	if (fitMode === 'page-height') {
+		const availableHeight = Math.max(40, options.maxHeightPx - labelHeight);
+		return pages.map((page, index) => bounded(Math.min(widthFits[index]!, availableHeight / page.height) * zoom, 0.02, 6));
+	}
+	const chromeHeight = pages.length * labelHeight + Math.max(0, pages.length - 1) * gap;
+	const availableHeight = Math.max(40, options.maxHeightPx - chromeHeight);
+	const documentHeight = pages.reduce((total, page) => total + page.height, 0);
+	const documentFit = Math.min(Math.min(...widthFits), availableHeight / documentHeight);
+	return pages.map(() => bounded(documentFit * zoom, 0.02, 6));
+}
+
 /** Render every page of the PDF bytes into canvases at a readable scale.
- * `zoom` multiplies the fit-width scale (1 = fit). Caller keeps a copy of the
- * bytes: pdf.js transfers (detaches) the buffer it receives. */
-export async function renderPdfToCanvases(bytes: ArrayBuffer, maxWidthPx: number, zoom = 1): Promise<HTMLCanvasElement[]> {
+ * `zoom` multiplies the selected fit scale (1 = fit). Caller keeps a copy of
+ * the bytes: pdf.js transfers (detaches) the buffer it receives. */
+export async function renderPdfToCanvases(
+	bytes: ArrayBuffer,
+	maxWidthPx: number,
+	zoom = 1,
+	fit: Omit<PdfScaleOptions, 'maxWidthPx' | 'zoom'> = {},
+): Promise<HTMLCanvasElement[]> {
 	const loadingTask = pdfjs.getDocument({ data: bytes, isEvalSupported: false, ...PDFJS_RESOURCES });
 	try {
 		const doc = await loadingTask.promise;
+		const pages = await Promise.all(Array.from({ length: doc.numPages }, (_, index) => doc.getPage(index + 1)));
+		const bounds = pages.map((page) => page.getViewport({ scale: 1 }));
+		const scales = calculatePdfPageScales(bounds, { maxWidthPx, zoom, ...fit });
 		const out: HTMLCanvasElement[] = [];
-		for (let p = 1; p <= doc.numPages; p++) {
-			const page = await doc.getPage(p);
-			const base = page.getViewport({ scale: 1 });
-			const fit = Math.min(2, Math.max(0.25, maxWidthPx / base.width));
-			const scale = Math.min(6, Math.max(0.1, fit * zoom));
+		for (let index = 0; index < pages.length; index++) {
+			const page = pages[index]!;
+			const scale = scales[index]!;
 			const viewport = page.getViewport({ scale });
 			const canvas = document.createElement('canvas');
 			canvas.width = Math.floor(viewport.width);

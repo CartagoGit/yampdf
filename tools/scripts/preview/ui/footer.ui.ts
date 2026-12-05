@@ -1,7 +1,8 @@
 // YamPdf preview — owner footer data (pure module, tested). Copyright plus the
 // owner's public profiles, mirroring the portfolio footer: GitHub, npm,
-// Docker Hub, LinkedIn and the portfolio itself. Icons are inline SVG marks
-// (no external requests; the tool stays fully local). Links open in a new tab
+// Docker Hub, LinkedIn and the portfolio itself. Marks are served locally;
+// the Cartago portfolio logo uses the canonical same-origin branding asset.
+// Links open in a new tab
 // with rel=noopener — the only outbound navigation, never automatic requests.
 import { profileIcon, type ProfileIconName } from './icons.ui.ts';
 import { t, type Lang } from './i18n.ui.ts';

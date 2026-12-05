@@ -109,3 +109,69 @@ export function highlightCss(src: string): string {
 	}
 	return out;
 }
+
+type SdkHighlightLanguage = 'ts' | 'php' | 'python' | 'c';
+
+const SDK_KEYWORDS: Record<SdkHighlightLanguage, Set<string>> = {
+	ts: new Set(['as', 'async', 'await', 'break', 'catch', 'class', 'const', 'continue', 'default', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']),
+	php: new Set(['array', 'catch', 'class', 'echo', 'else', 'false', 'finally', 'fn', 'function', 'if', 'isset', 'new', 'null', 'require', 'return', 'static', 'throw', 'true', 'try', 'use']),
+	python: new Set(['and', 'as', 'async', 'await', 'break', 'class', 'continue', 'def', 'elif', 'else', 'False', 'finally', 'for', 'from', 'if', 'import', 'in', 'is', 'lambda', 'None', 'not', 'or', 'pass', 'raise', 'return', 'True', 'try', 'while', 'with', 'yield']),
+	c: new Set(['break', 'char', 'const', 'continue', 'double', 'else', 'float', 'for', 'if', 'include', 'int', 'int32_t', 'long', 'NULL', 'return', 'size_t', 'sizeof', 'struct', 'uint8_t', 'void', 'while']),
+};
+
+function quotedEnd(src: string, start: number, quote: string): number {
+	let i = start + 1;
+	while (i < src.length) {
+		if (src[i] === '\\') { i += 2; continue; }
+		if (src[i] === quote) return i + 1;
+		i++;
+	}
+	return src.length;
+}
+
+/** Highlight generated SDK samples without injecting any of their HTML/JSON. */
+export function highlightSdk(src: string, language: SdkHighlightLanguage): string {
+	const keywords = SDK_KEYWORDS[language];
+	let out = '';
+	let i = 0;
+	while (i < src.length) {
+		const tail = src.slice(i);
+		if (/\s/.test(src[i]!)) { out += src[i]!; i++; continue; }
+		if (src.startsWith('/*', i)) {
+			const end = src.indexOf('*/', i + 2);
+			const stop = end === -1 ? src.length : end + 2;
+			out += span('cm', src.slice(i, stop)); i = stop; continue;
+		}
+		if ((src.startsWith('//', i)) || (language === 'python' && src[i] === '#') || (language === 'php' && src[i] === '#')) {
+			const end = src.indexOf('\n', i);
+			const stop = end === -1 ? src.length : end;
+			out += span('cm', src.slice(i, stop)); i = stop; continue;
+		}
+		if (language === 'c' && /^#\s*\w+/.test(tail)) {
+			const directive = /^#\s*\w+/.exec(tail)![0];
+			out += span('kw', directive); i += directive.length; continue;
+		}
+		if (language === 'php' && /^<\?php\b/.test(tail)) {
+			out += span('kw', '<?php'); i += 5; continue;
+		}
+		const quote = src[i];
+		if (quote === '"' || quote === "'" || quote === '`') {
+			const stop = quotedEnd(src, i, quote);
+			out += span('st', src.slice(i, stop)); i = stop; continue;
+		}
+		const number = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i.exec(tail)?.[0];
+		if (number) { out += span('nm', number); i += number.length; continue; }
+		const word = /^\$?[A-Za-z_][\w$]*/.exec(tail)?.[0];
+		if (word) {
+			if (word.startsWith('$')) out += span('at', word);
+			else if (keywords.has(word)) out += span('kw', word);
+			else if (/^\s*\(/.test(src.slice(i + word.length))) out += span('pr', word);
+			else out += esc(word);
+			i += word.length; continue;
+		}
+		const punctuation = /^[{}()[\];,.<>:=+\-*\/!?&|\\]+/.exec(tail)?.[0] ?? src[i]!;
+		out += span('pn', punctuation);
+		i += punctuation.length;
+	}
+	return out;
+}

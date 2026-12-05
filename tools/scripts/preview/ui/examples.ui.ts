@@ -2,12 +2,15 @@
 // user examples persisted through a storage adapter (localStorage in browser,
 // in-memory in tests). No business data leaves the machine.
 
+export type StyleLanguage = 'css' | 'scss' | 'sass' | 'less';
+
 export interface Example {
 	id: string;
 	name: { en: string; es: string };
 	html: string;
 	css: string;
-	size: string; // 'css' | 'A4' | 'A5' | 'Letter' | '100x50'
+	styleType?: StyleLanguage;
+	size: string | [string, string]; // named/CSS size or a physical [width, height] pair
 	builtin?: boolean;
 }
 
@@ -293,13 +296,40 @@ body { font-family: system-ui, sans-serif; color: #1a1a2e }
 ];
 
 const KEY = 'yampdf-examples';
+const STYLE_TYPES = new Set<StyleLanguage>(['css', 'scss', 'sass', 'less']);
+export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
+export const TEMPLATE_ARCHIVE_VERSION = 1;
+
+function validPageSize(value: unknown): value is string | [string, string] {
+	return typeof value === 'string' || (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === 'string'));
+}
+function normalizeExample(value: unknown): Example | null {
+	if (!value || typeof value !== 'object') return null;
+	const raw = value as Partial<Example>;
+	if (typeof raw.html !== 'string' || typeof raw.css !== 'string' || !validPageSize(raw.size)) return null;
+	if (!raw.name || typeof raw.name.en !== 'string' || typeof raw.name.es !== 'string') return null;
+	const styleType = raw.styleType ?? 'css';
+	if (!STYLE_TYPES.has(styleType)) return null;
+	return {
+		id: typeof raw.id === 'string' && raw.id ? raw.id : `user-${Date.now().toString(36)}`,
+		name: { en: raw.name.en, es: raw.name.es },
+		html: raw.html,
+		css: raw.css,
+		styleType,
+		size: raw.size,
+		builtin: false,
+	};
+}
+function templateSignature(example: Example): string {
+	return JSON.stringify([example.name, example.html, example.css, example.styleType ?? 'css', example.size]);
+}
 
 export function loadUserExamples(storage: StorageAdapter): Example[] {
 	try {
 		const raw = storage.get(KEY);
 		if (!raw) return [];
-		const parsed = JSON.parse(raw) as Example[];
-		return Array.isArray(parsed) ? parsed.filter((e) => e && typeof e.html === 'string' && typeof e.css === 'string') : [];
+		const parsed = JSON.parse(raw);
+		return Array.isArray(parsed) ? parsed.map(normalizeExample).filter((example): example is Example => example !== null) : [];
 	} catch { return []; }
 }
 
@@ -311,9 +341,54 @@ export function saveUserExample(storage: StorageAdapter, ex: Omit<Example, 'id' 
 	return created;
 }
 
+export function updateUserExample(storage: StorageAdapter, id: string, ex: Omit<Example, 'id' | 'builtin'>): Example | null {
+	const user = loadUserExamples(storage);
+	const index = user.findIndex((example) => example.id === id);
+	if (index === -1) return null;
+	const updated: Example = { ...ex, id, builtin: false };
+	user[index] = updated;
+	storage.set(KEY, JSON.stringify(user));
+	return updated;
+}
+
 export function deleteUserExample(storage: StorageAdapter, id: string): void {
 	const user = loadUserExamples(storage).filter((e) => e.id !== id);
 	storage.set(KEY, JSON.stringify(user));
+}
+
+export function exportUserExamples(storage: StorageAdapter): string {
+	return JSON.stringify({
+		format: TEMPLATE_ARCHIVE_FORMAT,
+		version: TEMPLATE_ARCHIVE_VERSION,
+		exportedAt: new Date().toISOString(),
+		templates: loadUserExamples(storage),
+	}, null, 2);
+}
+
+export function importUserExamples(storage: StorageAdapter, source: string): { imported: number; skipped: number } {
+	const parsed = JSON.parse(source) as unknown;
+	const candidates = Array.isArray(parsed)
+		? parsed
+		: parsed && typeof parsed === 'object' && Array.isArray((parsed as { templates?: unknown }).templates)
+			? (parsed as { templates: unknown[] }).templates
+			: null;
+	if (!candidates) throw new Error('Invalid YamPdf template archive');
+	const normalized = candidates.map(normalizeExample).filter((example): example is Example => example !== null);
+	if (normalized.length === 0 && candidates.length > 0) throw new Error('No valid YamPdf templates found');
+	const existing = loadUserExamples(storage);
+	const signatures = new Set(existing.map(templateSignature));
+	let imported = 0;
+	let skipped = candidates.length - normalized.length;
+	for (const [index, candidate] of normalized.entries()) {
+		candidate.builtin = false;
+		if (signatures.has(templateSignature(candidate))) { skipped++; continue; }
+		candidate.id = `user-${Date.now().toString(36)}-${index.toString(36)}`;
+		signatures.add(templateSignature(candidate));
+		existing.push(candidate);
+		imported++;
+	}
+	storage.set(KEY, JSON.stringify(existing));
+	return { imported, skipped };
 }
 
 export function allExamples(storage: StorageAdapter): Example[] {
