@@ -1,0 +1,81 @@
+---
+id: f-5d2411a7
+title: "Turn the preview into a portable template and data workspace"
+kind: feat
+status: ready
+type: proposal
+track: preview
+date: 2026-12-05
+delendai-version: 0.4.4
+createdAt: 2026-12-05T19:41:54.637Z
+---
+
+# f-5d2411a7 — Turn the preview into a portable template and data workspace
+
+## goal
+
+Let users manage named code templates and independent data presets, choose inline or external-file SDK usage, keep draft/final code and data state separate, add local images, and finish the preview selectors/branding/measurements into a coherent bilingual studio.
+
+## why
+
+The preview now renders reliable PDFs, but its management surfaces are still flat: the save modal cannot browse/delete/export templates, data presets can regenerate PDFs without preserving an independent dataset contract, SDK examples are inline-only, local images cannot be attached to data, and language/theme/style selectors do not carry visual symbols. The final-measure rail also clears during draft edits, which makes measurements appear to disappear.
+
+## non-goals
+
+- Do not change the public YamPdf render job contract or Rust core operations.
+- Do not add a backend service, remote upload, telemetry, or external runtime CDN.
+- Do not interpret arbitrary frameworks; template and data callbacks remain host-side JavaScript.
+- Do not promise support for external Less files in the core; Less remains preview-local and compiles to CSS.
+- Do not publish packages or change release metadata.
+
+## slices
+
+- global_gate: e2e
+
+### S1 — Add official selector assets and dropdown decoration primitives
+- **Status**: pending
+- **Files**: `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/dropdown.ui.ts`
+- **Gate**: e2e
+- **Decisions**: Copy SVG assets from the sibling portfolio and the installed simple-icons package; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
+- acceptance:
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves local icon/flag viewBoxes plus image, color-swatch and technology-icon decoration in selected controls and menus."
+
+### S2 — Make code templates and data presets portable named records
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/repeat-presets.ui.ts`, `new:tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/template-manager.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `tools/scripts/preview/repeat.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Introduce one normalized template store and one separate data-preset store. Normalize names with Unicode-aware trim + uppercase for uniqueness. Actual is a volatile editor snapshot, not a saved duplicate. Imports return a parsed record for the UI to apply to Actual; duplicate names remain rejected unless the user explicitly updates.
+- acceptance:
+  - "`bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other."
+
+### S3 — Add inline/external SDK source sets and local media records
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `new:tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/media.ui.ts`, `tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/sdk-media.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Represent SDK snippets as source sets: inline code versus separate main/html/style/data/image files. PHP examples clearly show yampdf/yampdf Composer setup. Images are local data URLs for in-browser preview only, with stable ids usable from item.image or asset('logo'). Exported archives may carry data URLs; arbitrary filesystem paths are never read by the browser.
+- acceptance:
+  - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives."
+
+### S4 — Integrate the template/data/media studio and visible measurement state
+- **Status**: pending
+- **DependsOn**: [S1, S2, S3]
+- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
+- **Gate**: e2e
+- **Decisions**: Use a two-pane modal for templates and another for data presets. Highlight JSON with a dedicated escaped highlighter and callback JS with a safe code highlighter. Keep document HTML/CSS and data JSON/callback in separate state. Imports close only after successful merge/apply-to-Actual. Preserve last final measurements and label them accurately while drafts update. Reuse the existing animated dropdown system; selected rows and menus show icons/flags/swatches consistently.
+- acceptance:
+  - "`bun test tools/scripts/preview/*.spec.ts --bail` exits 0 with template/data modal lists, syntax-highlighted JSON/callback editors, SDK inline/files tabs, icon selectors, media inputs, persistent final measurements, and successful import/apply/close behavior covered."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and the browser checks prove the 1440px/390px template and data modals fit, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable."
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves an explicit final render keeps real pages/size/encryption visible during later drafts, labelled as prior final measurements, while language/theme/technology dropdowns show local icons and the portfolio mark remains a flush 19px box."
+  - "`bun run validate` exits 0."
+
+## acceptance
+
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves local icon/flag viewBoxes plus image, color-swatch and technology-icon decoration in selected controls and menus.
+- `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other.
+- `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives.
+- `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 with template/data modal lists, syntax-highlighted JSON/callback editors, SDK inline/files tabs, icon selectors, media inputs, persistent final measurements, and successful import/apply/close behavior covered.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and the browser checks prove the 1440px/390px template and data modals fit, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves an explicit final render keeps real pages/size/encryption visible during later drafts, labelled as prior final measurements, while language/theme/technology dropdowns show local icons and the portfolio mark remains a flush 19px box.
+- `bun run validate` exits 0.
