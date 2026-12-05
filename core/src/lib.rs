@@ -35,10 +35,16 @@ pub use abi::capi_service;
 pub use errors_constant::YamPdfError;
 pub use job_contract::{validate_job, Job, RenderJob};
 pub use planner_service::{execute, execute_json, PlannerOptions};
+pub use engine::engine_service::ApprovedEngine;
+
+use std::path::PathBuf;
 
 /// High-level safe API (Rust adapters / crates.io surface): delegates to the
 /// planner (render / renderBatch / repeat-count / compose).
 pub fn render_json(job_json: &str, chrome: Option<&str>) -> Result<Vec<u8>, YamPdfError> {
-    let opts = planner_service::PlannerOptions { chrome: chrome.map(String::from), recycle_every: None };
+    let opts = planner_service::PlannerOptions {
+        chrome: chrome.map(|c| ApprovedEngine::explicitly_approved(PathBuf::from(c))),
+        recycle_every: None,
+    };
     planner_service::execute_json(job_json, &opts)
 }

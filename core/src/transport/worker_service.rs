@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::YamPdfError;
+use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{inspect, merge, split};
 use crate::render::planner_service::{execute, PlannerOptions};
 
@@ -35,7 +36,7 @@ pub fn err_frame(code: &str, operation: &str, message: &str) -> Vec<u8> {
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
 /// Handle one job line → response frame bytes (same dispatch as the TS worker).
-pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
+pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
     let job: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(_) => return err_frame("INVALID_INPUT", "worker", "request is not valid JSON"),
@@ -124,7 +125,7 @@ pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
         if (op == "render" || op == "renderBatch" || op == "repeat") && engine.is_none() {
             return Err(YamPdfError::new("ENGINE_UNAVAILABLE", &op, "no provisioned engine: set YAMPDF_ENGINE to an approved chrome-headless-shell binary (slim packages ship without the HTML runtime)"));
         }
-        let opts = PlannerOptions { chrome: engine.map(String::from), recycle_every: None };
+        let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
         Ok(ok_pdf(&execute(&job, &opts)?))
     })();
     match result {
@@ -136,13 +137,32 @@ pub fn handle(line: &str, engine: Option<&str>) -> Vec<u8> {
 /// stdin loop: read all, split lines, handle each, write frames with a
 /// write-all loop (large PDFs never truncate), then exit 0.
 pub fn run() -> ! {
-    let engine = crate::engine::engine_service::resolve_engine().map(|p| p.to_string_lossy().to_string());
+    // The engine is resolved THROUGH THE TRUST BOUNDARY, not by path: the
+    // managed cache is VERIFIED against its activation record before it is
+    // handed to the renderer, and only the operator's explicit override
+    // (YAMPDF_ENGINE / YAMPDF_CHROME) travels as an override. Resolving the
+    // path here and passing it as an override would let an UNVERIFIED engine
+    // run — the hole this closes.
+    //
+    // An engine that cannot be proven is not fatal for the whole worker: a
+    // save or a merge does not need an engine. The render operations refuse
+    // it with the stable diagnostic.
+    let (engine, engine_error) = match crate::engine::engine_service::worker_engine() {
+        crate::engine::engine_service::WorkerEngine::Ready(engine) => (Some(engine), None),
+        crate::engine::engine_service::WorkerEngine::Missing => (None, None),
+        crate::engine::engine_service::WorkerEngine::Unproven(e) => (None, Some(e)),
+    };
     let mut input = String::new();
     let _ = std::io::stdin().read_to_string(&mut input);
     let stdout = std::io::stdout();
     let mut lock = stdout.lock();
     for line in input.lines().filter(|l| !l.trim().is_empty()) {
-        let frame = handle(line, engine.as_deref());
+        let frame = match &engine_error {
+            // The engine could not be proven: the render operations refuse
+            // it with the stable diagnostic, the others do not need it.
+            Some(e) if e.operation == "render" => err_of(e),
+            _ => handle(line, engine.as_ref()),
+        };
         let mut off = 0;
         while off < frame.len() {
             match lock.write(&frame[off..]) {

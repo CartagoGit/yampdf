@@ -84,13 +84,13 @@ export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: n
 }
 /** Engine status from the native Rust manager (yampdf-engine status). */
 const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
-export function nativeEngineStatus(): { available: boolean; version: string | null; path: string | null; policy: string } {
-	ensureNative();
-	if (!existsSync(ENGINE_BIN)) {
-		const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-		if (r.status !== 0) throw new Error('native engine manager build failed');
-	}
-	const r = spawnSync(ENGINE_BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
-	if (r.status !== 0) return { available: false, version: null, path: null, policy: 'pinned' };
-	return JSON.parse(r.stdout) as { available: boolean; version: string | null; path: string | null; policy: string };
+export function nativeEngineStatus(): { available: boolean; version: string | null; path: string | null; policy: string; state: string } {
+        ensureNative();
+        if (!existsSync(ENGINE_BIN)) {
+                const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
+                if (r.status !== 0) throw new Error('native engine manager build failed');
+        }
+        const r = spawnSync(ENGINE_BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
+        if (r.status !== 0) return { available: false, version: null, path: null, policy: 'pinned', state: 'missing' };
+        return JSON.parse(r.stdout) as { available: boolean; version: string | null; path: string | null; policy: string; state: string };
 }
