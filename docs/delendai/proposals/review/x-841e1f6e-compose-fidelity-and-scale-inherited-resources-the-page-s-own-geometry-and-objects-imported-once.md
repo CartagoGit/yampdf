@@ -53,7 +53,7 @@ An independent audit of the core read compose_service.rs and found three things:
 - review-log: requested_changes by gpt-6-luna — S1 acceptance item 2 is unproven: core/tests/compose_fidelity_spec.rs has no fixture or assertion where a page's own /Resources conflicts with inherited page-tree /Resources. Reproduce with cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1; the six tests pass but none checks that the page's own resource wins. Add a fixture with distinct parent and page-level resources and assert the resulting Form XObject carries the page-level resource (and not the inherited one), then rerun the named gate.
 
 ### S2 — Rotate, CropBox and UserUnit are honoured by the imposition
-- **Status**: review
+- **Status**: pending
 - **DependsOn**: [S1]
 - **Files**: `core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
@@ -64,8 +64,10 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)"
 - shipped-in: `f8b8ab02b2ba`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — S2 acceptance item 1 is not demonstrated: core/tests/compose_fidelity_spec.rs::a_rotated_page_is_placed_rotated uses page_with_geometry(Some(90), ...) and puts /Rotate on the Page itself; it does not exercise an inherited /Rotate. Reproduce with cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1 (passes, but no test covers inheritance). Add a fixture with /Rotate on the parent /Pages node and no page-level /Rotate, then assert the composed placement applies that inherited rotation; rerun the named gate.
 
 ### S3 — The source objects are imported once, not once per page
 - **Status**: review
