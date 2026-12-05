@@ -62,11 +62,78 @@ fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     (0.0, 0.0)
 }
 
+/// The box a reader SEES, in millimetres.
+///
+/// The declared MediaBox is not what is on the sheet: a page rotated 90 or
+/// 270 degrees shows its sides the other way round, a page that declares a
+/// /UserUnit is scaled by it, and a page whose visible area is a CropBox
+/// shows that box, not the whole sheet. All three are inherited from the
+/// page tree, exactly like the MediaBox is.
+fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
+    // The visible box: the CropBox when the page declares one.
+    let crop = inherited_box(doc, page_id, b"CropBox");
+    let media = inherited_box(doc, page_id, b"MediaBox");
+    let (w, h) = crop.unwrap_or(media.unwrap_or((0.0, 0.0)));
+    // The rotation swaps the sides.
+    let rotate = inherited_number(doc, page_id, b"Rotate").unwrap_or(0.0) as i64;
+    let (w, h) = if rotate == 90 || rotate == 270 { (h, w) } else { (w, h) };
+    // The /UserUnit scales the page.
+    let unit = inherited_number(doc, page_id, b"UserUnit").unwrap_or(1.0);
+    if unit <= 0.0 {
+        return (w, h);
+    }
+    (
+        (w * unit * 1000.0).round() / 1000.0,
+        (h * unit * 1000.0).round() / 1000.0,
+    )
+}
+
+/// The size of an inherited box, in millimetres: (width, height).
+fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Ok(arr) = value.as_array() {
+                if arr.len() == 4 {
+                    if let (Some(x0), Some(y0), Some(x1), Some(y1)) =
+                        (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3]))
+                    {
+                        return Some((
+                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                        ));
+                    }
+                }
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// An inherited number: the page's own value, or the closest ancestor's.
+fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Some(n) = num(value) {
+                return Some(n);
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
     let doc = load(bytes, op)?;
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
-    let boxes_mm: Vec<(f64, f64)> = pages.values().map(|id| page_box_mm(&doc, *id)).collect();
+    let boxes_mm: Vec<(f64, f64)> = pages.values().map(|id| physical_box_mm(&doc, *id)).collect();
     Ok(InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() })
 }
 
