@@ -283,10 +283,44 @@ $elapsed = microtime(true) - $started;
 check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
 check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
 
+// The deadline covers the WRITE too. The fake worker never reads its
+// stdin, and the job below is far bigger than the 64 KB a pipe holds, so
+// the write blocks until the deadline ends it. A small job would fit in
+// the pipe and would prove nothing.
+$bigJob = str_repeat('x', 300000);
+$writeTimedOut = false;
+$writeCode = '';
+$writeStarted = microtime(true);
+try {
+    putenv('YAMPDF_WORKER=' . $fake);
+    $writeClient = new Client($engine, 1.0);
+    $writeClient->call([[
+        'contractVersion' => 0,
+        'operation' => 'render',
+        'html' => '<p>' . $bigJob . '</p>',
+    ]]);
+} catch (YamPdfException $e) {
+    $writeTimedOut = $e->errorCode === 'RENDER_TIMEOUT';
+    $writeCode = $e->errorCode;
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+$writeElapsed = microtime(true) - $writeStarted;
+check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
+check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
+
 // A healthy call is unaffected: the timeout does not cut a render short.
 $healthy = new Client($engine, 30.0);
 $healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
 check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
+
+// A big job that a REAL worker reads is delivered whole: the write is
+// bounded, not truncated. The bulk is a field the contract ignores, so
+// what is proved is the TRANSPORT (the job crosses the pipe whole) and
+// not the renderer.
+$bigClient = new Client($engine, 60.0);
+$bigPdf = render(['html' => '<p>x</p>', 'size' => 'A5', 'padding' => str_repeat('x', 300000)], $bigClient);
+check(substr($bigPdf, 0, 5) === '%PDF-', 'a big job is delivered whole to a worker that reads it');
 
 $endOrphans = orphanPids();
 $detail = [];
