@@ -100,8 +100,12 @@ describe('real app logo + owner footer', () => {
 		expect(PROFILE_LINKS.find((l) => l.id === 'docker')!.href).toContain('hub.docker.com');
 		expect(PROFILE_LINKS.find((l) => l.id === 'linkedin')!.href).toContain('linkedin.com/in/');
 		const docker = profileIcon('docker');
-		expect(docker).toContain('fill="#2496ed"');
-		expect(docker).toContain('M13.983 11.078');
+		expect(docker).toContain('viewBox="0 0 1252 757.78"');
+		expect(docker).toContain('fill="#6172FF"');
+		expect(docker).toContain('M1077.76,0c-75.81');
+		expect(docker).not.toContain('M13.983 11.078');
+		expect(css).toContain('.f-link--docker');
+		expect(css).toMatch(/\.f-link--docker \.profile-icon\s*\{[^}]*height:\s*24px/s);
 	});
 	test('copyright line is bilingual and footer HTML is safe (noopener, aria)', () => {
 		expect(copyrightLine('en')).toContain(`© 2026 ${OWNER_NAME}`);
