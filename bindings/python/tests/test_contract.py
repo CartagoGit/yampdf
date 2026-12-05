@@ -34,23 +34,25 @@ def orphan_pids() -> list:
     # The check reads /proc/<pid>/exe, not the command line: a command that
     # merely MENTIONS the engine (a reviewer's own command, a grep, a log
     # line) is not an engine, and counting it would fail a healthy run.
-    # `ls -l` prints the TARGET of every symlink in ONE process: a fork per
-    # PID costs seconds on a busy machine, and a gate that fails because the
-    # machine is loaded teaches the reader to ignore it.
+    # `find -lname` resolves the TARGET of every symlink in ONE process: a
+    # fork per PID costs seconds on a busy machine, and a gate that fails
+    # because the machine is loaded teaches the reader to ignore it. A
+    # process that is already DEAD (a zombie waiting for its parent to reap
+    # it) has no readable executable, so it is not counted either: it holds
+    # no memory and no CPU.
     # The same processes are found a second way, through the NAME of the
     # executable (`ps -eo comm`, which the kernel truncates to fifteen
     # characters), so a leftover engine is still found on a machine where the
     # exe symlink cannot be resolved. That second way also sees the ZOMBIES
-    # a dead engine leaves behind — a process that is already dead, waiting
-    # for its parent to reap it, holding no memory and no CPU — so the state
-    # is asked for and a zombie is NOT a leftover engine.
+    # a dead engine leaves behind, so the state is asked for and a zombie is
+    # NOT a leftover engine.
     # The check REPORTS THE PIDS, one per line: an empty answer means there
     # is no leftover engine, and the PIDs are what a proof needs — a proof
     # that only counts can be satisfied by an engine that has nothing to do
     # with the one it started.
     r = subprocess.run(["bash", "-c",
-                        "{ ls -l /proc/[0-9]*/exe 2>/dev/null "
-                        "| grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; "
+                        "{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null "
+                        "| grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; "
                         "ps -eo pid=,stat=,comm= 2>/dev/null "
                         "| awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u"],
                        capture_output=True, text=True)
@@ -99,6 +101,18 @@ class ContractTests(unittest.TestCase):
                     break
                 time.sleep(0.02)
             self.assertIn("chrome-headless-shell", exe)
+            # The leftover must be ALIVE: a process that died is not a
+            # leftover engine, and the proof must say so instead of
+            # blaming the check.
+            state = ""
+            try:
+                with open(f"/proc/{child.pid}/stat", encoding="utf8") as handle:
+                    raw = handle.read()
+                state = raw[raw.rfind(")") + 2]
+            except OSError:
+                state = "gone"
+            self.assertIn(state, ("R", "S", "D", "I", "T", "t", "W"),
+                          f"the leftover engine is not running: state={state}")
             # The leftover's OWN pid must be among them: a count would also
             # be satisfied by an engine that has nothing to do with the one
             # this test started.

@@ -14,24 +14,25 @@ import { parseFrames } from '../src/client.service.ts';
  * merely MENTIONS the engine (a reviewer's own command, a grep, a log line)
  * is not an engine, and counting it would fail a healthy run.
  *
- * `ls -l` prints the TARGET of every symlink in ONE process: a fork per PID
- * costs seconds on a busy machine, and a gate that fails because the
- * machine is loaded teaches the reader to ignore it.
+ * `find -lname` resolves the TARGET of every symlink in ONE process: a
+ * fork per PID costs seconds on a busy machine, and a gate that fails
+ * because the machine is loaded teaches the reader to ignore it. A
+ * process that is already DEAD (a zombie waiting for its parent to reap
+ * it) has no readable executable, so it is not counted either: it holds
+ * no memory and no CPU.
  *
  * The same processes are found a second way, through the NAME of the
  * executable (`ps -eo comm`, which the kernel truncates to fifteen
  * characters), so a leftover engine is still found on a machine where the
- * exe symlink cannot be resolved. That second way also sees the ZOMBIES a
- * dead engine leaves behind — a process that is already dead, waiting for
- * its parent to reap it, holding no memory and no CPU — so the state is
- * asked for and a zombie is NOT a leftover engine.
+ * exe symlink cannot be resolved. That second way also sees the zombies,
+ * so the state is asked for and a zombie is NOT a leftover engine.
  *
  * The check REPORTS THE PIDS, one per line: an empty answer means there is
  * no leftover engine, and the PIDs are what a proof needs — a proof that
  * only counts can be satisfied by an engine that has nothing to do with
  * the one it started.
  */
-const ORPHAN_ENGINES = `{ ls -l /proc/[0-9]*/exe 2>/dev/null | grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u`;
+const ORPHAN_ENGINES = `{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u`;
 
 /** The PIDs of the leftover engines — empty when there are none. */
 function orphanPids(): number[] {
@@ -42,6 +43,36 @@ function orphanPids(): number[] {
                 .filter((line) => line !== '')
                 .map(Number)
                 .filter((pid) => Number.isFinite(pid));
+}
+
+/**
+ * What the machine says about a process: its state, its name and its
+ * executable. A proof that fails must say WHICH of the three was wrong:
+ * a process that never started, a process that died and a check that
+ * looked in the wrong place are three different defects.
+ */
+function processFacts(pid: number): string {
+        const state = (() => {
+                try {
+                        const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+                        return stat.slice(stat.lastIndexOf(')') + 2, stat.lastIndexOf(')') + 3);
+                } catch {
+                        return 'gone';
+                }
+        })();
+        let comm = 'gone';
+        try {
+                comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
+        } catch {
+                /* the process is gone */
+        }
+        let exe = 'gone';
+        try {
+                exe = readlinkSync(`/proc/${pid}/exe`, 'utf8');
+        } catch {
+                /* the process is gone or its exe is unreadable */
+        }
+        return `state=${state} comm=${comm} exe=${exe}`;
 }
 
 const root = join(import.meta.dir, '../../..');
@@ -132,7 +163,14 @@ describe('TS binding: import is inert', () => {
                                 Bun.sleep(20);
                         }
                         if (!exe.includes('chrome-headless-shell')) {
-                                throw new Error(`the leftover engine never became the engine: /proc/${child.pid}/exe is ${exe || 'unreadable'}`);
+                                throw new Error(`the leftover engine never became the engine: /proc/${child.pid}/exe is ${exe || 'unreadable'} (${processFacts(child.pid)})`);
+                        }
+                        // The leftover must be ALIVE: a process that died is
+                        // not a leftover engine, and a proof that fails on a
+                        // dead process must say so instead of blaming the
+                        // check.
+                        if (!processFacts(child.pid).startsWith('state=R') && !processFacts(child.pid).startsWith('state=S')) {
+                                throw new Error(`the leftover engine is not running: ${processFacts(child.pid)}`);
                         }
                         // The child needs a moment to exist.
                         const deadline = Date.now() + 2000;
@@ -145,7 +183,18 @@ describe('TS binding: import is inert', () => {
                         // The leftover's OWN pid must be among them: a count
                         // would also be satisfied by an engine that has
                         // nothing to do with the one this test started.
-                        expect(pids).toContain(child.pid);
+                        // A failure must say what the machine says about the
+                        // leftover and what the check saw: a check that
+                        // looked in the wrong place and a leftover that
+                        // died are two different defects.
+                        if (!pids.includes(child.pid)) {
+                                const raw = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+                                throw new Error(
+                                        `the orphan check did not find the leftover engine ${child.pid}: ` +
+                                                `the leftover is ${processFacts(child.pid)}; ` +
+                                                `the check said ${JSON.stringify(raw.stdout)} (exit ${raw.status}, stderr ${JSON.stringify(raw.stderr)})`,
+                                );
+                        }
                 } finally {
                         child.kill('SIGKILL');
                         rmSync(fake, { force: true });
