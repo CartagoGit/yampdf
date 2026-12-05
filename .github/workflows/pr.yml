@@ -25,9 +25,23 @@ jobs:
       tools: ${{ steps.filter.outputs.tools }}
     steps:
       - uses: actions/checkout@v7
+        with:
+          # The whole history: the surface is detected against a commit that
+          # may be far back.
+          fetch-depth: 0
       - uses: dorny/paths-filter@v3
         id: filter
         with:
+          # The surface is the diff against WHAT THIS RUN CHANGES: the pull
+          # request's base, or the commit before this push.
+          #
+          # The filter's DEFAULT base is the repository's default branch, and
+          # the default branch IS the integration branch here: a push to it
+          # compared the branch with itself, saw an empty diff and classified
+          # every change as "no surface changed" — so the core suite, the
+          # bindings suite and the preview suite were all SKIPPED over a real
+          # core change.
+          base: ${{ github.event.pull_request.base.sha || github.event.before }}
           filters: |
             docs:
               - 'docs/**'
@@ -163,19 +177,66 @@ jobs:
       - run: bun test tools/scripts/preview/ --timeout 60000
 
   # ALWAYS executed for branch protection — aggregates every selected job.
+  #
+  # A job the surface SELECTED must have RUN and PASSED. A skip over a
+  # selected surface is a hole in the gate, not a pass: accepting `skipped`
+  # here is what let a green run report an untested core change as verified.
+  # Only a job the surface did NOT select may be skipped.
   ci:
     runs-on: ubuntu-latest
     needs: [changes, gate, core-suite, bindings-tier1, preview-suite]
     if: always()
     steps:
       - name: Aggregate
+        env:
+          CHANGES_RESULT: ${{ needs.changes.result }}
+          GATE_RESULT: ${{ needs.gate.result }}
+          CORE_RESULT: ${{ needs.core-suite.result }}
+          BINDINGS_RESULT: ${{ needs.bindings-tier1.result }}
+          PREVIEW_RESULT: ${{ needs.preview-suite.result }}
+          SURFACE_CORE: ${{ needs.changes.outputs.core }}
+          SURFACE_BINDINGS: ${{ needs.changes.outputs.bindings }}
+          SURFACE_TOOLS: ${{ needs.changes.outputs.tools }}
         run: |
           fail=0
-          for r in "${{ needs.gate.result }}" "${{ needs.core-suite.result }}" "${{ needs.bindings-tier1.result }}" "${{ needs.preview-suite.result }}"; do
-            case "$r" in
-              success|skipped) ;;
-              *) echo "job result: $r"; fail=1 ;;
-            esac
-          done
+          # The detector itself must have run: a detector that failed cannot
+          # decide that nothing changed.
+          if [ "$CHANGES_RESULT" != "success" ]; then
+            echo "the changed-surface detector did not succeed: $CHANGES_RESULT"
+            fail=1
+          fi
+          # The cheap gate always runs and must pass.
+          if [ "$GATE_RESULT" != "success" ]; then
+            echo "the gate did not pass: $GATE_RESULT"
+            fail=1
+          fi
+          # required <name> <result> <selected>
+          required() {
+            if [ "$3" = "true" ]; then
+              if [ "$2" != "success" ]; then
+                echo "job $1 was selected but its result is $2"
+                fail=1
+              fi
+            elif [ "$2" != "skipped" ] && [ "$2" != "success" ]; then
+              echo "job $1 was not selected but its result is $2"
+              fail=1
+            fi
+          }
+          # The SAME predicates the jobs are selected by.
+          if [ "$SURFACE_CORE" = "true" ] || [ "$SURFACE_TOOLS" = "true" ]; then
+            required "core-suite" "$CORE_RESULT" "true"
+          else
+            required "core-suite" "$CORE_RESULT" "false"
+          fi
+          if [ "$SURFACE_CORE" = "true" ] || [ "$SURFACE_BINDINGS" = "true" ] || [ "$SURFACE_TOOLS" = "true" ]; then
+            required "bindings-tier1" "$BINDINGS_RESULT" "true"
+          else
+            required "bindings-tier1" "$BINDINGS_RESULT" "false"
+          fi
+          if [ "$SURFACE_TOOLS" = "true" ] || [ "$SURFACE_CORE" = "true" ]; then
+            required "preview-suite" "$PREVIEW_RESULT" "true"
+          else
+            required "preview-suite" "$PREVIEW_RESULT" "false"
+          fi
           if [ "$fail" = "1" ]; then exit 1; fi
           echo "all selected jobs passed (docs-only PRs skip heavy jobs by design)"
