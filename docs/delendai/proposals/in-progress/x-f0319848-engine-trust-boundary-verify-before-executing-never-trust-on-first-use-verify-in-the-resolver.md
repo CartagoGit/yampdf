@@ -58,6 +58,17 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cargo test --release --test engine_trust_spec -- --test-threads=1` proves an unverifiable managed engine produces the stable ENGINE_UNAVAILABLE / SECURITY_POLICY diagnostic and never a silent render with an unchecked binary"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the render parity specs still render with the provisioned engine)"
 
+### S3 — The worker verifies the engine it runs — the public path has no bypass
+- **Status**: pending
+- **Files**: `core/src/transport/worker_service.rs`, `new:core/tests/worker_engine_trust_spec.rs`
+- **Gate**: type
+- **Decisions**: The worker is the PUBLIC entry point of the library: the TypeScript, Python and PHP bindings all reach the engine through it. It resolved the engine with `resolve_engine()` — which returns a PATH without checking the digest — and handed that path to the planner as an OVERRIDE, and the renderer treats an override as an explicit approval. The managed cache therefore reached the renderer UNVERIFIED through the worker, even though the resolver verifies it when it is called directly. The fix is one rule: the worker resolves the engine through the SAME resolver the renderer uses (`ensure_engine_with_source`), and it never presents a managed-cache path as an override. An operator override (YAMPDF_ENGINE / YAMPDF_CHROME) stays an explicit approval and is still passed through. A managed engine that fails verification is REFUSED with the stable diagnostic before any process is spawned.
+- acceptance:
+  - "`cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and the spec proves the worker REFUSES a tampered managed engine: the fake engine writes a marker file when it runs, and the marker does not exist after the refusal, and the diagnostic carries the stable code"
+  - "`cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the worker still RUNS a verified managed engine (the happy path is not broken by the stricter rule) and that the engine it runs is the one the activation record attests"
+  - "`cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working through the worker (an explicit approval stays an approval)"
+  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+
 ## acceptance
 
 - `cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and the spec proves a tampered engine is refused with the digest mismatch BEFORE any execution: the test's fake engine writes a marker file when it runs, and the marker does not exist after the refusal
@@ -68,3 +79,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - `cargo test --release --test engine_trust_spec -- --test-threads=1` proves the explicit operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working (an explicit approval stays an approval) while the managed cache is the path that is verified
 - `cargo test --release --test engine_trust_spec -- --test-threads=1` proves an unverifiable managed engine produces the stable ENGINE_UNAVAILABLE / SECURITY_POLICY diagnostic and never a silent render with an unchecked binary
 - `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the render parity specs still render with the provisioned engine)
+- `cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and the spec proves the worker REFUSES a tampered managed engine: the fake engine writes a marker file when it runs, and the marker does not exist after the refusal, and the diagnostic carries the stable code
+- `cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the worker still RUNS a verified managed engine (the happy path is not broken by the stricter rule) and that the engine it runs is the one the activation record attests
+- `cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working through the worker (an explicit approval stays an approval)
+- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
