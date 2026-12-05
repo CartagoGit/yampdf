@@ -21,6 +21,36 @@ use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
 
 type Ws = WebSocket<std::net::TcpStream>;
 
+/// Make this process's CHILDREN die with it (Linux).
+///
+/// `prctl(PR_SET_PDEATHSIG, SIGKILL)`: the kernel sends SIGKILL to the
+/// child the moment its parent is gone. A worker that is killed — a
+/// binding's timeout, a closed pipe — cannot clean up, so the engine it
+/// started would keep running and become an orphan.
+#[cfg(all(target_os = "linux", target_arch = "x86_64"))]
+fn set_parent_death_signal() {
+    const SYS_PRCTL: u64 = 157; // x86_64
+    const PR_SET_PDEATHSIG: u64 = 1;
+    const SIGKILL: u64 = 9;
+    // SAFETY: the raw syscall only sets a flag in the calling process.
+    unsafe {
+        std::arch::asm!(
+            "syscall",
+            inlateout("rax") SYS_PRCTL => _,
+            in("rdi") PR_SET_PDEATHSIG,
+            in("rsi") SIGKILL,
+            lateout("rcx") _,
+            lateout("r11") _,
+            options(nostack)
+        );
+    }
+}
+
+/// The parent-death signal is a Linux facility: elsewhere the child is
+/// killed with the parent's process group.
+#[cfg(not(all(target_os = "linux", target_arch = "x86_64")))]
+fn set_parent_death_signal() {}
+
 pub struct RenderOptions {
     pub prefer_css_page_size: bool,
     pub size_mm: Option<[f64; 2]>,
@@ -39,6 +69,31 @@ pub struct RenderSession {
     timeout: Duration,
     pending_events: Vec<Value>,
     pub engine_version: String,
+}
+
+/// Start the engine, with the parent-death signal set.
+///
+/// The engine dies with the worker that started it. A worker that is
+/// KILLED — a binding's timeout, a closed pipe — cannot clean up: the engine
+/// it started would keep running and become an orphan. The parent-death
+/// signal makes the kernel kill the child the moment its parent is gone.
+fn spawn_engine(binary: &std::path::Path, args: &[String]) -> std::io::Result<Child> {
+    let mut proc = Command::new(binary);
+    proc.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::null())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    // SAFETY: the closure runs between fork and exec; it calls prctl only,
+    // which is async-signal-safe.
+    unsafe {
+        use std::os::unix::process::CommandExt;
+        proc.pre_exec(|| {
+            set_parent_death_signal();
+            Ok(())
+        });
+    }
+    proc.spawn()
 }
 
 /// Public staging dir for the C ABI path (created under the system temp).
@@ -88,13 +143,9 @@ impl RenderSession {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
-        let mut proc = Command::new(&chrome)
-            .args(&args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::null())
-            .stderr(Stdio::piped())
-            .spawn()
-            .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display())))?;
+        let mut proc = spawn_engine(&chrome, &args).map_err(|e| {
+            YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display()))
+        })?;
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
         let stderr = proc.stderr.take().unwrap();
@@ -457,4 +508,76 @@ pub fn drain(mut r: impl Read) -> String {
     let mut s = String::new();
     let _ = r.read_to_string(&mut s);
     s
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::process::Command;
+
+    /// The name the test harness gives this test: the child process runs it
+    /// alone and then EXITS, which is what must kill the sleeper.
+    const TEST_NAME: &str = "render::render_service::tests::a_child_dies_with_its_parent";
+
+    /// Is the process alive? A zombie is not: the kernel reaped it.
+    fn alive(pid: u32) -> bool {
+        PathBuf::from(format!("/proc/{pid}")).exists()
+    }
+
+    /// The engine must die with the worker that started it.
+    ///
+    /// A worker that is KILLED — a binding's timeout, a closed pipe —
+    /// cannot clean up: the engine it started would keep running and become
+    /// an orphan. The parent-death signal makes the kernel kill the child
+    /// the moment its parent is gone.
+    ///
+    /// The proof runs the spawn in a CHILD process: the child starts a
+    /// sleeper with the signal set and then exits, exactly as a killed
+    /// worker would. The parent then checks that the sleeper is gone.
+    #[test]
+    fn a_child_dies_with_its_parent() {
+        if std::env::var("YAMPDF_PDEATHSIG_CHILD").is_ok() {
+            // The PRODUCTION spawn: the engine is started by the same helper
+            // the render session uses.
+            let mut child = spawn_engine(std::path::Path::new("sleep"), &["30".to_string()])
+                .expect("the sleeper must start");
+            let pid = child.id();
+            assert!(alive(pid), "the sleeper must be alive before its parent dies");
+            // The parent (this process) exits here: the sleeper must die
+            // with it, and the parent checks that from the outside.
+            println!("sleeper {pid}");
+            std::process::exit(0);
+        }
+        let exe = std::env::current_exe().unwrap();
+        let out = std::process::Command::new("sh")
+            .arg("-c")
+            .arg(format!(
+                "trap '' 25; exec {} --exact {} --nocapture",
+                exe.display(),
+                TEST_NAME
+            ))
+            .env("YAMPDF_PDEATHSIG_CHILD", "1")
+            .output()
+            .expect("the child must run");
+        let stdout = String::from_utf8_lossy(&out.stdout);
+        let pid: u32 = stdout
+            .lines()
+            .find_map(|l| l.strip_prefix("sleeper "))
+            .and_then(|p| p.trim().parse().ok())
+            .expect("the child must report the sleeper's pid");
+        // The kernel kills the child at the parent's death; the test gives
+        // it a moment to be reaped.
+        let mut dead = false;
+        for _ in 0..50 {
+            if !alive(pid) {
+                dead = true;
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(20));
+        }
+        assert!(
+            dead,
+            "the child must die with its parent (the engine would be an orphan)"
+        );
+    }
 }
