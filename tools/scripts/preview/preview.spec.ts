@@ -114,9 +114,11 @@ describe('preview server (localhost only, real core)', () => {
 		expect((colorText.match(/<path\b/g) ?? []).length).toBe(29);
 		expect(currentText).toContain('viewBox="0 0 1095 1095"');
 		expect(currentText).toContain('currentColor');
+		expect(currentText).toContain('M223.94 0.17');
+		expect(currentText).toContain('M541.49 215.35');
 		expect(currentText).not.toMatch(/fill="#[0-9a-f]{6}"/i);
 		expect(currentText).not.toMatch(/stroke="#[0-9a-f]{6}"/i);
-		expect((currentText.match(/<path\b/g) ?? []).length).toBe(29);
+		expect((currentText.match(/<path\b/g) ?? []).length).toBe(5);
 	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
 		const w = await fetch(`${server.url}/pdf.worker.js`);
