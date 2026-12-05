@@ -85,6 +85,13 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					const asset = url.pathname.slice('/branding/'.length);
 					return new Response(Bun.file(join(HERE, '../../../assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
 				}
+				if (url.pathname.startsWith('/assets/preview/')) {
+					const asset = url.pathname.slice('/assets/preview/'.length);
+					if (!/^(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(ROOT, 'assets/preview', asset));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
+				}
 				if (url.pathname === '/pdf.worker.js') {
 					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
 					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
