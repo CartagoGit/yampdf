@@ -22,6 +22,40 @@ export type UiIconName =
 
 export type ProfileIconName = 'docker' | 'github' | 'linkedin' | 'npm' | 'portfolio';
 
+export const LANGUAGE_FLAG_PATHS = {
+	ar: '/assets/preview/flags/ar.svg',
+	bn: '/assets/preview/flags/bn.svg',
+	de: '/assets/preview/flags/de.svg',
+	en: '/assets/preview/flags/en.svg',
+	es: '/assets/preview/flags/es.svg',
+	fr: '/assets/preview/flags/fr.svg',
+	hi: '/assets/preview/flags/hi.svg',
+	hr: '/assets/preview/flags/hr.svg',
+	id: '/assets/preview/flags/id.svg',
+	it: '/assets/preview/flags/it.svg',
+	ja: '/assets/preview/flags/ja.svg',
+	ko: '/assets/preview/flags/ko.svg',
+	pl: '/assets/preview/flags/pl.svg',
+	pt: '/assets/preview/flags/pt.svg',
+	ru: '/assets/preview/flags/ru.svg',
+	tr: '/assets/preview/flags/tr.svg',
+	uk: '/assets/preview/flags/uk.svg',
+	'zh-cn': '/assets/preview/flags/zh-cn.svg',
+	'zh-tw': '/assets/preview/flags/zh-tw.svg',
+} as const;
+
+export const TECHNOLOGY_ICON_PATHS = {
+	c: '/assets/preview/icons/c.svg',
+	css: '/assets/preview/icons/css3.svg',
+	html: '/assets/preview/icons/html5.svg',
+	javascript: '/assets/preview/icons/javascript.svg',
+	less: '/assets/preview/icons/less.svg',
+	php: '/assets/preview/icons/php.svg',
+	python: '/assets/preview/icons/python.svg',
+	sass: '/assets/preview/icons/sass.svg',
+	typescript: '/assets/preview/icons/typescript.svg',
+} as const;
+
 interface IconDefinition {
 	content: string;
 	fill?: string;
