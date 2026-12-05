@@ -69,6 +69,7 @@ An independent audit compared the four save implementations against the core's a
   - "`bun run test:worker` exits 0 and a binding asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched"
   - "`bun run test:worker` exits 0 and the preview's own save endpoint keeps its behaviour: the same resolved path is returned to the caller"
   - "`bun run test:worker` exits 0 and the PHP binding's save hands the worker an ABSOLUTE path: a relative path lands in the caller's own directory, not in the package root where the worker runs"
+- shipped-in: `1dc33fea26e7`
 
 ### S4 — The save never leaves a partial file, and the publish is atomic on every filesystem
 - **Status**: pending
