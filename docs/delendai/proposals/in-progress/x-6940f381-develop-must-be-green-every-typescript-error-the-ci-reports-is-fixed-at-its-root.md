@@ -36,13 +36,15 @@ An independent audit read the GitHub Actions logs of the current develop and fou
 - global_gate: none
 
 ### S1 — The CI audit's own type errors are fixed
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: Four unchecked index reads become explicit: the line the loop reads falls back to an empty string, and the indent is read with the optional chain. The string compared with a number is split in two: the INDEX of the filters block is compared with 0 and the TEXT is what carries the paths, so the audit says which path is uncovered. SOURCE FILE: `tools/scripts/ci/workflows.script.ts`. It is declared in Files: it carries no `src/`-like segment, so the file-token resolver keeps it whole.
 - acceptance:
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/ci/workflows.script.ts`"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`"
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
 - **Status**: pending
