@@ -1,0 +1,181 @@
+# Tiered CI — PR level (docs/planning/06-quality-ci.md).
+# Jobs are selected by CHANGED SURFACE: docs-only changes never compile Rust
+# or start runtimes; a core/ABI change expands to every Tier-1 consumer.
+# One aggregator job always runs for branch protection, even when others skip.
+name: pr
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  # Classify the changed surface once; every other job keys off its outputs.
+  changes:
+    runs-on: ubuntu-latest
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+      core: ${{ steps.filter.outputs.core }}
+      bindings: ${{ steps.filter.outputs.bindings }}
+      tools: ${{ steps.filter.outputs.tools }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v3
+        id: filter
+        with:
+          filters: |
+            docs:
+              - 'docs/**'
+              - '*.md'
+              - 'assets/**'
+            core:
+              - 'core/**'
+              - 'fixtures/**'
+              - 'rust-toolchain*'
+            bindings:
+              - 'bindings/**'
+            tools:
+              - 'tools/**'
+              - 'package.json'
+              - 'bun.lock'
+              - 'tsconfig.json'
+              - '.github/workflows/**'
+
+  # Always runs: documents gate + typecheck (cheap, no engine, no Docker).
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Local validation gate
+        run: bun run validate
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Workflow audit (tiered CI structure)
+        run: bun tools/scripts/ci/workflows.script.ts
+      - name: Release Engine tests (versioning rules are mechanical)
+        run: bun test tools/scripts/release/engine/tests/
+
+  # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
+  core-suite:
+    needs: changes
+    if: needs.changes.outputs.core == 'true' || needs.changes.outputs.tools == 'true'
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - name: Provision pinned engine (verified SHA-256)
+        run: bun run fetch-engine
+      - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
+        run: bun run toolbox build
+      - name: Rust core tests (real renders + lopdf, sequential)
+        run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
+      - name: Shared contract fixtures (native core, qpdf oracle)
+        run: bun run test:fixtures
+      - name: PDF parity (lopdf vs independent qpdf)
+        run: bun run test:pdf
+
+  # Core/ABI OR bindings change → every Tier-1 consumer on Linux x64.
+  # PHP runs in the small toolbox container (no docker-in-docker).
+  bindings-tier1:
+    needs: [changes, core-suite]
+    if: |
+      always() &&
+      (needs.changes.outputs.core == 'true' || needs.changes.outputs.bindings == 'true' || needs.changes.outputs.tools == 'true') &&
+      (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build native core + worker
+        run: bun run build
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
+        run: bun run toolbox build
+      - name: TS binding contract suite (native worker)
+        run: bun test bindings/ts --timeout 60000
+      - name: Python binding contract suite (host python3, stdlib only)
+        run: python3 bindings/python/tests/test_contract.py
+      - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
+        run: node tools/scripts/bindings/node-smoke.script.mjs
+      - name: Worker parity gate (TS/Python/PHP via toolbox)
+        run: bun run test:worker
+
+  # Preview surface change → its design/editor/reader/repeat suites.
+  preview-suite:
+    needs: changes
+    if: needs.changes.outputs.tools == 'true' || needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - run: bun test tools/scripts/preview/ --timeout 60000
+
+  # ALWAYS executed for branch protection — aggregates every selected job.
+  ci:
+    runs-on: ubuntu-latest
+    needs: [changes, gate, core-suite, bindings-tier1, preview-suite]
+    if: always()
+    steps:
+      - name: Aggregate
+        run: |
+          fail=0
+          for r in "${{ needs.gate.result }}" "${{ needs.core-suite.result }}" "${{ needs.bindings-tier1.result }}" "${{ needs.preview-suite.result }}"; do
+            case "$r" in
+              success|skipped) ;;
+              *) echo "job result: $r"; fail=1 ;;
+            esac
+          done
+          if [ "$fail" = "1" ]; then exit 1; fi
+          echo "all selected jobs passed (docs-only PRs skip heavy jobs by design)"
