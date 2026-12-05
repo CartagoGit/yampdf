@@ -341,6 +341,16 @@ export function saveUserExample(storage: StorageAdapter, ex: Omit<Example, 'id' 
 	return created;
 }
 
+export function updateUserExample(storage: StorageAdapter, id: string, ex: Omit<Example, 'id' | 'builtin'>): Example | null {
+	const user = loadUserExamples(storage);
+	const index = user.findIndex((example) => example.id === id);
+	if (index === -1) return null;
+	const updated: Example = { ...ex, id, builtin: false };
+	user[index] = updated;
+	storage.set(KEY, JSON.stringify(user));
+	return updated;
+}
+
 export function deleteUserExample(storage: StorageAdapter, id: string): void {
 	const user = loadUserExamples(storage).filter((e) => e.id !== id);
 	storage.set(KEY, JSON.stringify(user));

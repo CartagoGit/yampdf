@@ -2,7 +2,7 @@
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
 import { highlightHtml, highlightCss, highlightSdk } from './ui/highlight.ui.ts';
-import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
+import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
 import { formatHtml, formatCss, formatStyle } from './ui/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from './ui/page-size.ui.ts';
 import { compilePreviewStyle } from './ui/style-compiler.ui.ts';
@@ -133,6 +133,10 @@ describe('examples gallery', () => {
 		expect(loaded[0]!.size).toEqual(['74mm', '52mm']);
 		expect(loaded[0]!.styleType).toBe('css');
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length + 1);
+		const updated = updateUserExample(s, created.id, { name: { en: 'Renamed', es: 'Renombrado' }, html: '<p>updated</p>', css: 'p{color:blue}', size: 'A4' });
+		expect(updated?.id).toBe(created.id);
+		expect(loadUserExamples(s)).toHaveLength(1);
+		expect(loadUserExamples(s)[0]!.name.es).toBe('Renombrado');
 		deleteUserExample(s, created.id);
 		expect(loadUserExamples(s)).toEqual([]);
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length);

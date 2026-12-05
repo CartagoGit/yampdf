@@ -40,6 +40,17 @@ describe('preview server (localhost only, real core)', () => {
 		expect(j.ok).toBe(true);
 		expect(j.engine.available).toBe(true);
 	});
+	test('POST /api/templates/export returns a JSON attachment without persisting templates', async () => {
+		const archive = JSON.stringify({ format: 'yampdf-templates', version: 1, templates: [{ id: 'u1', name: { en: 'Card', es: 'Tarjeta' }, html: '<main>Card</main>', css: 'main{}', styleType: 'css', size: 'A5' }] });
+		const body = new URLSearchParams({ archive });
+		const response = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body });
+		expect(response.status).toBe(200);
+		expect(response.headers.get('content-disposition')).toBe('attachment; filename="yampdf-templates.json"');
+		expect(response.headers.get('cache-control')).toBe('no-store');
+		expect(await response.text()).toBe(archive);
+		const invalid = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: JSON.stringify({ format: 'other', templates: [] }) }) });
+		expect(invalid.status).toBe(400);
+	});
 	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
 		const r = await fetch(`${server.url}/api/preview`, {
 			method: 'POST', headers: { 'content-type': 'application/json' },
