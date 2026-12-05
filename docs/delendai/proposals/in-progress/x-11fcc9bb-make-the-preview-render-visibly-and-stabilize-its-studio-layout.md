@@ -63,12 +63,12 @@ The server and engine currently generate valid PDFs, but the browser preview thr
 ### S2 — Syntax-highlight template code in the modal
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/preview.spec.ts`
+- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse highlightHtml and highlightCss in renderTemplatePreview; write only escaped highlighter output to innerHTML and keep counts/style type text separate.
+- **Decisions**: Reuse highlightHtml and highlightCss in renderTemplatePreview; write only escaped highlighter output to innerHTML, keep counts/style type separate, and scope the modal label color selector so it cannot override tk-* token colors.
 - acceptance:
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and verifies that both template modal previews use the existing escaped HTML/CSS highlighters."
-  - "A browser-opened template modal shows colored token spans for HTML and stylesheet code, with no raw HTML injection or code text regression."
+  - "A browser-opened template modal shows distinct colored token spans for HTML and stylesheet code, with no raw HTML injection or code text regression."
 
 ## acceptance
 
@@ -82,4 +82,4 @@ The server and engine currently generate valid PDFs, but the browser preview thr
 - Personal templates persist source code, rename in place, export/import portably and deduplicate equivalent imports.
 - The exact Cartago monochrome asset retains both semicircles, removes the outer frame and margin, and uses `currentColor` while the colored original remains separate.
 - `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and verifies that both template modal previews use the existing escaped HTML/CSS highlighters.
-- A browser-opened template modal shows colored token spans for HTML and stylesheet code, with no raw HTML injection or code text regression.
+- A browser-opened template modal shows distinct colored token spans for HTML and stylesheet code, with no raw HTML injection or code text regression.
