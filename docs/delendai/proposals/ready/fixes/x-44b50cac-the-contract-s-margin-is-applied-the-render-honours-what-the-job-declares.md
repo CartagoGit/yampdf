@@ -1,0 +1,66 @@
+---
+id: x-44b50cac
+title: "The contract's margin is applied — the render honours what the job declares"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-04
+delendai-version: 0.4.4
+createdAt: 2026-12-04T21:23:51.612Z
+---
+
+# x-44b50cac — The contract's margin is applied — the render honours what the job declares
+
+## goal
+
+A `margin` in the job must CHANGE the rendered document. Today the contract validates `margin` and then throws it away: `RenderJob` has no `margin` field and the render sets the four print margins to zero. A caller that asks for a 20mm margin gets a document with no margin, and the call is accepted as if it had been honoured. For a library whose main value is physical precision, that is the worst kind of defect: a silent one.
+
+## why
+
+An independent audit of the core read the contract and the render path and found this mismatch: `job_contract.rs` validates `margin` as a length with units (line ~148), and `render_service.rs` then sets `marginTop/Bottom/Left/Right` to 0 unconditionally (lines 235-238). The `RenderJob` struct has no `margin` field at all, so the value never reaches the renderer. The audit's example is exactly the failure: `render({ html, size: 'A4', margin: '20mm' })` is accepted and produces a document with no margin. The same audit also flagged that the `create_new` fallback of the core's save can leave a partial file when the write fails midway — that one belongs to the unified-save proposal (x-d49a1657).
+
+## non-goals
+
+- No registry publication (owner-gated)
+- No change to the job contract's shape: `margin` is already a valid contract field, this makes it DO what it says
+- No change to the default behaviour: a job without `margin` still renders with zero margins
+- No new dependency in core/
+- No change to the compose operation, which has its own `margin` (the sheet margin, not the page margin)
+
+## slices
+
+- global_gate: lint
+
+### S1 — A declared margin is applied to the rendered pages
+- **Status**: pending
+- **Files**: `new:core/tests/render_margin_spec.rs`
+- **Gate**: type
+- **Decisions**: The margin reaches Chromium's printToPDF as the four margin parameters (marginTop/Bottom/Left/Right), in points, converted with the SAME unit rules as the size. A job without `margin` keeps the current behaviour: zero margins, which is what the parity baselines record. A margin that does not fit the page is refused with a stable diagnostic: Chromium would otherwise silently produce a document whose content does not fit. The contract keeps its current shape — `margin` is already a valid field; this makes the code do what the contract says.
+- acceptance:
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` exits 0 and the spec proves the margin is STORED: a job with `margin: "20mm"` produces a PDF whose MediaBox is the A4 size and whose content starts 20mm from the edge, while a job without `margin` produces the same PDF as before (zero margins)"
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is CONVERTED with the same units as the size: "20mm", "20mm " and the numeric millimetre form all give the same result, and a margin larger than the page is refused with a stable diagnostic instead of producing a broken PDF"
+  - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, not only the first"
+  - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the parity specs that render without a margin are unchanged)"
+
+### S2 — The margin is a recorded capability, not only a new test
+- **Status**: pending
+- **Files**: `core/tests/planner_parity_spec.rs`, `docs/quality.md`
+- **Gate**: type
+- **Decisions**: The capability is declared where a consumer reads it: the quality document and the support matrix state that the margin is honoured, so the contract and the documentation cannot drift apart. The parity gate gains a baseline with a margin: the recorded baseline is the independent oracle (the qpdf oracle reads the real content box), so a regression in the margin is caught by the standard gate and not only by the new spec. SOURCE FILES: the slice's source is `core/src/render/planner_service.rs` (the parity baseline) and `docs/quality.md` (the declared capability). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment — the same parser limit the repo already documents in x-dde4c6d1.
+- acceptance:
+  - "`bun run test:parity` exits 0 and the planner parity spec records a baseline with a margin, so a change that breaks the margin is caught by the gate and not only by a new test"
+  - "`bun run test:parity` exits 0 and the recorded baseline proves the margin is applied: the rendered page's content box is the page size MINUS the margin, measured in millimetres against the independent oracle"
+  - "`bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it"
+  - "`bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)"
+
+## acceptance
+
+- `cargo test --release --test render_margin_spec -- --test-threads=1` exits 0 and the spec proves the margin is STORED: a job with `margin: "20mm"` produces a PDF whose MediaBox is the A4 size and whose content starts 20mm from the edge, while a job without `margin` produces the same PDF as before (zero margins)
+- `cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is CONVERTED with the same units as the size: "20mm", "20mm " and the numeric millimetre form all give the same result, and a margin larger than the page is refused with a stable diagnostic instead of producing a broken PDF
+- `cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, not only the first
+- `cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the parity specs that render without a margin are unchanged)
+- `bun run test:parity` exits 0 and the planner parity spec records a baseline with a margin, so a change that breaks the margin is caught by the gate and not only by a new test
+- `bun run test:parity` exits 0 and the recorded baseline proves the margin is applied: the rendered page's content box is the page size MINUS the margin, measured in millimetres against the independent oracle
+- `bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it
+- `bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)

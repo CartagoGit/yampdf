@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-dde4c6d1",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-dde4c6d1-all-G2/engine-hardening",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T07:28:07.075Z"
+}
