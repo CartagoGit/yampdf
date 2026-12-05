@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-05T11:43:54.303Z
 shipped-in:
   - "9859075aa434"
+  - "20ef1aa16f30"
 ---
 
 # x-d49a1657 — One save, one guarantee — the atomic save lives in the core and every consumer uses it
@@ -55,7 +56,7 @@ An independent audit compared the four save implementations against the core's a
 - review-log: approved by gpt-6-luna — verified at 9859075aa434, validate exit 0 and tests 104/104 claimed, no recorded run cited; acceptance 4/4: (1) focused gate passed (4/4); a_refused_overwrite_keeps_the_existing_file asserts IO_ERROR and unchanged original bytes, while the_worker_writes_through_the_core_… (2) focused gate passed (4/4); a_missing_directory_is_refused_with_the_stable_code asserts RESOURCE_MISSING (3) worker_service dispatch calls crate::io::save_service::save; core/src/lib.rs re-exports io::save_service as yampdf::save_service; focused gate passed (4/4) (4) full core gate passed (exit 0; 100 passed, 0 failed), including existing parity specs and all 4 worker_save_spec tests — Verified S1 diff adds only the worker save operation and focused specs; no new dependency, job contract change, existing operation protocol version change, public binding signature change, or registry publication.
 
 ### S2 — The TypeScript and Python bindings use the core's save
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`
 - **Gate**: type
 - **Decisions**: The bindings keep their public `save(pdf, path, opts)` signature and their stable diagnostic codes: only the implementation moves, so a caller sees no change. The TypeScript and Python bindings call the worker (the transport they already use for every other operation); the worker is spawned per call, so no server is introduced. Their own existence check and rename disappear: the core's exclusive create is the only decision about the target. SOURCE FILES: `bindings/ts/src/index.ts` and `bindings/python/src/yampdf/client.py` (the `save` functions) plus their contract tests. The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `bindings/ts/src/index.ts` is read as `src/index.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -65,8 +66,10 @@ An independent audit compared the four save implementations against the core's a
   - "`bun run test:worker` exits 0 and a binding that is asked to save over an existing file without `overwrite` gets the same stable IO_ERROR diagnostic the core's save produces, with the existing file untouched"
   - "`bun run test:worker` exits 0 and the bindings' `save` keeps its public signature: the same call, the same return value (the resolved absolute path)"
 - shipped-in: `20ef1aa16f30`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 20ef1aa16f30, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 4/4: (1) bun run test:worker exited 0 (TS 23 pass, Python 17 tests OK, PHP green); TS save calls callWorker with operation save, resolved path, and base64 PDF; dispatch… (2) bun run test:worker exited 0; Python save calls _run with operation save, Path.resolve path, and base64 PDF; no exists/rename branch remains" (3) bun run test:worker exited 0; TS/Python contract tests exercise refused existing targets and assert IO_ERROR; Rust worker_save_spec verifies unchanged existing… (4) bun run test:worker exited 0; TS signature remains save(pdf,path,opts) and resolves path; Python remains save(pdf,path,*,overwrite) and resolves path, both ret… — Verified S2 delivery 20ef1aa16f30 and worker parity gate: TS 23/23, Python 17/17, PHP green; worker save refuses overwrite with IO_ERROR and leaves original bytes. Public signatures and resolved-path returns are preserved; no new dependency, job-contract change, existing-operation protocol-version change, or publication.
 
 ### S3 — The PHP binding and the preview use the core's save
 - **Status**: review
