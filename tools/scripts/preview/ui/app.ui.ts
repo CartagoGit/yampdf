@@ -290,8 +290,8 @@ examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExampl
 function renderTemplatePreview(): void {
 	templateHtmlCount.textContent = `${html.value.length}`;
 	templateStyleCount.textContent = `${styleType.value.toUpperCase()} · ${css.value.length}`;
-	templateHtmlPreview.textContent = html.value;
-	templateStylePreview.textContent = css.value;
+	templateHtmlPreview.innerHTML = highlightHtml(html.value) + '\n';
+	templateStylePreview.innerHTML = highlightCss(css.value) + '\n';
 }
 $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 	const selected = allExamples(storage).find((example) => example.id === examplesSel.value);
