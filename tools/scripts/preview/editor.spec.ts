@@ -118,7 +118,15 @@ describe('examples gallery', () => {
 			expect(e.name.es.length).toBeGreaterThan(0);
 			expect(e.html.length).toBeGreaterThan(0);
 			expect(e.css.length).toBeGreaterThan(0);
-			expect(['css', 'A4', 'A5', 'Letter', '100x50']).toContain(e.size);
+			// The size is a NAME or a physical [width, height] pair: the
+			// assertion reads the shape it really has.
+			if (typeof e.size === 'string') {
+				expect(['css', 'A4', 'A5', 'Letter', '100x50']).toContain(e.size);
+			} else {
+				expect(e.size.length).toBe(2);
+				expect(e.size[0]!.length).toBeGreaterThan(0);
+				expect(e.size[1]!.length).toBeGreaterThan(0);
+			}
 			expect(e.builtin).toBe(true);
 		}
 	});
