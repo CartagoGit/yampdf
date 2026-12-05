@@ -81,6 +81,7 @@ An independent audit compared the four save implementations against the core's a
   - "`cargo test --release --lib save_service -- --test-threads=1` exits 0 and the spec proves the exclusive publish refuses an existing target without touching it: the bytes that were there stay there"
   - "`cargo test --release --test save_spec -- --test-threads=1` exits 0 and the spec proves the published file holds the WHOLE document and that the staging leaves nothing behind in the caller's directory"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the existing save and worker specs keep passing)"
+- shipped-in: `1dc33fea26e7`
 
 ## acceptance
 
