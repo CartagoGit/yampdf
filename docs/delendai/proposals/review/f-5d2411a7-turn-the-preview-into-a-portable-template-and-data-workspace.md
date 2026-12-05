@@ -86,7 +86,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-log: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
 
 ### S4 — Integrate the template/data/media studio and visible measurement state
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2, S3]
 - **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
 - **Gate**: e2e
@@ -96,6 +96,8 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and the browser checks prove the 1440px/390px template and data modals fit, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable."
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves an explicit final render keeps real pages/size/encryption visible during later drafts, labelled as prior final measurements, while language/theme/technology dropdowns show local icons and the portfolio mark remains a flush 19px box."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: claude-haiku-4.5
 
 ## acceptance
 
