@@ -1,0 +1,212 @@
+<?php
+declare(strict_types=1);
+
+// Contract tests for the PHP binding (run inside the toolbox: php).
+// Real PDFs, common fixtures, host callbacks stay host-side, stable codes.
+// Plain assertions — no phpunit dependency (stdlib-only package).
+
+namespace YamPdf;
+
+require_once __DIR__ . '/../src/functions.php';
+
+$root = dirname(__DIR__, 3);
+$engine = $root . '/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell';
+$client = new Client(file_exists($engine) ? $engine : null);
+
+$failures = 0;
+function check(bool $ok, string $name): void
+{
+    global $failures;
+    if ($ok) { echo "ok   {$name}\n"; } else { $failures++; echo "FAIL {$name}\n"; }
+}
+
+function orphans(): string
+{
+    // The processes whose EXECUTABLE is the engine — the leftover engines.
+    // The check reads /proc/<pid>/exe, not the command line: a command that
+    // merely MENTIONS the engine (a reviewer's own command, a grep, a log
+    // line) is not an engine, and counting it would fail a healthy run.
+    return trim(shell_exec(
+        'for d in /proc/[0-9]*; do readlink "$d/exe" 2>/dev/null; done '
+        . "| grep -c 'chrome-headless-shell' || true"
+    ) ?? '');
+}
+
+$label = [
+    'html' => '<main style="width:100mm;height:50mm">H</main>',
+    'styles' => [['type' => 'css', 'content' => '@page{size:100mm 50mm;margin:0}*{margin:0}']],
+    'size' => ['100mm', '50mm'],
+];
+
+
+// A frame that announces a payload that never arrived: returning the short
+// bytes would hand the caller half a PDF as if it were whole.
+$fixtures = __DIR__ . '/fixtures';
+foreach ([
+    'truncated_payload.bin' => '/truncated frame payload/',
+    'short_header.bin' => '/truncated frame header/',
+    'trailing_bytes.bin' => '/expected 1 results, got 2|truncated/',
+    'two_frames.bin' => '/expected 1 results, got 2/',
+] as $file => $pattern) {
+    $raw = file_get_contents($fixtures . '/' . $file);
+    $refused = false;
+    try {
+        $client->parseFrames((string) $raw, 1);
+    } catch (YamPdfException $e) {
+        $refused = $e->errorCode === 'IO_ERROR' && preg_match($pattern, $e->getMessage()) === 1;
+    }
+    check($refused, 'a corrupted frame is refused: ' . $file);
+}
+
+// The bytes are copied, never re-created: a drift here would mean one
+// binding is proven against different corruption than another.
+$sharedDirs = [
+    $fixtures,
+    $root . '/bindings/ts/test/fixtures',
+    $root . '/bindings/python/tests/fixtures',
+];
+$sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin'];
+$identical = true;
+foreach ($sharedNames as $name) {
+    $copies = [];
+    foreach ($sharedDirs as $dir) {
+        $copies[] = file_get_contents($dir . '/' . $name);
+    }
+    foreach ($copies as $copy) {
+        if ($copy !== $copies[0]) {
+            $identical = false;
+        }
+    }
+}
+check($identical, 'the three bindings read the SAME shared corruption fixtures');
+
+check(orphans() === '0', 'include is inert (no engine running)');
+
+$dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
+mkdir($dir, 0777, true);
+
+$labelPdf = render($label, $client);
+$labelPath = $dir . '/label.pdf';
+save($labelPdf, $labelPath);
+check(substr($labelPdf, 0, 5) === '%PDF-', 'render returns real PDF bytes');
+
+$a5 = render(['html' => '<p>php</p>', 'size' => 'A5'], $client);
+$a5Path = $dir . '/a5.pdf';
+save($a5, $a5Path);
+$info = inspect($a5Path, $client);
+check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
+
+$r30 = repeat(['count' => 30, 'source' => $label], $client);
+$r30Path = $dir . '/r30.pdf';
+save($r30, $r30Path);
+check(inspect($r30Path, $client)['pages'] === 30, 'repeat count=30 -> 30 pages');
+
+$seen = [];
+$cb = repeat(['data' => [4, 5, 6], 'template' => function ($item, $i) use (&$seen) {
+    $seen[] = $item;
+    return ['html' => "<p>{$item}</p>", 'size' => 'A5'];
+}], $client);
+check($seen === [4, 5, 6], 'host callback ran in PHP, in order');
+$cbPath = $dir . '/cb.pdf';
+save($cb, $cbPath);
+check(inspect($cbPath, $client)['pages'] === 3, 'callback repeat -> 3 pages');
+
+try {
+    repeat(['data' => [1], 'template' => function () { throw new \RuntimeException('hostboom'); }], $client);
+    check(false, 'callback error -> CANCELLED');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'CANCELLED', 'callback error -> CANCELLED');
+}
+
+$merged = merge([$labelPath, $labelPath, $labelPath], $client);
+$mergedPath = $dir . '/merged.pdf';
+save($merged, $mergedPath);
+$parts = split($mergedPath, ['1', '2-3'], $client);
+check(count($parts) === 2, 'split returns one PDF per range');
+$p1 = $dir . '/s1.pdf'; $p2 = $dir . '/s2.pdf';
+save($parts[0], $p1); save($parts[1], $p2);
+check(inspect($p1, $client)['pages'] === 1 && inspect($p2, $client)['pages'] === 2, 'split ranges 1 / 2-3');
+
+$composed = compose(array_fill(0, 8, $labelPath), 'A4', '5mm', '2mm', $client);
+check(substr($composed, 0, 5) === '%PDF-', 'compose returns real PDF');
+
+try {
+    render([], $client);
+    check(false, 'invalid job -> INVALID_INPUT');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'INVALID_INPUT', 'invalid job -> INVALID_INPUT');
+}
+
+try {
+    save('x', $labelPath);
+    check(false, 'save refuses overwrite');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'IO_ERROR', 'save refuses overwrite');
+}
+
+// A RELATIVE path must land where the CALLER is, not where the worker runs:
+// the worker is started in the package root, so the binding resolves the path
+// before it hands it over. The file does not exist yet — that is the whole
+// point of a save — so `realpath` cannot be the resolver.
+$relDir = $dir . '/relative';
+mkdir($relDir, 0777, true);
+$callerDir = getcwd();
+chdir($relDir);
+$relativeSaved = save($labelPdf, 'relative.pdf');
+chdir((string) $callerDir);
+check(file_exists($relDir . '/relative.pdf'), 'a relative path lands in the caller directory');
+check(str_starts_with($relativeSaved, DIRECTORY_SEPARATOR), 'the saved path is absolute');
+
+$v = version();
+check($v['binding'] === 'php', 'version(): binding is php');
+check($v['contractVersion'] === 0, 'version(): contract version is 0');
+check($v['workerProtocolVersion'] === 0, 'version(): worker protocol version is 0');
+check($v['abiVersion'] === 0, 'version(): abi version is 0');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['bindingVersion']), 'version(): binding version is semver');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core version is semver');
+check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
+check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
+
+// The timeout is REAL: a worker that never answers is killed after the
+// declared deadline instead of blocking the caller forever. The fake worker
+// sleeps for a minute and writes nothing, so only the deadline can end the
+// call.
+$fake = $dir . '/fake-worker.sh';
+file_put_contents($fake, "#!/bin/sh\nsleep 60\n");
+chmod($fake, 0755);
+$timedClient = new Client($engine, 1.0);
+$started = microtime(true);
+$timedOut = false;
+$code = '';
+try {
+    // Point the client at the fake worker: the constructor reads
+    // YAMPDF_WORKER, so the fake answers nothing.
+    putenv('YAMPDF_WORKER=' . $fake);
+    $timedClient = new Client($engine, 1.0);
+    $timedClient->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $timedOut = $e->errorCode === 'RENDER_TIMEOUT';
+    $code = $e->errorCode;
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+$elapsed = microtime(true) - $started;
+check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
+check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
+
+// A healthy call is unaffected: the timeout does not cut a render short.
+$healthy = new Client($engine, 30.0);
+$healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
+check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
+
+check(orphans() === '0', 'zero orphan engines at end');
+
+// cleanup
+foreach (glob($dir . '/*') ?: [] as $entry) {
+    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
+    is_dir($entry) ? rmdir($entry) : null;
+}
+rmdir($dir);
+
+echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";
+exit($failures === 0 ? 0 : 1);
