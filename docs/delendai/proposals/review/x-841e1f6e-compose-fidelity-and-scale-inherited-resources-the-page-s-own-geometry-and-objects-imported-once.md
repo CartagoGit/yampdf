@@ -2,16 +2,16 @@
 id: x-841e1f6e
 title: "Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:42:20.794Z
-last-transition-id: ecfb9aac-cadd-43ce-b7ab-eaeea8f0d6a7
-last-correlation-id: ecfb9aac-cadd-43ce-b7ab-eaeea8f0d6a7
-last-transition-from: ready
-last-transition-at: 2026-12-05T00:59:28.460Z
+last-transition-id: c49dbe24-bb11-4910-8251-fbdf974f10a9
+last-correlation-id: c49dbe24-bb11-4910-8251-fbdf974f10a9
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T00:59:38.442Z
 ---
 
 # x-841e1f6e — Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once
@@ -37,7 +37,7 @@ An independent audit of the core read compose_service.rs and found three things:
 - global_gate: lint
 
 ### S1 — A page that inherits its resources keeps them in the composed sheet
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
 - **Decisions**: The resources are resolved the SAME way merge already resolves them (walk the page's ancestors until a /Resources is found), and the resolution happens in the SOURCE document BEFORE the objects are copied, so the inherited resources can be remapped to the output's object ids — the same rule merge uses. A page that declares its own /Resources keeps them: the page's own declaration always wins.
@@ -46,9 +46,12 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page with its OWN /Resources is unaffected by the inheritance rule (the page's own resources win)"
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- shipped-in: `f8b8ab02b2ba`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — Rotate, CropBox and UserUnit are honoured by the imposition
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
@@ -58,9 +61,12 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before"
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)"
+- shipped-in: `f8b8ab02b2ba`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — The source objects are imported once, not once per page
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `new:core/tests/compose_import_spec.rs`, `core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
@@ -71,6 +77,9 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cargo test --release --test compose_import_spec -- --test-threads=1` proves the composed document is still VALID: every reference in the output resolves, and a source whose ids do not coincide with the output's (they start at 40, the output numbers its own from 1) composes into a document with no dangling reference"
   - "`cargo test --release --test compose_import_spec -- --test-threads=1` proves a source whose resources name an object that does not exist is REFUSED with the stable PDF_INVALID diagnostic, instead of being written as a document with a dangling reference"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- shipped-in: `f543218ef617`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
