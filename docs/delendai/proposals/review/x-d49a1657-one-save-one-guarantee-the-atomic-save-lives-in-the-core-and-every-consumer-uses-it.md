@@ -15,6 +15,7 @@ last-transition-at: 2026-12-05T11:43:54.303Z
 shipped-in:
   - "9859075aa434"
   - "20ef1aa16f30"
+  - "1dc33fea26e7"
 ---
 
 # x-d49a1657 — One save, one guarantee — the atomic save lives in the core and every consumer uses it
@@ -72,7 +73,7 @@ An independent audit compared the four save implementations against the core's a
 - review-log: approved by gpt-6-luna — verified at 20ef1aa16f30, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 4/4: (1) bun run test:worker exited 0 (TS 23 pass, Python 17 tests OK, PHP green); TS save calls callWorker with operation save, resolved path, and base64 PDF; dispatch… (2) bun run test:worker exited 0; Python save calls _run with operation save, Path.resolve path, and base64 PDF; no exists/rename branch remains" (3) bun run test:worker exited 0; TS/Python contract tests exercise refused existing targets and assert IO_ERROR; Rust worker_save_spec verifies unchanged existing… (4) bun run test:worker exited 0; TS signature remains save(pdf,path,opts) and resolves path; Python remains save(pdf,path,*,overwrite) and resolves path, both ret… — Verified S2 delivery 20ef1aa16f30 and worker parity gate: TS 23/23, Python 17/17, PHP green; worker save refuses overwrite with IO_ERROR and leaves original bytes. Public signatures and resolved-path returns are preserved; no new dependency, job-contract change, existing-operation protocol-version change, or publication.
 
 ### S3 — The PHP binding and the preview use the core's save
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/php/tests/contract.php`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: The PHP binding and the preview use the same transport they already use for every other operation (the worker), so the core's save is the only implementation of the guarantee in the whole project. The preview is a dev tool: it never ships, and its save endpoint keeps answering with the resolved path. The PHP binding resolves the path it hands over, because the worker runs in the PACKAGE root and not in the caller's directory: `realpath` cannot be the resolver (it answers false for a file that does not exist, and the file not existing is the whole point of a save), so the DIRECTORY is resolved and the file name is appended to it. SOURCE FILES: `bindings/php/src/functions.php` (the save function and the `absolutePath` helper) and `tools/scripts/preview/preview.script.ts` (its save implementation) plus the PHP contract test. The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `bindings/php/src/functions.php` is read as `src/functions.php` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -83,8 +84,10 @@ An independent audit compared the four save implementations against the core's a
   - "`bun run test:worker` exits 0 and the preview's own save endpoint keeps its behaviour: the same resolved path is returned to the caller"
   - "`bun run test:worker` exits 0 and the PHP binding's save hands the worker an ABSOLUTE path: a relative path lands in the caller's own directory, not in the package root where the worker runs"
 - shipped-in: `1dc33fea26e7`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 1dc33fea26e7, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) bun run test:worker exited 0 (TS 23 pass, Python 17 tests OK, PHP all checks green); PHP save sends operation=save through Client::call with base64 bytes and r… (2) bun run test:worker exited 0; preview imports coreSave from the TS binding and /api/save invokes it; preview implementation has no exists/rename save path (3) bun run test:worker exited 0; PHP contract checks overwrite refusal; worker_save_spec confirms IO_ERROR and unchanged original bytes (4) bun run test:worker exited 0; endpoint returns {path: saved}, where coreSave returns worker's resolved path; preview contract reads returned path and verifies … (5) bun run test:worker exited 0; PHP contract changes to caller directory, saves relative.pdf, then checks file exists there and returned path is absolute — Verified S3 delivery in the proposal's committed tree (including the earlier preview worker-transport change) and worker parity gate: TS 23/23, Python 17/17, PHP all checks green. PHP resolves relative paths against caller cwd; preview delegates save to the TS binding and returns its resolved path. No new dependency or public signature change.
 
 ### S4 — The save never leaves a partial file, and the publish is atomic on every filesystem
 - **Status**: review
