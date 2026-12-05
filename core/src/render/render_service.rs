@@ -513,7 +513,6 @@ pub fn drain(mut r: impl Read) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::process::Command;
 
     /// The name the test harness gives this test: the child process runs it
     /// alone and then EXITS, which is what must kill the sleeper.

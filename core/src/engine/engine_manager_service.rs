@@ -41,10 +41,8 @@ pub enum EngineState {
     /// record carries no digest: nothing proves what it is.
     Unverified,
     /// The activation record attests a verification that happened AT
-    /// ACTIVATION. The bytes on disk have not been compared by this call, so
-    /// this is what the RECORD knows, not what the disk proves.
-    PreviouslyVerified,
-    /// The CURRENT bytes were compared and match the recorded digest.
+    /// ACTIVATION, and the status COMPARED the bytes on disk with the
+    /// digest it recorded: they are the bytes that were verified.
     Verified,
     /// The activation record names a version the project has revoked.
     Revoked,
@@ -58,7 +56,6 @@ impl EngineState {
         match self {
             EngineState::Missing => "missing",
             EngineState::Unverified => "unverified",
-            EngineState::PreviouslyVerified => "previously-verified",
             EngineState::Verified => "verified",
             EngineState::Revoked => "revoked",
             EngineState::Corrupted => "corrupted",
@@ -129,14 +126,26 @@ pub fn engine_status(policy: &str) -> EngineStatus {
             } else if recorded_version != ENGINE_VERSION || recorded_archive != expected_digest() {
                 EngineState::Corrupted
             } else {
-                // The record attests a verification that happened AT
-                // ACTIVATION. It does not attest that the bytes on disk are
-                // still those bytes: the binary may have been replaced
-                // since. So the state is only `previously-verified` until
-                // the CURRENT bytes are compared — and a status call that
-                // never compares must not claim more than it knows.
+                // The record carries the digest of the binary that was
+                // verified AT ACTIVATION. The status COMPARES the bytes on
+                // disk with it: reading and hashing a file does not execute
+                // it, and a status that cannot tell a corrupted engine from a
+                // good one overstates what it knows.
+                //
+                // The bytes that match the recorded digest ARE the bytes
+                // that were verified, so the state is `verified`. The bytes
+                // that do not match are not, and the state is `corrupted`:
+                // an installation that was verified at activation and whose
+                // content changed since must never be reported as verified.
                 match v.get("binarySha256").and_then(|x| x.as_str()) {
-                    Some(_) => EngineState::PreviouslyVerified,
+                    Some(recorded_binary) => match file_digest(&bin) {
+                        Ok(current) if current == recorded_binary => EngineState::Verified,
+                        Ok(_) => EngineState::Corrupted,
+                        // The bytes could not be read: nothing is proven.
+                        Err(_) => EngineState::Unverified,
+                    },
+                    // A record with no recorded digest proves nothing about
+                    // these bytes.
                     None => EngineState::Unverified,
                 }
             }
@@ -465,8 +474,10 @@ fn download_verified(url: &str, dest: &Path) -> Result<String, YamPdfError> {
 /// Provision the pinned engine. 'offline' NEVER downloads. Returns the binary
 /// path; stable YamPdfError on any failure. Atomic activation + engine.prev.
 pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
-    let status = engine_status(policy);
-    if status.available {
+    // The status is NOT read here: it compares the digest of the installed
+    // binary, and the verification below compares it again. The status is a
+    // REPORT for a human; this path needs the PROOF, and it takes it once.
+    if bin_path().exists() {
         // An engine that is ALREADY installed is VERIFIED before it is
         // trusted: the download proves the archive, this proves the tree.
         match verify_installed(&bin_path()) {
