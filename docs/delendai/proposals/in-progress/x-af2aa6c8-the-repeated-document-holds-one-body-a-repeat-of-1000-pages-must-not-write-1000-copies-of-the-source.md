@@ -2,12 +2,16 @@
 id: x-af2aa6c8
 title: "The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T12:05:14.706Z
+last-transition-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-correlation-id: b4993c71-1417-4eed-9643-d0ac1907497d
+last-transition-from: ready
+last-transition-at: 2026-12-05T12:12:22.079Z
 ---
 
 # x-af2aa6c8 — The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source
@@ -42,6 +46,7 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document has the pages it declares: repeating a one-page document 200 times gives 200 pages, each with the geometry the source declared"
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document is VALID: it loads, its page tree has the pages, and the content of every page is the source's content"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
 
 ### S2 — The repeat asks for the rendered bytes ONCE
 - **Status**: pending
