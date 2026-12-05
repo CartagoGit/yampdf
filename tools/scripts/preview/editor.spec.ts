@@ -2,7 +2,8 @@
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
 import { highlightHtml, highlightCss, highlightSdk } from './ui/highlight.ui.ts';
-import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
+import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
+import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from './ui/template-manager.ui.ts';
 import { formatHtml, formatCss, formatStyle } from './ui/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from './ui/page-size.ui.ts';
 import { compilePreviewStyle } from './ui/style-compiler.ui.ts';
@@ -149,6 +150,62 @@ describe('examples gallery', () => {
 		expect(loadUserExamples(s)).toEqual([]);
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length);
 	});
+	test('template names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
+		const storage = memoryStorage();
+		const original = saveUserExample(storage, {
+			name: { en: '  ＣＡＦÉ  ', es: '  ＣＡＦÉ  ' },
+			html: '<p>original</p>',
+			css: 'p{color:red}',
+			size: 'A4',
+		});
+		expect(original.name.en).toBe('CAFÉ');
+		expect(() => saveUserExample(storage, {
+			name: { en: BUILTIN_EXAMPLES[0]!.name.en.toUpperCase(), es: BUILTIN_EXAMPLES[0]!.name.en.toUpperCase() },
+			html: '<p>built-in collision</p>',
+			css: 'p{color:red}',
+			size: 'A4',
+		})).toThrow(DuplicateRecordNameError);
+		expect(() => saveUserExample(storage, {
+			name: { en: 'café', es: 'CAFÉ' },
+			html: '<p>duplicate</p>',
+			css: 'p{color:blue}',
+			size: 'A4',
+		})).toThrow(DuplicateRecordNameError);
+		expect(loadUserExamples(storage)).toHaveLength(1);
+		const overwritten = saveUserExample(storage, {
+			name: { en: 'CAFÉ', es: 'Cafe' },
+			html: '<p>overwritten</p>',
+			css: 'p{color:green}',
+			size: 'A5',
+		}, { overwrite: true });
+		expect(overwritten.id).toBe(original.id);
+		expect(loadUserExamples(storage)).toHaveLength(1);
+		expect(loadUserExamples(storage)[0]!.html).toBe('<p>overwritten</p>');
+	});
+	test('template manager keeps Actual first and archive parsing remains side-effect free', () => {
+		const storage = memoryStorage();
+		const saved = saveUserExample(storage, {
+			name: { en: 'Saved', es: 'Guardada' },
+			html: '<p>saved</p>',
+			css: 'p{color:red}',
+			size: 'A4',
+		});
+		const entries = templateManagerEntries({
+			html: '<p>actual</p>',
+			css: 'p{color:blue}',
+			styleType: 'css',
+			size: 'A5',
+		}, [saved]);
+		expect(entries.map((entry) => entry.kind)).toEqual(['actual', 'saved']);
+		expect(entries[0]!.id).toBe(ACTUAL_TEMPLATE_ID);
+		expect(entries[0]!.record.name.en).toBe('Actual');
+		expect(entries[0]!.record.html).toBe('<p>actual</p>');
+		const target = memoryStorage();
+		const archive = exportUserExamples(storage);
+		expect(parseTemplateArchive(archive)).toHaveLength(1);
+		expect(loadUserExamples(target)).toEqual([]);
+		expect(importUserExamples(target, archive)).toEqual({ imported: 1, skipped: 0 });
+	});
 	test('template archive exports portable source and imports without duplicating equivalent code', () => {
 		const source = memoryStorage();
 		saveUserExample(source, {
@@ -167,6 +224,22 @@ describe('examples gallery', () => {
 		expect(importUserExamples(target, archiveText)).toEqual({ imported: 1, skipped: 0 });
 		expect(importUserExamples(target, archiveText)).toEqual({ imported: 0, skipped: 1 });
 		expect(loadUserExamples(target)[0]!.styleType).toBe('less');
+		const replacement = memoryStorage();
+		saveUserExample(replacement, {
+			name: { en: 'replacement', es: 'replacement' },
+			html: '<main>old</main>',
+			css: 'main{color:red}',
+			size: 'A4',
+		});
+		const replacementArchive = JSON.stringify({ templates: [{
+			name: { en: 'REPLACEMENT', es: 'REPLACEMENT' },
+			html: '<main>new</main>',
+			css: 'main{color:blue}',
+			size: 'A5',
+		}] });
+		expect(importUserExamples(replacement, replacementArchive)).toEqual({ imported: 0, skipped: 1 });
+		expect(importUserExamples(replacement, replacementArchive, { overwrite: true })).toEqual({ imported: 1, skipped: 0 });
+		expect(loadUserExamples(replacement)[0]!.html).toBe('<main>new</main>');
 	});
 	test('invalid archive shape throws; corrupt storage stays empty', () => {
 		const s = memoryStorage();

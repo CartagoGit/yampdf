@@ -1,23 +1,19 @@
 // YamPdf preview — examples gallery. Built-in bilingual named examples plus
 // user examples persisted through a storage adapter (localStorage in browser,
 // in-memory in tests). No business data leaves the machine.
+import {
+	ACTUAL_TEMPLATE_ID,
+	assertUniqueRecordName,
+	createRecordId,
+	findRecordNameCollision,
+	normalizeRecordName,
+	type StorageAdapter,
+	type StyleLanguage,
+	type TemplateRecord,
+} from './template-manager.ui.ts';
 
-export type StyleLanguage = 'css' | 'scss' | 'sass' | 'less';
-
-export interface Example {
-	id: string;
-	name: { en: string; es: string };
-	html: string;
-	css: string;
-	styleType?: StyleLanguage;
-	size: string | [string, string]; // named/CSS size or a physical [width, height] pair
-	builtin?: boolean;
-}
-
-export interface StorageAdapter {
-	get(key: string): string | null;
-	set(key: string, value: string): void;
-}
+export type { StorageAdapter, StyleLanguage } from './template-manager.ui.ts';
+export interface Example extends TemplateRecord {}
 
 export const BUILTIN_EXAMPLES: Example[] = [
 	{
@@ -308,11 +304,16 @@ function normalizeExample(value: unknown): Example | null {
 	const raw = value as Partial<Example>;
 	if (typeof raw.html !== 'string' || typeof raw.css !== 'string' || !validPageSize(raw.size)) return null;
 	if (!raw.name || typeof raw.name.en !== 'string' || typeof raw.name.es !== 'string') return null;
+	const name = {
+		en: raw.name.en.normalize('NFKC').trim(),
+		es: raw.name.es.normalize('NFKC').trim(),
+	};
+	if (!normalizeRecordName(name.en) || !normalizeRecordName(name.es)) return null;
 	const styleType = raw.styleType ?? 'css';
 	if (!STYLE_TYPES.has(styleType)) return null;
 	return {
-		id: typeof raw.id === 'string' && raw.id ? raw.id : `user-${Date.now().toString(36)}`,
-		name: { en: raw.name.en, es: raw.name.es },
+		id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('user'),
+		name,
 		html: raw.html,
 		css: raw.css,
 		styleType,
@@ -329,13 +330,37 @@ export function loadUserExamples(storage: StorageAdapter): Example[] {
 		const raw = storage.get(KEY);
 		if (!raw) return [];
 		const parsed = JSON.parse(raw);
-		return Array.isArray(parsed) ? parsed.map(normalizeExample).filter((example): example is Example => example !== null) : [];
+		if (!Array.isArray(parsed)) return [];
+		const records: Example[] = [];
+		const ids = new Set([...BUILTIN_EXAMPLES.map((example) => example.id), ACTUAL_TEMPLATE_ID]);
+		for (const candidate of parsed) {
+			const normalized = normalizeExample(candidate);
+			if (!normalized || ids.has(normalized.id)) continue;
+			if (findRecordNameCollision([...BUILTIN_EXAMPLES, ...records], normalized.name)) continue;
+			ids.add(normalized.id);
+			records.push(normalized);
+		}
+		return records;
 	} catch { return []; }
 }
 
-export function saveUserExample(storage: StorageAdapter, ex: Omit<Example, 'id' | 'builtin'>): Example {
+export interface SaveUserExampleOptions {
+	overwrite?: boolean;
+}
+
+export function saveUserExample(
+	storage: StorageAdapter,
+	ex: Omit<Example, 'id' | 'builtin'>,
+	options: SaveUserExampleOptions = {},
+): Example {
 	const user = loadUserExamples(storage);
-	const created: Example = { ...ex, id: `user-${Date.now().toString(36)}` };
+	const normalized = normalizeExample(ex);
+	if (!normalized) throw new Error('Invalid YamPdf template');
+	const records = [...BUILTIN_EXAMPLES, ...user];
+	const collision = findRecordNameCollision(records, normalized.name);
+	if (collision && options.overwrite && !collision.builtin) return updateUserExample(storage, collision.id, ex)!;
+	assertUniqueRecordName(records, normalized.name, 'template');
+	const created: Example = { ...normalized, id: createRecordId('user') };
 	user.push(created);
 	storage.set(KEY, JSON.stringify(user));
 	return created;
@@ -345,7 +370,9 @@ export function updateUserExample(storage: StorageAdapter, id: string, ex: Omit<
 	const user = loadUserExamples(storage);
 	const index = user.findIndex((example) => example.id === id);
 	if (index === -1) return null;
-	const updated: Example = { ...ex, id, builtin: false };
+	const updated = normalizeExample({ ...ex, id });
+	if (!updated) throw new Error('Invalid YamPdf template');
+	assertUniqueRecordName([...BUILTIN_EXAMPLES, ...user], updated.name, 'template', id);
 	user[index] = updated;
 	storage.set(KEY, JSON.stringify(user));
 	return updated;
@@ -365,7 +392,7 @@ export function exportUserExamples(storage: StorageAdapter): string {
 	}, null, 2);
 }
 
-export function importUserExamples(storage: StorageAdapter, source: string): { imported: number; skipped: number } {
+function parseTemplateCandidates(source: string): { candidates: unknown[]; templates: Example[] } {
 	const parsed = JSON.parse(source) as unknown;
 	const candidates = Array.isArray(parsed)
 		? parsed
@@ -373,18 +400,41 @@ export function importUserExamples(storage: StorageAdapter, source: string): { i
 			? (parsed as { templates: unknown[] }).templates
 			: null;
 	if (!candidates) throw new Error('Invalid YamPdf template archive');
-	const normalized = candidates.map(normalizeExample).filter((example): example is Example => example !== null);
-	if (normalized.length === 0 && candidates.length > 0) throw new Error('No valid YamPdf templates found');
+	const templates = candidates.map(normalizeExample).filter((example): example is Example => example !== null);
+	if (templates.length === 0 && candidates.length > 0) throw new Error('No valid YamPdf templates found');
+	return { candidates, templates };
+}
+
+export function parseTemplateArchive(source: string): Example[] {
+	return parseTemplateCandidates(source).templates;
+}
+
+export function importUserExamples(
+	storage: StorageAdapter,
+	source: string,
+	options: SaveUserExampleOptions = {},
+): { imported: number; skipped: number } {
+	const { candidates, templates } = parseTemplateCandidates(source);
 	const existing = loadUserExamples(storage);
 	const signatures = new Set(existing.map(templateSignature));
 	let imported = 0;
-	let skipped = candidates.length - normalized.length;
-	for (const [index, candidate] of normalized.entries()) {
+	let skipped = candidates.length - templates.length;
+	for (const candidate of templates) {
 		candidate.builtin = false;
-		if (signatures.has(templateSignature(candidate))) { skipped++; continue; }
-		candidate.id = `user-${Date.now().toString(36)}-${index.toString(36)}`;
-		signatures.add(templateSignature(candidate));
-		existing.push(candidate);
+		const signature = templateSignature(candidate);
+		if (signatures.has(signature)) { skipped++; continue; }
+		const collision = findRecordNameCollision([...BUILTIN_EXAMPLES, ...existing], candidate.name);
+		if (collision && (!options.overwrite || collision.builtin)) { skipped++; continue; }
+		if (collision) {
+			const index = existing.findIndex((record) => record.id === collision.id);
+			signatures.delete(templateSignature(existing[index]!));
+			candidate.id = collision.id;
+			existing[index] = candidate;
+		} else {
+			candidate.id = createRecordId('user');
+			existing.push(candidate);
+		}
+		signatures.add(signature);
 		imported++;
 	}
 	storage.set(KEY, JSON.stringify(existing));
