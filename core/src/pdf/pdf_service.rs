@@ -168,6 +168,110 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
     Ok(buf)
 }
 
+/// Repeat a document `count` times.
+///
+/// The merge copies EVERY object of EVERY input, so repeating a document N
+/// times copies its body N times: a 700 KB document repeated 1000 times
+/// writes a 700 MB PDF whose body is a thousand times bigger than it needs
+/// to be. The repeated document does not need that: the BODY is imported
+/// ONCE and every page points at it, so the output grows with the page count
+/// (a page dictionary each) and not with the body.
+///
+/// The pages are NEW page dictionaries, not the same page object repeated:
+/// a page that appears twice in the page tree is unusual and some readers
+/// dislike it, while distinct page dictionaries that point at the same body
+/// are the ordinary PDF shape.
+pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    if count == 0 {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "repeat requires a count of at least 1"));
+    }
+    let src = load(bytes, op)?;
+    if src.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    let mut out = Document::with_version("1.5");
+
+    // 1. copy every object of the source ONCE, recording the mapping
+    let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
+    for (old_id, obj) in &src.objects {
+        let new_id = out.new_object_id();
+        mapping.insert(*old_id, new_id);
+        out.objects.insert(new_id, obj.clone());
+    }
+    // 2. remap the references inside the copied objects
+    for new_id in mapping.values() {
+        if let Some(obj) = out.objects.get_mut(new_id) {
+            remap(obj, &mapping);
+        }
+    }
+
+    // 3. the pages: the source's page dictionary, materialized ONCE and
+    //    copied per repetition. Only the dictionary is new; the content
+    //    streams, the fonts and the images are shared by every page.
+    let pages_id = out.new_object_id();
+    let mut page_ids: Vec<ObjectId> = Vec::new();
+    for old_page_id in src.get_pages().values().copied() {
+        let new_page_id = mapping[&old_page_id];
+        // the effective box from the source tree
+        let (w, h) = page_box_mm(&src, old_page_id);
+        // the effective resources: walk the source ancestors
+        let mut inherited_res: Option<Object> = None;
+        let mut cur = Some(old_page_id);
+        while let Some(id) = cur {
+            let Ok(dict) = src.get_object(id).and_then(|o| o.as_dict()) else { break };
+            if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
+            cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+        }
+        let template = match out.objects.get(&new_page_id) {
+            Some(Object::Dictionary(d)) => {
+                let mut d = d.clone();
+                // materialize the inherited state BEFORE the pages are copied:
+                // the new flat parent carries no ancestor state.
+                if d.get(b"MediaBox").is_err() {
+                    d.set("MediaBox", Object::Array(vec![
+                        Object::Integer(0), Object::Integer(0),
+                        Object::Real((w * PT_PER_MM) as f32), Object::Real((h * PT_PER_MM) as f32),
+                    ]));
+                }
+                if d.get(b"Resources").is_err() {
+                    if let Some(mut res) = inherited_res {
+                        remap(&mut res, &mapping);
+                        d.set("Resources", res);
+                    }
+                }
+                d
+            }
+            _ => continue,
+        };
+        for _ in 0..count {
+            let mut page = template.clone();
+            page.set("Parent", Object::Reference(pages_id));
+            let id = out.new_object_id();
+            out.objects.insert(id, Object::Dictionary(page));
+            page_ids.push(id);
+        }
+    }
+
+    // 4. the fresh flat page tree
+    let total = page_ids.len() as i64;
+    out.objects.insert(pages_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Pages".to_vec())),
+        ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
+        ("Count", Object::Integer(total)),
+    ])));
+    let catalog_id = out.new_object_id();
+    out.objects.insert(catalog_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(pages_id)),
+    ])));
+    out.trailer.set("Root", Object::Reference(catalog_id));
+    out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
+
+    let mut buf = Vec::new();
+    out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("repeat save: {e}")))?;
+    Ok(buf)
+}
+
 /// Split by explicit 1-based ranges (e.g. '1-3', '4', '5-'); returns PDFs.
 pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
     if ranges.is_empty() {

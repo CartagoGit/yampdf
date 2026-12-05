@@ -2,16 +2,16 @@
 id: f-07984b5d
 title: "Make the preview a branded interactive document studio"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:31:05.302Z
-last-transition-id: e7a9e550-da94-49f4-8e89-477ab3b0caee
-last-correlation-id: e7a9e550-da94-49f4-8e89-477ab3b0caee
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T11:28:47.084Z
+last-transition-id: 465334e7-61d0-4231-8bc2-7e5ec9d67b1a
+last-correlation-id: 465334e7-61d0-4231-8bc2-7e5ec9d67b1a
+last-transition-from: review
+last-transition-at: 2026-12-05T11:57:24.072Z
 shipped-in:
   - "eca692bc1adf35b7f0d29c64d1efac8aba509a93"
 ---
