@@ -51,6 +51,11 @@ jobs:
               - 'core/**'
               - 'fixtures/**'
               - 'rust-toolchain*'
+              # The toolbox image is what the core suite BUILDS before it
+              # runs (the suite needs php, qpdf and the sass toolchain
+              # inside it). A change to the image that selects no surface
+              # skips the very suite that would prove it.
+              - 'docker/**'
             bindings:
               - 'bindings/**'
             tools:
@@ -59,6 +64,9 @@ jobs:
               - 'bun.lock'
               - 'tsconfig.json'
               - '.github/workflows/**'
+              # The release manifests are the inputs the release engine
+              # reads: the component registry, the policy and the ledger.
+              - 'releases/**'
 
   # Always runs: documents gate + typecheck (cheap, no engine, no Docker).
   gate:

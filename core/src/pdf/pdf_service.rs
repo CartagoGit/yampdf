@@ -129,6 +129,22 @@ fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64
     None
 }
 
+/// The value a page INHERITS for a key: its own, or the closest
+/// ancestor's. The merged tree is flat, so an inherited value has to be
+/// written on the page itself.
+fn inherited_value(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            return Some(value.clone());
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
     let doc = load(bytes, op)?;
@@ -177,8 +193,9 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
         for new_id in mapping.values() {
             if let Some(obj) = out.objects.get_mut(new_id) { remap(obj, &mapping); }
         }
-        // 3. materialize inherited MediaBox/Resources on each page BEFORE
-        //    flattening (the new flat parent carries no ancestor state).
+        // 3. materialize inherited MediaBox/Resources/Rotate/CropBox on each
+        //    page BEFORE flattening (the new flat parent carries no ancestor
+        //    state).
         for (_num, old_page_id) in src.get_pages() {
             let new_page_id = mapping[&old_page_id];
             // effective box from the source tree
@@ -191,6 +208,12 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
                 if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
                 cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
             }
+            // The GEOMETRY the page inherits: the rotation, the crop box and
+            // the unit. The merged tree is flat, so an inherited value must
+            // be written ON THE PAGE or it is lost.
+            let inherited_rotate = inherited_value(&src, old_page_id, b"Rotate");
+            let inherited_crop = inherited_value(&src, old_page_id, b"CropBox");
+            let inherited_unit = inherited_value(&src, old_page_id, b"UserUnit");
             if let Some(Object::Dictionary(d)) = out.objects.get_mut(&new_page_id) {
                 if d.get(b"MediaBox").is_err() {
                     d.set("MediaBox", Object::Array(vec![
@@ -202,6 +225,20 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
                     if let Some(mut res) = inherited_res {
                         remap(&mut res, &mapping);
                         d.set("Resources", res);
+                    }
+                }
+                // A page that declares its own geometry keeps it: only the
+                // INHERITED values are materialized here.
+                let inherited: [( &[u8], Option<Object> ); 3] = [
+                    (b"Rotate", inherited_rotate),
+                    (b"CropBox", inherited_crop),
+                    (b"UserUnit", inherited_unit),
+                ];
+                for (key, value) in inherited {
+                    if let Some(value) = value {
+                        if d.get(key).is_err() {
+                            d.set(key, value);
+                        }
                     }
                 }
             }

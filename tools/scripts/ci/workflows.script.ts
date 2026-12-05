@@ -86,6 +86,26 @@ if (pr) {
         if (/success\|skipped\)/.test(pr)) fail('pr.yml: the aggregator still accepts a skipped result from a heavy job');
         else ok('pr.yml no longer accepts a skipped heavy job as a pass');
 
+        // Every path a suite CONSUMES must select a surface. A path that
+        // selects nothing skips the very suite that would prove the change.
+        //
+        // The toolbox image is what the core suite BUILDS before it runs
+        // (the suite needs php, qpdf and the sass toolchain inside it), and
+        // the release manifests are the inputs the release engine reads.
+        // Neither was watched: a change to the image landed with every
+        // heavy job skipped.
+        const filters = pr.slice(pr.indexOf('filters: |'));
+        for (const [path, why] of [
+                ['docker/**', 'the toolbox image the core suite builds'],
+                ['releases/**', 'the manifests the release engine reads'],
+        ] as const) {
+                if (filters < 0 || !filters.includes(`'${path}'`)) {
+                        fail(`pr.yml: ${path} selects no surface (${why})`);
+                } else {
+                        ok(`pr.yml ${path} selects a surface`);
+                }
+        }
+
         // The aggregator's DECISION is proved, not read: the workflow's own
         // shell block is extracted and RUN with the cases that must fail and
         // the case that must pass. A `required()` that is never called, or
