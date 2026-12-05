@@ -2,16 +2,16 @@
 id: x-92072fa7
 title: "The inspect reports the page size a reader SEES — the rotation, the /UserUnit and the CropBox applied"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T13:41:02.822Z
-last-transition-id: 93900aae-8ce0-40c6-a65e-fb0f7f511890
-last-correlation-id: 93900aae-8ce0-40c6-a65e-fb0f7f511890
-last-transition-from: ready
-last-transition-at: 2026-12-05T13:52:45.481Z
+last-transition-id: 4499da9b-700f-4008-a0a7-77004e8ce373
+last-correlation-id: 4499da9b-700f-4008-a0a7-77004e8ce373
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T13:52:49.124Z
 ---
 
 # x-92072fa7 — The inspect reports the page size a reader SEES — the rotation, the /UserUnit and the CropBox applied
@@ -37,7 +37,7 @@ An independent audit compared what the core measures with what it shows and foun
 - global_gate: none
 
 ### S1 — The inspect reports the PHYSICAL page size
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/inspect_geometry_spec.rs`
 - **Gate**: type
 - **Decisions**: The PHYSICAL box is the box a reader sees: the CropBox when the page declares one (it is the visible area), the MediaBox otherwise; a rotation of 90 or 270 degrees swaps the width and the height; the /UserUnit scales both. The values are INHERITED from the page tree, exactly like the MediaBox is today: a page that declares nothing inherits them. The composition keeps its own geometry (the affine transform resolves the rotation and the /UserUnit there); only the inspect answers with the physical size. The rounding stays the one the inspect uses today (three decimals of a millimetre). SOURCE FILES: `core/src/pdf/pdf_service.rs` (the physical box) and the spec `core/tests/inspect_geometry_spec.rs`. The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/pdf/pdf_service.rs` is read as `src/pdf/pdf_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -46,6 +46,10 @@ An independent audit compared what the core measures with what it shows and foun
   - "`cd core && cargo test --release --test inspect_geometry_spec -- --test-threads=1` exits 0 and the spec proves the inspect applies the /UserUnit: a page with /UserUnit 2 is twice as big as its MediaBox"
   - "`cd core && cargo test --release --test inspect_geometry_spec -- --test-threads=1` exits 0 and the spec proves the inspect reports the CropBox when the page declares one (the visible area) and the MediaBox when it does not"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":14945,"agent":"qwen-4-max","at":"2026-12-05T13:52:48.945Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-92072fa7-S1/physical-box","wallMs":14945}
+- shipped-in: `5a3f3846abd7`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
