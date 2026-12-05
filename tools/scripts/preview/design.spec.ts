@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from './ui/footer.ui.ts';
+import { profileIcon } from './ui/icons.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
@@ -15,16 +16,19 @@ const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
 const dd = readFileSync(join(HERE, 'ui/dropdown.ui.ts'), 'utf8');
 
 describe('themes are token-based (tanit aesthetic, logo palette)', () => {
-	test('brand is the PRIMARY theme and contains all five policy hexes', () => {
+	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
 		expect(html).toContain('data-theme="brand"'); // default on <html>
 		const start = css.indexOf("[data-theme='brand']");
 		const end = css.indexOf("[data-theme='light']");
 		expect(start).toBeGreaterThan(-1);
 		expect(end).toBeGreaterThan(start);
-		const brand = css.slice(start, end);
+		const roots = css.slice(0, start).toUpperCase();
+		const brand = css.slice(start, end).toUpperCase();
 		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
-			expect(brand.toUpperCase()).toContain(hex);
+			expect(roots).toContain(hex);
 		}
+		expect(brand).toContain('--ACCENT: #7FD6CC');
+		expect(brand).toContain('--ACCENT-2: #7898C8');
 	});
 	test('light and dark themes exist besides brand', () => {
 		expect(css).toContain("[data-theme='light']");
@@ -36,7 +40,7 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('var(--accent)');
 		expect(css).toContain('var(--line)');
 		// tanit-style motion + radii tokens
-		expect(css).toContain('--motion-standard: cubic-bezier(.2, .8, .2, 1)');
+		expect(css).toContain('--motion-standard: cubic-bezier(.2, .9, .2, 1)');
 		expect(css).toContain('--radius-lg');
 	});
 	test('transitions on interactive states + reduced-motion override', () => {
@@ -80,6 +84,13 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('<img class="app-logo" src="/favicon.svg"');
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
 	});
+	test('section headings use semantic SVG symbols instead of numeric badges', () => {
+		expect(html).toContain('data-ui-icon="file-code"');
+		expect(html).toContain('data-ui-icon="file-text"');
+		expect(html).not.toContain('class="panel-index"');
+		expect(html).not.toMatch(/>0[12]<\/span>/);
+		expect(css).toContain('.panel-icon');
+	});
 	test('footer catalog: owner copyright + GitHub/npm/Docker/LinkedIn/portfolio links', () => {
 		expect(OWNER_NAME).toBe('Mario Cabrero Volarich');
 		const ids = PROFILE_LINKS.map((l) => l.id);
@@ -88,6 +99,9 @@ describe('real app logo + owner footer', () => {
 		expect(PROFILE_LINKS.find((l) => l.id === 'npm')!.href).toContain('npmjs.com');
 		expect(PROFILE_LINKS.find((l) => l.id === 'docker')!.href).toContain('hub.docker.com');
 		expect(PROFILE_LINKS.find((l) => l.id === 'linkedin')!.href).toContain('linkedin.com/in/');
+		const docker = profileIcon('docker');
+		expect(docker).toContain('fill="#2496ed"');
+		expect(docker).toContain('M13.983 11.078');
 	});
 	test('copyright line is bilingual and footer HTML is safe (noopener, aria)', () => {
 		expect(copyrightLine('en')).toContain(`© 2026 ${OWNER_NAME}`);
