@@ -14,6 +14,7 @@ last-transition-from: ready
 last-transition-at: 2026-12-05T20:39:29.622Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
+  - "519f9e1f72945e58931618187d1aa912405871f3"
 ---
 
 # f-5d2411a7 — Turn the preview into a portable template and data workspace
@@ -53,13 +54,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-log: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
 
 ### S2 — Make code templates and data presets portable named records
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/repeat-presets.ui.ts`, `new:tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/template-manager.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `tools/scripts/preview/repeat.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Introduce one normalized template store and one separate data-preset store. Normalize names with Unicode-aware trim + uppercase for uniqueness. Actual is a volatile editor snapshot, not a saved duplicate. Imports return a parsed record for the UI to apply to Actual; duplicate names remain rejected unless the user explicitly updates.
 - acceptance:
   - "`bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other."
+- ledger: {"activeMs":46293,"agent":"claude-haiku-4.5","at":"2026-12-05T21:19:05.293Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S2/turn-the-preview-into-a-portable-template-and","wallMs":46293}
+- review-state: done
+- review-implementer: claude-haiku-4.5
+- review-reviewer: minimax-m3.1-flash
+- review-log: approved by minimax-m3.1-flash — verified at 519f9e1f7294, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) Gate run from /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912… — Approved. Independent review by minimax-m3.1-flash (distinct from implementer claude-haiku-4.5) from the review unit wip/review/minimax-m3.1-flash/batch-all-G9/verdicts. Gate run from the implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912405871f3: `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 with 28 pass / 0 fail, `delendai validate` exits 0 (validate: PASS), `bunx tsc --noEmit` exits 0. The delivery touches exactly the six declared S2 files and no unrelated product file. Every acceptance item is proved by the shipped specs and re-proved independently by direct probes of the delivered modules: NFKC+trim+uppercase uniqueness across user records and builtins in both stores, explicit overwrite only for mutable (non-builtin) records, Actual first with the reserved 'actual' id, list/save/update/delete/export/parse/import on both stores, template HTML/CSS and data/callback in separate storage keys ('yampdf-examples' vs 'yampdf-data-presets') with no field leakage, and JSON cloning with versioned archives. One non-blocking observation for S4: 'Actual' is reserved as an id but not as a record name, so a saved record may be labelled 'Actual' and the list then shows two rows with that label (ids stay distinct).
 
 ### S3 — Add inline/external SDK source sets and local media records
 - **Status**: pending
