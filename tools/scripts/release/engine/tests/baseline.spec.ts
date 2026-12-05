@@ -12,7 +12,7 @@ import { test, expect } from 'bun:test';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { loadRegistry, topoOrder } from '../registry.helper.ts';
-import { planRelease, compareVersions, manifestVersion, type PolicyOptions } from '../planner.service.ts';
+import { planRelease, compareVersions, manifestVersion, publishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
 
@@ -28,6 +28,55 @@ test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
 	expect(versionFromTag('ts/v0.2.1')).toBe('0.2.1');
 	expect(versionFromTag('v0.6.1')).toBe('');
+});
+
+test('the published version is the bump applied to the BASELINE, never to the carried one', () => {
+        // The state that broke it: a prepare wrote 0.1.2 into the manifest
+        // while the component's last release is still 0.1.1. The bump is
+        // computed against the BASELINE, so the answer is 0.1.2 — applying
+        // it to the carried version would give 0.1.3 and prepare() would
+        // compound on every run.
+        expect(publishedVersion('0.1.1', '0.1.2', 'patch', true)).toBe('0.1.2');
+        // The ordinary case: the manifest still carries the released
+        // version, so the bump moves it.
+        expect(publishedVersion('0.1.1', '0.1.1', 'patch', true)).toBe('0.1.2');
+        // A version never DECREASES: a manifest that already carries
+        // something newer keeps it.
+        expect(publishedVersion('0.1.1', '0.3.0', 'patch', true)).toBe('0.3.0');
+        expect(publishedVersion('0.1.1', '0.1.1', 'none', true)).toBe('0.1.1');
+});
+
+test('preparing twice yields the same version, whatever the manifest carries', () => {
+        // The idempotency, in numbers: the SECOND prepare sees the version
+        // the first one wrote and must land on the same answer. With the
+        // carried version as the base of the bump it would move again
+        // (0.1.2 → 0.1.3 → 0.1.4).
+        for (const bump of ['patch', 'minor', 'breaking'] as const) {
+                const first = publishedVersion('0.1.1', '0.1.1', bump, true);
+                const second = publishedVersion('0.1.1', first, bump, true);
+                expect(second, `${bump}: preparing twice must not move the version`).toBe(first);
+                // And a third time, for the same reason.
+                const third = publishedVersion('0.1.1', second, bump, true);
+                expect(third, `${bump}: a third prepare must not move it either`).toBe(first);
+        }
+});
+
+test('every planned version is derived from the component baseline', () => {
+        // The rule holds for the WHOLE plan, not only for the components
+        // that changed: the version a component publishes is the bump
+        // applied to the version it carried at its own baseline.
+        const target = resolveRevision('HEAD');
+        const state = { versions: {}, adopted: {}, revision: '' };
+        const plan = planRelease(registry, state, target, target, policy);
+        for (const c of plan.components) {
+                const def = registry.components[c.component]!;
+                if (!def.publishable || !def.versionField) continue;
+                if (!c.baselineVersion) continue;
+                expect(
+                        c.nextVersion,
+                        `${c.component}: the version must come from the baseline ${c.baselineVersion}`,
+                ).toBe(publishedVersion(c.baselineVersion, c.currentVersion, c.bump, policy.preReleaseBumpAsMinor));
+        }
 });
 
 test('each component finds its OWN baseline tag, not a shared one', () => {

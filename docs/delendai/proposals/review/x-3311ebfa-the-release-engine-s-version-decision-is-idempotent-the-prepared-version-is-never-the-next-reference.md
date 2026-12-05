@@ -2,12 +2,16 @@
 id: x-3311ebfa
 title: "The Release Engine's version decision is idempotent — the prepared version is never the next reference"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T04:48:14.092Z
+last-transition-id: 01d94093-e37c-4d11-972c-dffc8366d40d
+last-correlation-id: 01d94093-e37c-4d11-972c-dffc8366d40d
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T04:54:40.876Z
 ---
 
 # x-3311ebfa — The Release Engine's version decision is idempotent — the prepared version is never the next reference
@@ -32,7 +36,7 @@ An independent audit re-read the Release Engine's version decision and found tha
 - global_gate: none
 
 ### S1 — The Release Engine's version decision is idempotent — the prepared version is never the next reference
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`
 - **Gate**: lint
 - **Decisions**: There is ONE rule for the published version and it is stated in one place: the bump is applied to the component's REFERENCE version — the one it carried at its own baseline — and the version the manifest already carries is only used to keep the promise that a version never decreases. The propagation path (a component that adopts a changed dependency) used the CARRIED version as the base of the bump, which is how prepare() compounds: after a prepare wrote 0.1.2 into the manifest, the next prepare computed 0.1.2 + patch = 0.1.3 for a component that had only adopted a dependency. The rule is now a single exported function used by BOTH the first computation and the propagation, so they cannot drift apart, and the test proves it on the numbers that broke it (a baseline of 0.1.1 with a manifest that already carries 0.1.2). The decision stays mechanical: no version is ever guessed, and the same inputs always give the same version.
@@ -41,6 +45,10 @@ An independent audit re-read the Release Engine's version decision and found tha
   - "`bun test tools/scripts/release/engine/tests/` exits 0 and the test proves the SAME rule holds for the propagation path (a component that adopts a changed dependency): the bump is applied to the baseline reference, so preparing twice yields the same version"
   - "`bun test tools/scripts/release/engine/tests/` exits 0 and the test proves a version never DECREASES: a manifest that already carries something newer than the computed version keeps it"
   - "`bun run validate` exits 0 (the whole gate is green)"
+- ledger: {"activeMs":24753,"agent":"qwen-4-max","at":"2026-12-05T04:54:40.753Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-3311ebfa-S1/idem","wallMs":24753}
+- shipped-in: `70e48792796e`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
