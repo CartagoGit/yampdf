@@ -70,6 +70,7 @@ An independent audit of the core read the contract and the render path and found
   - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied when the page SIZE comes from the document's CSS, which used to drop it entirely"
   - "`cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, and that a job WITHOUT a margin keeps the document's own margin (the default is unchanged)"
   - "`cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":305000,"agent":"qwen-4-max","at":"2026-12-05T04:30:35.652Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-44b50cac-all/margin-real","wallMs":1441000}
 
 ## acceptance
 
