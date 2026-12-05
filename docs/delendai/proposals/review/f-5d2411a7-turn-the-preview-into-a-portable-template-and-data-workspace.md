@@ -2,16 +2,16 @@
 id: f-5d2411a7
 title: "Turn the preview into a portable template and data workspace"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T19:41:54.637Z
-last-transition-id: 2ab524b8-b9d2-477d-adf0-62941d7ae0f1
-last-correlation-id: 2ab524b8-b9d2-477d-adf0-62941d7ae0f1
-last-transition-from: ready
-last-transition-at: 2026-12-05T20:39:29.622Z
+last-transition-id: c40f03ea-4f8c-4884-8841-cc14e7b08ac8
+last-correlation-id: c40f03ea-4f8c-4884-8841-cc14e7b08ac8
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T22:13:29.905Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
   - "519f9e1f72945e58931618187d1aa912405871f3"
@@ -52,6 +52,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-reviewer: gpt-5.6-luna
 - review-log: requested_changes by mai-code-2 — S1 does not satisfy the required descriptor normalization. `optionFromElement` copies `option.dataset.detail` without normalization, and `optionText` treats any truthy string as content. Repro: `<option data-detail="   ">` produces an empty-looking `<small class="dd-option-detail">` in both the selected button and listbox because the whitespace string is truthy. Add a detail normalizer in the collection path (at minimum trim and map empty text to undefined, with safe control-character handling), apply it before storing the descriptor, and add a behavior-level test proving malicious/whitespace detail input is normalized while still rendered through `optionText` in both paths. Rendering is currently HTML-safe via `textContent`, but it is not normalized, so the explicit acceptance requirement is unmet. The static asset audit passes (19 flags, 9 technology SVGs), both requested Bun suites pass (3/3 and 27/27), and `delendai validate` passes (33/33).
 - review-log: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
+- shipped-in: `0250ac721fed`
 
 ### S2 — Make code templates and data presets portable named records
 - **Status**: done
@@ -66,15 +67,20 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-implementer: claude-haiku-4.5
 - review-reviewer: minimax-m3.1-flash
 - review-log: approved by minimax-m3.1-flash — verified at 519f9e1f7294, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) Gate run from /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912… — Approved. Independent review by minimax-m3.1-flash (distinct from implementer claude-haiku-4.5) from the review unit wip/review/minimax-m3.1-flash/batch-all-G9/verdicts. Gate run from the implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912405871f3: `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 with 28 pass / 0 fail, `delendai validate` exits 0 (validate: PASS), `bunx tsc --noEmit` exits 0. The delivery touches exactly the six declared S2 files and no unrelated product file. Every acceptance item is proved by the shipped specs and re-proved independently by direct probes of the delivered modules: NFKC+trim+uppercase uniqueness across user records and builtins in both stores, explicit overwrite only for mutable (non-builtin) records, Actual first with the reserved 'actual' id, list/save/update/delete/export/parse/import on both stores, template HTML/CSS and data/callback in separate storage keys ('yampdf-examples' vs 'yampdf-data-presets') with no field leakage, and JSON cloning with versioned archives. One non-blocking observation for S4: 'Actual' is reserved as an id but not as a record name, so a saved record may be labelled 'Actual' and the list then shows two rows with that label (ids stay distinct).
+- shipped-in: `519f9e1f7294`
 
 ### S3 — Add inline/external SDK source sets and local media records
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `new:tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/media.ui.ts`, `tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Represent SDK snippets as source sets: inline code versus separate main/html/style/data/image files. PHP examples clearly show yampdf/yampdf Composer setup. Images are local data URLs for in-browser preview only, with stable ids usable from item.image or asset('logo'). Exported archives may carry data URLs; arbitrary filesystem paths are never read by the browser.
 - acceptance:
   - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives."
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
+- ledger: {"activeMs":45851,"agent":"minimax-m3.1-flash","at":"2026-12-05T22:13:28.851Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S3/turn-the-preview-into-a-portable-template-and","wallMs":45851}
+- shipped-in: `eccfe55ba505`
 
 ### S4 — Integrate the template/data/media studio and visible measurement state
 - **Status**: pending
