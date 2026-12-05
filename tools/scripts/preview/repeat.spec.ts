@@ -9,6 +9,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { STRINGS } from './ui/i18n.ui.ts';
+import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from './ui/repeat-presets.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
@@ -17,7 +18,7 @@ const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: mode selector, count input, data + template editors', () => {
-		for (const id of ['repeatPanel', 'repeatMode', 'repeatCount', 'repeatData', 'repeatTemplate', 'countField', 'dataFields']) {
+		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'countField', 'dataFields']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('value="off"');
@@ -26,7 +27,7 @@ describe('repeat panel wiring', () => {
 		expect(html).toContain('min="1" max="1000"');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
-		for (const key of ['repeatPanel', 'repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled'] as const) {
+		for (const key of ['repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled'] as const) {
 			expect(key in STRINGS, `missing ${key}`).toBe(true);
 			expect(STRINGS[key].en.length).toBeGreaterThan(2);
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
@@ -43,9 +44,25 @@ describe('repeat panel wiring', () => {
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('repeatModeSel');
-		expect(app).toContain('[examplesSel, langSel, themeSel, size, repeatModeSel]');
-		expect(css).toContain('.repeat-wrap');
+		expect(app).toContain('[examplesSel, langSel, themeSel, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(css).toContain('[hidden] { display: none !important; }');
+		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
+	});
+	test('data/callback presets are executable and follow the loaded example type', () => {
+		expect(REPEAT_PRESETS.length).toBeGreaterThanOrEqual(5);
+		for (const preset of REPEAT_PRESETS) {
+			const fn = new Function('item', 'index', preset.template);
+			const document = fn(preset.data[0], 0) as { html?: string; size?: unknown; styles?: unknown[] };
+			expect(findRepeatPreset(preset.id)).toBe(preset);
+			expect(document.html?.length).toBeGreaterThan(20);
+			expect(document.styles?.length).toBeGreaterThan(0);
+		}
+		expect(suggestRepeatPreset('label')).toBe('product-label');
+		expect(suggestRepeatPreset('invoice')).toBe('invoice-line');
+		expect(suggestRepeatPreset('grid')).toBe('catalog-card');
+		expect(suggestRepeatPreset('badge')).toBe('event-badge');
+		expect(suggestRepeatPreset('report')).toBe('document-section');
 	});
 });
 

@@ -7,7 +7,7 @@ export interface Example {
 	name: { en: string; es: string };
 	html: string;
 	css: string;
-	size: string; // 'css' | 'A4' | 'A5' | 'Letter' | '100x50'
+	size: string | [string, string]; // named/CSS size or a physical [width, height] pair
 	builtin?: boolean;
 }
 

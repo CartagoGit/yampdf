@@ -6,6 +6,9 @@ export type UiIconName =
 	| 'external-link'
 	| 'eye'
 	| 'fit-width'
+	| 'fit-page-height'
+	| 'fit-all-pages'
+	| 'reset-view'
 	| 'fullscreen'
 	| 'language'
 	| 'palette'
@@ -29,6 +32,9 @@ const UI_ICONS: Record<UiIconName, IconDefinition> = {
 	'external-link': { content: '<path d="M15 3h6v6"/><path d="m10 14 11-11"/><path d="M21 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h6"/>' },
 	eye: { content: '<path d="M2.06 12.35a1 1 0 0 1 0-.7 10.75 10.75 0 0 1 19.88 0 1 1 0 0 1 0 .7 10.75 10.75 0 0 1-19.88 0Z"/><circle cx="12" cy="12" r="3"/>' },
 	'fit-width': { content: '<path d="M8 3 4 7l4 4"/><path d="M4 7h5"/><path d="m16 3 4 4-4 4"/><path d="M20 7h-5"/><path d="M4 17h16v4H4z"/>' },
+	'fit-page-height': { content: '<rect x="5" y="3" width="14" height="18" rx="1"/><path d="m9 8 3-3 3 3M9 16l3 3 3-3M12 5v14"/>' },
+	'fit-all-pages': { content: '<path d="M8 3h11v15H8zM5 6H3v15h11"/><path d="m10 8 3-3 3 3M10 13l3 3 3-3M13 5v11"/>' },
+	'reset-view': { content: '<path d="M4 4v5h5M4.8 9A8 8 0 1 1 5 17"/><path d="M9 9h6v6H9z"/>' },
 	fullscreen: { content: '<path d="M8 3H3v5M16 3h5v5M8 21H3v-5M16 21h5v-5"/>' },
 	language: { content: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3a15 15 0 0 1 0 18M12 3a15 15 0 0 0 0 18"/>' },
 	palette: { content: '<path d="M12 3a9 9 0 0 0 0 18h1.5a2 2 0 0 0 0-4H13a1.5 1.5 0 0 1 0-3h2.5A5.5 5.5 0 0 0 21 8.5 5.5 5.5 0 0 0 15.5 3H12Z"/><circle cx="7.5" cy="10" r=".8"/><circle cx="9.5" cy="6.8" r=".8"/><circle cx="14" cy="6.5" r=".8"/>' },
@@ -53,10 +59,7 @@ const PROFILE_ICONS: Record<ProfileIconName, IconDefinition> = {
 		content: '<path d="M20.45 20.45h-3.55v-5.57c0-1.33-.03-3.04-1.85-3.04-1.85 0-2.14 1.45-2.14 2.94v5.67H9.36V9h3.41v1.56h.05c.47-.9 1.63-1.85 3.36-1.85 3.6 0 4.27 2.37 4.27 5.45v6.29ZM5.34 7.43a2.06 2.06 0 1 1 0-4.12 2.06 2.06 0 0 1 0 4.12ZM7.12 20.45H3.56V9h3.56v11.45Z"/>',
 	},
 	npm: { mode: 'fill', content: '<path d="M2 2v20h20V2H2Zm16.2 16.2h-2.9V7.8h-2.9v10.4H5.8V5.8h12.4v12.4Z"/>' },
-	portfolio: {
-		mode: 'fill',
-		content: '<circle cx="12" cy="12" r="11" fill="#0A1E5E" stroke="#3FE0D0" stroke-width="1.4"/><path d="M16.7 6.6a7.2 7.2 0 1 0 0 10.8l-2-2.2a4.2 4.2 0 1 1 0-6.4l2-2.2Z" fill="#7CE5EA"/><circle cx="17.4" cy="16.4" r="1.8" fill="#B9EF73"/>',
-	},
+	portfolio: { mode: 'fill', content: '' },
 };
 
 function svgMarkup(definition: IconDefinition, className: string): string {
@@ -71,5 +74,8 @@ export function uiIcon(name: UiIconName, className = 'ui-icon'): string {
 }
 
 export function profileIcon(name: ProfileIconName, className = 'profile-icon'): string {
+	if (name === 'portfolio') {
+		return `<span class="${className} profile-icon--cartago" aria-hidden="true"></span>`;
+	}
 	return svgMarkup(PROFILE_ICONS[name], className);
 }

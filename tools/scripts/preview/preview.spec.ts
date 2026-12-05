@@ -6,6 +6,8 @@ import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from './ui/footer.ui.ts';
 import { profileIcon, uiIcon } from './ui/icons.ui.ts';
+import { SDK_LANGUAGES, sdkExample } from './ui/sdk-examples.ui.ts';
+import { calculatePdfPageScales } from './ui/pdfview.ui.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -38,6 +40,19 @@ describe('preview server (localhost only, real core)', () => {
 		expect(j.ok).toBe(true);
 		expect(j.engine.available).toBe(true);
 	});
+	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
+		const r = await fetch(`${server.url}/api/preview`, {
+			method: 'POST', headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main>DRAFT</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		expect(r.status).toBe(200);
+		expect(r.headers.get('x-yampdf-draft')).toBe('1');
+		expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+		const inspect = await fetch(`${server.url}/api/inspect`);
+		const pdf = await fetch(`${server.url}/api/pdf`);
+		expect(inspect.status).toBe(400);
+		expect(pdf.status).toBe(400);
+	}, 60000);
 	test('POST /api/render returns real PDF bytes', async () => {
 		const r = await fetch(`${server.url}/api/render`, {
 			method: 'POST', headers: { 'content-type': 'application/json' },
@@ -84,6 +99,24 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js.headers.get('content-type')).toContain('javascript');
 		const cssR = await fetch(`${server.url}/style.css`);
 		expect(cssR.status).toBe(200);
+	});
+	test('serves canonical branding assets and the exact Cartago logo variants', async () => {
+		const color = await fetch(`${server.url}/branding/cartago.svg`);
+		const current = await fetch(`${server.url}/branding/cartago-current.svg`);
+		expect(color.status).toBe(200);
+		expect(current.status).toBe(200);
+		expect(color.headers.get('content-type')).toContain('svg');
+		expect(current.headers.get('content-type')).toContain('svg');
+		const colorText = await color.text();
+		const currentText = await current.text();
+		expect(colorText).toContain('viewBox="0 0 1095 1095"');
+		expect(colorText).toContain('#33f1fb');
+		expect((colorText.match(/<path\b/g) ?? []).length).toBe(29);
+		expect(currentText).toContain('viewBox="0 0 1095 1095"');
+		expect(currentText).toContain('currentColor');
+		expect(currentText).not.toMatch(/fill="#[0-9a-f]{6}"/i);
+		expect(currentText).not.toMatch(/stroke="#[0-9a-f]{6}"/i);
+		expect((currentText.match(/<path\b/g) ?? []).length).toBe(29);
 	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
 		const w = await fetch(`${server.url}/pdf.worker.js`);
@@ -214,8 +247,9 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 						expect(m, `${name} not declared`).not.toBeNull();
 						return m![1]!;
 				};
-				// The button's own declaration.
-				const btn = /button\s*\{([^}]*)\}/.exec(cssText);
+				// The base button declaration starts at a line boundary; nested
+				// .panel-actions button rules are intentionally compact overrides.
+				const btn = /(?:^|\n)button\s*\{([^}]*)\}/.exec(cssText);
 				expect(btn, 'button rule missing').not.toBeNull();
 				const btnCss = btn![1]!;
 				expect(btnCss, 'the button must use the --accent-ink token').toContain('color: var(--accent-ink)');
@@ -278,7 +312,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toContain('class="panel-index"');
 		expect(htmlText).not.toContain('id="health"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fullscreen', 'openPdf', 'downloadPdf']) {
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
+		expect(htmlText).toContain('id="optionsFoldoutContent"');
+		expect(htmlText).toContain('id="sdkLang"');
+		expect(htmlText).toContain('id="sdkExample"');
+		expect(htmlText).toContain('class="result-body"');
+		expect(htmlText).toContain('class="measure-rail"');
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
@@ -291,7 +331,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(brandMark![1]).not.toContain('box-shadow:');
 	});
 	test('local icon vocabulary renders profile marks with the official Docker 2026 symbol', () => {
-		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fullscreen', 'external-link', 'download'] as const) {
+		for (const name of ['zoom-in', 'zoom-out', 'fit-width', 'fit-page-height', 'fit-all-pages', 'reset-view', 'fullscreen', 'external-link', 'download'] as const) {
 			const svg = uiIcon(name);
 			expect(svg).toContain('<svg');
 			expect(svg).toContain('aria-hidden="true"');
@@ -305,14 +345,17 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(docker).not.toContain('#6172FF');
 		expect(docker).not.toContain('undefined');
 		const footer = footerHtml('es');
-		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length);
+		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length - 1);
+		expect(footer).toContain('profile-icon--cartago');
 		expect(footer).not.toContain('f-link--docker');
 		expect(footer).toContain('Guardado explícito');
 		expect(footer).toContain('id="health"');
 		expect(footer).toContain('f-session-status');
 		expect(footer).toContain('Perfiles del autor');
 		const portfolio = profileIcon('portfolio');
-		for (const color of ['#0A1E5E', '#3FE0D0', '#7CE5EA', '#B9EF73']) expect(portfolio).toContain(color);
+		expect(portfolio).toContain('profile-icon--cartago');
+		expect(portfolio).toContain('aria-hidden="true"');
+		expect(portfolio).not.toContain('<svg');
 	});
 	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
 		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
@@ -326,6 +369,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*width:\s*548px;[^}]*grid-template-columns:\s*260px 132px 132px;/s);
 		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
 		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
+		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
+		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
+		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 164px;/s);
+		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
 			.map((match) => match[1]!.trim())
@@ -348,6 +395,46 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("t('viewerError', lang)");
 		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
 		expect(appText.indexOf('const job = buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+		expect(appText).toContain("fetch('/api/preview'");
+		expect(appText).toContain('finalPdfReady = false');
+		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
+		expect(appText).toContain('setViewerEnabled(true, true)');
+		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
+		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
+		expect(appText).toContain("applyFitMode('page-height')");
+		expect(appText).toContain("applyFitMode('document-height')");
+		expect(appText).toContain("applyFitMode('width')");
+	});
+	test('SDK examples expose real import/use code in every selectable language', () => {
+		const input = { html: '<main>Hi</main>', css: '@page{size:A4}', size: 'A4' as const, count: 3, dataJson: '[{"name":"A"}]' };
+		for (const lang of SDK_LANGUAGES) {
+			for (const operation of ['off', 'count', 'data'] as const) {
+				const sample = sdkExample(lang, operation, input);
+				expect(sample.length).toBeGreaterThan(80);
+				if (lang === 'ts') expect(sample).toContain("from 'yampdf'");
+				if (lang === 'php') expect(sample).toContain('use function YamPdf\\');
+				if (lang === 'python') expect(sample).toContain('from yampdf import');
+				if (lang === 'c') expect(sample).toContain('#include "yampdf.h"');
+			}
+		}
+	});
+	test('PDF fit scales support width, one-page height, and the complete document height', () => {
+		const pages = [
+			{ width: 600, height: 800 },
+			{ width: 420, height: 595 },
+			{ width: 300, height: 900 },
+		];
+		const width = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'width' });
+		const pageHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'page-height', pageLabelHeightPx: 18 });
+		const documentHeight = calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'document-height', pageLabelHeightPx: 18, pageGapPx: 16 });
+		expect(width.every((scale) => scale > 0)).toBe(true);
+		for (let i = 0; i < pages.length; i++) {
+			expect(pageHeight[i]! * pages[i]!.height + 18).toBeLessThanOrEqual(600.01);
+			expect(documentHeight[i]! * pages[i]!.width).toBeLessThanOrEqual(500.01);
+		}
+		const totalHeight = documentHeight.reduce((total, scale, index) => total + scale * pages[index]!.height + 18, 0) + 2 * 16;
+		expect(totalHeight).toBeLessThanOrEqual(600.01);
+		expect(new Set(documentHeight).size).toBe(1);
 	});
 	test('PDF viewer uses the PDF.js v6 loading-task cleanup API and explicit canvas', () => {
 		const viewerText = readFileSync(join(import.meta.dir, 'ui/pdfview.ui.ts'), 'utf8');

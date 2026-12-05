@@ -1,9 +1,10 @@
 // Editor tooling tests (S1): highlighter escaping/tokens, Prettier format
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
-import { highlightHtml, highlightCss } from './ui/highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightSdk } from './ui/highlight.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, deleteUserExample, allExamples, type StorageAdapter } from './ui/examples.ui.ts';
 import { formatHtml, formatCss } from './ui/format.ui.ts';
+import { pageSizeControlState, resolvePageSize } from './ui/page-size.ui.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const m = new Map<string, string>();
@@ -34,9 +35,26 @@ describe('syntax highlighter (pure, escaped)', () => {
 		expect(out).toContain('tk-nm');
 		expect(out).toContain('tk-cm');
 	});
+	test('SDK examples: TS, PHP, Python and C receive escaped language tokens', () => {
+		const samples = {
+			ts: `import { render } from 'yampdf';\nconst pdf = render({ html: "<main>x</main>" });`,
+			php: `<?php\nuse function YamPdf\\render;\n$pdf = render(['html' => '<main>x</main>']);`,
+			python: `from yampdf import render\npdf = render({'html': '<main>x</main>'})`,
+			c: `#include <stdio.h>\n#include "yampdf.h"\nint32_t result = yampdf_render_json(job, NULL, &pdf, &len, &err);`,
+		};
+		for (const [language, sample] of Object.entries(samples)) {
+			const out = highlightSdk(sample, language as keyof typeof samples);
+			expect(out).toContain('tk-kw');
+			expect(out).toContain('tk-st');
+			expect(out).toContain('tk-pn');
+			expect(out).toContain('tk-pr');
+			expect(out).not.toContain('<main>x</main>');
+		}
+	});
 	test('empty input -> empty output', () => {
 		expect(highlightHtml('')).toBe('');
 		expect(highlightCss('')).toBe('');
+		expect(highlightSdk('', 'ts')).toBe('');
 	});
 });
 
@@ -59,6 +77,20 @@ describe('formatter (real Prettier, bundled)', () => {
 	}, 30000);
 });
 
+describe('custom page sizes', () => {
+	test('accepts positive mm/cm/in/pt pairs and rejects empty or non-positive values', () => {
+		expect(resolvePageSize('custom', '74', '52', 'mm')).toEqual(['74mm', '52mm']);
+		expect(resolvePageSize('custom', '8.5', '11', 'in')).toEqual(['8.5in', '11in']);
+		expect(resolvePageSize('custom', '12', '18', 'pt')).toEqual(['12pt', '18pt']);
+		expect(resolvePageSize('custom', '', '20', 'cm')).toBeNull();
+		expect(resolvePageSize('custom', '0', '20', 'cm')).toBeNull();
+	});
+	test('restores a saved custom pair, converting mixed units to millimeters', () => {
+		expect(pageSizeControlState(['74mm', '52mm'])).toEqual({ selection: 'custom', width: '74', height: '52', unit: 'mm' });
+		expect(pageSizeControlState(['4in', '10cm'])).toEqual({ selection: 'custom', width: '101.6', height: '100', unit: 'mm' });
+	});
+});
+
 describe('examples gallery', () => {
 	test('>=5 built-in examples, bilingual names, valid fields', () => {
 		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(5);
@@ -74,11 +106,12 @@ describe('examples gallery', () => {
 	test('user example roundtrip: save -> load -> delete', () => {
 		const s = memoryStorage();
 		expect(loadUserExamples(s)).toEqual([]);
-		const created = saveUserExample(s, { name: { en: 'Mine', es: 'Mío' }, html: '<p>x</p>', css: 'p{color:red}', size: 'A5' });
+		const created = saveUserExample(s, { name: { en: 'Mine', es: 'Mío' }, html: '<p>x</p>', css: 'p{color:red}', size: ['74mm', '52mm'] });
 		expect(created.id.startsWith('user-')).toBe(true);
 		const loaded = loadUserExamples(s);
 		expect(loaded.length).toBe(1);
 		expect(loaded[0]!.name.es).toBe('Mío');
+		expect(loaded[0]!.size).toEqual(['74mm', '52mm']);
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length + 1);
 		deleteUserExample(s, created.id);
 		expect(loadUserExamples(s)).toEqual([]);

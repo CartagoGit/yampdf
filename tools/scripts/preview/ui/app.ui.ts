@@ -2,13 +2,16 @@
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
-import { highlightHtml, highlightCss } from './highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightSdk } from './highlight.ui.ts';
 import { formatHtml, formatCss } from './format.ui.ts';
 import { allExamples, saveUserExample, loadUserExamples, type Example, type StorageAdapter } from './examples.ui.ts';
-import { renderPdfToCanvases } from './pdfview.ui.ts';
+import { renderPdfToCanvases, type PdfFitMode } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { uiIcon, type UiIconName } from './icons.ui.ts';
+import { sdkExample, type PreviewOperation, type SdkLanguage } from './sdk-examples.ui.ts';
+import { findRepeatPreset, suggestRepeatPreset, type RepeatPresetId } from './repeat-presets.ui.ts';
+import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');
@@ -16,6 +19,10 @@ const css = $<HTMLTextAreaElement>('css');
 const htmlHl = $<HTMLPreElement>('htmlHl');
 const cssHl = $<HTMLPreElement>('cssHl');
 const size = $<HTMLSelectElement>('size');
+const customSizeFields = $<HTMLDivElement>('customSizeFields');
+const customSizeWidth = $<HTMLInputElement>('customSizeWidth');
+const customSizeHeight = $<HTMLInputElement>('customSizeHeight');
+const customSizeUnit = $<HTMLSelectElement>('customSizeUnit');
 const renderBtn = $<HTMLButtonElement>('render');
 const renderLabel = $<HTMLSpanElement>('renderLabel');
 const saveBtn = $<HTMLButtonElement>('save');
@@ -36,11 +43,20 @@ const resultPanel = document.querySelector('.result-panel') as HTMLElement;
 const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
 const zoomInBtn = $<HTMLButtonElement>('zoomIn');
 const fitBtn = $<HTMLButtonElement>('fitWidth');
+const fitPageHeightBtn = $<HTMLButtonElement>('fitPageHeight');
+const fitAllPagesBtn = $<HTMLButtonElement>('fitAllPages');
+const resetViewBtn = $<HTMLButtonElement>('resetView');
 const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
 const zoomLevel = $<HTMLSpanElement>('zoomLevel');
+const pageCount = $<HTMLSpanElement>('pageCount');
 const openPdf = $<HTMLAnchorElement>('openPdf');
 const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
 const appFooter = $<HTMLElement>('appFooter');
+const livePreview = $<HTMLInputElement>('livePreview');
+const sdkLangSel = $<HTMLSelectElement>('sdkLang');
+const sdkExampleEl = $<HTMLPreElement>('sdkExample');
+const codeState = $<HTMLSpanElement>('codeState');
+const codeStateText = $<HTMLSpanElement>('codeStateText');
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -56,8 +72,16 @@ let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: st
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
 let zoom = 1;
+let fitMode: PdfFitMode = 'width';
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+let autoPreviewController: AbortController | null = null;
+let autoPreviewRevision = 0;
+let finalPdfReady = false;
+let lastPageCount = 0;
+let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
+const LIVE_PREVIEW_DELAY_MS = 1000;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
@@ -67,6 +91,47 @@ function mountIcons(): void {
 		const name = slot.dataset.uiIcon as UiIconName | undefined;
 		if (name) slot.innerHTML = uiIcon(name);
 	});
+}
+function wireFoldouts(): void {
+	document.querySelectorAll<HTMLElement>('[data-foldout]').forEach((foldout) => {
+		const button = foldout.querySelector<HTMLButtonElement>('[data-foldout-toggle]');
+		const contentId = button?.getAttribute('aria-controls');
+		const content = contentId ? document.getElementById(contentId) : null;
+		if (!button || !content) return;
+		const sync = (): void => {
+			const open = foldout.classList.contains('is-open');
+			button.setAttribute('aria-expanded', String(open));
+			content.setAttribute('aria-hidden', String(!open));
+			content.inert = !open;
+		};
+		button.addEventListener('click', () => {
+			foldout.classList.toggle('is-open');
+			sync();
+		});
+		sync();
+	});
+}
+function renderCodeState(): void {
+	codeState.className = `code-state ${lastCodeState.kind}`;
+	codeStateText.textContent = t(lastCodeState.key, lang);
+}
+function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
+	lastCodeState = { key, kind };
+	renderCodeState();
+}
+function renderSdkExample(): void {
+	if (!sdkExampleEl || !sdkLangSel || !repeatModeSel) return;
+	const language = sdkLangSel.value as SdkLanguage;
+	sdkExampleEl.innerHTML = highlightSdk(
+		sdkExample(language, repeatModeSel.value as PreviewOperation, {
+			html: html.value,
+			css: css.value,
+			size: sizeValue() ?? ['100mm', '50mm'],
+			count: Math.max(1, Math.min(1000, Number(repeatCountInput.value) || 1)),
+			dataJson: repeatDataTa.value,
+		}),
+		language,
+	);
 }
 
 /* ---------- i18n / theme ---------- */
@@ -86,10 +151,13 @@ function applyI18n(): void {
 	});
 	document.title = t('title', lang);
 	renderMeasures();
+	renderPageSummary();
 	renderStatus();
 	fillExamples();
 	syncDropdowns();
 	appFooter.innerHTML = footerHtml(lang);
+	renderCodeState();
+	renderSdkExample();
 	void health();
 }
 function applyTheme(animate = false): void {
@@ -142,7 +210,10 @@ function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: str
 }
 function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string): void {
 	const update = () => syncHighlight(ta, pre, fn);
-	ta.addEventListener('input', update);
+	ta.addEventListener('input', () => {
+		update();
+		markPreviewDirty();
+	});
 	ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
 	ta.addEventListener('keydown', (ev) => {
 		if (ev.key === 'Tab') {
@@ -150,6 +221,7 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 			const s = ta.selectionStart;
 			ta.setRangeText('  ', s, ta.selectionEnd, 'end');
 			update();
+			markPreviewDirty();
 		}
 	});
 	update();
@@ -183,12 +255,14 @@ function loadExample(id: string): void {
 	if (!ex) return;
 	html.value = ex.html;
 	css.value = ex.css;
-	size.value = ex.size;
+	applyPageSize(ex.size);
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
 	examplesSel.value = id;
+	applyRepeatPreset(suggestRepeatPreset(id), false);
 	syncDropdowns();
 	setStatus('exampleLoaded', 'ok', `: ${ex.name[lang] || ex.name.en}`);
+	markPreviewDirty();
 }
 examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExample(examplesSel.value); });
 $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
@@ -200,7 +274,9 @@ $<HTMLButtonElement>('exampleCancel').addEventListener('click', () => exampleDia
 $<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
 	const name = exampleName.value.trim();
 	if (!name) { exampleName.focus(); return; }
-	saveUserExample(storage, { name: { en: name, es: name }, html: html.value, css: css.value, size: size.value });
+	const savedSize = sizeValue();
+	if (!savedSize) { setStatus('customSizeInvalid', 'error'); return; }
+	saveUserExample(storage, { name: { en: name, es: name }, html: html.value, css: css.value, size: savedSize });
 	exampleDialog.close();
 	fillExamples();
 	setStatus('exampleSaved', 'ok', `: ${name}`);
@@ -213,6 +289,7 @@ async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: s
 		ta.value = await fn(ta.value);
 		syncHighlight(ta, pre, hl);
 		setStatus('formatted', 'ok');
+		markPreviewDirty();
 	} catch {
 		setStatus('formatError', 'error');
 	}
@@ -238,9 +315,27 @@ async function health(): Promise<void> {
 setInterval(() => void health(), 10000);
 
 /* ---------- render ---------- */
-function sizeValue(): string | [string, string] {
+function applyPageSize(value: PageSize): void {
+	const state = pageSizeControlState(value);
+	size.value = state.selection;
+	customSizeWidth.value = state.width;
+	customSizeHeight.value = state.height;
+	customSizeUnit.value = state.unit;
+	syncSizeVisibility();
+	syncDropdowns();
+}
+function syncSizeVisibility(): void {
+	customSizeFields.hidden = size.value !== 'custom';
+}
+function sizeValue(): PageSize | null {
 	syncDropdowns(); // programmatic size.value writes (examples) reach the styled button
-	return size.value === '100x50' ? ['100mm', '50mm'] : size.value;
+	const resolved = resolvePageSize(
+		size.value,
+		customSizeWidth.value,
+		customSizeHeight.value,
+		customSizeUnit.value as PageSizeUnit,
+	);
+	return resolved === '100x50' ? ['100mm', '50mm'] : resolved;
 }
 function renderMeasures(): void {
 	if (!lastMeasures) return;
@@ -257,57 +352,180 @@ const repeatModeSel = $<HTMLSelectElement>('repeatMode');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
+const repeatPresetSel = $<HTMLSelectElement>('repeatPreset');
 const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
-function syncRepeatVisibility(): void {
-	const m = repeatModeSel.value;
-	countField.hidden = m !== 'count';
-	dataFields.hidden = m !== 'data';
+function applyRepeatPreset(id: RepeatPresetId, dirty = true): void {
+	const preset = findRepeatPreset(id);
+	repeatPresetSel.value = id;
+	if (preset) {
+		repeatDataTa.value = JSON.stringify(preset.data, null, 2);
+		repeatTemplateTa.value = preset.template;
+	}
+	if (dirty && preset) markPreviewDirty();
+	syncDropdowns();
 }
-repeatModeSel.addEventListener('change', syncRepeatVisibility);
+function syncRepeatVisibility(): void {
+	const mode = repeatModeSel.value;
+	countField.hidden = mode !== 'count';
+	dataFields.hidden = mode !== 'data';
+}
+repeatModeSel.addEventListener('change', () => {
+	syncRepeatVisibility();
+	markPreviewDirty();
+});
+size.addEventListener('change', () => {
+	syncSizeVisibility();
+	markPreviewDirty();
+});
+customSizeWidth.addEventListener('input', markPreviewDirty);
+customSizeHeight.addEventListener('input', markPreviewDirty);
+customSizeUnit.addEventListener('change', markPreviewDirty);
+repeatCountInput.addEventListener('input', markPreviewDirty);
+repeatDataTa.addEventListener('input', () => {
+	repeatPresetSel.value = 'custom';
+	syncDropdowns();
+	markPreviewDirty();
+});
+repeatTemplateTa.addEventListener('input', () => {
+	repeatPresetSel.value = 'custom';
+	syncDropdowns();
+	markPreviewDirty();
+});
+repeatPresetSel.addEventListener('change', () => {
+	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value as RepeatPresetId);
+});
+sdkLangSel.addEventListener('change', renderSdkExample);
+livePreview.addEventListener('change', () => {
+	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
+	scheduleLivePreview();
+});
 
 interface RepeatDoc { html: string; styles?: { type: string; content?: string; file?: string }[]; size?: string | [string, string] }
 /** Build the neutral job for the current repeat mode. The data+template
  * callback runs HERE (browser host) — never shipped to the engine, exactly
  * like the SDK contract. Errors cancel with a friendly status. */
-function buildRepeatJob(): Record<string, unknown> | null {
+function buildRepeatJob(notify = true): Record<string, unknown> | null {
 	const mode = repeatModeSel.value;
 	if (mode !== 'data' && !html.value.trim()) {
-		setStatus('emptyHtml', 'error');
+		if (notify) setStatus('emptyHtml', 'error');
 		return null;
 	}
-	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: sizeValue() };
+	const resolvedSize = sizeValue();
+	if (!resolvedSize) {
+		if (notify) setStatus('customSizeInvalid', 'error');
+		return null;
+	}
+	const base = { html: html.value, styles: [{ type: 'css', content: css.value }], size: resolvedSize };
 	if (mode === 'count') {
 		const count = Math.max(1, Math.min(1000, Math.floor(Number(repeatCountInput.value) || 1)));
 		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
 	}
 	if (mode === 'data') {
 		let data: unknown[];
-		try { data = JSON.parse(repeatDataTa.value); } catch { setStatus('repeatBadData', 'error'); return null; }
-		if (!Array.isArray(data)) { setStatus('repeatBadData', 'error'); return null; }
+		try { data = JSON.parse(repeatDataTa.value); } catch { if (notify) setStatus('repeatBadData', 'error'); return null; }
+		if (!Array.isArray(data)) { if (notify) setStatus('repeatBadData', 'error'); return null; }
 		let fn: (item: unknown, index: number) => RepeatDoc;
 		try {
+			if (!repeatTemplateTa.value.trim()) throw new Error(t('repeatBadTemplate', lang));
 			fn = new Function('item', 'index', repeatTemplateTa.value) as typeof fn;
 		} catch (e) {
-			setStatus('repeatBadTemplate', 'error', `: ${String((e as Error).message ?? e).slice(0, 160)}`);
+			if (notify) setStatus('repeatBadTemplate', 'error', `: ${String((e as Error).message ?? e).slice(0, 160)}`);
 			return null;
 		}
 		const documents: RepeatDoc[] = [];
 		for (let i = 0; i < data.length; i++) {
-			try { documents.push(fn(data[i], i)); }
-			catch (e) {
-				setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)} ${i}: ${String((e as Error).message ?? e).slice(0, 160)}`);
+			try {
+				const document = fn(data[i], i);
+				if (!document || typeof document !== 'object') throw new Error(t('repeatBadTemplate', lang));
+				documents.push(document);
+			} catch (e) {
+				if (notify) setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)} ${i}: ${String((e as Error).message ?? e).slice(0, 160)}`);
 				return null;
 			}
 		}
-		return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((d) => ({ ...d, contractVersion: 0, operation: 'render' })) };
+		return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })) };
 	}
 	return { ...base, contractVersion: 0, operation: 'render' };
+}
+
+function cancelAutoPreview(): void {
+	if (autoPreviewTimer) clearTimeout(autoPreviewTimer);
+	autoPreviewTimer = null;
+	autoPreviewController?.abort();
+	autoPreviewController = null;
+	autoPreviewRevision++;
+}
+function scheduleLivePreview(): void {
+	cancelAutoPreview();
+	if (!livePreview.checked) {
+		setCodeState('previewPaused', 'idle');
+		setStatus('previewPaused', '');
+		return;
+	}
+	setCodeState('previewWaiting', 'idle');
+	setStatus('previewWaiting', 'busy');
+	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
+}
+function markPreviewDirty(): void {
+	finalPdfReady = false;
+	lastMeasures = null;
+	measures.innerHTML = '';
+	saveBtn.disabled = true;
+	setViewerEnabled(Boolean(lastPdf), false);
+	renderSdkExample();
+	scheduleLivePreview();
+}
+async function renderLivePreview(): Promise<void> {
+	const job = buildRepeatJob(false);
+	if (!job) {
+		setCodeState('previewBlocked', 'error');
+		setStatus('previewBlocked', 'error');
+		return;
+	}
+	const revision = ++autoPreviewRevision;
+	autoPreviewController = new AbortController();
+	setCodeState('previewUpdating', 'busy');
+	setStatus('previewUpdating', 'busy');
+	try {
+		const response = await fetch('/api/preview', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(job),
+			signal: autoPreviewController.signal,
+		});
+		if (!response.ok) {
+			if (revision === autoPreviewRevision) {
+				setCodeState('previewBlocked', 'error');
+				setStatus('previewBlocked', 'error');
+			}
+			return;
+		}
+		const pdf = await response.arrayBuffer();
+		if (revision !== autoPreviewRevision) return;
+		lastPdf = pdf;
+		await renderViewer();
+		if (revision !== autoPreviewRevision) return;
+		setViewerEnabled(true, finalPdfReady);
+		setCodeState('previewApplied', 'ok');
+		setStatus('previewApplied', 'ok');
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return;
+		if (revision === autoPreviewRevision) {
+			setCodeState('previewBlocked', 'error');
+			setStatus('previewBlocked', 'error');
+		}
+		void health();
+	}
 }
 
 renderBtn.addEventListener('click', async () => {
 	const job = buildRepeatJob();
 	if (!job) return;
+	cancelAutoPreview();
+	finalPdfReady = false;
+	saveBtn.disabled = true;
+	setViewerEnabled(Boolean(lastPdf), false);
 	renderBtn.disabled = true;
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
@@ -322,9 +540,12 @@ renderBtn.addEventListener('click', async () => {
 		lastPdf = await r.arrayBuffer();
 		const byteCount = lastPdf.byteLength;
 		zoom = 1;
+		fitMode = 'width';
 		await renderViewer();
+		finalPdfReady = true;
 		saveBtn.disabled = false;
-		setViewerEnabled(true);
+		setViewerEnabled(true, true);
+		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
 		const ir = await fetch('/api/inspect');
 		lastMeasures = await ir.json() as typeof lastMeasures;
@@ -340,39 +561,103 @@ renderBtn.addEventListener('click', async () => {
 });
 
 /* ---------- viewer: zoom, fullscreen, real-reader export ---------- */
-function fitWidthPx(): number {
-	return Math.max(280, viewerEl.clientWidth - 40);
+function viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
+	const viewerStyle = getComputedStyle(viewerEl);
+	const pagesStyle = getComputedStyle(pagesEl);
+	const horizontalPadding = parseFloat(viewerStyle.paddingLeft) + parseFloat(viewerStyle.paddingRight);
+	const verticalPadding = parseFloat(viewerStyle.paddingTop) + parseFloat(viewerStyle.paddingBottom);
+	return {
+		width: Math.max(180, viewerEl.clientWidth - horizontalPadding),
+		height: Math.max(100, viewerEl.clientHeight - verticalPadding),
+		gap: Number.parseFloat(pagesStyle.rowGap) || 16,
+		labelHeight: 18,
+	};
+}
+function renderFitMode(): void {
+	for (const [button, mode] of [[fitBtn, 'width'], [fitPageHeightBtn, 'page-height'], [fitAllPagesBtn, 'document-height']] as const) {
+		const active = fitMode === mode;
+		button.classList.toggle('is-active', active);
+		button.setAttribute('aria-pressed', String(active));
+	}
+	pagesEl.dataset.fitMode = fitMode;
+}
+function renderPageSummary(): void {
+	pageCount.hidden = lastPageCount === 0;
+	if (lastPageCount === 0) return;
+	const unit = t(lastPageCount === 1 ? 'pageSingular' : 'pagePlural', lang);
+	pageCount.textContent = `${lastPageCount} ${unit}`;
+	pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet').forEach((sheet, index) => {
+		const label = `${t('pageSingular', lang)} ${index + 1} / ${lastPageCount}`;
+		sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent = label;
+		sheet.setAttribute('aria-label', label);
+		sheet.querySelector('canvas')?.setAttribute('aria-label', label);
+	});
 }
 async function renderViewer(): Promise<void> {
 	if (!lastPdf) return;
 	// slice(): pdf.js transfers the buffer; keep ours intact for re-zoom/export.
-	const canvases = await renderPdfToCanvases(lastPdf.slice(0), fitWidthPx(), zoom);
-	pagesEl.replaceChildren(...canvases);
+	const sizing = viewerSizing();
+	const canvases = await renderPdfToCanvases(lastPdf.slice(0), sizing.width, zoom, {
+		maxHeightPx: sizing.height,
+		fitMode,
+		pageGapPx: sizing.gap,
+		pageLabelHeightPx: sizing.labelHeight,
+	});
+	lastPageCount = canvases.length;
+	const sheets = canvases.map((canvas, index) => {
+		const sheet = document.createElement('figure');
+		sheet.className = 'pdf-sheet';
+		const caption = document.createElement('figcaption');
+		caption.className = 'pdf-page-label';
+		caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${canvases.length}`;
+		canvas.setAttribute('role', 'img');
+		canvas.setAttribute('aria-label', caption.textContent);
+		sheet.setAttribute('aria-label', caption.textContent);
+		sheet.append(caption, canvas);
+		return sheet;
+	});
+	pagesEl.replaceChildren(...sheets);
 	frameEmpty.classList.add('hidden');
 	zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
+	renderFitMode();
+	renderPageSummary();
 }
-function setViewerEnabled(on: boolean): void {
-	for (const b of [zoomOutBtn, zoomInBtn, fitBtn, fullscreenBtn]) b.disabled = !on;
-	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !on);
+function setViewerEnabled(on: boolean, exportable = false): void {
+	for (const b of [zoomOutBtn, zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
+	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
 }
 function applyZoom(z: number): void {
 	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 	void renderViewer();
 }
+function applyFitMode(mode: PdfFitMode): void {
+	fitMode = mode;
+	zoom = 1;
+	void renderViewer();
+}
 zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
 zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
-fitBtn.addEventListener('click', () => applyZoom(1));
+fitBtn.addEventListener('click', () => applyFitMode('width'));
+fitPageHeightBtn.addEventListener('click', () => applyFitMode('page-height'));
+fitAllPagesBtn.addEventListener('click', () => applyFitMode('document-height'));
+resetViewBtn.addEventListener('click', () => applyFitMode('width'));
 fullscreenBtn.addEventListener('click', () => {
 	if (document.fullscreenElement) void document.exitFullscreen();
 	else void resultPanel.requestFullscreen?.();
 });
 document.addEventListener('fullscreenchange', () => {
-	// Re-fit the pages to the new viewer width after entering/leaving fullscreen.
+	// Re-fit the pages to the new viewer size after entering/leaving fullscreen.
 	setTimeout(() => void renderViewer(), 60);
 });
+let viewerResizeTimer: ReturnType<typeof setTimeout> | null = null;
+new ResizeObserver(() => {
+	if (!lastPdf) return;
+	if (viewerResizeTimer) clearTimeout(viewerResizeTimer);
+	viewerResizeTimer = setTimeout(() => void renderViewer(), 120);
+}).observe(viewerEl);
 for (const a of [openPdf, downloadPdf]) {
 	a.addEventListener('click', (ev) => {
-		if (!lastPdf) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
+		if (!lastPdf || !finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
 	});
 }
 
@@ -392,16 +677,20 @@ $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 });
 
 /* ---------- init ---------- */
+livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
-for (const sel of [examplesSel, langSel, themeSel, size, repeatModeSel]) {
+for (const sel of [examplesSel, langSel, themeSel, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }
+wireFoldouts();
 mountIcons();
 applyI18n();
 applyTheme();
 setViewerEnabled(false);
 syncRepeatVisibility();
+syncSizeVisibility();
+applyRepeatPreset('product-label', false);
 // First visit: load the first built-in example so the tool is never empty.
 if (!localStorage.getItem('yampdf-visited')) {
 	localStorage.setItem('yampdf-visited', '1');
