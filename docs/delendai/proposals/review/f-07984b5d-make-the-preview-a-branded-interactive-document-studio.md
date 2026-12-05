@@ -2,12 +2,16 @@
 id: f-07984b5d
 title: "Make the preview a branded interactive document studio"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:31:05.302Z
+last-transition-id: e7a9e550-da94-49f4-8e89-477ab3b0caee
+last-correlation-id: e7a9e550-da94-49f4-8e89-477ab3b0caee
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T11:28:47.084Z
 ---
 
 # f-07984b5d — Make the preview a branded interactive document studio
@@ -33,7 +37,7 @@ The preview already has the right local rendering capabilities, but its shell re
 - global_gate: e2e
 
 ### S1 — Build the reusable branded preview shell
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `new:tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the existing vanilla HTML and TypeScript architecture; use one token-driven design system and reusable local SVG icon helpers instead of adding a framework or icon package. Reference the canonical favicon/logo from assets/branding, expose every visible label through en/es i18n, retain brand/light/dark themes, replace text glyph viewer controls with familiar icon controls plus accessible titles, treat the PDF result as the primary workspace, and preserve all existing render/save/repeat behavior. Use subtle purposeful motion and disable it under prefers-reduced-motion.
@@ -42,6 +46,9 @@ The preview already has the right local rendering capabilities, but its shell re
   - "`bunx tsc --noEmit` exits 0 after the visual-only UI refactor."
   - "`bun run validate` exits 0 with the repository conventions unchanged."
   - "Browser inspection at desktop and mobile viewports shows no horizontal overflow, overlapping controls, or clipped text, and reduced-motion behavior remains available."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `eca692bc1adf`
 
 ## acceptance
 
