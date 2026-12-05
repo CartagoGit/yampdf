@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-b27ab681",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-b27ab681-all/fix-python-worker-path",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T14:54:59.809Z"
+}

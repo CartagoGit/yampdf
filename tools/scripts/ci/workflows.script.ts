@@ -1,0 +1,140 @@
+#!/usr/bin/env bun
+// YamPdf tiered-CI workflow audit (S12, docs/planning/06-quality-ci.md).
+// Tools convention §3.1 (TS+Bun). Static structural audit of the workflows:
+//   - pr.yml: changed-surface selection (paths-filter) + always-on aggregator
+//   - nightly.yml: schedule cron + declared Tier-1 matrix + package smoke
+//   - release.yml: workflow_dispatch ONLY (owner-gated), artifacts + smoke,
+//     and NO registry publication step anywhere
+//   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
+// YAML validity is checked by the validate gate; this audits the CI design.
+// Usage: bun tools/scripts/ci/workflows.script.ts
+import { readFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const WF = join(ROOT, '.github/workflows');
+let failures = 0;
+const ok = (m: string) => console.log(`  ok  ${m}`);
+const fail = (m: string) => { console.error(`FAIL  ${m}`); failures++; };
+
+function read(name: string): string | null {
+	const p = join(WF, name);
+	if (!existsSync(p)) { fail(`${name} missing`); return null; }
+	return readFileSync(p, 'utf8');
+}
+
+// 1. PR level: surface selection + aggregator.
+const pr = read('pr.yml');
+if (pr) {
+	if (!pr.includes('dorny/paths-filter')) fail('pr.yml: no changed-surface filter (docs PRs would compile Rust)');
+	else ok('pr.yml selects jobs by changed surface');
+	for (const surface of ['docs:', 'core:', 'bindings:', 'tools:']) {
+		if (!pr.includes(surface)) fail(`pr.yml: missing surface ${surface}`);
+	}
+	if (!/needs\.changes\.outputs\.core/.test(pr)) fail('pr.yml: core-suite not keyed off the core surface');
+	if (!/if: always\(\)/.test(pr)) fail('pr.yml: aggregator must always run (branch protection)');
+	else ok('pr.yml has an always-on aggregator');
+	if (!pr.includes('cancel-in-progress: true')) fail('pr.yml: obsolete PR runs not cancelled');
+	if (!/node tools\/scripts\/bindings\/node-smoke\.script\.mjs/.test(pr)) fail('pr.yml: plain-Node agnostic smoke missing from Tier-1');
+
+        // The surface must be detected against WHAT THE RUN CHANGES. The
+        // filter's default base is the default branch, and the default
+        // branch IS the integration branch here: a push to it compared the
+        // branch with itself, saw an empty diff and skipped every heavy
+        // suite over a real change.
+        const baseDecl = /base:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\|\|\s*github\.event\.before\s*\}\}/.test(pr);
+        if (!baseDecl) fail('pr.yml: the surface filter must name the base it compares against (the PR base or the commit before the push)');
+        else ok('pr.yml detects the changed surface on a push as well as on a PR');
+        if (!/fetch-depth:\s*0/.test(pr)) fail('pr.yml: the surface filter needs the history to compare against');
+        else ok('pr.yml checks out the history the surface is detected against');
+
+        // A selected job must have RUN and PASSED: a skip over a selected
+        // surface is a hole in the gate, not a pass.
+        if (!/required\(\)/.test(pr)) fail('pr.yml: the aggregator must require the selected jobs to have succeeded');
+        else ok('pr.yml requires a selected job to have succeeded');
+        if (!/CHANGES_RESULT[^\n]*!= *"success"/.test(pr) && !/CHANGES_RESULT"\s*!=\s*"success"/.test(pr)) {
+                fail('pr.yml: the aggregator must require the changed-surface detector to have succeeded');
+        } else ok('pr.yml requires the changed-surface detector to have succeeded');
+        // The old rule accepted `skipped` from every heavy job.
+        if (/success\|skipped\)/.test(pr)) fail('pr.yml: the aggregator still accepts a skipped result from a heavy job');
+        else ok('pr.yml no longer accepts a skipped heavy job as a pass');
+}
+
+// 2. Nightly level: schedule + declared matrix + package smoke + bench.
+const nightly = read('nightly.yml');
+if (nightly) {
+	if (!/schedule:\s*\n\s*- cron:/.test(nightly)) fail('nightly.yml: no schedule cron');
+	else ok('nightly.yml is scheduled');
+	if (!/matrix:\s*\n\s*runtime: \[bun, node, python, php\]/.test(nightly)) fail('nightly.yml: declared Tier-1 runtime matrix missing');
+	else ok('nightly.yml covers the declared Tier-1 matrix (no Cartesian explosion)');
+	if (!nightly.includes('bun run package') || !nightly.includes('bun run smoke')) fail('nightly.yml: package + clean-install smoke missing');
+	if (!nightly.includes('upload-artifact')) fail('nightly.yml: artifacts not retained');
+	// Platform CLAIMS are runs-on/matrix entries, not honest comment mentions.
+	const claimLines = nightly.split('\n').filter((l) => /^\s*(runs-on:|.*- (macos|windows))/i.test(l) || /matrix:.*\b(macos|windows)\b/i.test(l));
+	if (claimLines.some((l) => /macos|windows/i.test(l))) fail('nightly.yml: claims unverified platforms in runs-on/matrix (no native runners)');
+	else ok('nightly.yml claims only linux (macOS/Windows honestly unverified)');
+}
+
+// 3. Release level: owner-gated dispatch only, dry-run artifacts, NO publication.
+const release = read('release.yml');
+if (release) {
+	if (!release.includes('workflow_dispatch')) fail('release.yml: must be workflow_dispatch (human decision)');
+	if (/^\s*push:|^\s*schedule:/m.test(release)) fail('release.yml: must NOT trigger on push/schedule');
+	else ok('release.yml is owner-gated (dispatch only)');
+	if (!release.includes('bun run package') || !release.includes('bun run smoke')) fail('release.yml: dry-run must build + smoke the final package');
+	if (!release.includes('THIRD-PARTY.md')) fail('release.yml: license inventory check missing');
+}
+
+// 4. No registry publication ANYWHERE (owner gate).
+let publicationClean = true;
+for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
+	const t = read(name);
+	if (!t) continue;
+	if (/npm publish|twine upload|cargo publish|gem push|nuget push|apt-get.*publish/i.test(t)) {
+		fail(`${name}: contains a registry publication step — publication is owner-gated`);
+		publicationClean = false;
+	}
+}
+if (publicationClean) ok('no automated registry publication in any workflow');
+
+// 4b. The toolbox image is NOT published: every JOB that consumes it MUST
+// build it first (fresh GitHub runners have no yampdf-toolbox image). Two
+// reviewer findings: core-suite ran the qpdf fixtures without the image, and
+// a file-level check hid nightly's bench job lacking it while tier1 built it.
+// Consumers: worker-parity, PHP bindings, and every qpdf-oracle gate
+// (fixtures / pdf-parity / planner-parity / parity bench).
+function jobsOf(t: string): Array<[string, string]> {
+	const jobs: Array<[string, string]> = [];
+	let inJobs = false, cur: string | null = null, buf: string[] = [];
+	for (const line of t.split('\n')) {
+		if (/^jobs:\s*$/.test(line)) { inJobs = true; continue; }
+		if (!inJobs) continue;
+		if (/^\S/.test(line)) break; // next top-level key ends the jobs map
+		const m = /^  ([A-Za-z0-9_-]+):\s*$/.exec(line);
+		if (m && m[1] !== undefined) { if (cur) jobs.push([cur, buf.join('\n')]); cur = m[1]; buf = []; }
+		else if (cur) buf.push(line);
+	}
+	if (cur) jobs.push([cur, buf.join('\n')]);
+	return jobs;
+}
+const NEEDS_TOOLBOX = /test:worker|worker-parity|php bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
+for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
+	const t = read(name);
+	if (!t) continue;
+	for (const [job, body] of jobsOf(t)) {
+		// Comments are not commands: judge only executable/config lines.
+		const code = body.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n');
+		if (NEEDS_TOOLBOX.test(code) && !/bun run toolbox build/.test(code)) {
+			fail(`${name} job '${job}': consumes the toolbox (PHP/worker-parity/qpdf oracle) but never builds the image — a fresh runner would fail`);
+		}
+	}
+}
+ok('every toolbox-consuming JOB builds the image first');
+
+// 5. The monolithic validate.yml is retired.
+if (existsSync(join(WF, 'validate.yml'))) fail('validate.yml still present — the tiered set replaces it (duplicate heavy PR suite)');
+else ok('monolithic validate.yml retired');
+
+console.log(failures === 0 ? 'CI WORKFLOWS AUDIT PASS' : `CI WORKFLOWS AUDIT: ${failures} FAILURES`);
+process.exit(failures === 0 ? 0 : 1);
