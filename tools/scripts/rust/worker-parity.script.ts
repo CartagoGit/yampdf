@@ -72,7 +72,7 @@ console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 // PIDS, one per line: an empty answer means there is no leftover engine,
 // and the PIDs are what a proof needs.
 const ORPHAN_CHECK =
-	"{ ls -l /proc/[0-9]*/exe 2>/dev/null | grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
+	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
 	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
 const orphanPids = (): number[] =>
 	sh('sh', ['-c', ORPHAN_CHECK])
