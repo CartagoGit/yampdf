@@ -2,12 +2,16 @@
 id: x-841e1f6e
 title: "Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:42:20.794Z
+last-transition-id: ecfb9aac-cadd-43ce-b7ab-eaeea8f0d6a7
+last-correlation-id: ecfb9aac-cadd-43ce-b7ab-eaeea8f0d6a7
+last-transition-from: ready
+last-transition-at: 2026-12-05T00:59:28.460Z
 ---
 
 # x-841e1f6e — Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once
