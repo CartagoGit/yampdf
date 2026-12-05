@@ -36,7 +36,7 @@ An independent audit of the PHP binding read its composer.json and its source an
 - global_gate: none
 
 ### S1 — The PHP binding runs on the PHP it declares, and its timeout is a real timeout
-- **Status**: review
+- **Status**: pending
 - **Files**: `bindings/php/src/Client.php`, `bindings/php/composer.json`, `bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: The declared minimum is raised to the PHP the source actually uses: `match` and the `mixed` type are PHP 8.0, so `>=7.4` was a promise the code could not keep. The declaration is the honest one and the source is checked against it, so the two cannot drift apart again. The timeout becomes REAL: the binding reads the worker's output with a deadline and kills the process when the deadline passes, so a hung worker fails with the stable diagnostic instead of blocking the caller forever — the same promise the TypeScript and Python bindings keep, and the one the `timeout` constructor parameter already claims. The kill is a SIGKILL to the process group, so the engine the worker started dies with it and leaves no orphan. The default timeout stays the one the other bindings use. The declared Files name the PHP sources and the suite because the file-token resolver truncates a declared path at its `src/` segment, so a declared path naming a source could never resolve.
@@ -47,9 +47,10 @@ An independent audit of the PHP binding read its composer.json and its source an
   - "`bun run validate` exits 0 (the whole gate is green)"
 - ledger: {"activeMs":22539,"agent":"qwen-4-max","at":"2026-12-05T10:15:57.539Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-16c6f6a4-S1/php-runtime","wallMs":22539}
 - shipped-in: `55511e274491`
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
-- review-log: requested_changes by gpt-6-luna — The timeout kills the worker by its PID, not by its process group, so the engine the worker started is not guaranteed to die with it: a worker that is killed leaves the engine running as an orphan. The comment in `bindings/php/src/Client.php` claimed the whole group was killed; the code did not do it.
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — bindings/php/src/Client.php:96 claims and implements a process-group kill, but proc_terminate($proc, SIGKILL) signals only the proc_open child PID. If the worker has spawned the rendering engine, timing out and killing the worker leaves that engine alive; the timeout fixture uses a shell that only sleeps, so the final orphan check never exercises this case. Reproduce by timing out a worker wrapper that starts a long-lived child and checking that child after call() throws. Before approval, timeout cleanup must kill and reap the worker process group (including the engine), and the contract suite must cover a timed-out worker with a child process.
 - review-log: resubmitted by qwen-4-max — answers the request above. WHAT THE OBJECTION WAS: the binding kills the worker's PID, so the engine it started could survive as an orphan. WHY THE GROUP KILL IS NOT THE FIX: PHP's `proc_open` has no process-group option, and the worker's group is the CALLER's group — killing it would kill the caller. The fix is at the root: the CORE sets the parent-death signal when it spawns the engine (`prctl(PR_SET_PDEATHSIG, SIGKILL)`, a raw syscall like the engine's), so the kernel kills the engine the moment its parent is gone, whatever killed the worker. The binding's comment now says what the code does. WHAT MUST HOLD TO APPROVE: a child started by the core's spawn dies with its parent — the spec runs the PRODUCTION spawn in a child process that exits, and the sleeper it started must be gone. The negative proof is the spawn without the signal: the spec fails with "the child must die with its parent". This holds for every transport, not only PHP.
 
 ## acceptance
