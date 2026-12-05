@@ -110,10 +110,12 @@ export function highlightCss(src: string): string {
 	return out;
 }
 
-type SdkHighlightLanguage = 'ts' | 'php' | 'python' | 'c';
+type SdkHighlightLanguage = 'ts' | 'js' | 'php' | 'python' | 'c';
 
+const SCRIPT_KEYWORDS = new Set(['as', 'async', 'await', 'break', 'catch', 'class', 'const', 'continue', 'default', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']);
 const SDK_KEYWORDS: Record<SdkHighlightLanguage, Set<string>> = {
-	ts: new Set(['as', 'async', 'await', 'break', 'catch', 'class', 'const', 'continue', 'default', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']),
+	ts: SCRIPT_KEYWORDS,
+	js: SCRIPT_KEYWORDS,
 	php: new Set(['array', 'catch', 'class', 'echo', 'else', 'false', 'finally', 'fn', 'function', 'if', 'isset', 'new', 'null', 'require', 'return', 'static', 'throw', 'true', 'try', 'use']),
 	python: new Set(['and', 'as', 'async', 'await', 'break', 'class', 'continue', 'def', 'elif', 'else', 'False', 'finally', 'for', 'from', 'if', 'import', 'in', 'is', 'lambda', 'None', 'not', 'or', 'pass', 'raise', 'return', 'True', 'try', 'while', 'with', 'yield']),
 	c: new Set(['break', 'char', 'const', 'continue', 'double', 'else', 'float', 'for', 'if', 'include', 'int', 'int32_t', 'long', 'NULL', 'return', 'size_t', 'sizeof', 'struct', 'uint8_t', 'void', 'while']),
@@ -174,4 +176,32 @@ export function highlightSdk(src: string, language: SdkHighlightLanguage): strin
 		i += punctuation.length;
 	}
 	return out;
+}
+
+export function highlightJson(src: string): string {
+	let out = '';
+	let index = 0;
+	while (index < src.length) {
+		const character = src[index]!;
+		if (/\s/.test(character)) { out += character; index++; continue; }
+		if (character === '"') {
+			const stop = quotedEnd(src, index, character);
+			out += span('st', src.slice(index, stop));
+			index = stop;
+			continue;
+		}
+		const tail = src.slice(index);
+		const number = /^-?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?/i.exec(tail)?.[0];
+		if (number) { out += span('nm', number); index += number.length; continue; }
+		const keyword = /^(?:true|false|null)\b/.exec(tail)?.[0];
+		if (keyword) { out += span('kw', keyword); index += keyword.length; continue; }
+		if (/^[{}\[\]:,]/.test(character)) out += span('pn', character);
+		else out += esc(character);
+		index++;
+	}
+	return out;
+}
+
+export function highlightCallback(src: string): string {
+	return highlightSdk(src, 'js');
 }
