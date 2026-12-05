@@ -20,7 +20,7 @@ function check(bool $ok, string $name): void
     if ($ok) { echo "ok   {$name}\n"; } else { $failures++; echo "FAIL {$name}\n"; }
 }
 
-function orphans(): string
+function orphanPids(): array
 {
     // The processes whose EXECUTABLE is the engine — the leftover engines.
     // The check reads /proc/<pid>/exe, not the command line: a command that
@@ -29,10 +29,24 @@ function orphans(): string
     // `ls -l` prints the TARGET of every symlink in ONE process: a fork per
     // PID costs seconds on a busy machine, and a gate that fails because the
     // machine is loaded teaches the reader to ignore it.
-    return trim(shell_exec(
-        'ls -l /proc/[0-9]*/exe 2>/dev/null '
-        . "| grep -c 'chrome-headless-shell' || true"
+    // The same processes are found a second way, through /proc/<pid>/comm
+    // (the NAME of the executable, which the kernel truncates to fifteen
+    // characters), so a leftover engine is still found on a machine where the
+    // exe symlink cannot be resolved.
+    // The check REPORTS THE PIDS, one per line: an empty answer means there
+    // is no leftover engine, and the PIDs are what a proof needs — a proof
+    // that only counts can be satisfied by an engine that has nothing to do
+    // with the one it started.
+    $out = trim(shell_exec(
+        '{ ls -l /proc/[0-9]*/exe 2>/dev/null '
+        . "| grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*'; "
+        . "grep -l '^chrome-headless' /proc/[0-9]*/comm 2>/dev/null "
+        . "| grep -o '/proc/[0-9][0-9]*'; } | sort -u"
     ) ?? '');
+    if ($out === '') {
+        return [];
+    }
+    return array_map('intval', preg_split('/\s+/', $out) ?: []);
 }
 
 $label = [
@@ -91,7 +105,40 @@ foreach ($sharedNames as $name) {
 }
 check($identical, 'the three bindings read the SAME shared corruption fixtures');
 
-check(orphans() === '0', 'include is inert (no engine running)');
+// The check is not vacuous: a REAL leftover engine — a process whose
+// EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
+// counted. The leftover's OWN executable is read back first, so a failure
+// says whether the process never started or the check never saw it.
+$fakeEngine = sys_get_temp_dir() . '/chrome-headless-shell-' . getmypid();
+copy('/bin/sleep', $fakeEngine);
+chmod($fakeEngine, 0755);
+$leftover = proc_open([$fakeEngine, '30'], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$leftoverExe = '';
+$leftoverPid = 0;
+$seenPids = [];
+if (is_resource($leftover)) {
+    $leftoverPid = (int) (proc_get_status($leftover)['pid'] ?? 0);
+    $read = @readlink('/proc/' . $leftoverPid . '/exe');
+    $leftoverExe = is_string($read) ? $read : '';
+    // The check runs WHILE the leftover is still alive: a check that ran
+    // after the kill would find nothing and prove nothing.
+    $seenPids = orphanPids();
+    foreach ($pipes as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+    proc_terminate($leftover, SIGKILL);
+    @proc_close($leftover);
+}
+check(strpos($leftoverExe, 'chrome-headless-shell') !== false, 'the leftover engine really runs (the proof is not vacuous): exe=' . $leftoverExe);
+// The leftover's OWN pid must be among them: a count would also be
+// satisfied by an engine that has nothing to do with the one this test
+// started.
+check(in_array($leftoverPid, $seenPids, true), 'the orphan check counts a real leftover engine: pid=' . $leftoverPid . ' seen=' . implode(',', $seenPids));
+@unlink($fakeEngine);
+
+check(count(orphanPids()) === 0, 'include is inert (no engine running)');
 
 $dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
 mkdir($dir, 0777, true);
@@ -210,7 +257,8 @@ $healthy = new Client($engine, 30.0);
 $healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
 check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
 
-check(orphans() === '0', 'zero orphan engines at end');
+$endOrphans = orphanPids();
+check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(', ', $endOrphans) . ')' : ''));
 
 // cleanup
 foreach (glob($dir . '/*') ?: [] as $entry) {

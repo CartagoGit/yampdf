@@ -3,7 +3,9 @@
 Real PDFs, common fixtures, host callbacks stay host-side, stable codes.
 Stdlib unittest only — no pip dependencies.
 """
+import contextlib
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -26,7 +28,7 @@ LABEL = {
 }
 
 
-def orphans() -> str:
+def orphan_pids() -> list:
     # The processes whose EXECUTABLE is the engine — the leftover engines.
     # The check reads /proc/<pid>/exe, not the command line: a command that
     # merely MENTIONS the engine (a reviewer's own command, a grep, a log
@@ -34,11 +36,21 @@ def orphans() -> str:
     # `ls -l` prints the TARGET of every symlink in ONE process: a fork per
     # PID costs seconds on a busy machine, and a gate that fails because the
     # machine is loaded teaches the reader to ignore it.
+    # The same processes are found a second way, through /proc/<pid>/comm
+    # (the NAME of the executable, which the kernel truncates to fifteen
+    # characters), so a leftover engine is still found on a machine where the
+    # exe symlink cannot be resolved.
+    # The check REPORTS THE PIDS, one per line: an empty answer means there
+    # is no leftover engine, and the PIDs are what a proof needs — a proof
+    # that only counts can be satisfied by an engine that has nothing to do
+    # with the one it started.
     r = subprocess.run(["bash", "-c",
-                        "ls -l /proc/[0-9]*/exe 2>/dev/null "
-                        "| grep -c 'chrome-headless-shell' || true"],
+                        "{ ls -l /proc/[0-9]*/exe 2>/dev/null "
+                        "| grep 'chrome-headless-shell' | grep -o '/proc/[0-9][0-9]*'; "
+                        "grep -l '^chrome-headless' /proc/[0-9]*/comm 2>/dev/null "
+                        "| grep -o '/proc/[0-9][0-9]*'; } | sort -u"],
                        capture_output=True, text=True)
-    return r.stdout.strip()
+    return [int(line) for line in r.stdout.split() if line.isdigit()]
 
 
 class ContractTests(unittest.TestCase):
@@ -54,7 +66,30 @@ class ContractTests(unittest.TestCase):
         cls.dir.cleanup()
 
     def test_import_inert(self):
-        self.assertEqual(orphans(), "0")
+        self.assertEqual(orphan_pids(), [])
+
+    def test_orphan_check_counts_a_real_leftover(self):
+        # The check is not vacuous: a REAL leftover engine — a process whose
+        # EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
+        # counted. The leftover's OWN executable is read back first, so a
+        # failure says whether the process never started or the check never
+        # saw it.
+        fake = str(Path(self.dir.name) / "chrome-headless-shell")
+        shutil.copyfile("/bin/sleep", fake)
+        os.chmod(fake, 0o755)
+        child = subprocess.Popen([fake, "30"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        try:
+            exe = os.readlink(f"/proc/{child.pid}/exe")
+            self.assertIn("chrome-headless-shell", exe)
+            # The leftover's OWN pid must be among them: a count would also
+            # be satisfied by an engine that has nothing to do with the one
+            # this test started.
+            self.assertIn(child.pid, orphan_pids())
+        finally:
+            child.kill()
+            with contextlib.suppress(OSError):
+                os.unlink(fake)
 
     def test_render_a5(self):
         pdf = yampdf.render({"html": "<p>py</p>", "size": "A5"}, **OPTS)
@@ -228,7 +263,7 @@ class ContractTests(unittest.TestCase):
         self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
 
     def test_zz_no_orphans(self):
-        self.assertEqual(orphans(), "0")
+        self.assertEqual(orphan_pids(), [])
 
 
 if __name__ == "__main__":
