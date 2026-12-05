@@ -2,16 +2,16 @@
 id: x-1b0bb5c3
 title: "The CI gate must not pass a change it never tested"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T04:35:40.499Z
-last-transition-id: 71d1d71c-79a5-4825-ad55-67acb0818762
-last-correlation-id: 71d1d71c-79a5-4825-ad55-67acb0818762
-last-transition-from: ready
-last-transition-at: 2026-12-05T04:38:58.314Z
+last-transition-id: 00665bfe-68d2-4c4c-b6df-67837708330f
+last-correlation-id: 00665bfe-68d2-4c4c-b6df-67837708330f
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T04:39:00.831Z
 ---
 
 # x-1b0bb5c3 — The CI gate must not pass a change it never tested
@@ -36,7 +36,7 @@ An independent audit read the recent GitHub Actions runs and found that the heav
 - global_gate: none
 
 ### S1 — The CI gate must not pass a change it never tested
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: The changed surface is detected against WHAT THIS RUN CHANGES: the pull request's base SHA, or the commit before the push. The filter's default base is the repository's default branch, and the default branch IS the integration branch here — so a push to it compared the branch with itself, saw an empty diff, and every heavy job was skipped. The aggregator then ACCEPTED the skips, so the run was green over a core change that was never compiled or tested. The two rules are independent and both are needed: the surface must be detected correctly, and a job the surface selected must have RUN and PASSED — a skip over a selected surface is a hole in the gate, not a pass. The aggregator reads the same outputs the jobs are selected by, so the rule it enforces is the rule the selection uses; there is no second description of what must run. The audit script asserts both rules statically, so the gate cannot be weakened without failing the gate that runs on every PR.
@@ -45,6 +45,10 @@ An independent audit read the recent GitHub Actions runs and found that the heav
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator REQUIRES a selected job to have succeeded: a job the surface selected but that was SKIPPED fails the gate, and only a job the surface did not select may be skipped"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator requires the surface detection itself to have SUCCEEDED, so a detector that failed cannot silently pass the whole run"
   - "`bun run validate` exits 0 (the workflow YAML is still valid and the whole gate is green)"
+- ledger: {"activeMs":22694,"agent":"qwen-4-max","at":"2026-12-05T04:39:00.694Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-1b0bb5c3-S1/ci-gate","wallMs":22694}
+- shipped-in: `a590cb66e5ec`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
