@@ -27,7 +27,13 @@ LABEL = {
 
 
 def orphans() -> str:
-    r = subprocess.run(["bash", "-c", "pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true"],
+    # The processes whose EXECUTABLE is the engine — the leftover engines.
+    # The check reads /proc/<pid>/exe, not the command line: a command that
+    # merely MENTIONS the engine (a reviewer's own command, a grep, a log
+    # line) is not an engine, and counting it would fail a healthy run.
+    r = subprocess.run(["bash", "-c",
+                        "for d in /proc/[0-9]*; do readlink \"$d/exe\" 2>/dev/null; done "
+                        "| grep -c 'chrome-headless-shell' || true"],
                        capture_output=True, text=True)
     return r.stdout.strip()
 
@@ -45,7 +51,7 @@ class ContractTests(unittest.TestCase):
         cls.dir.cleanup()
 
     def test_import_inert(self):
-        self.assertEqual(orphans(), "")
+        self.assertEqual(orphans(), "0")
 
     def test_render_a5(self):
         pdf = yampdf.render({"html": "<p>py</p>", "size": "A5"}, **OPTS)
@@ -196,7 +202,7 @@ class ContractTests(unittest.TestCase):
         self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
 
     def test_zz_no_orphans(self):
-        self.assertEqual(orphans(), "")
+        self.assertEqual(orphans(), "0")
 
 
 if __name__ == "__main__":
