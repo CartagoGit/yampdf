@@ -7,6 +7,15 @@ import { join } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
 
+/**
+ * The processes whose EXECUTABLE is the engine — the leftover engines.
+ *
+ * The check reads /proc/<pid>/exe, not the command line: a command that
+ * merely MENTIONS the engine (a reviewer's own command, a grep, a log line)
+ * is not an engine, and counting it would fail a healthy run.
+ */
+const ORPHAN_ENGINES = `for d in /proc/[0-9]*; do readlink "$d/exe" 2>/dev/null; done | grep -c 'chrome-headless-shell' || true`;
+
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const opts = { enginePath: ENGINE };
@@ -56,15 +65,15 @@ describe('TS binding: version information', () => {
 	});
 	test('version() starts nothing', () => {
 		yampdf.version();
-		const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
-		expect(r.stdout.trim()).toBe('');
-	});
+                const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+                expect(r.stdout.trim()).toBe('0');
+        });
 });
 
 describe('TS binding: import is inert', () => {
-	test('no engine process exists after import', () => {
-		const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
-		expect(r.stdout.trim()).toBe('');
+        test('no engine process exists after import', () => {
+                const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+                expect(r.stdout.trim()).toBe('0');
 	});
 });
 
@@ -194,6 +203,6 @@ describe('TS binding: contract operations over the worker', () => {
 
 afterAll(() => {
 	rmSync(dir, { recursive: true, force: true });
-	const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
-	expect(r.stdout.trim()).toBe('');
+    const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
+    expect(r.stdout.trim()).toBe('0');
 });
