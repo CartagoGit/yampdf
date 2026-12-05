@@ -66,8 +66,15 @@ describe('custom animated dropdowns', () => {
 		expect(css).toContain('select.dd-native { display: none; }');
 		expect(app).toContain('enhanceDropdown');
 	});
-	test('all selects are enhanced (examples, localization, size, operation, preset, SDK language)', () => {
+	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
 		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
+			expect(html).toContain(`data-icon-src="${asset}"`);
+		}
+		expect(html).toContain('data-swatch="#7FD6CC"');
+		expect(html).toContain('class="tech-logo" src="/assets/preview/icons/html5.svg"');
+		for (const language of ['ts', 'js', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
 	});
 });
 
@@ -87,6 +94,12 @@ describe('real app logo + owner footer', () => {
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
 		expect(html).toContain('data-ui-icon="code"');
 		expect(html).toContain('data-ui-icon="eye"');
+		expect(html).toContain('id="templateList"');
+		expect(html).toContain('class="record-manager-layout"');
+		expect(html).toContain('id="templateLoad"');
+		expect(html).toContain('id="templateDelete"');
+		expect(html).toContain('id="templateOverwrite"');
+		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');

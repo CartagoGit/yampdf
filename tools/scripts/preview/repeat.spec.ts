@@ -40,7 +40,7 @@ const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: mode selector, count input, data + template editors', () => {
-		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'countField', 'dataFields']) {
+		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'repeatDataHl', 'repeatTemplateHl', 'countField', 'dataFields', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('value="off"');
@@ -57,7 +57,9 @@ describe('repeat panel wiring', () => {
 	});
 	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
 		expect(app).toContain("operation: 'repeat', repeat: { count }");
-		expect(app).toContain("new Function('item', 'index', repeatTemplateTa.value)");
+		expect(app).toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
+		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
+		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
 		expect(app).toContain("operation: 'renderBatch'");
 		// callback errors cancel with a friendly status, never a raw throw
 		expect(app).toContain("setStatus('repeatCancelled', 'error'");

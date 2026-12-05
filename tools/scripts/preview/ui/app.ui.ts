@@ -2,15 +2,39 @@
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
-import { highlightHtml, highlightCss, highlightSdk } from './highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightSdk, highlightJson, highlightCallback } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
-import { allExamples, saveUserExample, updateUserExample, loadUserExamples, exportUserExamples, importUserExamples, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
+import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
+import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
 import { renderPdfToCanvases, type PdfFitMode } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { uiIcon, type UiIconName } from './icons.ui.ts';
-import { sdkExample, type PreviewOperation, type SdkLanguage } from './sdk-examples.ui.ts';
-import { findRepeatPreset, suggestRepeatPreset, type RepeatPresetId } from './repeat-presets.ui.ts';
+import type { PreviewOperation, SdkLanguage } from './sdk-examples.ui.ts';
+import { sdkSourceSet, type SdkSourceFile, type SdkSourceMode } from './sdk-files.ui.ts';
+import {
+	ACTUAL_DATA_PRESET_ID,
+	allDataPresets,
+	dataPresetManagerEntries,
+	deleteUserDataPreset,
+	exportUserDataPresets,
+	findDataPreset,
+	importUserDataPresets,
+	loadUserDataPresets,
+	parseDataPresetArchive,
+	saveUserDataPreset,
+	updateUserDataPreset,
+	type DataPreset,
+} from './data-presets.ui.ts';
+import {
+	assignMediaAsset,
+	exportMediaArchive,
+	importLocalImage,
+	mediaAssetUrl,
+	parseMediaArchive,
+	resolveMediaReferences,
+	type MediaAsset,
+} from './media.ui.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
 import { compilePreviewStyle } from './style-compiler.ui.ts';
 
@@ -33,6 +57,7 @@ const status = $<HTMLParagraphElement>('status');
 const pagesEl = $<HTMLDivElement>('pages');
 const frameEmpty = $<HTMLDivElement>('frameEmpty');
 const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
+const measurementState = $<HTMLParagraphElement>('measurementState');
 const langSel = $<HTMLSelectElement>('lang');
 const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
@@ -49,6 +74,11 @@ const exportTemplatesBtn = $<HTMLButtonElement>('exportTemplates');
 const importTemplatesBtn = $<HTMLButtonElement>('importTemplates');
 const importTemplatesFile = $<HTMLInputElement>('importTemplatesFile');
 const templateTransferStatus = $<HTMLParagraphElement>('templateTransferStatus');
+const templateList = $<HTMLDivElement>('templateList');
+const templateListEmpty = $<HTMLParagraphElement>('templateListEmpty');
+const templateLoadBtn = $<HTMLButtonElement>('templateLoad');
+const templateDeleteBtn = $<HTMLButtonElement>('templateDelete');
+const templateOverwrite = $<HTMLInputElement>('templateOverwrite');
 const viewerEl = $<HTMLDivElement>('viewer');
 const resultPanel = document.querySelector('.result-panel') as HTMLElement;
 const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
@@ -66,6 +96,10 @@ const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
 const sdkExampleEl = $<HTMLPreElement>('sdkExample');
+const sdkSetup = $<HTMLParagraphElement>('sdkSetup');
+const sdkFileTabs = $<HTMLDivElement>('sdkFileTabs');
+const sdkModeInline = $<HTMLButtonElement>('sdkModeInline');
+const sdkModeFiles = $<HTMLButtonElement>('sdkModeFiles');
 const codeState = $<HTMLSpanElement>('codeState');
 const codeStateText = $<HTMLSpanElement>('codeStateText');
 
@@ -89,8 +123,25 @@ let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
 let finalPdfReady = false;
+let measurementsCurrent = false;
 let lastPageCount = 0;
 let editingTemplateId: string | null = null;
+let selectedTemplateId = ACTUAL_TEMPLATE_ID;
+let actualTemplateSnapshot: Omit<Example, 'id' | 'builtin' | 'name'> = {
+	html: '',
+	css: '',
+	styleType: 'css',
+	size: 'A4',
+};
+let selectedTemplateSnapshot = actualTemplateSnapshot;
+let selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
+let editingDataPresetId: string | null = null;
+let actualDataSnapshot = { dataJson: '[]', callback: '' };
+let selectedDataSnapshot = actualDataSnapshot;
+let mediaAssets: MediaAsset[] = [];
+let sdkMode: SdkSourceMode = 'inline';
+let sdkFiles: SdkSourceFile[] = [];
+let selectedSdkFile = '';
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
@@ -132,26 +183,64 @@ function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 	renderCodeState();
 }
 let sdkRenderRevision = 0;
+function highlightSdkFile(file: SdkSourceFile): string {
+	if (file.language === 'html') return highlightHtml(file.content);
+	if (file.language === 'css' || file.language === 'scss' || file.language === 'sass') return highlightCss(file.content);
+	if (file.language === 'json') return highlightJson(file.content);
+	return highlightSdk(file.content, file.language as SdkLanguage);
+}
+function renderSdkFile(path: string): void {
+	const file = sdkFiles.find((candidate) => candidate.path === path);
+	if (!file) return;
+	selectedSdkFile = file.path;
+	sdkExampleEl.innerHTML = highlightSdkFile(file);
+	for (const button of Array.from(sdkFileTabs.querySelectorAll<HTMLButtonElement>('button'))) {
+		const selected = button.dataset.sdkFile === file.path;
+		button.setAttribute('aria-selected', String(selected));
+	}
+}
+function renderSdkFileTabs(): void {
+	sdkFileTabs.hidden = sdkMode === 'inline' || sdkFiles.length <= 1;
+	sdkFileTabs.replaceChildren(...sdkFiles.map((file) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.role = 'tab';
+		button.dataset.sdkFile = file.path;
+		button.textContent = file.path;
+		return button;
+	}));
+	renderSdkFile(sdkFiles.some((file) => file.path === selectedSdkFile) ? selectedSdkFile : sdkFiles[0]!.path);
+}
 async function renderSdkExample(): Promise<void> {
 	if (!sdkExampleEl || !sdkLangSel || !repeatModeSel) return;
 	const revision = ++sdkRenderRevision;
 	try {
 		const style = await compilePreviewStyle(styleType.value as StyleLanguage, css.value);
 		if (revision !== sdkRenderRevision) return;
-		const language = sdkLangSel.value as SdkLanguage;
-		sdkExampleEl.innerHTML = highlightSdk(
-			sdkExample(language, repeatModeSel.value as PreviewOperation, {
+		const sourceSet = sdkSourceSet(
+			sdkLangSel.value as SdkLanguage,
+			repeatModeSel.value as PreviewOperation,
+			{
 				html: html.value,
 				css: style.content,
 				styleType: style.type,
 				size: sizeValue() ?? ['100mm', '50mm'],
 				count: Math.max(1, Math.min(1000, Number(repeatCountInput.value) || 1)),
 				dataJson: repeatDataTa.value,
-			}),
-			language,
+			},
+			sdkMode,
 		);
+		sdkFiles = sourceSet.files;
+		selectedSdkFile = sourceSet.entrypoint;
+		sdkSetup.textContent = `${t('sdkSetupLabel', lang)}: ${sourceSet.setup.join(' · ')}`;
+		sdkModeInline.setAttribute('aria-selected', String(sdkMode === 'inline'));
+		sdkModeFiles.setAttribute('aria-selected', String(sdkMode === 'files'));
+		renderSdkFileTabs();
 	} catch {
-		if (revision === sdkRenderRevision) sdkExampleEl.textContent = '';
+		if (revision === sdkRenderRevision) {
+			sdkExampleEl.textContent = '';
+			sdkSetup.textContent = '';
+		}
 	}
 }
 
@@ -175,6 +264,9 @@ function applyI18n(): void {
 	renderPageSummary();
 	renderStatus();
 	fillExamples();
+	fillDataPresets();
+	if (exampleDialog.open) renderTemplateManager();
+	if (dataDialog.open) renderDataPresetManager();
 	syncDropdowns();
 	appFooter.innerHTML = footerHtml(lang);
 	renderCodeState();
@@ -229,11 +321,11 @@ function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: str
 	pre.scrollTop = ta.scrollTop;
 	pre.scrollLeft = ta.scrollLeft;
 }
-function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string): void {
+function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string, live = true): void {
 	const update = () => syncHighlight(ta, pre, fn);
 	ta.addEventListener('input', () => {
 		update();
-		markPreviewDirty();
+		if (live) markPreviewDirty();
 	});
 	ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
 	ta.addEventListener('keydown', (ev) => {
@@ -242,13 +334,24 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 			const s = ta.selectionStart;
 			ta.setRangeText('  ', s, ta.selectionEnd, 'end');
 			update();
-			markPreviewDirty();
+			if (live) markPreviewDirty();
 		}
 	});
 	update();
 }
 
-/* ---------- examples ---------- */
+/* ---------- examples + portable template manager ---------- */
+function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example): void {
+	html.value = example.html;
+	css.value = example.css;
+	styleType.value = example.styleType ?? 'css';
+	applyPageSize(example.size);
+	syncHighlight(html, htmlHl, highlightHtml);
+	syncHighlight(css, cssHl, highlightCss);
+	syncDropdowns();
+	markPreviewDirty();
+}
+
 function fillExamples(): void {
 	const current = examplesSel.value;
 	examplesSel.innerHTML = `<option value="">${t('examplesPlaceholder', lang)}</option>`;
@@ -260,71 +363,152 @@ function fillExamples(): void {
 		if (list.length === 0) continue;
 		const og = document.createElement('optgroup');
 		og.label = t(label, lang);
-		for (const e of list) {
-			const opt = document.createElement('option');
-			opt.value = e.id;
-			opt.textContent = e.name[lang] || e.name.en;
-			og.appendChild(opt);
+		for (const example of list) {
+			const option = document.createElement('option');
+			option.value = example.id;
+			option.textContent = example.name[lang] || example.name.en;
+			og.appendChild(option);
 		}
 		examplesSel.appendChild(og);
 	}
 	examplesSel.value = current;
 	syncDropdowns();
+	if (exampleDialog.open) renderTemplateManager();
 }
+
 function loadExample(id: string): void {
-	const ex = allExamples(storage).find((e) => e.id === id);
-	if (!ex) return;
-	html.value = ex.html;
-	css.value = ex.css;
-	styleType.value = ex.styleType ?? 'css';
-	applyPageSize(ex.size);
-	syncHighlight(html, htmlHl, highlightHtml);
-	syncHighlight(css, cssHl, highlightCss);
+	const example = allExamples(storage).find((candidate) => candidate.id === id);
+	if (!example) return;
+	applyTemplateToActual(example);
 	examplesSel.value = id;
-	applyRepeatPreset(suggestRepeatPreset(id), false);
 	syncDropdowns();
-	setStatus('exampleLoaded', 'ok', `: ${ex.name[lang] || ex.name.en}`);
-	markPreviewDirty();
+	setStatus('exampleLoaded', 'ok', `: ${example.name[lang] || example.name.en}`);
 }
 examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExample(examplesSel.value); });
-function renderTemplatePreview(): void {
-	templateHtmlCount.textContent = `${html.value.length}`;
-	templateStyleCount.textContent = `${styleType.value.toUpperCase()} · ${css.value.length}`;
-	templateHtmlPreview.innerHTML = highlightHtml(html.value) + '\n';
-	templateStylePreview.innerHTML = highlightCss(css.value) + '\n';
+
+function templateRecordName(example: Example): string {
+	return example.name[lang] || example.name.en;
 }
-$<HTMLButtonElement>('saveExample').addEventListener('click', () => {
-	const selected = allExamples(storage).find((example) => example.id === examplesSel.value);
-	editingTemplateId = selected && !selected.builtin ? selected.id : null;
-	exampleName.value = selected && !selected.builtin ? (selected.name[lang] || selected.name.en) : '';
-	templateTransferStatus.textContent = '';
+
+function renderTemplatePreview(snapshot = selectedTemplateSnapshot): void {
+	templateHtmlCount.textContent = `${snapshot.html.length}`;
+	templateStyleCount.textContent = `${(snapshot.styleType ?? 'css').toUpperCase()} · ${snapshot.css.length}`;
+	templateHtmlPreview.innerHTML = highlightHtml(snapshot.html) + '\n';
+	templateStylePreview.innerHTML = highlightCss(snapshot.css) + '\n';
+}
+
+function selectTemplateRecord(id: string): void {
+	const entry = templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage)).find((candidate) => candidate.id === id);
+	if (!entry) return;
+	selectedTemplateId = id;
+	editingTemplateId = entry.kind === 'saved' ? id : null;
+	selectedTemplateSnapshot = {
+		html: entry.record.html,
+		css: entry.record.css,
+		styleType: entry.record.styleType ?? 'css',
+		size: entry.record.size,
+	};
+	exampleName.value = entry.kind === 'saved' ? templateRecordName(entry.record) : '';
+	templateLoadBtn.disabled = entry.kind === 'actual';
+	templateDeleteBtn.disabled = entry.kind === 'actual';
+	templateOverwrite.checked = false;
+	$<HTMLButtonElement>('exampleConfirm').textContent = t(entry.kind === 'saved' ? 'updateTemplateBtn' : 'saveTemplateBtn', lang);
+	for (const button of Array.from(templateList.querySelectorAll<HTMLButtonElement>('button'))) {
+		const selected = button.dataset.templateId === id;
+		button.classList.toggle('is-selected', selected);
+		button.setAttribute('aria-selected', String(selected));
+	}
 	renderTemplatePreview();
-	exampleDialog.showModal();
-	exampleName.focus();
+}
+
+function renderTemplateManager(): void {
+	const entries = templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage));
+	templateList.replaceChildren(...entries.map((entry) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
+		button.dataset.templateId = entry.id;
+		button.setAttribute('role', 'option');
+		button.textContent = entry.kind === 'actual' ? t('actualEntry', lang) : templateRecordName(entry.record);
+		return button;
+	}));
+	templateListEmpty.hidden = entries.length > 1;
+	if (!entries.some((entry) => entry.id === selectedTemplateId)) selectedTemplateId = ACTUAL_TEMPLATE_ID;
+	selectTemplateRecord(selectedTemplateId);
+}
+
+templateList.addEventListener('click', (event) => {
+	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-template-id]');
+	if (button?.dataset.templateId) selectTemplateRecord(button.dataset.templateId);
 });
-$<HTMLButtonElement>('exampleCancel').addEventListener('click', () => exampleDialog.close());
-$<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
-	const name = exampleName.value.trim();
-	if (!name) { exampleName.focus(); return; }
+$<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 	const savedSize = sizeValue();
 	if (!savedSize) { setStatus('customSizeInvalid', 'error'); return; }
-	const fields = {
-		name: { en: name, es: name },
+	actualTemplateSnapshot = {
 		html: html.value,
 		css: css.value,
 		styleType: styleType.value as StyleLanguage,
 		size: savedSize,
 	};
-	const saved = editingTemplateId
-		? updateUserExample(storage, editingTemplateId, fields) ?? saveUserExample(storage, fields)
-		: saveUserExample(storage, fields);
-	editingTemplateId = null;
-	exampleDialog.close();
-	fillExamples();
-	examplesSel.value = saved.id;
-	syncDropdowns();
-	setStatus('exampleSaved', 'ok', `: ${name}`);
+	const selected = loadUserExamples(storage).find((example) => example.id === examplesSel.value);
+	selectedTemplateId = selected?.id ?? ACTUAL_TEMPLATE_ID;
+	templateTransferStatus.textContent = '';
+	renderTemplateManager();
+	exampleDialog.showModal();
+	if (selectedTemplateId === ACTUAL_TEMPLATE_ID) exampleName.focus();
 });
+$<HTMLButtonElement>('exampleCancel').addEventListener('click', () => exampleDialog.close());
+
+templateLoadBtn.addEventListener('click', () => {
+	const record = loadUserExamples(storage).find((example) => example.id === selectedTemplateId);
+	if (!record) return;
+	applyTemplateToActual(record);
+	examplesSel.value = record.id;
+	syncDropdowns();
+	exampleDialog.close();
+	setStatus('exampleLoaded', 'ok', `: ${templateRecordName(record)}`);
+});
+
+templateDeleteBtn.addEventListener('click', () => {
+	if (!editingTemplateId) return;
+	deleteUserExample(storage, editingTemplateId);
+	if (examplesSel.value === editingTemplateId) examplesSel.value = '';
+	editingTemplateId = null;
+	selectedTemplateId = ACTUAL_TEMPLATE_ID;
+	fillExamples();
+	renderTemplateManager();
+	templateTransferStatus.textContent = t('templateDeleted', lang);
+});
+
+$<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
+	const name = exampleName.value.trim();
+	if (!name) { exampleName.focus(); return; }
+	if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))) {
+		templateTransferStatus.textContent = t('templateNameActual', lang);
+		exampleName.focus();
+		return;
+	}
+	const fields = {
+		name: { en: name, es: name },
+		...selectedTemplateSnapshot,
+	};
+	try {
+		const saved = editingTemplateId
+			? updateUserExample(storage, editingTemplateId, fields)
+			: saveUserExample(storage, fields, { overwrite: templateOverwrite.checked });
+		if (!saved) throw new Error('Template is no longer available');
+		exampleDialog.close();
+		fillExamples();
+		examplesSel.value = saved.id;
+		syncDropdowns();
+		setStatus('exampleSaved', 'ok', `: ${name}`);
+	} catch (error) {
+		if (error instanceof DuplicateRecordNameError) templateTransferStatus.textContent = t('templateNameExists', lang);
+		else templateTransferStatus.textContent = String((error as Error).message ?? error);
+		exampleName.focus();
+	}
+});
+
 exportTemplatesBtn.addEventListener('click', () => {
 	const frame = document.createElement('iframe');
 	frame.name = `template-export-${Date.now()}`;
@@ -348,9 +532,15 @@ importTemplatesFile.addEventListener('change', async () => {
 	const file = importTemplatesFile.files?.[0];
 	if (!file) return;
 	try {
-		const result = importUserExamples(storage, await file.text());
+		const source = await file.text();
+		const records = parseTemplateArchive(source);
+		const actual = records[0];
+		if (!actual) throw new Error('No valid YamPdf templates found');
+		const result = importUserExamples(storage, source, { overwrite: templateOverwrite.checked });
+		applyTemplateToActual(actual);
 		fillExamples();
-		templateTransferStatus.textContent = `${t('templatesImported', lang)}: ${result.imported}; ${result.skipped} ${t('templatesSkipped', lang)}`;
+		exampleDialog.close();
+		setStatus('templatesImported', 'ok', `: ${result.imported}; ${result.skipped} ${t('templatesSkipped', lang)}`);
 	} catch {
 		templateTransferStatus.textContent = t('templateImportInvalid', lang);
 	}
@@ -418,8 +608,13 @@ function sizeValue(): PageSize | null {
 	return resolved === '100x50' ? ['100mm', '50mm'] : resolved;
 }
 function renderMeasures(): void {
-	if (!lastMeasures) return;
+	if (!lastMeasures) {
+		measurementState.hidden = true;
+		return;
+	}
 	const j = lastMeasures;
+	measurementState.hidden = false;
+	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
 	const rows: [StringKey, string][] = [
 		['pages', String(j.pages)],
 		['pageSize', j.boxesMm.map((b) => `${b.w.toFixed(2)} × ${b.h.toFixed(2)}`).join('; ')],
@@ -427,29 +622,430 @@ function renderMeasures(): void {
 	];
 	measures.innerHTML = rows.map(([k, v]) => `<tr><th>${t(k, lang)}</th><td>${v}</td></tr>`).join('');
 }
-/* ---------- repeat playground (contract repeat, host-side callback) ---------- */
+/* ---------- repeat playground + independent data/media manager ---------- */
 const repeatModeSel = $<HTMLSelectElement>('repeatMode');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
+const dataEditorTa = $<HTMLTextAreaElement>('dataEditorJson');
+const dataEditorHl = $<HTMLPreElement>('dataEditorJsonHl');
+const dataCallbackTa = $<HTMLTextAreaElement>('dataEditorCallback');
+const dataCallbackHl = $<HTMLPreElement>('dataEditorCallbackHl');
 const repeatPresetSel = $<HTMLSelectElement>('repeatPreset');
 const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
-function applyRepeatPreset(id: RepeatPresetId, dirty = true): void {
-	const preset = findRepeatPreset(id);
-	repeatPresetSel.value = id;
-	if (preset) {
-		repeatDataTa.value = JSON.stringify(preset.data, null, 2);
-		repeatTemplateTa.value = preset.template;
+const manageDataBtn = $<HTMLButtonElement>('manageData');
+const dataPresetSummary = $<HTMLParagraphElement>('dataPresetSummary');
+const dataDialog = $<HTMLDialogElement>('dataDialog');
+const dataPresetList = $<HTMLDivElement>('dataPresetList');
+const dataPresetListEmpty = $<HTMLParagraphElement>('dataPresetListEmpty');
+const dataPresetName = $<HTMLInputElement>('dataPresetName');
+const dataLoadBtn = $<HTMLButtonElement>('dataLoad');
+const dataDeleteBtn = $<HTMLButtonElement>('dataDelete');
+const dataOverwrite = $<HTMLInputElement>('dataOverwrite');
+const dataConfirmBtn = $<HTMLButtonElement>('dataConfirm');
+const dataTransferStatus = $<HTMLParagraphElement>('dataTransferStatus');
+const exportDataPresetsBtn = $<HTMLButtonElement>('exportDataPresets');
+const importDataPresetsBtn = $<HTMLButtonElement>('importDataPresets');
+const importDataPresetsFile = $<HTMLInputElement>('importDataPresetsFile');
+const mediaFile = $<HTMLInputElement>('mediaFile');
+const mediaAssetsEl = $<HTMLDivElement>('mediaAssets');
+const dataItemControls = $<HTMLDivElement>('dataItemControls');
+
+function currentRepeatData(): unknown[] | null {
+	try {
+		const parsed = JSON.parse(repeatDataTa.value);
+		return Array.isArray(parsed) ? parsed : null;
+	} catch {
+		return null;
 	}
-	if (dirty && preset) markPreviewDirty();
+}
+
+function currentManagedData(): unknown[] | null {
+	try {
+		const parsed = JSON.parse(dataEditorTa.value);
+		return Array.isArray(parsed) ? parsed : null;
+	} catch {
+		return null;
+	}
+}
+
+function renderDataSummary(): void {
+	const selected = repeatPresetSel.selectedOptions[0];
+	const data = currentRepeatData();
+	const count = data?.length ?? 0;
+	dataPresetSummary.textContent = `${selected?.textContent ?? t('actualEntry', lang)} · ${count} ${t('dataItemsCount', lang)}`;
+}
+
+function fillDataPresets(): void {
+	const current = repeatPresetSel.value;
+	const custom = document.createElement('option');
+	custom.value = 'custom';
+	custom.textContent = t('repeatPresetCustom', lang);
+	repeatPresetSel.replaceChildren(custom);
+	for (const [label, list] of [
+		['builtinGroup', allDataPresets(storage).filter((preset) => preset.builtin)],
+		['userGroup', loadUserDataPresets(storage)],
+	] as const) {
+		if (list.length === 0) continue;
+		const group = document.createElement('optgroup');
+		group.label = t(label, lang);
+		for (const preset of list) {
+			const option = document.createElement('option');
+			option.value = preset.id;
+			option.textContent = preset.name[lang] || preset.name.en;
+			group.append(option);
+		}
+		repeatPresetSel.append(group);
+	}
+	if (Array.from(repeatPresetSel.options).some((option) => option.value === current)) repeatPresetSel.value = current;
+	else repeatPresetSel.value = 'custom';
+	syncDropdowns();
+	renderDataSummary();
+}
+
+function writeManagedData(data: unknown[]): void {
+	dataEditorTa.value = JSON.stringify(data, null, 2);
+	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
+	renderDataItemControls();
+}
+
+function syncDataEditors(): void {
+	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
+	syncHighlight(dataCallbackTa, dataCallbackHl, highlightCallback);
+	renderDataItemControls();
+}
+
+function applyRepeatPreset(id: string, dirty = true): void {
+	const preset = findDataPreset(storage, id);
+	if (!preset) return;
+	repeatPresetSel.value = id;
+	repeatDataTa.value = JSON.stringify(preset.data, null, 2);
+	repeatTemplateTa.value = preset.callback;
+	if (dataDialog.open && selectedDataPresetId === ACTUAL_DATA_PRESET_ID) {
+		actualDataSnapshot = { dataJson: repeatDataTa.value, callback: repeatTemplateTa.value };
+		selectDataPresetRecord(ACTUAL_DATA_PRESET_ID);
+	}
+	renderDataSummary();
+	if (dirty) markPreviewDirty();
 	syncDropdowns();
 }
+
+function dataPresetRecordName(preset: DataPreset): string {
+	return preset.name[lang] || preset.name.en;
+}
+
+function selectDataPresetRecord(id: string): void {
+	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
+	const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(storage)).find((candidate) => candidate.id === id);
+	if (!entry) return;
+	selectedDataPresetId = id;
+	editingDataPresetId = entry.kind === 'saved' ? id : null;
+	selectedDataSnapshot = entry.kind === 'actual'
+		? { ...actualDataSnapshot }
+		: { dataJson: JSON.stringify(entry.record.data, null, 2), callback: entry.record.callback };
+	dataEditorTa.value = selectedDataSnapshot.dataJson;
+	dataCallbackTa.value = selectedDataSnapshot.callback;
+	dataPresetName.value = entry.kind === 'saved' ? dataPresetRecordName(entry.record) : '';
+	dataLoadBtn.disabled = entry.kind === 'actual';
+	dataDeleteBtn.disabled = entry.kind === 'actual';
+	dataOverwrite.checked = false;
+	dataConfirmBtn.textContent = t(entry.kind === 'saved' ? 'updateDataPreset' : 'saveDataPreset', lang);
+	for (const button of Array.from(dataPresetList.querySelectorAll<HTMLButtonElement>('button'))) {
+		const selected = button.dataset.dataPresetId === id;
+		button.classList.toggle('is-selected', selected);
+		button.setAttribute('aria-selected', String(selected));
+	}
+	syncDataEditors();
+}
+
+function renderDataPresetManager(): void {
+	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
+	const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(storage));
+	dataPresetList.replaceChildren(...entries.map((entry) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
+		button.dataset.dataPresetId = entry.id;
+		button.setAttribute('role', 'option');
+		button.textContent = entry.kind === 'actual' ? t('actualEntry', lang) : dataPresetRecordName(entry.record);
+		return button;
+	}));
+	dataPresetListEmpty.hidden = entries.length > 1;
+	if (!entries.some((entry) => entry.id === selectedDataPresetId)) selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
+	selectDataPresetRecord(selectedDataPresetId);
+}
+
+function currentRepeatDataFromSnapshot(snapshot: { dataJson: string; callback: string }): Omit<DataPreset, 'id' | 'builtin' | 'name'> {
+	let data: unknown[] = [];
+	try {
+		const parsed = JSON.parse(snapshot.dataJson);
+		if (Array.isArray(parsed)) data = parsed;
+	} catch {}
+	return { data, callback: snapshot.callback };
+}
+
+function persistMediaArchive(): void {
+	try { localStorage.setItem('yampdf-media', exportMediaArchive(mediaAssets)); }
+	catch { dataTransferStatus.textContent = t('mediaStorageFailed', lang); }
+}
+
+function renderMediaAssets(): void {
+	mediaAssetsEl.replaceChildren(...mediaAssets.map((asset) => {
+		const item = document.createElement('div');
+		item.className = 'media-asset';
+		const image = document.createElement('img');
+		image.src = asset.dataUrl;
+		image.alt = asset.name;
+		const name = document.createElement('span');
+		name.textContent = asset.alias;
+		name.title = asset.name;
+		item.append(image, name);
+		return item;
+	}));
+	if (dataDialog.open) renderDataItemControls();
+}
+
+function dimensionParts(size: unknown): { value: string; unit: string }[] {
+	const values = Array.isArray(size) ? size.slice(0, 2) : [];
+	return [0, 1].map((index) => {
+		const match = typeof values[index] === 'string' ? /^([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt)$/.exec(values[index] as string) : null;
+		return match ? { value: match[1]!, unit: match[2]! } : { value: '', unit: 'mm' };
+	});
+}
+
+function updateDataItem(index: number, update: (record: Record<string, unknown>) => void): void {
+	const data = currentManagedData();
+	if (!data) return;
+	const current = data[index];
+	if (!current || typeof current !== 'object' || Array.isArray(current)) return;
+	const record = { ...(current as Record<string, unknown>) };
+	update(record);
+	data[index] = record;
+	writeManagedData(data);
+}
+
+function renderDataItemControls(): void {
+	const data = currentManagedData();
+	if (!data) {
+		dataItemControls.replaceChildren();
+		return;
+	}
+	const rows = data.map((item, index) => {
+		const row = document.createElement('div');
+		row.className = 'data-item-row';
+		const title = document.createElement('div');
+		title.className = 'field data-item-title';
+		const titleLabel = document.createElement('span');
+		titleLabel.className = 'field-label';
+		titleLabel.textContent = `${t('dataItem', lang)} ${index + 1}`;
+		const titleValue = document.createElement('strong');
+		titleValue.textContent = item && typeof item === 'object' && 'name' in item
+			? String((item as { name?: unknown }).name ?? index + 1)
+			: String(item ?? index + 1);
+		title.append(titleLabel, titleValue);
+		row.append(title);
+		if (!item || typeof item !== 'object' || Array.isArray(item)) {
+			const note = document.createElement('p');
+			note.className = 'dialog-copy';
+			note.textContent = t('primitiveDataItem', lang);
+			row.append(note);
+			return row;
+		}
+		const record = item as Record<string, unknown>;
+		const imageField = document.createElement('label');
+		imageField.className = 'field';
+		const imageLabel = document.createElement('span');
+		imageLabel.className = 'field-label';
+		imageLabel.textContent = t('dataImage', lang);
+		const imageSelect = document.createElement('select');
+		const none = document.createElement('option');
+		none.value = '';
+		none.textContent = t('noImage', lang);
+		imageSelect.append(none);
+		for (const asset of mediaAssets) {
+			const option = document.createElement('option');
+			option.value = asset.id;
+			option.textContent = asset.alias;
+			imageSelect.append(option);
+		}
+		imageSelect.value = typeof record.image === 'string' ? record.image : '';
+		imageSelect.addEventListener('change', () => {
+			const asset = mediaAssets.find((candidate) => candidate.id === imageSelect.value);
+			if (asset) {
+				const updated = currentManagedData();
+				if (updated) writeManagedData(assignMediaAsset(updated, index, 'image', asset));
+			} else {
+				updateDataItem(index, (target) => { delete target.image; });
+			}
+		});
+		imageField.append(imageLabel, imageSelect);
+		row.append(imageField);
+		const dimensions = dimensionParts(record.size);
+		const unit = dimensions[0]!.unit === dimensions[1]!.unit ? dimensions[0]!.unit : 'mm';
+		const width = document.createElement('input');
+		width.type = 'number';
+		width.min = '0.1';
+		width.step = '0.1';
+		width.value = dimensions[0]!.value;
+		const height = document.createElement('input');
+		height.type = 'number';
+		height.min = '0.1';
+		height.step = '0.1';
+		height.value = dimensions[1]!.value;
+		const unitSelect = document.createElement('select');
+		for (const value of ['mm', 'cm', 'in', 'pt']) {
+			const option = document.createElement('option');
+			option.value = value;
+			option.textContent = value;
+			unitSelect.append(option);
+		}
+		unitSelect.value = unit;
+		const dimensionChange = () => updateDataItem(index, (target) => {
+			const widthValue = Number(width.value);
+			const heightValue = Number(height.value);
+			if (widthValue > 0 && heightValue > 0) target.size = [`${width.value}${unitSelect.value}`, `${height.value}${unitSelect.value}`];
+			else delete target.size;
+		});
+		width.addEventListener('change', dimensionChange);
+		height.addEventListener('change', dimensionChange);
+		unitSelect.addEventListener('change', dimensionChange);
+		for (const [labelText, control] of [[t('itemWidth', lang), width], [t('itemHeight', lang), height], [t('itemUnit', lang), unitSelect]] as const) {
+			const field = document.createElement('label');
+			field.className = 'field';
+			const label = document.createElement('span');
+			label.className = 'field-label';
+			label.textContent = labelText;
+			field.append(label, control);
+			row.append(field);
+		}
+		return row;
+	});
+	dataItemControls.replaceChildren(...rows);
+}
+
 function syncRepeatVisibility(): void {
 	const mode = repeatModeSel.value;
 	countField.hidden = mode !== 'count';
 	dataFields.hidden = mode !== 'data';
+	if (mode === 'data') renderDataSummary();
 }
+
+manageDataBtn.addEventListener('click', () => {
+	actualDataSnapshot = { dataJson: repeatDataTa.value, callback: repeatTemplateTa.value };
+	selectedDataPresetId = repeatPresetSel.value !== 'custom' && loadUserDataPresets(storage).some((preset) => preset.id === repeatPresetSel.value)
+		? repeatPresetSel.value
+		: ACTUAL_DATA_PRESET_ID;
+	dataTransferStatus.textContent = '';
+	renderDataPresetManager();
+	dataDialog.showModal();
+	if (selectedDataPresetId === ACTUAL_DATA_PRESET_ID) dataPresetName.focus();
+});
+$<HTMLButtonElement>('dataCancel').addEventListener('click', () => dataDialog.close());
+dataPresetList.addEventListener('click', (event) => {
+	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset-id]');
+	if (button?.dataset.dataPresetId) selectDataPresetRecord(button.dataset.dataPresetId);
+});
+dataLoadBtn.addEventListener('click', () => {
+	const preset = loadUserDataPresets(storage).find((candidate) => candidate.id === selectedDataPresetId);
+	if (!preset) return;
+	applyRepeatPreset(preset.id, true);
+	dataDialog.close();
+});
+dataDeleteBtn.addEventListener('click', () => {
+	if (!editingDataPresetId) return;
+	deleteUserDataPreset(storage, editingDataPresetId);
+	selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
+	fillDataPresets();
+	renderDataPresetManager();
+	dataTransferStatus.textContent = t('dataDeleted', lang);
+});
+dataConfirmBtn.addEventListener('click', () => {
+	const name = dataPresetName.value.trim();
+	if (!name) { dataPresetName.focus(); return; }
+	if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))) {
+		dataTransferStatus.textContent = t('templateNameActual', lang);
+		return;
+	}
+	const data = currentManagedData();
+	if (!data) { dataTransferStatus.textContent = t('repeatBadData', lang); return; }
+	const fields = { name: { en: name, es: name }, data, callback: dataCallbackTa.value };
+	try {
+		const saved = editingDataPresetId
+			? updateUserDataPreset(storage, editingDataPresetId, fields)
+			: saveUserDataPreset(storage, fields, { overwrite: dataOverwrite.checked });
+		if (!saved) throw new Error('Data preset is no longer available');
+		fillDataPresets();
+		if (!editingDataPresetId) {
+			repeatDataTa.value = dataEditorTa.value;
+			repeatTemplateTa.value = dataCallbackTa.value;
+			repeatPresetSel.value = 'custom';
+			markPreviewDirty();
+			renderDataSummary();
+		}
+		dataDialog.close();
+		setStatus('dataImported', 'ok', `: ${name}`);
+	} catch (error) {
+		dataTransferStatus.textContent = error instanceof DuplicateRecordNameError
+			? t('dataNameExists', lang)
+			: String((error as Error).message ?? error);
+	}
+});
+
+function downloadArchive(source: string, filename: string): void {
+	const url = URL.createObjectURL(new Blob([source], { type: 'application/json' }));
+	const anchor = document.createElement('a');
+	anchor.href = url;
+	anchor.download = filename;
+	anchor.click();
+	setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+exportDataPresetsBtn.addEventListener('click', () => {
+	const archive = JSON.parse(exportUserDataPresets(storage)) as { presets: { data: unknown[] }[] } & Record<string, unknown>;
+	archive.presets = archive.presets.map((preset) => ({ ...preset, data: resolveMediaReferences(preset.data, mediaAssets) as unknown[] }));
+	archive.media = JSON.parse(exportMediaArchive(mediaAssets));
+	downloadArchive(JSON.stringify(archive, null, 2), 'yampdf-data-presets.json');
+	dataTransferStatus.textContent = t('dataPresetsExported', lang);
+});
+importDataPresetsBtn.addEventListener('click', () => importDataPresetsFile.click());
+importDataPresetsFile.addEventListener('change', async () => {
+	const file = importDataPresetsFile.files?.[0];
+	if (!file) return;
+	try {
+		const source = await file.text();
+		const records = parseDataPresetArchive(source);
+		const actual = records[0];
+		if (!actual) throw new Error('No valid YamPdf data presets found');
+		const result = importUserDataPresets(storage, source, { overwrite: dataOverwrite.checked });
+		repeatDataTa.value = JSON.stringify(actual.data, null, 2);
+		repeatTemplateTa.value = actual.callback;
+		repeatPresetSel.value = 'custom';
+		fillDataPresets();
+		renderDataSummary();
+		dataDialog.close();
+		markPreviewDirty();
+		setStatus('dataImported', 'ok', `: ${result.imported}`);
+	} catch {
+		dataTransferStatus.textContent = t('dataImportInvalid', lang);
+	}
+	importDataPresetsFile.value = '';
+});
+
+mediaFile.addEventListener('change', async () => {
+	const files = Array.from(mediaFile.files ?? []);
+	for (const file of files) {
+		try {
+			const asset = await importLocalImage(file);
+			mediaAssets = [...mediaAssets.filter((candidate) => candidate.id !== asset.id), asset];
+		} catch (error) {
+			dataTransferStatus.textContent = String((error as Error).message ?? error);
+		}
+	}
+	persistMediaArchive();
+	renderMediaAssets();
+	mediaFile.value = '';
+});
+
 repeatModeSel.addEventListener('change', () => {
 	syncRepeatVisibility();
 	markPreviewDirty();
@@ -462,20 +1058,25 @@ customSizeWidth.addEventListener('input', markPreviewDirty);
 customSizeHeight.addEventListener('input', markPreviewDirty);
 customSizeUnit.addEventListener('change', markPreviewDirty);
 repeatCountInput.addEventListener('input', markPreviewDirty);
-repeatDataTa.addEventListener('input', () => {
-	repeatPresetSel.value = 'custom';
-	syncDropdowns();
-	markPreviewDirty();
+dataEditorTa.addEventListener('input', () => {
+	renderDataItemControls();
 });
-repeatTemplateTa.addEventListener('input', () => {
-	repeatPresetSel.value = 'custom';
-	syncDropdowns();
-	markPreviewDirty();
-});
+dataCallbackTa.addEventListener('input', () => {});
 repeatPresetSel.addEventListener('change', () => {
-	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value as RepeatPresetId);
+	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value);
+	else renderDataSummary();
 });
 sdkLangSel.addEventListener('change', () => void renderSdkExample());
+sdkFileTabs.addEventListener('click', (event) => {
+	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sdk-file]');
+	if (button?.dataset.sdkFile) renderSdkFile(button.dataset.sdkFile);
+});
+for (const button of [sdkModeInline, sdkModeFiles]) {
+	button.addEventListener('click', () => {
+		sdkMode = button.dataset.sdkMode as SdkSourceMode;
+		void renderSdkExample();
+	});
+}
 livePreview.addEventListener('change', () => {
 	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
 	scheduleLivePreview();
@@ -533,13 +1134,14 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
 	}
 	if (mode === 'data') {
-		let data: unknown[];
-		try { data = JSON.parse(repeatDataTa.value); } catch { if (notify) setStatus('repeatBadData', 'error'); return null; }
-		if (!Array.isArray(data)) { if (notify) setStatus('repeatBadData', 'error'); return null; }
-		let fn: (item: unknown, index: number) => RepeatDoc;
+		let rawData: unknown[];
+		try { rawData = JSON.parse(repeatDataTa.value); } catch { if (notify) setStatus('repeatBadData', 'error'); return null; }
+		if (!Array.isArray(rawData)) { if (notify) setStatus('repeatBadData', 'error'); return null; }
+		const data = resolveMediaReferences(rawData, mediaAssets) as unknown[];
+		let fn: (item: unknown, index: number, asset: (reference: string) => string) => RepeatDoc;
 		try {
 			if (!repeatTemplateTa.value.trim()) throw new Error(t('repeatBadTemplate', lang));
-			fn = new Function('item', 'index', repeatTemplateTa.value) as typeof fn;
+			fn = new Function('item', 'index', 'asset', repeatTemplateTa.value) as typeof fn;
 		} catch (e) {
 			if (notify) setStatus('repeatBadTemplate', 'error', `: ${String((e as Error).message ?? e).slice(0, 160)}`);
 			return null;
@@ -547,9 +1149,15 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 		const documents: RepeatDoc[] = [];
 		for (let i = 0; i < data.length; i++) {
 			try {
-				const generated = fn(data[i], i);
+				const generated = fn(data[i], i, (reference) => mediaAssetUrl(mediaAssets, reference) ?? reference);
 				if (!generated || typeof generated !== 'object') throw new Error(t('repeatBadTemplate', lang));
-				const document = await resolveDocumentStyles(generated, notify);
+				const rawItem = rawData[i];
+				const itemSize = rawItem && typeof rawItem === 'object' && !Array.isArray(rawItem)
+					? (rawItem as { size?: unknown }).size
+					: undefined;
+				const validItemSize = typeof itemSize === 'string'
+					|| (Array.isArray(itemSize) && itemSize.length === 2 && itemSize.every((value) => typeof value === 'string'));
+				const document = await resolveDocumentStyles(validItemSize ? { ...generated, size: itemSize as string | [string, string] } : generated, notify);
 				if (!document) return null;
 				documents.push(document);
 			} catch (e) {
@@ -580,8 +1188,8 @@ function scheduleLivePreview(): void {
 }
 function markPreviewDirty(): void {
 	finalPdfReady = false;
-	lastMeasures = null;
-	measures.innerHTML = '';
+	measurementsCurrent = false;
+	renderMeasures();
 	saveBtn.disabled = true;
 	setViewerEnabled(Boolean(lastPdf), false);
 	void renderSdkExample();
@@ -633,6 +1241,8 @@ renderBtn.addEventListener('click', async () => {
 	const job = await buildRepeatJob();
 	if (!job) return;
 	finalPdfReady = false;
+	measurementsCurrent = false;
+	renderMeasures();
 	saveBtn.disabled = true;
 	setViewerEnabled(Boolean(lastPdf), false);
 	renderBtn.disabled = true;
@@ -657,7 +1267,9 @@ renderBtn.addEventListener('click', async () => {
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
 		const ir = await fetch('/api/inspect');
+		if (!ir.ok) throw new Error(t('previewBlocked', lang));
 		lastMeasures = await ir.json() as typeof lastMeasures;
+		measurementsCurrent = true;
 		renderMeasures();
 	} catch (e) {
 		setStatus('errorPrefix', 'error', `: ${friendlyError(e)}`);
@@ -789,6 +1401,11 @@ $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
+wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
+wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
+fillDataPresets();
+const storedMedia = localStorage.getItem('yampdf-media');
+if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }

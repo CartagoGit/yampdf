@@ -140,6 +140,16 @@ describe('preview server (localhost only, real core)', () => {
 		expect(currentText).not.toMatch(/stroke="#[0-9a-f]{6}"/i);
 		expect((currentText.match(/<path\b/g) ?? []).length).toBe(5);
 	});
+	test('serves local selector assets through a whitelisted SVG route', async () => {
+		for (const asset of ['flags/en.svg', 'flags/es.svg', 'icons/typescript.svg', 'icons/css3.svg']) {
+			const response = await fetch(`${server.url}/assets/preview/${asset}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toContain('svg');
+			expect(await response.text()).toContain('viewBox');
+		}
+		const traversal = await fetch(`${server.url}/assets/preview/flags/%2e%2e%2fsecret.svg`);
+		expect(traversal.status).toBe(400);
+	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
 		const w = await fetch(`${server.url}/pdf.worker.js`);
 		expect(w.status).toBe(200);
@@ -351,6 +361,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
 		expect(htmlText).toContain('id="sdkLang"');
+		expect(htmlText).toContain('id="sdkModeInline"');
+		expect(htmlText).toContain('id="sdkModeFiles"');
+		expect(htmlText).toContain('id="sdkFileTabs"');
+		expect(htmlText).toContain('id="sdkSetup"');
 		expect(htmlText).toContain('id="sdkExample"');
 		expect(htmlText).toContain('class="result-body"');
 		expect(htmlText).toContain('class="measure-rail"');
@@ -426,6 +440,19 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(STRINGS.serverDown.en).toContain('bun run preview');
 		expect(STRINGS.serverDown.es).toContain('bun run preview');
 	});
+	test('draft edits retain and honestly label the last final measurements', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
+		expect(dirty).toContain('finalPdfReady = false');
+		expect(dirty).toContain('renderMeasures()');
+		expect(dirty).not.toContain('lastMeasures = null');
+		expect(dirty).not.toContain("measures.innerHTML = ''");
+		expect(appText).toContain("measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal'");
+		expect(appText.indexOf('lastMeasures = await ir.json()')).toBeLessThan(appText.indexOf('measurementsCurrent = true'));
+		expect(htmlText).toContain('id="measurementState"');
+		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
+	});
 	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
 		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
 		expect(appText).toContain('friendlyError');
@@ -446,6 +473,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain('templateStylePreview.innerHTML = highlightCss(css.value)');
 		expect(appText).not.toContain('templateHtmlPreview.textContent = html.value');
 		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
+	});
+	test('SDK tabs render inline and external file source sets', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		expect(appText).toContain('sdkSourceSet(');
+		expect(appText).toContain("sdkMode = button.dataset.sdkMode as SdkSourceMode");
+		expect(appText).toContain('renderSdkFileTabs');
+		expect(appText).toContain("t('sdkSetupLabel', lang)");
 	});
 	test('SDK examples expose real import/use code in every selectable language', () => {
 		const input = { html: '<main>Hi</main>', css: '@page{size:A4}', size: 'A4' as const, count: 3, dataJson: '[{"name":"A"}]' };
