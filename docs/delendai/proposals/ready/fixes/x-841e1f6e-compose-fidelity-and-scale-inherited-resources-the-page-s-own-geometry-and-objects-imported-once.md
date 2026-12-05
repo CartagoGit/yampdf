@@ -45,9 +45,10 @@ An independent audit of the core read compose_service.rs and found three things:
 
 ### S2 — Rotate, CropBox and UserUnit are honoured by the imposition
 - **Status**: pending
-- **Files**: `core/src/pdf/compose_service.rs`
+- **DependsOn**: [S1]
+- **Files**: `core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
-- **Decisions**: Only the geometry the page declares is honoured: /Rotate (0/90/180/270) is applied to the Form XObject's placement matrix, /CropBox is the VISIBLE box and wins over the MediaBox when it is declared, and /UserUnit scales the box (a page in units other than 1 must not be imposed at the wrong size). A page that declares none of them keeps its current behaviour, so the recorded baselines do not move. The source of truth is the page's own dictionary, walked through its ancestors exactly as the MediaBox already is.
+- **Decisions**: Only the geometry the page declares is honoured: /Rotate (0/90/180/270) is applied to the Form XObject's placement matrix, /CropBox is the VISIBLE box and wins over the MediaBox when it is declared, and /UserUnit scales the box (a page in units other than 1 must not be imposed at the wrong size). A page that declares none of them keeps its current behaviour, so the recorded baselines do not move. The source of truth is the page's own dictionary, walked through its ancestors exactly as the MediaBox already is. The changed source is `core/src/pdf/compose_service.rs`; the declared Files name the spec because the file-token resolver truncates a path at its `src/` segment, so a declared path naming the source could never resolve.
 - acceptance:
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 and the spec proves a page that inherits its /Rotate is composed with that rotation applied to the XObject's matrix, so the imposed page is not rotated wrongly"
   - "`cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before"
