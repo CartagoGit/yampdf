@@ -81,14 +81,20 @@ class ContractTests(unittest.TestCase):
         # failure says whether the process never started or the check never
         # saw it.
         fake = str(Path(self.dir.name) / "chrome-headless-shell")
-        # The leftover sleeps for an eternity: it cannot end by itself, so
+        # The leftover sleeps for ten minutes: it cannot end by itself, so
         # the proof never depends on a process that decides to leave. It
         # reads NOTHING: a process that waits on its input ends when the
         # runtime closes the input.
+        #
+        # It gets a session of its OWN (start_new_session), so the shell's
+        # SIGHUP — the one that ends a process group when the terminal goes
+        # away — never reaches it. A leftover that is killed by a signal is
+        # not an engine that the check could find.
         shutil.copyfile("/bin/sleep", fake)
         os.chmod(fake, 0o755)
-        child = subprocess.Popen([fake, "infinity"], stdin=subprocess.DEVNULL,
-                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        child = subprocess.Popen([fake, "600"], stdin=subprocess.DEVNULL,
+                                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                                 start_new_session=True)
         try:
             # The child is a FORK of Python until it execs, and until then its
             # own /proc/<pid>/exe still points at the Python binary. The
