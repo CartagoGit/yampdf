@@ -2,16 +2,16 @@
 id: x-6940f381
 title: "develop must be GREEN — every TypeScript error the CI reports is fixed at its root"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T17:29:59.440Z
-last-transition-id: f3b48122-a668-424f-9def-20dc97a94109
-last-correlation-id: f3b48122-a668-424f-9def-20dc97a94109
-last-transition-from: ready
-last-transition-at: 2026-12-05T17:39:00.104Z
+last-transition-id: 41111a10-5688-45f9-a5fb-5860eae45b7b
+last-correlation-id: 41111a10-5688-45f9-a5fb-5860eae45b7b
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T21:48:00.781Z
 ---
 
 # x-6940f381 — develop must be GREEN — every TypeScript error the CI reports is fixed at its root
