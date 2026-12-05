@@ -1106,7 +1106,7 @@ dialog h2 { font-size: .98rem; margin-bottom: var(--space-2); }
 .template-dialog { width: min(640px, calc(100vw - 2 * var(--space-5))); }
 .template-code-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-3) 0; }
 .template-code-summary > div { min-width: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
-.template-code-summary span, .template-code-summary strong { font-size: .68rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
+.template-code-summary > div > span, .template-code-summary strong { font-size: .68rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
 .template-code-summary strong { margin-left: var(--space-1); color: var(--accent); }
 .template-code-summary pre { max-height: 110px; overflow: auto; margin: var(--space-2) 0 0; padding: var(--space-2); background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line-soft); border-radius: var(--radius-md); font: 11px/1.45 var(--font-code); white-space: pre; }
 .template-transfer { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-soft); }
