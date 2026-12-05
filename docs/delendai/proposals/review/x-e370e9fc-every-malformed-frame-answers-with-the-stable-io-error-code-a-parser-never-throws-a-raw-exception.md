@@ -2,16 +2,16 @@
 id: x-e370e9fc
 title: "Every malformed frame answers with the stable IO_ERROR code — a parser never throws a raw exception"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:50:57.549Z
-last-transition-id: d3a736e1-5e18-4c0e-8081-3c7eff592e80
-last-correlation-id: d3a736e1-5e18-4c0e-8081-3c7eff592e80
-last-transition-from: ready
-last-transition-at: 2026-12-05T17:11:05.002Z
+last-transition-id: 3e2ce1e7-2065-4471-98d3-d89d38347aa8
+last-correlation-id: 3e2ce1e7-2065-4471-98d3-d89d38347aa8
+last-transition-from: in-progress
+last-transition-at: 2026-12-05T17:11:08.325Z
 ---
 
 # x-e370e9fc — Every malformed frame answers with the stable IO_ERROR code — a parser never throws a raw exception
@@ -37,7 +37,7 @@ An independent audit compared what the frame parsers check with what a hostile o
 - global_gate: none
 
 ### S1 — Every malformed frame answers with the stable IO_ERROR code
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/bindings/make-corruption-fixtures.script.ts`, `bindings/ts/src/client.service.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/Client.php`, `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: The header is validated BEFORE it is used: it must be JSON (the raw parse error is caught and answered with IO_ERROR), its `ok` must be a boolean, and an error frame must carry a code, an operation and a message (a missing one is answered with IO_ERROR, not a KeyError). The payloadLength must be a NON-NEGATIVE INTEGER: a string, a fraction, a negative or a missing value is refused. The kind must be one the protocol defines ('pdf' or 'json'): an unknown kind is refused instead of being parsed as JSON. The header is CAPPED at 64 KiB — it is JSON metadata, and the real ones are a few dozen bytes, so a header that announces a gigabyte is a lie and is refused before anything is allocated for it. The payload is NOT capped: it is the document, and its length is checked against the bytes that actually arrived. The new corruption cases live in the SHARED fixture generator, so the three parsers are proven against the same bytes and cannot drift apart (the generator's --check proves no drift). SOURCE FILES: the generator, the three parsers and the three contract tests. The parser sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `bindings/ts/src/client.service.ts` is read as `src/client.service.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -47,6 +47,10 @@ An independent audit compared what the frame parsers check with what a hostile o
   - "`bun run test:worker` exits 0 and the Python parser refuses the SAME cases with the same stable IO_ERROR diagnostic"
   - "`bun run test:worker` exits 0 and the PHP parser refuses the SAME cases with the same stable IO_ERROR diagnostic"
   - "`bun run test:worker` exits 0 and the three bindings read the SAME shared corruption fixtures (the generator's --check reports no drift)"
+- ledger: {"activeMs":35810,"agent":"qwen-4-max","at":"2026-12-05T17:11:09.810Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-e370e9fc-S1/strict-header","wallMs":35810}
+- shipped-in: `846e29d44907`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
