@@ -2,16 +2,16 @@
 id: x-d49a1657
 title: "One save, one guarantee — the atomic save lives in the core and every consumer uses it"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T20:22:18.298Z
-last-transition-id: b27f8869-197f-4e63-9194-2946c21a49b7
-last-correlation-id: b27f8869-197f-4e63-9194-2946c21a49b7
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T11:43:54.303Z
+last-transition-id: 3fe232ef-bcf5-468b-9a81-1af12874966f
+last-correlation-id: 3fe232ef-bcf5-468b-9a81-1af12874966f
+last-transition-from: review
+last-transition-at: 2026-12-05T13:15:06.020Z
 shipped-in:
   - "9859075aa434"
   - "20ef1aa16f30"
