@@ -2,12 +2,16 @@
 id: x-44b50cac
 title: "The contract's margin is applied — the render honours what the job declares"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:23:51.612Z
+last-transition-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
+last-correlation-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
+last-transition-from: ready
+last-transition-at: 2026-12-05T04:30:35.830Z
 ---
 
 # x-44b50cac — The contract's margin is applied — the render honours what the job declares
