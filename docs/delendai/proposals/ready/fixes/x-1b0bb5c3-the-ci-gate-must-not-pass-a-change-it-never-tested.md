@@ -1,0 +1,50 @@
+---
+id: x-1b0bb5c3
+title: "The CI gate must not pass a change it never tested"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-05
+delendai-version: 0.4.4
+createdAt: 2026-12-05T04:35:40.499Z
+---
+
+# x-1b0bb5c3 — The CI gate must not pass a change it never tested
+
+## goal
+
+A change to the core must RUN the core suite in CI: the changed surface must be detected on a push, and a selected job that was skipped must FAIL the gate, not pass it.
+
+## why
+
+An independent audit read the recent GitHub Actions runs and found that the heavy suites were SKIPPED on the commits that changed the core, the bindings and the preview, while the run was reported as passing. Two rules in the workflow explain it. First, the changed-surface detector compares against its default base — the repository's default branch — and the default branch IS the integration branch here, so a push to it compared the branch with itself, saw an empty diff and classified the change as "no surface changed": no core suite, no bindings suite, no preview suite. Second, the aggregator that always runs for branch protection accepted a `skipped` result from every heavy job, so the skips were read as passes. A green CI over an untested core change is worse than no CI: it is a claim of evidence that does not exist.
+
+## non-goals
+
+- No change to the tiered design: a docs-only PR still runs only the cheap gate
+- No new CI provider, no new runner, no new container image
+- No change to the engine pin, the contract or the public API
+- No registry publication and no owner-gated step
+
+## slices
+
+- global_gate: none
+
+### S1 — The CI gate must not pass a change it never tested
+- **Status**: pending
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
+- **Gate**: lint
+- **Decisions**: The changed surface is detected against WHAT THIS RUN CHANGES: the pull request's base SHA, or the commit before the push. The filter's default base is the repository's default branch, and the default branch IS the integration branch here — so a push to it compared the branch with itself, saw an empty diff, and every heavy job was skipped. The aggregator then ACCEPTED the skips, so the run was green over a core change that was never compiled or tested. The two rules are independent and both are needed: the surface must be detected correctly, and a job the surface selected must have RUN and PASSED — a skip over a selected surface is a hole in the gate, not a pass. The aggregator reads the same outputs the jobs are selected by, so the rule it enforces is the rule the selection uses; there is no second description of what must run. The audit script asserts both rules statically, so the gate cannot be weakened without failing the gate that runs on every PR.
+- acceptance:
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the changed surface is detected on a PUSH as well as on a pull request: the filter names the base it compares against (the PR's base SHA or the commit before the push), so a push to the default branch does not compare the branch with itself"
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator REQUIRES a selected job to have succeeded: a job the surface selected but that was SKIPPED fails the gate, and only a job the surface did not select may be skipped"
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator requires the surface detection itself to have SUCCEEDED, so a detector that failed cannot silently pass the whole run"
+  - "`bun run validate` exits 0 (the workflow YAML is still valid and the whole gate is green)"
+
+## acceptance
+
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the changed surface is detected on a PUSH as well as on a pull request: the filter names the base it compares against (the PR's base SHA or the commit before the push), so a push to the default branch does not compare the branch with itself
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator REQUIRES a selected job to have succeeded: a job the surface selected but that was SKIPPED fails the gate, and only a job the surface did not select may be skipped
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator requires the surface detection itself to have SUCCEEDED, so a detector that failed cannot silently pass the whole run
+- `bun run validate` exits 0 (the workflow YAML is still valid and the whole gate is green)
