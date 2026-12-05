@@ -33,7 +33,7 @@ An independent audit read the engine trust boundary and found that the optimizat
 
 ### S1 — The engine's integrity is the digest — no optimization may skip the comparison
 - **Status**: pending
-- **Files**: `core/src/engine/engine_manager_service.rs`, `core/tests/engine_trust_spec.rs`
+- **Files**: `core/src/engine/engine_manager_service.rs`, `core/src/transport/worker_service.rs`, `core/src/pdf/compose_service.rs`, `core/tests/engine_trust_spec.rs`, `core/tests/engine_status_spec.rs`, `core/tests/worker_engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: THE DIGEST IS ALWAYS COMPARED. The shortcut that skipped it — the record carries the file's size and modification time, and an untouched file skips the comparison — is a TOCTOU weakness: whoever replaces the binary can restore its modification time, so the digest would never be compared. It is removed. The cost is the engine's 216 MB and about a second of hashing, paid ONCE per worker and only when a job needs the engine, which is the cost of the guarantee and not a detail to be optimized away. The status stops overstating what it knows: it reports `verified` only when the CURRENT bytes match the recorded digest, `previously-verified` when the record attests a verification that this call did not repeat, `unverified` when there is no digest, and `corrupted` when the bytes do not match. The status never executes the binary. The declared Files name the spec and the source because the file-token resolver truncates a declared path at its `src/` segment, so a declared path naming the source could never resolve.
 - acceptance:
