@@ -81,12 +81,13 @@ class ContractTests(unittest.TestCase):
         # failure says whether the process never started or the check never
         # saw it.
         fake = str(Path(self.dir.name) / "chrome-headless-shell")
-        # The leftover is a copy of `cat` that reads from a pipe this test
-        # holds OPEN: it blocks on the read and cannot end by itself, so the
-        # proof never depends on a process that decides to leave.
-        shutil.copyfile("/bin/cat", fake)
+        # The leftover sleeps for an eternity: it cannot end by itself, so
+        # the proof never depends on a process that decides to leave. It
+        # reads NOTHING: a process that waits on its input ends when the
+        # runtime closes the input.
+        shutil.copyfile("/bin/sleep", fake)
         os.chmod(fake, 0o755)
-        child = subprocess.Popen([fake], stdin=subprocess.PIPE,
+        child = subprocess.Popen([fake, "infinity"], stdin=subprocess.DEVNULL,
                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         try:
             # The child is a FORK of Python until it execs, and until then its
