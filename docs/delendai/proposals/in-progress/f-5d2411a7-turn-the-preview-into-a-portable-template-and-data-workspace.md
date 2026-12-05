@@ -53,13 +53,16 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-log: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
 
 ### S2 — Make code templates and data presets portable named records
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/repeat-presets.ui.ts`, `new:tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/template-manager.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `tools/scripts/preview/repeat.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Introduce one normalized template store and one separate data-preset store. Normalize names with Unicode-aware trim + uppercase for uniqueness. Actual is a volatile editor snapshot, not a saved duplicate. Imports return a parsed record for the UI to apply to Actual; duplicate names remain rejected unless the user explicitly updates.
 - acceptance:
   - "`bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other."
+- review-state: in_review
+- review-implementer: claude-haiku-4.5
+- ledger: {"activeMs":46293,"agent":"claude-haiku-4.5","at":"2026-12-05T21:19:05.293Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S2/turn-the-preview-into-a-portable-template-and","wallMs":46293}
 
 ### S3 — Add inline/external SDK source sets and local media records
 - **Status**: pending

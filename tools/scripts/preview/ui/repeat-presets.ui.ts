@@ -1,7 +1,10 @@
+import type { LocalizedName } from './template-manager.ui.ts';
+
 export type RepeatPresetId = 'product-label' | 'invoice-line' | 'catalog-card' | 'event-badge' | 'document-section' | 'custom';
 
 export interface RepeatPreset {
 	id: Exclude<RepeatPresetId, 'custom'>;
+	name: LocalizedName;
 	suggestedFor: string[];
 	data: unknown[];
 	template: string;
@@ -16,6 +19,7 @@ const SECTION_CSS = `@page{size:A4;margin:18mm}body{font-family:system-ui,sans-s
 export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	{
 		id: 'product-label',
+		name: { en: 'Product label', es: 'Etiqueta de producto' },
 		suggestedFor: ['label', 'labels'],
 		data: [
 			{ name: 'Product A', sku: 'SKU 000-123', price: '4.50 EUR' },
@@ -30,6 +34,7 @@ export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	},
 	{
 		id: 'invoice-line',
+		name: { en: 'Invoice line', es: 'Línea de factura' },
 		suggestedFor: ['invoice'],
 		data: [
 			{ description: 'Design services', quantity: 10, unit: '45.00 EUR', total: '450.00 EUR' },
@@ -43,6 +48,7 @@ export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	},
 	{
 		id: 'catalog-card',
+		name: { en: 'Catalog card', es: 'Tarjeta de catálogo' },
 		suggestedFor: ['grid'],
 		data: [
 			{ title: 'Desk lamp', category: 'Lighting', price: '72.00 EUR' },
@@ -57,6 +63,7 @@ export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	},
 	{
 		id: 'event-badge',
+		name: { en: 'Event badge', es: 'Acreditación del evento' },
 		suggestedFor: ['badge'],
 		data: [
 			{ name: 'Ada Lovelace', role: 'SPEAKER', organization: 'Analytical Engines Ltd.' },
@@ -70,6 +77,7 @@ export const REPEAT_PRESETS: readonly RepeatPreset[] = [
 	},
 	{
 		id: 'document-section',
+		name: { en: 'Document section', es: 'Sección del documento' },
 		suggestedFor: ['report', 'unicode', 'mixed'],
 		data: [
 			{ title: 'Executive summary', lead: 'Results, decisions and next milestones.' },
