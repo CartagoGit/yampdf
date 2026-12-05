@@ -38,7 +38,7 @@ The server and engine currently generate valid PDFs, but the browser preview thr
 
 ### S1 — Repair the viewer and align the studio shell
 - **Status**: review
-- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/footer.ui.ts`, `new:tools/scripts/preview/ui/sdk-examples.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/preview.script.ts`
 - **Gate**: e2e
 - **Decisions**: Keep vanilla TypeScript and the neutral PDF contract. Add a debounced /api/preview draft route that renders without replacing the explicit final session; /api/render remains the only final/saveable render. Animate all foldouts with CSS grid-row transitions. Convert Repeat into Options, with operation choice plus a language-specific SDK sample (TS/JS, PHP, Python, C); the browser callback field remains explicitly JavaScript because it is executed locally. Put render/save actions in the editor header, move measurements into a right rail, and keep the viewer height contained with its own scrollbar/fullscreen control. Retain existing off/count/data job semantics. Use only local assets and inline portfolio favicon geometry.
 - acceptance:
