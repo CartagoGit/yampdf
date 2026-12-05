@@ -109,9 +109,12 @@ pub fn format_to_mm(size: &Value) -> Option<[f64; 2]> {
 pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
     let Some(size) = &job.size else { return Ok(None) };
     if let Some(arr) = size.as_array() {
-        let w = length_to_mm(arr[0].as_str().unwrap())?;
-        let h = length_to_mm(arr[1].as_str().unwrap())?;
-        return Ok(Some([w, h]));
+        // A validated job carries a size of exactly two lengths, but this
+        // function is PUBLIC: a hand-built job must not make it panic.
+        let bad = || fail("size", "size must be [width,height] with units");
+        let w = arr.get(0).and_then(|v| v.as_str()).ok_or_else(bad)?;
+        let h = arr.get(1).and_then(|v| v.as_str()).ok_or_else(bad)?;
+        return Ok(Some([length_to_mm(w)?, length_to_mm(h)?]));
     }
     Ok(format_to_mm(size))
 }
@@ -203,7 +206,17 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
                 return Err(fail("renderBatch", "renderBatch requires a non-empty documents array"));
             }
             let mut out = Vec::new();
-            for d in docs {
+            for (index, d) in docs.iter().enumerate() {
+                // The renderer stamps the operation into the document it is
+                // given, and stamping a NUMBER is a panic, not an error: a
+                // caller that sends a number instead of a job would take the
+                // worker down. Every entry is proved to be an object first.
+                if !d.is_object() {
+                    return Err(fail(
+                        "renderBatch",
+                        format!("documents[{index}] must be a job object"),
+                    ));
+                }
                 let mut d = d.clone();
                 d["contractVersion"] = serde_json::json!(CONTRACT_VERSION);
                 d["operation"] = serde_json::json!("render");
@@ -231,7 +244,12 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             }
             let mut src = input.clone();
             src["operation"] = serde_json::json!("render");
-            src.as_object_mut().unwrap().remove("repeat");
+            // The job IS an object: `validate_job` proved it at the top.
+            // The removal is written so that it cannot panic even if that
+            // ever stops being true.
+            if let Some(obj) = src.as_object_mut() {
+                obj.remove("repeat");
+            }
             Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
         }
         Some("compose") => {

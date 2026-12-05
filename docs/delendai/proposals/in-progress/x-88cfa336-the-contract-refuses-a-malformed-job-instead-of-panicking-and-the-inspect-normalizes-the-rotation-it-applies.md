@@ -2,12 +2,16 @@
 id: x-88cfa336
 title: "The contract refuses a malformed job instead of panicking, and the inspect normalizes the rotation it applies"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T21:17:48.831Z
+last-transition-id: cee0896d-165f-4f2c-a607-9fefc79958ce
+last-correlation-id: cee0896d-165f-4f2c-a607-9fefc79958ce
+last-transition-from: ready
+last-transition-at: 2026-12-05T21:34:05.574Z
 ---
 
 # x-88cfa336 — The contract refuses a malformed job instead of panicking, and the inspect normalizes the rotation it applies
@@ -40,6 +44,7 @@ An independent audit read the core and found two defects of the same kind: the t
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a job whose documents array holds a number is refused with INVALID_INPUT and the worker does not panic"
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a job whose documents array holds a string, a boolean, an array and a null is refused the same way, with the same code"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":49286,"agent":"qwen-4-max","at":"2026-12-05T21:34:16.286Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-88cfa336-S1/contract-panic","wallMs":49286}
 
 ### S2 — The inspect normalizes the rotation it applies
 - **Status**: pending
