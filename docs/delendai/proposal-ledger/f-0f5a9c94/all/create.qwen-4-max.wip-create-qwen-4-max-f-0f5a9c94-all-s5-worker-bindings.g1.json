@@ -1,0 +1,15 @@
+{
+	"proposalId": "f-0f5a9c94",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/f-0f5a9c94-all/s5-worker-bindings",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T05:15:25.822Z"
+}

@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-841e1f6e",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-841e1f6e-all-G2/compose-fidelity",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T21:42:25.047Z"
+}
