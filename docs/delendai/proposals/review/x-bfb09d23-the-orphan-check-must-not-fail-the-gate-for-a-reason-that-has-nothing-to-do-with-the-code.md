@@ -12,6 +12,8 @@ last-transition-id: 4f3c9a87-63da-48a1-8357-d566909255dd
 last-correlation-id: 4f3c9a87-63da-48a1-8357-d566909255dd
 last-transition-from: in-progress
 last-transition-at: 2026-12-05T16:39:44.719Z
+shipped-in:
+  - "ebd55db0087b"
 ---
 
 # x-bfb09d23 — The orphan check must not fail the gate for a reason that has nothing to do with the code
@@ -36,7 +38,7 @@ The worker parity gate failed on a machine under load with three timeouts, and t
 - global_gate: none
 
 ### S1 — The orphan check reads every executable in ONE process
-- **Status**: review
+- **Status**: done
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The check keeps its meaning and drops its cost: `ls -l /proc/[0-9]*/exe` prints the TARGET of every symlink in one process, and the target IS the executable path. The anti-vacuous proof is a real orphan: a process whose executable is a copy of sleep named chrome-headless-shell is counted by the new form exactly as the old one counted it (measured: 1 and 1), and the cost drops from 1.814 s to 0.064 s with 971 processes. A command line that merely MENTIONS the engine is still not an orphan: the check reads the executable, not the arguments. SOURCE FILES: the four files that carry the check (the TypeScript contract test, the Python contract test, the PHP contract test and the worker parity gate). They are declared in Files: none of them carries a `src/`-like segment, so the file-token resolver keeps them whole.
@@ -45,11 +47,17 @@ The worker parity gate failed on a machine under load with three timeouts, and t
   - "`bun run test:worker` exits 0 and the orphan check in the Python contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the orphan check in the PHP contract test reads every executable in ONE process, and it still counts a real leftover engine"
   - "`bun run test:worker` exits 0 and the worker parity gate's own orphan check reads every executable in ONE process, and a real leftover engine still fails the gate"
+- shipped-in: `196e85a892e8`
+- ledger: {"activeMs":458306,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1382054}
 - shipped-in: `dd1914d6f6be`
 - review-state: in_review
 - review-implementer: qwen-4-max
 - ledger: {"activeMs":37000,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1867054}
 - ledger: {"activeMs":600000,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":22391313}
+- review-state: done
+- review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at ebd55db0087b, validate exit 0 and tests 86/86 claimed, no recorded run cited; acceptance 4/4: (1) verified in the TypeScript contract helper source and in all four successful worker gate runs; the suite passed 25 tests and its fake leftover was detected (2) verified in the Python contract helper source and in all four successful worker gate runs; the suite passed 19 tests and its fake leftover was detected (3) verified in the PHP contract helper source and in all four successful worker gate runs; a direct contract run passed all 42 checks including leftover detection (4) verified in the parity script source and all four successful worker gate runs; its self-proof detected the copied fake engine and the gate ended with a clean o… — Reviewed all four acceptance items and non-goals; four bun run test:worker executions exited 0 (TS 25, Python 19, PHP 42; 86 total). The real leftover-engine proofs passed and final orphan scans were clean.
 
 ## acceptance
 

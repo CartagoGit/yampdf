@@ -12,6 +12,9 @@ last-transition-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
 last-correlation-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
 last-transition-from: in-progress
 last-transition-at: 2026-12-05T22:42:48.587Z
+shipped-in:
+  - "cdcf5e3b7b6f"
+  - "222b69f9bcb4a83f35b52b5daa3e9b8a6a6874ea"
 ---
 
 # x-90d02b79 — A render that runs out of time answers RENDER_TIMEOUT, not an operating-system error
@@ -36,7 +39,7 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
 - global_gate: none
 
 ### S1 — The timeout of a render is reported as RENDER_TIMEOUT
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/errors_classification_spec.rs`
 - **Gate**: type
 - **Decisions**: The failure the socket reports when its own read timeout expires is a TIMEOUT, and it is classified as one: the classification reads the message of the failure, and a socket that had nothing to read for as long as it was allowed to wait says exactly that. The rules that decide the code stay in one place, the classifier, so every path that reports an engine failure agrees. SOURCE FILE: `core/src/contract/errors_constant.rs` (the classifier). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/contract/errors_constant.rs` is read as `src/contract/errors_constant.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/errors_classification_spec.rs`.
@@ -46,11 +49,13 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":20588,"agent":"qwen-4-max","at":"2026-12-05T22:27:46.588Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S1/classify-timeout","wallMs":20588}
 - shipped-in: `cdcf5e3b7b6f`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; 4/4 pass, including the socket timeout case expecting RENDER_TIMEOUT (2) verified: both runs exited 0; the spec checks missing engine as ENGINE_UNAVAILABLE and reset/broken pipe as IO_ERROR (3) verified: full core suite exited 0, 118/118 passed — Verified the classifier change and its regression cases; no listed non-goal or out-of-scope regression found.
 
 ### S2 — The render waits for its deadline instead of reading a timeout as a broken pipe
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/render_wait_spec.rs`
 - **Gate**: type
 - **Decisions**: The read of the engine's answer waits for the socket's own timeout to expire and then waits AGAIN, until the render's deadline decides that the wait is over: a socket that had nothing to say for a moment is not a broken connection. The deadline is checked before every wait, so the wait that follows the deadline is never made. The loop that waits for the answer and the loop that waits for the lifecycle event both wait this way, and both answer RENDER_TIMEOUT when the deadline passes. SOURCE FILE: `core/src/render/render_service.rs` (the two waits for an answer). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/render_wait_spec.rs`.
@@ -60,8 +65,10 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":42310,"agent":"qwen-4-max","at":"2026-12-05T22:42:47.310Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S2/render-wait","wallMs":42310}
 - shipped-in: `8b4bdc7ce9da`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 222b69f9bcb4, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; the real-engine never-answer case returned RENDER_TIMEOUT within 30 seconds (2) verified: both runs exited 0; the real-engine quick render returned a PDF (3) verified: full core suite exited 0, 118/118 passed — Verified both real-engine wait paths and the suite; the timeout value, engine lifecycle, and other error codes remain unchanged.
 
 ## acceptance
 
