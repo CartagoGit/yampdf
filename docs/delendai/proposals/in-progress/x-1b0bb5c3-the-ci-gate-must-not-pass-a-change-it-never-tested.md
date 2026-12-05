@@ -2,12 +2,16 @@
 id: x-1b0bb5c3
 title: "The CI gate must not pass a change it never tested"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T04:35:40.499Z
+last-transition-id: 71d1d71c-79a5-4825-ad55-67acb0818762
+last-correlation-id: 71d1d71c-79a5-4825-ad55-67acb0818762
+last-transition-from: ready
+last-transition-at: 2026-12-05T04:38:58.314Z
 ---
 
 # x-1b0bb5c3 — The CI gate must not pass a change it never tested
