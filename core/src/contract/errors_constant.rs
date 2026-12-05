@@ -55,6 +55,15 @@ pub const UNSUPPORTED_PLATFORM: &str = "UNSUPPORTED_PLATFORM";
 pub fn classify_engine_failure(msg: &str, operation: &str) -> YamPdfError {
     let code = if msg.contains("RENDER_TIMEOUT") || msg.contains("timed out") {
         RENDER_TIMEOUT
+    } else if msg.contains("Resource temporarily unavailable")
+        || msg.contains("WouldBlock")
+        || msg.contains("os error 11")
+    {
+        // The socket's own read timeout expired: it had nothing to read for
+        // as long as it was allowed to wait. That is a TIMEOUT, not a
+        // broken connection, and the caller must be able to tell the two
+        // apart.
+        RENDER_TIMEOUT
     } else if msg.contains("ENGINE_UNAVAILABLE") || msg.contains("No such file") || msg.contains("spawn") {
         ENGINE_UNAVAILABLE
     } else if msg.contains("version") && msg.contains("mismatch") {
