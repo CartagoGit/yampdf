@@ -58,6 +58,7 @@ An independent audit of the core read the contract and the render path and found
   - "`bun run test:parity` exits 0 and the recorded baseline proves the margin is applied: the rendered page's content box is the page size MINUS the margin, measured in millimetres against the independent oracle"
   - "`bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it"
   - "`bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)"
+- shipped-in: `022b65f7dadf`
 
 ### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
 - **Status**: pending
