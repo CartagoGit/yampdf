@@ -2,16 +2,16 @@
 id: x-11fcc9bb
 title: "Make the preview render visibly and stabilize its studio layout"
 kind: fix
-status: review
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T13:58:08.852Z
-last-transition-id: 9da0ddaa-19c4-4a43-8f50-5f24f748a577
-last-correlation-id: 9da0ddaa-19c4-4a43-8f50-5f24f748a577
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T17:27:51.276Z
+last-transition-id: b2bd2e71-5ebc-4336-8cef-166031171b36
+last-correlation-id: b2bd2e71-5ebc-4336-8cef-166031171b36
+last-transition-from: review
+last-transition-at: 2026-12-05T18:33:02.718Z
 shipped-in:
   - "cafcd1519be03137c806631cfef4ee02c0cc6975"
   - "c97311513d14c24b00ed67c2840dd75e514d3ad1"
