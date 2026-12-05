@@ -38,10 +38,10 @@ function aggregatorShell(wf: string): string | null {
 	if (job < 0) return null;
 	const run = lines.findIndex((l, i) => i > job && /^\s*run:\s*\|\s*$/.test(l));
 	if (run < 0) return null;
-	const indent = (lines[run].match(/^\s*/)?.[0].length ?? 0) + 2;
+	const indent = (lines[run]?.match(/^\s*/)?.[0].length ?? 0) + 2;
 	const body: string[] = [];
 	for (let i = run + 1; i < lines.length; i++) {
-		const line = lines[i];
+		const line = lines[i] ?? '';
 		if (line.trim() === '') { body.push(''); continue; }
 		const ind = line.match(/^\s*/)?.[0].length ?? 0;
 		if (ind < indent) break;
@@ -94,12 +94,13 @@ if (pr) {
         // the release manifests are the inputs the release engine reads.
         // Neither was watched: a change to the image landed with every
         // heavy job skipped.
-        const filters = pr.slice(pr.indexOf('filters: |'));
+        const filtersAt = pr.indexOf('filters: |');
+        const filters = filtersAt < 0 ? '' : pr.slice(filtersAt);
         for (const [path, why] of [
                 ['docker/**', 'the toolbox image the core suite builds'],
                 ['releases/**', 'the manifests the release engine reads'],
         ] as const) {
-                if (filters < 0 || !filters.includes(`'${path}'`)) {
+                if (!filters.includes(`'${path}'`)) {
                         fail(`pr.yml: ${path} selects no surface (${why})`);
                 } else {
                         ok(`pr.yml ${path} selects a surface`);

@@ -45,10 +45,10 @@ An independent audit compared the paths the CI filter watches with the paths the
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the release manifests select a surface: `releases/**` is watched, so a change to the component registry is not classified as nothing changed"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit's negative proof holds: with `docker/**` removed from the filters the audit FAILS and names the uncovered path"
   - "`bun run validate` exits 0 (the whole gate stays green)"
-- ledger: {"activeMs":14345,"agent":"qwen-4-max","at":"2026-12-05T16:16:34.345Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6f2139eb-S1/ci-surface","wallMs":14345}
-- shipped-in: `1b9957ae4078`
+- shipped-in: `b33de2c75703`
 - review-state: in_review
 - review-implementer: qwen-4-max
+- ledger: {"activeMs":23000,"agent":"qwen-4-max","at":"2026-12-05T16:16:34.345Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6f2139eb-S1/ci-surface","wallMs":4917655}
 
 ## acceptance
 
