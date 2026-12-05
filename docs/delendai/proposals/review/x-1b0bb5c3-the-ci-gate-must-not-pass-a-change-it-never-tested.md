@@ -46,7 +46,7 @@ An independent audit read the recent GitHub Actions runs and found that the heav
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit proves the aggregator requires the surface detection itself to have SUCCEEDED, so a detector that failed cannot silently pass the whole run"
   - "`bun run validate` exits 0 (the workflow YAML is still valid and the whole gate is green)"
 - ledger: {"activeMs":22694,"agent":"qwen-4-max","at":"2026-12-05T04:39:00.694Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-1b0bb5c3-S1/ci-gate","wallMs":22694}
-- shipped-in: `a590cb66e5ec`
+- shipped-in: `4483fc742221`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
