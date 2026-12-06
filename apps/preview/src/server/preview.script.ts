@@ -1,0 +1,213 @@
+#!/usr/bin/env bun
+// YamPdf preview inspector server — explicitly launched local tool,
+// localhost ONLY, no resident process by default. Renders through the Rust
+// core via bun:ffi, measurements from the core inspect (lopdf, no Docker), saves
+// explicitly (no overwrite by default). Business data (HTML/PDF) stays in
+// memory only — never persisted automatically (product doc).
+// Tools convention §3.1 (TS + Bun). Launch: bun run preview
+// (builds the native core on demand — single deployable command).
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
+import { compileAsync } from 'sass';
+import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
+// Engine status comes from the native engine-manager bin.
+import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
+// The core's save, through the public binding: the preview demonstrates the
+// same API a consumer uses, and keeps no second save implementation.
+import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+
+export interface PreviewServer {
+	port: number;
+	url: string;
+	stop(): void;
+}
+
+/** Last rendered PDF, in memory only (explicit save required to persist). */
+interface Session {
+	revision: number;
+	pdf: Buffer | null;
+	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+}
+
+export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
+	ensureNative(); // build the Rust core on demand (single deployable command)
+	const session: Session = { revision: 0, pdf: null, info: null };
+	const ROOT = join(HERE, '../../../..');
+	const APP_ROOT = join(HERE, '../..');
+
+	// Build application transports in memory: TSX → /app.js and SCSS → /style.css.
+	const bundle = await Bun.build({
+		entrypoints: [join(HERE, '../client/app.ui.tsx')],
+		target: 'browser',
+		format: 'esm',
+		jsx: {
+			factory: 'h',
+			fragment: 'Fragment',
+			runtime: 'automatic',
+			importSource: 'preact',
+		},
+		minify: false,
+	});
+	if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
+	const appJs = bundle.outputs[0]!;
+	const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+
+	function json(body: unknown, status = 200): Response {
+		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+	}
+	function errJson(e: unknown): Response {
+		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
+	}
+	/** Inspect the session PDF through the Rust worker (staged under the repo
+	 * cache so the path is stable); measurements never leave the machine. */
+	function inspectSession(): Session['info'] {
+		if (!session.pdf) return null;
+		const dir = mkdtempSync(join(ROOT, '.cache/yampdf/preview-inspect-'));
+		try {
+			const p = join(dir, 'session.pdf');
+			writeFileSync(p, session.pdf);
+			return nativeInspect(p);
+		} finally { rmSync(dir, { recursive: true, force: true }); }
+	}
+
+	const server = Bun.serve({
+		hostname: '127.0.0.1', // localhost only — never exposed to the network
+		port: opts.port ?? 4780,
+		async fetch(req) {
+			const url = new URL(req.url);
+			try {
+				if (url.pathname === '/' || url.pathname === '/index.html') {
+					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+				}
+				if (url.pathname === '/app.js') {
+					return new Response(appJs.stream(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+				}
+				if (url.pathname === '/style.css') {
+					return new Response(style.css, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+				}
+				if (url.pathname === '/favicon.svg') {
+					// Canonical brand asset, referenced in place (policy §4: never copied).
+					return new Response(Bun.file(join(ROOT, 'assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname === '/branding/cartago.svg' || url.pathname === '/branding/cartago-current.svg') {
+					const asset = url.pathname.slice('/branding/'.length);
+					return new Response(Bun.file(join(ROOT, 'assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname.startsWith('/assets/preview/')) {
+					const asset = url.pathname.slice('/assets/preview/'.length);
+					if (!/^(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(ROOT, 'assets/preview', asset));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
+				}
+				if (url.pathname === '/pdf.worker.js') {
+					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
+					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+				}
+				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
+				// decoders) — same-origin, no CDN, no runtime downloads.
+				if (url.pathname.startsWith('/pdfjs/')) {
+					const rel = url.pathname.slice('/pdfjs/'.length);
+					if (rel.includes('..')) return new Response('bad path', { status: 400 });
+					const base = join(APP_ROOT, 'node_modules/pdfjs-dist');
+					const file = Bun.file(join(base, rel));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					const type = rel.endsWith('.wasm') ? 'application/wasm'
+						: rel.endsWith('.bcmap') ? 'application/octet-stream'
+						: rel.endsWith('.icc') ? 'application/vnd.iccprofile'
+						: 'application/octet-stream';
+					return new Response(file, { headers: { 'content-type': type } });
+				}
+				if (url.pathname === '/api/health') {
+					const s = nativeEngineStatus();
+					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
+				}
+				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
+					const form = await req.formData();
+					const archive = String(form.get('archive') ?? '');
+					if (archive.length === 0 || archive.length > 5_000_000) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					let parsed: { format?: unknown; templates?: unknown };
+					try { parsed = JSON.parse(archive) as typeof parsed; }
+					catch { return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400); }
+					if (parsed.format !== 'yampdf-templates' || !Array.isArray(parsed.templates)) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					return new Response(archive, {
+						headers: {
+							'content-type': 'application/json; charset=utf-8',
+							'content-disposition': 'attachment; filename="yampdf-templates.json"',
+							'cache-control': 'no-store',
+						},
+					});
+				}
+				if (url.pathname === '/api/preview' && req.method === 'POST') {
+					const job = await req.json() as Record<string, unknown>;
+					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					return new Response(new Uint8Array(pdf), {
+						headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-yampdf-draft': '1' },
+					});
+				}
+				if (url.pathname === '/api/render' && req.method === 'POST') {
+					const job = await req.json() as Record<string, unknown>;
+					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					session.pdf = pdf;
+					session.info = inspectSession();
+					session.revision++;
+					return new Response(new Uint8Array(pdf), { headers: {
+						'content-type': 'application/pdf',
+						'x-yampdf-pages': String(session.info?.pages ?? 0),
+						'x-yampdf-revision': String(session.revision),
+					} });
+				}
+				if (url.pathname === '/api/session') {
+					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info });
+				}
+				if (url.pathname === '/api/inspect') {
+					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
+					return json({ ok: true, ...session.info });
+				}
+				if (url.pathname === '/api/pdf') {
+					// The last rendered PDF, served inline so the browser's real PDF
+					// viewer can open it in a tab, or download it for any reader.
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
+					const dl = url.searchParams.get('download') === '1';
+					return new Response(new Uint8Array(session.pdf), {
+						headers: {
+							'content-type': 'application/pdf',
+							'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+							'cache-control': 'no-store',
+						},
+					});
+				}
+				if (url.pathname === '/api/save' && req.method === 'POST') {
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
+     const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
+     // The write happens in the CORE (the worker calls the core's save),
+     // so the guarantee is the core's: an exclusive create that never
+     // replaces an existing file. The preview keeps no second save
+     // implementation that could drift from it.
+     const saved = coreSave(session.pdf, path, { overwrite: overwrite === true });
+     return json({ ok: true, path: saved, bytes: session.pdf.length });
+				}
+				return json({ ok: false, code: 'INVALID_INPUT', operation: 'preview', message: 'unknown route' }, 404);
+			} catch (e) { return errJson(e); }
+		},
+	});
+
+	return {
+		port: server.port ?? opts.port ?? 4780,
+		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
+		stop() { server.stop(true); },
+	};
+}
+
+if (import.meta.main) {
+	const s = await createPreviewServer({ port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780) });
+	console.log(`YamPdf preview inspector: ${s.url} (localhost only; Ctrl+C to stop)`);
+}

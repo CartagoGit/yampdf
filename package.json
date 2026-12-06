@@ -1,0 +1,38 @@
+{
+	"name": "yampdf",
+	"private": true,
+	"version": "0.6.1",
+	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
+	"type": "module",
+	"workspaces": [
+		"apps/*"
+	],
+	"scripts": {
+		"validate": "bun tools/scripts/validate/validate.script.ts",
+		"prove": "bun tools/scripts/validate/validate.script.ts",
+		"typecheck": "bun x tsc --noEmit",
+		"preview": "bun apps/preview/src/server/preview.script.ts",
+		"test:preview": "bun test apps/preview/tests/*.spec.ts --bail",
+		"test": "bun tools/scripts/rust/fixtures.script.ts",
+		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
+		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
+		"release:compatibility": "bun tools/scripts/release/engine/compatibility.script.ts",
+		"release:plan": "bun tools/scripts/release/engine/plan.script.ts",
+		"release": "bun tools/scripts/release/release.script.ts",
+		"test:parity": "bun tools/scripts/rust/parity.script.ts",
+		"test:planner": "bun tools/scripts/rust/planner-parity.script.ts",
+		"build": "bun tools/scripts/rust/build.script.ts",
+		"test:fixtures": "bun tools/scripts/rust/fixtures.script.ts",
+		"test:pdf": "bun tools/scripts/rust/pdf-parity.script.ts",
+		"test:engine": "bun tools/scripts/rust/engine-parity.script.ts",
+                "test:engine:status": "bun tools/scripts/rust/engine-parity.script.ts --status-only",
+		"test:worker": "bun tools/scripts/rust/worker-parity.script.ts",
+		"package": "bun tools/scripts/package/build-package.script.ts",
+		"smoke": "bun tools/scripts/package/smoke-install.script.ts"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.5",
+		"typescript": "5.9.3"
+	},
+	"license": "BSD-3-Clause"
+}
