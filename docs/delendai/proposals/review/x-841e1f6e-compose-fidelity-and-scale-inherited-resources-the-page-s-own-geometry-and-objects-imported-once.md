@@ -65,7 +65,7 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a page whose /CropBox differs from its /MediaBox is imposed with the CROP box (the visible area), and a page without /CropBox is imposed with its MediaBox as before"
   - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves a /UserUnit other than 1 is applied to the geometry, so a page in points is not scaled wrongly"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the pages that declare none of these keep their current behaviour)"
-- shipped-in: `f8b8ab02b2ba`
+- shipped-in: `dbe93639f138`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
