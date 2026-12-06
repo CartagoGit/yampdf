@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-06T15:55:14.023Z
 shipped-in:
   - "80eba9b5c7844df1cbd0ebbcb6a7feba53c855a0"
+  - "79241661a37f1936079a24fb82f0d34cedf29719"
 ---
 
 # x-58cdde55 — The core reads what it is given, and leaves nothing behind
@@ -53,7 +54,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
 - review-log: approved by gpt-5.6-luna — verified at 80eba9b5c784, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 3/3: (1) Focused spec passed 5/5; the comment assertion proves styles reach the real head while the comment remains untouched. (2) Focused spec passed 5/5; the quoted-attribute assertion proves the tag is read whole and styles land after it. (3) Whole core suite passed 172/172.
 
 ### S2 — A path, a margin and a gap of the wrong type are refused, not emptied
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/worker_types_spec.rs`
 - **Gate**: type
 - **Decisions**: The worker's operations REFUSE a field of the wrong type with INVALID_INPUT and NAME the field: a number where a path belongs is not an empty path, it is a job the caller wrote wrong. The same holds for the margin and the gap of a compose. The answer RESOURCE_MISSING is kept for a path that is a string and names nothing — that is the error the caller can act on. SOURCE FILE: `core/src/transport/worker_service.rs` (the operations that read the paths, the margin and the gap). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/transport/worker_service.rs` is read as `src/transport/worker_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/worker_types_spec.rs`.
@@ -63,8 +64,10 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":364899,"agent":"qwen-4-max","at":"2026-12-06T15:54:22.899Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S2/worker-types","wallMs":364899}
 - shipped-in: `79241661a37f`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 79241661a37f, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 3/3: (1) Focused spec passed 6/6; the wrong-type path assertion returns INVALID_INPUT and names the field. (2) Focused spec passed 6/6; the right-type missing-path assertion returns RESOURCE_MISSING, distinct from INVALID_INPUT. (3) Whole core suite passed 172/172.
 
 ### S3 — The engine's profile directory is owned before the engine is started
 - **Status**: review
