@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-06T04:33:44.499Z
 shipped-in:
   - "cec0a48b4e9f074a1867319b6d1a952450cde155"
+  - "1b16cff51e2bf5595e5d3387fb3193af06ae2c50"
 ---
 
 # x-59276a7f — The core refuses what it does not understand, and leaves nothing behind
@@ -54,7 +55,7 @@ An independent audit read the core and found five places where the truth is not 
 - review-log: approved by gpt-5.6-luna — verified at cec0a48b4e9f, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 3 passed, 0 failed, 0 ignored in worker_contract_spec. (2) exit=0; 3 passed, 0 failed, 0 ignored in worker_contract_spec, including wrong-version refusal, right-version answer, and save transport coverage. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused worker contract spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S2 — A failed startup leaves no engine and no profile behind
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/engine_startup_spec.rs`
 - **Gate**: type
 - **Decisions**: The engine and its profile are owned by a guard from the moment they are created, and the guard kills the engine and removes the profile when it is dropped. The session takes the ownership over only when the connection is complete, so every path that fails BEFORE that leaves nothing behind. Dropping a child process does not kill it, so the guard is what makes the promise true. SOURCE FILE: `core/src/render/render_service.rs` (the startup). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/engine_startup_spec.rs`.
@@ -64,8 +65,10 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":22971,"agent":"qwen-4-max","at":"2026-12-06T02:36:10.971Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S2/engine-guard","wallMs":22971}
 - shipped-in: `1b16cff51e2b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 1b16cff51e2b, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 1 passed, 0 failed, 0 ignored in engine_startup_spec. (2) exit=0; 1 passed, 0 failed, 0 ignored in engine_startup_spec; focused delivery spec passed. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused engine startup spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S3 — A stylesheet that cannot be read is an error, and the compiler is bounded
 - **Status**: review
