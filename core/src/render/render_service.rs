@@ -498,25 +498,110 @@ fn base_tag(base: &str) -> String {
 /// heads, and a document that writes them must still get its styles and its
 /// base. The returned span is the WHOLE opening tag, so the content can be
 /// inserted right after it.
+///
+/// What is NOT a tag is skipped: a COMMENT (a head that is only mentioned
+/// inside one is not the document's head), a doctype, a closing tag, and the
+/// text of a `<script>` or a `<style>` element. The end of a tag is found by
+/// its QUOTES, so an attribute that holds a `>` does not end the tag in the
+/// middle of its value.
 fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
     let lower = html.to_ascii_lowercase();
-    let needle = format!("<{name}");
-    let mut from = 0usize;
-    while let Some(found) = lower[from..].find(&needle) {
-        let start = from + found;
-        let after = start + needle.len();
-        // The NAME must end here: `<header` is not a `<head`.
-        let ends_name = lower[after..]
-            .chars()
-            .next()
-            .map(|c| c == '>' || c == '/' || c.is_whitespace())
-            .unwrap_or(false);
-        if ends_name {
-            // The tag ends at the first '>' after the name.
-            let end = lower[after..].find('>')? + after + 1;
+    let bytes = lower.as_bytes();
+    let mut at = 0usize;
+    while at < bytes.len() {
+        let Some(rel) = lower[at..].find('<') else { return None };
+        let start = at + rel;
+        let after = start + 1;
+        // A comment: everything until '-->' is not markup.
+        if lower[after..].starts_with("!--") {
+            at = match lower[after..].find("-->") {
+                Some(end) => after + end + 3,
+                None => return None,
+            };
+            continue;
+        }
+        // A doctype or a processing instruction: not an element.
+        if lower[after..].starts_with('!') || lower[after..].starts_with('?') {
+            at = match lower[after..].find('>') {
+                Some(end) => after + end + 1,
+                None => return None,
+            };
+            continue;
+        }
+        // A closing tag: the element is ending, not opening.
+        if lower[after..].starts_with('/') {
+            at = match lower[after..].find('>') {
+                Some(end) => after + end + 1,
+                None => return None,
+            };
+            continue;
+        }
+        // The name of the element.
+        let name_end = after + lower[after..].find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(lower.len() - after);
+        let tag_name = &lower[after..name_end];
+        // The text of a script or a style element is not markup.
+        if tag_name == "script" || tag_name == "style" {
+            if let Some(end) = find_element_end(&lower, name_end) {
+                at = end;
+                continue;
+            }
+            return None;
+        }
+        if tag_name == name {
+            // The tag ends at the '>' that is NOT inside a quoted value.
+            let end = find_tag_end(&lower, name_end)?;
             return Some((start, end));
         }
-        from = after;
+        // Another element: skip it whole, so its attributes are not read
+        // as the name of this one.
+        at = match find_tag_end(&lower, name_end) {
+            Some(end) => end,
+            None => return None,
+        };
+    }
+    None
+}
+
+/// The end of a tag: the '>' that closes it, skipping the quoted values of
+/// its attributes. An attribute that holds a '>' does not end the tag.
+fn find_tag_end(lower: &str, from: usize) -> Option<usize> {
+    let bytes = lower.as_bytes();
+    let mut at = from;
+    let mut quote: Option<u8> = None;
+    while at < bytes.len() {
+        let byte = bytes[at];
+        match quote {
+            Some(q) => {
+                if byte == q {
+                    quote = None;
+                }
+            }
+            None => match byte {
+                b'"' | b'\'' => quote = Some(byte),
+                b'>' => return Some(at + 1),
+                _ => {}
+            },
+        }
+        at += 1;
+    }
+    None
+}
+
+/// The end of an element's TEXT: the closing tag of the element.
+fn find_element_end(lower: &str, from: usize) -> Option<usize> {
+    let needle = "</";
+    let mut at = from;
+    while at < lower.len() {
+        let rel = lower[at..].find(needle)?;
+        let tag_at = at + rel;
+        let after = tag_at + needle.len();
+        let name_end = after + lower[after..].find(|c: char| !c.is_ascii_alphanumeric())
+            .unwrap_or(lower.len() - after);
+        if &lower[after..name_end] == "script" || &lower[after..name_end] == "style" {
+            return find_tag_end(lower, name_end);
+        }
+        at = name_end;
     }
     None
 }
