@@ -2,16 +2,16 @@
 id: x-90d02b79
 title: "A render that runs out of time answers RENDER_TIMEOUT, not an operating-system error"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T22:24:06.731Z
-last-transition-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
-last-correlation-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T22:42:48.587Z
+last-transition-id: 3006997e-a015-4306-937a-480dfe46718a
+last-correlation-id: 3006997e-a015-4306-937a-480dfe46718a
+last-transition-from: review
+last-transition-at: 2026-12-06T05:22:36.167Z
 shipped-in:
   - "cdcf5e3b7b6f"
   - "222b69f9bcb4a83f35b52b5daa3e9b8a6a6874ea"
@@ -49,10 +49,12 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":20588,"agent":"qwen-4-max","at":"2026-12-05T22:27:46.588Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S1/classify-timeout","wallMs":20588}
 - shipped-in: `cdcf5e3b7b6f`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; 4/4 pass, including the socket timeout case expecting RENDER_TIMEOUT (2) verified: both runs exited 0; the spec checks missing engine as ENGINE_UNAVAILABLE and reset/broken pipe as IO_ERROR (3) verified: full core suite exited 0, 118/118 passed — Verified the classifier change and its regression cases; no listed non-goal or out-of-scope regression found.
 - review-log: resubmitted by qwen-4-max — resubmitted; 1 standing approval(s) void (gpt-6-luna) — they were given for a different state of the code
+- review-log: approved by gpt-5.6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) Ran `cd core && cargo test --release --test errors_classification_spec -- --test-threads=1`; exit 0 with 4 passed, 0 failed, including the socket timeout class… (2) Ran the same errors_classification_spec command; exit 0 with 4 passed, 0 failed, including ENGINE_UNAVAILABLE for missing engine cases and IO_ERROR for reset/b… (3) Ran `cd core && cargo test --release -- --test-threads=1`; exit 0 with 152 passed, 0 failed across the release core suite. — Verified the recorded timeout classification cases and the complete release core suite.
 
 ### S2 — The render waits for its deadline instead of reading a timeout as a broken pipe
 - **Status**: done
