@@ -2,16 +2,16 @@
 id: x-2cd0f203
 title: "The nightly is green again, and nothing is left behind"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T13:23:01.319Z
-last-transition-id: 65b37974-ba08-40a1-8bec-f39a48330ac1
-last-correlation-id: 65b37974-ba08-40a1-8bec-f39a48330ac1
-last-transition-from: ready
-last-transition-at: 2026-12-06T13:24:35.398Z
+last-transition-id: aef451c9-094e-4583-b897-4bd24e68c8e0
+last-correlation-id: aef451c9-094e-4583-b897-4bd24e68c8e0
+last-transition-from: in-progress
+last-transition-at: 2026-12-06T14:11:09.227Z
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
@@ -36,7 +36,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - global_gate: none
 
 ### S1 — The parity gate knows the engine's status and the states it can answer
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/rust/engine-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The recorded oracle shape is the shape the engine ANSWERS: available, path, version, policy and state. The gate checks that the keys are exactly those and that the state's VALUE is one the engine can answer (missing, unverified, verified, revoked, corrupted) — a shape with a plausible but impossible state is a failure too. The negative states are proved, not assumed: an empty home answers 'missing', and a tampered install answers 'corrupted' or 'unverified' instead of 'verified'. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the recorded oracle shape and the status checks). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine` exits 0.
@@ -45,9 +45,12 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine` exits 0 and the gate proves the states the engine can answer: an empty home answers `missing`, and a tampered install answers a state that is NOT `verified`"
   - "`bun run test:engine` exits 0 and the gate proves the recorded oracle is a CONSTANT of the core: the shape it checks is the shape the core's status emits"
 - ledger: {"activeMs":95261,"agent":"qwen-4-max","at":"2026-12-06T13:57:38.261Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S1/engine-parity-shape","wallMs":95261}
+- shipped-in: `b971bde26488`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The compiler's whole tree dies with the compiler, and the temporary directories are owned
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/process_guard_spec.rs`
 - **Gate**: type
 - **Decisions**: The compiler is started in its OWN PROCESS GROUP and the GROUP is killed when the deadline passes: killing the process that was started does not stop its descendants, and the descendants (docker, the compiler) hold the pipes open, so the reader threads can block forever. The temporary directories of the styles service are owned by a guard that removes them when the scope ends, whether the work succeeded or failed: the directory was created before the read that can fail, so the failure left it behind. SOURCE FILE: `core/src/styles/styles_service.rs` (the compiler's process and its staging directories). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/styles/styles_service.rs` is read as `src/styles/styles_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/process_guard_spec.rs`.
@@ -55,6 +58,10 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves the compiler's DESCENDANTS die with it: a compiler that starts a child is refused at its deadline and the child is gone with it"
   - "`cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves no temporary directory is abandoned: a stylesheet that cannot be read leaves NO directory behind"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":74936,"agent":"qwen-4-max","at":"2026-12-06T14:11:08.936Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S2/process-group-guard","wallMs":726936}
+- shipped-in: `fa2300ae111b`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
