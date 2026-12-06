@@ -2,16 +2,16 @@
 id: x-cbc38ac7
 title: "The engine's integrity is the digest — no optimization may skip the comparison"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:19:42.894Z
-last-transition-id: 6d8709d4-1019-459d-a4ff-0afc047e7fb1
-last-correlation-id: 6d8709d4-1019-459d-a4ff-0afc047e7fb1
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T10:35:02.041Z
+last-transition-id: 8ac676fd-311b-4fa2-a110-e93256b6eb01
+last-correlation-id: 8ac676fd-311b-4fa2-a110-e93256b6eb01
+last-transition-from: review
+last-transition-at: 2026-12-06T19:16:16.263Z
 shipped-in:
   - "54779522e1b60ccb96f3cafb663850ab9687d918"
 ---
