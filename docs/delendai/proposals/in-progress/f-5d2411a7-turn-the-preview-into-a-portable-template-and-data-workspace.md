@@ -150,6 +150,19 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
 
+### S9 — Make Data and Projections a real editable host-runtime workspace
+- **Status**: pending
+- **DependsOn**: [S2, S4, S5, S6, S7, S8]
+- **Files**: `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.scss`, `tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/data-workspace.component.tsx`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/repeat.spec.ts`, `tools/scripts/preview/projection.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
+- **Gate**: e2e
+- **Decisions**: Rename the foldout Data & Projections. The JSON data editor and projection editor are always visible one above the other, use throttled validation (450-700ms), and only a valid resolved job triggers draft preview. Replace the text Manage data command with the same template/preset icon pattern used elsewhere and open one library modal. The modal lists Actual plus every built-in and saved data preset, not only user-created rows. Save/update/delete use the selected preset; import/export share a left footer action group, while Cancel/Save use the common modal actions. Projection execution is runtime-specific and never faked: TS/JS client projections run in the browser host, while TS/JS/PHP/Python server projections run only after explicit user action through a loopback preview endpoint that uses the real corresponding binding. C is job mode in the current API and has no host callback, so C examples show a generated neutral job instead of pretending to execute a C callback. No PHP/Python/C callback is claimed to run in the browser.
+- acceptance:
+  - "`bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves valid/invalid JSON and projection code are checked after the debounce, invalid input never calls /api/preview, and each supported host projection resolves to a real neutral renderBatch job."
+  - "`bun test tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves Actual plus all built-in and saved presets are listed, the preset icon opens the modal, import/export/save/update/delete work, and editors are vertically stacked."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content."
+  - "`bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -174,4 +187,9 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves every SDK/style control renders its icon before hover in brand/light/dark, with no monochrome filter and no invisible selected state.
 - `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor.
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling.
+- `bun run validate` exits 0.
+- `bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves valid/invalid JSON and projection code are checked after the debounce, invalid input never calls /api/preview, and each supported host projection resolves to a real neutral renderBatch job.
+- `bun test tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves Actual plus all built-in and saved presets are listed, the preset icon opens the modal, import/export/save/update/delete work, and editors are vertically stacked.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content.
+- `bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise.
 - `bun run validate` exits 0.
