@@ -107,7 +107,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
 
 ### S4 — Integrate the preview studio and prove the real browser/export behavior
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2, S3]
 - **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
@@ -118,10 +118,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error."
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":609436,"agent":"claude-haiku-4.5","at":"2026-12-05T23:37:07.436Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S4/turn-the-preview-into-a-portable-template-and","wallMs":1911436}
-- review-state: changes_requested
-- review-implementer: claude-haiku-4.5
-- review-reviewer: gpt-6-luna
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-log: requested_changes by gpt-6-luna — Acceptance item 2 is not met: bun test tools/scripts/preview/design.spec.ts --bail exits 0 with 13 passing tests, but these are static source assertions, not the required browser checks at 1440px and 390px. Reproduce by reading tools/scripts/preview/design.spec.ts:1-4 and running the command; it reads HTML/CSS/app source and checks substrings, with no browser or viewport setup. Add browser coverage proving both modals fit at both viewports, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable before approval.
+- review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: S4 reimplementation at a6c5344: real browser export state survives drafts and inspect failure; 32 preview specs and both viewports passed; validate and typecheck passed.
 
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
 - **Status**: pending
