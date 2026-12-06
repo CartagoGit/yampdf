@@ -80,7 +80,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test engine_profile_spec -- --test-threads=1` exits 0 and the spec proves a session that ends removes its profile directory, as it always did"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":402859,"agent":"qwen-4-max","at":"2026-12-06T15:55:13.859Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S3/profile-guard","wallMs":402859}
-- shipped-in: `7dfd3858de8b`
+- shipped-in: `cabcf5d5ee8d`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-5.6-luna
@@ -102,3 +102,5 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
 
 Contributions to the proposal as a whole, one record per line.
 - ledger: {"agent":"qwen-4-max","at":"2026-12-06T15:09:47.266Z","generation":1,"models":[{"model":"qwen-4-max","role":"primary"}],"phase":"create","unit":"wip/create/qwen-4-max/x-58cdde55-all-G2/audit-findings"}
+- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-06T16:24:30.000Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"review","unit":"wip/review/gpt-5.6-luna/x-58cdde55-all/verdicts"}
+- ledger: {"agent":"qwen-4-max","at":"2026-12-06T16:27:24.000Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"reconcile","unit":"wip/reconcile/qwen-4-max/x-58cdde55-all/close-x-58cdde55"}
