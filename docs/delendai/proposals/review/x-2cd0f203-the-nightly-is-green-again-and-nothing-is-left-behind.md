@@ -12,6 +12,9 @@ last-transition-id: 01207546-1900-4223-b0e7-c4f41e7f732e
 last-correlation-id: 01207546-1900-4223-b0e7-c4f41e7f732e
 last-transition-from: in-progress
 last-transition-at: 2026-12-06T14:42:16.982Z
+shipped-in:
+  - "5c8e5fa"
+  - "a0b3d67"
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
@@ -36,7 +39,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - global_gate: none
 
 ### S1 — The parity gate knows the engine's status and the states it can answer
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/rust/engine-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The recorded oracle shape is the shape the engine ANSWERS: available, path, version, policy and state. The gate checks that the keys are exactly those and that the state's VALUE is one the engine can answer (missing, unverified, verified, revoked, corrupted) — a shape with a plausible but impossible state is a failure too. The negative states are proved, not assumed: an empty home answers 'missing', and a tampered install answers 'corrupted' or 'unverified' instead of 'verified'. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the recorded oracle shape and the status checks). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine` exits 0.
@@ -45,12 +48,14 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine` exits 0 and the gate proves the states the engine can answer: an empty home answers `missing`, and a tampered install answers a state that is NOT `verified`"
   - "`bun run test:engine` exits 0 and the gate proves the recorded oracle is a CONSTANT of the core: the shape it checks is the shape the core's status emits"
 - ledger: {"activeMs":95261,"agent":"qwen-4-max","at":"2026-12-06T13:57:38.261Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S1/engine-parity-shape","wallMs":95261}
-- shipped-in: `b971bde26488`
-- review-state: in_review
+- shipped-in: `a0b3d6739939`
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at a0b3d6739939, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 3/3: (1) `bun run test:engine` exited 0 and printed `· status shape parity (empty home)`. The delivered gate constructs the recorded five-key status oracle and asserts … (2) `bun run test:engine` exited 0 and printed `· empty home answers 'missing'`, `· verified provisioning OK (..., state 'verified')`, and `· tampered bytes answer… (3) `bun run test:engine` exited 0 and printed `· the oracle is the core's contract (5 keys, 5 states)`. The delivered gate's `coreStatusContract()` reads `core/sr… — Independent review of x-2cd0f203/S1 delivered by qwen-4-max at a0b3d6739939b81302efb2e63c231ce68edbb5ce. The worktree was clean and the delivered proposal/files were read with git show at that commit. `bun run test:engine:status` exited 0 with no download and proved the pin, five-key status shape, empty-home missing state, and core-derived five-key/five-state contract. `bun run test:engine` exited 0 and proved offline refusal, tampered digest rejection, real verified provisioning, idempotent ensure, and tampered bytes reporting corrupted rather than verified. Both requested proof commands passed: 2/2. Implementer: qwen-4-max; reviewer: gpt-5.6-luna.
 
 ### S2 — The compiler's whole tree dies with the compiler, and the temporary directories are owned
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/process_guard_spec.rs`
 - **Gate**: type
 - **Decisions**: The compiler is started in its OWN PROCESS GROUP and the GROUP is killed when the deadline passes: killing the process that was started does not stop its descendants, and the descendants (docker, the compiler) hold the pipes open, so the reader threads can block forever. The temporary directories of the styles service are owned by a guard that removes them when the scope ends, whether the work succeeded or failed: the directory was created before the read that can fail, so the failure left it behind. SOURCE FILE: `core/src/styles/styles_service.rs` (the compiler's process and its staging directories). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/styles/styles_service.rs` is read as `src/styles/styles_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/process_guard_spec.rs`.
@@ -60,11 +65,13 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":74936,"agent":"qwen-4-max","at":"2026-12-06T14:11:08.936Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S2/process-group-guard","wallMs":726936}
 - shipped-in: `5c8e5fa`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 5c8e5fa, validate exit 0 and tests 166/166 claimed, no recorded run cited; acceptance 3/3: (1) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including desce… (2) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including style… (3) cd core && cargo test --release -- --test-threads=1 exited 0; whole core suite reported 166 passed, 0 failed (including 0 doc-test failures). — Independent verification: focused process guard and full Rust core suite passed.
 
 ### S3 — The PR CI checks the engine's contract without downloading the engine
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
 - **Gate**: type
@@ -75,8 +82,10 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 - ledger: {"activeMs":53812,"agent":"qwen-4-max","at":"2026-12-06T14:42:16.812Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S3/pr-ci-engine-contract","wallMs":53812}
 - shipped-in: `a0b3d67`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at a0b3d67, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run test:engine:status exited 0 with no provisioning/download in the status-only run; output reported the pin, 5 keys, 5 states, empty-home missing, and EN… — Independent verification: cheap status gate, PR core-suite placement, and full parity gate passed.
 
 ### S4 — The PR CI checks the engine's contract without downloading the engine
 - **Status**: retired
