@@ -2,12 +2,16 @@
 id: x-2cd0f203
 title: "The nightly is green again, and nothing is left behind"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T13:23:01.319Z
+last-transition-id: 65b37974-ba08-40a1-8bec-f39a48330ac1
+last-correlation-id: 65b37974-ba08-40a1-8bec-f39a48330ac1
+last-transition-from: ready
+last-transition-at: 2026-12-06T13:24:35.398Z
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
