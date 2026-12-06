@@ -463,21 +463,73 @@ fn base_tag(base: &str) -> String {
     format!("<base href=\"{base}\">")
 }
 
-/// Insert the base tag as the FIRST thing in the document, so it governs
-/// every relative reference that follows.
+/// The opening tag of an element, found by its STRUCTURE.
+///
+/// The document is not searched for a literal `<head>`: a head in capitals,
+/// a head with attributes and a head with a space before the bracket are all
+/// heads, and a document that writes them must still get its styles and its
+/// base. The returned span is the WHOLE opening tag, so the content can be
+/// inserted right after it.
+fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
+    let lower = html.to_ascii_lowercase();
+    let needle = format!("<{name}");
+    let mut from = 0usize;
+    while let Some(found) = lower[from..].find(&needle) {
+        let start = from + found;
+        let after = start + needle.len();
+        // The NAME must end here: `<header` is not a `<head`.
+        let ends_name = lower[after..]
+            .chars()
+            .next()
+            .map(|c| c == '>' || c == '/' || c.is_whitespace())
+            .unwrap_or(false);
+        if ends_name {
+            // The tag ends at the first '>' after the name.
+            let end = lower[after..].find('>')? + after + 1;
+            return Some((start, end));
+        }
+        from = after;
+    }
+    None
+}
+
+/// Insert the styles into the document's head, wherever the head is.
+///
+/// A document that declares its own structure KEEPS it: a head in capitals,
+/// a head with attributes and a head with a space before the bracket all get
+/// the styles, and a document that declares its html is never wrapped in
+/// another one.
+fn inject_style(src: &str, css: &str) -> String {
+    let style = format!("<style>{css}</style>");
+    if let Some((_, end)) = opening_tag(src, "head") {
+        return format!("{}{}{}", &src[..end], style, &src[end..]);
+    }
+    if let Some((_, end)) = opening_tag(src, "html") {
+        return format!("{}<head>{style}</head>{}", &src[..end], &src[end..]);
+    }
+    if let Some((start, _)) = opening_tag(src, "body") {
+        // The document declares its own body: the head goes BEFORE it, so
+        // the structure the caller wrote is kept.
+        return format!("{}<head>{style}</head>{}", &src[..start], &src[start..]);
+    }
+    // No structure at all: the document is wrapped in one.
+    format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+}
+
+/// Insert the base tag as the FIRST thing in the document's head, so it
+/// governs every relative reference that follows.
 fn inject_base(html: &str, base: &str) -> String {
     let tag = base_tag(base);
-    if let Some(idx) = html.find("<head>") {
-        let at = idx + "<head>".len();
-        return format!("{}
-{}{}", &html[..at], tag, &html[at..]);
+    if let Some((_, end)) = opening_tag(html, "head") {
+        return format!("{}{}{}", &html[..end], tag, &html[end..]);
     }
-    if let Some(idx) = html.find("<html>") {
-        let at = idx + "<html>".len();
-        return format!("{}
-<head>{tag}</head>{}", &html[..at], &html[at..]);
+    if let Some((_, end)) = opening_tag(html, "html") {
+        return format!("{}<head>{tag}</head>{}", &html[..end], &html[end..]);
     }
-    // No head and no html: the tag goes first, which is still early enough.
+    if let Some((start, _)) = opening_tag(html, "body") {
+        return format!("{}<head>{tag}</head>{}", &html[..start], &html[start..]);
+    }
+    // No structure at all: the tag goes first, which is still early enough.
     format!("{tag}\n{html}")
 }
 
@@ -520,10 +572,12 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
     let base = document_base_url(job, source_path.as_ref());
     let html = if css.is_empty() {
         src
-    } else if src.contains("<head>") {
-        src.replacen("<head>", &format!("<head>\n<style>{css}</style>"), 1)
     } else {
-        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+        // The styles reach the document wherever its head is: a head in
+        // capitals, a head with attributes and a head with a space before
+        // the bracket are all heads. A document that declares its own
+        // structure keeps it: it is never wrapped in another one.
+        inject_style(&src, &css)
     };
     let html = match &base {
         Some(base) => inject_base(&html, base),
