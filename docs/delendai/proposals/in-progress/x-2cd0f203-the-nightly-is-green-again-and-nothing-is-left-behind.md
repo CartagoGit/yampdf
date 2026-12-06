@@ -2,16 +2,16 @@
 id: x-2cd0f203
 title: "The nightly is green again, and nothing is left behind"
 kind: fix
-status: review
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T13:23:01.319Z
-last-transition-id: aef451c9-094e-4583-b897-4bd24e68c8e0
-last-correlation-id: aef451c9-094e-4583-b897-4bd24e68c8e0
-last-transition-from: in-progress
-last-transition-at: 2026-12-06T14:11:09.227Z
+last-transition-id: d444b64e-a6d7-4a68-b3c8-cb8e74920813
+last-correlation-id: d444b64e-a6d7-4a68-b3c8-cb8e74920813
+last-transition-from: review
+last-transition-at: 2026-12-06T14:28:16.472Z
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
@@ -62,6 +62,35 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - shipped-in: `fa2300ae111b`
 - review-state: in_review
 - review-implementer: qwen-4-max
+
+### S3 — The PR CI checks the engine's contract without downloading the engine
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
+- **Gate**: type
+- **Decisions**: The engine's status contract broke the NIGHTLY and nobody saw it until then: the PR CI runs the Rust suite and the fixtures, but never the gate that compares the engine's answer with the recorded oracle. The gate is now SPLIT: a cheap half that checks the pin and the status contract (the shape and the states, positive and negative) needs no download, and it runs in the PR CI on every change that touches the engine manager; the expensive half (the real provisioning, the tampered digest, the idempotence) stays in the nightly and the release. The cheap half is the one that would have caught this. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the gate) and `.github/workflows/pr.yml` (the job). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine:status` exits 0.
+- acceptance:
+  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
+
+### S4 — The PR CI checks the engine's contract without downloading the engine
+- **Status**: retired
+- **Retired**: the slice was added twice by mistake; the first copy carries the work
+- **DependsOn**: [S1, S3]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
+- **Gate**: type
+- **Decisions**: The engine's status contract broke the NIGHTLY and nobody saw it until then: the PR CI runs the Rust suite and the fixtures, but never the gate that compares the engine's answer with the recorded oracle. The gate is now SPLIT: a cheap half that checks the pin and the status contract (the shape and the states, positive and negative) needs no download, and it runs in the PR CI on every change that touches the engine manager; the expensive half (the real provisioning, the tampered digest, the idempotence) stays in the nightly and the release. The cheap half is the one that would have caught this. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the gate) and `.github/workflows/pr.yml` (the job). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine:status` exits 0.
+- acceptance:
+  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
+
+### S5 — The PR CI checks the engine's contract without downloading the engine
+- **Status**: retired
+- **Retired**: the slice was added twice by mistake; the first copy carries the work
+- **DependsOn**: [S1, S3, S4]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
+- **Gate**: type
+- **Decisions**: The engine's status contract broke the NIGHTLY and nobody saw it until then: the PR CI runs the Rust suite and the fixtures, but never the gate that compares the engine's answer with the recorded oracle. The gate is now SPLIT: a cheap half that checks the pin and the status contract (the shape and the states, positive and negative) needs no download, and it runs in the PR CI on every change that touches the engine manager; the expensive half (the real provisioning, the tampered digest, the idempotence) stays in the nightly and the release. The cheap half is the one that would have caught this. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the gate) and `.github/workflows/pr.yml` (the job). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine:status` exits 0.
+- acceptance:
+  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 
 ## acceptance
 
