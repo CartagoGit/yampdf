@@ -66,6 +66,7 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release --test styles_service_spec -- --test-threads=1` exits 0 and the spec proves a stylesheet that cannot be read is COMPILE_FAILED and not a panic: a directory in place of a file, a file without permissions and a file that vanished are all refused with the stable code"
   - "`cd core && cargo test --release --test styles_service_spec -- --test-threads=1` exits 0 and the spec proves the compiler is bounded: a compiler that never answers is refused with a timeout instead of hanging the caller"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":159393,"agent":"qwen-4-max","at":"2026-12-06T03:55:40.393Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S3/styles-panics","wallMs":159393}
 
 ### S4 — A field of the wrong type is refused, not ignored
 - **Status**: pending
