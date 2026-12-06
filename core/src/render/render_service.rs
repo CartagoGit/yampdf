@@ -130,6 +130,22 @@ struct EngineGuard {
 }
 
 impl EngineGuard {
+    /// A guard that owns the profile directory and NOTHING else yet.
+    ///
+    /// The directory is created BEFORE the engine is started, so there is a
+    /// moment in which it exists and nobody owns it — and that moment is
+    /// exactly when the spawn fails. The guard is made FIRST, with the
+    /// directory and no process, so the directory is owned from the moment
+    /// it exists.
+    fn with_profile(profile_dir: PathBuf) -> Self {
+        Self { proc: None, profile_dir: Some(profile_dir) }
+    }
+
+    /// The guard takes the process that was started.
+    fn with_process(&mut self, proc: Child) {
+        self.proc = Some(proc);
+    }
+
     fn new(proc: Child, profile_dir: PathBuf) -> Self {
         Self { proc: Some(proc), profile_dir: Some(profile_dir) }
     }
@@ -183,12 +199,24 @@ impl RenderSession {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
-        let proc = spawn_engine(&chrome, &args).map_err(|e| {
-            YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display()))
-        })?;
+        // The guard owns the profile directory BEFORE the engine starts: the
+        // directory was created before the spawn, so a spawn that fails must
+        // leave nothing behind — and the guard is what removes it.
+        let mut guard = EngineGuard::with_profile(profile_dir.clone());
+        let proc = match spawn_engine(&chrome, &args) {
+            Ok(proc) => proc,
+            Err(e) => {
+                // The guard is dropped here: the directory goes with it.
+                return Err(YamPdfError::new(
+                    ENGINE_UNAVAILABLE,
+                    "render",
+                    format!("spawn {}: {e}", chrome.display()),
+                ));
+            }
+        };
         // From here on the engine and its profile belong to the guard: every
         // path that fails cleans them up.
-        let mut guard = EngineGuard::new(proc, profile_dir.clone());
+        guard.with_process(proc);
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
         let mut proc = guard.proc.as_mut().expect("the guard holds the engine");

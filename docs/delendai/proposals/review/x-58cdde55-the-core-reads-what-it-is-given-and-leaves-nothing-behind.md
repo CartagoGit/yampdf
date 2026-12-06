@@ -2,16 +2,16 @@
 id: x-58cdde55
 title: "The core reads what it is given, and leaves nothing behind"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T15:09:42.580Z
-last-transition-id: 83df70fa-9882-4453-839a-a7becc04dcc9
-last-correlation-id: 83df70fa-9882-4453-839a-a7becc04dcc9
-last-transition-from: ready
-last-transition-at: 2026-12-06T15:51:43.454Z
+last-transition-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
+last-correlation-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
+last-transition-from: in-progress
+last-transition-at: 2026-12-06T15:55:14.023Z
 ---
 
 # x-58cdde55 — The core reads what it is given, and leaves nothing behind
@@ -35,7 +35,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
 - global_gate: none
 
 ### S1 — The document's head is found by its structure, not by a substring
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/render_stage_structural_spec.rs`
 - **Gate**: type
 - **Decisions**: The search SKIPS what is not a tag: a comment, a doctype, a closing tag, and the content of a script or a style element. It also finds the END of a tag by its QUOTES, so an attribute that holds a '>' does not end the tag in the middle of the value. A head that is only mentioned inside a comment is not the document's head. SOURCE FILE: `core/src/render/render_service.rs` (the structural search for the head). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/render_stage_structural_spec.rs`.
@@ -44,9 +44,12 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test render_stage_structural_spec -- --test-threads=1` exits 0 and the spec proves a head whose attribute holds a '>' is read whole: the styles land after the tag, never inside the attribute value"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":245614,"agent":"qwen-4-max","at":"2026-12-06T15:51:58.614Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S1/structural-head","wallMs":245614}
+- shipped-in: `80eba9b5c784`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — A path, a margin and a gap of the wrong type are refused, not emptied
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/worker_types_spec.rs`
 - **Gate**: type
 - **Decisions**: The worker's operations REFUSE a field of the wrong type with INVALID_INPUT and NAME the field: a number where a path belongs is not an empty path, it is a job the caller wrote wrong. The same holds for the margin and the gap of a compose. The answer RESOURCE_MISSING is kept for a path that is a string and names nothing — that is the error the caller can act on. SOURCE FILE: `core/src/transport/worker_service.rs` (the operations that read the paths, the margin and the gap). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/transport/worker_service.rs` is read as `src/transport/worker_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/worker_types_spec.rs`.
@@ -55,9 +58,12 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test worker_types_spec -- --test-threads=1` exits 0 and the spec proves a path of the RIGHT type that names nothing is still RESOURCE_MISSING: the two refusals are told apart"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":364899,"agent":"qwen-4-max","at":"2026-12-06T15:54:22.899Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S2/worker-types","wallMs":364899}
+- shipped-in: `79241661a37f`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S3 — The engine's profile directory is owned before the engine is started
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/engine_profile_spec.rs`
 - **Gate**: type
 - **Decisions**: The guard that removes the profile directory exists BEFORE the engine is started, so it owns the directory from the moment it is created: a spawn that fails leaves nothing behind. The guard gains the ability to hold a directory with no process yet — the case that happens exactly when the spawn fails. SOURCE FILE: `core/src/render/render_service.rs` (the engine guard and the profile directory). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/engine_profile_spec.rs`.
@@ -65,6 +71,10 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test engine_profile_spec -- --test-threads=1` exits 0 and the spec proves the profile directory is owned BEFORE the engine starts: a spawn that fails leaves NO directory behind"
   - "`cd core && cargo test --release --test engine_profile_spec -- --test-threads=1` exits 0 and the spec proves a session that ends removes its profile directory, as it always did"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":402859,"agent":"qwen-4-max","at":"2026-12-06T15:55:13.859Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S3/profile-guard","wallMs":402859}
+- shipped-in: `7dfd3858de8b`
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
