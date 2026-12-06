@@ -16,6 +16,7 @@ shipped-in:
   - "cec0a48b4e9f074a1867319b6d1a952450cde155"
   - "1b16cff51e2bf5595e5d3387fb3193af06ae2c50"
   - "761c26c9e40b7e785a8d98f6349a11c229cbf585"
+  - "a85c4bbee6444cc01dc90e343a78be9841d86d8a"
 ---
 
 # x-59276a7f — The core refuses what it does not understand, and leaves nothing behind
@@ -88,7 +89,7 @@ An independent audit read the core and found five places where the truth is not 
 - review-log: approved by gpt-5.6-luna — verified at 761c26c9e40b, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 5 passed, 0 failed, 0 ignored in styles_service_spec, covering directory, no-permission, vanished, missing, and non-panicking refusal cases. (2) exit=0; 5 passed, 0 failed, 0 ignored in styles_service_spec, including the never-answers timeout case. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused styles service spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S4 — A field of the wrong type is refused, not ignored
-- **Status**: review
+- **Status**: done
 - **Files**: `core/tests/job_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: A field of the wrong type is REFUSED, never quietly ignored: a job that asks for the network to be waited for with a string would otherwise be rendered as if it had not asked, and the caller would never know. The rule is one per field: the type the schema declares is the type the job must carry, and the refusal names the field that is wrong. SOURCE FILE: `core/src/contract/job_contract.rs`. The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/contract/job_contract.rs` is read as `src/contract/job_contract.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/job_contract_spec.rs`.
@@ -98,8 +99,10 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":549480,"agent":"qwen-4-max","at":"2026-12-06T04:32:53.480Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S4/typed-fields","wallMs":549480}
 - shipped-in: `a85c4bbee644`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at a85c4bbee644, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 9 passed, 0 failed, 0 ignored in job_contract_spec, including all four named wrong-type fields. (2) exit=0; 9 passed, 0 failed, 0 ignored in job_contract_spec, including valid-field meaning and absent-field defaults. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused job contract spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S5 — The staged document is found by its structure, not by a substring
 - **Status**: review
