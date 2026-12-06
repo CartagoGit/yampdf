@@ -127,7 +127,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by minimax-m3.1-flash — verified at a6c5344ba7fb, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 4/4: (1) Independent review unit ran 100 pass / 0 fail across 7 preview files. (2) Both real browser scenarios passed all modal-fit, one-scroll-surface, action-reachability, collision, import/export/delete/update/apply assertions. (3) Runtime browser smoke passed: controls remained enabled; /api/pdf and download returned 200, %PDF and byte-identical content. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all declared S4 acceptance criteria from independent execution.
 
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S4]
 - **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
@@ -137,6 +137,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves draft edits, repeated zoom/fit changes and stale responses never blank, clear or replace the visible page set before the next complete render is ready."
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real browser and records that zoom/fit state changes within 250ms while the PDF is already available, with no full-canvas blank frame and no layout shift."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ### S6 — Migrate the preview source to SCSS and small Preact components
 - **Status**: pending
