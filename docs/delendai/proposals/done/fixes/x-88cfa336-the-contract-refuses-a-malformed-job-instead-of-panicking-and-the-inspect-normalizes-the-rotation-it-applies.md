@@ -2,16 +2,16 @@
 id: x-88cfa336
 title: "The contract refuses a malformed job instead of panicking, and the inspect normalizes the rotation it applies"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T21:17:48.831Z
-last-transition-id: 7eb0f8df-4eeb-4318-a487-5104dd5a650a
-last-correlation-id: 7eb0f8df-4eeb-4318-a487-5104dd5a650a
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T21:40:32.729Z
+last-transition-id: f51f4662-e251-4b8e-84a2-ee84e4055f32
+last-correlation-id: f51f4662-e251-4b8e-84a2-ee84e4055f32
+last-transition-from: review
+last-transition-at: 2026-12-06T01:24:12.994Z
 shipped-in:
   - "a7b1fc1f090e"
   - "23b2fab1678dfa6bb0b559bd5dc34eed2ba83da1"
