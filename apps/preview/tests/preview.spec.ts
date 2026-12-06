@@ -263,6 +263,9 @@ describe('preview server (localhost only, real core)', () => {
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
 		expect(serverText).toContain("compileAsync(join(HERE, '../client/styles/style.scss')");
+		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')");
+		expect(serverText).toContain("join(APP_ROOT, 'node_modules/pdfjs-dist')");
+		expect(serverText).not.toContain("join(ROOT, 'node_modules/pdfjs-dist");
 		expect(existsSync(join(import.meta.dir, '../src/client/styles/style.scss'))).toBe(true);
 		expect(existsSync(join(import.meta.dir, '../src/client/styles/style.css'))).toBe(false);
 		expect(existsSync(join(import.meta.dir, '../src/client/app.js'))).toBe(false);
