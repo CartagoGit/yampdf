@@ -49,10 +49,12 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":20588,"agent":"qwen-4-max","at":"2026-12-05T22:27:46.588Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S1/classify-timeout","wallMs":20588}
 - shipped-in: `cdcf5e3b7b6f`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; 4/4 pass, including the socket timeout case expecting RENDER_TIMEOUT (2) verified: both runs exited 0; the spec checks missing engine as ENGINE_UNAVAILABLE and reset/broken pipe as IO_ERROR (3) verified: full core suite exited 0, 118/118 passed — Verified the classifier change and its regression cases; no listed non-goal or out-of-scope regression found.
 - review-log: resubmitted by qwen-4-max — resubmitted; 1 standing approval(s) void (gpt-6-luna) — they were given for a different state of the code
+- review-log: approved by gpt-5.6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) Ran `cd core && cargo test --release --test errors_classification_spec -- --test-threads=1`; exit 0 with 4 passed, 0 failed, including the socket timeout class… (2) Ran the same errors_classification_spec command; exit 0 with 4 passed, 0 failed, including ENGINE_UNAVAILABLE for missing engine cases and IO_ERROR for reset/b… (3) Ran `cd core && cargo test --release -- --test-threads=1`; exit 0 with 152 passed, 0 failed across the release core suite. — Verified the recorded timeout classification cases and the complete release core suite.
 
 ### S2 — The render waits for its deadline instead of reading a timeout as a broken pipe
 - **Status**: done
