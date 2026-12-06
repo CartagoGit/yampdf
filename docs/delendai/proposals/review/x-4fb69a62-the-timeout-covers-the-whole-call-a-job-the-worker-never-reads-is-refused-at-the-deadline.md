@@ -45,7 +45,7 @@ An independent audit read the three bindings and found that the PHP one promises
   - "`docker run --rm -v <repo>:/work -w /work -e YAMPDF_WORKER=/work/core/target/release/yampdf-worker yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the suite proves the refusal comes at the deadline: the call is refused in less than five seconds with a one-second deadline, and not waited on"
   - "`docker run --rm -v <repo>:/work -w /work -e YAMPDF_WORKER=/work/core/target/release/yampdf-worker yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the suite proves a healthy call is unaffected: a render is not cut short and the big job is delivered whole"
 - ledger: {"activeMs":30335,"agent":"qwen-4-max","at":"2026-12-05T22:19:30.335Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-4fb69a62-S1/php-write-deadline","wallMs":30335}
-- shipped-in: `a43d81a`
+- shipped-in: `80ad8ac7b371`
 - review-state: in_review
 - review-implementer: qwen-4-max
 - review-log: requested_changes by gpt-6-luna — Please update the slice shipped-in evidence to the commit that contains the complete nonblocking, deadline-aware chunked write, or include that change in the reviewed delivery. Reproduce the mismatch with git show 710b1ec:bindings/php/src/Client.php: it still performs fwrite($pipes[0], $input) before closing stdin. The current checkout passes only because later checkpoint a43d81a adds the loop, stream_select, and write-time timeout handling. Acceptance must hold at the commit recorded as shipped-in.
