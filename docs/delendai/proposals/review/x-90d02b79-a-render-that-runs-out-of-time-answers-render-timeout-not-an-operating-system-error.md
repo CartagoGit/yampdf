@@ -67,8 +67,8 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
 - shipped-in: `8b4bdc7ce9da`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at 222b69f9bcb4, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; the real-engine never-answer case returned RENDER_TIMEOUT within 30 seconds (2) verified: both runs exited 0; the real-engine quick render returned a PDF (3) verified: full core suite exited 0, 118/118 passed — Verified both real-engine wait paths and the suite; the timeout value, engine lifecycle, and other error codes remain unchanged.
+- review-log: resubmitted by qwen-4-max — resubmitted; 1 standing approval(s) void (gpt-6-luna) — they were given for a different state of the code
 
 ## acceptance
 
