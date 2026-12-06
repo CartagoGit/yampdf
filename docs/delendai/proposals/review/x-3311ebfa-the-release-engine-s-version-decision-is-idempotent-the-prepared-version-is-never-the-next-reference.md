@@ -46,7 +46,7 @@ An independent audit re-read the Release Engine's version decision and found tha
   - "`bun test tools/scripts/release/engine/tests/` exits 0 and the test proves a version never DECREASES: a manifest that already carries something newer than the computed version keeps it"
   - "`bun run validate` exits 0 (the whole gate is green)"
 - ledger: {"activeMs":24753,"agent":"qwen-4-max","at":"2026-12-05T04:54:40.753Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-3311ebfa-S1/idem","wallMs":24753}
-- shipped-in: `70e48792796e`
+- shipped-in: `76eb916140b5`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
