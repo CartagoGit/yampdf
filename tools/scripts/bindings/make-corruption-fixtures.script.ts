@@ -17,6 +17,7 @@
 //   length_string.bin     the payloadLength is a string, not a number
 //   length_negative.bin   the payloadLength is negative
 //   length_fractional.bin the payloadLength is a fraction
+//   length_missing.bin    the payloadLength is not there at all
 //   unknown_kind.bin      the header names a kind the protocol does not define
 //   header_too_large.bin  the header announces more than the cap allows
 //
@@ -54,7 +55,10 @@ function wholeFrame(payload: string): Buffer {
         return frame({ ok: true, kind: 'pdf', payloadLength: bytes.length }, bytes);
 }
 
-const PDF_HEADER: Record<string, unknown> = { ok: true, kind: 'pdf' };
+// A frame that carries NOTHING still announces ZERO bytes: a frame that
+// says "ok" and names no length at all is a frame that lies about what it
+// carries, and that is its own corruption (the length_missing fixture).
+const PDF_HEADER: Record<string, unknown> = { ok: true, kind: 'pdf', payloadLength: 0 };
 
 /** The cap the parsers enforce on a header: JSON metadata, not a document. */
 const HEADER_CAP = 64 * 1024;
@@ -88,6 +92,9 @@ const FIXTURES: Record<string, Buffer> = {
         length_negative: frame({ ok: true, kind: 'pdf', payloadLength: -5 } as never, Buffer.alloc(0)),
         // The payloadLength is a fraction: the slice would be truncated.
         length_fractional: frame({ ok: true, kind: 'pdf', payloadLength: 1.5 } as never, Buffer.alloc(0)),
+        // The payloadLength is NOT THERE: the frame says "ok" and names no
+        // length, so it lies about carrying a document.
+        length_missing: frame({ ok: true, kind: 'pdf' }, Buffer.alloc(0)),
         // The header names a kind the protocol does not define.
         unknown_kind: frame({ ok: true, kind: 'executable', payloadLength: 0 }, Buffer.alloc(0)),
         // The header announces more than the cap allows.
@@ -118,6 +125,7 @@ const MALFORMED_HEADER = new Set([
         'length_string',
         'length_negative',
         'length_fractional',
+        'length_missing',
         'unknown_kind',
         'header_too_large',
 ]);

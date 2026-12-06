@@ -228,7 +228,15 @@ final class Client
             // The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
             // slice arithmetic throw, a fraction truncates it and a negative
             // one produces an empty payload where a document was announced.
-            $plen = $header['payloadLength'] ?? 0;
+            // A MISSING length is refused too: a frame that says "ok" and
+            // names no length is a frame that lies about carrying a
+            // document, and reading it as an empty payload hands the caller
+            // a document with no pages.
+            if (!array_key_exists('payloadLength', $header)) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'the frame header announces no payload length');
+            }
+            $plen = $header['payloadLength'];
             if (!is_int($plen) || $plen < 0) {
                 throw new YamPdfException('IO_ERROR', 'worker',
                     'the frame header announces an invalid payload length: '

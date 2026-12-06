@@ -168,7 +168,14 @@ def parse_frames(buf: bytes, expected: int) -> list:
         # The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
         # slice arithmetic throw, a fraction truncates it and a negative one
         # produces an empty payload where a document was announced.
-        plen = header.get("payloadLength", 0)
+        # A MISSING length is refused too: a frame that says "ok" and names
+        # no length is a frame that lies about carrying a document, and
+        # reading it as an empty payload hands the caller a document with no
+        # pages.
+        if "payloadLength" not in header:
+            raise YamPdfError("IO_ERROR", "worker",
+                              "the frame header announces no payload length")
+        plen = header["payloadLength"]
         if isinstance(plen, bool) or not isinstance(plen, int) or plen < 0:
             raise YamPdfError("IO_ERROR", "worker",
                               "the frame header announces an invalid payload "
