@@ -8,6 +8,7 @@ use std::io::{Read, Write};
 use serde_json::{json, Value};
 
 use crate::contract::errors_constant::YamPdfError;
+use crate::contract::job_contract::CONTRACT_VERSION;
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{inspect, merge, split};
 use crate::render::planner_service::{execute, PlannerOptions};
@@ -42,6 +43,26 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         Err(_) => return err_frame("INVALID_INPUT", "worker", "request is not valid JSON"),
     };
     let op = job.get("operation").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+    // The contract version is the promise that the caller and the core
+    // speak the same language. The render operations reach the planner,
+    // which checks it; the operations that answer on their own must check
+    // it too, or a client that speaks another version gets answers for
+    // requests it does not understand.
+    //
+    // The SAVE is a TRANSPORT operation, not a job: it carries bytes and
+    // a path, and it declares no version.
+    if op != "save" {
+        let version = job.get("contractVersion").and_then(|v| v.as_u64());
+        if version != Some(CONTRACT_VERSION) {
+            return err_frame(
+                "INVALID_INPUT",
+                &op,
+                &format!(
+                    "contractVersion must be {CONTRACT_VERSION} (contract v{CONTRACT_VERSION}), the job says {version:?}"
+                ),
+            );
+        }
+    }
     let result: Result<Vec<u8>, YamPdfError> = (|| {
         if op == "repeat" {
             if let Some(rep) = job.get("repeat") {
