@@ -1,0 +1,42 @@
+export function PdfViewerComponent() {
+	return (
+		<>
+			<div className="panel-head">
+				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
+			</div>
+			<div className="result-body">
+				<div className="viewer-workspace">
+					<div className="viewer-bar">
+						<div className="viewer-caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
+						<div className="viewer-tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
+							<button id="zoomOut" className="icon-btn" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span className="button-icon" data-ui-icon="zoom-out" /></button>
+							<span id="zoomLevel" className="zoom-level" aria-live="polite">100%</span>
+							<button id="zoomIn" className="icon-btn" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span className="button-icon" data-ui-icon="zoom-in" /></button>
+							<button id="fitWidth" className="icon-btn" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" aria-pressed="true" disabled><span className="button-icon" data-ui-icon="fit-width" /></button>
+							<button id="fitPageHeight" className="icon-btn" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" aria-pressed="false" disabled><span className="button-icon" data-ui-icon="fit-page-height" /></button>
+							<button id="fitAllPages" className="icon-btn" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" aria-pressed="false" disabled><span className="button-icon" data-ui-icon="fit-all-pages" /></button>
+							<button id="resetView" className="icon-btn" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
+							<span className="vsep" aria-hidden="true" />
+							<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
+							<button id="save" className="icon-btn" data-i18n-title="saveBtn" data-i18n-aria-label="saveBtn" title="Save PDF…" aria-label="Save PDF…" disabled><span className="button-icon" data-ui-icon="save" /></button>
+							<a id="openPdf" className="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
+							<a id="downloadPdf" className="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
+						</div>
+					</div>
+					<div id="viewer" className="frame-wrap" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
+						<div id="pages" className="pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview" />
+						<div id="frameEmpty" className="frame-empty">
+							<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" /><path d="M14 2v6h6" /><path d="M9 13h6M9 17h6" /></svg>
+							<span data-i18n="emptyPreview">The rendered PDF will appear here</span>
+						</div>
+					</div>
+				</div>
+				<aside className="measure-rail" aria-labelledby="measurementsTitle">
+					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
+					<p id="measurementState" className="measurement-state" hidden />
+					<table id="measures"><tbody /></table>
+				</aside>
+			</div>
+		</>
+	);
+}
