@@ -2,18 +2,19 @@
 id: x-bfb09d23
 title: "The orphan check must not fail the gate for a reason that has nothing to do with the code"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:29:03.897Z
-last-transition-id: 4f3c9a87-63da-48a1-8357-d566909255dd
-last-correlation-id: 4f3c9a87-63da-48a1-8357-d566909255dd
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T16:39:44.719Z
+last-transition-id: f7579b57-c9c5-40b4-bad6-dd836cf64988
+last-correlation-id: f7579b57-c9c5-40b4-bad6-dd836cf64988
+last-transition-from: review
+last-transition-at: 2026-12-06T05:07:12.491Z
 shipped-in:
   - "ebd55db0087b"
+  - "a826a6bd425b6d675f9c4f1ffd27559977bbf73f"
 ---
 
 # x-bfb09d23 — The orphan check must not fail the gate for a reason that has nothing to do with the code
@@ -52,10 +53,12 @@ The worker parity gate failed on a machine under load with three timeouts, and t
 - shipped-in: `a826a6bd425b`
 - ledger: {"activeMs":37000,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1867054}
 - ledger: {"activeMs":600000,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":22391313}
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-6-luna — verified at ebd55db0087b, validate exit 0 and tests 86/86 claimed, no recorded run cited; acceptance 4/4: (1) verified in the TypeScript contract helper source and in all four successful worker gate runs; the suite passed 25 tests and its fake leftover was detected (2) verified in the Python contract helper source and in all four successful worker gate runs; the suite passed 19 tests and its fake leftover was detected (3) verified in the PHP contract helper source and in all four successful worker gate runs; a direct contract run passed all 42 checks including leftover detection (4) verified in the parity script source and all four successful worker gate runs; its self-proof detected the copied fake engine and the gate ended with a clean o… — Reviewed all four acceptance items and non-goals; four bun run test:worker executions exited 0 (TS 25, Python 19, PHP 42; 86 total). The real leftover-engine proofs passed and final orphan scans were clean.
 - review-log: resubmitted by qwen-4-max — resubmitted; 1 standing approval(s) void (gpt-6-luna) — they were given for a different state of the code
+- review-log: approved by gpt-5.6-luna — verified at a826a6bd425b, validate exit 0 and tests 86/86 claimed, no recorded run cited; acceptance 4/4: (1) Ran `bun run test:worker`; exit 0, reporting `TS: 25 pass`; the TypeScript orphan proof found its real leftover engine, and the final orphan scan was empty. (2) Ran `bun run test:worker`; exit 0, reporting `Python: 19 tests OK`; the Python orphan proof found its real leftover engine, and the final orphan scan was empty. (3) Ran `bun run test:worker`; exit 0, reporting PHP all checks; the required toolbox PHP contract run independently passed 42/42 checks, including the real-leftov… (4) Ran `bun run test:worker`; exit 0 with `WORKER PARITY PASS` and `the orphan check finds a real leftover engine`; the required final `/proc`/`ps` scan returned … — Independent run: test:worker exit 0; TS 25, Python 19, PHP 42; native parity passed and final orphan scan was empty.
 
 ## acceptance
 
