@@ -1,4 +1,4 @@
-export const SDK_LANGUAGES = ['ts', 'js', 'php', 'python', 'c'] as const;
+export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'php', 'python', 'c'] as const;
 export type SdkLanguage = typeof SDK_LANGUAGES[number];
 export type PreviewOperation = 'off' | 'count' | 'data';
 
@@ -92,6 +92,36 @@ function cString(value: string): string {
 	return JSON.stringify(value);
 }
 
+export function browserJob(operation: PreviewOperation, input: SdkExampleInput): Record<string, unknown> {
+	if (operation === 'count') {
+		return { contractVersion: 0, operation: 'repeat', ...source(input), repeat: { count: input.count } };
+	}
+	if (operation === 'data') {
+		const documents = dataValue(input.dataJson).map((item, index) => ({
+			contractVersion: 0,
+			operation: 'render',
+			html: `<main>${typeof item === 'object' && item && 'name' in item ? String((item as { name: unknown }).name) : index}</main>`,
+			styles: [{ type: input.styleType ?? 'css', content: input.css }],
+			size: input.size,
+		}));
+		return { contractVersion: 0, operation: 'renderBatch', documents };
+	}
+	return { contractVersion: 0, operation: 'render', ...source(input) };
+}
+
+function browserExample(operation: PreviewOperation, input: SdkExampleInput): string {
+	const job = JSON.stringify(browserJob(operation, input), null, 2);
+	return `const job = ${job};
+const response = await fetch('/api/render', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(job),
+});
+if (!response.ok) throw new Error(await response.text());
+const pdfUrl = URL.createObjectURL(await response.blob());
+window.open(pdfUrl, '_blank', 'noopener');`;
+}
+
 function cJob(operation: PreviewOperation, input: SdkExampleInput): string {
 	if (operation === 'count') {
 		return JSON.stringify({ contractVersion: 0, operation: 'repeat', ...source(input), repeat: { count: input.count } });
@@ -122,6 +152,7 @@ export function sdkExample(language: SdkLanguage, operation: PreviewOperation, i
 		case 'php': return phpExample(operation, input);
 		case 'python': return pythonExample(operation, input);
 		case 'c': return cExample(operation, input);
+		case 'web-ts': return browserExample(operation, input);
 		case 'js': case 'ts': return tsExample(operation, input);
 	}
 }

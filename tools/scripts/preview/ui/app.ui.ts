@@ -100,6 +100,7 @@ const sdkSetup = $<HTMLParagraphElement>('sdkSetup');
 const sdkFileTabs = $<HTMLDivElement>('sdkFileTabs');
 const sdkModeInline = $<HTMLButtonElement>('sdkModeInline');
 const sdkModeFiles = $<HTMLButtonElement>('sdkModeFiles');
+const codeStateGroup = $<HTMLSpanElement>('codeStateGroup');
 const codeState = $<HTMLSpanElement>('codeState');
 const codeStateText = $<HTMLSpanElement>('codeStateText');
 
@@ -118,6 +119,7 @@ let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: st
 let lastPdf: ArrayBuffer | null = null;
 let zoom = 1;
 let fitMode: PdfFitMode = 'width';
+let finalPdf: ArrayBuffer | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
@@ -143,7 +145,7 @@ let sdkMode: SdkSourceMode = 'inline';
 let sdkFiles: SdkSourceFile[] = [];
 let selectedSdkFile = '';
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
-const ZOOM_MIN = 0.4, ZOOM_MAX = 4;
+const ZOOM_MIN = 1, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
@@ -175,7 +177,9 @@ function wireFoldouts(): void {
 	});
 }
 function renderCodeState(): void {
+	codeStateGroup.className = `code-state-group ${lastCodeState.kind}`;
 	codeState.className = `code-state ${lastCodeState.kind}`;
+	codeState.setAttribute('aria-busy', String(lastCodeState.kind === 'busy'));
 	codeStateText.textContent = t(lastCodeState.key, lang);
 }
 function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
@@ -187,7 +191,8 @@ function highlightSdkFile(file: SdkSourceFile): string {
 	if (file.language === 'html') return highlightHtml(file.content);
 	if (file.language === 'css' || file.language === 'scss' || file.language === 'sass') return highlightCss(file.content);
 	if (file.language === 'json') return highlightJson(file.content);
-	return highlightSdk(file.content, file.language as SdkLanguage);
+	const language = file.language === 'web-ts' ? 'ts' : file.language;
+	return highlightSdk(file.content, language as Exclude<SdkLanguage, 'web-ts'>);
 }
 function renderSdkFile(path: string): void {
 	const file = sdkFiles.find((candidate) => candidate.path === path);
@@ -259,6 +264,8 @@ function applyI18n(): void {
 		const key = el.getAttribute('data-i18n-aria-label') as StringKey;
 		if (key in STRINGS) el.setAttribute('aria-label', t(key, lang));
 	});
+	$<HTMLOptGroupElement>('sdkBackendGroup').label = t('sdkBackendGroup', lang);
+	$<HTMLOptGroupElement>('sdkBrowserGroup').label = t('sdkBrowserGroup', lang);
 	document.title = t('title', lang);
 	renderMeasures();
 	renderPageSummary();
@@ -410,9 +417,13 @@ function selectTemplateRecord(id: string): void {
 	};
 	exampleName.value = entry.kind === 'saved' ? templateRecordName(entry.record) : '';
 	templateLoadBtn.disabled = entry.kind === 'actual';
+	templateLoadBtn.classList.toggle('ghost', entry.kind === 'actual');
 	templateDeleteBtn.disabled = entry.kind === 'actual';
 	templateOverwrite.checked = false;
-	$<HTMLButtonElement>('exampleConfirm').textContent = t(entry.kind === 'saved' ? 'updateTemplateBtn' : 'saveTemplateBtn', lang);
+	(templateOverwrite.closest('label') as HTMLElement).hidden = true;
+	const templateConfirm = $<HTMLButtonElement>('exampleConfirm');
+	templateConfirm.textContent = t(entry.kind === 'saved' ? 'updateTemplateBtn' : 'saveTemplateBtn', lang);
+	templateConfirm.classList.toggle('ghost', entry.kind === 'saved');
 	for (const button of Array.from(templateList.querySelectorAll<HTMLButtonElement>('button'))) {
 		const selected = button.dataset.templateId === id;
 		button.classList.toggle('is-selected', selected);
@@ -503,8 +514,12 @@ $<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
 		syncDropdowns();
 		setStatus('exampleSaved', 'ok', `: ${name}`);
 	} catch (error) {
-		if (error instanceof DuplicateRecordNameError) templateTransferStatus.textContent = t('templateNameExists', lang);
-		else templateTransferStatus.textContent = String((error as Error).message ?? error);
+		if (error instanceof DuplicateRecordNameError) {
+			templateTransferStatus.textContent = t('templateNameExists', lang);
+			(templateOverwrite.closest('label') as HTMLElement).hidden = false;
+		} else {
+			templateTransferStatus.textContent = String((error as Error).message ?? error);
+		}
 		exampleName.focus();
 	}
 });
@@ -610,17 +625,21 @@ function sizeValue(): PageSize | null {
 function renderMeasures(): void {
 	if (!lastMeasures) {
 		measurementState.hidden = true;
+		measures.replaceChildren();
 		return;
 	}
 	const j = lastMeasures;
 	measurementState.hidden = false;
 	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
-	const rows: [StringKey, string][] = [
-		['pages', String(j.pages)],
-		['pageSize', j.boxesMm.map((b) => `${b.w.toFixed(2)} × ${b.h.toFixed(2)}`).join('; ')],
-		['encrypted', j.encrypted ? t('yes', lang) : t('no', lang)],
-	];
-	measures.innerHTML = rows.map(([k, v]) => `<tr><th>${t(k, lang)}</th><td>${v}</td></tr>`).join('');
+	const rows: [string, string][] = [['pages', String(j.pages)]];
+	for (const [index, box] of j.boxesMm.entries()) {
+		rows.push([`${t('pageSingular', lang)} ${index + 1}`, `${box.w.toFixed(2)} × ${box.h.toFixed(2)} mm`]);
+	}
+	rows.push(['encrypted', j.encrypted ? t('yes', lang) : t('no', lang)]);
+	measures.innerHTML = rows.map(([key, value]) => {
+		const label = key in STRINGS ? t(key as StringKey, lang) : key;
+		return `<tr><th>${label}</th><td>${value}</td></tr>`;
+	}).join('');
 }
 /* ---------- repeat playground + independent data/media manager ---------- */
 const repeatModeSel = $<HTMLSelectElement>('repeatMode');
@@ -747,12 +766,14 @@ function selectDataPresetRecord(id: string): void {
 	dataEditorTa.value = selectedDataSnapshot.dataJson;
 	dataCallbackTa.value = selectedDataSnapshot.callback;
 	dataPresetName.value = entry.kind === 'saved' ? dataPresetRecordName(entry.record) : '';
-	dataLoadBtn.disabled = entry.kind === 'actual';
+	dataLoadBtn.disabled = false;
 	dataDeleteBtn.disabled = entry.kind === 'actual';
 	dataOverwrite.checked = false;
+	(dataOverwrite.closest('label') as HTMLElement).hidden = true;
 	dataConfirmBtn.textContent = t(entry.kind === 'saved' ? 'updateDataPreset' : 'saveDataPreset', lang);
+	dataConfirmBtn.classList.toggle('ghost', true);
 	for (const button of Array.from(dataPresetList.querySelectorAll<HTMLButtonElement>('button'))) {
-		const selected = button.dataset.dataPresetId === id;
+		const selected = button.dataset.presetId === id;
 		button.classList.toggle('is-selected', selected);
 		button.setAttribute('aria-selected', String(selected));
 	}
@@ -766,7 +787,7 @@ function renderDataPresetManager(): void {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
-		button.dataset.dataPresetId = entry.id;
+		button.dataset.presetId = entry.id;
 		button.setAttribute('role', 'option');
 		button.textContent = entry.kind === 'actual' ? t('actualEntry', lang) : dataPresetRecordName(entry.record);
 		return button;
@@ -927,8 +948,8 @@ function renderDataItemControls(): void {
 function syncRepeatVisibility(): void {
 	const mode = repeatModeSel.value;
 	countField.hidden = mode !== 'count';
-	dataFields.hidden = mode !== 'data';
-	if (mode === 'data') renderDataSummary();
+	dataFields.hidden = false;
+	renderDataSummary();
 }
 
 manageDataBtn.addEventListener('click', () => {
@@ -944,12 +965,16 @@ manageDataBtn.addEventListener('click', () => {
 $<HTMLButtonElement>('dataCancel').addEventListener('click', () => dataDialog.close());
 dataPresetList.addEventListener('click', (event) => {
 	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset-id]');
-	if (button?.dataset.dataPresetId) selectDataPresetRecord(button.dataset.dataPresetId);
+	if (button?.dataset.presetId) selectDataPresetRecord(button.dataset.presetId);
 });
 dataLoadBtn.addEventListener('click', () => {
-	const preset = loadUserDataPresets(storage).find((candidate) => candidate.id === selectedDataPresetId);
-	if (!preset) return;
-	applyRepeatPreset(preset.id, true);
+	const data = currentManagedData();
+	if (!data) { dataTransferStatus.textContent = t('repeatBadData', lang); return; }
+	repeatDataTa.value = dataEditorTa.value;
+	repeatTemplateTa.value = dataCallbackTa.value;
+	repeatPresetSel.value = 'custom';
+	renderDataSummary();
+	markPreviewDirty();
 	dataDialog.close();
 });
 dataDeleteBtn.addEventListener('click', () => {
@@ -976,19 +1001,15 @@ dataConfirmBtn.addEventListener('click', () => {
 			: saveUserDataPreset(storage, fields, { overwrite: dataOverwrite.checked });
 		if (!saved) throw new Error('Data preset is no longer available');
 		fillDataPresets();
-		if (!editingDataPresetId) {
-			repeatDataTa.value = dataEditorTa.value;
-			repeatTemplateTa.value = dataCallbackTa.value;
-			repeatPresetSel.value = 'custom';
-			markPreviewDirty();
-			renderDataSummary();
-		}
 		dataDialog.close();
 		setStatus('dataPresetSaved', 'ok', `: ${name}`);
 	} catch (error) {
-		dataTransferStatus.textContent = error instanceof DuplicateRecordNameError
-			? t('dataNameExists', lang)
-			: String((error as Error).message ?? error);
+		if (error instanceof DuplicateRecordNameError) {
+			dataTransferStatus.textContent = t('dataNameExists', lang);
+			(dataOverwrite.closest('label') as HTMLElement).hidden = false;
+		} else {
+			dataTransferStatus.textContent = String((error as Error).message ?? error);
+		}
 	}
 });
 
@@ -1186,11 +1207,11 @@ function scheduleLivePreview(): void {
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
 function markPreviewDirty(): void {
-	finalPdfReady = false;
 	measurementsCurrent = false;
+	finalPdfReady = finalPdf !== null;
 	renderMeasures();
-	saveBtn.disabled = true;
-	setViewerEnabled(Boolean(lastPdf), false);
+	saveBtn.disabled = !finalPdfReady;
+	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
 	void renderSdkExample();
 	scheduleLivePreview();
 }
@@ -1237,13 +1258,17 @@ async function renderLivePreview(): Promise<void> {
 
 renderBtn.addEventListener('click', async () => {
 	cancelAutoPreview();
+	setCodeState('previewUpdating', 'busy');
 	const job = await buildRepeatJob();
-	if (!job) return;
-	finalPdfReady = false;
+	if (!job) {
+		setCodeState('previewBlocked', 'error');
+		return;
+	}
 	measurementsCurrent = false;
 	renderMeasures();
-	saveBtn.disabled = true;
-	setViewerEnabled(Boolean(lastPdf), false);
+	finalPdfReady = finalPdf !== null;
+	saveBtn.disabled = !finalPdfReady;
+	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
 	renderBtn.disabled = true;
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
@@ -1252,13 +1277,13 @@ renderBtn.addEventListener('click', async () => {
 		const r = await fetch('/api/render', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
 		if (!r.ok) {
 			const j = await r.json() as { code: string; message: string };
+			setCodeState('previewBlocked', 'error');
 			setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
 			return;
 		}
 		lastPdf = await r.arrayBuffer();
+		finalPdf = lastPdf.slice(0);
 		const byteCount = lastPdf.byteLength;
-		zoom = 1;
-		fitMode = 'width';
 		await renderViewer();
 		finalPdfReady = true;
 		saveBtn.disabled = false;
@@ -1271,6 +1296,7 @@ renderBtn.addEventListener('click', async () => {
 		measurementsCurrent = true;
 		renderMeasures();
 	} catch (e) {
+		setCodeState('previewBlocked', 'error');
 		setStatus('errorPrefix', 'error', `: ${friendlyError(e)}`);
 		void health();
 	} finally {
@@ -1300,6 +1326,7 @@ function renderFitMode(): void {
 		button.setAttribute('aria-pressed', String(active));
 	}
 	pagesEl.dataset.fitMode = fitMode;
+	zoomOutBtn.disabled = !lastPdf || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 }
 function renderPageSummary(): void {
 	pageCount.hidden = lastPageCount === 0;
@@ -1343,11 +1370,17 @@ async function renderViewer(): Promise<void> {
 	renderPageSummary();
 }
 function setViewerEnabled(on: boolean, exportable = false): void {
-	for (const b of [zoomOutBtn, zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
+	for (const b of [zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
+	zoomOutBtn.disabled = !on || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
 }
 function applyZoom(z: number): void {
-	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+	if (z < ZOOM_MIN) {
+		fitMode = 'document-height';
+		zoom = 1;
+	} else {
+		zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
+	}
 	void renderViewer();
 }
 function applyFitMode(mode: PdfFitMode): void {
@@ -1417,11 +1450,11 @@ syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 applyRepeatPreset('product-label', false);
-// First visit: load the first built-in example so the tool is never empty.
-if (!localStorage.getItem('yampdf-visited')) {
-	localStorage.setItem('yampdf-visited', '1');
+// A refresh does not persist editor text, so an empty editor always starts
+// with a real, runnable example instead of a blank dead-end state.
+if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
+if (!html.value.trim() && !css.value.trim()) {
 	loadExample('label');
 	examplesSel.value = 'label';
-	setStatus('nothingYet');
 }
 void health();
