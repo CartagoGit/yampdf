@@ -12,6 +12,8 @@ last-transition-id: 01207546-1900-4223-b0e7-c4f41e7f732e
 last-correlation-id: 01207546-1900-4223-b0e7-c4f41e7f732e
 last-transition-from: in-progress
 last-transition-at: 2026-12-06T14:42:16.982Z
+shipped-in:
+  - "5c8e5fa"
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
@@ -50,7 +52,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - review-implementer: qwen-4-max
 
 ### S2 — The compiler's whole tree dies with the compiler, and the temporary directories are owned
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/process_guard_spec.rs`
 - **Gate**: type
 - **Decisions**: The compiler is started in its OWN PROCESS GROUP and the GROUP is killed when the deadline passes: killing the process that was started does not stop its descendants, and the descendants (docker, the compiler) hold the pipes open, so the reader threads can block forever. The temporary directories of the styles service are owned by a guard that removes them when the scope ends, whether the work succeeded or failed: the directory was created before the read that can fail, so the failure left it behind. SOURCE FILE: `core/src/styles/styles_service.rs` (the compiler's process and its staging directories). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/styles/styles_service.rs` is read as `src/styles/styles_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/process_guard_spec.rs`.
@@ -60,8 +62,10 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":74936,"agent":"qwen-4-max","at":"2026-12-06T14:11:08.936Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S2/process-group-guard","wallMs":726936}
 - shipped-in: `fa2300ae111b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 5c8e5fa, validate exit 0 and tests 166/166 claimed, no recorded run cited; acceptance 3/3: (1) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including desce… (2) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including style… (3) cd core && cargo test --release -- --test-threads=1 exited 0; whole core suite reported 166 passed, 0 failed (including 0 doc-test failures). — Independent verification: focused process guard and full Rust core suite passed.
 
 ### S3 — The PR CI checks the engine's contract without downloading the engine
 - **Status**: review
