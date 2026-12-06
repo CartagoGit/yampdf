@@ -2,16 +2,16 @@
 id: x-af2aa6c8
 title: "The repeated document holds ONE body — a repeat of 1000 pages must not write 1000 copies of the source"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T12:05:14.706Z
-last-transition-id: a5293ee0-aa65-40f5-a425-f172b482a639
-last-correlation-id: a5293ee0-aa65-40f5-a425-f172b482a639
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T12:23:42.163Z
+last-transition-id: 9fa24a01-4ee8-4956-8fdc-fbb712840d33
+last-correlation-id: 9fa24a01-4ee8-4956-8fdc-fbb712840d33
+last-transition-from: review
+last-transition-at: 2026-12-06T18:49:38.008Z
 shipped-in:
   - "11479879973bf421e3122dad782c6dc1c5ac1116"
 ---
@@ -50,7 +50,7 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated document keeps the DOCUMENT'S ORDER: a three-page document whose pages read A, B and C, repeated twice, gives six pages that read A B C A B C and not A A A B B B"
   - "`cd core && cargo test --release --test repeat_spec -- --test-threads=1` exits 0 and the spec proves the repeated page carries what the page INHERITS: the CropBox, the Rotate and the UserUnit the page tree gives the page are written on the repeated page, so the repeated document shows what the source shows"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- shipped-in: `398e56bfb008a4b0bfaeaccf23df2b6f9c4387fe`
+- shipped-in: `11479879973b`
 - ledger: {"activeMs":41424,"agent":"qwen-4-max","at":"2026-12-05T12:12:26.424Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S1/repeat-body","wallMs":41424}
 - ledger: {"activeMs":35570,"agent":"qwen-4-max","at":"2026-12-05T18:21:14.570Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-all/repeat-order","wallMs":1104570}
 - review-state: done
@@ -71,7 +71,7 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release --test repeat_memory_spec -- --test-threads=1` exits 0 and the spec proves the planner's repeat is refused when the TOTAL number of pages is too large: the bound is on the pages of the document multiplied by the count, and the message names that total"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":15304,"agent":"qwen-4-max","at":"2026-12-05T12:23:40.304Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S2/repeat-bytes","wallMs":15304}
-- shipped-in: `1b3b9fd7e7bc2d6bac67b864c12c7c0380fa6fac`
+- shipped-in: `11479879973b`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-5.6-luna
