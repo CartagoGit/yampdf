@@ -2,16 +2,16 @@
 id: x-90d02b79
 title: "A render that runs out of time answers RENDER_TIMEOUT, not an operating-system error"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T22:24:06.731Z
-last-transition-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
-last-correlation-id: 1912d0f3-0bf8-4096-acbd-b6d48e859ea5
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T22:42:48.587Z
+last-transition-id: 3006997e-a015-4306-937a-480dfe46718a
+last-correlation-id: 3006997e-a015-4306-937a-480dfe46718a
+last-transition-from: review
+last-transition-at: 2026-12-06T05:22:36.167Z
 shipped-in:
   - "cdcf5e3b7b6f"
   - "222b69f9bcb4a83f35b52b5daa3e9b8a6a6874ea"
