@@ -136,10 +136,17 @@ function checkEnglishRule(): void {
 function walkFiles(dir: string, acc: string[] = []): string[] {
 	if (!existsSync(dir)) return acc;
 	for (const name of readdirSync(dir)) {
-		if (name === 'node_modules' || name.startsWith('.')) continue;
-		const p = join(dir, name);
-		if (statSync(p).isDirectory()) walkFiles(p, acc);
-		else acc.push(p);
+		if (['node_modules', 'target', 'dist'].includes(name) || name.startsWith('.')) continue;
+		const path = join(dir, name);
+		let isDirectory = false;
+		try {
+			isDirectory = statSync(path).isDirectory();
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+			throw error;
+		}
+		if (isDirectory) walkFiles(path, acc);
+		else acc.push(path);
 	}
 	return acc;
 }
