@@ -384,6 +384,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& !byId('optionsFoldoutContent').hidden
 			&& byId('codeFoldoutContent').hidden;
 		const statusInFooter = Boolean(byId('footerStatus')?.closest('.f-session-status')?.contains(byId('health')));
+		const healthRect = byId('health').getBoundingClientRect();
+		const footerStatusRect = byId('footerStatus').getBoundingClientRect();
+		const healthCenter = healthRect.top + healthRect.height / 2;
+		const footerStatusCenter = footerStatusRect.top + footerStatusRect.height / 2;
+		const footerStatusBesideHealth = Math.abs(healthCenter - footerStatusCenter) <= 2
+			&& footerStatusRect.left - healthRect.right >= 4
+			&& footerStatusRect.left - healthRect.right <= 12;
 		const footerBefore = byId('appFooter').getBoundingClientRect();
 		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
@@ -583,6 +590,34 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& Math.abs(footerBefore.height - footerAfter.height) < 0.5;
 		const viewerStatusStable = Math.abs(viewerBefore.width - viewerAfter.width) < 0.5
 			&& Math.abs(viewerBefore.height - viewerAfter.height) < 0.5;
+		const footerStatus = byId('footerStatus');
+		const progress = document.querySelector('.viewer-progress-border');
+		const originalTheme = document.documentElement.dataset.theme;
+		const originalFooterClass = footerStatus.className;
+		const originalProgressClass = progress.className;
+		const noTransition = document.createElement('style');
+		noTransition.textContent = '* { transition: none !important; }';
+		document.head.append(noTransition);
+		const themeStateStyles = {};
+		for (const theme of ['brand', 'light', 'dark']) {
+			document.documentElement.dataset.theme = theme;
+			themeStateStyles[theme] = {};
+			for (const kind of ['idle', 'busy', 'ok', 'error']) {
+				footerStatus.className = 'footer-status-badge ' + kind;
+				progress.className = 'viewer-progress-border ' + kind;
+				const badgeStyle = getComputedStyle(footerStatus);
+				const progressStyle = getComputedStyle(progress);
+				themeStateStyles[theme][kind] = {
+					badgeColor: badgeStyle.color,
+					progressOpacity: progressStyle.opacity,
+					progressAnimation: progressStyle.animationName,
+				};
+			}
+		}
+		document.documentElement.dataset.theme = originalTheme;
+		footerStatus.className = originalFooterClass;
+		progress.className = originalProgressClass;
+		noTransition.remove();
 		stateObserver.disconnect();
 		checkpoint('done');
 		return {
@@ -590,9 +625,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			editorTabPersists,
 			editorTabsKeyboard,
 			statusInFooter,
+			footerStatusBesideHealth,
 			progressIsOverlay,
 			footerStatusStable,
 			viewerStatusStable,
+			themeStateStyles,
 			sdkToolbarAligned,
 			sdkSetupAligned,
 			sdkSetupReadable,
@@ -654,6 +691,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				editorTabPersists: true,
 				editorTabsKeyboard: true,
 				statusInFooter: true,
+				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
 				footerStatusStable: true,
 				viewerStatusStable: true,
@@ -685,6 +723,18 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
 			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
+			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
+			for (const theme of ['brand', 'light', 'dark']) {
+				expect(themeStateStyles[theme]).toHaveProperty('idle');
+				for (const kind of ['idle', 'busy', 'ok', 'error']) {
+					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
+				}
+			expect(Number(themeStateStyles[theme]!.idle!.progressOpacity)).toBe(0);
+			expect(Number(themeStateStyles[theme]!.busy!.progressOpacity)).toBe(1);
+			expect(Number(themeStateStyles[theme]!.ok!.progressOpacity)).toBeCloseTo(.42, 2);
+			expect(Number(themeStateStyles[theme]!.error!.progressOpacity)).toBeCloseTo(.9, 2);
+			expect(themeStateStyles[theme]!.busy!.progressAnimation).toContain('viewer-border-progress');
+			}
 			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
 			const expectedWidth = Number.parseFloat(size[0]);
 			const expectedHeight = Number.parseFloat(size[1]);

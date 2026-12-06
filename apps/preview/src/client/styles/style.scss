@@ -1463,7 +1463,15 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 	.f-copy,
 	.f-session-status,
 	.f-links { justify-self: center; }
-	.f-session-status { flex-wrap: wrap; }
+	.f-session-status {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) 152px;
+		width: min(100%, 360px);
+		gap: var(--space-2);
+	}
+	.f-session-status .f-note { grid-column: 1 / -1; justify-self: center; }
+	.f-session-status .health { width: 100%; min-width: 0; max-width: none; }
+	.f-session-status #healthText { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 }
 @media (max-width: 390px) {
 	.brandtext h1 { font-size: 1.1rem; }
