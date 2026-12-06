@@ -11,6 +11,7 @@ use std::time::{Duration, Instant};
 use crate::engine::engine_service::package_home;
 use crate::contract::errors_constant::{YamPdfError, COMPILE_FAILED, RESOURCE_MISSING, UNSUPPORTED_CAPABILITY};
 use crate::contract::job_contract::StyleSpec;
+use crate::io::process_guard::{ProcessGuard, TempDir};
 
 /// The compiler's own deadline. A compiler that never answers is refused
 /// instead of holding the caller forever.
@@ -41,12 +42,10 @@ fn stamp() -> String {
     format!("{:x}", std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_nanos())
 }
 
-fn stage_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
+fn stage_dir(prefix: &str) -> Result<TempDir, YamPdfError> {
     let base = package_home().join(".cache/yampdf/styles");
-    std::fs::create_dir_all(&base).map_err(|e| YamPdfError::new(COMPILE_FAILED, "styles", format!("cache mkdir: {e}")))?;
-    let p = base.join(format!("{prefix}{}", stamp()));
-    std::fs::create_dir(&p).map_err(|e| YamPdfError::new(COMPILE_FAILED, "styles", format!("stage mkdir: {e}")))?;
-    Ok(p)
+    TempDir::create(&base, &format!("{prefix}{}", stamp()))
+        .map_err(|e| YamPdfError::new(COMPILE_FAILED, "styles", format!("stage mkdir: {e}")))
 }
 
 fn resolve_style(file: &str, base_dir: Option<&str>) -> PathBuf {
@@ -72,12 +71,15 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
         return Err(YamPdfError::new(UNSUPPORTED_CAPABILITY, op, format!("style type {} needs a registered plugin", style.kind)));
     }
     let mut args: Vec<String> = Vec::new();
-    let mut staging: Option<PathBuf> = None;
+    // The staging directory is OWNED: it is removed when the scope ends,
+    // whether the work succeeded or failed. The directory was created
+    // BEFORE the read that can fail, so the failure used to leave it behind.
+    let mut staging: Option<TempDir> = None;
     let result = (|| -> Result<String, YamPdfError> {
         let input: PathBuf = if let Some(content) = &style.content {
             let st = stage_dir("inline-")?;
             let ext = if style.kind == "sass" { ".sass" } else { ".scss" };
-            let p = st.join(format!("inline{ext}"));
+            let p = st.path().join(format!("inline{ext}"));
             std::fs::write(&p, content).map_err(|e| YamPdfError::new(COMPILE_FAILED, op, format!("stage write: {e}")))?;
             staging = Some(st);
             p
@@ -90,10 +92,14 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
                 // file that vanished — is a COMPILE_FAILED error, never a
                 // panic that takes the caller of the library down with it.
                 let st = stage_dir("file-")?;
+                // The directory is owned BEFORE the read that can fail: a
+                // stylesheet that cannot be read leaves NO directory behind.
+                staging = Some(st);
+                let st = staging.as_ref().expect("the staging is owned");
                 let name = p.file_name().ok_or_else(|| {
                     YamPdfError::new(COMPILE_FAILED, op, format!("stylesheet has no file name: {}", p.display()))
                 })?;
-                let staged = st.join(name);
+                let staged = st.path().join(name);
                 let content = std::fs::read(&p).map_err(|e| {
                     YamPdfError::new(COMPILE_FAILED, op, format!("stylesheet cannot be read: {}: {e}", p.display()))
                 })?;
@@ -104,19 +110,21 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
                         for e in entries.flatten() {
                             let name = e.file_name().to_string_lossy().to_string();
                             if name.starts_with('_') && (name.ends_with(".scss") || name.ends_with(".sass") || name.ends_with(".css")) {
-                                let _ = std::fs::copy(e.path(), st.join(&name));
+                                let _ = std::fs::copy(e.path(), st.path().join(&name));
                             }
                         }
                     }
                 }
-                staging = Some(st);
                 staged
             } else { p }
         };
         args.push(input.to_string_lossy().to_string());
-        let load_base = staging.clone().unwrap_or_else(|| {
-            base_dir.map(PathBuf::from).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default())
-        });
+        let load_base = staging
+            .as_ref()
+            .map(|st| st.path().to_path_buf())
+            .unwrap_or_else(|| {
+                base_dir.map(PathBuf::from).unwrap_or_else(|| input.parent().map(Path::to_path_buf).unwrap_or_default())
+            });
         args.push("--no-source-map".into());
         args.push(format!("--load-path={}", load_base.display()));
         if style.kind == "sass" { args.push("--indented".into()); }
@@ -124,19 +132,20 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
         // answers must not hold the caller forever. The render's deadline
         // cannot help here — the compile happens before the render starts.
         let (program, prefix) = compiler(&root);
-        let mut child = Command::new(&program)
-            .args(&prefix)
-            .args(&args)
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::piped())
-            .spawn()
+        // The compiler is started in its OWN PROCESS GROUP: killing the
+        // process that was started does not stop its descendants (docker,
+        // the compiler itself), and a descendant that holds the pipes open
+        // keeps the reader threads blocked forever. The GROUP is killed.
+        let mut guard = ProcessGuard::start(&program, &[prefix, args].concat(), Stdio::null())
             .map_err(|e| YamPdfError::new(COMPILE_FAILED, op, format!("sass spawn: {e}")))?;
+        let child = guard.child_mut();
         // The pipes are drained WHILE the compiler runs: a compiler that fills
         // its output pipe would block on the write, and a wait that never sees
         // the exit would end as a timeout that never was.
         let out_pipe = child.stdout.take();
         let err_pipe = child.stderr.take();
+        // The guard owns the process from here: the wait and the kill are
+        // its own, and the group goes with it.
         let out_reader = std::thread::spawn(move || {
             let mut buf = Vec::new();
             if let Some(mut pipe) = out_pipe { let _ = pipe.read_to_end(&mut buf); }
@@ -148,26 +157,16 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
             buf
         });
         let deadline = Instant::now() + Duration::from_millis(compiler_timeout_ms());
-        let status = loop {
-            match child.try_wait() {
-                Ok(Some(status)) => break status,
-                Ok(None) => {}
-                Err(e) => {
-                    let _ = child.kill();
-                    let _ = child.wait();
-                    return Err(YamPdfError::new(COMPILE_FAILED, op, format!("sass wait: {e}")));
-                }
-            }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
+        let status = match guard.wait_until(deadline) {
+            Some(status) => status,
+            None => {
+                // The deadline passed: the whole group is gone with the guard.
                 return Err(YamPdfError::new(
                     COMPILE_FAILED,
                     op,
                     format!("sass compiler did not answer within {}ms (timeout)", compiler_timeout_ms()),
                 ));
             }
-            std::thread::sleep(Duration::from_millis(20));
         };
         let stdout = out_reader.join().unwrap_or_default();
         let stderr = err_reader.join().unwrap_or_default();
@@ -178,7 +177,10 @@ pub fn compile_style(style: &StyleSpec, base_dir: Option<&str>) -> Result<String
         }
         Ok(String::from_utf8_lossy(&stdout).to_string())
     })();
-    if let Some(st) = staging { let _ = std::fs::remove_dir_all(st); }
+    // The staging guard removed the directory when it was dropped: the
+    // directory was owned from the moment it was created, so the read that
+    // failed could not leave it behind.
+    drop(staging);
     result
 }
 
