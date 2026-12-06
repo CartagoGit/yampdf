@@ -115,6 +115,45 @@ fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
     Err(YamPdfError::new(IO_ERROR, "render", "cannot create staging dir"))
 }
 
+/// The engine and its profile, owned from the moment they exist.
+///
+/// Dropping a `Child` does NOT kill it: the process keeps running. A
+/// startup that fails AFTER the engine was spawned (the CDP URL is
+/// unreadable, the connection is refused, the handshake fails) used to
+/// return the error and leave the engine running and its profile on
+/// disk. This guard owns both from the start and cleans up when it is
+/// dropped; the session takes the ownership over only when the
+/// connection is complete.
+struct EngineGuard {
+    proc: Option<Child>,
+    profile_dir: Option<PathBuf>,
+}
+
+impl EngineGuard {
+    fn new(proc: Child, profile_dir: PathBuf) -> Self {
+        Self { proc: Some(proc), profile_dir: Some(profile_dir) }
+    }
+
+    /// The ownership moves to the session: nothing is cleaned up anymore.
+    fn release(mut self) -> (Child, PathBuf) {
+        let proc = self.proc.take().expect("the engine is there");
+        let dir = self.profile_dir.take().expect("the profile is there");
+        (proc, dir)
+    }
+}
+
+impl Drop for EngineGuard {
+    fn drop(&mut self) {
+        if let Some(mut proc) = self.proc.take() {
+            let _ = proc.kill();
+            let _ = proc.wait();
+        }
+        if let Some(dir) = self.profile_dir.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
 impl RenderSession {
     /// Start the pinned engine and attach to its browser-level CDP socket.
     pub fn start(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64) -> Result<Self, YamPdfError> {
@@ -144,11 +183,15 @@ impl RenderSession {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
-        let mut proc = spawn_engine(&chrome, &args).map_err(|e| {
+        let proc = spawn_engine(&chrome, &args).map_err(|e| {
             YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display()))
         })?;
+        // From here on the engine and its profile belong to the guard: every
+        // path that fails cleans them up.
+        let mut guard = EngineGuard::new(proc, profile_dir.clone());
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
+        let mut proc = guard.proc.as_mut().expect("the guard holds the engine");
         let stderr = proc.stderr.take().unwrap();
         let (tx, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
@@ -169,7 +212,6 @@ impl RenderSession {
             }
         });
         let ws_url = rx.recv_timeout(timeout).map_err(|_| {
-            let _ = proc.kill();
             YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")
         })?;
 
@@ -185,6 +227,9 @@ impl RenderSession {
         let (ws, _resp) = tungstenite::client(url, stream)
             .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
 
+        // The connection is complete: the session owns the engine and the
+        // profile from here on.
+        let (proc, profile_dir) = guard.release();
         let mut s = Self {
             proc,
             ws,
