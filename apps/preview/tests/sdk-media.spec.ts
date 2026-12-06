@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { highlightCallback, highlightJson } from './ui/highlight.ui.ts';
+import { highlightCallback, highlightJson } from '../src/client/highlight.ui.ts';
 import {
 	MAX_MEDIA_IMAGE_BYTES,
 	MEDIA_ARCHIVE_FORMAT,
@@ -10,9 +10,9 @@ import {
 	mediaAssetUrl,
 	parseMediaArchive,
 	resolveMediaReferences,
-} from './ui/media.ui.ts';
-import { SDK_LANGUAGES, type SdkExampleInput } from './ui/sdk-examples.ui.ts';
-import { sdkSourceSet } from './ui/sdk-files.ui.ts';
+} from '../src/client/media.ui.ts';
+import { SDK_LANGUAGES, type SdkExampleInput } from '../src/client/sdk-examples.ui.ts';
+import { sdkSourceSet } from '../src/client/sdk-files.ui.ts';
 
 const INPUT: SdkExampleInput = {
 	html: '<main><h1>Preview</h1></main>',

@@ -89,8 +89,8 @@
       ]
     },
     "preview": {
-      "title": "YamPdf preview inspector (developer tool, never published)",
-      "path": "tools/scripts/preview",
+      "title": "YamPdf preview inspector (developer app, never published)",
+      "path": "apps/preview",
       "kind": "typescript",
       "registry": null,
       "manifest": null,

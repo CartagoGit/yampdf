@@ -4,17 +4,18 @@
 // core via bun:ffi, measurements from the core inspect (lopdf, no Docker), saves
 // explicitly (no overwrite by default). Business data (HTML/PDF) stays in
 // memory only — never persisted automatically (product doc).
-// Tools convention §3.1 (TS + Bun). Launch: bun tools/scripts/preview/preview.script.ts
+// Tools convention §3.1 (TS + Bun). Launch: bun run preview
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
-import { nativeExecute, nativeInspect, NativeError, ensureNative } from './native.helper.ts';
+import { compileAsync } from 'sass';
+import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
 // Engine status comes from the native engine-manager bin.
-import { nativeEngineStatus } from './native.helper.ts';
+import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
-import { save as coreSave } from '../../../bindings/ts/src/index.ts';
+import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 
@@ -34,18 +35,24 @@ interface Session {
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	ensureNative(); // build the Rust core on demand (single deployable command)
 	const session: Session = { revision: 0, pdf: null, info: null };
-	const ROOT = join(HERE, '../../..');
+	const ROOT = join(HERE, '../../../..');
 
-	// Pre-build the browser bundle from TS sources (tools convention: logic in
-	// TS; the served JS is generated, never hand-written).
+	// Build application transports in memory: TSX → /app.js and SCSS → /style.css.
 	const bundle = await Bun.build({
-		entrypoints: [join(HERE, 'ui/app.ui.ts')],
+		entrypoints: [join(HERE, '../client/app.ui.tsx')],
 		target: 'browser',
 		format: 'esm',
+		jsx: {
+			factory: 'h',
+			fragment: 'Fragment',
+			runtime: 'automatic',
+			importSource: 'preact',
+		},
 		minify: false,
 	});
 	if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
 	const appJs = bundle.outputs[0]!;
+	const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
 
 	function json(body: unknown, status = 200): Response {
 		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -73,21 +80,21 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 			const url = new URL(req.url);
 			try {
 				if (url.pathname === '/' || url.pathname === '/index.html') {
-					return new Response(Bun.file(join(HERE, 'ui/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
 					return new Response(appJs.stream(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
 				}
 				if (url.pathname === '/style.css') {
-					return new Response(Bun.file(join(HERE, 'ui/style.css')), { headers: { 'content-type': 'text/css; charset=utf-8' } });
+					return new Response(style.css, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
 				}
 				if (url.pathname === '/favicon.svg') {
 					// Canonical brand asset, referenced in place (policy §4: never copied).
-					return new Response(Bun.file(join(HERE, '../../../assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+					return new Response(Bun.file(join(ROOT, 'assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
 				}
 				if (url.pathname === '/branding/cartago.svg' || url.pathname === '/branding/cartago-current.svg') {
 					const asset = url.pathname.slice('/branding/'.length);
-					return new Response(Bun.file(join(HERE, '../../../assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
+					return new Response(Bun.file(join(ROOT, 'assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
 				}
 				if (url.pathname.startsWith('/assets/preview/')) {
 					const asset = url.pathname.slice('/assets/preview/'.length);
@@ -98,14 +105,14 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				}
 				if (url.pathname === '/pdf.worker.js') {
 					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
-					return new Response(Bun.file(join(HERE, '../../../node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+					return new Response(Bun.file(join(ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
 				}
 				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
 				// decoders) — same-origin, no CDN, no runtime downloads.
 				if (url.pathname.startsWith('/pdfjs/')) {
 					const rel = url.pathname.slice('/pdfjs/'.length);
 					if (rel.includes('..')) return new Response('bad path', { status: 400 });
-					const base = join(HERE, '../../../node_modules/pdfjs-dist');
+					const base = join(ROOT, 'node_modules/pdfjs-dist');
 					const file = Bun.file(join(base, rel));
 					if (!(await file.exists())) return new Response('not found', { status: 404 });
 					const type = rel.endsWith('.wasm') ? 'application/wasm'

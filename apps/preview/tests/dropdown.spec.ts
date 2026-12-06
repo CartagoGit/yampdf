@@ -2,12 +2,12 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from './ui/dropdown.ui.ts';
-import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from './ui/icons.ui.ts';
+import { normalizeDropdownIconSrc, normalizeDropdownSwatch, normalizeDropdownText } from '../src/client/dropdown.ui.ts';
+import { LANGUAGE_FLAG_PATHS, TECHNOLOGY_ICON_PATHS } from '../src/client/icons.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = resolve(HERE, '../../..');
-const dropdownSource = readFileSync(join(HERE, 'ui/dropdown.ui.ts'), 'utf8');
+const dropdownSource = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 
 describe('local dropdown assets', () => {
 	test('ships every portfolio language flag and requested technology logo', () => {

@@ -7,16 +7,17 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPreviewServer, type PreviewServer } from './preview.script.ts';
-import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from './ui/footer.ui.ts';
-import { profileIcon } from './ui/icons.ui.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
+import { profileIcon } from '../src/client/icons.ui.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
-const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
-const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
-const dd = readFileSync(join(HERE, 'ui/dropdown.ui.ts'), 'utf8');
+const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const html = readPreviewViewSource();
+const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
@@ -181,7 +182,7 @@ describe('custom animated dropdowns', () => {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
 		expect(html).toContain('data-swatch="#7FD6CC"');
-		expect(html).toContain('class="tech-logo" src="/assets/preview/icons/html5.svg"');
+		expect(html).toMatch(/class(?:Name)?="tech-logo" src="\/assets\/preview\/icons\/html5\.svg"/);
 		expect(css).toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
 		expect(css).toContain('filter: var(--tech-icon-filter)');
 		expect(css).toContain('.dd-option-swatch {');
@@ -212,7 +213,7 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('id="dataPresetList"');
 		expect(html).toContain('id="dataEditorJsonHl"');
 		expect(html).toContain('id="dataEditorCallbackHl"');
-		expect(html).toContain('class="record-manager-layout"');
+		expect(html).toMatch(/class(?:Name)?="record-manager-layout"/);
 		expect(html).toContain('id="templateLoad"');
 		expect(html).toContain('id="templateDelete"');
 		expect(html).toContain('id="templateOverwrite"');
