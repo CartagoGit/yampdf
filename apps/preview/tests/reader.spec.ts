@@ -7,15 +7,16 @@ import { describe, test, expect, afterAll } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BUILTIN_EXAMPLES, allExamples, type StorageAdapter } from './ui/examples.ui.ts';
-import { createPreviewServer, type PreviewServer } from './preview.script.ts';
+import { BUILTIN_EXAMPLES, allExamples, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
-const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
-const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
-const pdfview = readFileSync(join(HERE, 'ui/pdfview.ui.ts'), 'utf8');
-const i18n = readFileSync(join(HERE, 'ui/i18n.ui.ts'), 'utf8');
+const html = readPreviewViewSource();
+const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
+const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
 
 describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('toolbar wires zoom out/in, fit, level readout, fullscreen, open and download', () => {

@@ -2,12 +2,13 @@ import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { createPreviewServer, type PreviewServer } from './preview.script.ts';
-import { STRINGS, LANGS, t } from './ui/i18n.ui.ts';
-import { footerHtml, PROFILE_LINKS } from './ui/footer.ui.ts';
-import { profileIcon, uiIcon } from './ui/icons.ui.ts';
-import { SDK_LANGUAGES, sdkExample } from './ui/sdk-examples.ui.ts';
-import { calculatePdfPageScales } from './ui/pdfview.ui.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
+import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
+import { profileIcon, uiIcon } from '../src/client/icons.ui.ts';
+import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
+import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -93,8 +94,10 @@ beforeAll(async () => {
 afterAll(() => {
 	server?.stop();
 	rmSync(dir, { recursive: true, force: true });
-	const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-' | grep -v pgrep || true`], { encoding: 'utf8' });
-	expect(r.stdout.trim()).toBe('');
+	const r = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+	const ownEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell');
+	const ownProcesses = (r.stdout ?? '').split('\n').filter((line) => line.includes(ownEngine));
+	expect(ownProcesses).toEqual([]);
 });
 
 describe('preview server (localhost only, real core)', () => {
@@ -236,9 +239,33 @@ describe('preview server (localhost only, real core)', () => {
 	test('bundle includes pdf.js renderer and Prettier (no CDN references)', async () => {
 		const js = await (await fetch(`${server.url}/app.js`)).text();
 		expect(js).toContain('pdfjs');
+		expect(js).toContain('preact');
+		expect(js).toContain('EditorComponent');
 		expect(js.toLowerCase()).toContain('prettier');
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
+	});
+	test('Preact owns the app surfaces and Sass is the only committed style source', () => {
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const serverText = readFileSync(join(import.meta.dir, '../src/server/preview.script.ts'), 'utf8');
+		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
+		const appPackage = JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
+		expect(appPackage.dependencies.preact).toBeTruthy();
+		expect(appPackage.devDependencies.sass).toBeTruthy();
+		expect(appText).toContain("from 'preact'");
+		for (const component of ['EditorComponent', 'PdfViewerComponent', 'TemplateWorkspaceComponent', 'DataPresetDialog']) {
+			expect(appText).toContain(`render(<${component} />`);
+		}
+		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'sdk-panel.component.tsx']) {
+			expect(existsSync(join(import.meta.dir, '../src/client/components', component))).toBe(true);
+		}
+		expect(shellText).not.toContain('id="render"');
+		expect(shellText).not.toContain('id="sdkLang"');
+		expect(shellText).not.toContain('id="dataFields"');
+		expect(serverText).toContain("compileAsync(join(HERE, '../client/styles/style.scss')");
+		expect(existsSync(join(import.meta.dir, '../src/client/styles/style.scss'))).toBe(true);
+		expect(existsSync(join(import.meta.dir, '../src/client/styles/style.css'))).toBe(false);
+		expect(existsSync(join(import.meta.dir, '../src/client/app.js'))).toBe(false);
 	});
 	test('browser restores the final session, stays immediate, and keeps exports independent', async () => {
 		const seed = await fetch(`${server.url}/api/render`, {
@@ -378,13 +405,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(t('title', 'es')).not.toBe(t('title', 'en'));
 	});
 	test('every data-i18n key in index.html exists in dictionaries', () => {
-		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const htmlText = readPreviewViewSource();
 		const keys = [...htmlText.matchAll(/data-i18n="([^"]+)"/g)].map((m) => m[1]!);
 		expect(keys.length).toBeGreaterThan(15);
 		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
 	});
 	test('CSS: brand PRIMARY theme preserves all 5 canonical tokens + uses softened derivatives (policy §4)', () => {
-		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 		expect(cssText).toContain("[data-theme='brand']");
 		expect(cssText).toContain("[data-theme='light']");
 		expect(cssText).toContain("[data-theme='dark']");
@@ -409,7 +436,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
                 // keeps every theme's ink and muted legible on every surface
                 // they can land on, so a future palette tweak cannot
                 // silently regress legibility.
-                const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+                const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
                 const lum = (hex: string): number => {
                         const v = hex.replace('#', '');
                         const ch = [0, 2, 4]
@@ -454,7 +481,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 				// the accent family (accent -> a darker accent), and the ink
 				// must be the theme's own --accent-ink token. This gate proves
 				// both, per theme, at both stops.
-				const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+				const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 				const lum = (hex: string): number => {
 						const v = hex.replace('#', '');
 						const ch = [0, 2, 4]
@@ -508,7 +535,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 				}
 		});
 	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
-		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
 		expect(cssText).toContain('button:hover');
 		expect(cssText).toContain('button:active');
@@ -517,7 +544,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('--speed');
 	});
 	test('index.html wires lang/theme (3 themes), examples, format buttons, highlight overlays', () => {
-		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const htmlText = readPreviewViewSource();
 		expect(htmlText).toContain('id="lang"');
 		expect(htmlText).toContain('id="theme"');
 		expect(htmlText).toContain('value="es"');
@@ -534,8 +561,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
 	});
 	test('visual shell uses the branded structure and reusable local SVG controls', () => {
-		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
-		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		const htmlText = readPreviewViewSource();
+		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
 		expect(htmlText).toContain('viewer-workspace');
@@ -556,7 +583,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toMatch(/\.code-state-group\.busy \.dot\s*{[^}]*width: 22px;[^}]*border: 2\.5px solid/s);
 		expect(htmlText).toContain('class="examples-control"');
 		expect(htmlText.indexOf('id="saveExample"')).toBeLessThan(htmlText.indexOf('<main class="workspace">'));
-		expect(htmlText).toContain('id="renderLabel" class="sr-only"');
+		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
 		expect(htmlText).toContain('id="styleType"');
 		expect(htmlText).toContain('value="scss"');
 		expect(htmlText).toContain('value="less"');
@@ -573,18 +600,18 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('id="sdkModeFiles"');
 		expect(htmlText).toContain('id="sdkFileTabs"');
 		expect(htmlText).toContain('id="sdkSetup"');
-		expect(htmlText).toMatch(/<label class="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
-		expect(htmlText).not.toMatch(/label class="file-button" data-i18n=/);
+		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
+		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
 		expect(htmlText).toContain('id="sdkExample"');
-		expect(htmlText).toContain('class="result-body"');
-		expect(htmlText).toContain('class="measure-rail"');
+		expect(htmlText).toMatch(/class(?:Name)?="result-body"/);
+		expect(htmlText).toMatch(/class(?:Name)?="measure-rail"/);
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
 		expect(htmlText).toContain('data-ui-icon="external-link"');
 		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
-		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8'));
+		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8'));
 		expect(brandMark, 'brand mark rule missing').not.toBeNull();
 		expect(brandMark![1]).not.toContain('border:');
 		expect(brandMark![1]).not.toContain('background:');
@@ -618,7 +645,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(portfolio).not.toContain('<svg');
 	});
 	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
-		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
+		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 		expect(cssText).toContain("data-theme-transition='1'");
 		expect(cssText).toContain('@media (max-width: 640px)');
 		expect(cssText).toContain('.viewer-workspace');
@@ -651,8 +678,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(STRINGS.serverDown.es).toContain('bun run preview');
 	});
 	test('draft edits retain and honestly label the last final measurements', () => {
-		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
-		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const htmlText = readPreviewViewSource();
 		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
 		expect(dirty).toContain('finalPdfReady = finalPdf !== null');
 		expect(dirty).toContain('saveBtn.disabled = !finalPdfReady');
@@ -665,7 +692,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
 	});
 	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
-		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		expect(appText).toContain('friendlyError');
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
@@ -692,7 +719,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
 	});
 	test('template and data managers keep Actual independent and apply imports explicitly', () => {
-		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const loadExample = appText.slice(appText.indexOf('function loadExample'), appText.indexOf('function templateRecordName'));
 		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
 		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
@@ -712,7 +739,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dataSave).not.toContain('repeatTemplateTa.value');
 	});
 	test('SDK tabs render inline and external file source sets', () => {
-		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		expect(appText).toContain('sdkSourceSet(');
 		expect(appText).toContain("sdkMode = button.dataset.sdkMode as SdkSourceMode");
 		expect(appText).toContain('renderSdkFileTabs');
@@ -750,7 +777,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(new Set(documentHeight).size).toBe(1);
 	});
 	test('PDF viewer caches one PDF.js task per revision and cleans it up explicitly', () => {
-		const viewerText = readFileSync(join(import.meta.dir, 'ui/pdfview.ui.ts'), 'utf8');
+		const viewerText = readFileSync(join(import.meta.dir, '../src/client/pdfview.ui.ts'), 'utf8');
 		expect(viewerText).toContain("cachedDocument?.revision === revision");
 		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
@@ -759,7 +786,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(viewerText).not.toContain('doc.destroy()');
 	});
 	test('session bootstrap and stale viewer replacements are revision-gated', () => {
-		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const viewer = appText.slice(appText.indexOf('function applyViewerGeometry'), appText.indexOf('function scheduleViewerCrispRender'));
 		const bootstrapInit = appText.slice(appText.indexOf("applyRepeatPreset('product-label', false)"));
 		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");

@@ -7,10 +7,10 @@ import { describe, test, expect, afterAll } from 'bun:test';
 import { readFileSync, existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createPreviewServer, type PreviewServer } from './preview.script.ts';
-import { STRINGS } from './ui/i18n.ui.ts';
-import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from './ui/repeat-presets.ui.ts';
-import { loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from './ui/examples.ui.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { STRINGS } from '../src/client/i18n.ui.ts';
+import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from '../src/client/repeat-presets.ui.ts';
+import { loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	BUILTIN_DATA_PRESETS,
@@ -25,8 +25,9 @@ import {
 	parseDataPresetArchive,
 	saveUserDataPreset,
 	updateUserDataPreset,
-} from './ui/data-presets.ui.ts';
-import { DuplicateRecordNameError } from './ui/template-manager.ui.ts';
+} from '../src/client/data-presets.ui.ts';
+import { DuplicateRecordNameError } from '../src/client/template-manager.ui.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const memory = new Map<string, string>();
@@ -34,9 +35,9 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 }
 
 const HERE = dirname(fileURLToPath(import.meta.url));
-const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
-const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
-const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
+const html = readPreviewViewSource();
+const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: mode selector, count input, data + template editors', () => {

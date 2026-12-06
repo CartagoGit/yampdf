@@ -4,11 +4,15 @@
 	"version": "0.6.1",
 	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
 	"type": "module",
+	"workspaces": [
+		"apps/*"
+	],
 	"scripts": {
 		"validate": "bun tools/scripts/validate/validate.script.ts",
 		"prove": "bun tools/scripts/validate/validate.script.ts",
 		"typecheck": "bun x tsc --noEmit",
-		"preview": "bun tools/scripts/preview/preview.script.ts",
+		"preview": "bun apps/preview/src/server/preview.script.ts",
+		"test:preview": "bun test apps/preview/tests/*.spec.ts --bail",
 		"test": "bun tools/scripts/rust/fixtures.script.ts",
 		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
 		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
@@ -28,13 +32,7 @@
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.5",
-		"@types/less": "3.0.8",
-		"less": "4.9.1",
-		"prettier": "3.10.2",
 		"typescript": "5.9.3"
 	},
-	"license": "BSD-3-Clause",
-	"dependencies": {
-		"pdfjs-dist": "6.5.438"
-	}
+	"license": "BSD-3-Clause"
 }

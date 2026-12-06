@@ -37,6 +37,20 @@ import {
 } from './media.ui.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
 import { compilePreviewStyle } from './style-compiler.ui.ts';
+import { render } from 'preact';
+import { DataPresetDialog } from './components/data-workspace.component.tsx';
+import { EditorComponent } from './components/editor.component.tsx';
+import { PdfViewerComponent } from './components/pdf-viewer.component.tsx';
+import { TemplateWorkspaceComponent } from './components/template-workspace.component.tsx';
+
+const editorPanelMount = document.getElementById('editorPanel');
+const pdfPanelMount = document.getElementById('pdfPanel');
+const exampleDialogMount = document.getElementById('exampleDialog');
+const dataDialogMount = document.getElementById('dataDialog');
+if (editorPanelMount) render(<EditorComponent />, editorPanelMount);
+if (pdfPanelMount) render(<PdfViewerComponent />, pdfPanelMount);
+if (exampleDialogMount) render(<TemplateWorkspaceComponent />, exampleDialogMount);
+if (dataDialogMount) render(<DataPresetDialog />, dataDialogMount);
 
 const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
 const html = $<HTMLTextAreaElement>('html');

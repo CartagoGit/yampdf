@@ -16,7 +16,7 @@ its own SemVer line, its own changelog and its own publication cycle.
 | `ts` (TypeScript/JavaScript) | `bindings/ts/` | npm | `ts/v` | `core` |
 | `python` | `bindings/python/` | PyPI | `python/v` | `core` |
 | `php` | `bindings/php/` | Packagist | `php/v` | `core` |
-| `preview` (developer tool) | `tools/scripts/preview/` | — (never published) | — | `core` |
+| `preview` (developer app) | `apps/preview/` | — (never published) | — | `core` |
 
 The registry is the single source of truth: [`releases/components.json`](../releases/components.json).
 The rules live in [`releases/policy.json`](../releases/policy.json). What is
