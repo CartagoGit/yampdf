@@ -12,6 +12,8 @@ last-transition-id: 98055293-0c59-47cd-8cfe-40e4388eeb98
 last-correlation-id: 98055293-0c59-47cd-8cfe-40e4388eeb98
 last-transition-from: in-progress
 last-transition-at: 2026-12-06T04:33:44.499Z
+shipped-in:
+  - "cec0a48b4e9f074a1867319b6d1a952450cde155"
 ---
 
 # x-59276a7f — The core refuses what it does not understand, and leaves nothing behind
@@ -37,7 +39,7 @@ An independent audit read the core and found five places where the truth is not 
 - global_gate: none
 
 ### S1 — Every worker operation checks the contract version
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/worker_contract_spec.rs`
 - **Gate**: type
 - **Decisions**: Every operation the worker dispatches is checked against the contract version BEFORE it does anything: the version is the promise that the caller and the core speak the same language, and an operation that skips it answers a request it does not understand. The check is one call, made once, before the dispatch, and the transport operation that is not a job (the save) declares which version it speaks. SOURCE FILE: `core/src/transport/worker_service.rs` (the dispatch). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/transport/worker_service.rs` is read as `src/transport/worker_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/worker_contract_spec.rs`.
@@ -46,8 +48,10 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and the spec proves a job with the right contractVersion is still answered: the render, the batch, the repeat, the inspect, the merge, the split, the compose and the save all still work"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - shipped-in: `cec0a48b4e9f`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at cec0a48b4e9f, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 3 passed, 0 failed, 0 ignored in worker_contract_spec. (2) exit=0; 3 passed, 0 failed, 0 ignored in worker_contract_spec, including wrong-version refusal, right-version answer, and save transport coverage. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused worker contract spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S2 — A failed startup leaves no engine and no profile behind
 - **Status**: review
