@@ -77,6 +77,7 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves a field of the WRONG type is refused with INVALID_INPUT: waitForNetwork as a string, baseDir as a number, margin as a boolean and size as a number are all refused, and the refusal names the field"
   - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and the spec proves the valid jobs are still accepted: every field with the right type keeps its meaning, and a field that is absent keeps the default it had"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":549480,"agent":"qwen-4-max","at":"2026-12-06T04:32:53.480Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S4/typed-fields","wallMs":549480}
 
 ### S5 — The staged document is found by its structure, not by a substring
 - **Status**: pending
