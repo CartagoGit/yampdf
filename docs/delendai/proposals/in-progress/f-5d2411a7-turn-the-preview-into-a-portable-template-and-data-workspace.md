@@ -138,6 +138,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row."
   - "`bun run validate` exits 0."
 
+### S8 — Make icon assets theme-native and modal actions consistent
+- **Status**: pending
+- **DependsOn**: [S1, S4, S5, S6, S7]
+- **Files**: `tools/scripts/preview/ui/dropdown.ui.ts`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.scss`, `tools/scripts/preview/ui/i18n.ui.ts`, `new:tools/scripts/preview/ui/modal-actions.component.tsx`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Render technology marks as masks/currentColor like the rest of the UI; flags remain real assets. Preload all technology SVGs before the first dropdown render and reuse one icon primitive in selected controls, menus, editor headings and modal actions. The selected item keeps its explicit theme accent, while unselected marks inherit the current text/accent token and never require hover to be visible. Put the HTML mark immediately before Format in the HTML editor header. All modal Cancel buttons reuse one danger/neutral-secondary style and all Save/Confirm actions reuse one primary style; import/export sit in the modal footer left group and destructive actions remain separate and explicit.
+- acceptance:
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves every SDK/style control renders its icon before hover in brand/light/dark, with no monochrome filter and no invisible selected state."
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -158,4 +170,8 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and a real browser proves the status badge lives in the footer beside engine health, never shifts the footer, and the PDF panel uses an absolute conic/outline progress effect with idle/success/error states in every theme.
 - `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves Code/Options tabs, moved examples, render controls, SDK selector/tab/setup alignment, and the integrated header preserve every existing action and bilingual string.
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row.
+- `bun run validate` exits 0.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves every SDK/style control renders its icon before hover in brand/light/dark, with no monochrome filter and no invisible selected state.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling.
 - `bun run validate` exits 0.
