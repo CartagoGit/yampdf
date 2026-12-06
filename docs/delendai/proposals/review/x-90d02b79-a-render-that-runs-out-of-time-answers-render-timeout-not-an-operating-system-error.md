@@ -49,6 +49,7 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":20588,"agent":"qwen-4-max","at":"2026-12-05T22:27:46.588Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S1/classify-timeout","wallMs":20588}
 - shipped-in: `cdcf5e3b7b6f`
+- review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at cdcf5e3b7b6f, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; 4/4 pass, including the socket timeout case expecting RENDER_TIMEOUT (2) verified: both runs exited 0; the spec checks missing engine as ENGINE_UNAVAILABLE and reset/broken pipe as IO_ERROR (3) verified: full core suite exited 0, 118/118 passed — Verified the classifier change and its regression cases; no listed non-goal or out-of-scope regression found.
