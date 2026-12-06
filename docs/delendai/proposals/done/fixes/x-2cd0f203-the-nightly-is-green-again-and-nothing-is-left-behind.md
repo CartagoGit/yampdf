@@ -124,3 +124,5 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 
 Contributions to the proposal as a whole, one record per line.
 - ledger: {"agent":"qwen-4-max","at":"2026-12-06T13:23:05.912Z","generation":1,"models":[{"model":"qwen-4-max","role":"primary"}],"phase":"create","unit":"wip/create/qwen-4-max/x-2cd0f203-all-G2/nightly-and-orphans"}
+- ledger: {"agent":"gpt-5.6-luna","at":"2026-12-06T15:35:38.000Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"review","unit":"wip/review/gpt-5.6-luna/batch-all-G4/verdicts"}
+- ledger: {"agent":"qwen-4-max","at":"2026-12-06T16:04:30.000Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"reconcile","unit":"wip/reconcile/qwen-4-max/x-2cd0f203-all-G2/fix-acceptance"}
