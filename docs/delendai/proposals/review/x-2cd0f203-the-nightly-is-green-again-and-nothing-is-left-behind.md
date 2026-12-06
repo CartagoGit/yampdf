@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-06T14:42:16.982Z
 shipped-in:
   - "5c8e5fa"
+  - "a0b3d67"
 ---
 
 # x-2cd0f203 — The nightly is green again, and nothing is left behind
@@ -68,7 +69,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - review-log: approved by gpt-5.6-luna — verified at 5c8e5fa, validate exit 0 and tests 166/166 claimed, no recorded run cited; acceptance 3/3: (1) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including desce… (2) cd core && cargo test --release --test process_guard_spec -- --test-threads=1 exited 0; focused process_guard_spec reported 5 passed, 0 failed, including style… (3) cd core && cargo test --release -- --test-threads=1 exited 0; whole core suite reported 166 passed, 0 failed (including 0 doc-test failures). — Independent verification: focused process guard and full Rust core suite passed.
 
 ### S3 — The PR CI checks the engine's contract without downloading the engine
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
 - **Gate**: type
@@ -77,8 +78,10 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 - ledger: {"activeMs":53812,"agent":"qwen-4-max","at":"2026-12-06T14:42:16.812Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S3/pr-ci-engine-contract","wallMs":53812}
 - shipped-in: `dee71bdc636e`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at a0b3d67, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 1/1: (1) bun run test:engine:status exited 0 with no provisioning/download in the status-only run; output reported the pin, 5 keys, 5 states, empty-home missing, and EN… — Independent verification: cheap status gate, PR core-suite placement, and full parity gate passed.
 
 ### S4 — The PR CI checks the engine's contract without downloading the engine
 - **Status**: retired
