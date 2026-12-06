@@ -115,6 +115,45 @@ fn temp_dir(prefix: &str) -> Result<PathBuf, YamPdfError> {
     Err(YamPdfError::new(IO_ERROR, "render", "cannot create staging dir"))
 }
 
+/// The engine and its profile, owned from the moment they exist.
+///
+/// Dropping a `Child` does NOT kill it: the process keeps running. A
+/// startup that fails AFTER the engine was spawned (the CDP URL is
+/// unreadable, the connection is refused, the handshake fails) used to
+/// return the error and leave the engine running and its profile on
+/// disk. This guard owns both from the start and cleans up when it is
+/// dropped; the session takes the ownership over only when the
+/// connection is complete.
+struct EngineGuard {
+    proc: Option<Child>,
+    profile_dir: Option<PathBuf>,
+}
+
+impl EngineGuard {
+    fn new(proc: Child, profile_dir: PathBuf) -> Self {
+        Self { proc: Some(proc), profile_dir: Some(profile_dir) }
+    }
+
+    /// The ownership moves to the session: nothing is cleaned up anymore.
+    fn release(mut self) -> (Child, PathBuf) {
+        let proc = self.proc.take().expect("the engine is there");
+        let dir = self.profile_dir.take().expect("the profile is there");
+        (proc, dir)
+    }
+}
+
+impl Drop for EngineGuard {
+    fn drop(&mut self) {
+        if let Some(mut proc) = self.proc.take() {
+            let _ = proc.kill();
+            let _ = proc.wait();
+        }
+        if let Some(dir) = self.profile_dir.take() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+}
+
 impl RenderSession {
     /// Start the pinned engine and attach to its browser-level CDP socket.
     pub fn start(chrome_override: Option<&ApprovedEngine>, timeout_ms: u64) -> Result<Self, YamPdfError> {
@@ -144,11 +183,15 @@ impl RenderSession {
             args.extend(["--no-sandbox".into(), "--disable-setuid-sandbox".into(), "--disable-dev-shm-usage".into()]);
         }
         args.push("about:blank".into());
-        let mut proc = spawn_engine(&chrome, &args).map_err(|e| {
+        let proc = spawn_engine(&chrome, &args).map_err(|e| {
             YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("spawn {}: {e}", chrome.display()))
         })?;
+        // From here on the engine and its profile belong to the guard: every
+        // path that fails cleans them up.
+        let mut guard = EngineGuard::new(proc, profile_dir.clone());
 
         // Read "DevTools listening on ws://…" from stderr with a deadline.
+        let mut proc = guard.proc.as_mut().expect("the guard holds the engine");
         let stderr = proc.stderr.take().unwrap();
         let (tx, rx) = mpsc::channel::<String>();
         std::thread::spawn(move || {
@@ -169,7 +212,6 @@ impl RenderSession {
             }
         });
         let ws_url = rx.recv_timeout(timeout).map_err(|_| {
-            let _ = proc.kill();
             YamPdfError::new(RENDER_TIMEOUT, "render", "devtools url")
         })?;
 
@@ -185,6 +227,9 @@ impl RenderSession {
         let (ws, _resp) = tungstenite::client(url, stream)
             .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "render", format!("cdp handshake: {e}")))?;
 
+        // The connection is complete: the session owns the engine and the
+        // profile from here on.
+        let (proc, profile_dir) = guard.release();
         let mut s = Self {
             proc,
             ws,
@@ -418,21 +463,73 @@ fn base_tag(base: &str) -> String {
     format!("<base href=\"{base}\">")
 }
 
-/// Insert the base tag as the FIRST thing in the document, so it governs
-/// every relative reference that follows.
+/// The opening tag of an element, found by its STRUCTURE.
+///
+/// The document is not searched for a literal `<head>`: a head in capitals,
+/// a head with attributes and a head with a space before the bracket are all
+/// heads, and a document that writes them must still get its styles and its
+/// base. The returned span is the WHOLE opening tag, so the content can be
+/// inserted right after it.
+fn opening_tag(html: &str, name: &str) -> Option<(usize, usize)> {
+    let lower = html.to_ascii_lowercase();
+    let needle = format!("<{name}");
+    let mut from = 0usize;
+    while let Some(found) = lower[from..].find(&needle) {
+        let start = from + found;
+        let after = start + needle.len();
+        // The NAME must end here: `<header` is not a `<head`.
+        let ends_name = lower[after..]
+            .chars()
+            .next()
+            .map(|c| c == '>' || c == '/' || c.is_whitespace())
+            .unwrap_or(false);
+        if ends_name {
+            // The tag ends at the first '>' after the name.
+            let end = lower[after..].find('>')? + after + 1;
+            return Some((start, end));
+        }
+        from = after;
+    }
+    None
+}
+
+/// Insert the styles into the document's head, wherever the head is.
+///
+/// A document that declares its own structure KEEPS it: a head in capitals,
+/// a head with attributes and a head with a space before the bracket all get
+/// the styles, and a document that declares its html is never wrapped in
+/// another one.
+fn inject_style(src: &str, css: &str) -> String {
+    let style = format!("<style>{css}</style>");
+    if let Some((_, end)) = opening_tag(src, "head") {
+        return format!("{}{}{}", &src[..end], style, &src[end..]);
+    }
+    if let Some((_, end)) = opening_tag(src, "html") {
+        return format!("{}<head>{style}</head>{}", &src[..end], &src[end..]);
+    }
+    if let Some((start, _)) = opening_tag(src, "body") {
+        // The document declares its own body: the head goes BEFORE it, so
+        // the structure the caller wrote is kept.
+        return format!("{}<head>{style}</head>{}", &src[..start], &src[start..]);
+    }
+    // No structure at all: the document is wrapped in one.
+    format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+}
+
+/// Insert the base tag as the FIRST thing in the document's head, so it
+/// governs every relative reference that follows.
 fn inject_base(html: &str, base: &str) -> String {
     let tag = base_tag(base);
-    if let Some(idx) = html.find("<head>") {
-        let at = idx + "<head>".len();
-        return format!("{}
-{}{}", &html[..at], tag, &html[at..]);
+    if let Some((_, end)) = opening_tag(html, "head") {
+        return format!("{}{}{}", &html[..end], tag, &html[end..]);
     }
-    if let Some(idx) = html.find("<html>") {
-        let at = idx + "<html>".len();
-        return format!("{}
-<head>{tag}</head>{}", &html[..at], &html[at..]);
+    if let Some((_, end)) = opening_tag(html, "html") {
+        return format!("{}<head>{tag}</head>{}", &html[..end], &html[end..]);
     }
-    // No head and no html: the tag goes first, which is still early enough.
+    if let Some((start, _)) = opening_tag(html, "body") {
+        return format!("{}<head>{tag}</head>{}", &html[..start], &html[start..]);
+    }
+    // No structure at all: the tag goes first, which is still early enough.
     format!("{tag}\n{html}")
 }
 
@@ -475,10 +572,12 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
     let base = document_base_url(job, source_path.as_ref());
     let html = if css.is_empty() {
         src
-    } else if src.contains("<head>") {
-        src.replacen("<head>", &format!("<head>\n<style>{css}</style>"), 1)
     } else {
-        format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><style>{css}</style></head><body>{src}</body></html>")
+        // The styles reach the document wherever its head is: a head in
+        // capitals, a head with attributes and a head with a space before
+        // the bracket are all heads. A document that declares its own
+        // structure keeps it: it is never wrapped in another one.
+        inject_style(&src, &css)
     };
     let html = match &base {
         Some(base) => inject_base(&html, base),
