@@ -54,6 +54,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test worker_types_spec -- --test-threads=1` exits 0 and the spec proves a path of the WRONG type is refused with INVALID_INPUT and the refusal names the field"
   - "`cd core && cargo test --release --test worker_types_spec -- --test-threads=1` exits 0 and the spec proves a path of the RIGHT type that names nothing is still RESOURCE_MISSING: the two refusals are told apart"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":364899,"agent":"qwen-4-max","at":"2026-12-06T15:54:22.899Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S2/worker-types","wallMs":364899}
 
 ### S3 — The engine's profile directory is owned before the engine is started
 - **Status**: pending

@@ -34,6 +34,46 @@ pub fn err_frame(code: &str, operation: &str, message: &str) -> Vec<u8> {
     encode_frame(&json!({"ok":false,"code":code,"operation":operation,"message":msg}), &[])
 }
 
+/// A path that is not a string is a job the caller wrote WRONG.
+///
+/// The empty string is not a path: reading it answers RESOURCE_MISSING and
+/// sends the caller looking for a file that was never named. The honest
+/// answer is INVALID_INPUT, and it NAMES the field.
+fn path_of(value: &Value, field: &str, op: &str) -> Result<String, YamPdfError> {
+    match value.as_str() {
+        Some(p) => Ok(p.to_string()),
+        None => Err(YamPdfError::new(
+            "INVALID_INPUT",
+            op,
+            format!("{field} must be a path (a string), not {}", kind_of(value)),
+        )),
+    }
+}
+
+/// A range, a margin or a gap that is not a string.
+fn string_of(value: &Value, field: &str, op: &str) -> Result<String, YamPdfError> {
+    match value.as_str() {
+        Some(s) => Ok(s.to_string()),
+        None => Err(YamPdfError::new(
+            "INVALID_INPUT",
+            op,
+            format!("{field} must be a string, not {}", kind_of(value)),
+        )),
+    }
+}
+
+/// The kind of a value, for the refusal: the caller sees what it sent.
+fn kind_of(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
 /// Handle one job line → response frame bytes (same dispatch as the TS worker).
@@ -76,8 +116,8 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
                 return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
             };
-            let p = inputs[0].as_str().unwrap_or("");
-            let bytes = std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+            let p = path_of(&inputs[0], "inputs[0]", &op)?;
+            let bytes = std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
             let info = inspect(&bytes, &op)?;
             let boxes: Vec<Value> = info.boxes_mm.iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
             return Ok(ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})));
@@ -87,8 +127,9 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {
-                let p = v.as_str().unwrap_or("");
-                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
+                let p = path_of(v, &format!("inputs[{i}]"), &op)?;
+                let name = p.clone();
+                bufs.push(std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {name} (input {i})")))?);
             }
             return Ok(ok_pdf(&merge(&bufs, &op)?));
         }
@@ -97,9 +138,9 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?;
             let ranges: Vec<String> = job.get("ranges").and_then(|v| v.as_array())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?
-                .iter().map(|v| v.as_str().unwrap_or("").to_string()).collect();
-            let p = inputs[0].as_str().unwrap_or("");
-            let bytes = std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+                .iter().map(|v| string_of(v, "ranges", &op)).collect::<Result<Vec<_>, _>>()?;
+            let p = path_of(&inputs[0], "inputs[0]", &op)?;
+            let bytes = std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
             let parts = split(&bytes, &ranges, &op)?;
             let mut out = Vec::new();
             for part in parts { out.extend_from_slice(&ok_pdf(&part)); }
@@ -110,8 +151,8 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
             let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
             let sheet_pt = crate::pdf::compose_service::sheet_to_pt(sheet)?;
-            let margin_pt = match job.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
-            let gap_pt = match job.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(v.as_str().unwrap_or(""))? * 72.0 / 25.4, None => 0.0 };
+            let margin_pt = match job.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(&string_of(v, "margin", &op)?)? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match job.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(&string_of(v, "gap", &op)?)? * 72.0 / 25.4, None => 0.0 };
             let mut bufs = Vec::new();
             for (i, v) in inputs.iter().enumerate() {
                 let p = v.as_str().unwrap_or("");
