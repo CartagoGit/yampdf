@@ -163,6 +163,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
   - "`bun run validate` exits 0."
 
+### S10 — Show SDK examples as truthful server and client consumers
+- **Status**: pending
+- **DependsOn**: [S3, S4, S7, S8, S9]
+- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `tools/scripts/preview/ui/sdk-files.ui.ts`, `tools/scripts/preview/ui/sdk-source.registry.ts`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/sdk-media.spec.ts`, `tools/scripts/preview/sdk-truth.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **Gate**: e2e
+- **Decisions**: Replace Node/Bun-versus-browser labeling with TS/JS server and TS/JS client, plus PHP server, Python server and C job/ABI examples. Server examples call the public YamPdf bindings exactly as shipped; client examples call the explicitly-local preview HTTP endpoint and say so. Browser code is not called a native browser YamPdf SDK because none exists. Inline/files modes are different views of one canonical resolved renderBatch/render job, generated from the contract and binding shapes. Remove hand-authored divergent snippets; examples come from a registry that consumes the current job and binding API surface.
+- acceptance:
+  - "`bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK."
+  - "`bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
+  - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
+  - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -193,3 +205,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content.
 - `bun test tools/scripts/preview/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise.
 - `bun run validate` exits 0.
+- `bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK.
+- `bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI.
+- `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result.
+- `bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists.
