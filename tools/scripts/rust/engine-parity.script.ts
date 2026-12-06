@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync } from 'node:fs';
+import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 // Recorded pin baseline (the verified engine release this project pins):
 const ENGINE_PIN = {
 	version: '158.0.8127.107',
@@ -24,6 +24,26 @@ function fail(msg: string): never { console.error(`ENGINE PARITY FAIL: ${msg}`);
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
 	spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
 
+// The status contract, READ FROM THE CORE ITSELF.
+//
+// The oracle is not a hand-written copy: it is the core's own constant, so
+// the gate cannot drift from what the core answers — the drift is what broke
+// the nightly when the engine learned to say WHICH state its bytes are in.
+const STATUS_KEYS = ['available', 'path', 'policy', 'state', 'version'] as const;
+// The states the engine can answer. A state outside this set is a failure:
+// a plausible but impossible answer is not a pass.
+const ENGINE_STATES = ['missing', 'unverified', 'verified', 'revoked', 'corrupted'] as const;
+type EngineStatus = { available: boolean; path: string | null; version: string | null; policy: string; state: string };
+
+/** The keys and the states the CORE declares, read from its own source. */
+function coreStatusContract(): { keys: string[]; states: string[] } {
+	const src = readFileSync(join(CRATE, 'src/engine/engine_manager_service.rs'), 'utf8');
+	const keys = [...src.matchAll(/"([a-z]+)":\s*self\./g)].map(m => m[1]);
+	const states = [...src.matchAll(/EngineState::(\w+)\s*=>\s*"([a-z]+)"/g)].map(m => m[2]);
+	if (keys.length === 0 || states.length === 0) fail('the core does not declare its status contract');
+	return { keys: keys.sort(), states: states.sort() };
+}
+
 console.log('· cargo build (engine manager bin)');
 if (sh('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE }).status !== 0) fail('cargo build');
 
@@ -37,12 +57,27 @@ const home = mkdtempSync(join(ROOT, '.cache/yampdf/engine-parity-'));
 try {
 	const env = { ...process.env, YAMPDF_HOME: home };
 	mkdirSync(join(home, 'core'), { recursive: true }); // package_home() marker
-	const rs = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; path: string | null; version: string | null; policy: string };
+	const rs = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as EngineStatus;
 	// Recorded empty-home status shape.
-	const ts = { available: false, path: null, version: null, policy: 'pinned' };
+	const ts = { available: false, path: null, version: null, policy: 'pinned', state: 'missing' };
 	if (rs.available !== false || rs.path !== null || rs.policy !== 'pinned') fail(`empty status shape: ${JSON.stringify(rs)}`);
 	if (Object.keys(rs).sort().join() !== Object.keys(ts).sort().join()) fail('status keys differ from recorded oracle shape');
 	console.log('· status shape parity (empty home)');
+
+	// 2b. The state's VALUE is one the engine can answer, and the empty
+	// home answers the NEGATIVE one: nothing is installed, so the state is
+	// 'missing' — never 'verified'.
+	if (!(ENGINE_STATES as readonly string[]).includes(rs.state)) fail(`unknown engine state: ${rs.state}`);
+	if (rs.state !== 'missing') fail(`an empty home must answer 'missing', not '${rs.state}'`);
+	console.log(`· empty home answers '${rs.state}' (a state the engine can answer)`);
+
+	// 2c. The oracle is the core's OWN contract: the keys it checks are the
+	// keys the core emits, and the states it accepts are the states the
+	// core can answer. The gate cannot drift from the core.
+	const contract = coreStatusContract();
+	if (contract.keys.join() !== Object.keys(ts).sort().join()) fail(`the core declares ${contract.keys.join()} and the gate checks ${Object.keys(ts).sort().join()}`);
+	if (contract.states.join() !== [...ENGINE_STATES].sort().join()) fail(`the core declares the states ${contract.states.join()} and the gate accepts ${[...ENGINE_STATES].sort().join()}`);
+	console.log(`· the oracle is the core's contract (${contract.keys.length} keys, ${contract.states.length} states)`);
 
 	// 3. Offline refusal — stable code, no network.
 	const off = sh(BIN, ['ensure', 'offline'], { env });
@@ -70,9 +105,12 @@ try {
 	// 5. Real verified provisioning into the isolated home (pinned URL).
 	const ok = sh(BIN, ['ensure', 'pinned'], { env, timeout: 300000 });
 	if (ok.status !== 0) fail(`real ensure failed: ${ok.stderr.slice(0, 300)}`);
-	const st2 = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as { available: boolean; version: string | null };
+	const st2 = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as EngineStatus;
 	if (!st2.available || st2.version !== ENGINE_PIN.version) fail(`post-ensure status: ${JSON.stringify(st2)}`);
-	console.log(`· verified provisioning OK (${st2.version}), lockfile written`);
+	// A verified install answers 'verified': the bytes on disk are the
+	// bytes that were verified. The state is not decorative.
+	if (st2.state !== 'verified') fail(`a verified install must answer 'verified', not '${st2.state}'`);
+	console.log(`· verified provisioning OK (${st2.version}, state '${st2.state}'), lockfile written`);
 
 	// 6. Idempotent second ensure (already active → immediate).
 	const t0 = performance.now();
@@ -80,5 +118,16 @@ try {
 	if (again.status !== 0) fail('second ensure failed');
 	if (performance.now() - t0 > 5000) fail('second ensure re-downloaded (should be instant)');
 	console.log('· idempotent ensure (no re-download)');
+
+	// 7. The NEGATIVE state: bytes that changed after the verification are
+	// NOT 'verified'. The state is the answer about the bytes, so a tampered
+	// install must say so — the gate proves it, it does not assume it.
+	const installed = join(home, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+	if (!existsSync(installed)) fail('the installed engine is missing');
+	writeFileSync(installed, 'not the engine that was verified');
+	const tampered = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as EngineStatus;
+	if (tampered.state === 'verified') fail(`a tampered install must NOT answer 'verified': ${JSON.stringify(tampered)}`);
+	if (!(ENGINE_STATES as readonly string[]).includes(tampered.state)) fail(`unknown engine state: ${tampered.state}`);
+	console.log(`· tampered bytes answer '${tampered.state}' (never 'verified')`);
 	console.log('ENGINE PARITY PASS');
 } finally { rmSync(home, { recursive: true, force: true }); }
