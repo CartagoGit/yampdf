@@ -1,0 +1,239 @@
+// Playground repeat (f-6ae4bbf2): the preview exposes the contract's repeat
+// operation — identical count (qpdf duplication, no per-item browser work)
+// and data+JS-template expanded HOST-side in the browser (never shipped to
+// the engine). Static wiring audits + a live-server render through the real
+// core (engine required; skipped honestly when not provisioned).
+import { describe, test, expect, afterAll } from 'bun:test';
+import { readFileSync, existsSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPreviewServer, type PreviewServer } from './preview.script.ts';
+import { STRINGS } from './ui/i18n.ui.ts';
+import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from './ui/repeat-presets.ui.ts';
+import { loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from './ui/examples.ui.ts';
+import {
+	ACTUAL_DATA_PRESET_ID,
+	BUILTIN_DATA_PRESETS,
+	DATA_PRESET_ARCHIVE_FORMAT,
+	DATA_PRESET_ARCHIVE_VERSION,
+	allDataPresets,
+	dataPresetManagerEntries,
+	deleteUserDataPreset,
+	exportUserDataPresets,
+	importUserDataPresets,
+	loadUserDataPresets,
+	parseDataPresetArchive,
+	saveUserDataPreset,
+	updateUserDataPreset,
+} from './ui/data-presets.ui.ts';
+import { DuplicateRecordNameError } from './ui/template-manager.ui.ts';
+
+function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
+	const memory = new Map<string, string>();
+	return { get: (key) => memory.get(key) ?? null, set: (key, value) => { memory.set(key, value); }, dump: () => memory };
+}
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
+const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
+const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
+
+describe('repeat panel wiring', () => {
+	test('markup: mode selector, count input, data + template editors', () => {
+		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+			expect(html).toContain(`id="${id}"`);
+		}
+		expect(html).toContain('value="off"');
+		expect(html).toContain('value="count"');
+		expect(html).toContain('value="data"');
+		expect(html).toContain('min="1" max="1000"');
+	});
+	test('i18n en/es parity for every new repeat key', () => {
+		for (const key of ['repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled'] as const) {
+			expect(key in STRINGS, `missing ${key}`).toBe(true);
+			expect(STRINGS[key].en.length).toBeGreaterThan(2);
+			expect(STRINGS[key].es.length).toBeGreaterThan(2);
+		}
+	});
+	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
+		expect(app).toContain("operation: 'repeat', repeat: { count }");
+		expect(app).toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
+		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
+		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
+		expect(app).toContain("operation: 'renderBatch'");
+		// callback errors cancel with a friendly status, never a raw throw
+		expect(app).toContain("setStatus('repeatCancelled', 'error'");
+		expect(app).toContain("setStatus('repeatBadData', 'error')");
+	});
+	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
+		expect(app).toContain('syncRepeatVisibility');
+		expect(app).toContain('repeatModeSel');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(css).toContain('[hidden] { display: none !important; }');
+		expect(css).toContain('.options-body');
+		expect(css).toContain('.editor.compact');
+	});
+	test('Actual data is edited in a separate modal draft and item dimensions are applied per document', () => {
+		const manager = app.slice(app.indexOf('function selectDataPresetRecord'), app.indexOf('function renderDataPresetManager'));
+		expect(manager).toContain('dataEditorTa.value = selectedDataSnapshot.dataJson');
+		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
+		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
+		expect(app).toContain('writeManagedData(data, false)');
+		expect(app).toContain('button.dataset.presetId = entry.id');
+		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
+		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');
+		expect(app).not.toContain('button.dataset.dataPresetId');
+		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
+		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
+	});
+	test('data/callback presets are executable and follow the loaded example type', () => {
+		expect(REPEAT_PRESETS.length).toBeGreaterThanOrEqual(5);
+		for (const preset of REPEAT_PRESETS) {
+			const fn = new Function('item', 'index', preset.template);
+			const document = fn(preset.data[0], 0) as { html?: string; size?: unknown; styles?: unknown[] };
+			expect(findRepeatPreset(preset.id)).toBe(preset);
+			expect(document.html?.length).toBeGreaterThan(20);
+			expect(document.styles?.length).toBeGreaterThan(0);
+		}
+		expect(suggestRepeatPreset('label')).toBe('product-label');
+		expect(suggestRepeatPreset('invoice')).toBe('invoice-line');
+		expect(suggestRepeatPreset('grid')).toBe('catalog-card');
+		expect(suggestRepeatPreset('badge')).toBe('event-badge');
+		expect(suggestRepeatPreset('report')).toBe('document-section');
+	});
+});
+
+describe('portable data preset store', () => {
+	test('roundtrips named data and callback records, with Actual first and separate archives', () => {
+		const storage = memoryStorage();
+		expect(BUILTIN_DATA_PRESETS).toHaveLength(REPEAT_PRESETS.length);
+		const created = saveUserDataPreset(storage, {
+			name: { en: 'Campaign items', es: 'Elementos de campana' },
+			data: [{ sku: 'A-1' }],
+			callback: 'return { html: item.sku };',
+		});
+		expect(created.id.startsWith('data-')).toBe(true);
+		expect(loadUserDataPresets(storage)).toHaveLength(1);
+		expect(allDataPresets(storage)).toHaveLength(BUILTIN_DATA_PRESETS.length + 1);
+		const entries = dataPresetManagerEntries({ data: created.data, callback: created.callback }, loadUserDataPresets(storage));
+		expect(entries.map((entry) => entry.kind)).toEqual(['actual', 'saved']);
+		expect(entries[0]!.id).toBe(ACTUAL_DATA_PRESET_ID);
+		const updated = updateUserDataPreset(storage, created.id, {
+			name: { en: 'Renamed data', es: 'Datos renombrados' },
+			data: [{ sku: 'B-2' }],
+			callback: 'return { html: item.sku + index };',
+		});
+		expect(updated?.id).toBe(created.id);
+		const archiveText = exportUserDataPresets(storage);
+		const archive = JSON.parse(archiveText) as { format: string; version: number; presets: unknown[] };
+		expect(archive.format).toBe(DATA_PRESET_ARCHIVE_FORMAT);
+		expect(archive.version).toBe(DATA_PRESET_ARCHIVE_VERSION);
+		expect(archive.presets).toHaveLength(1);
+		deleteUserDataPreset(storage, created.id);
+		expect(loadUserDataPresets(storage)).toEqual([]);
+	});
+
+	test('data names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
+		const storage = memoryStorage();
+		const original = saveUserDataPreset(storage, {
+			name: { en: '  ＣＡＭＰＡＩＧＮ  ', es: '  ＣＡＭＰＡＩＧＮ  ' },
+			data: [{ value: 1 }],
+			callback: 'return item;',
+		});
+		expect(() => saveUserDataPreset(storage, {
+			name: { en: BUILTIN_DATA_PRESETS[0]!.name.en.toUpperCase(), es: BUILTIN_DATA_PRESETS[0]!.name.en.toUpperCase() },
+			data: [{ value: 0 }],
+			callback: 'return item;',
+		})).toThrow(DuplicateRecordNameError);
+		expect(() => saveUserDataPreset(storage, {
+			name: { en: 'campaign', es: 'CAMPAIGN' },
+			data: [{ value: 2 }],
+			callback: 'return index;',
+		})).toThrow(DuplicateRecordNameError);
+		const overwritten = saveUserDataPreset(storage, {
+			name: { en: 'Campaign', es: 'campaign' },
+			data: [{ value: 3 }],
+			callback: 'return { index };',
+		}, { overwrite: true });
+		expect(overwritten.id).toBe(original.id);
+		expect(loadUserDataPresets(storage)).toHaveLength(1);
+		expect(loadUserDataPresets(storage)[0]!.data).toEqual([{ value: 3 }]);
+	});
+
+	test('imports without side effects and data records never mutate the template store', () => {
+		const storage = memoryStorage();
+		const template = saveUserExample(storage, {
+			name: { en: 'Invoice template', es: 'Plantilla de factura' },
+			html: '<main>invoice</main>',
+			css: 'main{color:navy}',
+			size: 'A4',
+		});
+		const templateBefore = loadUserExamples(storage);
+		const source = memoryStorage();
+		saveUserDataPreset(source, {
+			name: { en: 'Invoice rows', es: 'Lineas de factura' },
+			data: [{ total: 10 }],
+			callback: 'return { html: item.total };',
+		});
+		const archive = exportUserDataPresets(source);
+		expect(parseDataPresetArchive(archive)).toHaveLength(1);
+		expect(loadUserDataPresets(storage)).toEqual([]);
+		const withTemplateFields = JSON.parse(archive) as { presets: Record<string, unknown>[] };
+		withTemplateFields.presets[0]!.html = '<main>must not leak</main>';
+		withTemplateFields.presets[0]!.css = 'main{color:red}';
+		expect(importUserDataPresets(storage, JSON.stringify(withTemplateFields))).toEqual({ imported: 1, skipped: 0 });
+		const imported = loadUserDataPresets(storage)[0]!;
+		expect('html' in imported).toBe(false);
+		expect('css' in imported).toBe(false);
+		updateUserDataPreset(storage, imported.id, {
+			name: imported.name,
+			data: [{ total: 20 }],
+			callback: 'return { html: item.total * 2 };',
+		});
+		expect(loadUserExamples(storage)).toEqual(templateBefore);
+		updateUserExample(storage, template.id, {
+			name: template.name,
+			html: '<main>updated template</main>',
+			css: template.css,
+			styleType: template.styleType,
+			size: template.size,
+		});
+		expect(loadUserDataPresets(storage)[0]!.data).toEqual([{ total: 20 }]);
+		expect(loadUserDataPresets(storage)[0]!.callback).toBe('return { html: item.total * 2 };');
+		expect([...storage.dump().keys()].sort()).toEqual(['yampdf-data-presets', 'yampdf-examples']);
+		deleteUserDataPreset(storage, imported.id);
+		expect(loadUserExamples(storage)).toHaveLength(1);
+	});
+});
+
+describe('live repeat render through the real core', () => {
+	const ENGINE = join(HERE, '../../../.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+	let server: PreviewServer | null = null;
+	test('repeat count=3 produces a 3-page PDF (qpdf duplication, one render)', async () => {
+		if (!existsSync(ENGINE)) {
+			// honest skip: provisioning is explicit (bun run fetch-engine)
+			console.warn('SKIP live repeat: engine not provisioned');
+			return;
+		}
+		server = await createPreviewServer({ port: 0 });
+		const job = {
+			contractVersion: 0, operation: 'repeat',
+			html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>',
+			size: ['100mm', '50mm'],
+			repeat: { count: 3 },
+		};
+		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
+		expect(r.status).toBe(200);
+		expect(r.headers.get('x-yampdf-pages')).toBe('3');
+		const pdf = Buffer.from(await r.arrayBuffer());
+		expect(pdf.subarray(0, 5).toString()).toBe('%PDF-');
+		const ir = await fetch(`${server.url}/api/inspect`);
+		const info = await ir.json() as { pages: number; boxesMm: { w: number; h: number }[] };
+		expect(info.pages).toBe(3);
+		for (const b of info.boxesMm) {
+			expect(Math.abs(b.w - 100)).toBeLessThanOrEqual(0.5);
+			expect(Math.abs(b.h - 50)).toBeLessThanOrEqual(0.5);
+		}
+	}, 120000);
+	afterAll(() => server?.stop());
+});
