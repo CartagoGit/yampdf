@@ -81,6 +81,15 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - acceptance:
   - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 
+### S5 — The PR CI checks the engine's contract without downloading the engine
+- **Status**: pending
+- **DependsOn**: [S1, S3, S4]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
+- **Gate**: type
+- **Decisions**: The engine's status contract broke the NIGHTLY and nobody saw it until then: the PR CI runs the Rust suite and the fixtures, but never the gate that compares the engine's answer with the recorded oracle. The gate is now SPLIT: a cheap half that checks the pin and the status contract (the shape and the states, positive and negative) needs no download, and it runs in the PR CI on every change that touches the engine manager; the expensive half (the real provisioning, the tampered digest, the idempotence) stays in the nightly and the release. The cheap half is the one that would have caught this. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the gate) and `.github/workflows/pr.yml` (the job). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine:status` exits 0.
+- acceptance:
+  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
+
 ## acceptance
 
 - `bun run test:engine` exits 0 and the gate proves the status shape is the one the engine answers: the five keys (available, path, version, policy, state) and no other
@@ -89,6 +98,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - `cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves the compiler's DESCENDANTS die with it: a compiler that starts a child is refused at its deadline and the child is gone with it
 - `cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves no temporary directory is abandoned: a stylesheet that cannot be read leaves NO directory behind
 - `cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)
+- `bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence
 - `bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence
 - `bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence
 
