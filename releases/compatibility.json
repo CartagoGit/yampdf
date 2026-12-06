@@ -42,10 +42,10 @@
     },
     "preview": {
       "component": "preview",
-      "title": "YamPdf preview inspector (developer tool, never published)",
+      "title": "YamPdf preview inspector (developer app, never published)",
       "version": "0.0.0",
       "registry": null,
-      "path": "tools/scripts/preview",
+      "path": "apps/preview",
       "coreVersion": null,
       "coreVersionRange": null,
       "contractVersions": [

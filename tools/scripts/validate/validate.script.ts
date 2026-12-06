@@ -290,7 +290,7 @@ function checkNoBytecode(): void {
 	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
 	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
 	// finding); the gate now walks every product file, not a fixed set.
-	const productDirs = ['bindings', 'core', 'tools'];
+	const productDirs = ['bindings', 'core', 'apps', 'tools'];
 	const productFiles = ['README.md', 'docs/packaging.md', 'docs/engine-management.md', 'docs/quality.md'];
 	const offenders: string[] = [];
 	const self = join(root, 'tools/scripts/validate/validate.script.ts');
@@ -304,13 +304,25 @@ function checkNoBytecode(): void {
 	else ok('no legacy PROVISIONAL wording (recursive product sweep)');
 }
 
+function checkPreviewApp(): void {
+	const appRoot = join(root, 'apps/preview');
+	for (const path of ['package.json', 'public/index.html', 'src/client/app.ui.tsx', 'src/client/styles/style.scss', 'src/server/preview.script.ts', 'tests/preview.spec.ts']) {
+		if (!existsSync(join(appRoot, path))) fail('apps/preview', `missing ${path}`);
+	}
+	const tracked = spawnSync('git', ['ls-files', 'apps/preview'], { cwd: root, encoding: 'utf8' });
+	const generated = (tracked.stdout ?? '').split('\n').filter((path) => /\.(?:js|css|map)$/u.test(path));
+	if (generated.length > 0) fail('apps/preview', `generated artifacts must not be committed: ${generated.join(', ')}`);
+	else ok('apps/preview app workspace has SCSS/TSX sources and no committed generated artifacts');
+}
+
 function checkShortcuts(): void {
 	// Owner ergonomics (explicit request): bun run preview and the other
 	// owner-facing commands are package.json shortcuts to real tool paths.
 	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
 	const scripts = pkg.scripts ?? {};
 	const required: Record<string, string> = {
-		preview: 'tools/scripts/preview/preview.script.ts',
+		preview: 'apps/preview/src/server/preview.script.ts',
+		'test:preview': 'apps/preview/tests',
 		build: 'tools/scripts/rust/build.script.ts',
 		validate: 'tools/scripts/validate/validate.script.ts',
 		test: 'tools/scripts/rust/fixtures.script.ts',
@@ -429,6 +441,7 @@ const steps: Record<string, () => void> = {
 	dependabot: checkDependabot,
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
+	apps: checkPreviewApp,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,

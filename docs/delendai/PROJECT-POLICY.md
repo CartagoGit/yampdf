@@ -41,10 +41,19 @@ The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago)
 
 ## 3.1 Naming convention (owner rule, ALWAYS — every source file)
 
+The top-level folders declare ownership: `core/` is the Rust product library,
+`bindings/` contains per-language SDK adapters, `apps/` contains runnable
+applications with their own client/server/tests, `tools/` contains repository
+build/validation/release utilities, and `assets/` contains canonical shared
+assets. An application must not be placed under `tools/`, and a reusable product
+library must not be placed under `apps/`. The preview application uses Preact
+TSX and Sass source; its `/app.js` and `/style.css` responses are generated in
+memory by the loopback development server and are never committed as source
+artifacts.
+
 Every source file in the repository is named `{name}.{type}.{ext}`: the middle
 segment declares WHAT the file is (its kind), the extension declares the
-language. Example: `pepe.service.ts`. This binds product sources (core,
-bindings) exactly as it binds tools — not only `tools/`.
+language. Example: `pepe.service.ts`. This binds product sources, apps and tools.
 
 - **Kinds (vocabulary, extend when a new kind appears)**: `service` (logic with
   behavior), `model` (data shape/types), `interface` (pure type contracts),
@@ -70,11 +79,13 @@ bindings) exactly as it binds tools — not only `tools/`.
 - **Tools**: every project tool lives under `tools/`, named `{name}.{type}.{ext}`.
   - **Language direction (owner rule)**: the product core is Rust, and repo
     tooling defaults to Rust as well. **Exception by explicit owner request**:
-    the owner is a JS/TS programmer, so developer-facing tools that the owner
-    runs directly — the preview inspector, validation gates, parity harnesses
-    and thin CLI wrappers — are written in **TypeScript** and run with **Bun**
-    (`bun tools/scripts/{purpose}/{name}.script.ts`). This is a sanctioned
-    exception, not a drift: anything not covered by it follows the Rust
+    the owner is a JS/TS programmer, so developer-facing apps and tools that
+    the owner runs directly are written in **TypeScript** and run with **Bun**.
+    Runnable apps live under `apps/` (for example
+    `apps/preview/src/server/preview.script.ts`); validation gates, parity
+    harnesses and thin CLI wrappers remain under `tools/`, with executable
+    TypeScript entrypoints at `tools/scripts/{purpose}/{name}.script.ts`. This is
+    a sanctioned exception, not a drift: anything not covered by it follows the Rust
     default. New Rust tools use `{name}_{type}.rs` under `tools/` with a
     necessity note when they wrap host runtimes.
   - **Shortcuts**: `package.json` exposes the owner-facing commands

@@ -1,12 +1,12 @@
 // Editor tooling tests (S1): highlighter escaping/tokens, Prettier format
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
-import { highlightHtml, highlightCss, highlightSdk } from './ui/highlight.ui.ts';
-import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from './ui/examples.ui.ts';
-import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from './ui/template-manager.ui.ts';
-import { formatHtml, formatCss, formatStyle } from './ui/format.ui.ts';
-import { pageSizeControlState, resolvePageSize } from './ui/page-size.ui.ts';
-import { compilePreviewStyle } from './ui/style-compiler.ui.ts';
+import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
+import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
+import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
+import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
+import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const m = new Map<string, string>();
