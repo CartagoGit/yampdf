@@ -47,7 +47,7 @@ An independent audit read the engine trust boundary and found that the optimizat
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the status never overstates what it knows: an installation whose bytes do not match the recorded digest is reported as corrupted, not as verified, and an installation that was verified at activation but whose content has changed since is reported as corrupted rather than as verified"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the status NEVER executes the binary (the marker file does not exist after a status call) and that the verification path still refuses an engine whose digest does not match"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- shipped-in: `61179fe213e4`
+- shipped-in: `54779522e1b6`
 - ledger: {"activeMs":16973,"agent":"qwen-4-max","at":"2026-12-05T16:08:19.973Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-cbc38ac7-S1-G2/status-bytes","wallMs":16973}
 - ledger: {"activeMs":44624,"agent":"qwen-4-max","at":"2026-12-05T10:35:00.624Z","generation":1,"models":[{"model":"claude-haiku-4.5","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-cbc38ac7-S1/engine-integrity","wallMs":44624}
 - review-state: done
