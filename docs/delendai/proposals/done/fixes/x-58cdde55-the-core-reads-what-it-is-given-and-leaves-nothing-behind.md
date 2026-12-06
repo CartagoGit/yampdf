@@ -2,16 +2,16 @@
 id: x-58cdde55
 title: "The core reads what it is given, and leaves nothing behind"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T15:09:42.580Z
-last-transition-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
-last-correlation-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
-last-transition-from: in-progress
-last-transition-at: 2026-12-06T15:55:14.023Z
+last-transition-id: bdbcdf8f-b0d9-4ea4-9903-72019948843e
+last-correlation-id: bdbcdf8f-b0d9-4ea4-9903-72019948843e
+last-transition-from: review
+last-transition-at: 2026-12-06T16:27:24.005Z
 shipped-in:
   - "80eba9b5c7844df1cbd0ebbcb6a7feba53c855a0"
   - "79241661a37f1936079a24fb82f0d34cedf29719"
