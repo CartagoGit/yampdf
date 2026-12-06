@@ -1,0 +1,381 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="brand">
+<head>
+	<meta charset="utf-8">
+	<meta name="viewport" content="width=device-width, initial-scale=1">
+	<title>YamPdf Preview</title>
+	<link rel="icon" href="/favicon.svg" type="image/svg+xml">
+	<link rel="stylesheet" href="/style.css">
+</head>
+<body>
+	<div class="app-shell">
+	<header class="topbar app-bar">
+		<div class="header-identity">
+			<div class="brandline">
+				<span class="brand-mark" aria-hidden="true">
+					<img class="app-logo" src="/favicon.svg" alt="" width="48" height="48">
+				</span>
+				<div class="brandtext">
+					<h1 data-i18n-aria-label="title" aria-label="YamPdf Preview">
+						<span class="brand-wordmark"><span>Yam</span><strong>Pdf</strong></span>
+						<span class="brand-mode" data-i18n="brandMode">Preview studio</span>
+					</h1>
+					<p class="sub" data-i18n="subtitle">Real PDF · real measurements · explicit save</p>
+				</div>
+			</div>
+			<span id="codeStateGroup" class="code-state-group idle">
+				<span class="code-state-indicator" aria-hidden="true"><span class="dot"></span></span>
+				<span id="codeState" class="code-state idle" role="status" aria-live="polite"><span id="codeStateText" data-i18n="previewIdle">Preview ready</span></span>
+			</span>
+		</div>
+		<div class="header-tools">
+			<div class="global-controls">
+				<label class="field field-examples">
+					<span class="field-label"><span class="field-icon" data-ui-icon="sparkles"></span><span data-i18n="examplesLabel">Examples</span></span>
+					<div class="examples-control">
+						<select id="examples">
+							<option value="" data-i18n="examplesPlaceholder">Load an example…</option>
+						</select>
+						<button id="saveExample" class="icon-btn" data-i18n-title="saveExampleTitle" data-i18n-aria-label="saveExampleTitle" title="Save the current code as a template" aria-label="Save the current code as a template"><span class="button-icon" data-ui-icon="template-save"></span></button>
+					</div>
+				</label>
+				<label class="field field-compact">
+					<span class="field-label"><span class="field-icon" data-ui-icon="language"></span><span data-i18n="language">Language</span></span>
+					<select id="lang">
+						<option value="en" data-icon-src="/assets/preview/flags/en.svg">English</option>
+						<option value="es" data-icon-src="/assets/preview/flags/es.svg">Español</option>
+					</select>
+				</label>
+				<label class="field field-compact">
+					<span class="field-label"><span class="field-icon" data-ui-icon="palette"></span><span data-i18n="theme">Theme</span></span>
+					<select id="theme">
+						<option value="brand" data-i18n="themeBrand" data-swatch="#7FD6CC">Brand</option>
+						<option value="light" data-i18n="themeLight" data-swatch="#2E6FD8">Light</option>
+						<option value="dark" data-i18n="themeDark" data-swatch="#3FE0D0">Dark</option>
+					</select>
+				</label>
+			</div>
+		</div>
+	</header>
+	<main class="workspace">
+		<section class="panel editor-panel" aria-labelledby="editorTitle">
+			<div class="panel-head editor-panel-head">
+				<div class="panel-heading">
+					<span class="panel-icon" data-ui-icon="code" aria-hidden="true"></span>
+					<h2 id="editorTitle" data-i18n="editorPanel">Editor</h2>
+				</div>
+				<div class="panel-actions">
+					<button id="render" class="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render PDF" aria-label="Render PDF">
+						<span class="button-icon" data-ui-icon="refresh"></span>
+						<span class="render-spinner" aria-hidden="true"></span>
+						<span id="renderLabel" class="sr-only" data-i18n="renderBtn">Render PDF</span>
+					</button>
+				</div>
+			</div>
+			<div class="editor-panel-body">
+				<section class="foldout editor-foldout is-open" data-foldout>
+					<div class="foldout-head">
+						<button class="foldout-toggle" type="button" data-foldout-toggle aria-expanded="true" aria-controls="htmlFoldoutContent">
+							<span class="foldout-chevron" aria-hidden="true"></span>
+							<img class="tech-logo" src="/assets/preview/icons/html5.svg" alt="">
+							<span data-i18n="htmlLabel">HTML</span>
+						</button>
+						<button id="formatHtml" class="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)">
+							<span class="button-icon" data-ui-icon="sparkles"></span>
+							<span data-i18n="formatBtn">Format</span>
+						</button>
+					</div>
+					<div id="htmlFoldoutContent" class="foldout-content"><div class="foldout-inner">
+						<div class="editor">
+							<pre id="htmlHl" aria-hidden="true"></pre>
+							<textarea id="html" spellcheck="false" data-i18n-aria-label="htmlLabel" aria-label="HTML"></textarea>
+						</div>
+					</div></div>
+				</section>
+				<section class="foldout editor-foldout is-open" data-foldout>
+					<div class="foldout-head">
+						<button class="foldout-toggle" type="button" data-foldout-toggle aria-expanded="true" aria-controls="cssFoldoutContent">
+							<span class="foldout-chevron" aria-hidden="true"></span>
+							<span data-i18n="styleLabel">Stylesheet</span>
+						</button>
+						<div class="foldout-actions">
+							<label class="style-picker"><span class="sr-only" data-i18n="styleLabel">Stylesheet</span>
+								<select id="styleType" data-i18n-aria-label="styleLabel" aria-label="Stylesheet">
+									<option value="css" data-icon-src="/assets/preview/icons/css3.svg">CSS</option>
+									<option value="scss" data-icon-src="/assets/preview/icons/sass.svg">SCSS</option>
+									<option value="less" data-icon-src="/assets/preview/icons/less.svg">Less</option>
+									<option value="sass" data-icon-src="/assets/preview/icons/sass.svg">Sass</option>
+								</select>
+							</label>
+							<button id="formatCss" class="mini icon-text-btn" data-i18n-title="formatCssTitle" title="Format stylesheet (Prettier)">
+								<span class="button-icon" data-ui-icon="sparkles"></span>
+								<span data-i18n="formatBtn">Format</span>
+							</button>
+						</div>
+					</div>
+					<div id="cssFoldoutContent" class="foldout-content"><div class="foldout-inner">
+						<div class="editor">
+							<pre id="cssHl" aria-hidden="true"></pre>
+							<textarea id="css" spellcheck="false" data-i18n-aria-label="styleLabel" aria-label="Stylesheet"></textarea>
+						</div>
+					</div></div>
+				</section>
+				<section class="foldout options-foldout" data-foldout>
+					<div class="foldout-head">
+						<button class="foldout-toggle" type="button" data-foldout-toggle aria-expanded="false" aria-controls="optionsFoldoutContent">
+							<span class="foldout-chevron" aria-hidden="true"></span>
+							<span data-i18n="optionsPanel">Options</span>
+						</button>
+					</div>
+					<div id="optionsFoldoutContent" class="foldout-content" aria-hidden="true"><div class="foldout-inner options-body">
+						<div class="options-grid">
+							<label class="field"><span class="field-label" data-i18n="repeatMode">Operation</span>
+								<select id="repeatMode">
+									<option value="off" data-i18n="repeatOff">Single document</option>
+									<option value="count" data-i18n="repeatCount">Repeat identical document</option>
+									<option value="data" data-i18n="repeatData">Render batch from data</option>
+								</select>
+							</label>
+							<label class="field size-field"><span class="field-label" data-i18n="sizeLabel">Page size</span>
+								<select id="size">
+									<option value="css">CSS @page</option>
+									<option value="A4">A4</option>
+									<option value="A5">A5</option>
+									<option value="Letter">Letter</option>
+									<option value="100x50">100×50 mm</option>
+									<option value="custom" data-i18n="sizeCustom">Custom size</option>
+								</select>
+							</label>
+							<label class="toggle-field"><input id="livePreview" type="checkbox" checked><span class="toggle-track" aria-hidden="true"></span><span data-i18n="livePreview">Live preview</span></label>
+						</div>
+						<div id="customSizeFields" class="custom-size-fields" hidden>
+							<label class="field"><span class="field-label" data-i18n="sizeWidth">Width</span><input id="customSizeWidth" type="number" min="0.1" step="0.1" value="100" data-i18n-aria-label="sizeWidth"></label>
+							<label class="field"><span class="field-label" data-i18n="sizeHeight">Height</span><input id="customSizeHeight" type="number" min="0.1" step="0.1" value="50" data-i18n-aria-label="sizeHeight"></label>
+							<label class="field"><span class="field-label" data-i18n="sizeUnit">Unit</span><select id="customSizeUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option><option value="pt">pt</option></select></label>
+						</div>
+						<label class="field" id="countField" hidden><span class="field-label" data-i18n="repeatCountLabel">Copies</span>
+							<input type="number" id="repeatCount" min="1" max="1000" value="3">
+						</label>
+						<section class="sdk-example" aria-labelledby="sdkExampleTitle">
+							<div class="sdk-example-head">
+								<h3 id="sdkExampleTitle" data-i18n="sdkExampleLabel">SDK example</h3>
+								<label class="field sdk-language"><span class="field-label" data-i18n="sdkLanguageLabel">Language</span>
+									<select id="sdkLang">
+										<optgroup id="sdkBackendGroup" label="Backend / Node">
+											<option value="ts" data-icon-src="/assets/preview/icons/typescript.svg">TypeScript · Node/Bun</option>
+											<option value="js" data-icon-src="/assets/preview/icons/javascript.svg">JavaScript · Node/Bun</option>
+											<option value="php" data-icon-src="/assets/preview/icons/php.svg">PHP</option>
+											<option value="python" data-icon-src="/assets/preview/icons/python.svg">Python</option>
+											<option value="c" data-icon-src="/assets/preview/icons/c.svg">C</option>
+										</optgroup>
+										<optgroup id="sdkBrowserGroup" label="Browser / API">
+											<option value="web-ts" data-icon-src="/assets/preview/icons/typescript.svg">TypeScript · Browser/API</option>
+										</optgroup>
+									</select>
+								</label>
+							</div>
+							<div class="sdk-toolbar">
+								<div id="sdkModeTabs" class="segmented-control" role="tablist" data-i18n-aria-label="sdkModeLabel" aria-label="Source mode">
+									<button id="sdkModeInline" type="button" role="tab" data-sdk-mode="inline" data-i18n="sdkModeInline">Inline</button>
+									<button id="sdkModeFiles" type="button" role="tab" data-sdk-mode="files" data-i18n="sdkModeFiles">Files</button>
+								</div>
+								<p id="sdkSetup" class="sdk-setup"></p>
+							</div>
+							<div id="sdkFileTabs" class="file-tabs" role="tablist" hidden></div>
+							<pre id="sdkExample" class="sdk-example-code" aria-live="polite"></pre>
+						</section>
+					</div></div>
+				</section>
+				<section class="foldout data-foldout" data-foldout>
+					<div class="foldout-head">
+						<button class="foldout-toggle" type="button" data-foldout-toggle aria-expanded="false" aria-controls="dataFoldoutContent">
+							<span class="foldout-chevron" aria-hidden="true"></span>
+							<span data-i18n="dataSection">Data</span>
+						</button>
+					</div>
+					<div id="dataFoldoutContent" class="foldout-content" aria-hidden="true"><div class="foldout-inner data-body">
+						<div id="dataFields">
+							<div class="data-selector-row">
+								<label class="field preset-field"><span class="field-label" data-i18n="repeatPreset">Data + callback preset</span>
+									<select id="repeatPreset">
+										<option value="custom" data-i18n="repeatPresetCustom">Custom</option>
+										<option value="product-label" data-i18n="presetProductLabel">Product labels</option>
+										<option value="invoice-line" data-i18n="presetInvoiceLine">Invoice lines</option>
+										<option value="catalog-card" data-i18n="presetCatalogCard">Catalog cards</option>
+										<option value="event-badge" data-i18n="presetEventBadge">Event badges</option>
+										<option value="document-section" data-i18n="presetDocumentSection">Document sections</option>
+									</select>
+								</label>
+								<button id="manageData" class="ghost icon-text-btn" data-i18n="manageData" type="button">Manage data</button>
+							</div>
+							<p id="dataPresetSummary" class="repeat-hint"></p>
+							<pre id="repeatDataHl" hidden aria-hidden="true"></pre>
+							<pre id="repeatTemplateHl" hidden aria-hidden="true"></pre>
+							<textarea id="repeatData" hidden spellcheck="false">[{"name":"Producto A","price":"4,50 €"},{"name":"Producto B","price":"6,20 €"}]</textarea>
+							<textarea id="repeatTemplate" hidden spellcheck="false">return {
+  html: `&lt;h1&gt;${item.name}&lt;/h1&gt;&lt;p&gt;${item.price}&lt;/p&gt;`,
+  styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:5mm}h1{color:#0A1E5E;font-size:14pt}' }],
+  size: item.size ?? ['100mm', '50mm']
+};</textarea>
+						</div>
+					</div></div>
+				</section>
+				<p id="status" class="status" role="status" aria-live="polite" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
+			</div>
+		</section>
+		<section class="panel result-panel" aria-labelledby="resultTitle">
+			<div class="panel-head">
+				<div class="panel-heading">
+					<span class="panel-icon" data-ui-icon="eye" aria-hidden="true"></span>
+					<h2 id="resultTitle" data-i18n="resultPanel">Result</h2>
+				</div>
+			</div>
+			<div class="result-body">
+				<div class="viewer-workspace">
+					<div class="viewer-bar">
+						<div class="viewer-caption"><span class="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" class="page-count" hidden></span></div>
+						<div class="viewer-tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
+							<button id="zoomOut" class="icon-btn" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span class="button-icon" data-ui-icon="zoom-out"></span></button>
+							<span id="zoomLevel" class="zoom-level" aria-live="polite">100%</span>
+							<button id="zoomIn" class="icon-btn" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span class="button-icon" data-ui-icon="zoom-in"></span></button>
+							<button id="fitWidth" class="icon-btn" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" aria-pressed="true" disabled><span class="button-icon" data-ui-icon="fit-width"></span></button>
+							<button id="fitPageHeight" class="icon-btn" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" aria-pressed="false" disabled><span class="button-icon" data-ui-icon="fit-page-height"></span></button>
+							<button id="fitAllPages" class="icon-btn" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" aria-pressed="false" disabled><span class="button-icon" data-ui-icon="fit-all-pages"></span></button>
+							<button id="resetView" class="icon-btn" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span class="button-icon" data-ui-icon="reset-view"></span></button>
+							<span class="vsep" aria-hidden="true"></span>
+							<button id="fullscreen" class="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span class="button-icon" data-ui-icon="fullscreen"></span></button>
+							<button id="save" class="icon-btn" data-i18n-title="saveBtn" data-i18n-aria-label="saveBtn" title="Save PDF…" aria-label="Save PDF…" disabled><span class="button-icon" data-ui-icon="save"></span></button>
+							<a id="openPdf" class="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span class="button-icon" data-ui-icon="external-link"></span></a>
+							<a id="downloadPdf" class="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span class="button-icon" data-ui-icon="download"></span></a>
+						</div>
+					</div>
+					<div id="viewer" class="frame-wrap" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
+						<div id="pages" class="pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview"></div>
+						<div id="frameEmpty" class="frame-empty">
+							<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" stroke-width="1.25" aria-hidden="true"><path d="M6 2h9l5 5v15H6z"/><path d="M14 2v6h6"/><path d="M9 13h6M9 17h6"/></svg>
+							<span data-i18n="emptyPreview">The rendered PDF will appear here</span>
+						</div>
+					</div>
+				</div>
+				<aside class="measure-rail" aria-labelledby="measurementsTitle">
+					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
+					<p id="measurementState" class="measurement-state" hidden></p>
+					<table id="measures"><tbody></tbody></table>
+				</aside>
+			</div>
+		</section>
+	</main>
+	<footer class="app-footer" id="appFooter"></footer>
+	</div>
+
+	<dialog id="saveDialog">
+		<h2 data-i18n="saveBtn">Save PDF…</h2>
+		<label><span data-i18n="savePathLabel">Destination path</span>
+			<input type="text" id="savePath" placeholder="/absolute/path/output.pdf">
+		</label>
+		<label class="checkline"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
+		<div class="row">
+			<button id="saveCancel" class="ghost" data-i18n="cancel">Cancel</button>
+			<button id="saveConfirm" data-i18n="confirmSave">Save</button>
+		</div>
+	</dialog>
+
+	<dialog id="exampleDialog" class="template-dialog">
+		<h2 data-i18n="templateDialogTitle">Templates</h2>
+		<div class="record-manager-layout">
+			<aside class="record-list-pane" aria-labelledby="templateLibraryTitle">
+				<h3 id="templateLibraryTitle" data-i18n="templateLibrary">Templates</h3>
+				<div id="templateList" class="record-list" role="listbox" aria-labelledby="templateLibraryTitle"></div>
+				<p id="templateListEmpty" class="record-list-empty" data-i18n="savedTemplatesEmpty" hidden>No saved templates yet.</p>
+			</aside>
+			<section class="record-editor-pane">
+				<label><span data-i18n="templateNameLabel">Template name</span>
+					<input type="text" id="exampleName" maxlength="60">
+				</label>
+				<div class="template-code-summary" aria-live="polite">
+					<div><span data-i18n="htmlLabel">HTML</span><strong id="templateHtmlCount">0</strong><pre id="templateHtmlPreview"></pre></div>
+					<div><span data-i18n="styleLabel">Stylesheet</span><strong id="templateStyleCount">0</strong><pre id="templateStylePreview"></pre></div>
+				</div>
+				<div class="manager-actions">
+					<button id="templateLoad" class="ghost" data-i18n="loadTemplate" type="button">Load into Actual</button>
+					<button id="templateDelete" class="ghost danger" data-i18n="deleteTemplate" type="button">Delete</button>
+					<label class="checkline compact-check" hidden><input type="checkbox" id="templateOverwrite"><span data-i18n="templateOverwrite">Overwrite matching name</span></label>
+				</div>
+			</section>
+		</div>
+		<p id="templateTransferStatus" class="template-transfer-status" role="status" aria-live="polite"></p>
+		<details class="secondary-tools template-tools">
+			<summary data-i18n="templateTools">Import and export</summary>
+		<section class="template-transfer" aria-labelledby="templateTransferTitle">
+			<h3 id="templateTransferTitle" data-i18n="templateTransferTitle">Move templates</h3>
+			<div class="template-transfer-actions">
+				<button id="exportTemplates" class="ghost icon-text-btn"><span class="button-icon" data-ui-icon="download"></span><span data-i18n="exportTemplates">Export templates</span></button>
+				<button id="importTemplates" class="ghost icon-text-btn" type="button"><span class="button-icon" data-ui-icon="upload"></span><span data-i18n="importTemplates">Import templates</span></button>
+				<input id="importTemplatesFile" type="file" accept="application/json,.json" hidden>
+			</div>
+		</section>
+		</details>
+		<div class="row">
+			<button id="exampleCancel" class="ghost" data-i18n="cancel">Cancel</button>
+			<button id="exampleConfirm" data-i18n="saveTemplateBtn">Save template</button>
+		</div>
+	</dialog>
+
+	<dialog id="dataDialog" class="data-dialog">
+		<h2 data-i18n="dataDialogTitle">Data preset manager</h2>
+		<div class="record-manager-layout data-manager-layout">
+			<aside class="record-list-pane" aria-labelledby="dataLibraryTitle">
+				<h3 id="dataLibraryTitle" data-i18n="dataLibrary">Data presets</h3>
+				<div id="dataPresetList" class="record-list" role="listbox" aria-labelledby="dataLibraryTitle"></div>
+				<p id="dataPresetListEmpty" class="record-list-empty" data-i18n="savedDataEmpty" hidden>No saved data presets yet.</p>
+			</aside>
+			<section class="record-editor-pane data-editor-pane">
+				<label><span data-i18n="dataPresetName">Data preset name</span><input type="text" id="dataPresetName" maxlength="60"></label>
+				<div class="data-editor-grid">
+					<div class="editor-block compact-block">
+						<div class="editor-label-row"><label for="dataEditorJson" data-i18n="repeatDataLabel">Data (JSON)</label></div>
+						<div class="editor compact"><pre id="dataEditorJsonHl" aria-hidden="true"></pre><textarea id="dataEditorJson" spellcheck="false" data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON"></textarea></div>
+					</div>
+					<div class="editor-block compact-block">
+						<div class="editor-label-row"><label for="dataEditorCallback" data-i18n="repeatTemplateLabel">Browser callback (JS)</label></div>
+						<div class="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true"></pre><textarea id="dataEditorCallback" spellcheck="false" data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS"></textarea></div>
+					</div>
+				</div>
+				<details class="secondary-tools advanced-data-tools">
+					<summary data-i18n="mediaAndSizes">Images and item sizes</summary>
+				<section class="media-manager" aria-labelledby="mediaManagerTitle">
+					<div class="media-manager-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label class="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple></label></div>
+					<div id="mediaAssets" class="media-assets"></div>
+				</section>
+				<section class="data-items" aria-labelledby="dataItemsTitle">
+					<h3 id="dataItemsTitle" data-i18n="dataItemDimensions">Per-item image and dimensions</h3>
+					<div id="dataItemControls" class="data-item-controls"></div>
+				</section>
+				</details>
+				<div class="manager-actions">
+					<button id="dataLoad" data-i18n="applyDataActual" type="button">Apply to Actual</button>
+					<button id="dataDelete" class="ghost danger" data-i18n="deleteDataPreset" type="button">Delete</button>
+					<label class="checkline compact-check" hidden><input type="checkbox" id="dataOverwrite"><span data-i18n="dataOverwrite">Overwrite matching name</span></label>
+				</div>
+			</section>
+		</div>
+		<p id="dataTransferStatus" class="template-transfer-status" role="status" aria-live="polite"></p>
+		<details class="secondary-tools data-transfer-tools">
+			<summary data-i18n="dataTools">Import and export</summary>
+		<section class="template-transfer" aria-labelledby="dataTransferTitle">
+			<h3 id="dataTransferTitle" data-i18n="dataTransferTitle">Move data presets</h3>
+			<div class="template-transfer-actions">
+				<button id="exportDataPresets" class="ghost icon-text-btn"><span class="button-icon" data-ui-icon="download"></span><span data-i18n="exportDataPresets">Export data presets</span></button>
+				<button id="importDataPresets" class="ghost icon-text-btn" type="button"><span class="button-icon" data-ui-icon="upload"></span><span data-i18n="importDataPresets">Import data presets</span></button>
+				<input id="importDataPresetsFile" type="file" accept="application/json,.json" hidden>
+			</div>
+		</section>
+		</details>
+		<div class="row">
+			<button id="dataCancel" class="ghost" data-i18n="cancel">Cancel</button>
+			<button id="dataConfirm" class="ghost" data-i18n="saveDataPreset">Save data preset</button>
+		</div>
+	</dialog>
+	<script type="module" src="/app.js"></script>
+</body>
+</html>
