@@ -21,6 +21,7 @@
 		"test:fixtures": "bun tools/scripts/rust/fixtures.script.ts",
 		"test:pdf": "bun tools/scripts/rust/pdf-parity.script.ts",
 		"test:engine": "bun tools/scripts/rust/engine-parity.script.ts",
+                "test:engine:status": "bun tools/scripts/rust/engine-parity.script.ts --status-only",
 		"test:worker": "bun tools/scripts/rust/worker-parity.script.ts",
 		"package": "bun tools/scripts/package/build-package.script.ts",
 		"smoke": "bun tools/scripts/package/smoke-install.script.ts"

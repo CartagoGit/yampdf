@@ -114,6 +114,8 @@ jobs:
         run: bun run toolbox build
       - name: Rust core tests (real renders + lopdf, sequential)
         run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
+      - name: Engine status contract (no download — the cheap half of the parity gate)
+        run: bun run test:engine:status
       - name: Shared contract fixtures (native core, qpdf oracle)
         run: bun run test:fixtures
       - name: PDF parity (lopdf vs independent qpdf)
