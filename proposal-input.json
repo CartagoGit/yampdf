@@ -1,0 +1,43 @@
+{
+  "title": "The nightly is green again, and nothing is left behind",
+  "kind": "fix",
+  "track": "general",
+  "why": "The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded oracle shape': the engine manager answers with FIVE fields (available, path, version, policy and the new state) and the parity gate still expects the four it recorded. The field is not removed to make a test pass \u2014 the state is a real answer about the installed bytes \u2014 so the CONTRACT of the parity gate is updated instead, and it now checks the states the engine can answer, the negative ones included. The same audit found two real leaks of the same kind: the Sass compiler is killed but its DESCENDANTS (docker, the compiler itself) can survive it, and the temporary directories of the styles service are abandoned when the read that follows their creation fails. Both are fixed with the same RAII discipline the engine already uses, and the whole process tree of a job is proved to die with it.",
+  "nonGoals": [
+    "No change to the engine's status contract: the state field stays and the gate learns it",
+    "No change to the engine's trust boundary: the digest is still compared before anything runs",
+    "No change to the Sass compiler's output or to the CSS it produces",
+    "No registry publication and no native macOS/Windows runners (owner-gated)"
+  ],
+  "slices": [
+    {
+      "title": "The parity gate knows the engine's status and the states it can answer",
+      "files": [
+        "tools/scripts/rust/engine-parity.script.ts"
+      ],
+      "gate": "type",
+      "decisions": "The recorded oracle shape is the shape the engine ANSWERS: available, path, version, policy and state. The gate checks that the keys are exactly those and that the state's VALUE is one the engine can answer (missing, unverified, verified, revoked, corrupted) \u2014 a shape with a plausible but impossible state is a failure too. The negative states are proved, not assumed: an empty home answers 'missing', and a tampered install answers 'corrupted' or 'unverified' instead of 'verified'. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the recorded oracle shape and the status checks). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk \u2014 the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine` exits 0.",
+      "acceptance": [
+        "`bun run test:engine` exits 0 and the gate proves the status shape is the one the engine answers: the five keys (available, path, version, policy, state) and no other",
+        "`bun run test:engine` exits 0 and the gate proves the states the engine can answer: an empty home answers `missing`, and a tampered install answers a state that is NOT `verified`",
+        "`bun run test:engine` exits 0 and the gate proves the recorded oracle is a CONSTANT of the core: the shape it checks is the shape the core's status emits"
+      ],
+      "sliceId": "S1"
+    },
+    {
+      "title": "The compiler's whole tree dies with the compiler, and the temporary directories are owned",
+      "files": [
+        "new:core/tests/process_guard_spec.rs"
+      ],
+      "gate": "type",
+      "decisions": "The compiler is started in its OWN PROCESS GROUP and the GROUP is killed when the deadline passes: killing the process that was started does not stop its descendants, and the descendants (docker, the compiler) hold the pipes open, so the reader threads can block forever. The temporary directories of the styles service are owned by a guard that removes them when the scope ends, whether the work succeeded or failed: the directory was created before the read that can fail, so the failure left it behind. SOURCE FILE: `core/src/styles/styles_service.rs` (the compiler's process and its staging directories). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/styles/styles_service.rs` is read as `src/styles/styles_service.rs` and can never exist on disk \u2014 the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/process_guard_spec.rs`.",
+      "acceptance": [
+        "`cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves the compiler's DESCENDANTS die with it: a compiler that starts a child is refused at its deadline and the child is gone with it",
+        "`cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves no temporary directory is abandoned: a stylesheet that cannot be read leaves NO directory behind",
+        "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+      ],
+      "sliceId": "S2"
+    }
+  ],
+  "goal": "The nightly is green again, the engine parity gate knows the contract the core answers, and a job leaves NOTHING behind: no process of its tree survives it and no temporary directory is abandoned."
+}
