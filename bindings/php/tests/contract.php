@@ -326,6 +326,56 @@ $writeElapsed = microtime(true) - $writeStarted;
 check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
 check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
 
+// The timeout kills the WHOLE TREE, not only the worker. The fixture
+// above sleeps in the shell itself (the shell EXECs the sleep), so the
+// process that was killed WAS the sleep and nothing proved what happens
+// to a process the worker STARTED. This worker starts a long-lived
+// child and waits for it: after the call is refused, that child must be
+// gone — an orphan that outlives the worker is a leak nobody reports.
+$treeFake = $dir . '/fake-worker-with-child.sh';
+file_put_contents(
+    $treeFake,
+    "#!/bin/sh\n"
+        . "sleep 300 &\n"
+        . "echo $! > \"$0.child-pid\"\n"
+        . "wait\n",
+);
+chmod($treeFake, 0755);
+$treeTimedOut = false;
+try {
+    putenv('YAMPDF_WORKER=' . $treeFake);
+    $treeClient = new Client($engine, 1.0);
+    $treeClient->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $treeTimedOut = $e->errorCode === 'RENDER_TIMEOUT';
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+check($treeTimedOut, 'the worker with a child is refused at the deadline');
+$childPid = 0;
+$pidFile = $treeFake . '.child-pid';
+for ($i = 0; $i < 50 && !file_exists($pidFile); $i++) {
+    usleep(20000);
+}
+if (file_exists($pidFile)) {
+    $childPid = (int) trim((string) file_get_contents($pidFile));
+}
+check($childPid > 0, 'the worker really started a child (the fixture says which one)');
+if ($childPid > 0) {
+    // The child must be gone. A zombie is dead: the kernel keeps its
+    // entry until it is reaped, so the STATE is read as well.
+    $gone = !file_exists("/proc/$childPid");
+    if (!$gone) {
+        $stat = @file_get_contents("/proc/$childPid/stat");
+        $state = $stat ? substr($stat, strpos($stat, ')') + 2, 1) : '?';
+        $gone = $state === 'Z';
+    }
+    check(
+        $gone,
+        "the timeout kills the worker's WHOLE TREE: the child $childPid must be gone",
+    );
+}
+
 // A healthy call is unaffected: the timeout does not cut a render short.
 $healthy = new Client($engine, 30.0);
 $healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);

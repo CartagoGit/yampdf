@@ -18,6 +18,14 @@ final class Client
     private string $root;
     private string $worker;
 
+    /**
+     * Whether the worker was started in its OWN session (and so leads its
+     * own process group). Only then may the group be killed: the group of
+     * a worker that did not lead one is the CALLER's group, and killing
+     * that would kill the caller.
+     */
+    private bool $workerOwnGroup = false;
+
     public function __construct(
         private ?string $enginePath = null,
         private float $timeout = 120.0,
@@ -41,6 +49,44 @@ final class Client
 
     private bool $compiled = false;
 
+    /**
+     * Kill the worker AND every process it spawned.
+     *
+     * proc_terminate() signals the child's PID only: a worker that
+     * started the engine (or any other child) leaves it alive when the
+     * worker dies, and the orphan is nobody's child any more — so nothing
+     * reaps it and nothing reports it.
+     *
+     * The worker was started in its own session, so the whole group is
+     * killed with one signal. The group is killed ONLY when the worker
+     * really leads it: the group of a worker that did not lead one is the
+     * CALLER's group, and killing that would kill the caller.
+     */
+    private function killWorker($proc): void
+    {
+        if ($this->workerOwnGroup && function_exists('posix_kill')) {
+            $status = @proc_get_status($proc);
+            $pid = is_array($status) ? (int)($status['pid'] ?? 0) : 0;
+            if ($pid > 0) {
+                // The negative PID is the GROUP: the worker and every
+                // process it started.
+                @posix_kill(-$pid, SIGKILL);
+            }
+        }
+        @proc_terminate($proc, SIGKILL);
+    }
+
+    /** Whether setsid is there: the tool that starts a new session. */
+    private static function hasSetsid(): bool
+    {
+        foreach (['/usr/bin/setsid', '/bin/setsid'] as $path) {
+            if (is_executable($path)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
     public function call(array $jobs, ?int $expected = null): array
     {
@@ -52,7 +98,14 @@ final class Client
         if ($this->enginePath !== null) {
             $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
         }
+        // The worker leads its OWN session when setsid is available, so
+        // the whole tree it spawns can be killed at the deadline. The
+        // command stays an argv array: no shell, no string to escape.
         $cmd = [$this->worker]; // native binary only — argv array, never a shell string
+        $this->workerOwnGroup = self::hasSetsid();
+        if ($this->workerOwnGroup) {
+            $cmd = ['setsid', $this->worker];
+        }
         $proc = proc_open(
             $cmd,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
@@ -85,11 +138,9 @@ final class Client
                 break;
             }
             if (microtime(true) >= $deadline) {
-                // The worker is killed. The engine it started dies with
-                // it: the core sets the parent-death signal when it spawns
-                // the engine, so the kernel kills it the moment this worker
-                // is gone.
-                @proc_terminate($proc, SIGKILL);
+                // The worker AND the tree it spawned are killed: see
+                // killWorker().
+                $this->killWorker($proc);
                 @fclose($pipes[0]);
                 @fclose($pipes[1]);
                 @fclose($pipes[2]);
@@ -129,12 +180,9 @@ final class Client
             }
             if (microtime(true) >= $deadline) {
                 $timedOut = true;
-                // The worker is killed. The engine it started dies with it:
-                // the core sets the parent-death signal when it spawns the
-                // engine, so the kernel kills it the moment this worker is
-                // gone. Killing the worker's PID alone would leave the
-                // engine running as an orphan.
-                @proc_terminate($proc, SIGKILL);
+                // The worker AND the tree it spawned are killed: see
+                // killWorker().
+                $this->killWorker($proc);
                 break;
             }
             usleep(2000);
