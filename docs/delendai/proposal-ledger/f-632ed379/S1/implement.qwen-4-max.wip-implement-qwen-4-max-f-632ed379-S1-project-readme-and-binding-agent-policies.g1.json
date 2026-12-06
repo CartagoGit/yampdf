@@ -1,0 +1,18 @@
+{
+	"proposalId": "f-632ed379",
+	"slice": "S1",
+	"phase": "implement",
+	"agent": "qwen-4-max",
+	"unit": "wip/implement/qwen-4-max/f-632ed379-S1/project-readme-and-binding-agent-policies",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T00:39:38.248Z",
+	"wallMs": 248,
+	"activeMs": 248,
+	"outcome": "accepted"
+}

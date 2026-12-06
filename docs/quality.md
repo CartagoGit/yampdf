@@ -1,0 +1,90 @@
+# Quality — what is tested, what is deferred (honest)
+
+Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
+`docs/planning/06-quality-ci.md`. Evidence: `docs/planning/S8-RESULTS.md`.
+
+## Tested today (real execution, no claims without evidence)
+
+- **Shared contract fixtures**: `fixtures/contract/cases.json` (versioned,
+  executable by every SDK) — 7 minimum-list cases rendered to real PDFs and
+  verified by an independent qpdf oracle (page count + mm geometry). Never
+  PDF-hash-only comparison (timestamps/IDs vary).
+- **Core suites** (`cargo test --release`, real PDFs): contract validation,
+  planner (render/batch/repeat/compose), PDF backend (merge/split/inspect via
+  lopdf), imposition geometry, save (atomic, no overwrite), worker (framed
+  transport), engine manager (pinned/offline, verified provisioning, locks,
+  negative tests), paths (repo + packaged layout).
+- **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
+  every case rendered by the native core, qpdf-judged, zero orphans.
+- **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
+  engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
+  + independent qpdf oracle; never another yampdf path as judge.
+- **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
+  failure cleanup (zero orphan processes asserted), two simultaneous jobs,
+  blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Render geometry measured on the real PDF**: the margin the contract
+  declares is measured on the produced document (the content's shift in the
+  page's content stream), not on the options that reached Rust. The
+  contract's margin is the LAST WORD: it wins over a document's own page
+  margin, it applies when the page size comes from the document's CSS, and
+  it applies to every page. A job that declares no margin keeps the
+  document's own margin unchanged. The same rule applies to the
+  imposition: the rotation and the `/UserUnit` are ONE affine transform,
+  proven by transforming the page's four corners and checking that they
+  span exactly the cell the caller reserved.
+- **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
+  docker socket shim) — same fixtures, host callbacks stay host-side, stable
+  error codes, inert import.
+- **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
+  honest ENGINE_UNAVAILABLE, real render with explicit engine).
+- **Benchmark**: 1/100/1000 labels on the described reference machine; both
+  roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
+  zero orphans; direct-CLI cold baseline compared.
+- **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
+  PR (`pr.yml`): changed-surface selection — docs-only PRs run just the
+  documents gate + typecheck + workflow audit; core/tools changes add the
+  Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
+  core/bindings changes add every Tier-1
+  consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
+  worker-parity with PHP in the toolbox) + the preview suite; one aggregator
+  ALWAYS runs for branch protection; obsolete runs cancelled. Nightly
+  (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
+  on linux-x64 only), full parity battery, slim-TAR package + clean-install
+  smoke, comparable bench record retained as artifacts. Release
+  (`release.yml`): workflow_dispatch ONLY (human decision), version
+  consistency check, full gate + parity battery + TAR + SHA256SUMS + license
+  inventory + install smoke; NO registry publication step exists in any
+  workflow (owner-gated). The monolithic validate.yml is retired. Structural
+  audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
+
+## Deferred honestly (not claimed)
+
+- **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
+  human review; no auto-updated snapshots. Until then geometry + structure
+  oracles only.
+- **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
+  does not prove them. No support claimed until native installation tests.
+- **PHP in GitHub CI**: the toolbox image is not published to any registry;
+  every job that consumes it — PHP legs, worker-parity AND the qpdf-oracle
+  gates (fixtures, pdf-parity, planner-parity, parity bench) — builds it
+  first (`bun run toolbox build`, one small reusable image — no
+  docker-in-docker). The workflow audit checks this PER JOB, so a job can
+  never silently rely on another job's image. Local pre-publish gate also runs
+  `bun tools/scripts/bindings/test-bindings.script.ts`.
+- **Security scanning** (scheduled dependency/container advisories beyond
+  Dependabot version updates).
+- **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
+  phase 1 is a verified fixed pin; see docs/engine-management.md.
+- **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
+- **Full TAR with bundled engine**: Chrome for Testing redistribution
+  license review pending (docs/packaging.md).
+
+## Rules
+
+- Do not declare a test passed without running it (Definition of Done).
+- A target without evidence remains experimental.
+- Dimension target ≤0.2 mm provisional: engine quantization measured
+  (Chrome A4 = 210.23 mm, label = 100.161×50.123 mm); compose fit tolerance
+  0.3 mm absorbs rounding, NEVER scales content.
+- No benchmark validated as a guarantee; numbers are evidence on the
+  described machine (S8-RESULTS).
