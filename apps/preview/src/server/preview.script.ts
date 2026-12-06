@@ -36,6 +36,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	ensureNative(); // build the Rust core on demand (single deployable command)
 	const session: Session = { revision: 0, pdf: null, info: null };
 	const ROOT = join(HERE, '../../../..');
+	const APP_ROOT = join(HERE, '../..');
 
 	// Build application transports in memory: TSX → /app.js and SCSS → /style.css.
 	const bundle = await Bun.build({
@@ -104,15 +105,15 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
 				}
 				if (url.pathname === '/pdf.worker.js') {
-					// pdf.js worker (Apache-2.0), served same-origin from node_modules.
-					return new Response(Bun.file(join(ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
+					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
 				}
 				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
 				// decoders) — same-origin, no CDN, no runtime downloads.
 				if (url.pathname.startsWith('/pdfjs/')) {
 					const rel = url.pathname.slice('/pdfjs/'.length);
 					if (rel.includes('..')) return new Response('bad path', { status: 400 });
-					const base = join(ROOT, 'node_modules/pdfjs-dist');
+					const base = join(APP_ROOT, 'node_modules/pdfjs-dist');
 					const file = Bun.file(join(base, rel));
 					if (!(await file.exists())) return new Response('not found', { status: 404 });
 					const type = rel.endsWith('.wasm') ? 'application/wasm'
