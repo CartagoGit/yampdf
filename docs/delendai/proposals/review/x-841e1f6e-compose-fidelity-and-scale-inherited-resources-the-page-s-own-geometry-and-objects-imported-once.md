@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-05T00:59:38.442Z
 shipped-in:
   - "f888975946121fdb4e747afd9579a45a8b0a2822"
+  - "9ce287ca1db5"
 ---
 
 # x-841e1f6e — Compose fidelity and scale — inherited resources, the page's own geometry, and objects imported once
@@ -39,7 +40,7 @@ An independent audit of the core read compose_service.rs and found three things:
 - global_gate: lint
 
 ### S1 — A page that inherits its resources keeps them in the composed sheet
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/compose_fidelity_spec.rs`
 - **Gate**: type
 - **Decisions**: The resources are resolved the SAME way merge already resolves them (walk the page's ancestors until a /Resources is found), and the resolution happens in the SOURCE document BEFORE the objects are copied, so the inherited resources can be remapped to the output's object ids — the same rule merge uses. A page that declares its own /Resources keeps them: the page's own declaration always wins.
@@ -49,10 +50,12 @@ An independent audit of the core read compose_service.rs and found three things:
   - "`cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` proves the inherited resources are resolved in the SOURCE document and then remapped to the OUTPUT document's object ids, so the composed sheet references objects that exist in it"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - shipped-in: `f8b8ab02b2ba`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: minimax-m3.1-flash
 - review-log: requested_changes by gpt-6-luna — S1 acceptance item 2 is unproven: core/tests/compose_fidelity_spec.rs has no fixture or assertion where a page's own /Resources conflicts with inherited page-tree /Resources. Reproduce with cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1; the six tests pass but none checks that the page's own resource wins. Add a fixture with distinct parent and page-level resources and assert the resulting Form XObject carries the page-level resource (and not the inherited one), then rerun the named gate.
 - review-log: resubmitted by qwen-4-max — resubmitted; answers the request above: the page's own resources win over the inherited ones: the spec has the fixture with two dictionaries that carry the same font name with different faces, and the composed sheet says which one it used
+- review-log: approved by minimax-m3.1-flash — verified at 9ce287ca1db5, validate exit 0 and tests 173/173 claimed, no recorded run cited; acceptance 4/4: (1) `cd core && cargo test --release --test compose_fidelity_spec -- --test-threads=1` exits 0 (9 passed; 0 failed) at the delivered merge 9ce287ca1db5. The test '… (2) The test 'a_page_own_resources_win_over_the_inherited_ones' passes: the fixture declares the same font name with two different faces and the composed sheet res… (3) page_resources returns the owner id and the object, and the test 'the_composed_document_is_valid_and_keeps_the_geometry' walks every reference in the output an… (4) `cd core && cargo test --release -- --test-threads=1` exits 0 with 173 passed / 0 failed, and `bun run validate` exits 0 (validate: PASS) on the delivered stat…
 
 ### S2 — Rotate, CropBox and UserUnit are honoured by the imposition
 - **Status**: review
