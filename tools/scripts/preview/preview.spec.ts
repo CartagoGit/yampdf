@@ -121,6 +121,8 @@ describe('preview server (localhost only, real core)', () => {
 		expect(malformed.status).toBe(400);
 	});
 	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
+		const before = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean; info: unknown };
+		expect(before).toMatchObject({ revision: 0, hasPdf: false, info: null });
 		const r = await fetch(`${server.url}/api/preview`, {
 			method: 'POST', headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ html: '<main>DRAFT</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
@@ -128,20 +130,25 @@ describe('preview server (localhost only, real core)', () => {
 		expect(r.status).toBe(200);
 		expect(r.headers.get('x-yampdf-draft')).toBe('1');
 		expect(Buffer.from(await r.arrayBuffer()).subarray(0, 5).toString()).toBe('%PDF-');
+		const session = await (await fetch(`${server.url}/api/session`)).json();
 		const inspect = await fetch(`${server.url}/api/inspect`);
 		const pdf = await fetch(`${server.url}/api/pdf`);
+		expect(session).toMatchObject(before);
 		expect(inspect.status).toBe(400);
 		expect(pdf.status).toBe(400);
 	}, 60000);
-	test('POST /api/render returns real PDF bytes', async () => {
+	test('POST /api/render returns real PDF bytes and advances the final session', async () => {
 		const r = await fetch(`${server.url}/api/render`, {
 			method: 'POST', headers: { 'content-type': 'application/json' },
 			body: JSON.stringify({ html: '<main style="width:100mm;height:50mm">PREVIEW</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}*{margin:0}' }], size: ['100mm', '50mm'] }),
 		});
 		expect(r.status).toBe(200);
 		expect(r.headers.get('content-type')).toBe('application/pdf');
+		expect(r.headers.get('x-yampdf-revision')).toBe('1');
 		const buf = Buffer.from(await r.arrayBuffer());
 		expect(buf.subarray(0, 5).toString()).toBe('%PDF-');
+		const session = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean; info: { pages: number } };
+		expect(session).toMatchObject({ revision: 1, hasPdf: true, info: { pages: 1 } });
 	}, 60000);
 	test('GET /api/inspect reports qpdf measurements of last render', async () => {
 		const r = await fetch(`${server.url}/api/inspect`);
@@ -233,7 +240,14 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
 	});
-	test('browser keeps the explicit final PDF exportable during drafts and inspect errors', async () => {
+	test('browser restores the final session, stays immediate, and keeps exports independent', async () => {
+		const seed = await fetch(`${server.url}/api/render`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main>RESTORE</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}main{color:#0A1E5E}' }], size: ['100mm', '50mm'] }),
+		});
+		expect(seed.status).toBe(200);
+		const sessionBefore = await (await fetch(`${server.url}/api/session`)).json() as { revision: number };
 		const result = await evaluatePreviewInBrowser(`(async () => {
 			const waitFor = async (predicate, timeout = 30000) => {
 				const deadline = Date.now() + timeout;
@@ -245,14 +259,68 @@ describe('preview server (localhost only, real core)', () => {
 			};
 			const byId = (id) => document.getElementById(id);
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
+			await waitFor(() => !byId('save').disabled && document.querySelector('#pages canvas'));
+			const revisionAtRestore = (await fetch('/api/session').then((response) => response.json())).revision;
+			const restoredOnLoad = !byId('save').disabled
+				&& !byId('openPdf').classList.contains('disabled')
+				&& !byId('downloadPdf').classList.contains('disabled')
+				&& !byId('measurementState').hidden;
+			const canvas = document.querySelector('#pages canvas');
+			const frameBefore = byId('viewer').getBoundingClientRect();
+			const widthBefore = canvas.getBoundingClientRect().width;
+			const zoomStart = performance.now();
+			byId('zoomIn').click();
+			await waitFor(() => document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5, 240);
+			const widthAfter = document.querySelector('#pages canvas').getBoundingClientRect().width;
+			const zoomMs = performance.now() - zoomStart;
+			const frameAfter = byId('viewer').getBoundingClientRect();
+			const immediateCanvas = document.querySelector('#pages canvas');
+			const pixels = immediateCanvas.getContext('2d').getImageData(0, 0, Math.min(100, immediateCanvas.width), Math.min(100, immediateCanvas.height)).data;
+			let nonWhite = 0;
+			for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
+			const immediateZoom = widthAfter > widthBefore && zoomMs < 250 && immediateCanvas === canvas && nonWhite > 0;
+			const stableFrame = Math.abs(frameAfter.left - frameBefore.left) < 0.5
+				&& Math.abs(frameAfter.top - frameBefore.top) < 0.5
+				&& Math.abs(frameAfter.width - frameBefore.width) < 0.5
+				&& Math.abs(frameAfter.height - frameBefore.height) < 0.5;
 			byId('render').click();
-			await waitFor(() => !byId('save').disabled && byId('measurementState') && !byId('measurementState').hidden);
+			await waitFor(() => byId('render').disabled);
+			await waitFor(() => !byId('render').disabled);
 			const css = byId('css');
 			css.value += '\\nmain{outline:1px solid #E63946}';
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			await waitFor(() => byId('measurementState').textContent.includes('Previous') || byId('measurementState').textContent.includes('anterior'));
 			const draftReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const browserFetch = window.fetch.bind(window);
+			let previewRequests = 0;
+			let staleHeld = false;
+			let secondPreviewReturned = false;
+			let releaseStale;
+			window.fetch = async (input, init) => {
+				const target = typeof input === 'string' ? input : input.url;
+				if (String(target).endsWith('/api/preview')) {
+					const response = await browserFetch(input, init);
+					previewRequests++;
+					if (previewRequests === 1) {
+						staleHeld = true;
+						await new Promise((resolve) => { releaseStale = resolve; });
+					} else {
+						secondPreviewReturned = true;
+					}
+					return response;
+				}
+				return browserFetch(input, init);
+			};
+			await waitFor(() => staleHeld, 10000);
+			css.value += '\\nmain{background:#F7F0E3}';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			await waitFor(() => secondPreviewReturned, 10000);
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			const beforeStaleRelease = document.querySelector('#pages canvas');
+			releaseStale();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			const staleStable = document.querySelector('#pages canvas') === beforeStaleRelease
+				&& beforeStaleRelease.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
 				if (String(target).endsWith('/api/inspect')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
@@ -270,16 +338,26 @@ describe('preview server (localhost only, real core)', () => {
 			let identical = inlineBytes.length === downloadBytes.length;
 			for (let index = 0; identical && index < inlineBytes.length; index++) identical = inlineBytes[index] === downloadBytes[index];
 			return {
+				revisionAtRestore,
+				restoredOnLoad,
+				immediateZoom,
+				stableFrame,
 				draftReady,
+				staleStable,
 				inspectFailureReady,
 				statuses: [inline.status, download.status],
 				pdfHeaders: [String.fromCharCode(...inlineBytes.slice(0, 4)), String.fromCharCode(...downloadBytes.slice(0, 4))],
 				identical,
 				attachment: download.headers.get('content-disposition'),
 			};
-		})()` ) as { draftReady: boolean; inspectFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; inspectFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		expect(result.revisionAtRestore).toBe(sessionBefore.revision);
 		expect(result).toMatchObject({
+			restoredOnLoad: true,
+			immediateZoom: true,
+			stableFrame: true,
 			draftReady: true,
+			staleStable: true,
 			inspectFailureReady: true,
 			statuses: [200, 200],
 			pdfHeaders: ['%PDF', '%PDF'],
@@ -595,7 +673,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = appText.slice(appText.indexOf("renderBtn.addEventListener"), appText.indexOf('/* ---------- viewer'));
-		expect(renderHandler).toContain('finalPdf = lastPdf.slice(0)');
+		expect(renderHandler).toContain('finalPdf = renderedPdf.slice(0)');
 		expect(renderHandler.indexOf('finalPdfReady = true')).toBeLessThan(renderHandler.indexOf('await renderViewer()'));
 		expect(renderHandler.indexOf('setViewerEnabled(true, true)')).toBeLessThan(renderHandler.indexOf("const ir = await fetch('/api/inspect')"));
 		expect(appText).toContain('finalPdfReady = finalPdf !== null');
@@ -671,11 +749,27 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(totalHeight).toBeLessThanOrEqual(600.01);
 		expect(new Set(documentHeight).size).toBe(1);
 	});
-	test('PDF viewer uses the PDF.js v6 loading-task cleanup API and explicit canvas', () => {
+	test('PDF viewer caches one PDF.js task per revision and cleans it up explicitly', () => {
 		const viewerText = readFileSync(join(import.meta.dir, 'ui/pdfview.ui.ts'), 'utf8');
-		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument');
+		expect(viewerText).toContain("cachedDocument?.revision === revision");
+		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
+		expect(viewerText).toContain('previous.loadingTask.destroy()');
+		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
 		expect(viewerText).toContain('page.render({ canvas, viewport, intent:');
-		expect(viewerText).toContain('await loadingTask.destroy()');
 		expect(viewerText).not.toContain('doc.destroy()');
+	});
+	test('session bootstrap and stale viewer replacements are revision-gated', () => {
+		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
+		const viewer = appText.slice(appText.indexOf('function applyViewerGeometry'), appText.indexOf('function scheduleViewerCrispRender'));
+		const bootstrapInit = appText.slice(appText.indexOf("applyRepeatPreset('product-label', false)"));
+		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");
+		expect(appText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
+		expect(bootstrapInit.indexOf('await bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
+		expect(viewer).toContain('documentRevision !== pdfDocumentRevision');
+		expect(viewer).toContain('renderRevision !== viewerRenderRevision');
+		expect(viewer.indexOf('renderRevision !== viewerRenderRevision')).toBeLessThan(viewer.indexOf('pagesEl.replaceChildren'));
+		expect(appText).toContain('VIEWER_CRISP_DELAY_MS = 140');
+		expect(appText).toContain('applyViewerGeometry()');
+		expect(appText).not.toContain('zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));\n\t}\n\tvoid renderViewer()');
 	});
 });

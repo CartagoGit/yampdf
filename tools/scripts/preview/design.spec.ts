@@ -293,7 +293,7 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		if (!response.ok) return null;
 		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
 		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
-	});
+	}, 30000);
 	const navigator = new CdpClient(target);
 	await navigator.ready();
 	navigator.fire('Runtime.enable');
@@ -308,13 +308,13 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		return targets.find((candidate) => candidate.type === 'page'
 			&& candidate.url.startsWith(browserServer!.url)
 			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
-	}, 20000);
+	}, 30000);
 	browserDebuggerUrl = loadedTarget;
 	browser = navigator;
 	await waitFor(async () => {
 		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
 		return ready === true ? true : null;
-	}, 20000);
+	}, 30000);
 }
 
 async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
@@ -474,12 +474,32 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('render');
 
 		click('render');
-		await waitFor(() => !byId('save').disabled && !byId('measurementState').hidden);
+		await waitFor(() => byId('render').disabled);
+		await waitFor(() => !byId('render').disabled && !byId('save').disabled && !byId('measurementState').hidden && document.querySelector('#pages canvas'));
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
 		const canvas = document.querySelector('#pages canvas');
-		const pixels = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
+		const frameBefore = byId('viewer').getBoundingClientRect();
+		const widthBefore = canvas.getBoundingClientRect().width;
+		const zoomStart = performance.now();
+		click('zoomIn');
+		const zoomCanvasStable = document.querySelector('#pages canvas') === canvas;
+		await waitFor(() => document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5, 240);
+		const zoomResponseMs = performance.now() - zoomStart;
+		const frameAfter = byId('viewer').getBoundingClientRect();
+		const frameStable = Math.abs(frameAfter.left - frameBefore.left) < 0.5
+			&& Math.abs(frameAfter.top - frameBefore.top) < 0.5
+			&& Math.abs(frameAfter.width - frameBefore.width) < 0.5
+			&& Math.abs(frameAfter.height - frameBefore.height) < 0.5;
+		click('fitPageHeight');
+		click('fitWidth');
+		click('fitAllPages');
+		click('fitWidth');
+		await wait(20);
+		const repeatedFitCanvas = document.querySelector('#pages canvas');
+		const pixels = repeatedFitCanvas.getContext('2d').getImageData(0, 0, Math.min(120, repeatedFitCanvas.width), Math.min(120, repeatedFitCanvas.height)).data;
 		let nonWhite = 0;
 		for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
+		const repeatedFitNonBlank = nonWhite > 0;
 		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
 		setValue('css', 'main{color:#2E6FD8}');
 		await wait(1300);
@@ -534,6 +554,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			mediaAssigned,
 			inspect,
 			nonWhite,
+			zoomResponseMs,
+			zoomCanvasStable,
+			frameStable,
+			repeatedFitNonBlank,
 			finalRows,
 			draftLabel,
 			draftRows,
@@ -587,6 +611,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				draftMatchesFinal: true,
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
+			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(250);
+			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
 			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
 			const expectedWidth = Number.parseFloat(size[0]);
 			const expectedHeight = Number.parseFloat(size[1]);

@@ -25,11 +25,15 @@ export interface PreviewServer {
 }
 
 /** Last rendered PDF, in memory only (explicit save required to persist). */
-interface Session { pdf: Buffer | null; info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null }
+interface Session {
+	revision: number;
+	pdf: Buffer | null;
+	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+}
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	ensureNative(); // build the Rust core on demand (single deployable command)
-	const session: Session = { pdf: null, info: null };
+	const session: Session = { revision: 0, pdf: null, info: null };
 	const ROOT = join(HERE, '../../..');
 
 	// Pre-build the browser bundle from TS sources (tools convention: logic in
@@ -146,7 +150,15 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
 					session.pdf = pdf;
 					session.info = inspectSession();
-					return new Response(new Uint8Array(pdf), { headers: { 'content-type': 'application/pdf', 'x-yampdf-pages': String(session.info?.pages ?? 0) } });
+					session.revision++;
+					return new Response(new Uint8Array(pdf), { headers: {
+						'content-type': 'application/pdf',
+						'x-yampdf-pages': String(session.info?.pages ?? 0),
+						'x-yampdf-revision': String(session.revision),
+					} });
+				}
+				if (url.pathname === '/api/session') {
+					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info });
 				}
 				if (url.pathname === '/api/inspect') {
 					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);

@@ -18,6 +18,8 @@ const PDFJS_RESOURCES = {
 	wasmUrl: '/pdfjs/wasm/',
 };
 
+import type { PDFDocumentLoadingTask, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
+
 export type PdfFitMode = 'width' | 'page-height' | 'document-height';
 export interface PdfPageBounds { width: number; height: number }
 export interface PdfScaleOptions {
@@ -28,6 +30,19 @@ export interface PdfScaleOptions {
 	pageGapPx?: number;
 	pageLabelHeightPx?: number;
 }
+export interface PdfCanvasRender {
+	canvases: HTMLCanvasElement[];
+	bounds: PdfPageBounds[];
+}
+
+interface CachedPdfDocument {
+	revision: number;
+	loadingTask: PDFDocumentLoadingTask;
+	pages: Promise<PDFPageProxy[]>;
+	bounds: Promise<PdfPageBounds[]>;
+}
+
+let cachedDocument: CachedPdfDocument | null = null;
 
 function bounded(value: number, minimum: number, maximum: number): number {
 	return Math.min(maximum, Math.max(minimum, value));
@@ -55,44 +70,54 @@ export function calculatePdfPageScales(pages: PdfPageBounds[], options: PdfScale
 	return pages.map(() => bounded(documentFit * zoom, 0.02, 6));
 }
 
-/** Render every page of the PDF bytes into canvases at a readable scale.
- * `zoom` multiplies the selected fit scale (1 = fit). Caller keeps a copy of
- * the bytes: pdf.js transfers (detaches) the buffer it receives. */
+async function loadCachedDocument(bytes: ArrayBuffer, revision: number): Promise<CachedPdfDocument> {
+	if (cachedDocument?.revision === revision) return cachedDocument;
+	const previous = cachedDocument;
+	const loadingTask = pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
+	const pages = loadingTask.promise.then((doc) => Promise.all(
+		Array.from({ length: doc.numPages }, (_, index) => doc.getPage(index + 1)),
+	));
+	const bounds = pages.then((items) => items.map((page) => {
+		const viewport = page.getViewport({ scale: 1 });
+		return { width: viewport.width, height: viewport.height };
+	}));
+	cachedDocument = { revision, loadingTask, pages, bounds };
+	if (previous) void previous.loadingTask.destroy().catch(() => undefined);
+	return cachedDocument;
+}
+
+export async function destroyPdfRenderCache(): Promise<void> {
+	const loadingTask = cachedDocument?.loadingTask;
+	cachedDocument = null;
+	if (loadingTask) await loadingTask.destroy();
+}
+
+/** Render every page while retaining one PDF.js loading task for the same revision.
+ * pdf.js receives a copy because its loader detaches the transfer buffer. */
 export async function renderPdfToCanvases(
 	bytes: ArrayBuffer,
 	maxWidthPx: number,
 	zoom = 1,
 	fit: Omit<PdfScaleOptions, 'maxWidthPx' | 'zoom'> = {},
-): Promise<HTMLCanvasElement[]> {
-	// pdf.js v6 removed the JavaScript evaluation path from the library
-// (there is no `eval` and no `new Function` in the build), so the option
-// that used to switch it off does not exist any more: passing it was
-// saying nothing. The document is read, never executed.
-const loadingTask = pdfjs.getDocument({ data: bytes, ...PDFJS_RESOURCES });
-	try {
-		const doc = await loadingTask.promise;
-		const pages = await Promise.all(Array.from({ length: doc.numPages }, (_, index) => doc.getPage(index + 1)));
-		const bounds = pages.map((page) => page.getViewport({ scale: 1 }));
-		const scales = calculatePdfPageScales(bounds, { maxWidthPx, zoom, ...fit });
-		const out: HTMLCanvasElement[] = [];
-		for (let index = 0; index < pages.length; index++) {
-			const page = pages[index]!;
-			const scale = scales[index]!;
-			const viewport = page.getViewport({ scale });
-			const canvas = document.createElement('canvas');
-			canvas.width = Math.floor(viewport.width);
-			canvas.height = Math.floor(viewport.height);
-			canvas.className = 'pdf-page';
-			const ctx = canvas.getContext('2d');
-			if (!ctx) throw new Error('Canvas 2D rendering is unavailable');
-			// intent 'print' renders via microtasks instead of requestAnimationFrame:
-			// rAF never fires in hidden/background tabs, which would hang the preview
-			// forever. Painted pixels are identical for our documents (no annotations).
-			await page.render({ canvas, viewport, intent: 'print' }).promise;
-			out.push(canvas);
-		}
-		return out;
-	} finally {
-		await loadingTask.destroy();
+	revision = 0,
+): Promise<PdfCanvasRender> {
+	const cached = await loadCachedDocument(bytes, revision);
+	const [pages, bounds] = await Promise.all([cached.pages, cached.bounds]);
+	const scales = calculatePdfPageScales(bounds, { maxWidthPx, zoom, ...fit });
+	const canvases: HTMLCanvasElement[] = [];
+	for (let index = 0; index < pages.length; index++) {
+		const page = pages[index]!;
+		const viewport = page.getViewport({ scale: scales[index]! });
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.floor(viewport.width);
+		canvas.height = Math.floor(viewport.height);
+		canvas.className = 'pdf-page';
+		const ctx = canvas.getContext('2d');
+		if (!ctx) throw new Error('Canvas 2D rendering is unavailable');
+		// Hidden tabs do not run requestAnimationFrame; print intent completes via
+		// microtasks and produces identical pixels for this preview.
+		await page.render({ canvas, viewport, intent: 'print' }).promise;
+		canvases.push(canvas);
 	}
+	return { canvases, bounds };
 }
