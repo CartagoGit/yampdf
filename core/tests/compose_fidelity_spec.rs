@@ -81,6 +81,66 @@ fn page_with_inherited_resources() -> Vec<u8> {
 }
 
 
+/// A one-page PDF whose /Rotate is INHERITED from the page tree.
+///
+/// The page declares no /Rotate at all: the rotation lives in the /Pages
+/// node, which every page below inherits. A page that inherits a
+/// rotation is DISPLAYED rotated — a reader turns it — so the sheet must
+/// place it turned, whatever the page's own dictionary says (nothing).
+fn page_with_inherited_rotation() -> Vec<u8> {
+    let mut doc = Document::with_version("1.7");
+
+    let content_id = doc.new_object_id();
+    let mut content_dict = Dictionary::new();
+    let content = b"BT 12 Tf 20 30 Td (Inherited rotation) Tj ET\n".to_vec();
+    content_dict.set("Length", Object::Integer(content.len() as i64));
+    doc.objects.insert(content_id, Object::Stream(Stream::new(content_dict, content)));
+
+    let pages_id = doc.new_object_id();
+    let page_id = doc.new_object_id();
+
+    let mut page = Dictionary::new();
+    page.set("Type", Object::Name(b"Page".to_vec()));
+    page.set("Parent", Object::Reference(pages_id));
+    page.set(
+        "MediaBox",
+        Object::Array(vec![
+            Object::Integer(0),
+            Object::Integer(0),
+            Object::Integer(200),
+            Object::Integer(100),
+        ]),
+    );
+    page.set("Contents", Object::Reference(content_id));
+    // NO /Rotate on the page: it inherits the one the tree declares.
+    doc.objects.insert(page_id, Object::Dictionary(page));
+
+    let mut pages = Dictionary::new();
+    pages.set("Type", Object::Name(b"Pages".to_vec()));
+    pages.set("Kids", Object::Array(vec![Object::Reference(page_id)]));
+    pages.set("Count", Object::Integer(1));
+    // The rotation is HERE, in the tree: every page below inherits it.
+    pages.set("Rotate", Object::Integer(90));
+    doc.objects.insert(pages_id, Object::Dictionary(pages));
+
+    let catalog_id = doc.new_object_id();
+    doc.objects.insert(
+        catalog_id,
+        Object::Dictionary(Dictionary::from_iter(vec![(
+            "Type",
+            Object::Name(b"Catalog".to_vec()),
+        ), (
+            "Pages",
+            Object::Reference(pages_id),
+        )])),
+    );
+    doc.trailer.set("Root", Object::Reference(catalog_id));
+
+    let mut out = Vec::new();
+    doc.save_to(&mut out).expect("save");
+    out
+}
+
 /// A one-page PDF that declares its OWN /Resources while the page tree
 /// declares a DIFFERENT one under the same name.
 ///
@@ -407,6 +467,19 @@ fn a_rotated_page_is_placed_rotated() {
     assert!(
         matrix.contains("0 -1 1 0"),
         "a 90 degree page must be placed with the clockwise rotation matrix: {matrix}"
+    );
+}
+
+#[test]
+fn an_inherited_rotation_is_applied() {
+    // The rotation is INHERITED: the page declares none, the page tree
+    // declares /Rotate 90. A reader turns the page, so the sheet must
+    // place it turned — the same matrix an own /Rotate 90 produces.
+    let pdf = compose_once(page_with_inherited_rotation());
+    let matrix = composed_matrix(&pdf);
+    assert!(
+        matrix.contains("0 -1 1 0"),
+        "a page that inherits a 90 degree rotation must be placed turned: {matrix}"
     );
 }
 

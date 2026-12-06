@@ -161,7 +161,7 @@ export function planRelease(
 		const referenceVersion = componentBase.version || carriedVersion;
 		let nextVersion = referenceVersion;
 		if (def.manifest && def.versionField) {
-                        nextVersion = publishedVersion(referenceVersion, carriedVersion, bump, policy.preReleaseBumpAsMinor);
+                        nextVersion = nextPublishedVersion(componentBase.version, carriedVersion, bump, policy.preReleaseBumpAsMinor);
 		}
 		const currentVersion = carriedVersion;
 
@@ -201,12 +201,12 @@ export function planRelease(
 				plan.rule = 'adopts-dependency';
 				plan.reason = `adopts ${dep} ${depPlan.nextVersion} (${depPlan.rule}); own public API unchanged`;
 				plan.nextVersion = def.manifest && def.versionField
-					? publishedVersion(plan.baselineVersion || plan.currentVersion, plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
+					? nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
 					: plan.currentVersion;
 				plan.publish = def.publishable;
 			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking') {
 				plan.bump = maxBump(plan.bump, 'patch');
-				plan.nextVersion = publishedVersion(plan.baselineVersion || plan.currentVersion, plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
+				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
 				plan.reason += `; dependency ${dep} has a breaking change`;
 			}
 		}
@@ -319,6 +319,29 @@ export function publishedVersion(
 ): string {
         const next = formatVersion(applyBump(parseVersion(reference), bump, preReleaseBumpAsMinor));
         return compareVersions(carried, next) > 0 ? carried : next;
+}
+
+/**
+ * The version a component publishes — ONE rule, stated in ONE place.
+ *
+ * The bump is applied to the component's REFERENCE version: the one it
+ * carried at its own baseline. The version the manifest already carries is
+ * only used to keep the promise that a version never DECREASES.
+ *
+ * A component that was NEVER released has no reference (its baseline is
+ * empty): the version it carries IS the version to publish, because a first
+ * release is not a bump. Applying the bump to the carried version there
+ * moved a never-released component from 0.1.1 to 0.1.2 — a version nobody
+ * had released and nobody had asked for.
+ */
+export function nextPublishedVersion(
+        baselineVersion: string,
+        carried: string,
+        bump: Bump,
+        preReleaseBumpAsMinor: boolean,
+): string {
+        if (baselineVersion === '') return carried;
+        return publishedVersion(baselineVersion, carried, bump, preReleaseBumpAsMinor);
 }
 
 /** Compare two semver strings: -1, 0 or 1. */
