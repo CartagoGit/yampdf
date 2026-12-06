@@ -1,0 +1,38 @@
+#!/usr/bin/env bun
+// YamPdf toolbox helper — the ONE project Docker image (PROJECT-POLICY §3).
+// Tools convention §3.1: TypeScript + Bun. Replaces scripts/toolbox.sh.
+// Usage: bun tools/scripts/toolbox/toolbox.script.ts build | run <cmd...> | shell
+// NOTE: always the WSL-native /usr/bin/docker — the Windows Docker Desktop CLI
+// on PATH talks to a different daemon that cannot see this image. Containers
+// run as the invoking user so artifacts are never root-owned.
+import { spawnSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const DOCKER = '/usr/bin/docker';
+const IMAGE = 'yampdf-toolbox';
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+// The repo root may itself live under another checkout's .cache (delendai
+// worktrees): mount the top-level project root too so nested repo paths are
+// visible inside the container at the SAME absolute path (worker transport).
+const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
+const [cmd, ...rest] = process.argv.slice(2);
+const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
+const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [])];
+
+function run(args: string[], interactive = false): number {
+	const r = spawnSync(DOCKER, args, { stdio: 'inherit', ...(interactive ? {} : {}) });
+	return r.status ?? 1;
+}
+
+switch (cmd) {
+	case 'build':
+		process.exit(run(['build', '-t', IMAGE, join(ROOT, 'docker/toolbox')]));
+	case 'run':
+		process.exit(run(['run', '--rm', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, ...rest]));
+	case 'shell':
+		process.exit(run(['run', '--rm', '-it', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, 'bash'], true));
+	default:
+		console.error('usage: toolbox.script.ts build | run <cmd...> | shell');
+		process.exit(1);
+}
