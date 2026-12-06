@@ -2,16 +2,16 @@
 id: x-c45f2258
 title: "The merge keeps the page's GEOMETRY — the inherited /Rotate and /CropBox are materialized per page"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T15:36:26.406Z
-last-transition-id: 920e3916-9fb9-4419-97b5-4e358a06a7d9
-last-correlation-id: 920e3916-9fb9-4419-97b5-4e358a06a7d9
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T15:44:36.620Z
+last-transition-id: 2707eb37-beb2-474a-a94e-0d8d01188d57
+last-correlation-id: 2707eb37-beb2-474a-a94e-0d8d01188d57
+last-transition-from: review
+last-transition-at: 2026-12-06T01:26:02.560Z
 shipped-in:
   - "127fd3e842f142ba84b09c1fb6f56076f9f58878"
 ---
