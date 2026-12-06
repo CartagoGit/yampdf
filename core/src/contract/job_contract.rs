@@ -128,7 +128,46 @@ pub fn margin_mm(job: &RenderJob) -> Result<Option<f64>, YamPdfError> {
     Ok(Some(length_to_mm(margin)?))
 }
 
+/// A field of the WRONG type is REFUSED, never quietly ignored.
+///
+/// A job that asks for the network to be waited for with a string would
+/// otherwise be rendered as if it had not asked, and a base directory that
+/// is a number would be dropped: the document's relative resources would
+/// resolve against the wrong directory. The refusal names the field, so the
+/// caller knows what to fix.
+fn typed_field(
+    job: &Value,
+    field: &str,
+    operation: &str,
+    ok: impl Fn(&Value) -> bool,
+) -> Result<(), YamPdfError> {
+    match job.get(field) {
+        // An absent field keeps the default it had, and a null field is
+        // the same absence: neither is a wrong type.
+        None | Some(Value::Null) => Ok(()),
+        Some(value) => {
+            if ok(value) {
+                Ok(())
+            } else {
+                Err(fail(operation, format!("{field} has the wrong type")))
+            }
+        }
+    }
+}
+
 fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
+    // The types of the fields that carry a meaning are checked BEFORE the
+    // job is read, so a field of the wrong type is refused and named.
+    typed_field(j, "html", operation, |v| v.is_string())?;
+    typed_field(j, "htmlFile", operation, |v| v.is_string())?;
+    typed_field(j, "baseDir", operation, |v| v.is_string())?;
+    typed_field(j, "waitForNetwork", operation, |v| v.is_boolean())?;
+    typed_field(j, "js", operation, |v| v.is_boolean())?;
+    typed_field(j, "styles", operation, |v| v.is_array())?;
+    typed_field(j, "size", operation, |v| v.is_array() || v.is_string())?;
+    typed_field(j, "margin", operation, |v| v.is_string())?;
+    typed_field(j, "recycleEvery", operation, |v| v.is_u64())?;
+    typed_field(j, "enginePolicy", operation, |v| v.is_string())?;
     let has_html = j.get("html").map(|v| v.is_string()).unwrap_or(false);
     let has_file = j.get("htmlFile").map(|v| v.is_string()).unwrap_or(false);
     if has_html == has_file {
@@ -227,6 +266,9 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         Some("repeat") => {
             let rep = input.get("repeat").filter(|v| v.is_object())
                 .ok_or_else(|| fail("repeat", "repeat requires a repeat object"))?;
+            typed_field(rep, "count", "repeat", |v| v.is_u64())?;
+            typed_field(rep, "data", "repeat", |v| v.is_array())?;
+            typed_field(rep, "template", "repeat", |v| v.is_string())?;
             let count = rep.get("count").and_then(|v| v.as_u64()).filter(|n| *n >= 1);
             let has_data = rep.get("data").map(|v| v.is_array()).unwrap_or(false);
             if count.is_some() == has_data {
@@ -253,6 +295,10 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
         }
         Some("compose") => {
+            typed_field(input, "inputs", "compose", |v| v.is_array())?;
+            typed_field(input, "sheet", "compose", |v| v.is_array() || v.is_string())?;
+            typed_field(input, "margin", "compose", |v| v.is_string())?;
+            typed_field(input, "gap", "compose", |v| v.is_string())?;
             let inputs = input.get("inputs").and_then(|v| v.as_array())
                 .filter(|a| !a.is_empty() && a.iter().all(|p| p.is_string()))
                 .ok_or_else(|| fail("compose", "compose requires a non-empty inputs array of PDF paths"))?;
