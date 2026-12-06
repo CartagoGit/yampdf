@@ -85,16 +85,16 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-reviewer: claude-haiku-4.5
 - review-log: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
 
-### S4 — Integrate the template/data/media studio and visible measurement state
+### S4 — Integrate the preview studio and prove the real browser/export behavior
 - **Status**: pending
 - **DependsOn**: [S1, S2, S3]
-- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
+- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Use a two-pane modal for templates and another for data presets. Highlight JSON with a dedicated escaped highlighter and callback JS with a safe code highlighter. Keep document HTML/CSS and data JSON/callback in separate state. Imports close only after successful merge/apply-to-Actual. Preserve last final measurements and label them accurately while drafts update. Reuse the existing animated dropdown system; selected rows and menus show icons/flags/swatches consistently.
+- **Decisions**: Keep document templates, data presets, media and draft/final PDF state separate. Manager lists show Actual first plus every applicable built-in and saved preset. Real browser checks at 1440x900 and 390x844 cover modal fit, focus, collisions, import/export/delete/update, stable measurements, and export controls. A completed /api/render makes the PDF exportable independently of a later inspect or live-preview draft failure.
 - acceptance:
-  - "`bun test tools/scripts/preview/*.spec.ts --bail` exits 0 with template/data modal lists, syntax-highlighted JSON/callback editors, SDK inline/files tabs, icon selectors, media inputs, persistent final measurements, and successful import/apply/close behavior covered."
-  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and the browser checks prove the 1440px/390px template and data modals fit, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable."
-  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves an explicit final render keeps real pages/size/encryption visible during later drafts, labelled as prior final measurements, while language/theme/technology dropdowns show local icons and the portfolio mark remains a flush 19px box."
+  - "`bun test tools/scripts/preview/*.spec.ts --bail` exits 0 and the template/data studio keeps Actual independent, lists all applicable presets, and preserves the explicit final measurements through later draft edits."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 with real browser acceptance at 1440x900 and 390x844 proving both manager modals fit, have one scroll surface, and every import/export/delete/apply/update action is reachable."
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error."
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":609436,"agent":"claude-haiku-4.5","at":"2026-12-05T23:37:07.436Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S4/turn-the-preview-into-a-portable-template-and","wallMs":1911436}
 - review-state: changes_requested
@@ -107,7 +107,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
 - `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other.
 - `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives.
-- `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 with template/data modal lists, syntax-highlighted JSON/callback editors, SDK inline/files tabs, icon selectors, media inputs, persistent final measurements, and successful import/apply/close behavior covered.
-- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and the browser checks prove the 1440px/390px template and data modals fit, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable.
-- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves an explicit final render keeps real pages/size/encryption visible during later drafts, labelled as prior final measurements, while language/theme/technology dropdowns show local icons and the portfolio mark remains a flush 19px box.
+- `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 and the template/data studio keeps Actual independent, lists all applicable presets, and preserves the explicit final measurements through later draft edits.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 with real browser acceptance at 1440x900 and 390x844 proving both manager modals fit, have one scroll surface, and every import/export/delete/apply/update action is reachable.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error.
 - `bun run validate` exits 0.
