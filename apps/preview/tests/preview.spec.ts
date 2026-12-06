@@ -563,9 +563,11 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-theme="brand"'); // primary default
 		expect(htmlText).toContain('/favicon.svg'); // canonical asset referenced
 	});
-	test('visual shell uses the branded structure and reusable local SVG controls', () => {
+	test('visual shell uses the branded S7 workspace and reusable local SVG controls', () => {
 		const htmlText = readPreviewViewSource();
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
 		expect(htmlText).toContain('viewer-workspace');
@@ -573,39 +575,47 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-ui-icon="eye"');
 		expect(htmlText).not.toContain('class="panel-index"');
 		expect(htmlText).not.toContain('id="health"');
+		expect(htmlText).not.toContain('id="codeStateGroup"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(4);
-		expect(htmlText).toContain('id="optionsFoldoutContent"');
-		expect(htmlText).toContain('id="dataFoldoutContent"');
-		expect(htmlText.indexOf('id="optionsFoldoutContent"')).toBeLessThan(htmlText.indexOf('id="dataFoldoutContent"'));
-		expect(htmlText.slice(htmlText.indexOf('id="optionsFoldoutContent"'), htmlText.indexOf('id="dataFoldoutContent"'))).not.toContain('id="dataFields"');
-		expect(htmlText).toContain('id="codeStateGroup"');
-		expect(htmlText.indexOf('class="code-state-indicator"')).toBeLessThan(htmlText.indexOf('id="codeState"'));
-		expect(htmlText.slice(htmlText.indexOf('id="codeState"'), htmlText.indexOf('</span>', htmlText.indexOf('id="codeState"')))).not.toContain('class="dot"');
-		expect(cssText).toContain('.code-state-group.busy .dot');
-		expect(cssText).toMatch(/\.code-state-group\.busy \.dot\s*{[^}]*width: 22px;[^}]*border: 2\.5px solid/s);
-		expect(htmlText).toContain('class="examples-control"');
-		expect(htmlText.indexOf('id="saveExample"')).toBeLessThan(htmlText.indexOf('<main class="workspace">'));
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
+		for (const id of ['editorTabCode', 'editorTabOptions', 'codeFoldoutContent', 'optionsFoldoutContent']) {
+			expect(htmlText).toContain(`id="${id}"`);
+		}
+		expect(htmlText).toContain("localStorage.setItem('yampdf-editor-tab'");
+		expect(htmlText).toContain("localStorage.getItem('yampdf-editor-tab')");
+		expect(htmlText).toContain('aria-controls="codeFoldoutContent"');
+		expect(htmlText).toContain('aria-controls="optionsFoldoutContent"');
+		expect(shellText).not.toContain('id="examples"');
+		expect(htmlText.indexOf('id="examples"')).toBeGreaterThan(htmlText.indexOf('id="optionsFoldoutContent"'));
+		expect(htmlText.indexOf('id="examples"')).toBeLessThan(htmlText.indexOf('id="dataFoldoutContent"'));
+		expect(appText).toContain('footerStatusMount');
+		expect(appText).toContain("sessionStatus?.append(footerStatusMount)");
+		expect(appText).toContain('viewerProgressMount');
+		expect(cssText).toContain('.editor-tabs');
+		expect(cssText).toContain('.footer-status-mount');
+		expect(cssText).toContain('.viewer-progress-mount');
+		expect(cssText).toContain('@media (min-width: 961px) and (max-height: 559px)');
+		expect(cssText).not.toContain('.header-identity .code-state-group');
+		expect(htmlText).toMatch(/class(?:Name)?="examples-control"/);
 		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
 		expect(htmlText).toContain('id="styleType"');
 		expect(htmlText).toContain('value="scss"');
 		expect(htmlText).toContain('value="less"');
 		expect(htmlText).toContain('value="sass"');
-		const editorStart = htmlText.indexOf('class="panel editor-panel"');
-		const resultStart = htmlText.indexOf('class="panel result-panel"');
-		expect(htmlText.slice(editorStart, resultStart)).not.toContain('id="save"');
-		expect(htmlText.slice(resultStart)).toContain('id="save"');
+		const editorStart = shellText.indexOf('class="panel editor-panel"');
+		const resultStart = shellText.indexOf('class="panel result-panel"');
+		expect(shellText.slice(editorStart, resultStart)).not.toContain('id="save"');
+		expect(shellText.slice(resultStart)).not.toContain('id="save"');
 		for (const id of ['exampleDialog', 'templateHtmlPreview', 'templateStylePreview', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
-		expect(htmlText).toContain('id="sdkLang"');
-		expect(htmlText).toContain('id="sdkModeInline"');
-		expect(htmlText).toContain('id="sdkModeFiles"');
-		expect(htmlText).toContain('id="sdkFileTabs"');
-		expect(htmlText).toContain('id="sdkSetup"');
+		expect(htmlText.indexOf('id="sdkLang"')).toBeLessThan(htmlText.indexOf('id="sdkModeTabs"'));
+		expect(htmlText.indexOf('id="sdkModeTabs"')).toBeLessThan(htmlText.indexOf('id="sdkExampleTitle"'));
+		for (const id of ['sdkModeInline', 'sdkModeFiles', 'sdkFileTabs', 'sdkSetup', 'sdkExample']) {
+			expect(htmlText).toContain(`id="${id}"`);
+		}
 		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
 		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
-		expect(htmlText).toContain('id="sdkExample"');
 		expect(htmlText).toMatch(/class(?:Name)?="result-body"/);
 		expect(htmlText).toMatch(/class(?:Name)?="measure-rail"/);
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
@@ -614,7 +624,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
 		expect(htmlText).toContain('data-ui-icon="external-link"');
 		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
-		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8'));
+		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(cssText);
 		expect(brandMark, 'brand mark rule missing').not.toBeNull();
 		expect(brandMark![1]).not.toContain('border:');
 		expect(brandMark![1]).not.toContain('background:');
@@ -658,7 +668,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
-		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*width:\s*548px;[^}]*grid-template-columns:\s*260px 132px 132px;/s);
+		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(160px, 220px\)\);/s);
 		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
 		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
@@ -672,7 +682,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(nonZeroTracking).toEqual([]);
 	});
 	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
-			for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError'] as const) {
+			for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabCode', 'editorTabOptions'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);

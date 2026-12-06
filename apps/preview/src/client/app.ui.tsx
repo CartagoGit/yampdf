@@ -40,8 +40,10 @@ import { compilePreviewStyle } from './style-compiler.ui.ts';
 import { render } from 'preact';
 import { DataPresetDialog } from './components/data-workspace.component.tsx';
 import { EditorComponent } from './components/editor.component.tsx';
+import { FooterStatusComponent } from './components/footer-status.component.tsx';
 import { PdfViewerComponent } from './components/pdf-viewer.component.tsx';
 import { TemplateWorkspaceComponent } from './components/template-workspace.component.tsx';
+import { ViewerProgressComponent } from './components/viewer-progress.component.tsx';
 
 const editorPanelMount = document.getElementById('editorPanel');
 const pdfPanelMount = document.getElementById('pdfPanel');
@@ -94,6 +96,10 @@ const templateLoadBtn = $<HTMLButtonElement>('templateLoad');
 const templateDeleteBtn = $<HTMLButtonElement>('templateDelete');
 const templateOverwrite = $<HTMLInputElement>('templateOverwrite');
 const viewerEl = $<HTMLDivElement>('viewer');
+const viewerProgressMount = document.createElement('span');
+viewerProgressMount.id = 'viewerProgressMount';
+viewerProgressMount.className = 'viewer-progress-mount';
+viewerEl.parentElement!.append(viewerProgressMount);
 const resultPanel = document.querySelector('.result-panel') as HTMLElement;
 const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
 const zoomInBtn = $<HTMLButtonElement>('zoomIn');
@@ -114,9 +120,6 @@ const sdkSetup = $<HTMLParagraphElement>('sdkSetup');
 const sdkFileTabs = $<HTMLDivElement>('sdkFileTabs');
 const sdkModeInline = $<HTMLButtonElement>('sdkModeInline');
 const sdkModeFiles = $<HTMLButtonElement>('sdkModeFiles');
-const codeStateGroup = $<HTMLSpanElement>('codeStateGroup');
-const codeState = $<HTMLSpanElement>('codeState');
-const codeStateText = $<HTMLSpanElement>('codeStateText');
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -196,10 +199,20 @@ function wireFoldouts(): void {
 	});
 }
 function renderCodeState(): void {
-	codeStateGroup.className = `code-state-group ${lastCodeState.kind}`;
-	codeState.className = `code-state ${lastCodeState.kind}`;
-	codeState.setAttribute('aria-busy', String(lastCodeState.kind === 'busy'));
-	codeStateText.textContent = t(lastCodeState.key, lang);
+	const footerStatusMount = document.getElementById('footerStatusMount');
+	if (footerStatusMount) {
+		render(<FooterStatusComponent kind={lastCodeState.kind} label={t(lastCodeState.key, lang)} />, footerStatusMount);
+	}
+	render(<ViewerProgressComponent kind={lastCodeState.kind} />, viewerProgressMount);
+}
+function renderAppFooter(): void {
+	appFooter.innerHTML = footerHtml(lang);
+	const sessionStatus = appFooter.querySelector<HTMLElement>('.f-session-status');
+	const footerStatusMount = document.createElement('span');
+	footerStatusMount.id = 'footerStatusMount';
+	footerStatusMount.className = 'footer-status-mount';
+	sessionStatus?.append(footerStatusMount);
+	renderCodeState();
 }
 function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 	lastCodeState = { key, kind };
@@ -294,8 +307,7 @@ function applyI18n(): void {
 	if (exampleDialog.open) renderTemplateManager();
 	if (dataDialog.open) renderDataPresetManager();
 	syncDropdowns();
-	appFooter.innerHTML = footerHtml(lang);
-	renderCodeState();
+	renderAppFooter();
 	void renderSdkExample();
 	void health();
 }

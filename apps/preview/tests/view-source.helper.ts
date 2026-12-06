@@ -9,6 +9,8 @@ const COMPONENT_ORDER = [
 	'data-workspace.component.tsx',
 	'pdf-viewer.component.tsx',
 	'template-workspace.component.tsx',
+	'footer-status.component.tsx',
+	'viewer-progress.component.tsx',
 ];
 
 export function readPreviewViewSource(): string {

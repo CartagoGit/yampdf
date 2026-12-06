@@ -1,8 +1,7 @@
 export function SdkPanelComponent() {
 	return (
 		<section className="sdk-example" aria-labelledby="sdkExampleTitle">
-			<div className="sdk-example-head">
-				<h3 id="sdkExampleTitle" data-i18n="sdkExampleLabel">SDK example</h3>
+			<div className="sdk-toolbar">
 				<label className="field sdk-language">
 					<span className="field-label" data-i18n="sdkLanguageLabel">Language</span>
 					<select id="sdkLang">
@@ -18,12 +17,13 @@ export function SdkPanelComponent() {
 						</optgroup>
 					</select>
 				</label>
-			</div>
-			<div className="sdk-toolbar">
 				<div id="sdkModeTabs" className="segmented-control" role="tablist" data-i18n-aria-label="sdkModeLabel" aria-label="Source mode">
 					<button id="sdkModeInline" type="button" role="tab" data-sdk-mode="inline" data-i18n="sdkModeInline">Inline</button>
 					<button id="sdkModeFiles" type="button" role="tab" data-sdk-mode="files" data-i18n="sdkModeFiles">Files</button>
 				</div>
+			</div>
+			<div className="sdk-example-head">
+				<h3 id="sdkExampleTitle" data-i18n="sdkExampleLabel">Usage example</h3>
 				<p id="sdkSetup" className="sdk-setup" />
 			</div>
 			<div id="sdkFileTabs" className="file-tabs" role="tablist" hidden />

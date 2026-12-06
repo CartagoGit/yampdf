@@ -364,6 +364,44 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			}
 			return true;
 		};
+		const statusStates = new Set();
+		const progressStates = new Set();
+		const captureStates = () => {
+			const footerState = byId('footerStatus')?.dataset.state;
+			const progressState = document.querySelector('.viewer-progress-border')?.dataset.state;
+			if (footerState) statusStates.add(footerState);
+			if (progressState) progressStates.add(progressState);
+		};
+		const stateObserver = new MutationObserver(captureStates);
+		stateObserver.observe(byId('footerStatusMount'), { attributes: true, childList: true, subtree: true });
+		stateObserver.observe(byId('viewerProgressMount'), { attributes: true, childList: true, subtree: true });
+		captureStates();
+		click('editorTabCode');
+		byId('editorTabCode').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await wait(30);
+		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'options';
+		const editorTabsKeyboard = byId('editorTabOptions').getAttribute('aria-selected') === 'true'
+			&& !byId('optionsFoldoutContent').hidden
+			&& byId('codeFoldoutContent').hidden;
+		const statusInFooter = Boolean(byId('footerStatus')?.closest('.f-session-status')?.contains(byId('health')));
+		const footerBefore = byId('appFooter').getBoundingClientRect();
+		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
+		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
+		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
+		const sdkLanguageRect = byId('sdkLang').closest('label').getBoundingClientRect();
+		const sdkModesRect = byId('sdkModeTabs').getBoundingClientRect();
+		const sdkTitleRect = byId('sdkExampleTitle').getBoundingClientRect();
+		const sdkSetupRect = byId('sdkSetup').getBoundingClientRect();
+		const sdkToolbarAligned = innerWidth <= 640
+			? sdkLanguageRect.bottom <= sdkModesRect.top + 0.5
+			: sdkLanguageRect.right <= sdkModesRect.left + 0.5;
+		const sdkSetupAligned = innerWidth <= 640
+			? sdkTitleRect.bottom <= sdkSetupRect.top + 0.5
+			: sdkTitleRect.right <= sdkSetupRect.left + 0.5;
+		const sdkSetupStyle = getComputedStyle(byId('sdkSetup'));
+		const sdkSetupReadable = sdkSetupStyle.whiteSpace === 'normal'
+			? byId('sdkSetup').scrollWidth <= byId('sdkSetup').clientWidth + 1
+			: sdkSetupStyle.textOverflow === 'ellipsis';
 
 		checkpoint('template');
 		setValue('html', '<main>Viewport actual</main>');
@@ -530,14 +568,36 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return browserFetch(input, init);
 		};
 		click('render');
-		await waitFor(() => !byId('render').disabled);
+		await waitFor(() => byId('render').classList.contains('is-busy'));
+		await waitFor(() => !byId('render').classList.contains('is-busy'));
 		window.fetch = browserFetch;
 		const inspectFailureExportReady = !byId('save').disabled
 			&& !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
+		captureStates();
+		await wait(30);
+		captureStates();
+		const footerAfter = byId('appFooter').getBoundingClientRect();
+		const viewerAfter = document.querySelector('.viewer-workspace').getBoundingClientRect();
+		const footerStatusStable = Math.abs(footerBefore.width - footerAfter.width) < 0.5
+			&& Math.abs(footerBefore.height - footerAfter.height) < 0.5;
+		const viewerStatusStable = Math.abs(viewerBefore.width - viewerAfter.width) < 0.5
+			&& Math.abs(viewerBefore.height - viewerAfter.height) < 0.5;
+		stateObserver.disconnect();
 		checkpoint('done');
 		return {
 			viewport: [innerWidth, innerHeight],
+			editorTabPersists,
+			editorTabsKeyboard,
+			statusInFooter,
+			progressIsOverlay,
+			footerStatusStable,
+			viewerStatusStable,
+			sdkToolbarAligned,
+			sdkSetupAligned,
+			sdkSetupReadable,
+			statusStates: [...statusStates].sort(),
+			progressStates: [...progressStates].sort(),
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
 			templateActualFirst,
 			templateFits,
@@ -591,6 +651,15 @@ describe('browser acceptance at 1440px and 390px', () => {
 			const result = await exerciseBrowserViewport(width, height, [...size]);
 			expect(result).toMatchObject({
 				viewport: [width, height],
+				editorTabPersists: true,
+				editorTabsKeyboard: true,
+				statusInFooter: true,
+				progressIsOverlay: true,
+				footerStatusStable: true,
+				viewerStatusStable: true,
+				sdkToolbarAligned: true,
+				sdkSetupAligned: true,
+				sdkSetupReadable: true,
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
@@ -614,6 +683,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
 			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(250);
 			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
+			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
+			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
 			const expectedWidth = Number.parseFloat(size[0]);
 			const expectedHeight = Number.parseFloat(size[1]);
@@ -622,4 +693,31 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { draftLabel: string }).draftLabel).toMatch(/Previous final|Generación final anterior/);
 		}, 120000);
 	}
+
+	test('short desktop viewport scrolls instead of collapsing the Preact workspace', async () => {
+		await navigateBrowser(1024, 180);
+		const result = await browser!.evaluate(`(() => {
+			const workspace = document.querySelector('.workspace').getBoundingClientRect();
+			const shell = document.querySelector('.app-shell').getBoundingClientRect();
+			const appBarStyle = getComputedStyle(document.querySelector('.app-bar'));
+			const bodyStyle = getComputedStyle(document.body);
+			return {
+				workspaceHeight: workspace.height,
+				scrollHeight: document.documentElement.scrollHeight,
+				viewportHeight: innerHeight,
+				bodyOverflowY: bodyStyle.overflowY,
+				appBarPosition: appBarStyle.position,
+				shellHeight: shell.height,
+				stylesheetLoaded: [...document.styleSheets].some((sheet) => sheet.href?.endsWith('/style.css') && sheet.cssRules.length > 0),
+			};
+		})()`);
+		expect(result).toMatchObject({
+			workspaceHeight: 480,
+			bodyOverflowY: 'auto',
+			appBarPosition: 'relative',
+			stylesheetLoaded: true,
+		});
+		expect((result as { scrollHeight: number; viewportHeight: number }).scrollHeight).toBeGreaterThan((result as { viewportHeight: number }).viewportHeight);
+		expect((result as { shellHeight: number }).shellHeight).toBeGreaterThanOrEqual(700);
+	}, 30000);
 });
