@@ -2,16 +2,16 @@
 id: f-5d2411a7
 title: "Turn the preview into a portable template and data workspace"
 kind: feat
-status: review
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T19:41:54.637Z
-last-transition-id: c40f03ea-4f8c-4884-8841-cc14e7b08ac8
-last-correlation-id: c40f03ea-4f8c-4884-8841-cc14e7b08ac8
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T22:13:29.905Z
+last-transition-id: 4087b3b6-7556-4511-b57e-bb33606b4d59
+last-correlation-id: 4087b3b6-7556-4511-b57e-bb33606b4d59
+last-transition-from: review
+last-transition-at: 2026-12-06T15:17:19.928Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
   - "519f9e1f72945e58931618187d1aa912405871f3"
@@ -102,6 +102,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - review-reviewer: gpt-6-luna
 - review-log: requested_changes by gpt-6-luna — Acceptance item 2 is not met: bun test tools/scripts/preview/design.spec.ts --bail exits 0 with 13 passing tests, but these are static source assertions, not the required browser checks at 1440px and 390px. Reproduce by reading tools/scripts/preview/design.spec.ts:1-4 and running the command; it reads HTML/CSS/app source and checks substrings, with no browser or viewport setup. Add browser coverage proving both modals fit at both viewports, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable before approval.
 
+### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Add GET /api/session and use the in-memory final PDF as a recoverable session resource: refresh initializes final export state and measurements from that final before it starts a draft. Cache and reuse one PDF.js loading task per PDF revision, keep the current canvases mounted until a complete replacement is ready, update zoom/fit immediately from page geometry, and debounce crisp rasterization. Inspect remains a separate concern: an inspect failure cannot revoke exportability of real PDF bytes. Draft requests never replace the final session.
+- acceptance:
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves page reload restores a previously rendered final PDF for save/open/download without a second render."
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves draft edits, repeated zoom/fit changes and stale responses never blank, clear or replace the visible page set before the next complete render is ready."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real browser and records that zoom/fit state changes within 250ms while the PDF is already available, with no full-canvas blank frame and no layout shift."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -110,4 +122,8 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 and the template/data studio keeps Actual independent, lists all applicable presets, and preserves the explicit final measurements through later draft edits.
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 with real browser acceptance at 1440x900 and 390x844 proving both manager modals fit, have one scroll surface, and every import/export/delete/apply/update action is reachable.
 - `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error.
+- `bun run validate` exits 0.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves page reload restores a previously rendered final PDF for save/open/download without a second render.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves draft edits, repeated zoom/fit changes and stale responses never blank, clear or replace the visible page set before the next complete render is ready.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real browser and records that zoom/fit state changes within 250ms while the PDF is already available, with no full-canvas blank frame and no layout shift.
 - `bun run validate` exits 0.
