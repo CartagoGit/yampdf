@@ -86,3 +86,128 @@ fn a_well_formed_batch_is_still_accepted() {
         "a well-formed batch must still be accepted"
     );
 }
+
+/// A render job with the extra field under test.
+fn job_with(field: &str, value: serde_json::Value) -> serde_json::Value {
+    let mut job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>"
+    });
+    job[field] = value;
+    job
+}
+
+#[test]
+fn a_field_of_the_wrong_type_is_refused_and_named() {
+    for (field, value) in [
+        ("waitForNetwork", json!("yes")),
+        ("baseDir", json!(42)),
+        ("margin", json!(true)),
+        ("size", json!(42)),
+    ] {
+        let (code, message) = refusal(&job_with(field, value));
+        assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+        assert!(
+            message.contains(field),
+            "the refusal must name the field it refused ({field}): {message}"
+        );
+    }
+}
+
+#[test]
+fn the_other_fields_are_refused_too() {
+    // The rest of the fields that carry a meaning: a wrong type is a
+    // refusal in every one of them, and the refusal names the field.
+    for (field, value) in [
+        ("html", json!(7)),
+        ("htmlFile", json!(7)),
+        ("js", json!("true")),
+        ("styles", json!("body{}")),
+        ("recycleEvery", json!("250")),
+        ("enginePolicy", json!(3)),
+    ] {
+        let (code, message) = refusal(&job_with(field, value));
+        assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+        assert!(
+            message.contains(field),
+            "the refusal must name the field it refused ({field}): {message}"
+        );
+    }
+}
+
+#[test]
+fn a_valid_job_keeps_its_meaning() {
+    // The refusal must not swallow the valid jobs: every field with the
+    // right type keeps what it means.
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>",
+        "baseDir": "/tmp",
+        "waitForNetwork": true,
+        "js": false,
+        "margin": "10mm",
+        "size": ["100mm", "50mm"],
+        "recycleEvery": 250,
+        "enginePolicy": "pinned",
+        "styles": [{"type": "css", "content": "body{color:red}"}]
+    });
+    let parsed = validate_job(&job).expect("a valid job must be accepted");
+    let rendered = match parsed {
+        yampdf::contract::job_contract::Job::Render(r) => r,
+        other => panic!("expected a render job, got {other:?}"),
+    };
+    assert_eq!(rendered.base_dir.as_deref(), Some("/tmp"), "the base directory keeps its meaning");
+    assert!(rendered.wait_for_network, "the network wait keeps its meaning");
+    assert_eq!(rendered.margin.as_deref(), Some("10mm"), "the margin keeps its meaning");
+    assert_eq!(rendered.recycle_every, Some(250), "the recycle count keeps its meaning");
+    assert_eq!(rendered.engine_policy, "pinned", "the engine policy keeps its meaning");
+    assert_eq!(rendered.styles.len(), 1, "the styles keep their meaning");
+}
+
+#[test]
+fn an_absent_field_keeps_its_default() {
+    // A field that is not there is not a wrong type: the defaults hold.
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>"
+    });
+    let parsed = validate_job(&job).expect("a job without optional fields must be accepted");
+    let rendered = match parsed {
+        yampdf::contract::job_contract::Job::Render(r) => r,
+        other => panic!("expected a render job, got {other:?}"),
+    };
+    assert_eq!(rendered.base_dir, None, "no base directory keeps the default");
+    assert!(!rendered.wait_for_network, "no network wait keeps the default");
+    assert_eq!(rendered.margin, None, "no margin keeps the default");
+    assert_eq!(rendered.recycle_every, None, "no recycle count keeps the default");
+    assert_eq!(rendered.engine_policy, "pinned", "no engine policy keeps the default");
+    assert!(rendered.styles.is_empty(), "no styles keeps the default");
+}
+
+#[test]
+fn the_repeat_and_compose_fields_are_refused_too() {
+    // The other operations carry fields of their own, and a wrong type is
+    // refused in them too.
+    let repeat = json!({
+        "contractVersion": 0,
+        "operation": "repeat",
+        "html": "<p>x</p>",
+        "repeat": {"count": "3"}
+    });
+    let (code, message) = refusal(&repeat);
+    assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+    assert!(message.contains("count"), "the refusal must name the field: {message}");
+
+    let compose = json!({
+        "contractVersion": 0,
+        "operation": "compose",
+        "inputs": "a.pdf",
+        "sheet": ["100mm", "50mm"]
+    });
+    let (code, message) = refusal(&compose);
+    assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+    assert!(message.contains("inputs"), "the refusal must name the field: {message}");
+}
