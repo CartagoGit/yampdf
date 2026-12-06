@@ -485,6 +485,35 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(1300);
 		const draftLabel = byId('measurementState').textContent;
 		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		const finalExportReady = !byId('save').disabled
+			&& !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled');
+		const inlinePdf = await fetch('/api/pdf');
+		const downloadPdf = await fetch('/api/pdf?download=1');
+		const inlineBytes = new Uint8Array(await inlinePdf.arrayBuffer());
+		const downloadBytes = new Uint8Array(await downloadPdf.arrayBuffer());
+		const finalExportBytesValid = inlinePdf.status === 200 && downloadPdf.status === 200
+			&& inlineBytes.length > 4 && downloadBytes.length > 4
+			&& String.fromCharCode(...inlineBytes.slice(0, 4)) === '%PDF'
+			&& String.fromCharCode(...downloadBytes.slice(0, 4)) === '%PDF'
+			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
+		const browserFetch = window.fetch.bind(window);
+		window.fetch = async (input, init) => {
+			const target = typeof input === 'string' ? input : input.url;
+			if (String(target).endsWith('/api/inspect')) {
+				return new Response(JSON.stringify({ ok: false, code: 'SIMULATED' }), {
+					status: 500,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			return browserFetch(input, init);
+		};
+		click('render');
+		await waitFor(() => !byId('render').disabled);
+		window.fetch = browserFetch;
+		const inspectFailureExportReady = !byId('save').disabled
+			&& !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled');
 		checkpoint('done');
 		return {
 			viewport: [innerWidth, innerHeight],
@@ -508,6 +537,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			finalRows,
 			draftLabel,
 			draftRows,
+			finalExportReady,
+			finalExportBytesValid,
+			inspectFailureExportReady,
 			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
 		};
 	})()).then(
@@ -549,6 +581,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataImportApplied: true,
 				dataDeleteWorked: true,
 				mediaAssigned: true,
+				finalExportReady: true,
+				finalExportBytesValid: true,
+				inspectFailureExportReady: true,
 				draftMatchesFinal: true,
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
