@@ -79,6 +79,10 @@ describe('repeat panel wiring', () => {
 		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
 		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
 		expect(app).toContain('writeManagedData(data, false)');
+		expect(app).toContain('button.dataset.presetId = entry.id');
+		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
+		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');
+		expect(app).not.toContain('button.dataset.dataPresetId');
 		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
 		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
 	});

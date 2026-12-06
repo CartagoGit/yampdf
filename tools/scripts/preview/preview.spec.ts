@@ -336,6 +336,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('visual shell uses the branded structure and reusable local SVG controls', () => {
 		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
+		const cssText = readFileSync(join(import.meta.dir, 'ui/style.css'), 'utf8');
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
 		expect(htmlText).toContain('viewer-workspace');
@@ -344,8 +345,16 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toContain('class="panel-index"');
 		expect(htmlText).not.toContain('id="health"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(4);
 		expect(htmlText).toContain('id="optionsFoldoutContent"');
+		expect(htmlText).toContain('id="dataFoldoutContent"');
+		expect(htmlText.indexOf('id="optionsFoldoutContent"')).toBeLessThan(htmlText.indexOf('id="dataFoldoutContent"'));
+		expect(htmlText.slice(htmlText.indexOf('id="optionsFoldoutContent"'), htmlText.indexOf('id="dataFoldoutContent"'))).not.toContain('id="dataFields"');
+		expect(htmlText).toContain('id="codeStateGroup"');
+		expect(htmlText.indexOf('class="code-state-indicator"')).toBeLessThan(htmlText.indexOf('id="codeState"'));
+		expect(htmlText.slice(htmlText.indexOf('id="codeState"'), htmlText.indexOf('</span>', htmlText.indexOf('id="codeState"')))).not.toContain('class="dot"');
+		expect(cssText).toContain('.code-state-group.busy .dot');
+		expect(cssText).toMatch(/\.code-state-group\.busy \.dot\s*{[^}]*width: 22px;[^}]*border: 2\.5px solid/s);
 		expect(htmlText).toContain('class="examples-control"');
 		expect(htmlText.indexOf('id="saveExample"')).toBeLessThan(htmlText.indexOf('<main class="workspace">'));
 		expect(htmlText).toContain('id="renderLabel" class="sr-only"');
@@ -446,7 +455,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');
 		const htmlText = readFileSync(join(import.meta.dir, 'ui/index.html'), 'utf8');
 		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
-		expect(dirty).toContain('finalPdfReady = false');
+		expect(dirty).toContain('finalPdfReady = finalPdf !== null');
+		expect(dirty).toContain('saveBtn.disabled = !finalPdfReady');
 		expect(dirty).toContain('renderMeasures()');
 		expect(dirty).not.toContain('lastMeasures = null');
 		expect(dirty).not.toContain("measures.innerHTML = ''");
@@ -463,8 +473,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
 		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
-		expect(appText).toContain('finalPdfReady = false');
+		expect(appText).toContain('finalPdf = lastPdf.slice(0)');
+		expect(appText).toContain('finalPdfReady = finalPdf !== null');
 		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
+		expect(appText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
 		expect(appText).toContain('setViewerEnabled(true, true)');
 		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
 		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
@@ -489,7 +501,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dataImport).toContain('dataDialog.close()');
 		expect(dataImport).toContain('repeatDataTa.value = JSON.stringify(actual.data');
 		expect(dataImport).toContain('repeatTemplateTa.value = actual.callback');
-		expect(appText).toContain("if (!editingDataPresetId) {\n\t\t\trepeatDataTa.value = dataEditorTa.value");
+		const dataApply = appText.slice(appText.indexOf("dataLoadBtn.addEventListener"), appText.indexOf("dataDeleteBtn.addEventListener"));
+		const dataSave = appText.slice(appText.indexOf("dataConfirmBtn.addEventListener"), appText.indexOf('function downloadArchive'));
+		expect(dataApply).toContain('repeatDataTa.value = dataEditorTa.value');
+		expect(dataApply).toContain('repeatTemplateTa.value = dataCallbackTa.value');
+		expect(dataSave).not.toContain('repeatDataTa.value');
+		expect(dataSave).not.toContain('repeatTemplateTa.value');
 	});
 	test('SDK tabs render inline and external file source sets', () => {
 		const appText = readFileSync(join(import.meta.dir, 'ui/app.ui.ts'), 'utf8');

@@ -19,10 +19,10 @@ const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
 const dd = readFileSync(join(HERE, 'ui/dropdown.ui.ts'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
-interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } }
+interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 class CdpClient {
 	private nextId = 1;
-	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void }>();
+	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 	readonly socket: WebSocket;
 
 	constructor(url: string) {
@@ -33,6 +33,7 @@ class CdpClient {
 			const request = this.pending.get(message.id);
 			if (!request) return;
 			this.pending.delete(message.id);
+			clearTimeout(request.timer);
 			request.resolve(message.result);
 		});
 	}
@@ -45,9 +46,19 @@ class CdpClient {
 		});
 	}
 
+	fire(method: string, params: Record<string, unknown> = {}): void {
+		this.socket.send(JSON.stringify({ id: this.nextId++, method, params }));
+	}
+
 	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
 		const id = this.nextId++;
-		const promise = new Promise<CdpReply['result']>((resolve, reject) => this.pending.set(id, { resolve, reject }));
+		const promise = new Promise<CdpReply['result']>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new Error(`CDP ${method} timed out`));
+			}, 15000);
+			this.pending.set(id, { resolve, reject, timer });
+		});
 		this.socket.send(JSON.stringify({ id, method, params }));
 		return promise;
 	}
@@ -55,7 +66,10 @@ class CdpClient {
 	async evaluate(expression: string): Promise<unknown> {
 		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
 		const exception = reply?.exceptionDetails;
-		if (exception) throw new Error(exception.text ?? 'Browser evaluation failed');
+		if (exception) {
+			const source = expression.length > 320 ? `${expression.slice(0, 320)}…` : expression;
+			throw new Error(`${exception.exception?.description ?? exception.text ?? 'Browser evaluation failed'}\nSCRIPT: ${source}`);
+		}
 		return reply?.result?.value;
 	}
 
@@ -66,6 +80,17 @@ let browserServer: PreviewServer | null = null;
 let browserProfile = '';
 let browserProcess: ReturnType<typeof Bun.spawn> | null = null;
 let browser: CdpClient | null = null;
+let browserDebuggerUrl = '';
+
+async function freshBrowserEvaluate(expression: string): Promise<unknown> {
+	const probe = new CdpClient(browserDebuggerUrl);
+	try {
+		await probe.ready();
+		return await probe.evaluate(expression);
+	} finally {
+		probe.close();
+	}
+}
 
 async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Promise<T> {
 	const deadline = Date.now() + timeoutMs;
@@ -86,29 +111,6 @@ beforeAll(async () => {
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
 	browserServer = await createPreviewServer({ port: 0 });
-	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
-	const debugPort = 39000 + Math.floor(Math.random() * 1000);
-	browserProcess = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		'--password-store=basic',
-		'--use-mock-keychain',
-		`--remote-debugging-port=${debugPort}`,
-		`--user-data-dir=${browserProfile}`,
-		'about:blank',
-	], { stdout: 'ignore', stderr: 'ignore' });
-	const target = await waitFor(async () => {
-		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-		if (!response.ok) return null;
-		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
-		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
-	});
-	browser = new CdpClient(target);
-	await browser.ready();
-	await browser.send('Page.enable');
-	await browser.send('Runtime.enable');
 }, 200000);
 
 afterAll(async () => {
@@ -117,8 +119,9 @@ afterAll(async () => {
 	if (browserProcess) await browserProcess.exited.catch(() => undefined);
 	browserServer?.stop();
 	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
-	const lingering = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*${browserProfile}' | grep -v pgrep || true`], { encoding: 'utf8' });
-	expect(lingering.stdout.trim()).toBe('');
+	if (browserProcess?.pid) {
+		expect(() => process.kill(browserProcess!.pid!, 0)).toThrow();
+	}
 });
 
 describe('themes are token-based (tanit aesthetic, logo palette)', () => {
@@ -179,7 +182,12 @@ describe('custom animated dropdowns', () => {
 		}
 		expect(html).toContain('data-swatch="#7FD6CC"');
 		expect(html).toContain('class="tech-logo" src="/assets/preview/icons/html5.svg"');
-		for (const language of ['ts', 'js', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(css).toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
+		expect(css).toContain('filter: var(--tech-icon-filter)');
+		expect(css).toContain('.dd-option-swatch {');
+		for (const language of ['ts', 'js', 'web-ts', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(html).toContain('id="sdkBackendGroup"');
+		expect(html).toContain('id="sdkBrowserGroup"');
 		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
 	});
 });
@@ -263,15 +271,46 @@ describe('real app logo + owner footer', () => {
 });
 
 async function navigateBrowser(width: number, height: number): Promise<void> {
-	if (!browser || !browserServer) throw new Error('Browser harness unavailable');
-	await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height });
-	await browser.send('Page.navigate', { url: browserServer.url });
-	await waitFor(async () => {
-		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
-		return ready === true ? true : null;
+	if (!browserServer) throw new Error('Browser harness unavailable');
+	browser?.close();
+	browserProcess?.kill();
+	if (browserProcess) await browserProcess.exited.catch(() => undefined);
+	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
+	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
+	const debugPort = 39000 + Math.floor(Math.random() * 1000);
+	browserProcess = Bun.spawn([
+		ENGINE,
+		'--headless',
+		'--no-sandbox',
+		'--disable-dev-shm-usage',
+		`--remote-debugging-port=${debugPort}`,
+		`--window-size=${width},${height}`,
+		`--user-data-dir=${browserProfile}`,
+		'about:blank',
+	], { stdout: 'ignore', stderr: 'ignore' });
+	const target = await waitFor(async () => {
+		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+		if (!response.ok) return null;
+		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
+	});
+	const navigator = new CdpClient(target);
+	await navigator.ready();
+	navigator.fire('Runtime.enable');
+	navigator.fire('Runtime.evaluate', {
+		expression: `location.replace(${JSON.stringify(browserServer.url)}); true`,
+		returnByValue: true,
+	});
+	const loadedTarget = await waitFor(async () => {
+		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+		if (!response.ok) return null;
+		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page'
+			&& candidate.url.startsWith(browserServer!.url)
+			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
 	}, 20000);
-	await browser.evaluate('localStorage.clear(); true');
-	await browser.send('Page.reload');
+	browserDebuggerUrl = loadedTarget;
+	browser = navigator;
 	await waitFor(async () => {
 		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
 		return ready === true ? true : null;
@@ -280,8 +319,13 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 
 async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
 	await navigateBrowser(width, height);
-	return browser!.evaluate(`(async () => {
+	const mediaCallback = "return { html: '<main><img src=\"' + asset('logo') + '\" style=\"width:20mm;height:20mm\"></main>', size: item.size };";
+	const importedCallback = 'return { html: "<main>" + item.name + "</main>", size: item.size };';
+	await browser!.evaluate(`window.__browserScenario = { state: 'running' };
+	((async () => {
 		const itemSize = ${JSON.stringify(itemSize)};
+		const checkpoint = (name) => { window.__browserStep = name; };
+		checkpoint('start');
 		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 		const waitFor = async (predicate, timeout = 15000) => {
 			const deadline = Date.now() + timeout;
@@ -320,6 +364,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return true;
 		};
 
+		checkpoint('template');
 		setValue('html', '<main>Viewport actual</main>');
 		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
 		click('saveExample');
@@ -358,6 +403,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('templateDelete');
 		const templateDeleteWorked = ![...byId('templateList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported viewport'));
 		click('exampleCancel');
+		checkpoint('data');
 
 		setSelect('repeatMode', 'data');
 		click('manageData');
@@ -379,12 +425,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		mediaTransfer.items.add(new File([png], 'logo.png', { type: 'image/png' }));
 		Object.defineProperty(byId('mediaFile'), 'files', { value: mediaTransfer.files, configurable: true });
 		byId('mediaFile').dispatchEvent(new Event('change', { bubbles: true }));
+		checkpoint('media');
 		await waitFor(() => byId('mediaAssets').querySelector('.media-asset'));
 		const imageSelect = byId('dataItemControls').querySelector('select');
 		imageSelect.value = imageSelect.options[1].value;
 		imageSelect.dispatchEvent(new Event('change', { bubbles: true }));
 		const mediaAssigned = JSON.parse(byId('dataEditorJson').value)[0].image?.startsWith('media-') || false;
-		setValue('dataEditorCallback', "return { html: '<main><img src=\"' + asset('logo') + '\" style=\"width:20mm;height:20mm\"></main>', size: item.size };");
+		setValue('dataEditorCallback', ${JSON.stringify(mediaCallback)});
 		setValue('dataPresetName', 'Viewport data');
 		click('dataConfirm');
 		await wait(30);
@@ -392,7 +439,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(20);
 		const dataSavedRow = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport data'));
 		dataSavedRow.click();
-		const dataActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete', 'exportDataPresets', 'importDataPresets']);
+		const dataTransferDetails = byId('exportDataPresets').closest('details');
+		const dataTransferCollapsed = !dataTransferDetails.open;
+		const dataPrimaryActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete']);
+		dataTransferDetails.open = true;
+		const dataTransferActionsReachable = reachable(['exportDataPresets', 'importDataPresets']);
+		dataTransferDetails.open = false;
+		const dataActionsReachable = dataPrimaryActionsReachable && dataTransferActionsReachable;
 		byId('dataPresetList').firstElementChild.click();
 		setValue('dataPresetName', 'viewport data');
 		click('dataConfirm');
@@ -404,7 +457,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const dataArchive = {
 			format: 'yampdf-data-presets',
 			version: 1,
-			presets: [{ name: { en: 'Imported data', es: 'Datos importados' }, data: [{ name: 'Imported item', size: itemSize }], callback: 'return { html: "<main>" + item.name + "</main>", size: item.size };' }],
+			presets: [{ name: { en: 'Imported data', es: 'Datos importados' }, data: [{ name: 'Imported item', size: itemSize }], callback: ${JSON.stringify(importedCallback)} }],
 		};
 		const dataTransfer = new DataTransfer();
 		dataTransfer.items.add(new File([JSON.stringify(dataArchive)], 'data.json', { type: 'application/json' }));
@@ -418,6 +471,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('dataDelete');
 		const dataDeleteWorked = ![...byId('dataPresetList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported data'));
 		click('dataCancel');
+		checkpoint('render');
 
 		click('render');
 		await waitFor(() => !byId('save').disabled && !byId('measurementState').hidden);
@@ -431,6 +485,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(1300);
 		const draftLabel = byId('measurementState').textContent;
 		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		checkpoint('done');
 		return {
 			viewport: [innerWidth, innerHeight],
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
@@ -442,6 +497,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateDeleteWorked,
 			dataActualFirst,
 			dataFits,
+			dataTransferCollapsed,
 			dataActionsReachable,
 			dataCollision,
 			dataImportApplied,
@@ -454,7 +510,19 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			draftRows,
 			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
 		};
-	})()`);
+	})()).then(
+		(result) => { window.__browserScenario = { state: 'done', result }; },
+		(error) => { window.__browserScenario = { state: 'error', message: String(error?.message ?? error), stack: String(error?.stack ?? '') }; },
+	);
+	true;`);
+	const deadline = Date.now() + 90000;
+	while (Date.now() < deadline) {
+		const scenario = await freshBrowserEvaluate('window.__browserScenario') as { state?: string; result?: unknown; message?: string; stack?: string } | undefined;
+		if (scenario?.state === 'done') return scenario.result;
+		if (scenario?.state === 'error') throw new Error(`${scenario.message ?? 'Browser scenario failed'}\n${scenario.stack ?? ''}`);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	throw new Error('Browser scenario timed out while polling result');
 }
 
 describe('browser acceptance at 1440px and 390px', () => {
@@ -475,6 +543,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateDeleteWorked: true,
 				dataActualFirst: 'Actual',
 				dataFits: true,
+				dataTransferCollapsed: true,
 				dataActionsReachable: true,
 				dataCollision: true,
 				dataImportApplied: true,

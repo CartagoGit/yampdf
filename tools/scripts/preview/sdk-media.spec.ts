@@ -28,14 +28,21 @@ function entrypoint(language: typeof SDK_LANGUAGES[number], mode: 'inline' | 'fi
 }
 
 describe('SDK source sets', () => {
-	test('exposes TypeScript, JavaScript, PHP, Python and C in inline and file modes', () => {
-		expect(SDK_LANGUAGES).toEqual(['ts', 'js', 'php', 'python', 'c']);
+	test('exposes backend SDKs and a distinct browser TypeScript API mode', () => {
+		expect(SDK_LANGUAGES).toEqual(['ts', 'js', 'web-ts', 'php', 'python', 'c']);
 		for (const language of SDK_LANGUAGES) {
 			const inline = entrypoint(language, 'inline');
 			expect(inline.files).toHaveLength(1);
 			expect(inline.files[0]!.path).toBe(inline.entrypoint);
 			expect(inline.files[0]!.content.length).toBeGreaterThan(40);
 			const external = entrypoint(language, 'files');
+			if (language === 'web-ts') {
+				expect(external.entrypoint).toBe('browser.ts');
+				expect(external.files.map((file) => file.path)).toEqual(['browser.ts', 'job.json']);
+				expect(external.files[0]!.content).toContain("fetch('/api/render'");
+				expect(external.setup[0]).toContain('backend exposes POST /api/render');
+				continue;
+			}
 			expect(external.files.some((file) => file.path === 'template.html')).toBe(true);
 			expect(external.files.some((file) => file.path === 'styles.css')).toBe(true);
 			const main = external.files.find((file) => file.path === external.entrypoint)!;
@@ -72,7 +79,7 @@ describe('SDK source sets', () => {
 	});
 
 	test('count and data examples keep file references and portable JSON separate', () => {
-		for (const language of SDK_LANGUAGES) {
+		for (const language of SDK_LANGUAGES.filter((candidate) => candidate !== 'web-ts')) {
 			const count = entrypoint(language, 'files', 'count');
 			const countMain = count.files.find((file) => file.path === count.entrypoint)!;
 			expect(countMain.content).toContain('htmlFile');
@@ -88,6 +95,10 @@ describe('SDK source sets', () => {
 			}
 			else expect(data.files.find((file) => file.path === data.entrypoint)!.content).toContain('data.json');
 		}
+		const browserCount = entrypoint('web-ts', 'files', 'count');
+		expect(JSON.parse(browserCount.files.find((file) => file.path === 'job.json')!.content)).toMatchObject({ operation: 'repeat', repeat: { count: 3 } });
+		const browserData = entrypoint('web-ts', 'files', 'data');
+		expect(JSON.parse(browserData.files.find((file) => file.path === 'job.json')!.content)).toMatchObject({ operation: 'renderBatch' });
 	});
 });
 

@@ -1,4 +1,5 @@
 import {
+	browserJob,
 	cExampleFromJson,
 	dataValue,
 	phpArray,
@@ -28,6 +29,7 @@ export interface SdkSourceSet {
 const ENTRYPOINTS: Record<SdkLanguage, string> = {
 	ts: 'index.ts',
 	js: 'index.mjs',
+	'web-ts': 'browser.ts',
 	php: 'index.php',
 	python: 'main.py',
 	c: 'main.c',
@@ -36,6 +38,7 @@ const ENTRYPOINTS: Record<SdkLanguage, string> = {
 const SETUP_COMMANDS: Record<SdkLanguage, string[]> = {
 	ts: ['npm install yampdf'],
 	js: ['npm install yampdf'],
+	'web-ts': ['Your backend exposes POST /api/render and calls YamPdf there.'],
 	php: ['composer require yampdf/yampdf'],
 	python: ['pip install yampdf'],
 	c: ['Make yampdf.h and libyampdf available to the compiler.'],
@@ -238,6 +241,23 @@ function externalFiles(
 	operation: PreviewOperation,
 	input: SdkExampleInput,
 ): SdkSourceFile[] {
+	if (language === 'web-ts') {
+		const job = browserJob(operation, input);
+		const content = `const jobResponse = await fetch(new URL('./job.json', import.meta.url));
+const job = await jobResponse.json();
+const response = await fetch('/api/render', {
+  method: 'POST',
+  headers: { 'content-type': 'application/json' },
+  body: JSON.stringify(job),
+});
+if (!response.ok) throw new Error(await response.text());
+const pdfUrl = URL.createObjectURL(await response.blob());
+window.open(pdfUrl, '_blank', 'noopener');`;
+		return [
+			entrypointFile(language, content),
+			{ path: 'job.json', language: 'json', content: `${JSON.stringify(job, null, 2)}\n` },
+		];
+	}
 	const extension = styleExtension(input);
 	const files: SdkSourceFile[] = [{
 		path: 'template.html',
