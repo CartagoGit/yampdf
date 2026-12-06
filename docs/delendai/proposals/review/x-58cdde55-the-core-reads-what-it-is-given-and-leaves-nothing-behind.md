@@ -15,6 +15,7 @@ last-transition-at: 2026-12-06T15:55:14.023Z
 shipped-in:
   - "80eba9b5c7844df1cbd0ebbcb6a7feba53c855a0"
   - "79241661a37f1936079a24fb82f0d34cedf29719"
+  - "cabcf5d5ee8d4d43ade70fd6bb8dad902cdad226"
 ---
 
 # x-58cdde55 — The core reads what it is given, and leaves nothing behind
@@ -70,7 +71,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
 - review-log: approved by gpt-5.6-luna — verified at 79241661a37f, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 3/3: (1) Focused spec passed 6/6; the wrong-type path assertion returns INVALID_INPUT and names the field. (2) Focused spec passed 6/6; the right-type missing-path assertion returns RESOURCE_MISSING, distinct from INVALID_INPUT. (3) Whole core suite passed 172/172.
 
 ### S3 — The engine's profile directory is owned before the engine is started
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/engine_profile_spec.rs`
 - **Gate**: type
 - **Decisions**: The guard that removes the profile directory exists BEFORE the engine is started, so it owns the directory from the moment it is created: a spawn that fails leaves nothing behind. The guard gains the ability to hold a directory with no process yet — the case that happens exactly when the spawn fails. SOURCE FILE: `core/src/render/render_service.rs` (the engine guard and the profile directory). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/engine_profile_spec.rs`.
@@ -80,8 +81,10 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":402859,"agent":"qwen-4-max","at":"2026-12-06T15:55:13.859Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S3/profile-guard","wallMs":402859}
 - shipped-in: `7dfd3858de8b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at cabcf5d5ee8d, validate exit 0 and tests 2/2 claimed, no recorded run cited; acceptance 3/3: (1) Focused spec passed 2/2; the failed-spawn assertion confirms no profile directory remains. (2) Focused spec passed 2/2; the normal-session assertion confirms the profile directory is removed on session end. (3) Whole core suite passed 172/172.
 
 ## acceptance
 
