@@ -83,7 +83,8 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 
 ### S5 — The PR CI checks the engine's contract without downloading the engine
-- **Status**: pending
+- **Status**: retired
+- **Retired**: the slice was added twice by mistake; the first copy carries the work
 - **DependsOn**: [S1, S3, S4]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/rust/engine-parity.script.ts`, `package.json`
 - **Gate**: type
