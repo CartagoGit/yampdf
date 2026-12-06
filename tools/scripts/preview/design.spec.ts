@@ -2,18 +2,124 @@
 // policy hexes), custom animated dropdowns, themed scrollbars, real app logo,
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
-import { describe, test, expect } from 'bun:test';
-import { readFileSync } from 'node:fs';
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createPreviewServer, type PreviewServer } from './preview.script.ts';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from './ui/footer.ui.ts';
 import { profileIcon } from './ui/icons.ui.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '../../..');
 const css = readFileSync(join(HERE, 'ui/style.css'), 'utf8');
 const html = readFileSync(join(HERE, 'ui/index.html'), 'utf8');
 const app = readFileSync(join(HERE, 'ui/app.ui.ts'), 'utf8');
 const dd = readFileSync(join(HERE, 'ui/dropdown.ui.ts'), 'utf8');
+const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+
+interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } } }
+class CdpClient {
+	private nextId = 1;
+	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void }>();
+	readonly socket: WebSocket;
+
+	constructor(url: string) {
+		this.socket = new WebSocket(url);
+		this.socket.addEventListener('message', (event) => {
+			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (!message.id) return;
+			const request = this.pending.get(message.id);
+			if (!request) return;
+			this.pending.delete(message.id);
+			request.resolve(message.result);
+		});
+	}
+
+	async ready(): Promise<void> {
+		if (this.socket.readyState === WebSocket.OPEN) return;
+		await new Promise<void>((resolve, reject) => {
+			this.socket.addEventListener('open', () => resolve(), { once: true });
+			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
+		});
+	}
+
+	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
+		const id = this.nextId++;
+		const promise = new Promise<CdpReply['result']>((resolve, reject) => this.pending.set(id, { resolve, reject }));
+		this.socket.send(JSON.stringify({ id, method, params }));
+		return promise;
+	}
+
+	async evaluate(expression: string): Promise<unknown> {
+		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+		const exception = reply?.exceptionDetails;
+		if (exception) throw new Error(exception.text ?? 'Browser evaluation failed');
+		return reply?.result?.value;
+	}
+
+	close(): void { this.socket.close(); }
+}
+
+let browserServer: PreviewServer | null = null;
+let browserProfile = '';
+let browserProcess: ReturnType<typeof Bun.spawn> | null = null;
+let browser: CdpClient | null = null;
+
+async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Promise<T> {
+	const deadline = Date.now() + timeoutMs;
+	let last: unknown;
+	while (Date.now() < deadline) {
+		try {
+			const value = await read();
+			if (value !== null) return value;
+		} catch (error) { last = error; }
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+beforeAll(async () => {
+	if (!existsSync(ENGINE)) {
+		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+	browserServer = await createPreviewServer({ port: 0 });
+	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
+	const debugPort = 39000 + Math.floor(Math.random() * 1000);
+	browserProcess = Bun.spawn([
+		ENGINE,
+		'--headless',
+		'--no-sandbox',
+		'--disable-dev-shm-usage',
+		'--password-store=basic',
+		'--use-mock-keychain',
+		`--remote-debugging-port=${debugPort}`,
+		`--user-data-dir=${browserProfile}`,
+		'about:blank',
+	], { stdout: 'ignore', stderr: 'ignore' });
+	const target = await waitFor(async () => {
+		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+		if (!response.ok) return null;
+		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
+	});
+	browser = new CdpClient(target);
+	await browser.ready();
+	await browser.send('Page.enable');
+	await browser.send('Runtime.enable');
+}, 200000);
+
+afterAll(async () => {
+	browser?.close();
+	browserProcess?.kill();
+	if (browserProcess) await browserProcess.exited.catch(() => undefined);
+	browserServer?.stop();
+	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
+	const lingering = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*${browserProfile}' | grep -v pgrep || true`], { encoding: 'utf8' });
+	expect(lingering.stdout.trim()).toBe('');
+});
 
 describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
@@ -154,4 +260,235 @@ describe('real app logo + owner footer', () => {
 		expect(css).toContain('.app-footer');
 		expect(css).toContain('.f-link:hover');
 	});
+});
+
+async function navigateBrowser(width: number, height: number): Promise<void> {
+	if (!browser || !browserServer) throw new Error('Browser harness unavailable');
+	await browser.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: width < 600, screenWidth: width, screenHeight: height });
+	await browser.send('Page.navigate', { url: browserServer.url });
+	await waitFor(async () => {
+		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
+		return ready === true ? true : null;
+	}, 20000);
+	await browser.evaluate('localStorage.clear(); true');
+	await browser.send('Page.reload');
+	await waitFor(async () => {
+		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
+		return ready === true ? true : null;
+	}, 20000);
+}
+
+async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
+	await navigateBrowser(width, height);
+	return browser!.evaluate(`(async () => {
+		const itemSize = ${JSON.stringify(itemSize)};
+		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+		const waitFor = async (predicate, timeout = 15000) => {
+			const deadline = Date.now() + timeout;
+			while (Date.now() < deadline) {
+				if (predicate()) return;
+				await wait(25);
+			}
+			throw new Error('Page condition timed out');
+		};
+		const byId = (id) => document.getElementById(id);
+		const click = (id) => byId(id).click();
+		const setValue = (id, value) => {
+			const input = byId(id);
+			input.value = value;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		const setSelect = (id, value) => {
+			const select = byId(id);
+			select.value = value;
+			select.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		const firstRows = (selector) => [...document.querySelectorAll(selector)].map((button) => button.textContent.trim());
+		const dialogFits = (dialog) => {
+			const rect = dialog.getBoundingClientRect();
+			return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+				&& dialog.scrollWidth <= dialog.clientWidth + 1;
+		};
+		const reachable = (ids) => {
+			for (const id of ids) {
+				const element = byId(id);
+				element.scrollIntoView({ block: 'center' });
+				const rect = element.getBoundingClientRect();
+				if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+			}
+			return true;
+		};
+
+		setValue('html', '<main>Viewport actual</main>');
+		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
+		click('saveExample');
+		await wait(30);
+		const templateActualFirst = byId('templateList').firstElementChild.textContent.trim();
+		const templateFits = dialogFits(byId('exampleDialog'));
+		setValue('exampleName', 'Viewport template');
+		click('exampleConfirm');
+		click('saveExample');
+		await wait(20);
+		const templateSavedRow = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport template'));
+		templateSavedRow.click();
+		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
+		byId('templateList').firstElementChild.click();
+		setValue('exampleName', 'viewport template');
+		click('exampleConfirm');
+		const templateCollision = byId('exampleDialog').open && /already exists|ya existe/i.test(byId('templateTransferStatus').textContent);
+		byId('templateOverwrite').checked = true;
+		click('exampleConfirm');
+		await wait(30);
+		click('saveExample');
+		const templateArchive = {
+			format: 'yampdf-templates',
+			version: 1,
+			templates: [{ name: { en: 'Imported viewport', es: 'Importada viewport' }, html: '<main>Imported viewport</main>', css: 'main{color:#E63946}', styleType: 'css', size: 'A5' }],
+		};
+		const templateTransfer = new DataTransfer();
+		templateTransfer.items.add(new File([JSON.stringify(templateArchive)], 'template.json', { type: 'application/json' }));
+		Object.defineProperty(byId('importTemplatesFile'), 'files', { value: templateTransfer.files, configurable: true });
+		byId('importTemplatesFile').dispatchEvent(new Event('change', { bubbles: true }));
+		await wait(80);
+		const templateImportApplied = !byId('exampleDialog').open && byId('html').value.includes('Imported viewport');
+		click('saveExample');
+		const importedTemplate = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Imported viewport'));
+		importedTemplate.click();
+		click('templateDelete');
+		const templateDeleteWorked = ![...byId('templateList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported viewport'));
+		click('exampleCancel');
+
+		setSelect('repeatMode', 'data');
+		click('manageData');
+		await wait(30);
+		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
+		const dataFits = dialogFits(byId('dataDialog'));
+		setValue('dataEditorJson', JSON.stringify([{ name: 'Viewport row' }], null, 2));
+		const row = byId('dataItemControls').querySelector('.data-item-row');
+		const numbers = row.querySelectorAll('input[type="number"]');
+		numbers[0].value = itemSize[0].replace(/[^0-9.]/g, '');
+		numbers[0].dispatchEvent(new Event('change', { bubbles: true }));
+		numbers[1].value = itemSize[1].replace(/[^0-9.]/g, '');
+		numbers[1].dispatchEvent(new Event('change', { bubbles: true }));
+		const unit = row.querySelectorAll('select')[1];
+		unit.value = itemSize[0].replace(/[0-9.]/g, '');
+		unit.dispatchEvent(new Event('change', { bubbles: true }));
+		const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M8AAAQBAgDg4uQ0AAAAAElFTkSuQmCC'), (character) => character.charCodeAt(0));
+		const mediaTransfer = new DataTransfer();
+		mediaTransfer.items.add(new File([png], 'logo.png', { type: 'image/png' }));
+		Object.defineProperty(byId('mediaFile'), 'files', { value: mediaTransfer.files, configurable: true });
+		byId('mediaFile').dispatchEvent(new Event('change', { bubbles: true }));
+		await waitFor(() => byId('mediaAssets').querySelector('.media-asset'));
+		const imageSelect = byId('dataItemControls').querySelector('select');
+		imageSelect.value = imageSelect.options[1].value;
+		imageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		const mediaAssigned = JSON.parse(byId('dataEditorJson').value)[0].image?.startsWith('media-') || false;
+		setValue('dataEditorCallback', "return { html: '<main><img src=\"' + asset('logo') + '\" style=\"width:20mm;height:20mm\"></main>', size: item.size };");
+		setValue('dataPresetName', 'Viewport data');
+		click('dataConfirm');
+		await wait(30);
+		click('manageData');
+		await wait(20);
+		const dataSavedRow = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport data'));
+		dataSavedRow.click();
+		const dataActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete', 'exportDataPresets', 'importDataPresets']);
+		byId('dataPresetList').firstElementChild.click();
+		setValue('dataPresetName', 'viewport data');
+		click('dataConfirm');
+		const dataCollision = byId('dataDialog').open && /already exists|ya existe/i.test(byId('dataTransferStatus').textContent);
+		byId('dataOverwrite').checked = true;
+		click('dataConfirm');
+		await wait(30);
+		click('manageData');
+		const dataArchive = {
+			format: 'yampdf-data-presets',
+			version: 1,
+			presets: [{ name: { en: 'Imported data', es: 'Datos importados' }, data: [{ name: 'Imported item', size: itemSize }], callback: 'return { html: "<main>" + item.name + "</main>", size: item.size };' }],
+		};
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(new File([JSON.stringify(dataArchive)], 'data.json', { type: 'application/json' }));
+		Object.defineProperty(byId('importDataPresetsFile'), 'files', { value: dataTransfer.files, configurable: true });
+		byId('importDataPresetsFile').dispatchEvent(new Event('change', { bubbles: true }));
+		await wait(80);
+		const dataImportApplied = !byId('dataDialog').open && JSON.parse(byId('repeatData').value)[0].size[0] === itemSize[0];
+		click('manageData');
+		const importedData = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Imported data'));
+		importedData.click();
+		click('dataDelete');
+		const dataDeleteWorked = ![...byId('dataPresetList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported data'));
+		click('dataCancel');
+
+		click('render');
+		await waitFor(() => !byId('save').disabled && !byId('measurementState').hidden);
+		const inspect = await fetch('/api/inspect').then((response) => response.json());
+		const canvas = document.querySelector('#pages canvas');
+		const pixels = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
+		let nonWhite = 0;
+		for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
+		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		setValue('css', 'main{color:#2E6FD8}');
+		await wait(1300);
+		const draftLabel = byId('measurementState').textContent;
+		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		return {
+			viewport: [innerWidth, innerHeight],
+			noPageOverflow: document.body.scrollWidth <= innerWidth,
+			templateActualFirst,
+			templateFits,
+			templateActionsReachable,
+			templateCollision,
+			templateImportApplied,
+			templateDeleteWorked,
+			dataActualFirst,
+			dataFits,
+			dataActionsReachable,
+			dataCollision,
+			dataImportApplied,
+			dataDeleteWorked,
+			mediaAssigned,
+			inspect,
+			nonWhite,
+			finalRows,
+			draftLabel,
+			draftRows,
+			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
+		};
+	})()`);
+}
+
+describe('browser acceptance at 1440px and 390px', () => {
+	for (const [width, height, size] of [
+		[1440, 900, ['74mm', '52mm']],
+		[390, 844, ['50mm', '30mm']],
+	] as const) {
+		test(`${width}px template/data studio is operable and preserves real measurements`, async () => {
+			const result = await exerciseBrowserViewport(width, height, [...size]);
+			expect(result).toMatchObject({
+				viewport: [width, height],
+				noPageOverflow: true,
+				templateActualFirst: 'Actual',
+				templateFits: true,
+				templateActionsReachable: true,
+				templateCollision: true,
+				templateImportApplied: true,
+				templateDeleteWorked: true,
+				dataActualFirst: 'Actual',
+				dataFits: true,
+				dataActionsReachable: true,
+				dataCollision: true,
+				dataImportApplied: true,
+				dataDeleteWorked: true,
+				mediaAssigned: true,
+				draftMatchesFinal: true,
+			});
+			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
+			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
+			const expectedWidth = Number.parseFloat(size[0]);
+			const expectedHeight = Number.parseFloat(size[1]);
+			expect(Math.abs(box.w - expectedWidth)).toBeLessThan(0.5);
+			expect(Math.abs(box.h - expectedHeight)).toBeLessThan(0.5);
+			expect((result as { draftLabel: string }).draftLabel).toMatch(/Previous final|Generación final anterior/);
+		}, 120000);
+	}
 });
