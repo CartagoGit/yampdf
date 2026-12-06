@@ -45,7 +45,7 @@ An independent audit of the PHP binding read its composer.json and its source an
   - "`bun run test:worker` exits 0 and the PHP suite proves the timeout is REAL: a worker that never answers is killed after the declared timeout and the call fails with the stable diagnostic, instead of blocking forever"
   - "`bun run test:worker` exits 0 and the PHP suite proves a normal call is unaffected: the timeout does not cut a healthy render short, and the default stays the one the other bindings use"
   - "`bun run validate` exits 0 (the whole gate is green)"
-- shipped-in: `ebc8f658557c`
+- shipped-in: `38ecb4c6b017`
 - review-state: changes_requested
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-6-luna
