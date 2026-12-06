@@ -195,15 +195,15 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 
 ### S10 — Show SDK examples as truthful server and client consumers
 - **Status**: pending
-- **DependsOn**: [S3, S4, S7, S8, S9]
-- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/sdk-source.registry.ts`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/sdk-media.spec.ts`, `new:tools/scripts/preview/sdk-truth.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **DependsOn**: [S3, S4, S7, S8, S9, S6]
+- **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `new:apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
 - **Decisions**: Replace Node/Bun-versus-browser labeling with TS/JS server and TS/JS client, plus PHP server, Python server and C job/ABI examples. Server examples call the public YamPdf bindings exactly as shipped; client examples call the explicitly-local preview HTTP endpoint and say so. Browser code is not called a native browser YamPdf SDK because none exists. Inline/files modes are different views of one canonical resolved renderBatch/render job, generated from the contract and binding shapes. Remove hand-authored divergent snippets; examples come from a registry that consumes the current job and binding API surface.
 - acceptance:
-  - "`bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK."
-  - "`bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
-  - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
-  - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
+  - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK."
+  - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
+  - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
+  - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
@@ -274,10 +274,10 @@ graph LR
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content.
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise.
 - `bun run validate` exits 0.
-- `bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK.
-- `bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI.
-- `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result.
-- `bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists.
+- `bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and verifies TS/JS/PHP/Python/C examples import the names and shapes exported by the checked-in public bindings or C header, with no nonexistent browser-native YamPdf SDK.
+- `bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI.
+- `bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result.
+- `bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists.
 - `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, and drafts never erase or fabricate them.
 - `bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates.
 - `bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown.
