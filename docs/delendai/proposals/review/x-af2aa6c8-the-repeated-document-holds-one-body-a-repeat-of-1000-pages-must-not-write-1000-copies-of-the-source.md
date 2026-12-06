@@ -60,7 +60,7 @@ An independent audit measured the repeat path and found that it copies the whole
 - review-log: approved by gpt-5.6-luna — verified at 11479879973b, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 6/6: (1) repeat_spec passed 8/8; a 100 KiB body repeated 200 times stays below 3x source, all 200 pages share one content ObjectId, and repeat is at least 4x smaller th… (2) repeat_spec passed 8/8; loaded output has 25 pages, every page retains source MediaBox dimensions, Pages Count is 25, and the 200-page check passes. (3) repeat_spec passed 8/8; lopdf loads the output, reads its page tree, resolves and decompresses each page Contents stream, and compares ordered output streams w… (4) repeat_spec passed 8/8; A/B/C repeated twice is asserted as exact A B C A B C, and the historical pre-fix run failed with A A B B C C. (5) repeat_spec passed 8/8; every flat repeated page is required to carry inherited CropBox, Rotate, and UserUnit, and the historical pre-fix run failed on missing… (6) the whole core suite exited 0; 172 listed tests executed successfully, including repeat_spec 8/8 and repeat_memory_spec 4/4.
 
 ### S2 — The repeat asks for the rendered bytes ONCE
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `new:core/tests/repeat_memory_spec.rs`
 - **Gate**: type
@@ -72,10 +72,11 @@ An independent audit measured the repeat path and found that it copies the whole
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":15304,"agent":"qwen-4-max","at":"2026-12-05T12:23:40.304Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-af2aa6c8-S2/repeat-bytes","wallMs":15304}
 - shipped-in: `1b3b9fd7e7bc2d6bac67b864c12c7c0380fa6fac`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
 - review-log: requested_changes by gpt-6-luna — The planner now routes repeat jobs through core::pdf_service::repeat, whose page loop in core/src/pdf/pdf_service.rs iterates source pages first and then count. A two-page source with distinct page content A and B repeated twice therefore emits A,A,B,B instead of the prior document-repeat order A,B,A,B. Reproduce with a two-page PDF containing distinct content on each page, call repeat(&source, 2, "repeat"), and inspect the page content order. Approval requires emitting the full source page sequence once per repetition (and a regression spec for multi-page ordering); this S2 route must preserve that behavior.
-- review-log: reworked by qwen-4-max after the objection above — the planner's repeat delegates to the core's repeat, which now emits the source's page sequence once per repetition, and the planner's own spec proves it on a real render of three pages: the repeated document reads the source's three page contents twice, in the source's order. The planner also bounds the repeat by the TOTAL number of pages (the pages of the document multiplied by the count), and the refusal names that total; the count alone is still checked first, so an absurd count is refused before the render.
+- review-log: approved by gpt-5.6-luna — verified at 11479879973b, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) repeat_memory_spec passed 4/4; the planner repeat output is compared with merge of 200 rendered copies and must be at least 4x smaller, while also asserting 20… (2) repeat_memory_spec passed 4/4; it renders a real three-page document, captures source streams, repeats through the planner, and asserts exact six-stream equali… (3) repeat_memory_spec passed 4/4; the three-page render repeated 40,000 times is required to return INVALID_INPUT and an error containing 120000, the total page c… (4) the whole core suite exited 0; 172 listed tests executed successfully, including repeat_spec 8/8 and repeat_memory_spec 4/4.
 
 ## acceptance
 
