@@ -2,16 +2,16 @@
 id: x-2cd0f203
 title: "The nightly is green again, and nothing is left behind"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T13:23:01.319Z
-last-transition-id: 01207546-1900-4223-b0e7-c4f41e7f732e
-last-correlation-id: 01207546-1900-4223-b0e7-c4f41e7f732e
-last-transition-from: in-progress
-last-transition-at: 2026-12-06T14:42:16.982Z
+last-transition-id: a17d8353-e257-4065-9c1b-5de4145d8eb5
+last-correlation-id: a17d8353-e257-4065-9c1b-5de4145d8eb5
+last-transition-from: review
+last-transition-at: 2026-12-06T16:04:29.587Z
 shipped-in:
   - "5c8e5fa"
   - "a0b3d67"
@@ -48,7 +48,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`bun run test:engine` exits 0 and the gate proves the states the engine can answer: an empty home answers `missing`, and a tampered install answers a state that is NOT `verified`"
   - "`bun run test:engine` exits 0 and the gate proves the recorded oracle is a CONSTANT of the core: the shape it checks is the shape the core's status emits"
 - ledger: {"activeMs":95261,"agent":"qwen-4-max","at":"2026-12-06T13:57:38.261Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S1/engine-parity-shape","wallMs":95261}
-- shipped-in: `b971bde26488`
+- shipped-in: `a0b3d6739939`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-5.6-luna
@@ -64,7 +64,7 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
   - "`cd core && cargo test --release --test process_guard_spec -- --test-threads=1` exits 0 and the spec proves no temporary directory is abandoned: a stylesheet that cannot be read leaves NO directory behind"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":74936,"agent":"qwen-4-max","at":"2026-12-06T14:11:08.936Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S2/process-group-guard","wallMs":726936}
-- shipped-in: `fa2300ae111b`
+- shipped-in: `5c8e5fa`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-5.6-luna
@@ -77,9 +77,11 @@ The nightly fails with 'ENGINE PARITY FAIL: status keys differ from recorded ora
 - **Gate**: type
 - **Decisions**: The engine's status contract broke the NIGHTLY and nobody saw it until then: the PR CI runs the Rust suite and the fixtures, but never the gate that compares the engine's answer with the recorded oracle. The gate is now SPLIT: a cheap half that checks the pin and the status contract (the shape and the states, positive and negative) needs no download, and it runs in the PR CI on every change that touches the engine manager; the expensive half (the real provisioning, the tampered digest, the idempotence) stays in the nightly and the release. The cheap half is the one that would have caught this. SOURCE FILE: `tools/scripts/rust/engine-parity.script.ts` (the gate) and `.github/workflows/pr.yml` (the job). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/rust/engine-parity.script.ts` is read as `scripts/rust/engine-parity.script.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the gate itself: `bun run test:engine:status` exits 0.
 - acceptance:
-  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer ;; the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly ;; `bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
+  - "`bun run test:engine:status` exits 0 and the gate proves the status contract WITHOUT downloading the engine: the pin and the five keys and the states it can answer"
+  - "the pull-request workflow runs the cheap gate in the job that runs the Rust core tests, so a change to the engine manager's answer is refused by the PR and not by the nightly"
+  - "`bun run test:engine` exits 0 and the expensive gate still proves the real provisioning, the tampered digest and the idempotence"
 - ledger: {"activeMs":53812,"agent":"qwen-4-max","at":"2026-12-06T14:42:16.812Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-2cd0f203-S3/pr-ci-engine-contract","wallMs":53812}
-- shipped-in: `dee71bdc636e`
+- shipped-in: `a0b3d67`
 - review-state: done
 - review-implementer: qwen-4-max
 - review-reviewer: gpt-5.6-luna
