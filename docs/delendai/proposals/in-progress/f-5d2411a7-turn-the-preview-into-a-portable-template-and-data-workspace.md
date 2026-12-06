@@ -175,6 +175,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
   - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
 
+### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
+- **Status**: pending
+- **DependsOn**: [S4, S5, S6, S7, S8, S9, S10]
+- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/browser.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle: every visible example, operation, SDK source, projection, measurement and export must correspond to a checked-in binding/contract path. Add a performance and pixel-geometry check so blank/flashing viewer states fail instead of being accepted by source assertions alone.
+- acceptance:
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, and drafts never erase or fabricate them."
+  - "`bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates."
+  - "`bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown."
+  - "`bun test tools/scripts/preview/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -209,3 +221,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bun test tools/scripts/preview/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI.
 - `bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result.
 - `bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the local preview server without implying that YamPdf requires a daemon or that a browser-native SDK exists.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, and drafts never erase or fabricate them.
+- `bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates.
+- `bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown.
+- `bun test tools/scripts/preview/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available.
