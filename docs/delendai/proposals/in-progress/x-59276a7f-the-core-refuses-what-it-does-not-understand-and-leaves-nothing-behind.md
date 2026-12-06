@@ -55,6 +55,7 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release --test engine_startup_spec -- --test-threads=1` exits 0 and the spec proves a failed startup leaves NO engine process and NO profile behind: the engine is killed and its temporary profile is removed on every path that fails"
   - "`cd core && cargo test --release --test engine_startup_spec -- --test-threads=1` exits 0 and the spec proves a successful startup keeps the engine and the profile: the guard hands the ownership over, it does not clean up what works"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":22971,"agent":"qwen-4-max","at":"2026-12-06T02:36:10.971Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S2/engine-guard","wallMs":22971}
 
 ### S3 — A stylesheet that cannot be read is an error, and the compiler is bounded
 - **Status**: pending
