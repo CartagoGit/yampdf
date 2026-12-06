@@ -38,11 +38,24 @@ type EngineStatus = { available: boolean; path: string | null; version: string |
 /** The keys and the states the CORE declares, read from its own source. */
 function coreStatusContract(): { keys: string[]; states: string[] } {
 	const src = readFileSync(join(CRATE, 'src/engine/engine_manager_service.rs'), 'utf8');
-	const keys = [...src.matchAll(/"([a-z]+)":\s*self\./g)].map(m => m[1]);
-	const states = [...src.matchAll(/EngineState::(\w+)\s*=>\s*"([a-z]+)"/g)].map(m => m[2]);
+	const keys = [...src.matchAll(/"([a-z]+)":\s*self\./g)]
+		.map(m => m[1])
+		.filter((k): k is string => k !== undefined);
+	const states = [...src.matchAll(/EngineState::(\w+)\s*=>\s*"([a-z]+)"/g)]
+		.map(m => m[2])
+		.filter((s): s is string => s !== undefined);
 	if (keys.length === 0 || states.length === 0) fail('the core does not declare its status contract');
 	return { keys: keys.sort(), states: states.sort() };
 }
+
+// The CHEAP half: the status contract, without downloading the engine.
+//
+// The engine's status contract broke the NIGHTLY and nobody saw it until
+// then, because the PR CI never ran the gate that compares it. This half
+// needs no download: it checks the pin, the shape and the states, and it is
+// what the pull request runs. The expensive half (the real provisioning, the
+// tampered digest, the idempotence) stays in the nightly and the release.
+const STATUS_ONLY = process.argv.includes('--status-only');
 
 console.log('· cargo build (engine manager bin)');
 if (sh('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE }).status !== 0) fail('cargo build');
@@ -79,6 +92,11 @@ try {
 	if (contract.states.join() !== [...ENGINE_STATES].sort().join()) fail(`the core declares the states ${contract.states.join()} and the gate accepts ${[...ENGINE_STATES].sort().join()}`);
 	console.log(`· the oracle is the core's contract (${contract.keys.length} keys, ${contract.states.length} states)`);
 
+	if (STATUS_ONLY) {
+		// The contract is proved and NOTHING was downloaded: this is the
+		// half that can run on every pull request.
+		console.log('ENGINE STATUS PARITY PASS (no download)');
+	} else {
 	// 3. Offline refusal — stable code, no network.
 	const off = sh(BIN, ['ensure', 'offline'], { env });
 	if (off.status === 0 || !off.stderr.includes('ENGINE_UNAVAILABLE')) fail(`offline must refuse: ${off.stderr}`);
@@ -130,4 +148,5 @@ try {
 	if (!(ENGINE_STATES as readonly string[]).includes(tampered.state)) fail(`unknown engine state: ${tampered.state}`);
 	console.log(`· tampered bytes answer '${tampered.state}' (never 'verified')`);
 	console.log('ENGINE PARITY PASS');
+	}
 } finally { rmSync(home, { recursive: true, force: true }); }
