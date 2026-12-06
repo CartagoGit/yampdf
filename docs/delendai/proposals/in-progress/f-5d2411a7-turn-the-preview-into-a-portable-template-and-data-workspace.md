@@ -126,6 +126,18 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves no committed generated app.js/style.css artifact is a second source of truth; the SCSS tokens compile to the three themes and the Preact components render without duplicate listeners or framework CDN requests."
   - "`bun run validate` exits 0."
 
+### S7 — Reframe editor, status and viewer as one non-generic workspace
+- **Status**: pending
+- **DependsOn**: [S4, S5, S6]
+- **Files**: `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.scss`, `tools/scripts/preview/ui/app.ui.tsx`, `new:tools/scripts/preview/ui/footer-status.component.tsx`, `new:tools/scripts/preview/ui/viewer-progress.component.tsx`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Remove the standalone spinner and put the translated changes-applied/updating/error badge in the footer immediately to the right of engine health in a reserved-width flex slot. Render activity as an absolute border overlay around the PDF viewer: a token-colored segment travels clockwise while working, idle settles on the normal border, failure settles in the themed danger color, and no state changes element dimensions. Replace the Options foldout with Code/Options tabs in the editor header before the render action. Put the example selector and all render options in Options, while the SDK selector is left-aligned, inline/files tabs right-aligned, and usage title left / setup text right with ellipsis on the following row. Make the header visually integrated by removing its separate card border, surface and floating treatment while preserving contrast and sticky behavior only where it improves use.
+- acceptance:
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and a real browser proves the status badge lives in the footer beside engine health, never shifts the footer, and the PDF panel uses an absolute conic/outline progress effect with idle/success/error states in every theme."
+  - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves Code/Options tabs, moved examples, render controls, SDK selector/tab/setup alignment, and the integrated header preserve every existing action and bilingual string."
+  - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus.
@@ -142,4 +154,8 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 - `bunx tsc --noEmit` exits 0 with TSX enabled and every preview component strongly typed.
 - `bun test tools/scripts/preview/*.spec.ts --bail` exits 0 after the Preact migration and proves the generated /app.js and /style.css still implement every existing action.
 - `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves no committed generated app.js/style.css artifact is a second source of truth; the SCSS tokens compile to the three themes and the Preact components render without duplicate listeners or framework CDN requests.
+- `bun run validate` exits 0.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and a real browser proves the status badge lives in the footer beside engine health, never shifts the footer, and the PDF panel uses an absolute conic/outline progress effect with idle/success/error states in every theme.
+- `bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves Code/Options tabs, moved examples, render controls, SDK selector/tab/setup alignment, and the integrated header preserve every existing action and bilingual string.
+- `bun test tools/scripts/preview/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row.
 - `bun run validate` exits 0.
