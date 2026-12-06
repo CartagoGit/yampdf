@@ -2,12 +2,16 @@
 id: x-59276a7f
 title: "The core refuses what it does not understand, and leaves nothing behind"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.4
 createdAt: 2026-12-06T02:04:32.383Z
+last-transition-id: b801dede-47ec-4cd1-a521-71c792108b5f
+last-correlation-id: b801dede-47ec-4cd1-a521-71c792108b5f
+last-transition-from: ready
+last-transition-at: 2026-12-06T02:21:56.852Z
 ---
 
 # x-59276a7f — The core refuses what it does not understand, and leaves nothing behind
