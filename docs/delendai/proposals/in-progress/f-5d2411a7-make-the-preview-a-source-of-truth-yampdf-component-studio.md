@@ -1,6 +1,6 @@
 ---
 id: f-5d2411a7
-title: "Turn the preview into a portable template and data workspace"
+title: "Make the preview a source-of-truth YamPdf component studio"
 kind: feat
 status: in-progress
 type: proposal
@@ -18,23 +18,44 @@ shipped-in:
   - "8c2660421fbc9f8288943c2b5b046283874e5cda"
 ---
 
-# f-5d2411a7 — Turn the preview into a portable template and data workspace
+# f-5d2411a7 — Make the preview a source-of-truth YamPdf component studio
 
 ## goal
 
-Let users manage named code templates and independent data presets, choose inline or external-file SDK usage, keep draft/final code and data state separate, add local images, and finish the preview selectors/branding/measurements into a coherent bilingual studio.
+Turn the localhost preview into an accurate, fast and maintainable YamPdf laboratory: real final PDF state survives reloads, save/open/download always point at the exact bytes shown, viewer updates do not blank or flash, all visible examples come from the checked-in contract and public bindings, data/projections are directly editable and validated, the editor and SDK surfaces are componentized, and every visual state is bilingual, token-themed and proven in a real browser.
 
 ## why
 
-The preview now renders reliable PDFs, but its management surfaces are still flat: the save modal cannot browse/delete/export templates, data presets can regenerate PDFs without preserving an independent dataset contract, SDK examples are inline-only, local images cannot be attached to data, and language/theme/style selectors do not carry visual symbols. The final-measure rail also clears during draft edits, which makes measurements appear to disappear.
+S1-S3 delivered assets, portable stores and source sets, but S4 exposed the remaining product gap: the preview's state is split across the DOM, the server session and independent examples; the visible PDF can exist while export controls stay disabled; PDF.js reconstructs and replaces the page tree on every zoom/fit; measurements can disappear behind draft state; SDK labels imply browser capabilities YamPdf does not expose; and `app.ui.ts` plus `style.css` own too much UI behavior. The source of truth must be the actual YamPdf contract, checked-in bindings and core result, not handwritten demo strings or a second implementation hidden in the preview.
+
+## why this design
+
+- **Preact is the smallest deliberate framework migration.** It provides component state and lifecycle without turning the optional preview into a heavy application framework or duplicating the product core. The public YamPdf API and Rust core stay unchanged.
+- **SCSS is source, generated CSS is transport.** `style.scss` owns tokens/components; the loopback preview server compiles it in memory and serves the existing `/style.css` route. No generated CSS or `app.js` is committed as a second source of truth.
+- **The server is development infrastructure, not a YamPdf daemon.** YamPdf bindings run locally through the native worker. The preview loopback server only hosts the inspector, invokes the same worker and exposes explicitly scoped HTTP endpoints for the browser client example. Importing YamPdf starts no server.
+- **There is no native browser YamPdf SDK today.** TS/JS client examples are honest HTTP consumers of a consumer-owned server endpoint. TS/JS/PHP/Python server examples use the checked-in bindings. C uses the checked-in C ABI/job contract. A label never turns one of these into a capability the project does not ship.
+- **Projection execution follows the host runtime.** JS/TS client projections run in the browser on explicit edit; TS/JS/PHP/Python server projections run only through an explicit loopback preview action and the corresponding real binding. C remains job/ABI mode because the public C API has no host callback. Nothing claims arbitrary PHP/Python/C execution in the browser.
+- **The PDF is rendered atomically.** New canvases are prepared off-DOM or from cached geometry and replace the old viewer only when complete. Zoom/fit responds immediately from the cached scale, while high-quality rasterization is debounced. Status lives in an absolutely/positionally reserved surface so rendering progress cannot move the DOM.
+
+## architecture
+
+- Neutral source: `core/contract/job.schema.json` plus the checked-in TS/Python/PHP bindings and C header define the supported operations and shapes.
+- Preview state: one resolved job is the hand-off boundary; draft state may change, but the explicit final PDF and measurements remain a separate immutable session snapshot.
+- Components: `app.ui.tsx` orchestrates shell/session; focused Preact components own Templates, Data & Projections, SDK examples, PDF viewer and footer/status.
+- Styling: `style.scss` owns tokens/themes/components; the preview server compiles it to `/style.css` at startup.
+- Browser protocol: `/api/preview` is draft-only and cancellable; `/api/render` creates the final session; `/api/session` restores final state; `/api/pdf` and `/api/save` always consume that same final PDF.
+- Source generation: SDK snippets and projection output are generated from the resolved neutral job and checked-in binding examples, then validated by language/runtime parsers where available.
 
 ## non-goals
 
-- Do not change the public YamPdf render job contract or Rust core operations.
-- Do not add a backend service, remote upload, telemetry, or external runtime CDN.
-- Do not interpret arbitrary frameworks; template and data callbacks remain host-side JavaScript.
-- Do not promise support for external Less files in the core; Less remains preview-local and compiles to CSS.
-- Do not publish packages or change release metadata.
+- Do not change the public YamPdf render job contract, the Rust core, binding save semantics or release metadata.
+- Do not add a production service, daemon requirement, remote document upload, telemetry, CDN or registry publication.
+- Do not invent a browser-native YamPdf SDK; the browser client is an HTTP consumer.
+- Do not claim that PHP, Python or C callbacks execute in the browser, and do not implement a general framework/template interpreter.
+- Do not hide C's lack of a host callback behind fake generated behavior; C stays on the neutral JSON/ABI path.
+- Do not ship hand-authored `app.js` or generated CSS as a second implementation.
+- Less remains preview-local when relevant and never expands the core's public style types without a separate core proposal.
+- Arbitrary projection code execution remains explicit, localhost-only and user-triggered; this preview is not a sandbox for untrusted third-party code.
 
 ## slices
 
@@ -117,7 +138,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 ### S6 — Migrate the preview source to SCSS and small Preact components
 - **Status**: pending
 - **DependsOn**: [S4, S5]
-- **Files**: `package.json`, `bun.lock`, `tsconfig.json`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/index.html`, `new:tools/scripts/preview/ui/style.scss`, `del:tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/app.ui.tsx`, `new:tools/scripts/preview/ui/editor.component.tsx`, `new:tools/scripts/preview/ui/template-workspace.component.tsx`, `new:tools/scripts/preview/ui/data-workspace.component.tsx`, `new:tools/scripts/preview/ui/pdf-viewer.component.tsx`, `new:tools/scripts/preview/ui/sdk-panel.component.tsx`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Files**: `package.json`, `bun.lock`, `tsconfig.json`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/index.html`, `new:tools/scripts/preview/ui/style.scss`, `del:tools/scripts/preview/ui/style.css`, `new:tools/scripts/preview/ui/app.ui.tsx`, `del:tools/scripts/preview/ui/app.ui.ts`, `new:tools/scripts/preview/ui/editor.component.tsx`, `new:tools/scripts/preview/ui/template-workspace.component.tsx`, `new:tools/scripts/preview/ui/data-workspace.component.tsx`, `new:tools/scripts/preview/ui/pdf-viewer.component.tsx`, `new:tools/scripts/preview/ui/sdk-panel.component.tsx`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use Preact as the lightweight component framework and Sass as the source stylesheet tool. app.js remains generated by Bun.build from TypeScript/TSX; it is never hand-authored. style.scss is compiled in memory by the preview server and served as /style.css, so the committed source of truth is SCSS. Component state owns UI behavior, while pure YamPdf/job/preset helpers remain framework-independent and reusable. The TSX entry and components stay under the existing tools/ naming convention and add no runtime service or CDN.
 - acceptance:
@@ -153,7 +174,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 ### S9 — Make Data and Projections a real editable host-runtime workspace
 - **Status**: pending
 - **DependsOn**: [S2, S4, S5, S6, S7, S8]
-- **Files**: `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.scss`, `tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/data-workspace.component.tsx`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/repeat.spec.ts`, `tools/scripts/preview/projection.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
+- **Files**: `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.scss`, `tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/data-workspace.component.tsx`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/repeat.spec.ts`, `new:tools/scripts/preview/projection.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`
 - **Gate**: e2e
 - **Decisions**: Rename the foldout Data & Projections. The JSON data editor and projection editor are always visible one above the other, use throttled validation (450-700ms), and only a valid resolved job triggers draft preview. Replace the text Manage data command with the same template/preset icon pattern used elsewhere and open one library modal. The modal lists Actual plus every built-in and saved data preset, not only user-created rows. Save/update/delete use the selected preset; import/export share a left footer action group, while Cancel/Save use the common modal actions. Projection execution is runtime-specific and never faked: TS/JS client projections run in the browser host, while TS/JS/PHP/Python server projections run only after explicit user action through a loopback preview endpoint that uses the real corresponding binding. C is job mode in the current API and has no host callback, so C examples show a generated neutral job instead of pretending to execute a C callback. No PHP/Python/C callback is claimed to run in the browser.
 - acceptance:
@@ -166,7 +187,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 ### S10 — Show SDK examples as truthful server and client consumers
 - **Status**: pending
 - **DependsOn**: [S3, S4, S7, S8, S9]
-- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `tools/scripts/preview/ui/sdk-files.ui.ts`, `tools/scripts/preview/ui/sdk-source.registry.ts`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/sdk-media.spec.ts`, `tools/scripts/preview/sdk-truth.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/sdk-source.registry.ts`, `new:tools/scripts/preview/ui/projection-adapter.ui.ts`, `tools/scripts/preview/sdk-media.spec.ts`, `new:tools/scripts/preview/sdk-truth.spec.ts`, `tools/scripts/preview/ui/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
 - **Decisions**: Replace Node/Bun-versus-browser labeling with TS/JS server and TS/JS client, plus PHP server, Python server and C job/ABI examples. Server examples call the public YamPdf bindings exactly as shipped; client examples call the explicitly-local preview HTTP endpoint and say so. Browser code is not called a native browser YamPdf SDK because none exists. Inline/files modes are different views of one canonical resolved renderBatch/render job, generated from the contract and binding shapes. Remove hand-authored divergent snippets; examples come from a registry that consumes the current job and binding API surface.
 - acceptance:
@@ -178,7 +199,7 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
 - **DependsOn**: [S4, S5, S6, S7, S8, S9, S10]
-- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `tools/scripts/preview/browser.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
+- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/app.ui.tsx`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`, `new:tools/scripts/preview/browser.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle: every visible example, operation, SDK source, projection, measurement and export must correspond to a checked-in binding/contract path. Add a performance and pixel-geometry check so blank/flashing viewer states fail instead of being accepted by source assertions alone.
 - acceptance:
@@ -186,6 +207,36 @@ The preview now renders reliable PDFs, but its management surfaces are still fla
   - "`bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates."
   - "`bun test tools/scripts/preview/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown."
   - "`bun test tools/scripts/preview/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S4["S4 Studio + browser proof"] --> S5["S5 Session, export, stable viewer"]
+  S5 --> S6["S6 Preact + SCSS"]
+  S6 --> S7["S7 Shell, tabs, status border"]
+  S7 --> S8["S8 Icons + modal actions"]
+  S8 --> S9["S9 Data + Projections"]
+  S9 --> S10["S10 Server/client SDK truth"]
+  S10 --> S11["S11 Measurements + full e2e"]
+  S2["S2 Stores"] --> S9
+  S3["S3 Source sets/media"] --> S10
+```
+
+## risks
+
+- **Framework migration risk:** a Preact migration can regress event timing, modal focus or live-preview cancellation. S6 lands only with behavior parity plus 1440/390 browser proof; no direct DOM listeners are duplicated between app and components.
+- **Projection security risk:** TS-server/PHP/Python projection execution is arbitrary local code. The preview endpoint is loopback-only, requires an explicit user action, validates an origin/session token, caps input/output/timeout, and kills the child process on deadline. The preview never presents this as a remote or universal sandbox.
+- **Source-drift risk:** handwritten SDK strings can diverge from the public packages. S10 generates every example from one neutral job plus checked-in binding/header signatures and adds parser/type checks for each language.
+- **Viewer regress risk:** caching PDF.js state can show stale pages. S5 keys every loading task by PDF revision, double-buffers completed canvases and rejects stale render revisions; the browser e2e asserts nonblank pages and exact final bytes.
+- **SCSS build risk:** Sass is a preview development dependency only. The generated CSS is not committed, and `/style.css` remains the stable browser route.
+
+## notes
+
+- The implementation order is S4 -> S5 -> S6 -> S7 -> S8 -> S9 -> S10 -> S11. A later slice cannot be marked done by static source assertions when its acceptance names a browser/runtime proof.
+- S1-S3 approvals and their shipped-in evidence remain unchanged.
+- The source-of-truth hierarchy is: checked-in Rust/public bindings/contract first, resolved neutral job second, visible SDK/projection example third. UI copy or preset data never outranks those sources.
+- The optional preview process must always be stopped after validation; YamPdf itself remains a library and starts no daemon on import or call.
 
 ## acceptance
 
