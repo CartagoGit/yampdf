@@ -11,8 +11,8 @@
 import { test, expect } from 'bun:test';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
-import { loadRegistry, topoOrder } from '../registry.helper.ts';
-import { planRelease, compareVersions, manifestVersion, publishedVersion, type PolicyOptions } from '../planner.service.ts';
+import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
+import { planRelease, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
 
@@ -46,6 +46,60 @@ test('the published version is the bump applied to the BASELINE, never to the ca
         expect(publishedVersion('0.1.1', '0.1.1', 'none', true)).toBe('0.1.1');
 });
 
+test('a first release is not a bump: the rule in ONE place', () => {
+        // A component that was NEVER released has no baseline: the version
+        // it carries IS the version to publish. Applying the bump there
+        // moved a never-released component from 0.1.1 to 0.1.2 — a version
+        // nobody had released and nobody had asked for.
+        expect(nextPublishedVersion('', '0.1.1', 'patch', true)).toBe('0.1.1');
+        expect(nextPublishedVersion('', '0.1.1', 'minor', true)).toBe('0.1.1');
+        expect(nextPublishedVersion('', '0.1.1', 'breaking', true)).toBe('0.1.1');
+        // With a baseline, the rule is the one it always was: the bump
+        // applies to the baseline, and a version never decreases.
+        expect(nextPublishedVersion('0.1.1', '0.1.1', 'patch', true)).toBe('0.1.2');
+        expect(nextPublishedVersion('0.1.1', '0.1.2', 'patch', true)).toBe('0.1.2');
+        expect(nextPublishedVersion('0.1.1', '0.3.0', 'patch', true)).toBe('0.3.0');
+});
+
+test('a component that was NEVER released publishes the version it carries', () => {
+        // The case the plan must answer: a publishable component whose id
+        // was never tagged, with a source change classified as a bump. Its
+        // manifest carries 0.1.1 and its first release must BE 0.1.1 — a
+        // first release is not a bump.
+        //
+        // The synthetic component borrows the core's real files (so the
+        // surface it publishes is real) under an id that was never tagged.
+        const neverReleased: ComponentDef = {
+                ...registry.components.core!,
+                title: 'Never released component',
+        };
+        const synthetic: Registry = {
+                schemaVersion: 1,
+                components: { 'never-released': neverReleased },
+        };
+        const target = resolveRevision('HEAD');
+        // The baseline is the LAST RELEASE, where the component's sources
+        // were different: with the target as its own baseline there would
+        // be no change at all, the bump would be 'none', and the old code
+        // would publish the very same version — a proof that passes for
+        // the wrong reason.
+        const baseline = resolveRevision('v0.6.1');
+        const state = { versions: {}, adopted: {}, revision: '' };
+        const plan = planRelease(synthetic, state, target, baseline, policy);
+        const c = plan.components.find((x) => x.component === 'never-released');
+        expect(c, 'the never-released component must be planned').toBeDefined();
+        expect(c!.baselineTag, 'it was never released: it has no baseline tag').toBe('');
+        expect(c!.currentVersion, 'its manifest carries a version').toMatch(/^\d+\.\d+\.\d+$/);
+        // The change IS there: the sources differ since the last release,
+        // so the classified bump is a real one. Without this the proof
+        // would hold for the old code too.
+        expect(c!.bump, 'the sources changed since the last release').not.toBe('none');
+        expect(
+                c!.nextVersion,
+                `a first release is not a bump: ${c!.currentVersion} must be published as it is`,
+        ).toBe(c!.currentVersion);
+});
+
 test('preparing twice yields the same version, whatever the manifest carries', () => {
         // The idempotency, in numbers: the SECOND prepare sees the version
         // the first one wrote and must land on the same answer. With the
@@ -71,11 +125,10 @@ test('every planned version is derived from the component baseline', () => {
         for (const c of plan.components) {
                 const def = registry.components[c.component]!;
                 if (!def.publishable || !def.versionField) continue;
-                if (!c.baselineVersion) continue;
                 expect(
                         c.nextVersion,
-                        `${c.component}: the version must come from the baseline ${c.baselineVersion}`,
-                ).toBe(publishedVersion(c.baselineVersion, c.currentVersion, c.bump, policy.preReleaseBumpAsMinor));
+                        `${c.component}: the version must come from the baseline ${c.baselineVersion || '(none: a first release)'}`,
+                ).toBe(nextPublishedVersion(c.baselineTag ? c.baselineVersion : '', c.currentVersion, c.bump, policy.preReleaseBumpAsMinor));
         }
 });
 
