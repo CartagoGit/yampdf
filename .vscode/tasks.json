@@ -1,0 +1,13 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "S4 browser acceptance debug",
+			"type": "shell",
+			"command": "cd .cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S4 && bun test tools/scripts/preview/design.spec.ts --bail -t '1440px template/data studio'",
+			"isBackground": false,
+			"problemMatcher": [],
+			"group": "test"
+		}
+	]
+}
