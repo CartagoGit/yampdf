@@ -43,6 +43,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release --test render_stage_structural_spec -- --test-threads=1` exits 0 and the spec proves a head inside a COMMENT is not the document's head: the styles reach the real head and the comment is untouched"
   - "`cd core && cargo test --release --test render_stage_structural_spec -- --test-threads=1` exits 0 and the spec proves a head whose attribute holds a '>' is read whole: the styles land after the tag, never inside the attribute value"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- ledger: {"activeMs":245614,"agent":"qwen-4-max","at":"2026-12-06T15:51:58.614Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S1/structural-head","wallMs":245614}
 
 ### S2 — A path, a margin and a gap of the wrong type are refused, not emptied
 - **Status**: pending
