@@ -121,7 +121,14 @@ export function parseFrames(stdout: Buffer, expected: number): (Buffer | unknown
 		// The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
 		// slice arithmetic throw, a fraction truncates it and a negative one
 		// produces an empty payload where a document was announced.
-		const plen = header.payloadLength ?? 0;
+		// A MISSING length is refused too: a frame that says "ok" and
+		// names no length is a frame that lies about carrying a document,
+		// and reading it as an empty payload hands the caller a document
+		// with no pages.
+		if (header.payloadLength === undefined) {
+			throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: 'the frame header announces no payload length' });
+		}
+		const plen = header.payloadLength;
 		if (typeof plen !== 'number' || !Number.isInteger(plen) || plen < 0) {
 			throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `the frame header announces an invalid payload length: ${String(header.payloadLength)}` });
 		}
