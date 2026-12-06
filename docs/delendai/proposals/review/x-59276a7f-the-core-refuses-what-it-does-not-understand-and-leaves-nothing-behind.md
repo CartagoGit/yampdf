@@ -15,6 +15,7 @@ last-transition-at: 2026-12-06T04:33:44.499Z
 shipped-in:
   - "cec0a48b4e9f074a1867319b6d1a952450cde155"
   - "1b16cff51e2bf5595e5d3387fb3193af06ae2c50"
+  - "761c26c9e40b7e785a8d98f6349a11c229cbf585"
 ---
 
 # x-59276a7f — The core refuses what it does not understand, and leaves nothing behind
@@ -71,7 +72,7 @@ An independent audit read the core and found five places where the truth is not 
 - review-log: approved by gpt-5.6-luna — verified at 1b16cff51e2b, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 1 passed, 0 failed, 0 ignored in engine_startup_spec. (2) exit=0; 1 passed, 0 failed, 0 ignored in engine_startup_spec; focused delivery spec passed. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused engine startup spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S3 — A stylesheet that cannot be read is an error, and the compiler is bounded
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/styles_service_spec.rs`
 - **Gate**: type
 - **Decisions**: Nothing in the styles service PANICS: the name of a file that has no name is an error, and a file that cannot be read is an error, both with the stable COMPILE_FAILED code, because the caller of a library must never be taken down by a file it cannot read. The compiler runs with a deadline of its own, so a compiler that never answers is refused instead of holding the caller forever. SOURCE FILE: `core/src/styles/styles_service.rs`. The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/styles/styles_service.rs` is read as `src/styles/styles_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/styles_service_spec.rs`.
@@ -81,8 +82,10 @@ An independent audit read the core and found five places where the truth is not 
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":159393,"agent":"qwen-4-max","at":"2026-12-06T03:55:40.393Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-59276a7f-S3/styles-panics","wallMs":159393}
 - shipped-in: `761c26c9e40b`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 761c26c9e40b, validate exit 0 and tests 152/152 claimed, no recorded run cited; acceptance 3/3: (1) exit=0; 5 passed, 0 failed, 0 ignored in styles_service_spec, covering directory, no-permission, vanished, missing, and non-panicking refusal cases. (2) exit=0; 5 passed, 0 failed, 0 ignored in styles_service_spec, including the never-answers timeout case. (3) exit=0; whole core suite 152 passed, 0 failed, 0 ignored. — Independently ran the focused styles service spec and the complete core suite; inspected the delivered first-parent spec diff.
 
 ### S4 — A field of the wrong type is refused, not ignored
 - **Status**: review
