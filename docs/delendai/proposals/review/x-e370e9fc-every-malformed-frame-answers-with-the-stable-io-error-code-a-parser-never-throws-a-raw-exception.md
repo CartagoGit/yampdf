@@ -49,7 +49,7 @@ An independent audit compared what the frame parsers check with what a hostile o
   - "`bun run test:worker` exits 0 and the Python parser refuses the SAME cases with the same stable IO_ERROR diagnostic"
   - "`bun run test:worker` exits 0 and the PHP parser refuses the SAME cases with the same stable IO_ERROR diagnostic"
   - "`bun run test:worker` exits 0 and the three bindings read the SAME shared corruption fixtures (the generator's --check reports no drift)"
-- shipped-in: `13f07d9b4a24`
+- shipped-in: `32aab84`
 - ledger: {"activeMs":512924,"agent":"qwen-4-max","at":"2026-12-06T18:06:10.924Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-e370e9fc-S1-G2/missing-payload-length","wallMs":512924}
 - ledger: {"activeMs":35810,"agent":"qwen-4-max","at":"2026-12-05T17:11:09.810Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-e370e9fc-S1/strict-header","wallMs":35810}
 - review-state: done
