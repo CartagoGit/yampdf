@@ -6,7 +6,7 @@ import { highlightHtml, highlightCss, highlightSdk, highlightJson, highlightCall
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
-import { renderPdfToCanvases, type PdfFitMode } from './pdfview.ui.ts';
+import { calculatePdfPageScales, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { uiIcon, type UiIconName } from './icons.ui.ts';
@@ -117,6 +117,10 @@ let lastMeasures: { pages: number; boxesMm: { w: number; h: number }[]; encrypte
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
+let pdfDocumentRevision = 0;
+let viewerRenderRevision = 0;
+let displayedPageBounds: PdfPageBounds[] = [];
+let viewerCrispTimer: ReturnType<typeof setTimeout> | null = null;
 let zoom = 1;
 let fitMode: PdfFitMode = 'width';
 let finalPdf: ArrayBuffer | null = null;
@@ -147,6 +151,7 @@ let selectedSdkFile = '';
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const ZOOM_MIN = 1, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
+const VIEWER_CRISP_DELAY_MS = 140;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
@@ -348,7 +353,7 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 }
 
 /* ---------- examples + portable template manager ---------- */
-function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example): void {
+function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): void {
 	html.value = example.html;
 	css.value = example.css;
 	styleType.value = example.styleType ?? 'css';
@@ -356,7 +361,7 @@ function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Exampl
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
 	syncDropdowns();
-	markPreviewDirty();
+	if (dirty) markPreviewDirty();
 }
 
 function fillExamples(): void {
@@ -383,10 +388,10 @@ function fillExamples(): void {
 	if (exampleDialog.open) renderTemplateManager();
 }
 
-function loadExample(id: string): void {
+function loadExample(id: string, dirty = true): void {
 	const example = allExamples(storage).find((candidate) => candidate.id === id);
 	if (!example) return;
-	applyTemplateToActual(example);
+	applyTemplateToActual(example, dirty);
 	examplesSel.value = id;
 	syncDropdowns();
 	setStatus('exampleLoaded', 'ok', `: ${example.name[lang] || example.name.en}`);
@@ -1206,7 +1211,21 @@ function scheduleLivePreview(): void {
 	setCodeState('previewWaiting', 'idle');
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
+function cancelViewerCrispRender(): void {
+	if (!viewerCrispTimer) return;
+	clearTimeout(viewerCrispTimer);
+	viewerCrispTimer = null;
+}
+function setViewerPdf(pdf: ArrayBuffer): void {
+	cancelViewerCrispRender();
+	lastPdf = pdf;
+	pdfDocumentRevision++;
+	viewerRenderRevision++;
+	displayedPageBounds = [];
+}
 function markPreviewDirty(): void {
+	viewerRenderRevision++;
+	cancelViewerCrispRender();
 	measurementsCurrent = false;
 	finalPdfReady = finalPdf !== null;
 	renderMeasures();
@@ -1241,7 +1260,7 @@ async function renderLivePreview(): Promise<void> {
 		}
 		const pdf = await response.arrayBuffer();
 		if (revision !== autoPreviewRevision) return;
-		lastPdf = pdf;
+		setViewerPdf(pdf);
 		await renderViewer();
 		if (revision !== autoPreviewRevision) return;
 		setViewerEnabled(true, finalPdfReady);
@@ -1281,12 +1300,13 @@ renderBtn.addEventListener('click', async () => {
 			setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
 			return;
 		}
-		lastPdf = await r.arrayBuffer();
-		finalPdf = lastPdf.slice(0);
+		const renderedPdf = await r.arrayBuffer();
+		setViewerPdf(renderedPdf);
+		finalPdf = renderedPdf.slice(0);
 		finalPdfReady = true;
 		saveBtn.disabled = false;
 		setViewerEnabled(true, true);
-		const byteCount = lastPdf.byteLength;
+		const byteCount = renderedPdf.byteLength;
 		await renderViewer();
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
@@ -1340,16 +1360,53 @@ function renderPageSummary(): void {
 		sheet.querySelector('canvas')?.setAttribute('aria-label', label);
 	});
 }
-async function renderViewer(): Promise<void> {
-	if (!lastPdf) return;
-	// slice(): pdf.js transfers the buffer; keep ours intact for re-zoom/export.
+function applyViewerGeometry(): boolean {
+	if (displayedPageBounds.length === 0) return false;
 	const sizing = viewerSizing();
-	const canvases = await renderPdfToCanvases(lastPdf.slice(0), sizing.width, zoom, {
+	const scales = calculatePdfPageScales(displayedPageBounds, {
+		maxWidthPx: sizing.width,
 		maxHeightPx: sizing.height,
+		zoom,
 		fitMode,
 		pageGapPx: sizing.gap,
 		pageLabelHeightPx: sizing.labelHeight,
 	});
+	const canvases = Array.from(pagesEl.querySelectorAll<HTMLCanvasElement>('.pdf-page'));
+	if (canvases.length !== scales.length) return false;
+	for (let index = 0; index < canvases.length; index++) {
+		const canvas = canvases[index]!;
+		canvas.style.width = `${Math.round(displayedPageBounds[index]!.width * scales[index]!)}px`;
+		canvas.style.height = `${Math.round(displayedPageBounds[index]!.height * scales[index]!)}px`;
+	}
+	zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
+	renderFitMode();
+	return true;
+}
+function reportViewerFailure(error: unknown): void {
+	setCodeState('previewBlocked', 'error');
+	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
+	void health();
+}
+async function renderViewer(): Promise<void> {
+	if (!lastPdf) return;
+	const pdf = lastPdf.slice(0);
+	const documentRevision = pdfDocumentRevision;
+	const renderRevision = ++viewerRenderRevision;
+	const sizing = viewerSizing();
+	let rendered: Awaited<ReturnType<typeof renderPdfToCanvases>>;
+	try {
+		rendered = await renderPdfToCanvases(pdf, sizing.width, zoom, {
+			maxHeightPx: sizing.height,
+			fitMode,
+			pageGapPx: sizing.gap,
+			pageLabelHeightPx: sizing.labelHeight,
+		}, documentRevision);
+	} catch (error) {
+		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return;
+		throw error;
+	}
+	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return;
+	const { canvases, bounds } = rendered;
 	lastPageCount = canvases.length;
 	const sheets = canvases.map((canvas, index) => {
 		const sheet = document.createElement('figure');
@@ -1363,11 +1420,54 @@ async function renderViewer(): Promise<void> {
 		sheet.append(caption, canvas);
 		return sheet;
 	});
+	displayedPageBounds = bounds;
 	pagesEl.replaceChildren(...sheets);
 	frameEmpty.classList.add('hidden');
-	zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
-	renderFitMode();
+	applyViewerGeometry();
 	renderPageSummary();
+}
+function scheduleViewerCrispRender(): void {
+	cancelViewerCrispRender();
+	viewerRenderRevision++;
+	if (!applyViewerGeometry()) return;
+	viewerCrispTimer = setTimeout(() => {
+		viewerCrispTimer = null;
+		void renderViewer().catch(reportViewerFailure);
+	}, VIEWER_CRISP_DELAY_MS);
+}
+async function bootstrapFinalSession(): Promise<void> {
+	try {
+		const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+		if (!sessionResponse.ok) return;
+		const session = await sessionResponse.json() as {
+			hasPdf: boolean;
+			info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+		};
+		if (!session.hasPdf || !session.info) {
+			scheduleLivePreview();
+			return;
+		}
+		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+		if (!pdfResponse.ok) return;
+		const pdf = await pdfResponse.arrayBuffer();
+		setViewerPdf(pdf);
+		finalPdf = pdf.slice(0);
+		finalPdfReady = true;
+		lastMeasures = session.info;
+		measurementsCurrent = true;
+		renderMeasures();
+		saveBtn.disabled = false;
+		setViewerEnabled(true, true);
+		await renderViewer();
+		setCodeState('previewApplied', 'ok');
+		setStatus('rendered', 'ok', ` (${pdf.byteLength} ${t('bytes', lang)})`);
+	} catch (error) {
+		if (finalPdfReady) reportViewerFailure(error);
+		else {
+			scheduleLivePreview();
+			void health();
+		}
+	}
 }
 function setViewerEnabled(on: boolean, exportable = false): void {
 	for (const b of [zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
@@ -1381,12 +1481,12 @@ function applyZoom(z: number): void {
 	} else {
 		zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
 	}
-	void renderViewer();
+	scheduleViewerCrispRender();
 }
 function applyFitMode(mode: PdfFitMode): void {
 	fitMode = mode;
 	zoom = 1;
-	void renderViewer();
+	scheduleViewerCrispRender();
 }
 zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
 zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
@@ -1399,15 +1499,17 @@ fullscreenBtn.addEventListener('click', () => {
 	else void resultPanel.requestFullscreen?.();
 });
 document.addEventListener('fullscreenchange', () => {
-	// Re-fit the pages to the new viewer size after entering/leaving fullscreen.
-	setTimeout(() => void renderViewer(), 60);
+	// Re-fit the visible pages immediately, then refresh their pixels.
+	setTimeout(scheduleViewerCrispRender, 60);
 });
 let viewerResizeTimer: ReturnType<typeof setTimeout> | null = null;
 new ResizeObserver(() => {
 	if (!lastPdf) return;
+	applyViewerGeometry();
 	if (viewerResizeTimer) clearTimeout(viewerResizeTimer);
-	viewerResizeTimer = setTimeout(() => void renderViewer(), 120);
+	viewerResizeTimer = setTimeout(() => void renderViewer().catch(reportViewerFailure), 120);
 }).observe(viewerEl);
+window.addEventListener('pagehide', () => void destroyPdfRenderCache());
 for (const a of [openPdf, downloadPdf]) {
 	a.addEventListener('click', (ev) => {
 		if (!finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
@@ -1454,7 +1556,8 @@ applyRepeatPreset('product-label', false);
 // with a real, runnable example instead of a blank dead-end state.
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
 if (!html.value.trim() && !css.value.trim()) {
-	loadExample('label');
+	loadExample('label', false);
 	examplesSel.value = 'label';
 }
+await bootstrapFinalSession();
 void health();
