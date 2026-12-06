@@ -1283,11 +1283,11 @@ renderBtn.addEventListener('click', async () => {
 		}
 		lastPdf = await r.arrayBuffer();
 		finalPdf = lastPdf.slice(0);
-		const byteCount = lastPdf.byteLength;
-		await renderViewer();
 		finalPdfReady = true;
 		saveBtn.disabled = false;
 		setViewerEnabled(true, true);
+		const byteCount = lastPdf.byteLength;
+		await renderViewer();
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
 		const ir = await fetch('/api/inspect');
@@ -1410,7 +1410,7 @@ new ResizeObserver(() => {
 }).observe(viewerEl);
 for (const a of [openPdf, downloadPdf]) {
 	a.addEventListener('click', (ev) => {
-		if (!lastPdf || !finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
+		if (!finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
 	});
 }
 

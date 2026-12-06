@@ -14,6 +14,73 @@ const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/ch
 let server: PreviewServer;
 let dir: string;
 
+interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
+
+async function evaluatePreviewInBrowser(expression: string): Promise<unknown> {
+	const profile = mkdtempSync(join(root, '.cache/yampdf/preview-export-browser-'));
+	const debugPort = 41000 + Math.floor(Math.random() * 1000);
+	const browser = Bun.spawn([
+		ENGINE,
+		'--headless',
+		'--no-sandbox',
+		'--disable-dev-shm-usage',
+		`--remote-debugging-port=${debugPort}`,
+		`--user-data-dir=${profile}`,
+		server.url,
+	], { stdout: 'ignore', stderr: 'ignore' });
+	let socket: WebSocket | null = null;
+	try {
+		const deadline = Date.now() + 20000;
+		let target = '';
+		while (Date.now() < deadline) {
+			try {
+				const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+				const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
+				target = pages.find((page) => page.type === 'page' && page.url.startsWith(server.url))?.webSocketDebuggerUrl ?? '';
+				if (target) break;
+			} catch { /* browser is still starting */ }
+			await new Promise((resolve) => setTimeout(resolve, 25));
+		}
+		if (!target) throw new Error('Preview browser did not expose a CDP page');
+		socket = new WebSocket(target);
+		await new Promise<void>((resolve, reject) => {
+			socket!.addEventListener('open', () => resolve(), { once: true });
+			socket!.addEventListener('error', () => reject(new Error('Preview CDP socket failed')), { once: true });
+		});
+		let reply: CdpEvaluation['result'] | undefined;
+		for (let attempt = 0; attempt < 5; attempt++) {
+			const id = attempt + 1;
+			const evaluated = await new Promise<{ result?: CdpEvaluation['result']; error?: { message?: string } }>((resolve, reject) => {
+				const timer = setTimeout(() => reject(new Error('Preview browser evaluation timed out')), 60000);
+				const onMessage = (event: MessageEvent) => {
+					const value = JSON.parse(String(event.data)) as { id?: number; result?: CdpEvaluation['result']; error?: { message?: string } };
+					if (value.id !== id) return;
+					clearTimeout(timer);
+					socket!.removeEventListener('message', onMessage);
+					resolve(value);
+				};
+				socket!.addEventListener('message', onMessage);
+				socket!.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+			});
+			if (evaluated.error?.message?.includes('Execution context was destroyed')) {
+				await new Promise((resolve) => setTimeout(resolve, 100));
+				continue;
+			}
+			if (evaluated.error) throw new Error(evaluated.error.message ?? 'Preview browser evaluation failed');
+			reply = evaluated.result;
+			break;
+		}
+		const exception = reply?.exceptionDetails;
+		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Preview browser evaluation failed');
+		return reply?.result?.value;
+	} finally {
+		socket?.close();
+		browser.kill();
+		await browser.exited.catch(() => undefined);
+		rmSync(profile, { recursive: true, force: true });
+	}
+}
+
 beforeAll(async () => {
 	if (!existsSync(ENGINE)) {
 		const r = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180000 });
@@ -166,6 +233,60 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js).not.toContain('https://cdn.');
 		expect(js).not.toContain('unpkg.com');
 	});
+	test('browser keeps the explicit final PDF exportable during drafts and inspect errors', async () => {
+		const result = await evaluatePreviewInBrowser(`(async () => {
+			const waitFor = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Preview browser condition timed out');
+			};
+			const byId = (id) => document.getElementById(id);
+			await waitFor(() => document.readyState === 'complete' && byId('render'));
+			byId('render').click();
+			await waitFor(() => !byId('save').disabled && byId('measurementState') && !byId('measurementState').hidden);
+			const css = byId('css');
+			css.value += '\\nmain{outline:1px solid #E63946}';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			await waitFor(() => byId('measurementState').textContent.includes('Previous') || byId('measurementState').textContent.includes('anterior'));
+			const draftReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const browserFetch = window.fetch.bind(window);
+			window.fetch = async (input, init) => {
+				const target = typeof input === 'string' ? input : input.url;
+				if (String(target).endsWith('/api/inspect')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+				return browserFetch(input, init);
+			};
+			byId('render').click();
+			await waitFor(() => byId('render').disabled);
+			await waitFor(() => !byId('render').disabled);
+			window.fetch = browserFetch;
+			const inspectFailureReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const inline = await fetch('/api/pdf');
+			const download = await fetch('/api/pdf?download=1');
+			const inlineBytes = new Uint8Array(await inline.arrayBuffer());
+			const downloadBytes = new Uint8Array(await download.arrayBuffer());
+			let identical = inlineBytes.length === downloadBytes.length;
+			for (let index = 0; identical && index < inlineBytes.length; index++) identical = inlineBytes[index] === downloadBytes[index];
+			return {
+				draftReady,
+				inspectFailureReady,
+				statuses: [inline.status, download.status],
+				pdfHeaders: [String.fromCharCode(...inlineBytes.slice(0, 4)), String.fromCharCode(...downloadBytes.slice(0, 4))],
+				identical,
+				attachment: download.headers.get('content-disposition'),
+			};
+		})()` ) as { draftReady: boolean; inspectFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		expect(result).toMatchObject({
+			draftReady: true,
+			inspectFailureReady: true,
+			statuses: [200, 200],
+			pdfHeaders: ['%PDF', '%PDF'],
+			identical: true,
+		});
+		expect(result.attachment).toContain('attachment');
+	}, 90000);
 });
 
 describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
@@ -473,9 +594,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
 		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
-		expect(appText).toContain('finalPdf = lastPdf.slice(0)');
+		const renderHandler = appText.slice(appText.indexOf("renderBtn.addEventListener"), appText.indexOf('/* ---------- viewer'));
+		expect(renderHandler).toContain('finalPdf = lastPdf.slice(0)');
+		expect(renderHandler.indexOf('finalPdfReady = true')).toBeLessThan(renderHandler.indexOf('await renderViewer()'));
+		expect(renderHandler.indexOf('setViewerEnabled(true, true)')).toBeLessThan(renderHandler.indexOf("const ir = await fetch('/api/inspect')"));
 		expect(appText).toContain('finalPdfReady = finalPdf !== null');
 		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
+		expect(appText).not.toContain('if (!lastPdf || !finalPdfReady)');
 		expect(appText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
 		expect(appText).toContain('setViewerEnabled(true, true)');
 		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
