@@ -64,7 +64,7 @@ The PHP suite proved it: a render of a large document failed with [IO_ERROR] ren
   - "`cd core && cargo test --release --test render_wait_spec -- --test-threads=1` exits 0 and the spec proves a render that answers in time is unaffected: the answer is read and returned as it is"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":42310,"agent":"qwen-4-max","at":"2026-12-05T22:42:47.310Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-90d02b79-S2/render-wait","wallMs":42310}
-- shipped-in: `8b4bdc7ce9da`
+- shipped-in: `222b69f9bcb4`
 - review-state: in_review
 - review-implementer: qwen-4-max
 - review-log: approved by gpt-6-luna — verified at 222b69f9bcb4, validate exit 0 and tests 118/118 claimed, no recorded run cited; acceptance 3/3: (1) verified: both runs exited 0; the real-engine never-answer case returned RENDER_TIMEOUT within 30 seconds (2) verified: both runs exited 0; the real-engine quick render returned a PDF (3) verified: full core suite exited 0, 118/118 passed — Verified both real-engine wait paths and the suite; the timeout value, engine lifecycle, and other error codes remain unchanged.
