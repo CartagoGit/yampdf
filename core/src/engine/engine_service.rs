@@ -1,0 +1,249 @@
+//! Engine discovery + provisioning check — Rust mirror of
+//! pinned policy and package-home layout.
+//! NEVER a PATH search, NEVER a download inside the core: the manager
+//! provisions explicitly (S7); the core resolves or fails honestly.
+
+use std::path::{Path, PathBuf};
+
+use crate::contract::errors_constant::{YamPdfError, ENGINE_UNAVAILABLE};
+
+const ENGINE_REL: &str = ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell";
+
+/// Package/repo home: YAMPDF_HOME env, else walk up from the current exe/dir
+/// looking for a directory that contains core/ (repo or extracted package).
+pub fn package_home() -> PathBuf {
+    if let Ok(env) = std::env::var("YAMPDF_HOME") {
+        let p = PathBuf::from(&env);
+        if p.join("core").exists() { return p; }
+    }
+    // Tests/tools run from the repo root or a worktree; CARGO_MANIFEST_DIR is
+    // core/ inside it. Fall back to cwd walk-up.
+    let mut dir = std::env::var("CARGO_MANIFEST_DIR")
+        .map(PathBuf::from)
+        .unwrap_or_else(|_| std::env::current_dir().unwrap_or_default());
+    for _ in 0..10 {
+        if dir.join("core").exists() { return dir; }
+        if !dir.pop() { break; }
+    }
+    std::env::current_dir().unwrap_or_default()
+}
+
+/// Cache root for staging (<home>/.cache/yampdf), created on demand.
+pub fn cache_dir() -> PathBuf {
+    let dir = package_home().join(".cache/yampdf");
+    let _ = std::fs::create_dir_all(&dir);
+    dir
+}
+
+/// Explicit approved engine (YAMPDF_ENGINE), provisioned cache, packaged
+/// layout, or worktree walk-up. None means
+/// ENGINE_UNAVAILABLE is the honest answer.
+pub fn resolve_engine() -> Option<PathBuf> {
+    // YAMPDF_CHROME is the binding-level override (ClientOptions.enginePath);
+    // YAMPDF_ENGINE is the operator-level one. Both are explicit approvals.
+    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        if let Ok(env) = std::env::var(var) {
+            let p = PathBuf::from(env);
+            return if p.exists() { Some(p) } else { None };
+        }
+    }
+    let home = package_home();
+    let local = home.join(ENGINE_REL);
+    if local.exists() { return Some(local); }
+    let packaged = home.join("engine/chrome-headless-shell");
+    if packaged.exists() { return Some(packaged); }
+    let mut dir: &Path = &home;
+    for _ in 0..8 {
+        let Some(parent) = dir.parent() else { break };
+        if parent == dir { break; }
+        dir = parent;
+        let candidate = dir.join(ENGINE_REL);
+        if candidate.exists() { return Some(candidate); }
+    }
+    None
+}
+
+/// Resolve or fail with the stable code (pinned/offline never download).
+pub fn ensure_engine(policy: &str) -> Result<PathBuf, YamPdfError> {
+    ensure_engine_with_source(policy).map(|engine| engine.path)
+}
+
+/// Where the engine that will be RUN comes from, and whether that engine is
+/// PROVEN.
+///
+/// The operator overrides (YAMPDF_ENGINE / YAMPDF_CHROME) are an explicit
+/// approval: the operator chose that binary, so it is used as it is. Every
+/// other path is the managed cache, whose binary is verified against the
+/// activation record BEFORE it is handed over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EngineSource {
+    /// The operator named this binary: an explicit approval, not verified.
+    OperatorOverride,
+    /// The managed cache, verified against the activation record and the pin.
+    VerifiedCache,
+}
+
+/// An engine the renderer MAY run.
+///
+/// The fields are PRIVATE: only the engine service can build one, and it
+/// builds one only after the trust boundary has been applied. A bare path
+/// cannot become an approved engine by accident, so the planner and the
+/// renderer can never be handed an unverified binary — the hole the worker
+/// had when it resolved the engine itself and passed the path along.
+#[derive(Debug, Clone)]
+pub struct ApprovedEngine {
+    path: PathBuf,
+    source: EngineSource,
+}
+
+impl ApprovedEngine {
+    /// The binary to run.
+    pub fn path(&self) -> &Path {
+        &self.path
+    }
+
+    /// Where this engine came from.
+    pub fn source(&self) -> EngineSource {
+        self.source
+    }
+
+    /// An engine the CALLER approved explicitly (the C ABI's chrome path).
+    ///
+    /// The caller of the ABI named this binary, which is the same kind of
+    /// explicit approval the operator's environment variables are. It is
+    /// named apart from the verified path so the difference stays visible.
+    pub fn explicitly_approved(path: PathBuf) -> Self {
+        Self { path, source: EngineSource::OperatorOverride }
+    }
+}
+
+/// The engine the WORKER may run, and what it knows about it.
+///
+/// The worker is the PUBLIC entry point of the library: the TypeScript, the
+/// Python and the PHP bindings all reach the engine through it. It used to
+/// resolve the engine with `resolve_engine()` — which returns a PATH without
+/// comparing any digest — and hand that path to the planner as an OVERRIDE,
+/// and the renderer treats an override as an explicit approval. The managed
+/// cache therefore reached the renderer UNVERIFIED through the worker.
+///
+/// The states are separate on purpose: an operation that does not need an
+/// engine (a save, a merge, an inspection) must still work when the engine
+/// is missing OR cannot be proven, while an operation that DOES need one
+/// must refuse it with the stable diagnostic.
+#[derive(Debug, Clone)]
+pub enum WorkerEngine {
+    /// No engine is installed: the render operations are refused.
+    Missing,
+    /// An engine that may run: the operator's explicit approval, or the
+    /// managed cache verified against its activation record.
+    Ready(ApprovedEngine),
+    /// An engine is installed but cannot be proven: the render operations
+    /// are refused with this diagnostic, and the binary never runs.
+    Unproven(YamPdfError),
+}
+
+/// The engine the WORKER may run, and where it came from.
+pub fn worker_engine() -> WorkerEngine {
+    // An explicit operator override stays an explicit approval: the
+    // operator chose that binary.
+    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        if let Ok(env) = std::env::var(var) {
+            let p = PathBuf::from(env);
+            return if p.exists() {
+                WorkerEngine::Ready(ApprovedEngine::explicitly_approved(p))
+            } else {
+                WorkerEngine::Unproven(YamPdfError::new(
+                    ENGINE_UNAVAILABLE,
+                    "render",
+                    format!("{var} points at a path that does not exist: {}", p.display()),
+                ))
+            };
+        }
+    }
+    let Some(managed) = resolve_engine() else {
+        return WorkerEngine::Missing;
+    };
+    // The managed cache is PROVEN before it is handed over: the activation
+    // record must attest the pinned archive and version, and the binary's
+    // digest must match the one recorded at activation.
+    match crate::engine::engine_manager_service::verify_managed_engine(&managed) {
+        Ok(()) => WorkerEngine::Ready(ApprovedEngine {
+            path: managed,
+            source: EngineSource::VerifiedCache,
+        }),
+        Err(e) => WorkerEngine::Unproven(YamPdfError::new(
+            e.code,
+            "render",
+            format!("engine not verified: {}", e.message),
+        )),
+    }
+}
+
+/// Is an engine available AT ALL, verified or not?
+///
+/// This is NOT a trust decision: it answers only "is there a binary this
+/// process could try to run", so a caller can tell "nothing is installed"
+/// from "something is installed but cannot be trusted". The trust decision
+/// belongs to `ensure_engine_with_source` and to the renderer.
+pub fn engine_available() -> bool {
+    resolve_engine().is_some()
+}
+
+/// The engine to run, with the provenance of that engine.
+///
+/// The MANAGED CACHE is verified before it is handed to the renderer: the
+/// activation record must attest the pinned archive and version, and the
+/// binary's digest must match the one recorded at activation. An
+/// unverifiable managed engine is an ERROR, never a render with an unchecked
+/// binary.
+pub(crate) fn ensure_engine_with_source(policy: &str) -> Result<ApprovedEngine, YamPdfError> {
+    // An explicit operator override stays an explicit approval.
+    for var in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        if let Ok(env) = std::env::var(var) {
+            let p = PathBuf::from(env);
+            if !p.exists() {
+                return Err(YamPdfError::new(
+                    ENGINE_UNAVAILABLE,
+                    "render",
+                    format!("{var} points at a path that does not exist: {}", p.display()),
+                ));
+            }
+            return Ok(ApprovedEngine::explicitly_approved(p));
+        }
+    }
+    let managed = resolve_engine().ok_or_else(|| {
+        YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            "render",
+            format!(
+                "engine not provisioned (policy={policy}); run tools/scripts/engine/fetch-engine.script.ts or set YAMPDF_ENGINE"
+            ),
+        )
+    })?;
+    crate::engine::engine_manager_service::verify_managed_engine(&managed).map_err(|e| {
+        YamPdfError::new(
+            e.code,
+            "render",
+            format!("engine not verified (policy={policy}): {}", e.message),
+        )
+    })?;
+    Ok(ApprovedEngine { path: managed, source: EngineSource::VerifiedCache })
+}
+
+/// Sandbox exception identical to the TS session: container, root, or
+/// explicit operator opt-in — never on a normal host user session.
+pub fn no_sandbox() -> bool {
+    Path::new("/.dockerenv").exists()
+        || unsafe { libc_geteuid() } == 0
+        || std::env::var("YAMPDF_NO_SANDBOX").as_deref() == Ok("1")
+}
+
+// Minimal geteuid without a libc dependency (Linux x64 syscall 107).
+#[cfg(target_os = "linux")]
+unsafe fn libc_geteuid() -> u32 {
+    let uid: u64;
+    std::arch::asm!("syscall", inlateout("rax") 107u64 => uid, lateout("rcx") _, lateout("r11") _, options(nostack));
+    uid as u32
+}
+#[cfg(not(target_os = "linux"))]
+unsafe fn libc_geteuid() -> u32 { 1000 }
