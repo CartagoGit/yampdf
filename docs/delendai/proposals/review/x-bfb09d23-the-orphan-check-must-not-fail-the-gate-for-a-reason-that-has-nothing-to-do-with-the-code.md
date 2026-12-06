@@ -48,7 +48,7 @@ The worker parity gate failed on a machine under load with three timeouts, and t
 - shipped-in: `dd1914d6f6be`
 - review-state: in_review
 - review-implementer: qwen-4-max
-- ledger: {"activeMs":37000,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1867054}
+- ledger: {"activeMs":19000,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":2215054}
 - ledger: {"activeMs":600000,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":22391313}
 
 ## acceptance
