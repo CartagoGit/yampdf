@@ -2,16 +2,16 @@
 id: x-59276a7f
 title: "The core refuses what it does not understand, and leaves nothing behind"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.4
 createdAt: 2026-12-06T02:04:32.383Z
-last-transition-id: 98055293-0c59-47cd-8cfe-40e4388eeb98
-last-correlation-id: 98055293-0c59-47cd-8cfe-40e4388eeb98
-last-transition-from: in-progress
-last-transition-at: 2026-12-06T04:33:44.499Z
+last-transition-id: ae696420-ed18-428d-b315-859d018e3ed9
+last-correlation-id: ae696420-ed18-428d-b315-859d018e3ed9
+last-transition-from: review
+last-transition-at: 2026-12-06T06:01:04.665Z
 shipped-in:
   - "cec0a48b4e9f074a1867319b6d1a952450cde155"
   - "1b16cff51e2bf5595e5d3387fb3193af06ae2c50"
