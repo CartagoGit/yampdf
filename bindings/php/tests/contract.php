@@ -78,6 +78,7 @@ foreach ([
     'length_string.bin' => '/invalid payload length/',
     'length_negative.bin' => '/invalid payload length/',
     'length_fractional.bin' => '/invalid payload length/',
+    'length_missing.bin' => '/announces no payload length/',
     'unknown_kind.bin' => '/unknown frame kind/',
     'header_too_large.bin' => '/frame header too large/',
 ] as $file => $pattern) {
@@ -100,7 +101,7 @@ $sharedDirs = [
 ];
 $sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin',
     'header_not_json.bin', 'length_string.bin', 'length_negative.bin',
-    'length_fractional.bin', 'unknown_kind.bin', 'header_too_large.bin'];
+    'length_fractional.bin', 'length_missing.bin', 'unknown_kind.bin', 'header_too_large.bin'];
 $identical = true;
 foreach ($sharedNames as $name) {
     $copies = [];

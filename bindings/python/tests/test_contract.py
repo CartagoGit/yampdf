@@ -257,6 +257,7 @@ class ContractTests(unittest.TestCase):
             ("length_string.bin", "invalid payload length"),
             ("length_negative.bin", "invalid payload length"),
             ("length_fractional.bin", "invalid payload length"),
+            ("length_missing.bin", "announces no payload length"),
             ("unknown_kind.bin", "unknown frame kind"),
             ("header_too_large.bin", "frame header too large"),
         ]
@@ -301,7 +302,7 @@ class ContractTests(unittest.TestCase):
         here = os.path.dirname(os.path.abspath(__file__))
         names = ["short_header.bin", "truncated_payload.bin", "trailing_bytes.bin", "two_frames.bin",
                  "header_not_json.bin", "length_string.bin", "length_negative.bin",
-                 "length_fractional.bin", "unknown_kind.bin", "header_too_large.bin"]
+                 "length_fractional.bin", "length_missing.bin", "unknown_kind.bin", "header_too_large.bin"]
         dirs = [
             os.path.join(here, "fixtures"),
             os.path.join(ROOT, "bindings", "ts", "test", "fixtures"),
