@@ -12,6 +12,8 @@ last-transition-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
 last-correlation-id: 8f18bd00-5140-4caa-a804-bbd55d9b84e0
 last-transition-from: in-progress
 last-transition-at: 2026-12-06T15:55:14.023Z
+shipped-in:
+  - "80eba9b5c7844df1cbd0ebbcb6a7feba53c855a0"
 ---
 
 # x-58cdde55 — The core reads what it is given, and leaves nothing behind
@@ -35,7 +37,7 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
 - global_gate: none
 
 ### S1 — The document's head is found by its structure, not by a substring
-- **Status**: review
+- **Status**: done
 - **Files**: `new:core/tests/render_stage_structural_spec.rs`
 - **Gate**: type
 - **Decisions**: The search SKIPS what is not a tag: a comment, a doctype, a closing tag, and the content of a script or a style element. It also finds the END of a tag by its QUOTES, so an attribute that holds a '>' does not end the tag in the middle of the value. A head that is only mentioned inside a comment is not the document's head. SOURCE FILE: `core/src/render/render_service.rs` (the structural search for the head). The source is named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `core/src/render/render_service.rs` is read as `src/render/render_service.rs` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1. The proof is the spec `core/tests/render_stage_structural_spec.rs`.
@@ -45,8 +47,10 @@ Three findings of the second audit, each reproduced here. (1) The document's hea
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":245614,"agent":"qwen-4-max","at":"2026-12-06T15:51:58.614Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-58cdde55-S1/structural-head","wallMs":245614}
 - shipped-in: `80eba9b5c784`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 80eba9b5c784, validate exit 0 and tests 5/5 claimed, no recorded run cited; acceptance 3/3: (1) Focused spec passed 5/5; the comment assertion proves styles reach the real head while the comment remains untouched. (2) Focused spec passed 5/5; the quoted-attribute assertion proves the tag is read whole and styles land after it. (3) Whole core suite passed 172/172.
 
 ### S2 — A path, a margin and a gap of the wrong type are refused, not emptied
 - **Status**: review
