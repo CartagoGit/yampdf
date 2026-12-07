@@ -396,8 +396,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
 			&& !byId('editorStylesPanel').hidden
 			&& byId('editorHtmlPanel').hidden;
-		const fiveTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport']
+		const fourTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions']
 			.every((id) => Boolean(byId(id)));
+		const removedDeliverySurfacesAbsent = !byId('editorTabExport')
+			&& !byId('editorExportPanel')
+			&& !byId('saveDialog')
+			&& !byId('save')
+			&& !document.querySelector('.sdk-example');
 		const editorTabAnimation = getComputedStyle(byId('editorTabStyles'), '::after').transitionDuration;
 		const editorPanelAnimation = getComputedStyle(byId('editorStylesPanel')).animationName;
 		const statusInFooter = Boolean(byId('footerStatus')?.closest('.f-session-status')?.contains(byId('health')));
@@ -412,22 +417,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
 		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
-		click('editorTabExport');
+		click('editorTabData');
 		await wait(40);
-		const sdkLanguageRect = byId('sdkLang').closest('label').getBoundingClientRect();
-		const sdkModesRect = byId('sdkModeTabs').getBoundingClientRect();
-		const sdkTitleRect = byId('sdkExampleTitle').getBoundingClientRect();
-		const sdkSetupRect = byId('sdkSetup').getBoundingClientRect();
-		const sdkToolbarAligned = innerWidth <= 640
-			? sdkLanguageRect.bottom <= sdkModesRect.top + 0.5
-			: sdkLanguageRect.right <= sdkModesRect.left + 0.5;
-		const sdkSetupAligned = innerWidth <= 640
-			? sdkTitleRect.bottom <= sdkSetupRect.top + 0.5
-			: sdkTitleRect.right <= sdkSetupRect.left + 0.5;
-		const sdkSetupStyle = getComputedStyle(byId('sdkSetup'));
-		const sdkSetupReadable = sdkSetupStyle.whiteSpace === 'normal'
-			? byId('sdkSetup').scrollWidth <= byId('sdkSetup').clientWidth + 1
-			: sdkSetupStyle.textOverflow === 'ellipsis';
+		const runtimeRect = byId('sdkLang').closest('.dd').getBoundingClientRect();
+		const projectionEditorsRect = document.querySelector('.projection-editors').getBoundingClientRect();
+		const runtimeControlVisible = runtimeRect.width > 0
+			&& runtimeRect.height >= 28
+			&& runtimeRect.bottom <= projectionEditorsRect.top + 0.5;
 		const originalFetch = window.fetch.bind(window);
 		let draftProjectionCalls = 0;
 		let serverProjectionCalls = 0;
@@ -634,7 +630,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
 		const modalRows = [
-			{ dialog: 'saveDialog', cancel: 'saveCancel', confirm: 'saveConfirm', transfers: [] },
 			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
 			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
 		];
@@ -720,7 +715,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('render');
 		await waitFor(() => finalRenderCalls > finalRenderCallsBefore
 			&& !byId('render').classList.contains('is-busy')
-			&& !byId('save').disabled
+			&& !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled')
 			&& !byId('measurementState').hidden
 			&& document.querySelector('#pages canvas'));
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
@@ -730,7 +726,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const zoomStart = performance.now();
 		click('zoomIn');
 		const zoomCanvasStable = document.querySelector('#pages canvas') === canvas;
-		await waitFor(() => document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5, 100);
+		const zoomGeometryImmediate = document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5;
 		const zoomResponseMs = performance.now() - zoomStart;
 		const frameAfter = byId('viewer').getBoundingClientRect();
 		const frameStable = Math.abs(frameAfter.left - frameBefore.left) < 0.5
@@ -747,19 +743,28 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let nonWhite = 0;
 		for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
 		const repeatedFitNonBlank = nonWhite > 0;
+		for (let index = 0; index < 20; index++) click('zoomIn');
+		const zoomMaxBounded = byId('zoomLevel').textContent === '400%' && byId('zoomIn').disabled;
+		for (let index = 0; index < 20; index++) click('zoomOut');
+		const zoomMinBounded = byId('zoomLevel').textContent === '100%'
+			&& byId('pages').dataset.fitMode === 'document-height'
+			&& byId('zoomOut').disabled;
+		click('fitPageHeight');
+		const pageHeightMode = byId('pages').dataset.fitMode === 'page-height';
+		click('fitAllPages');
+		const allPagesMode = byId('pages').dataset.fitMode === 'document-height';
+		click('fitWidth');
+		const widthMode = byId('pages').dataset.fitMode === 'width';
+		const boundCanvas = document.querySelector('#pages canvas');
+		const zoomBoundsNonBlank = boundCanvas && boundCanvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
 		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
 		setValue('css', 'main{color:#2E6FD8}');
 		await wait(1300);
 		const draftLabel = byId('measurementState').textContent;
 		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
-		const finalExportReady = !byId('save').disabled
-			&& !byId('openPdf').classList.contains('disabled')
+		const finalExportReady = !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
-		click('editorTabExport');
-		await wait(30);
-		const exportControlsMirrorSession = !byId('exportSave').disabled
-			&& !byId('exportOpen').disabled
-			&& !byId('exportDownload').disabled;
+		const exportControlsMirrorSession = finalExportReady;
 		const inlinePdf = await fetch('/api/pdf');
 		const downloadPdf = await fetch('/api/pdf?download=1');
 		const inlineBytes = new Uint8Array(await inlinePdf.arrayBuffer());
@@ -785,8 +790,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('render');
 		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 10000);
 		window.fetch = browserFetch;
-		const projectionFailureExportReady = !byId('save').disabled
-			&& !byId('openPdf').classList.contains('disabled')
+		const projectionFailureExportReady = !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
 		captureStates();
 		await wait(30);
@@ -831,7 +835,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewport: [innerWidth, innerHeight],
 			editorTabPersists,
 			editorTabsKeyboard,
-			fiveTabsPresent,
+			fourTabsPresent,
+			removedDeliverySurfacesAbsent,
 			editorTabAnimation,
 			editorPanelAnimation,
 			exportControlsMirrorSession,
@@ -841,9 +846,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			footerStatusStable,
 			viewerStatusStable,
 			themeStateStyles,
-			sdkToolbarAligned,
-			sdkSetupAligned,
-			sdkSetupReadable,
+			runtimeControlVisible,
 			projectionEditorsVisible,
 			invalidProjectionBlocksDraft,
 			browserProjectionAutoRuns,
@@ -902,8 +905,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			nonWhite,
 			zoomResponseMs,
 			zoomCanvasStable,
+			zoomGeometryImmediate,
 			frameStable,
 			repeatedFitNonBlank,
+			zoomMaxBounded,
+			zoomMinBounded,
+			pageHeightMode,
+			allPagesMode,
+			widthMode,
+			zoomBoundsNonBlank,
 			finalRows,
 			draftLabel,
 			draftRows,
@@ -938,16 +948,15 @@ describe('browser acceptance at 1440px and 390px', () => {
 				viewport: [width, height],
 				editorTabPersists: true,
 				editorTabsKeyboard: true,
-				fiveTabsPresent: true,
+				fourTabsPresent: true,
+				removedDeliverySurfacesAbsent: true,
 				exportControlsMirrorSession: true,
 				statusInFooter: true,
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
 				footerStatusStable: true,
 				viewerStatusStable: true,
-				sdkToolbarAligned: true,
-				sdkSetupAligned: true,
-				sdkSetupReadable: true,
+				runtimeControlVisible: true,
 				projectionEditorsVisible: true,
 				invalidProjectionBlocksDraft: true,
 				browserProjectionAutoRuns: true,
@@ -993,7 +1002,18 @@ describe('browser acceptance at 1440px and 390px', () => {
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
 			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(100);
-			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
+			expect(result).toMatchObject({
+				zoomCanvasStable: true,
+				zoomGeometryImmediate: true,
+				frameStable: true,
+				repeatedFitNonBlank: true,
+				zoomMaxBounded: true,
+				zoomMinBounded: true,
+				pageHeightMode: true,
+				allPagesMode: true,
+				widthMode: true,
+				zoomBoundsNonBlank: true,
+			});
 			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');

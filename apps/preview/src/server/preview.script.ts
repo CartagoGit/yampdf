@@ -171,6 +171,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	const server = Bun.serve({
 		hostname: '127.0.0.1', // localhost only — never exposed to the network
 		port: opts.port ?? 4780,
+		idleTimeout: 0,
 		async fetch(req) {
 			const url = new URL(req.url);
 			try {

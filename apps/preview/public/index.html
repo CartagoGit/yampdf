@@ -20,7 +20,7 @@
 						<span class="brand-wordmark"><span>Yam</span><strong>Pdf</strong></span>
 						<span class="brand-mode" data-i18n="brandMode">Preview studio</span>
 					</h1>
-					<p class="sub" data-i18n="subtitle">Real PDF · real measurements · explicit save</p>
+					<p class="sub" data-i18n="subtitle">Real PDF · real measurements · direct download</p>
 				</div>
 			</div>
 		</div>
@@ -50,21 +50,6 @@
 </main>
 	<footer class="app-footer" id="appFooter"></footer>
 	</div>
-
-	<dialog id="saveDialog">
-		<h2 data-i18n="saveBtn">Save PDF…</h2>
-		<label><span data-i18n="savePathLabel">Destination path</span>
-			<input type="text" id="savePath" placeholder="/absolute/path/output.pdf">
-		</label>
-		<label class="checkline"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
-		<div class="modal-actions" data-modal-actions="">
-			<div class="modal-actions-start"></div>
-			<div class="modal-actions-end">
-				<button id="saveCancel" class="ghost modal-action modal-action-cancel" data-i18n="cancel" type="button">Cancel</button>
-				<button id="saveConfirm" class="primary modal-action modal-action-confirm" data-i18n="confirmSave" type="button">Save</button>
-			</div>
-		</div>
-	</dialog>
 
 	<dialog id="exampleDialog" class="template-dialog"></dialog>
 

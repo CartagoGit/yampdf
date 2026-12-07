@@ -2,7 +2,7 @@
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
-import { highlightHtml, highlightCss, highlightSdk, highlightJson, highlightCallback } from './highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightJson, highlightCallback } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
@@ -11,8 +11,6 @@ import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
-import { sdkSourceSet, type SdkSourceFile, type SdkSourceMode } from './sdk-files.ui.ts';
-import type { NeutralJob } from './sdk-source.registry.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -84,10 +82,6 @@ const customSizeHeight = $<HTMLInputElement>('customSizeHeight');
 const customSizeUnit = $<HTMLSelectElement>('customSizeUnit');
 const renderBtn = $<HTMLButtonElement>('render');
 const renderLabel = $<HTMLSpanElement>('renderLabel');
-const saveBtn = $<HTMLButtonElement>('save');
-const exportSaveBtn = $<HTMLButtonElement>('exportSave');
-const exportOpenBtn = $<HTMLButtonElement>('exportOpen');
-const exportDownloadBtn = $<HTMLButtonElement>('exportDownload');
 const status = $<HTMLParagraphElement>('status');
 const pagesEl = $<HTMLDivElement>('pages');
 const frameEmpty = $<HTMLDivElement>('frameEmpty');
@@ -98,9 +92,6 @@ const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
 const templateDirtyBadge = $<HTMLElement>('templateDirtyBadge');
 const templateQuickList = $<HTMLDivElement>('templateQuickList');
-const saveDialog = $<HTMLDialogElement>('saveDialog');
-const savePath = $<HTMLInputElement>('savePath');
-const overwrite = $<HTMLInputElement>('overwrite');
 const exampleDialog = $<HTMLDialogElement>('exampleDialog');
 const exampleName = $<HTMLInputElement>('exampleName');
 const templateHtmlCount = $<HTMLElement>('templateHtmlCount');
@@ -140,11 +131,6 @@ const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
 const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
-const sdkExampleEl = $<HTMLPreElement>('sdkExample');
-const sdkSetup = $<HTMLParagraphElement>('sdkSetup');
-const sdkFileTabs = $<HTMLDivElement>('sdkFileTabs');
-const sdkModeInline = $<HTMLButtonElement>('sdkModeInline');
-const sdkModeFiles = $<HTMLButtonElement>('sdkModeFiles');
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -197,10 +183,6 @@ let editingDataPresetId: string | null = null;
 let actualDataSnapshot = { dataJson: '[]', callback: '' };
 let selectedDataSnapshot = actualDataSnapshot;
 let mediaAssets: MediaAsset[] = [];
-let sdkMode: SdkSourceMode = 'inline';
-let sdkFiles: SdkSourceFile[] = [];
-let selectedSdkFile = '';
-let lastResolvedServerProjectionJob: NeutralJob | null = null;
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
 const ZOOM_MIN = 1, ZOOM_MAX = 4;
@@ -256,64 +238,6 @@ function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 	lastCodeState = { key, kind };
 	renderCodeState();
 }
-let sdkRenderRevision = 0;
-function highlightSdkFile(file: SdkSourceFile): string {
-	if (file.language === 'json') return highlightJson(file.content);
-	const language = file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language;
-	return highlightSdk(file.content, language);
-}
-function renderSdkFile(path: string): void {
-	const file = sdkFiles.find((candidate) => candidate.path === path);
-	if (!file) return;
-	selectedSdkFile = file.path;
-	sdkExampleEl.innerHTML = highlightSdkFile(file);
-	for (const button of Array.from(sdkFileTabs.querySelectorAll<HTMLButtonElement>('button'))) {
-		const selected = button.dataset.sdkFile === file.path;
-		button.setAttribute('aria-selected', String(selected));
-	}
-}
-function renderSdkFileTabs(): void {
-	sdkFileTabs.hidden = sdkMode === 'inline' || sdkFiles.length <= 1;
-	sdkFileTabs.replaceChildren(...sdkFiles.map((file) => {
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.role = 'tab';
-		button.dataset.sdkFile = file.path;
-		button.textContent = file.path;
-		return button;
-	}));
-	renderSdkFile(sdkFiles.some((file) => file.path === selectedSdkFile) ? selectedSdkFile : sdkFiles[0]!.path);
-}
-async function renderSdkExample(): Promise<void> {
-	if (!sdkExampleEl || !sdkLangSel) return;
-	const revision = ++sdkRenderRevision;
-	try {
-		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
-		const job = currentRepeatMode() === 'data' && isServerProjection(runtime)
-			? lastResolvedServerProjectionJob
-			: await buildRepeatJob(false) as NeutralJob | null;
-		if (revision !== sdkRenderRevision) return;
-		if (!job) {
-			sdkExampleEl.textContent = t('projectionServerRunRequired', lang);
-			sdkSetup.textContent = `${t('sdkSetupLabel', lang)}: ${t('projectionServerRunRequired', lang)}`;
-			sdkFiles = [];
-			return;
-		}
-		const sourceSet = sdkSourceSet(sdkLangSel.value as SdkLanguage, sdkMode, job);
-		sdkFiles = sourceSet.files;
-		selectedSdkFile = sourceSet.entrypoint;
-		sdkSetup.textContent = `${t('sdkSetupLabel', lang)}: ${sourceSet.setup.join(' · ')}`;
-		sdkModeInline.setAttribute('aria-selected', String(sdkMode === 'inline'));
-		sdkModeFiles.setAttribute('aria-selected', String(sdkMode === 'files'));
-		renderSdkFileTabs();
-	} catch {
-		if (revision === sdkRenderRevision) {
-			sdkExampleEl.textContent = '';
-			sdkSetup.textContent = '';
-		}
-	}
-}
-
 /* ---------- i18n / theme ---------- */
 function applyI18n(): void {
 	document.documentElement.lang = lang;
@@ -341,7 +265,6 @@ function applyI18n(): void {
 	if (dataDialog.open) renderDataPresetManager();
 	syncDropdowns();
 	renderAppFooter();
-	void renderSdkExample();
 	void health();
 }
 function applyTheme(animate = false): void {
@@ -452,7 +375,6 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	mediaAssets = loadedMedia;
 	if (example.dataJson !== undefined || example.projection !== undefined) repeatPresetSel.value = 'custom';
 	persistMediaArchive();
-	lastResolvedServerProjectionJob = null;
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
 	syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
@@ -932,8 +854,6 @@ function scheduleProjectionValidation(dirty = true): void {
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
 	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
-	lastResolvedServerProjectionJob = null;
-	void renderSdkExample();
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
 	setCodeState('previewWaiting', 'idle');
@@ -1395,21 +1315,8 @@ repeatPresetSel.addEventListener('change', () => {
 sdkLangSel.addEventListener('change', () => {
 	syncDocumentState();
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
-	else {
-		lastResolvedServerProjectionJob = null;
-		void renderSdkExample();
-	}
+	else markPreviewDirty();
 });
-sdkFileTabs.addEventListener('click', (event) => {
-	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sdk-file]');
-	if (button?.dataset.sdkFile) renderSdkFile(button.dataset.sdkFile);
-});
-for (const button of [sdkModeInline, sdkModeFiles]) {
-	button.addEventListener('click', () => {
-		sdkMode = button.dataset.sdkMode as SdkSourceMode;
-		void renderSdkExample();
-	});
-}
 runProjectionBtn.addEventListener('click', () => void executeProjectionDraft());
 livePreview.addEventListener('change', () => {
 	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
@@ -1496,8 +1403,6 @@ async function executeProjectionDraft(): Promise<void> {
 	try {
 		const response = await runServerProjection(payload, controller.signal);
 		if (!documentState.isCurrent(token)) return;
-		lastResolvedServerProjectionJob = response.job;
-		void renderSdkExample();
 		setViewerPdf(decodeProjectionPdf(response.pdfBase64));
 		await renderViewer();
 		if (!documentState.isCurrent(token)) return;
@@ -1608,7 +1513,6 @@ function hotReloadSnapshot(): void {
 		data: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		sdkLanguage: sdkLangSel.value,
-		sdkMode,
 		livePreview: livePreview.checked,
 	};
 	sessionStorage.setItem(HOT_RELOAD_SNAPSHOT_KEY, JSON.stringify(snapshot));
@@ -1637,7 +1541,6 @@ function restoreHotReloadSnapshot(): void {
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
 		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
 		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;
-		if (snapshot.sdkMode === 'inline' || snapshot.sdkMode === 'files') sdkMode = snapshot.sdkMode;
 		if (typeof snapshot.livePreview === 'boolean') livePreview.checked = snapshot.livePreview;
 		syncHighlight(html, htmlHl, highlightHtml);
 		syncHighlight(css, cssHl, highlightCss);
@@ -1715,9 +1618,7 @@ function markPreviewDirty(): void {
 	measurementsCurrent = false;
 	finalPdfReady = finalPdf !== null;
 	renderMeasures();
-	saveBtn.disabled = !finalPdfReady;
 	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
-	void renderSdkExample();
 	scheduleLivePreview();
 }
 async function renderLivePreview(): Promise<void> {
@@ -1793,7 +1694,6 @@ async function renderFinalDocument(): Promise<void> {
 	measurementsCurrent = false;
 	renderMeasures();
 	finalPdfReady = finalPdf !== null;
-	saveBtn.disabled = !finalPdfReady;
 	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
 	const controller = new AbortController();
 	finalRenderController = controller;
@@ -1809,8 +1709,6 @@ async function renderFinalDocument(): Promise<void> {
 			if (!payload || !documentState.isCurrent(token)) return;
 			const response = await runServerProjection(payload, controller.signal);
 			if (!documentState.isCurrent(token)) return;
-			lastResolvedServerProjectionJob = response.job;
-			void renderSdkExample();
 			renderedPdf = decodeProjectionPdf(response.pdfBase64);
 			stagedToken = response.stagedToken ?? null;
 		} else {
@@ -1840,7 +1738,6 @@ async function renderFinalDocument(): Promise<void> {
 		if (!documentState.isCurrent(token) || !publishPreparedViewer(prepared)) return;
 		finalPdf = renderedPdf.slice(0);
 		finalPdfReady = true;
-		saveBtn.disabled = false;
 		setViewerEnabled(true, true);
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
@@ -2012,7 +1909,6 @@ async function bootstrapFinalSession(): Promise<void> {
 		lastMeasures = session.info;
 		measurementsCurrent = true;
 		renderMeasures();
-		saveBtn.disabled = false;
 		setViewerEnabled(true, true);
 		await renderViewer();
 		setCodeState('previewApplied', 'ok');
@@ -2030,9 +1926,6 @@ function setViewerEnabled(on: boolean, exportable = false): void {
 	zoomInBtn.disabled = !on || zoom >= ZOOM_MAX;
 	zoomOutBtn.disabled = !on || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
-	exportSaveBtn.disabled = !exportable;
-	exportOpenBtn.disabled = !exportable;
-	exportDownloadBtn.disabled = !exportable;
 }
 function applyZoom(z: number): void {
 	if (z < ZOOM_MIN) {
@@ -2075,24 +1968,6 @@ for (const a of [openPdf, downloadPdf]) {
 		if (!finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
 	});
 }
-
-/* ---------- save ---------- */
-saveBtn.addEventListener('click', () => { saveDialog.showModal(); savePath.focus(); });
-exportSaveBtn.addEventListener('click', () => saveBtn.click());
-exportOpenBtn.addEventListener('click', () => openPdf.click());
-exportDownloadBtn.addEventListener('click', () => downloadPdf.click());
-$<HTMLButtonElement>('saveCancel').addEventListener('click', () => saveDialog.close());
-$<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
-	const path = savePath.value.trim();
-	if (!path) { savePath.focus(); return; }
-	try {
-		const r = await fetch('/api/save', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path, overwrite: overwrite.checked }) });
-		const j = await r.json() as { ok: boolean; path?: string; code?: string; message?: string };
-		saveDialog.close();
-		if (j.ok) setStatus('saved', 'ok', ` ${j.path}`);
-		else setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
-	} catch (e) { saveDialog.close(); setStatus('errorPrefix', 'error', `: ${friendlyError(e)}`); }
-});
 
 /* ---------- init ---------- */
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
