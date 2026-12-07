@@ -81,6 +81,7 @@ export function preloadTechnologyIcons(root: Document = document): void {
 		link.rel = 'preload';
 		link.as = 'image';
 		link.type = 'image/svg+xml';
+		link.crossOrigin = 'anonymous';
 		link.href = source;
 		link.dataset.technologyPreload = 'true';
 		root.head.append(link);
