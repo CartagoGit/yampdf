@@ -203,21 +203,31 @@ export function allDataPresets(storage: StorageAdapter): DataPreset[] {
 	return [...BUILTIN_DATA_PRESETS.map(copyPreset), ...loadUserDataPresets(storage).map(copyPreset)];
 }
 
+export function compatibleDataPresets(presets: readonly DataPreset[], templateId: string | null): DataPreset[] {
+	if (!templateId) return presets.map(copyPreset);
+	return presets
+		.filter((preset) => !preset.suggestedFor?.length || preset.suggestedFor.includes(templateId))
+		.map(copyPreset);
+}
+
 export function dataPresetManagerEntries(
 	actual: Omit<DataPreset, 'id' | 'builtin' | 'name'>,
 	saved: readonly DataPreset[],
+	templateId: string | null = null,
 ): DataPresetManagerEntry[] {
 	const actualRecord: DataPreset = {
 		...actual,
 		id: ACTUAL_DATA_PRESET_ID,
-		name: { en: 'Actual', es: 'Actual' },
+		name: { en: 'Undefined', es: 'Sin definir' },
 		builtin: false,
 		data: copyData(actual.data),
 	};
+	const builtin = compatibleDataPresets(BUILTIN_DATA_PRESETS, templateId);
+	const compatibleSaved = compatibleDataPresets(saved, templateId);
 	return [
 		{ id: ACTUAL_DATA_PRESET_ID, kind: 'actual', record: actualRecord },
-		...BUILTIN_DATA_PRESETS.map((record) => ({ id: record.id, kind: 'builtin' as const, record: copyPreset(record) })),
-		...saved.map((record) => ({ id: record.id, kind: 'saved' as const, record: copyPreset(record) })),
+		...builtin.map((record) => ({ id: record.id, kind: 'builtin' as const, record })),
+		...compatibleSaved.map((record) => ({ id: record.id, kind: 'saved' as const, record })),
 	];
 }
 

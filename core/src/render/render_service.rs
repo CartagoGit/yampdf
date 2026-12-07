@@ -387,6 +387,13 @@ impl RenderSession {
             if opts.prefer_css_page_size {
                 params["preferCSSPageSize"] = json!(true);
             } else if let Some([w, h]) = opts.size_mm {
+                // CDP rotates paper when `landscape` is true. Feed portrait
+                // dimensions and let CDP perform the one rotation explicitly;
+                // otherwise a conflicting CSS @page orientation can turn a
+                // declared 50x30 page into 30x50.
+                let landscape = w > h;
+                params["preferCSSPageSize"] = json!(false);
+                params["landscape"] = json!(landscape);
                 params["paperWidth"] = json!(w / 25.4);
                 params["paperHeight"] = json!(h / 25.4);
                 params["marginTop"] = json!(margin_in);
@@ -442,6 +449,25 @@ fn margin_rule(job: &RenderJob) -> Option<String> {
     Some(format!(
         "\n<style>@page{{margin:{mm:.4}mm !important}}</style>\n"
     ))
+}
+
+fn inject_last_style(src: &str, css: &str) -> String {
+    let style = format!("<style>{css}</style>");
+    let lower = src.to_ascii_lowercase();
+    for closing in ["</body", "</html"] {
+        if let Some(index) = lower.rfind(closing) {
+            return format!("{}{}{}", &src[..index], style, &src[index..]);
+        }
+    }
+    format!("{src}{style}")
+}
+
+fn page_size_rule(job: &RenderJob) -> Result<Option<String>, YamPdfError> {
+    let Some([width, height]) = size_mm(job)? else { return Ok(None) };
+    let margin = margin_mm(job)?.unwrap_or(0.0);
+    Ok(Some(format!(
+        "@page{{size:{width:.6}mm {height:.6}mm; margin:{margin:.6}mm;}}"
+    )))
 }
 
 /// The base URL of the staged document: the directory the document CAME
@@ -696,6 +722,12 @@ pub fn stage_html(job: &RenderJob, staging: &PathBuf) -> Result<PathBuf, YamPdfE
         Some(base) => inject_base(&html, base),
         None => html,
     };
+    // Explicit contract geometry is injected after every user style, so a
+    // template @page rule cannot rotate or resize a page the job declared.
+    let html = match page_size_rule(job)? {
+        Some(rule) => inject_last_style(&html, &rule),
+        None => html,
+    };
     // The contract's margin, applied to the DOCUMENT: it must survive a
     // document that styles its own page, and it must apply when the page
     // size comes from the document's CSS.
@@ -717,11 +749,13 @@ fn resolve_relative(base_dir: Option<&str>, p: &str) -> PathBuf {
     }
 }
 
-/// Effective render options for a validated job (size 'css'/absent → honor @page).
+/// Effective render options for a staged job. The planner appends an explicit
+/// last-wins @page rule for contract sizes, so Page.printToPDF always uses one
+/// CSS geometry source for both explicit and CSS-sized documents.
 pub fn render_options(job: &RenderJob) -> Result<RenderOptions, YamPdfError> {
     let mm = size_mm(job)?;
     let margin = margin_mm(job)?;
-    let prefer_css = job.size.is_none() || job.size.as_ref().and_then(|s| s.as_str()) == Some("css");
+    let prefer_css = true;
     // A margin that does not fit the page would produce a document whose
     // content does not fit: the honest answer is to refuse it.
     if let (Some(margin), Some([w, h])) = (margin, mm) {

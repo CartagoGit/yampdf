@@ -5,7 +5,6 @@ export function DataWorkspaceComponent() {
 		<section className="foldout data-foldout data-projections-panel is-open">
 			<div className="foldout-head projection-head">
 				<div className="projection-title"><span className="field-icon" data-ui-icon="template-save" aria-hidden="true" /><span data-i18n="dataSection">Data & Projections</span></div>
-				<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 			</div>
 			<div id="dataFoldoutContent" className="foldout-content projection-content">
 				<div className="foldout-inner data-body">
@@ -22,8 +21,13 @@ export function DataWorkspaceComponent() {
 									<option value="document-section" data-i18n="presetDocumentSection">Document sections</option>
 								</select>
 							</label>
+							<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 						</div>
 						<p id="dataPresetSummary" className="repeat-hint" />
+						<div className="data-preset-preview" aria-labelledby="dataPresetPreviewLabel">
+							<span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span>
+							<pre id="dataPresetPreview" tabIndex={0} />
+						</div>
 						<div className="projection-editors">
 							<div className="editor-block projection-editor">
 								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
