@@ -2,16 +2,16 @@
 id: f-5d2411a7
 title: "Make the preview a source-of-truth YamPdf component studio"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T19:41:54.637Z
-last-transition-id: 4087b3b6-7556-4511-b57e-bb33606b4d59
-last-correlation-id: 4087b3b6-7556-4511-b57e-bb33606b4d59
-last-transition-from: review
-last-transition-at: 2026-12-06T15:17:19.928Z
+last-transition-id: c05c0ac1-d5ab-49ef-8e9e-45d33adfe565
+last-correlation-id: c05c0ac1-d5ab-49ef-8e9e-45d33adfe565
+last-transition-from: in-progress
+last-transition-at: 2026-12-07T18:44:41.279Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
   - "519f9e1f72945e58931618187d1aa912405871f3"
@@ -68,7 +68,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 
 ### S1 — Add official selector assets and dropdown decoration primitives
 - **Status**: done
-- **Files**: `new:assets/preview/flags/ar.svg`, `new:assets/preview/flags/bn.svg`, `new:assets/preview/flags/de.svg`, `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/flags/fr.svg`, `new:assets/preview/flags/hi.svg`, `new:assets/preview/flags/hr.svg`, `new:assets/preview/flags/id.svg`, `new:assets/preview/flags/it.svg`, `new:assets/preview/flags/ja.svg`, `new:assets/preview/flags/ko.svg`, `new:assets/preview/flags/pl.svg`, `new:assets/preview/flags/pt.svg`, `new:assets/preview/flags/ru.svg`, `new:assets/preview/flags/tr.svg`, `new:assets/preview/flags/uk.svg`, `new:assets/preview/flags/zh-cn.svg`, `new:assets/preview/flags/zh-tw.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `tools/scripts/preview/ui/icons.ui.ts`, `tools/scripts/preview/ui/dropdown.ui.ts`, `new:tools/scripts/preview/dropdown.spec.ts`
+- **Files**: `new:assets/preview/flags/ar.svg`, `new:assets/preview/flags/bn.svg`, `new:assets/preview/flags/de.svg`, `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/flags/fr.svg`, `new:assets/preview/flags/hi.svg`, `new:assets/preview/flags/hr.svg`, `new:assets/preview/flags/id.svg`, `new:assets/preview/flags/it.svg`, `new:assets/preview/flags/ja.svg`, `new:assets/preview/flags/ko.svg`, `new:assets/preview/flags/pl.svg`, `new:assets/preview/flags/pt.svg`, `new:assets/preview/flags/ru.svg`, `new:assets/preview/flags/tr.svg`, `new:assets/preview/flags/uk.svg`, `new:assets/preview/flags/zh-cn.svg`, `new:assets/preview/flags/zh-tw.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Copy all flag SVGs from the sibling portfolio and the installed simple-icons technology SVGs; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
 - acceptance:
@@ -84,7 +84,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S2 — Make code templates and data presets portable named records
 - **Status**: done
 - **DependsOn**: [S1]
-- **Files**: `tools/scripts/preview/ui/examples.ui.ts`, `tools/scripts/preview/ui/repeat-presets.ui.ts`, `new:tools/scripts/preview/ui/data-presets.ui.ts`, `new:tools/scripts/preview/ui/template-manager.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `tools/scripts/preview/repeat.spec.ts`
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Introduce one normalized template store and one separate data-preset store. Normalize names with Unicode-aware trim + uppercase for uniqueness. Actual is a volatile editor snapshot, not a saved duplicate. Imports return a parsed record for the UI to apply to Actual; duplicate names remain rejected unless the user explicitly updates.
 - acceptance:
@@ -99,7 +99,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S3 — Add inline/external SDK source sets and local media records
 - **Status**: done
 - **DependsOn**: [S2]
-- **Files**: `tools/scripts/preview/ui/sdk-examples.ui.ts`, `new:tools/scripts/preview/ui/sdk-files.ui.ts`, `new:tools/scripts/preview/ui/media.ui.ts`, `tools/scripts/preview/ui/highlight.ui.ts`, `new:tools/scripts/preview/sdk-media.spec.ts`
+- **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Represent SDK snippets as source sets: inline code versus separate main/html/style/data/image files. PHP examples clearly show yampdf/yampdf Composer setup. Images are local data URLs for in-browser preview only, with stable ids usable from item.image or asset('logo'). Exported archives may carry data URLs; arbitrary filesystem paths are never read by the browser.
 - acceptance:
@@ -114,7 +114,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S4 — Integrate the preview studio and prove the real browser/export behavior
 - **Status**: done
 - **DependsOn**: [S1, S2, S3]
-- **Files**: `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/ui/index.html`, `tools/scripts/preview/ui/style.css`, `tools/scripts/preview/ui/i18n.ui.ts`, `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep document templates, data presets, media and draft/final PDF state separate. Manager lists show Actual first plus every applicable built-in and saved preset. Real browser checks at 1440x900 and 390x844 cover modal fit, focus, collisions, import/export/delete/update, stable measurements, and export controls. A completed /api/render makes the PDF exportable independently of a later inspect or live-preview draft failure.
 - acceptance:
@@ -133,7 +133,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
 - **Status**: done
 - **DependsOn**: [S4]
-- **Files**: `tools/scripts/preview/preview.script.ts`, `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/app.ui.ts`, `tools/scripts/preview/preview.spec.ts`, `tools/scripts/preview/design.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Add GET /api/session and use the in-memory final PDF as a recoverable session resource: refresh initializes final export state and measurements from that final before it starts a draft. Cache and reuse one PDF.js loading task per PDF revision, keep the current canvases mounted until a complete replacement is ready, update zoom/fit immediately from page geometry, and debounce crisp rasterization. Inspect remains a separate concern: an inspect failure cannot revoke exportability of real PDF bytes. Draft requests never replace the final session.
 - acceptance:
@@ -149,7 +149,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S6 — Move the preview into apps/ with Preact and SCSS
 - **Status**: done
 - **DependsOn**: [S4, S5]
-- **Files**: `package.json`, `bun.lock`, `tsconfig.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/fixtures.script.ts`, `.github/workflows/pr.yml`, `releases/components.json`, `releases/compatibility.json`, `docs/planning/ROADMAP.md`, `docs/versioning.md`, `docs/delendai/AGENT-BOOTSTRAP.md`, `docs/delendai/PROJECT-POLICY.md`, `new:apps/preview/package.json`, `new:apps/preview/public/index.html`, `del:tools/scripts/preview/ui/index.html`, `new:apps/preview/src/server/preview.script.ts`, `del:tools/scripts/preview/preview.script.ts`, `del:tools/scripts/preview/native.helper.ts`, `new:apps/preview/src/client/app.ui.tsx`, `del:tools/scripts/preview/ui/app.ui.ts`, `new:apps/preview/src/client/styles/style.scss`, `del:tools/scripts/preview/ui/style.css`, `new:apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/components/sdk-panel.component.tsx`, `new:apps/preview/src/client/dropdown.ui.ts`, `new:apps/preview/src/client/examples.ui.ts`, `new:apps/preview/src/client/footer.ui.ts`, `new:apps/preview/src/client/format.ui.ts`, `new:apps/preview/src/client/highlight.ui.ts`, `new:apps/preview/src/client/i18n.ui.ts`, `new:apps/preview/src/client/icons.ui.ts`, `new:apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/page-size.ui.ts`, `new:apps/preview/src/client/pdfjs.d.ts`, `new:apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/repeat-presets.ui.ts`, `new:apps/preview/src/client/sdk-examples.ui.ts`, `new:apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/style-compiler.ui.ts`, `new:apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-presets.ui.ts`, `del:tools/scripts/preview/ui/dropdown.ui.ts`, `del:tools/scripts/preview/ui/examples.ui.ts`, `del:tools/scripts/preview/ui/footer.ui.ts`, `del:tools/scripts/preview/ui/format.ui.ts`, `del:tools/scripts/preview/ui/highlight.ui.ts`, `del:tools/scripts/preview/ui/i18n.ui.ts`, `del:tools/scripts/preview/ui/icons.ui.ts`, `del:tools/scripts/preview/ui/media.ui.ts`, `del:tools/scripts/preview/ui/page-size.ui.ts`, `del:tools/scripts/preview/ui/pdfjs.d.ts`, `del:tools/scripts/preview/ui/pdfview.ui.ts`, `del:tools/scripts/preview/ui/repeat-presets.ui.ts`, `del:tools/scripts/preview/ui/sdk-examples.ui.ts`, `del:tools/scripts/preview/ui/sdk-files.ui.ts`, `del:tools/scripts/preview/ui/style-compiler.ui.ts`, `del:tools/scripts/preview/ui/template-manager.ui.ts`, `del:tools/scripts/preview/ui/data-presets.ui.ts`, `new:apps/preview/tests/view-source.helper.ts`, `new:apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/dropdown.spec.ts`, `new:apps/preview/tests/editor.spec.ts`, `new:apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/reader.spec.ts`, `del:tools/scripts/preview/preview.spec.ts`, `del:tools/scripts/preview/design.spec.ts`, `del:tools/scripts/preview/dropdown.spec.ts`, `del:tools/scripts/preview/editor.spec.ts`, `del:tools/scripts/preview/sdk-media.spec.ts`, `del:tools/scripts/preview/repeat.spec.ts`, `del:tools/scripts/preview/reader.spec.ts`
+- **Files**: `package.json`, `bun.lock`, `tsconfig.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/fixtures.script.ts`, `.github/workflows/pr.yml`, `releases/components.json`, `releases/compatibility.json`, `docs/planning/ROADMAP.md`, `docs/versioning.md`, `docs/delendai/AGENT-BOOTSTRAP.md`, `docs/delendai/PROJECT-POLICY.md`, `new:apps/preview/package.json`, `new:apps/preview/public/index.html`, `del:tools/scripts/preview/ui/index.html`, `new:apps/preview/src/server/preview.script.ts`, `del:tools/scripts/preview/preview.script.ts`, `del:tools/scripts/preview/native.helper.ts`, `new:apps/preview/src/client/app.ui.tsx`, `del:tools/scripts/preview/ui/app.ui.ts`, `new:apps/preview/src/client/styles/style.scss`, `del:tools/scripts/preview/ui/style.css`, `new:apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/dropdown.ui.ts`, `new:apps/preview/src/client/examples.ui.ts`, `new:apps/preview/src/client/footer.ui.ts`, `new:apps/preview/src/client/format.ui.ts`, `new:apps/preview/src/client/highlight.ui.ts`, `new:apps/preview/src/client/i18n.ui.ts`, `new:apps/preview/src/client/icons.ui.ts`, `new:apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/page-size.ui.ts`, `new:apps/preview/src/client/pdfjs.d.ts`, `new:apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/repeat-presets.ui.ts`, `new:apps/preview/src/client/sdk-examples.ui.ts`, `new:apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/style-compiler.ui.ts`, `new:apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-presets.ui.ts`, `del:tools/scripts/preview/ui/dropdown.ui.ts`, `del:tools/scripts/preview/ui/examples.ui.ts`, `del:tools/scripts/preview/ui/footer.ui.ts`, `del:tools/scripts/preview/ui/format.ui.ts`, `del:tools/scripts/preview/ui/highlight.ui.ts`, `del:tools/scripts/preview/ui/i18n.ui.ts`, `del:tools/scripts/preview/ui/icons.ui.ts`, `del:tools/scripts/preview/ui/media.ui.ts`, `del:tools/scripts/preview/ui/page-size.ui.ts`, `del:tools/scripts/preview/ui/pdfjs.d.ts`, `del:tools/scripts/preview/ui/pdfview.ui.ts`, `del:tools/scripts/preview/ui/repeat-presets.ui.ts`, `del:tools/scripts/preview/ui/sdk-examples.ui.ts`, `del:tools/scripts/preview/ui/sdk-files.ui.ts`, `del:tools/scripts/preview/ui/style-compiler.ui.ts`, `del:tools/scripts/preview/ui/template-manager.ui.ts`, `del:tools/scripts/preview/ui/data-presets.ui.ts`, `new:apps/preview/tests/view-source.helper.ts`, `new:apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/dropdown.spec.ts`, `new:apps/preview/tests/editor.spec.ts`, `new:apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/reader.spec.ts`, `del:tools/scripts/preview/preview.spec.ts`, `del:tools/scripts/preview/design.spec.ts`, `del:tools/scripts/preview/dropdown.spec.ts`, `del:tools/scripts/preview/editor.spec.ts`, `del:tools/scripts/preview/sdk-media.spec.ts`, `del:tools/scripts/preview/repeat.spec.ts`, `del:tools/scripts/preview/reader.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The preview is a runnable developer application, so its client, local server and tests move together to apps/preview instead of living under tools/scripts. core/ remains the Rust library, bindings/ remain language adapters, and tools/ contains repository tooling only. The app uses Preact as the lightweight UI runtime, Sass as the SCSS source compiler, a private app package, Bun.build for generated JavaScript, and the existing loopback server as development infrastructure. The root package keeps the owner-facing bun run preview command. No app.js or style.css artifact is committed; the server compiles and serves both in memory.
 - acceptance:
@@ -162,11 +162,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: claude-haiku-4.5
 - review-reviewer: gpt-5.6-luna
 - review-log: approved by gpt-5.6-luna — verified at 61a86222c56e, validate exit 0 and tests 102/102 claimed, no recorded run cited; acceptance 5/5: (1) Independent final review: bunx tsc --noEmit exited 0. (2) Final review checkout ran 102 pass / 0 fail across 7 files, including Preact ownership and the full browser export/viewer flows. (3) Both 1440x900 and 390x844 browser flows passed; tracked-artifact scan was empty, Preact mounts were present, and Sass compiled in memory. (4) The app-local server served the Preact shell, worker, fonts and CSS; a fresh archive install resolved pdfjs from apps/preview/node_modules with the worker pres… (5) Concurrent cargo build plus bun run validate both exited 0; generated-artifact check and tracked scan were clean. — Approved after Codex reran the final candidate and verified the two prior P1 fixes.
+- shipped-in: `ca0dcf9f9309`
 
 ### S7 — Reframe editor, status and viewer as one non-generic workspace
 - **Status**: done
 - **DependsOn**: [S4, S5, S6]
-- **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/footer-status.component.tsx`, `apps/preview/src/client/components/viewer-progress.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/package.json`, `package.json`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/footer-status.component.tsx`, `apps/preview/src/client/components/viewer-progress.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/package.json`, `package.json`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: Remove the standalone spinner and put the translated changes-applied/updating/error badge in the footer immediately to the right of engine health in a reserved-width flex slot. Render activity as an absolute border overlay around the PDF viewer: a token-colored segment travels clockwise while working, idle settles on the normal border, failure settles in the themed danger color, and no state changes element dimensions. Replace the Options foldout with Code/Options tabs in the editor header before the render action. Put the example selector and all render options in Options, while the SDK selector is left-aligned, inline/files tabs right-aligned, and usage title left / setup text right with ellipsis on the following row. Make the header visually integrated by removing its separate card border, surface and floating treatment while preserving contrast and sticky behavior only where it improves use. Keep Sass as a preview runtime dependency and make the owner-facing preview/test aliases synchronize the frozen workspace lock before delegating to apps/preview; validation resolves and verifies the root aliases, Sass classification and workspace-local targets so stale post-migration node_modules cannot break package-script access.
 - acceptance:
@@ -179,6 +180,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
+- shipped-in: `4964eeb02a67`
 
 ### S8 — Make icon assets theme-native and modal actions consistent
 - **Status**: done
@@ -195,6 +197,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
+- shipped-in: `95d7f3e07060`
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
 - **Status**: done
@@ -212,11 +215,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
+- shipped-in: `b25b53f39990`
 
 ### S10 — Show SDK examples as truthful server and client consumers
 - **Status**: done
 - **DependsOn**: [S3, S4, S7, S8, S9, S6]
-- **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
 - **Decisions**: Replace Node/Bun-versus-browser labeling with TS/JS server and TS/JS client, plus PHP server, Python server and C job/ABI examples. Server examples call the public YamPdf bindings exactly as shipped; client examples call the explicitly-local preview HTTP endpoint and say so. Browser code is not called a native browser YamPdf SDK because none exists. Inline/files modes are different views of one canonical resolved renderBatch/render job, generated from the contract and binding shapes. Remove hand-authored divergent snippets; examples come from one registry that consumes the current resolved job and binding API surface. The app caches only explicitly resolved server projection jobs so examples never imply an unrun PHP/Python projection produced PDF or documents.
 - acceptance:
@@ -228,6 +232,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
+- shipped-in: `0fc3ff73045f`
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: done
@@ -244,6 +249,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Independent full preview gate passed 137/137 (3610 assertions); preview.spec/session and inspect rows, reload restore, draft retention and complete-template sn… (2) Independent browser.spec passed 3/3 (13 assertions); both viewports sampled nonblank canvas pixels through reload/hot reload/tabs/templates, distinct fit modes… (3) Server-down scenario stopped and restarted the loopback host on the same origin, preserved the same page/draft token, rendered a nonblank final PDF, and left n… (4) Independent aggregate 137/137, 3610 assertions, tsc exit 0, validate PASS, diff/check clean and no worktree Chrome processes; the old reader static drift was r… — Approved by independent gpt-6-luna review at current delivered S11 merge; no code findings.
+- shipped-in: `5212d3d0f3a6`
 
 ### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
 - **Status**: done
@@ -260,6 +266,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
+- shipped-in: `190adaf2ab36`
 
 ### S13 — Store and preview complete workspace templates
 - **Status**: done
@@ -276,6 +283,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) Independent current-state editor 22/22 (710 assertions) plus repeat 11/11 (211 assertions), including complete workspace/media round-trips and legacy preservat… (2) Independent preview 39/39 (1742 assertions), including template manager snapshot/application/import and exact export behavior. (3) Independent design 16/16 (279 assertions) at 1440x900, 390x844 and short desktop; template/modal readable, reachable and no overflow. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S13 at current delivered state c5fac91.
+- shipped-in: `10e4d069e841`
 
 ### S14 — Unify the PDF document state and make repeat order explicit
 - **Status**: done
@@ -292,6 +300,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 74/74 claimed, no recorded run cited; acceptance 4/4: (1) Independent document-state 8/8, 25 assertions, covering one store, immutable revisions, dirty fingerprints and legacy migration. (2) Independent repeat 11/11 (211 assertions) and preview 39/39 (1742 assertions); real 3-page and interleaved projection PDFs passed physical page-order/measureme… (3) Design 16/16 (279 assertions) at desktop/mobile/short, including persistent tabs, repeat controls, no operation selector and stable state. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S14 at current delivered state c5fac91.
+- shipped-in: `548b32fdcb67`
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
 - **Status**: done
@@ -308,6 +317,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent editor 22/22 (710 assertions), including complete templates, formatting, identity-adjacent serialization and stable imports. (2) Independent preview 39/39 (1742 assertions), header selection auto-renders/formats, last selection wins and Open/Download bytes are identical. (3) Design 16/16 (279 assertions) at desktop/mobile/short; adjacency, translated dirty tooltip and zero-layout-shift passed. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S15 at current delivered state c5fac91.
+- shipped-in: `716031727e32`
 
 ### S16 — Make data presets template-aware, previewable and explicitly undefined
 - **Status**: done
@@ -324,6 +334,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 4/4: (1) Independent repeat 11/11 (211 assertions), including Undefined/global filtering, template compatibility and apply refusal. (2) Independent preview 39/39 (1742 assertions), manager snapshots, names, volatile state and applied-record behavior passed. (3) Independent design 16/16 (279 assertions), including mobile/desktop alignment, readable previews and action reachability/no overlap. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S16 at current delivered state c5fac91.
+- shipped-in: `250d45d6f369`
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
 - **Status**: done
@@ -339,6 +350,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent preview 39/39 (1742 assertions), including absent Save/Export/Integrations surfaces and byte-identical Open/Download. (2) Independent design 16/16 (279 assertions) plus preview browser scenarios proved fit modes, zoom bounds, same-frame geometry and nonblank pixels at 1440/390. Th… (3) Independent validate exit 0 and no generated JS/CSS artifacts. — Independent gpt-6-luna review approved S17 at c5fac91; final consolidated browser.spec coverage is reserved for S11 per proposal notes.
+- shipped-in: `1b8c8ac6134f`
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
 - **Status**: done
@@ -354,6 +366,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent design 16/16 (279 assertions) at 1440/390/short with stable geometry, one control cluster, shared technology colors, no clipping or overlap; consol… (2) Independent preview 39/39 (1742 assertions), including formatted immediate final renders, byte-identical Open/Download, no Save action and last-input-wins chec… (3) Independent validate exit 0; Preact/SCSS ownership and no generated JS/CSS checks passed. — Independent gpt-6-luna review approved S18 at c5fac91; browser.spec consolidation is reserved for S11.
+- shipped-in: `2b3ca00385a7`
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
 - **Status**: done
@@ -370,6 +383,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent review: 22/22 tests, 710 assertions; exactly 18 v3 archives, all unique/bilingual/complete, all aliases resolve and no HTTP URLs. (2) Independent review: 39/39 tests, 1742 assertions; each of 18 canonical templates produced a bounded %PDF with positive page boxes, unresolved aliases absent, d… (3) Independent review: design/browser gate passed with 18 cards, at least 12 decoded image previews and no clipping/overflow at 1440x900, 390x844 and short deskto… (4) Independent review: validate and typecheck exited 0; six local 1200x800 WebPs are below 100 KB, RIFF/WebP validated, and editor suite proves every alias is ref… — Approved by independent gpt-6-luna review unit.
+- shipped-in: `c5fac91f6b96`
 
 ## dependency graph
 
