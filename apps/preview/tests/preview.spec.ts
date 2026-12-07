@@ -300,6 +300,7 @@ describe('preview server (localhost only, real core)', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const serverText = readFileSync(join(import.meta.dir, '../src/server/preview.script.ts'), 'utf8');
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
+		const viewText = readPreviewViewSource();
 		const appPackage = JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
 		expect(appPackage.dependencies.preact).toBeTruthy();
 		expect(appPackage.dependencies.sass).toBeTruthy();
@@ -308,14 +309,15 @@ describe('preview server (localhost only, real core)', () => {
 		for (const component of ['EditorComponent', 'PdfViewerComponent', 'TemplateWorkspaceComponent', 'DataPresetDialog']) {
 			expect(appText).toContain(`render(<${component} />`);
 		}
-		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'sdk-panel.component.tsx', 'modal-actions.component.tsx']) {
+		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'modal-actions.component.tsx']) {
 			expect(existsSync(join(import.meta.dir, '../src/client/components', component))).toBe(true);
 		}
 		const modalActionsText = readFileSync(join(import.meta.dir, '../src/client/components/modal-actions.component.tsx'), 'utf8');
 		expect(modalActionsText).toContain('modal-actions-start');
 		expect(modalActionsText).toContain('modal-action-cancel');
 		expect(modalActionsText).toContain('modal-action-confirm');
-		expect(shellText).toContain('data-modal-actions=""');
+		expect(viewText).toContain('data-modal-actions=');
+		expect(shellText).not.toContain('data-modal-actions=');
 		expect(shellText).not.toContain('id="render"');
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
@@ -346,10 +348,9 @@ describe('preview server (localhost only, real core)', () => {
 			};
 			const byId = (id) => document.getElementById(id);
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
-			await waitFor(() => !byId('save').disabled && document.querySelector('#pages canvas'));
+			await waitFor(() => !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled') && document.querySelector('#pages canvas'));
 			const revisionAtRestore = (await fetch('/api/session').then((response) => response.json())).revision;
-			const restoredOnLoad = !byId('save').disabled
-				&& !byId('openPdf').classList.contains('disabled')
+			const restoredOnLoad = !byId('openPdf').classList.contains('disabled')
 				&& !byId('downloadPdf').classList.contains('disabled')
 				&& !byId('measurementState').hidden;
 			const canvas = document.querySelector('#pages canvas');
@@ -377,7 +378,7 @@ describe('preview server (localhost only, real core)', () => {
 			css.value += '\\nmain{outline:1px solid #E63946}';
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			await waitFor(() => byId('measurementState').textContent.includes('Previous') || byId('measurementState').textContent.includes('anterior'));
-			const draftReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const draftReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const browserFetch = window.fetch.bind(window);
 			let previewRequests = 0;
 			let staleHeld = false;
@@ -441,7 +442,7 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => byId('render').disabled);
 			await waitFor(() => !byId('render').disabled);
 			window.fetch = browserFetch;
-			const commitFailureReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const commitFailureReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const inline = await fetch('/api/pdf');
 			const download = await fetch('/api/pdf?download=1');
 			const inlineBytes = new Uint8Array(await inline.arrayBuffer());
@@ -736,19 +737,20 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
 		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(0);
 		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel is-open"');
-		for (const id of ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport', 'editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel', 'editorExportPanel']) {
+		for (const id of ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
+		for (const removed of ['editorTabExport', 'editorExportPanel']) expect(htmlText).not.toContain(`id="${removed}"`);
 		expect(htmlText).not.toContain('id="codeFoldoutContent"');
 		expect(htmlText).not.toContain('id="cssFoldoutContent"');
 		expect(htmlText).toContain("localStorage.setItem('yampdf-editor-tab'");
 		expect(htmlText).toContain("localStorage.getItem('yampdf-editor-tab')");
-		for (const panel of ['editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel', 'editorExportPanel']) {
+		for (const panel of ['editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel']) {
 			expect(htmlText).toContain(`aria-controls="${panel}"`);
 		}
-		expect(htmlText).toContain('id="exportSave"');
-		expect(htmlText).toContain('id="exportOpen"');
-		expect(htmlText).toContain('id="exportDownload"');
+		for (const removed of ['exportSave', 'exportOpen', 'exportDownload', 'saveDialog', 'sdkModeTabs', 'sdkExampleTitle', 'sdkExample']) {
+			expect(htmlText).not.toContain(`id="${removed}"`);
+		}
 		expect(shellText).not.toContain('id="examples"');
 		const templateStart = htmlText.indexOf('id="examples"');
 		const optionsPanelStart = htmlText.indexOf('id="editorOptionsPanel"');
@@ -782,16 +784,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
 		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
 		expect(htmlText).toContain('data-i18n="saveWorkspaceTemplate"');
-		expect(htmlText.indexOf('id="sdkLang"')).toBeLessThan(htmlText.indexOf('id="sdkModeTabs"'));
-		expect(htmlText.indexOf('id="sdkModeTabs"')).toBeLessThan(htmlText.indexOf('id="sdkExampleTitle"'));
-		for (const id of ['sdkModeInline', 'sdkModeFiles', 'sdkFileTabs', 'sdkSetup', 'sdkExample']) {
-			expect(htmlText).toContain(`id="${id}"`);
-		}
+		expect(htmlText).toContain('className="field data-runtime-field"');
+		expect(htmlText).toContain('id="sdkLang"');
 		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
 		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
 		expect(htmlText).toMatch(/class(?:Name)?="result-body"/);
 		expect(htmlText).toMatch(/class(?:Name)?="measure-rail"/);
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
@@ -855,7 +854,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(nonZeroTracking).toEqual([]);
 	});
 	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
-		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport'] as const) {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabStyles', 'editorTabData', 'editorTabOptions'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
@@ -870,7 +869,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const htmlText = readPreviewViewSource();
 		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
 		expect(dirty).toContain('finalPdfReady = finalPdf !== null');
-		expect(dirty).toContain('saveBtn.disabled = !finalPdfReady');
+		expect(dirty).toContain('setViewerEnabled(Boolean(lastPdf), finalPdfReady)');
+		expect(dirty).not.toContain('saveBtn');
 		expect(dirty).toContain('renderMeasures()');
 		expect(dirty).not.toContain('lastMeasures = null');
 		expect(dirty).not.toContain("measures.innerHTML = ''");
@@ -912,10 +912,11 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const loadExample = appText.slice(appText.indexOf('function loadExample'), appText.indexOf('function templateRecordName'));
 		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
 		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
-		expect(loadExample).not.toContain('applyRepeatPreset');
+		expect(loadExample).toContain('applyRepeatPreset(suggested, false)');
+		expect(loadExample).not.toContain('applyRepeatPreset(suggested, true)');
 		// The template library lists the built-in templates with the saved ones.
 		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, allExamples(storage))');
-		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage))');
+		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null)');
 		expect(templateImport).toContain('applyTemplateToActual(actual)');
 		expect(templateImport).toContain('exampleDialog.close()');
 		expect(dataImport).toContain('dataDialog.close()');
@@ -928,15 +929,15 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dataSave).not.toContain('repeatDataTa.value');
 		expect(dataSave).not.toContain('repeatTemplateTa.value');
 	});
-	test('SDK tabs render inline and external file source sets', () => {
+	test('SDK source sets remain truthful without mounting an integrations UI', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
-		expect(appText).toContain('sdkSourceSet(');
-		expect(appText).toContain('await buildRepeatJob(false) as NeutralJob | null');
-		expect(appText).toContain('lastResolvedServerProjectionJob');
-		expect(appText).toContain('sdkSourceSet(sdkLangSel.value as SdkLanguage, sdkMode, job)');
-		expect(appText).toContain("sdkMode = button.dataset.sdkMode as SdkSourceMode");
-		expect(appText).toContain('renderSdkFileTabs');
-		expect(appText).toContain("t('sdkSetupLabel', lang)");
+		const sourceRegistry = readFileSync(join(import.meta.dir, '../src/client/sdk-source.registry.ts'), 'utf8');
+		const sourceFiles = readFileSync(join(import.meta.dir, '../src/client/sdk-files.ui.ts'), 'utf8');
+		expect(sourceRegistry).toContain('buildSdkSourceSet');
+		expect(sourceFiles).toContain('sdkSourceSet');
+		expect(appText).not.toContain('renderSdkFileTabs');
+		expect(appText).not.toContain('sdkMode');
+		expect(appText).not.toContain('sdkExampleEl');
 	});
 	test('SDK examples expose real import/use code in every selectable language', () => {
 		const source = { contractVersion: 0, html: '<main>Hi</main>', styles: [{ type: 'css', content: '@page{size:A4}' }], size: 'A4' } as const;

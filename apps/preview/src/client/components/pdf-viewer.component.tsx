@@ -18,7 +18,6 @@ export function PdfViewerComponent() {
 							<button id="resetView" className="icon-btn" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
 							<span className="vsep" aria-hidden="true" />
 							<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
-							<button id="save" className="icon-btn" data-i18n-title="saveBtn" data-i18n-aria-label="saveBtn" title="Save PDF…" aria-label="Save PDF…" disabled><span className="button-icon" data-ui-icon="save" /></button>
 							<a id="openPdf" className="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
 							<a id="downloadPdf" className="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
 						</div>

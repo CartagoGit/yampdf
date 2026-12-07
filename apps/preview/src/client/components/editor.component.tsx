@@ -1,15 +1,13 @@
 import { useState } from 'preact/hooks';
 import { DataWorkspaceComponent } from './data-workspace.component.tsx';
-import { SdkPanelComponent } from './sdk-panel.component.tsx';
 
-type EditorTab = 'html' | 'styles' | 'data' | 'options' | 'export';
-const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'options', 'export'];
+type EditorTab = 'html' | 'styles' | 'data' | 'options';
+const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'options'];
 const TAB_IDS: Record<EditorTab, string> = {
 	html: 'editorTabHtml',
 	styles: 'editorTabStyles',
 	data: 'editorTabData',
 	options: 'editorTabOptions',
-	export: 'editorTabExport',
 };
 
 function initialEditorTab(): EditorTab {
@@ -49,7 +47,6 @@ export function EditorComponent() {
 					<button id="editorTabStyles" type="button" role="tab" data-i18n="editorTabStyles" aria-controls="editorStylesPanel" aria-selected={activeTab === 'styles'} tabIndex={activeTab === 'styles' ? 0 : -1} onClick={() => selectTab('styles')}>Styles</button>
 					<button id="editorTabData" type="button" role="tab" data-i18n="editorTabData" aria-controls="editorDataPanel" aria-selected={activeTab === 'data'} tabIndex={activeTab === 'data' ? 0 : -1} onClick={() => selectTab('data')}>Data</button>
 					<button id="editorTabOptions" type="button" role="tab" data-i18n="editorTabOptions" aria-controls="editorOptionsPanel" aria-selected={activeTab === 'options'} tabIndex={activeTab === 'options' ? 0 : -1} onClick={() => selectTab('options')}>Options</button>
-					<button id="editorTabExport" type="button" role="tab" data-i18n="editorTabExport" aria-controls="editorExportPanel" aria-selected={activeTab === 'export'} tabIndex={activeTab === 'export' ? 0 : -1} onClick={() => selectTab('export')}>Export</button>
 				</div>
 				<div className="panel-actions editor-header-actions">
 					<label className="template-selector-field">
@@ -107,17 +104,6 @@ export function EditorComponent() {
 							<fieldset className="repeat-order-field"><legend data-i18n="repeatOrderLabel">Page order</legend><div className="segmented-control"><label><input id="repeatOrderSequential" name="repeatOrder" type="radio" value="sequential" checked /><span data-i18n="repeatOrderSequential">Whole documents</span></label><label><input id="repeatOrderInterleaved" name="repeatOrder" type="radio" value="interleaved" /><span data-i18n="repeatOrderInterleaved">Interleaved pages</span></label></div></fieldset>
 						</section>
 					</div>
-				</section>
-				<section id="editorExportPanel" className="editor-tab-panel export-tab-panel" role="tabpanel" aria-labelledby="editorTabExport" hidden={activeTab !== 'export'}>
-					<div className="export-actions" aria-labelledby="exportPanelTitle">
-						<h3 id="exportPanelTitle" data-i18n="exportPanel">Export PDF</h3>
-						<div className="export-action-row">
-							<button id="exportSave" className="icon-text-btn" type="button" disabled><span className="button-icon" data-ui-icon="save" /><span data-i18n="saveBtn">Save PDF</span></button>
-							<button id="exportOpen" className="ghost icon-text-btn" type="button" disabled><span className="button-icon" data-ui-icon="external-link" /><span data-i18n="openPdfTitle">Open in browser PDF viewer</span></button>
-							<button id="exportDownload" className="ghost icon-text-btn" type="button" disabled><span className="button-icon" data-ui-icon="download" /><span data-i18n="downloadTitle">Download PDF</span></button>
-						</div>
-					</div>
-					<SdkPanelComponent />
 				</section>
 				<p id="status" className="status" role="status" aria-live="polite" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
 			</div>
