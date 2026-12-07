@@ -263,7 +263,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - shipped-in: `5212d3d0f3a6`
 
 ### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S10]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/hot-reload.spec.ts`
 - **Gate**: e2e
@@ -273,11 +273,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
 - shipped-in: `190adaf2ab36`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Final `bun test apps/preview/tests/*.spec.ts --bail` passed 137/137 with 3610 assertions; hot-reload coverage rebuilt and reloaded live TSX/SCSS without restar… (2) The final 1440x900 and 390x844 design/browser coverage passed keyboard, reduced-motion, state-retention, animation and no-clipping checks. S17 later removed th… (3) Final preview/browser coverage passed render, formatting, data/projection, modal and exact Open/Download delivery after view changes. The obsolete Export view … (4) `bunx tsc --noEmit` exited 0 and `bun run validate` reported PASS at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; no product files differ from 5212 in current dev…
 
 ### S13 — Store and preview complete workspace templates
 - **Status**: review
