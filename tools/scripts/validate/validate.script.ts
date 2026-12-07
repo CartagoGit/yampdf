@@ -327,17 +327,24 @@ function checkShortcuts(): void {
 	// owner-facing commands are package.json shortcuts to real tool paths.
 	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
 	const scripts = pkg.scripts ?? {};
-	const previewPkg = JSON.parse(readFileSync(join(root, 'apps/preview/package.json'), 'utf8')) as { scripts?: Record<string, string> };
+	const previewPkg = JSON.parse(readFileSync(join(root, 'apps/preview/package.json'), 'utf8')) as {
+		scripts?: Record<string, string>;
+		dependencies?: Record<string, string>;
+		devDependencies?: Record<string, string>;
+	};
 	const previewScripts = previewPkg.scripts ?? {};
+	if (!previewPkg.dependencies?.sass || previewPkg.devDependencies?.sass) {
+		fail('apps/preview/package.json', 'sass must be an app runtime dependency');
+	}
 	const delegated: Record<string, { command: string; script: string; target: string; path: string }> = {
 		preview: {
-			command: 'bun run --cwd apps/preview dev',
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview dev',
 			script: 'dev',
 			target: 'src/server/preview.script.ts',
 			path: 'apps/preview/src/server/preview.script.ts',
 		},
 		'test:preview': {
-			command: 'bun run --cwd apps/preview test',
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview test',
 			script: 'test',
 			target: 'tests/*.spec.ts',
 			path: 'apps/preview/tests',

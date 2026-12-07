@@ -251,7 +251,8 @@ describe('preview server (localhost only, real core)', () => {
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		const appPackage = JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
 		expect(appPackage.dependencies.preact).toBeTruthy();
-		expect(appPackage.devDependencies.sass).toBeTruthy();
+		expect(appPackage.dependencies.sass).toBeTruthy();
+		expect(appPackage.devDependencies.sass).toBeUndefined();
 		expect(appText).toContain("from 'preact'");
 		for (const component of ['EditorComponent', 'PdfViewerComponent', 'TemplateWorkspaceComponent', 'DataPresetDialog']) {
 			expect(appText).toContain(`render(<${component} />`);
