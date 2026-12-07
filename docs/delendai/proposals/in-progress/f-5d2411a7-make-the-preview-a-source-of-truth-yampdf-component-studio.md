@@ -282,7 +282,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun run validate` exits 0."
 
 ### S16 — Make data presets template-aware, previewable and explicitly undefined
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13, S17]
 - **Files**: `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/tests/planner_parity_spec.rs`
 - **Gate**: e2e
@@ -292,6 +292,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves manager selection shows the saved name/data/projection, volatile selection stays Undefined, and previews correspond to the applied record."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves Manage is aligned to the selector, previews are readable, and modal/editor actions do not overlap."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
 - **Status**: pending
