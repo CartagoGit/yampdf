@@ -116,7 +116,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 1/1: (1) Independent final gpt-6-luna review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d passed `bun test apps/preview/tests/*.spec.ts --bail`: 137/137 with 3610 assert…
 
 ### S4 — Integrate the preview studio and prove the real browser/export behavior
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2, S3]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -127,12 +127,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error."
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":609436,"agent":"claude-haiku-4.5","at":"2026-12-05T23:37:07.436Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S4/turn-the-preview-into-a-portable-template-and","wallMs":1911436}
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: minimax-m3.1-flash
 - review-history: requested_changes by gpt-6-luna — Acceptance item 2 is not met: bun test tools/scripts/preview/design.spec.ts --bail exits 0 with 13 passing tests, but these are static source assertions, not the required browser checks at 1440px and 390px. Reproduce by reading tools/scripts/preview/design.spec.ts:1-4 and running the command; it reads HTML/CSS/app source and checks substrings, with no browser or viewport setup. Add browser coverage proving both modals fit at both viewports, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable before approval.
 - review-history: resubmitted by mai-code-2 — resubmitted; answers the request above: Resubmitted after landing a6c5344; S4 now has real 1440/390 browser proofs and a preview.spec runtime export test.
 - review-history: approved by minimax-m3.1-flash — verified at a6c5344ba7fb, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 4/4: (1) Independent review unit ran 100 pass / 0 fail across 7 preview files. (2) Both real browser scenarios passed all modal-fit, one-scroll-surface, action-reachability, collision, import/export/delete/update/apply assertions. (3) Runtime browser smoke passed: controls remained enabled; /api/pdf and download returned 200, %PDF and byte-identical content. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all declared S4 acceptance criteria from independent execution.
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Final independent aggregate at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d passed 137/137 with 3610 assertions. Current editor/repeat/preview coverage proved Actu… (2) The final real-browser suite passed browser.spec 3/3 and the included 1440x900/390x844 design flows; modal containment, one scroll surface and template/data ac… (3) The final suite proved final Open and Download remain byte-exact and available while draft updates or inspect errors occur, with the final PDF/session retained… (4) Independent final review recorded `bunx tsc --noEmit` exit 0 and `bun run validate` PASS. The only current-develop diff after 5212 is proposal review metadata,…
 
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
 - **Status**: done
