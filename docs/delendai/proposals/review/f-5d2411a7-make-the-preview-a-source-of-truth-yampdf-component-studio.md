@@ -191,7 +191,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 5/5: (1) Final aggregate 137/137 with 3610 assertions included real-browser design coverage proving the footer status adjacency, reserved dimensions, absolute PDF progr… (2) The final 137/137 suite exercised the evolved persistent workspace views that supersede the original Code/Options pair; render/data/projection/SDK/header actio… (3) Independent 1440x900 and 390x844 browser/design coverage passed with stable header/tab/viewer geometry, no overlap or clipping, no card-in-card header shell, a… (4) The final review used the root preview/test entrypoints on frozen workspace dependencies; validate audited Sass classification, root aliases and app-local targ… (5) `bunx tsc --noEmit` exited 0 and `bun run validate` reported PASS at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; current develop has only proposal-ledger changes…
 
 ### S8 — Make icon assets theme-native and modal actions consistent
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S4, S5, S6, S7]
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -201,11 +201,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
 - shipped-in: `95d7f3e07060`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The final 137/137, 3610-assertion suite included all-theme design coverage showing SDK/style icons present before hover, native visibility in brand/light/dark,… (2) Current preview coverage within the 137/137 aggregate passed local-asset/preload checks, native-color flag checks and currentColor technology-mark checks, with… (3) The final 390x844 design/browser suite passed 3/3 browser scenarios and modal reachability. Shared Cancel/confirm/destructive/import/export primitives remained… (4) Independent final validation was PASS and `bunx tsc --noEmit` exited 0 at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d. Current develop after 5212 has only this pr…
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
 - **Status**: review
