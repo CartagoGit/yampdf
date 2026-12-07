@@ -383,13 +383,17 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		stateObserver.observe(byId('footerStatusMount'), { attributes: true, childList: true, subtree: true });
 		stateObserver.observe(byId('viewerProgressMount'), { attributes: true, childList: true, subtree: true });
 		captureStates();
-		click('editorTabCode');
-		byId('editorTabCode').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
-		await wait(30);
-		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'options';
-		const editorTabsKeyboard = byId('editorTabOptions').getAttribute('aria-selected') === 'true'
-			&& !byId('optionsFoldoutContent').hidden
-			&& byId('codeFoldoutContent').hidden;
+		click('editorTabHtml');
+		byId('editorTabHtml').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await wait(40);
+		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'styles';
+		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
+			&& !byId('editorStylesPanel').hidden
+			&& byId('editorHtmlPanel').hidden;
+		const fiveTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport']
+			.every((id) => Boolean(byId(id)));
+		const editorTabAnimation = getComputedStyle(byId('editorTabStyles'), '::after').transitionDuration;
+		const editorPanelAnimation = getComputedStyle(byId('editorStylesPanel')).animationName;
 		const statusInFooter = Boolean(byId('footerStatus')?.closest('.f-session-status')?.contains(byId('health')));
 		const healthRect = byId('health').getBoundingClientRect();
 		const footerStatusRect = byId('footerStatus').getBoundingClientRect();
@@ -402,6 +406,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
 		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
+		click('editorTabExport');
+		await wait(40);
 		const sdkLanguageRect = byId('sdkLang').closest('label').getBoundingClientRect();
 		const sdkModesRect = byId('sdkModeTabs').getBoundingClientRect();
 		const sdkTitleRect = byId('sdkExampleTitle').getBoundingClientRect();
@@ -445,7 +451,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& image.getAttribute('src').includes('/assets/preview/flags/')
 			&& getComputedStyle(image).filter === 'none');
 		languageDropdown.querySelector('.dd-btn').click();
-		click('editorTabCode');
+		click('editorTabStyles');
 		await wait(30);
 		const styleTechnologyMenuReady = inspectTechnologyMenu('styleType');
 		const technologyMarks = [
@@ -468,7 +474,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			});
 		}
 		document.documentElement.dataset.theme = originalIconTheme;
-		click('editorTabOptions');
+		click('editorTabData');
 		await wait(30);
 		const dataEditorRect = byId('repeatData').getBoundingClientRect();
 		const projectionEditorRect = byId('repeatTemplate').getBoundingClientRect();
@@ -496,6 +502,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
 
 		checkpoint('template');
+		click('editorTabOptions');
+		await wait(30);
 		setValue('html', '<main>Viewport actual</main>');
 		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
 		click('saveExample');
@@ -535,6 +543,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateDeleteWorked = ![...byId('templateList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported viewport'));
 		click('exampleCancel');
 		checkpoint('data');
+		click('editorTabData');
+		await wait(30);
 
 		setSelect('repeatMode', 'data');
 		click('manageData');
@@ -664,6 +674,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const finalExportReady = !byId('save').disabled
 			&& !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
+		click('editorTabExport');
+		await wait(30);
+		const exportControlsMirrorSession = !byId('exportSave').disabled
+			&& !byId('exportOpen').disabled
+			&& !byId('exportDownload').disabled;
 		const inlinePdf = await fetch('/api/pdf');
 		const downloadPdf = await fetch('/api/pdf?download=1');
 		const inlineBytes = new Uint8Array(await inlinePdf.arrayBuffer());
@@ -734,6 +749,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewport: [innerWidth, innerHeight],
 			editorTabPersists,
 			editorTabsKeyboard,
+			fiveTabsPresent,
+			editorTabAnimation,
+			editorPanelAnimation,
+			exportControlsMirrorSession,
 			statusInFooter,
 			footerStatusBesideHealth,
 			progressIsOverlay,
@@ -813,6 +832,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				viewport: [width, height],
 				editorTabPersists: true,
 				editorTabsKeyboard: true,
+				fiveTabsPresent: true,
+				exportControlsMirrorSession: true,
 				statusInFooter: true,
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
@@ -858,6 +879,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
 			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
+			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');
+			expect((result as { editorPanelAnimation: string }).editorPanelAnimation).toContain('editor-view-in');
 			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
 			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
 			for (const theme of ['brand', 'light', 'dark']) {

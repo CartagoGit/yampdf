@@ -8,7 +8,7 @@
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync } from 'node:fs';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
 // Engine status comes from the native engine-manager bin.
@@ -56,22 +56,58 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
 
-	// Build application transports in memory: TSX → /app.js and SCSS → /style.css.
-	const bundle = await Bun.build({
-		entrypoints: [join(HERE, '../client/app.ui.tsx')],
-		target: 'browser',
-		format: 'esm',
-		jsx: {
-			factory: 'h',
-			fragment: 'Fragment',
-			runtime: 'automatic',
-			importSource: 'preact',
-		},
-		minify: false,
-	});
-	if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-	const appJs = bundle.outputs[0]!;
-	const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+	async function buildClientAssets(): Promise<{ appJs: ArrayBuffer; styleCss: string }> {
+		const bundle = await Bun.build({
+			entrypoints: [join(HERE, '../client/app.ui.tsx')],
+			target: 'browser',
+			format: 'esm',
+			jsx: {
+				factory: 'h',
+				fragment: 'Fragment',
+				runtime: 'automatic',
+				importSource: 'preact',
+			},
+			minify: false,
+		});
+		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
+		const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+		return { appJs: await bundle.outputs[0]!.arrayBuffer(), styleCss: style.css };
+	}
+
+	let clientAssets = await buildClientAssets();
+	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+	const liveEncoder = new TextEncoder();
+	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+	let rebuildQueue = Promise.resolve();
+	const watchers: FSWatcher[] = [];
+
+	function notifyLiveClients(message: 'reload' | 'rebuild-error'): void {
+		const frame = liveEncoder.encode(`data: ${message}\n\n`);
+		for (const client of liveClients) {
+			try { client.enqueue(frame); }
+			catch { liveClients.delete(client); }
+		}
+	}
+
+	function scheduleClientRebuild(): void {
+		if (reloadTimer) clearTimeout(reloadTimer);
+		reloadTimer = setTimeout(() => {
+			reloadTimer = null;
+			rebuildQueue = rebuildQueue
+				.then(async () => {
+					clientAssets = await buildClientAssets();
+					notifyLiveClients('reload');
+				})
+				.catch((error) => {
+					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
+					notifyLiveClients('rebuild-error');
+				});
+		}, 50);
+	}
+
+	for (const source of [join(HERE, '../client'), join(HERE, '../../public')]) {
+		watchers.push(watch(source, { recursive: true }, scheduleClientRebuild));
+	}
 
 	function json(body: unknown, status = 200): Response {
 		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
@@ -112,10 +148,28 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
-					return new Response(appJs.stream(), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+					return new Response(clientAssets.appJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
 				}
 				if (url.pathname === '/style.css') {
-					return new Response(style.css, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+					return new Response(clientAssets.styleCss, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+				}
+				if (url.pathname === '/__preview/events') {
+					let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+					const stream = new ReadableStream<Uint8Array>({
+						start(controller) {
+							streamController = controller;
+							liveClients.add(controller);
+							controller.enqueue(liveEncoder.encode(': connected\n\n'));
+						},
+						cancel() {
+							if (streamController) liveClients.delete(streamController);
+						},
+					});
+					return new Response(stream, { headers: {
+						'content-type': 'text/event-stream; charset=utf-8',
+						'cache-control': 'no-cache, no-transform',
+						'connection': 'keep-alive',
+					} });
 				}
 				if (url.pathname === '/favicon.svg') {
 					// Canonical brand asset, referenced in place (policy §4: never copied).
@@ -267,7 +321,15 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	return {
 		port: server.port ?? opts.port ?? 4780,
 		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
-		stop() { server.stop(true); },
+		stop() {
+			if (reloadTimer) clearTimeout(reloadTimer);
+			for (const watcher of watchers) watcher.close();
+			for (const client of liveClients) {
+				try { client.close(); } catch {}
+			}
+			liveClients.clear();
+			server.stop(true);
+		},
 	};
 }
 
