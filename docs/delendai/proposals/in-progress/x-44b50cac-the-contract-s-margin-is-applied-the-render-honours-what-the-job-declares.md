@@ -37,7 +37,7 @@ An independent audit of the core read the contract and the render path and found
 - global_gate: lint
 
 ### S1 — A declared margin is applied to the rendered pages
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:core/tests/render_margin_spec.rs`
 - **Gate**: type
 - **Decisions**: The margin reaches Chromium's printToPDF as the four margin parameters (marginTop/Bottom/Left/Right), in points, converted with the SAME unit rules as the size. A job without `margin` keeps the current behaviour: zero margins, which is what the parity baselines record. A margin that does not fit the page is refused with a stable diagnostic: Chromium would otherwise silently produce a document whose content does not fit. The contract keeps its current shape — `margin` is already a valid field; this makes the code do what the contract says.
@@ -47,6 +47,8 @@ An independent audit of the core read the contract and the render path and found
   - "`cd core && cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, not only the first"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the parity specs that render without a margin are unchanged)"
 - shipped-in: `022b65f7dadf`
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — The margin is a recorded capability, not only a new test
 - **Status**: pending
