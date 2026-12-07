@@ -163,7 +163,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-5.6-luna — verified at 61a86222c56e, validate exit 0 and tests 102/102 claimed, no recorded run cited; acceptance 5/5: (1) Independent final review: bunx tsc --noEmit exited 0. (2) Final review checkout ran 102 pass / 0 fail across 7 files, including Preact ownership and the full browser export/viewer flows. (3) Both 1440x900 and 390x844 browser flows passed; tracked-artifact scan was empty, Preact mounts were present, and Sass compiled in memory. (4) The app-local server served the Preact shell, worker, fonts and CSS; a fresh archive install resolved pdfjs from apps/preview/node_modules with the worker pres… (5) Concurrent cargo build plus bun run validate both exited 0; generated-artifact check and tracked scan were clean. — Approved after Codex reran the final candidate and verified the two prior P1 fixes.
 
 ### S7 — Reframe editor, status and viewer as one non-generic workspace
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4, S5, S6]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/footer-status.component.tsx`, `apps/preview/src/client/components/viewer-progress.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/package.json`, `package.json`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -174,8 +174,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row."
   - "`bun run preview` and `bun run test:preview` synchronize the frozen workspace lock before delegating to apps/preview, and `bun run validate` proves Sass is a runtime dependency plus both root aliases and workspace-local targets resolve from a post-migration checkout."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
 
 ### S8 — Make icon assets theme-native and modal actions consistent
 - **Status**: review
