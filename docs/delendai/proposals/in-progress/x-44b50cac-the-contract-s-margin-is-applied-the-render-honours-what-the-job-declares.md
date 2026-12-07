@@ -38,7 +38,7 @@ An independent audit of the core read the contract and the render path and found
 
 ### S1 — A declared margin is applied to the rendered pages
 - **Status**: pending
-- **Files**: `new:core/tests/render_margin_spec.rs`
+- **Files**: `core/src/contract/job_contract.rs`, `core/tests/render_margin_spec.rs`
 - **Gate**: type
 - **Decisions**: The margin reaches Chromium's printToPDF as the four margin parameters (marginTop/Bottom/Left/Right), in points, converted with the SAME unit rules as the size. A job without `margin` keeps the current behaviour: zero margins, which is what the parity baselines record. A margin that does not fit the page is refused with a stable diagnostic: Chromium would otherwise silently produce a document whose content does not fit. The contract keeps its current shape — `margin` is already a valid field; this makes the code do what the contract says.
 - acceptance:
