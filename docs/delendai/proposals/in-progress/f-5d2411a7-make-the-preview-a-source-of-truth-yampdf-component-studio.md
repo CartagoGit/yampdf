@@ -273,7 +273,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) Independent current-state editor 22/22 (710 assertions) plus repeat 11/11 (211 assertions), including complete workspace/media round-trips and legacy preservat… (2) Independent preview 39/39 (1742 assertions), including template manager snapshot/application/import and exact export behavior. (3) Independent design 16/16 (279 assertions) at 1440x900, 390x844 and short desktop; template/modal readable, reachable and no overflow. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S13 at current delivered state c5fac91.
 
 ### S14 — Unify the PDF document state and make repeat order explicit
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S13, S6, S7, S8, S9, S10, S12]
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/src/render/planner_service.rs`, `core/src/pdf/pdf_service.rs`, `core/tests/planner_parity_spec.rs`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -283,8 +283,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/preview.spec.ts --bail` exits 0 and proves count/data generation, whole-document ordering and interleaved ordering against real multi-page PDF measurements with no duplicated or missing pages."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves no Operation selector remains, repeat controls are usable, and every tab retains the same PDF state."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 74/74 claimed, no recorded run cited; acceptance 4/4: (1) Independent document-state 8/8, 25 assertions, covering one store, immutable revisions, dirty fingerprints and legacy migration. (2) Independent repeat 11/11 (211 assertions) and preview 39/39 (1742 assertions); real 3-page and interleaved projection PDFs passed physical page-order/measureme… (3) Design 16/16 (279 assertions) at desktop/mobile/short, including persistent tabs, repeat controls, no operation selector and stable state. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S14 at current delivered state c5fac91.
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
 - **Status**: review
