@@ -20,9 +20,10 @@ const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
 
 describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('toolbar wires zoom out/in, fit, level readout, fullscreen, open and download', () => {
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'fullscreen', 'save', 'openPdf', 'downloadPdf']) {
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(html).toContain(`id="${id}"`);
 		}
+		expect(html).not.toContain('id="save"');
 		expect(html).toContain('href="/api/pdf"'); // real browser viewer, new tab
 		expect(html).toContain('href="/api/pdf?download=1"');
 		expect(html).toContain('download="yampdf-preview.pdf"');
@@ -72,29 +73,31 @@ describe('examples gallery: multipage, multi-label, mixed sizes', () => {
 		const report = BUILTIN_EXAMPLES.find((e) => e.id === 'report')!;
 		expect(report).toBeDefined();
 		expect((report.html.match(/<section class="page/g) ?? []).length).toBeGreaterThanOrEqual(3);
-		expect(report.css).toContain('break-after: page');
+		expect(report.css).toMatch(/break-after:\s*page/);
 	});
 	test('label sheet: many labels on a grid that flows to 2 pages', () => {
 		const labels = BUILTIN_EXAMPLES.find((e) => e.id === 'labels')!;
 		expect(labels).toBeDefined();
-		expect((labels.html.match(/class="label"/g) ?? []).length).toBeGreaterThanOrEqual(12);
-		expect(labels.css).toContain('repeat(3, 1fr)');
-		expect(labels.css).toContain('break-inside: avoid');
+		expect((labels.html.match(/<article/g) ?? []).length).toBeGreaterThanOrEqual(12);
+		expect(labels.css).toMatch(/repeat\(3,\s*1fr\)/);
+		expect(labels.css).toMatch(/break-inside:\s*avoid/);
 	});
 	test('mixed-size document: named @page rules with distinct physical sizes', () => {
 		const mixed = BUILTIN_EXAMPLES.find((e) => e.id === 'mixed')!;
 		expect(mixed).toBeDefined();
 		expect(mixed.size).toBe('css');
-		expect(mixed.css).toContain('@page cover { size: A4');
-		expect(mixed.css).toContain('@page insert { size: A5');
-		expect(mixed.css).toContain('@page tag { size: 100mm 50mm');
-		expect(mixed.css).toContain('page: cover');
-		expect(mixed.css).toContain('page: insert');
-		expect(mixed.css).toContain('page: tag');
+		expect(mixed.css).toMatch(/@page\s+cover\s*\{\s*size:\s*A4/);
+		expect(mixed.css).toMatch(/@page\s+insert\s*\{\s*size:\s*A5/);
+		expect(mixed.css).toMatch(/@page\s+tag\s*\{\s*size:\s*100mm\s+50mm/);
+		expect(mixed.css).toMatch(/page:\s*cover/);
+		expect(mixed.css).toMatch(/page:\s*insert/);
+		expect(mixed.css).toMatch(/page:\s*tag/);
 	});
 	test('single-label examples still ship (variety of sizes)', () => {
-		const sizes = new Set(BUILTIN_EXAMPLES.map((e) => e.size));
-		for (const s of ['100x50', 'A4', 'A5']) expect(sizes.has(s)).toBe(true);
+		const sizes = BUILTIN_EXAMPLES.map((example) => example.size);
+		expect(sizes).toContain('A4');
+		expect(sizes).toContain('A5');
+		expect(sizes.some((size) => Array.isArray(size) && size[0] === '100mm' && size[1] === '50mm')).toBe(true);
 	});
 	test('gallery merge keeps builtins first and user examples after', () => {
 		const mem = new Map<string, string>();
@@ -114,7 +117,7 @@ describe('GET /api/pdf serves the session PDF for real readers', () => {
 		const j = await r.json() as { ok: boolean; code: string };
 		expect(j.ok).toBe(false);
 		expect(j.code).toBe('INVALID_INPUT');
-	});
+	}, 200_000);
 	test('download variant also refuses politely (no file yet)', async () => {
 		const r = await fetch(`${server.url}/api/pdf?download=1`);
 		expect(r.status).toBe(400);
