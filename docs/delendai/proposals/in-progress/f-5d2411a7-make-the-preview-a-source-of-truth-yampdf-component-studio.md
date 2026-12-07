@@ -257,7 +257,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
 
 ### S13 — Store and preview complete workspace templates
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S12]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -267,6 +267,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S14 — Unify the PDF document state and make repeat order explicit
 - **Status**: pending
