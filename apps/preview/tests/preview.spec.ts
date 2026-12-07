@@ -237,8 +237,10 @@ describe('preview server (localhost only, real core)', () => {
 			expect(await response.text()).toContain('viewBox');
 		}
 		expect(appText.indexOf('preloadTechnologyIcons();')).toBeLessThan(appText.indexOf('dds.push(enhanceDropdown'));
-		expect(iconsText).toContain('link.rel = \'preload\'');
-		expect(iconsText).toContain('link.crossOrigin = \'anonymous\'');
+		expect(iconsText).toContain('root.createElement(\'img\')');
+		expect(iconsText).toContain('preloadedTechnologyImages.set(source, image)');
+		expect(iconsText).toContain('root.documentElement.dataset.technologyPreloads');
+		expect(iconsText).not.toContain('link.rel = \'preload\'');
 		expect(iconsText).toContain('Object.values(TECHNOLOGY_ICON_PATHS)');
 		expect(dropdownText).toContain("option.iconSrc.includes('/assets/preview/icons/')");
 		expect(dropdownText).toContain("image.dataset.iconKind = 'flag'");
