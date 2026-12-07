@@ -213,7 +213,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
 
 ### S10 — Show SDK examples as truthful server and client consumers
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3, S4, S7, S8, S9, S6]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -223,8 +223,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
   - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
