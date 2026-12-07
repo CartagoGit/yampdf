@@ -94,6 +94,7 @@ const measurementState = $<HTMLParagraphElement>('measurementState');
 const langSel = $<HTMLSelectElement>('lang');
 const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
+const templateDirtyBadge = $<HTMLElement>('templateDirtyBadge');
 const templateQuickList = $<HTMLDivElement>('templateQuickList');
 const saveDialog = $<HTMLDialogElement>('saveDialog');
 const savePath = $<HTMLInputElement>('savePath');
@@ -174,6 +175,7 @@ let measurementsCurrent = false;
 let lastPageCount = 0;
 let editingTemplateId: string | null = null;
 let selectedTemplateId = ACTUAL_TEMPLATE_ID;
+let templateApplyRevision = 0;
 let actualTemplateSnapshot: Omit<Example, 'id' | 'builtin' | 'name'> = {
 	html: '',
 	css: '',
@@ -408,10 +410,29 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 }
 
 /* ---------- examples + complete workspace template manager ---------- */
-async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<void> {
-	html.value = example.html;
-	css.value = example.css;
-	styleType.value = example.styleType ?? 'css';
+async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<boolean> {
+	cancelPendingFinalRender();
+	syncDocumentState();
+	const applyRevision = ++templateApplyRevision;
+	const inputToken = documentState.capture();
+	const styleLanguage = example.styleType ?? 'css';
+	const [formattedHtml, formattedCss, loadedMedia] = await Promise.all([
+		formatHtml(example.html).catch(() => example.html),
+		formatStyle(example.css, styleLanguage).catch(() => example.css),
+		typeof example.mediaArchive === 'string' && example.mediaArchive
+			? parseMediaArchive(example.mediaArchive).catch(() => mediaAssets)
+			: Promise.resolve(typeof example.mediaArchive === 'string' ? [] : mediaAssets),
+	]);
+	if (applyRevision !== templateApplyRevision) return false;
+	if (!documentState.isCurrent(inputToken)) {
+		examplesSel.value = '';
+		documentState.clearTemplate();
+		renderTemplateIdentity();
+		return false;
+	}
+	html.value = formattedHtml;
+	css.value = formattedCss;
+	styleType.value = styleLanguage;
 	applyPageSize(example.size);
 	if (typeof example.dataJson === 'string') repeatDataTa.value = example.dataJson;
 	if (typeof example.projection === 'string') repeatTemplateTa.value = example.projection;
@@ -426,7 +447,7 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
 	repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
 	repeatCountInput.value = String(migratedRepeat.repeatCount);
-	if (typeof example.mediaArchive === 'string') mediaAssets = example.mediaArchive ? await parseMediaArchive(example.mediaArchive) : [];
+	mediaAssets = loadedMedia;
 	if (example.dataJson !== undefined || example.projection !== undefined) repeatPresetSel.value = 'custom';
 	persistMediaArchive();
 	lastResolvedServerProjectionJob = null;
@@ -441,8 +462,10 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	syncDropdowns();
 	if ('id' in example && typeof example.id === 'string') documentState.applyTemplate(example.id, documentStatePatch());
 	else syncDocumentState();
+	renderTemplateIdentity();
 	scheduleProjectionValidation(false);
 	if (dirty) markPreviewDirty();
+	return true;
 }
 
 function fillExamples(): void {
@@ -483,15 +506,24 @@ function fillExamples(): void {
 async function loadExample(id: string, dirty = true): Promise<void> {
 	const example = allExamples(storage).find((candidate) => candidate.id === id);
 	if (!example) return;
-	await applyTemplateToActual(example, dirty);
+	const applied = await applyTemplateToActual(example, dirty);
+	if (!applied) return;
 	examplesSel.value = id;
 	for (const button of templateQuickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
 		button.classList.toggle('is-selected', button.dataset.exampleId === id);
 	}
 	syncDropdowns();
+	renderTemplateIdentity();
 	setStatus('exampleLoaded', 'ok', `: ${example.name[lang] || example.name.en}`);
+	if (dirty) await renderFinalDocument();
 }
-examplesSel.addEventListener('change', () => { if (examplesSel.value) void loadExample(examplesSel.value); });
+examplesSel.addEventListener('change', () => {
+	if (examplesSel.value) void loadExample(examplesSel.value);
+	else {
+		documentState.clearTemplate();
+		renderTemplateIdentity();
+	}
+});
 templateQuickList.addEventListener('click', (event) => {
 	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-example-id]');
 	if (button?.dataset.exampleId) void loadExample(button.dataset.exampleId);
@@ -597,21 +629,22 @@ $<HTMLButtonElement>('exampleCancel').addEventListener('click', () => exampleDia
 templateLoadBtn.addEventListener('click', async () => {
 	const record = allExamples(storage).find((example) => example.id === selectedTemplateId);
 	if (!record) return;
-	await applyTemplateToActual(record);
-	examplesSel.value = record.id;
-	syncDropdowns();
 	exampleDialog.close();
-	setStatus('exampleLoaded', 'ok', `: ${templateRecordName(record)}`);
+	await loadExample(record.id);
 });
 
 templateDeleteBtn.addEventListener('click', () => {
 	if (!editingTemplateId) return;
 	deleteUserExample(storage, editingTemplateId);
-	if (examplesSel.value === editingTemplateId) examplesSel.value = '';
+	if (examplesSel.value === editingTemplateId) {
+		examplesSel.value = '';
+		documentState.clearTemplate();
+	}
 	editingTemplateId = null;
 	selectedTemplateId = ACTUAL_TEMPLATE_ID;
 	fillExamples();
 	renderTemplateManager();
+	renderTemplateIdentity();
 	templateTransferStatus.textContent = t('templateDeleted', lang);
 });
 
@@ -635,6 +668,8 @@ $<HTMLButtonElement>('exampleConfirm').addEventListener('click', () => {
 		exampleDialog.close();
 		fillExamples();
 		examplesSel.value = saved.id;
+		documentState.applyTemplate(saved.id, documentStatePatch());
+		renderTemplateIdentity();
 		syncDropdowns();
 		setStatus('exampleSaved', 'ok', `: ${name}`);
 	} catch (error) {
@@ -836,8 +871,17 @@ function currentRepeatMode(): 'off' | 'count' | 'data' {
 	return repeatModeForState(documentState.read());
 }
 
+function renderTemplateIdentity(): void {
+	const dirty = examplesSel.value.length > 0 && documentState.templateDirty;
+	templateDirtyBadge.hidden = !dirty;
+	templateDirtyBadge.title = t('templateDirtyTooltip', lang);
+	templateDirtyBadge.setAttribute('aria-label', t('templateDirtyTooltip', lang));
+	examplesSel.closest('.dd')?.classList.toggle('is-dirty', dirty);
+}
+
 function syncDocumentState(): void {
 	documentState.update(documentStatePatch());
+	renderTemplateIdentity();
 }
 
 function currentRepeatData(): unknown[] | null {
@@ -1707,7 +1751,7 @@ async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{ re
 	return { revision: result.revision, info: result.info };
 }
 
-renderBtn.addEventListener('click', async () => {
+async function renderFinalDocument(): Promise<void> {
 	cancelAutoPreview();
 	cancelPendingFinalRender();
 	syncDocumentState();
@@ -1792,7 +1836,8 @@ renderBtn.addEventListener('click', async () => {
 			renderLabel.textContent = t('renderBtn', lang);
 		}
 	}
-});
+}
+renderBtn.addEventListener('click', () => void renderFinalDocument());
 
 /* ---------- viewer: zoom, fullscreen, real-reader export ---------- */
 function viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
@@ -2036,7 +2081,7 @@ fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 preloadTechnologyIcons();
-for (const sel of [langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]) {
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();

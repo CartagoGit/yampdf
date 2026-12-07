@@ -478,6 +478,80 @@ describe('preview server (localhost only, real core)', () => {
 		});
 		expect(result.attachment).toContain('attachment');
 	}, 90000);
+
+	test('header template selection is formatted, automatic, dirty-stable and last-selection-wins', async () => {
+		const result = await evaluatePreviewInBrowser(`(async () => {
+			const waitFor = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (await predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Template header browser condition timed out');
+			};
+			const byId = (id) => document.getElementById(id);
+			await waitFor(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const selector = byId('examples');
+			const firstRevision = (await fetch('/api/session').then((response) => response.json())).revision;
+			selector.value = 'invoice';
+			selector.dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(() => !byId('render').disabled && selector.value === 'invoice'
+				&& (fetch('/api/session').then((response) => response.json()).then((session) => session.revision > firstRevision)));
+			await waitFor(() => {
+				const open = byId('openPdf');
+				const download = byId('downloadPdf');
+				return !open.classList.contains('disabled') && !download.classList.contains('disabled');
+			});
+			const invoiceName = selector.selectedOptions[0].textContent;
+			const formatted = byId('html').value.includes('\\n  ');
+			const renderRectBeforeDirty = byId('render').getBoundingClientRect();
+			const dirtyHtml = byId('html');
+			dirtyHtml.value += '\\n<!-- modified -->';
+			dirtyHtml.dispatchEvent(new Event('input', { bubbles: true }));
+			await waitFor(() => !byId('templateDirtyBadge').hidden);
+			const dirty = !byId('templateDirtyBadge').hidden && /modified|modific/i.test(byId('templateDirtyBadge').title);
+			const renderRectAfterDirty = byId('render').getBoundingClientRect();
+			const stable = Math.abs(renderRectBeforeDirty.left - renderRectAfterDirty.left) < 0.5
+				&& Math.abs(renderRectBeforeDirty.top - renderRectAfterDirty.top) < 0.5;
+			const rapidRevision = (await fetch('/api/session').then((response) => response.json())).revision;
+			selector.value = 'grid';
+			selector.dispatchEvent(new Event('change', { bubbles: true }));
+			selector.value = 'badge';
+			selector.dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(async () => {
+				const session = await fetch('/api/session').then((response) => response.json());
+				return selector.value === 'badge' && byId('html').value.includes('class="badge"')
+					&& !byId('render').disabled && session.revision > rapidRevision;
+			}, 30000);
+			const latestWon = selector.selectedOptions[0].textContent.includes('badge')
+				|| selector.selectedOptions[0].textContent.includes('Acredit');
+			const dirtyCleared = byId('templateDirtyBadge').hidden;
+			const inline = await fetch('/api/pdf').then(async (response) => new Uint8Array(await response.arrayBuffer()));
+			const download = await fetch('/api/pdf?download=1').then(async (response) => new Uint8Array(await response.arrayBuffer()));
+			let identical = inline.length === download.length;
+			for (let index = 0; identical && index < inline.length; index++) identical = inline[index] === download[index];
+			selector.value = 'invoice';
+			selector.dispatchEvent(new Event('change', { bubbles: true }));
+			const typedDuringLoad = '<main>Typed during template load</main>';
+			byId('html').value = typedDuringLoad;
+			byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+			await waitFor(() => selector.value === '' && byId('html').value === typedDuringLoad);
+			const typedWon = byId('templateDirtyBadge').hidden && Boolean(selector.selectedOptions[0].textContent.match(/unnamed|sin nombre/i));
+			const headerAdjacent = selector.closest('.editor-header-actions').contains(byId('render'));
+			return { invoiceName, formatted, dirty, stable, latestWon, dirtyCleared, identical, typedWon, headerAdjacent };
+		})()`) as Record<string, unknown>;
+		expect(result).toMatchObject({
+			formatted: true,
+			dirty: true,
+			stable: true,
+			latestWon: true,
+			dirtyCleared: true,
+			identical: true,
+			typedWon: true,
+			headerAdjacent: true,
+		});
+		expect(String(result.invoiceName)).toMatch(/invoice|factura/i);
+	}, 90000);
 });
 
 describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
@@ -676,10 +750,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('id="exportOpen"');
 		expect(htmlText).toContain('id="exportDownload"');
 		expect(shellText).not.toContain('id="examples"');
+		const templateStart = htmlText.indexOf('id="examples"');
 		const optionsPanelStart = htmlText.indexOf('id="editorOptionsPanel"');
-		const exportPanelStart = htmlText.indexOf('id="editorExportPanel"');
-		expect(htmlText.indexOf('id="examples"')).toBeGreaterThan(optionsPanelStart);
-		expect(htmlText.indexOf('id="examples"')).toBeLessThan(exportPanelStart);
+		const renderStart = htmlText.indexOf('id="render"');
+		expect(templateStart).toBeGreaterThan(-1);
+		expect(templateStart).toBeLessThan(optionsPanelStart);
+		expect(templateStart).toBeLessThan(renderStart);
+		expect(htmlText).toContain('id="templateDirtyBadge"');
 		expect(appText).toContain('footerStatusMount');
 		expect(appText).toContain("sessionStatus?.append(footerStatusMount)");
 		expect(appText).toContain('viewerProgressMount');
@@ -702,7 +779,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const id of ['exampleDialog', 'templateQuickList', 'templateHtmlPreview', 'templateStylePreview', 'templateDataPreview', 'templateProjectionPreview', 'templateRuntimeLabel', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
-		expect(htmlText).toMatch(/select id="examples" hidden aria-hidden="true"/);
+		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
+		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
 		expect(htmlText).toContain('data-i18n="saveWorkspaceTemplate"');
 		expect(htmlText.indexOf('id="sdkLang"')).toBeLessThan(htmlText.indexOf('id="sdkModeTabs"'));
 		expect(htmlText.indexOf('id="sdkModeTabs"')).toBeLessThan(htmlText.indexOf('id="sdkExampleTitle"'));
@@ -809,7 +887,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain("if (mode !== 'data' && !state.html.trim())");
 		expect(appText.indexOf('const job = serverFinal ? null : await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
-		const renderHandler = appText.slice(appText.indexOf("renderBtn.addEventListener"), appText.indexOf('/* ---------- viewer'));
+		const renderHandler = appText.slice(appText.indexOf('async function renderFinalDocument'), appText.indexOf('/* ---------- viewer'));
 		expect(renderHandler).toContain('finalPdf = renderedPdf.slice(0)');
 		expect(renderHandler.indexOf('prepareViewer()')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
 		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('publishPreparedViewer(prepared)'));

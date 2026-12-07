@@ -568,6 +568,27 @@ select.dd-native { display: none; }
 .panel-actions button { min-height: 32px; padding: 6px 10px; font-size: .74rem; }
 .panel-actions #render { width: 32px; min-width: 32px; padding: 0; }
 .panel-actions .mini { min-height: 32px; }
+.editor-header-actions { gap: var(--space-1); min-width: 0; }
+.template-selector-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
+.template-selector-label { flex: 0 0 auto; color: var(--muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; }
+.template-selector-shell { position: relative; width: clamp(150px, 18vw, 230px); min-width: 150px; }
+.template-selector-shell .dd { width: 100%; }
+.template-dirty-badge {
+	position: absolute;
+	top: -6px;
+	right: -6px;
+	z-index: 8;
+	display: grid;
+	width: 18px;
+	height: 18px;
+	place-items: center;
+	border: 2px solid var(--panel);
+	border-radius: 50%;
+	background: var(--danger);
+	color: var(--on-danger, #fff);
+	box-shadow: 0 2px 8px rgb(0 0 0 / 20%);
+	font: 800 11px/1 var(--font-ui);
+}
 .panel-icon {
 	display: inline-flex;
 	align-items: center;
