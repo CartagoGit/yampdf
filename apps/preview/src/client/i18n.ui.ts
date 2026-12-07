@@ -98,7 +98,7 @@ export const STRINGS = {
 	viewerToolsLabel: { en: 'PDF viewer controls', es: 'Controles del visor de PDF' },
 	bytes: { en: 'bytes', es: 'bytes' },
 	localhostNote: { en: 'Localhost only · nothing is persisted until you save explicitly', es: 'Solo localhost · nada se persiste hasta que guardes explícitamente' },
-	footerLocalNote: { en: 'Explicit save', es: 'Guardado explícito' },
+	footerLocalNote: { en: 'Local preview · direct download', es: 'Vista previa local · descarga directa' },
 	allRights: { en: 'All rights reserved.', es: 'Todos los derechos reservados.' },
 	authorProfiles: { en: 'Author profiles', es: 'Perfiles del autor' },
 	editorPanel: { en: 'Editor', es: 'Editor' },
