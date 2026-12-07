@@ -177,10 +177,7 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		// The examples select is hidden by the template library (S13), so it is no
-		// longer one of the enhanced dropdowns.
-		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
-		expect(app).not.toContain('[examplesSel, langSel');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
@@ -516,9 +513,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('template');
 		click('editorTabOptions');
 		await wait(30);
-		const templateLibraryVisible = !byId('examples').closest('.dd')
-			&& byId('examples').hidden
-			&& byId('templateQuickList').querySelectorAll('button').length >= 8;
+		const templateControl = byId('examples');
+		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
+		const renderRect = byId('render').getBoundingClientRect();
+		const templateLibraryVisible = !templateControl.hidden
+			&& templateControl.closest('.editor-header-actions')
+			&& byId('templateQuickList').querySelectorAll('button').length >= 8
+			&& templateControlRect.right <= renderRect.left + 0.5;
+		const templateFrameBefore = byId('render').getBoundingClientRect();
 		const templateSnapshot = {
 			data: byId('repeatData').value,
 			projection: byId('repeatTemplate').value,
@@ -529,6 +531,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		};
 		setValue('html', '<main>Viewport actual</main>');
 		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
+		const templateDirtyVisible = !byId('templateDirtyBadge').hidden
+			&& /modified|modific/i.test(byId('templateDirtyBadge').title);
+		const templateFrameAfterDirty = byId('render').getBoundingClientRect();
+		const templateDirtyNoShift = Math.abs(templateFrameAfterDirty.left - templateFrameBefore.left) < 0.5
+			&& Math.abs(templateFrameAfterDirty.top - templateFrameBefore.top) < 0.5
+			&& Math.abs(templateFrameAfterDirty.width - templateFrameBefore.width) < 0.5;
 		click('saveExample');
 		await wait(30);
 		const templateActualFirst = byId('templateList').firstElementChild.textContent.trim();
@@ -834,6 +842,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateActualFirst,
 			templateFits,
 			templateLibraryVisible,
+			templateDirtyVisible,
+			templateDirtyNoShift,
 			templateModalComplete,
 			templateModalSnapshot,
 			templateSnapshot,
@@ -917,6 +927,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateActualFirst: 'Actual',
 				templateFits: true,
 				templateLibraryVisible: true,
+				templateDirtyVisible: true,
+				templateDirtyNoShift: true,
 				templateModalComplete: true,
 				templateSnapshotRestored: true,
 				templateActionsReachable: true,

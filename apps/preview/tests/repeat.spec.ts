@@ -81,10 +81,7 @@ describe('repeat panel wiring', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('currentRepeatMode');
 		expect(app).not.toContain('repeatModeSel');
-		// The examples select is hidden by the template library (S13), so it is no
-		// longer one of the enhanced dropdowns.
-		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
-		expect(app).not.toContain('[examplesSel, langSel');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
