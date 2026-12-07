@@ -224,7 +224,8 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('id="templateDelete"');
 		expect(html).toContain('id="templateOverwrite"');
 		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
-		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr 1fr');
+		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
 		expect(css).toContain('.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4))');
 		expect(css).toContain('.data-item-row { grid-template-columns: 1fr 1fr');
 		expect(html).not.toContain('class="panel-index"');
@@ -415,6 +416,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const sdkSetupReadable = sdkSetupStyle.whiteSpace === 'normal'
 			? byId('sdkSetup').scrollWidth <= byId('sdkSetup').clientWidth + 1
 			: sdkSetupStyle.textOverflow === 'ellipsis';
+		const originalFetch = window.fetch.bind(window);
+		let draftProjectionCalls = 0;
+		let serverProjectionCalls = 0;
+		window.fetch = async (input, init) => {
+			const target = typeof input === 'string' ? input : input.url;
+			if (String(target).endsWith('/api/preview')) draftProjectionCalls++;
+			if (String(target).endsWith('/api/projection')) serverProjectionCalls++;
+			return originalFetch(input, init);
+		};
 		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
 		const inspectTechnologyMenu = (id) => {
 			const dropdown = byId(id).closest('.dd');
@@ -460,6 +470,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		document.documentElement.dataset.theme = originalIconTheme;
 		click('editorTabOptions');
 		await wait(30);
+		const dataEditorRect = byId('repeatData').getBoundingClientRect();
+		const projectionEditorRect = byId('repeatTemplate').getBoundingClientRect();
+		const projectionEditorsVisible = dataEditorRect.width > 0 && dataEditorRect.height >= 150
+			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
+			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
+		setSelect('repeatMode', 'data');
+		const validDataJson = byId('repeatData').value;
+		const validProjectionSource = byId('repeatTemplate').value;
+		setValue('repeatData', '{');
+		await wait(750);
+		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
+			&& byId('projectionValidation').classList.contains('error');
+		setValue('repeatData', validDataJson);
+		setSelect('sdkLang', 'web-ts');
+		await wait(650);
+		await waitFor(() => draftProjectionCalls > 0, 5000);
+		const browserProjectionAutoRuns = draftProjectionCalls > 0;
+		setSelect('sdkLang', 'ts');
+		setValue('repeatTemplate', validProjectionSource);
+		await waitFor(() => !byId('runProjection').hidden && byId('projectionValidation').classList.contains('valid'), 5000);
+		const serverCallsBefore = serverProjectionCalls;
+		click('runProjection');
+		await waitFor(() => serverProjectionCalls > serverCallsBefore && !byId('runProjection').disabled, 10000);
+		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
 
 		checkpoint('template');
 		setValue('html', '<main>Viewport actual</main>');
@@ -507,6 +541,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(30);
 		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
 		const dataFits = dialogFits(byId('dataDialog'));
+		const dataPresetRows = [...byId('dataPresetList').querySelectorAll('button')];
+		const dataLibraryComplete = dataPresetRows.length >= 6 && dataPresetRows[0].textContent.trim() === 'Actual';
+		const modalDataRect = byId('dataEditorJson').getBoundingClientRect();
+		const modalProjectionRect = byId('dataEditorCallback').getBoundingClientRect();
+		const modalProjectionEditorsStacked = modalDataRect.height >= 150
+			&& modalProjectionRect.height >= 150
+			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
 		const modalRows = [
 			{ dialog: 'saveDialog', cancel: 'saveCancel', confirm: 'saveConfirm', transfers: [] },
 			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
@@ -702,6 +743,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			sdkToolbarAligned,
 			sdkSetupAligned,
 			sdkSetupReadable,
+			projectionEditorsVisible,
+			invalidProjectionBlocksDraft,
+			browserProjectionAutoRuns,
+			serverProjectionExplicit,
 			technologyPreloaded,
 			technologyIconsReady,
 			sdkTechnologyMenuReady,
@@ -718,7 +763,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateImportApplied,
 			templateDeleteWorked,
 			dataActualFirst,
+			dataLibraryComplete,
 			dataFits,
+			modalProjectionEditorsStacked,
 			dataActionsReachable,
 			modalActionsConsistent,
 			modalScrollsIsolated,
@@ -774,6 +821,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 				sdkToolbarAligned: true,
 				sdkSetupAligned: true,
 				sdkSetupReadable: true,
+				projectionEditorsVisible: true,
+				invalidProjectionBlocksDraft: true,
+				browserProjectionAutoRuns: true,
+				serverProjectionExplicit: true,
 				technologyPreloaded: true,
 				technologyIconsReady: true,
 				sdkTechnologyMenuReady: true,
@@ -787,7 +838,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateImportApplied: true,
 				templateDeleteWorked: true,
 				dataActualFirst: 'Actual',
+				dataLibraryComplete: true,
 				dataFits: true,
+				modalProjectionEditorsStacked: true,
 				dataActionsReachable: true,
 				modalActionsConsistent: true,
 				modalScrollsIsolated: true,

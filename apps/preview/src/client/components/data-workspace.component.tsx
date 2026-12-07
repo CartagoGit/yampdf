@@ -2,14 +2,12 @@ import { ModalActionsComponent } from './modal-actions.component.tsx';
 
 export function DataWorkspaceComponent() {
 	return (
-		<section className="foldout data-foldout" data-foldout="">
-			<div className="foldout-head">
-				<button className="foldout-toggle" type="button" data-foldout-toggle="" aria-expanded="false" aria-controls="dataFoldoutContent">
-					<span className="foldout-chevron" aria-hidden="true" />
-					<span data-i18n="dataSection">Data</span>
-				</button>
+		<section className="foldout data-foldout data-projections-panel is-open">
+			<div className="foldout-head projection-head">
+				<div className="projection-title"><span className="field-icon" data-ui-icon="template-save" aria-hidden="true" /><span data-i18n="dataSection">Data & Projections</span></div>
+				<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 			</div>
-			<div id="dataFoldoutContent" className="foldout-content" aria-hidden="true">
+			<div id="dataFoldoutContent" className="foldout-content projection-content">
 				<div className="foldout-inner data-body">
 					<div id="dataFields">
 						<div className="data-selector-row">
@@ -24,13 +22,22 @@ export function DataWorkspaceComponent() {
 									<option value="document-section" data-i18n="presetDocumentSection">Document sections</option>
 								</select>
 							</label>
-							<button id="manageData" className="ghost icon-text-btn" data-i18n="manageData" type="button">Manage data</button>
 						</div>
 						<p id="dataPresetSummary" className="repeat-hint" />
-						<pre id="repeatDataHl" hidden aria-hidden="true" />
-						<pre id="repeatTemplateHl" hidden aria-hidden="true" />
-						<textarea id="repeatData" hidden spellcheck={false} />
-						<textarea id="repeatTemplate" hidden spellcheck={false} />
+						<div className="projection-editors">
+							<div className="editor-block projection-editor">
+								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
+								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /></div>
+							</div>
+							<div className="editor-block projection-editor">
+								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label></div>
+								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /></div>
+							</div>
+						</div>
+						<div className="projection-run-row">
+							<p id="projectionValidation" className="projection-validation" role="status" aria-live="polite" data-i18n="projectionValidationPending">Waiting for valid projection data.</p>
+							<button id="runProjection" className="mini icon-text-btn" data-i18n-title="runProjection" title="Run server projection" type="button" hidden><span className="button-icon" data-ui-icon="refresh" /><span data-i18n="runProjection">Run server projection</span></button>
+						</div>
 					</div>
 				</div>
 			</div>

@@ -16,8 +16,26 @@ import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
+import {
+	executeServerProjection,
+	ProjectionRuntimeError,
+	validateServerProjectionSource,
+	type ServerProjectionRequest,
+} from './projection-runtime.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
+const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
+
+function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runtime'] | null {
+	return typeof value === 'string' && SERVER_PROJECTION_RUNTIMES.has(value as ServerProjectionRequest['runtime'])
+		? value as ServerProjectionRequest['runtime']
+		: null;
+}
+
+function assertSameOrigin(req: Request, url: URL): void {
+	const origin = req.headers.get('origin');
+	if (origin && origin !== url.origin) throw new ProjectionRuntimeError({ code: 'INVALID_ORIGIN', operation: 'projection', message: 'Projection execution is limited to the local preview origin' });
+}
 
 export interface PreviewServer {
 	port: number;
@@ -60,6 +78,16 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	function errJson(e: unknown): Response {
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		if (e instanceof ProjectionRuntimeError) {
+			const status = e.diagnostic.code === 'RUNTIME_TIMEOUT'
+				? 504
+				: e.diagnostic.code === 'RUNTIME_UNAVAILABLE'
+					? 503
+					: e.diagnostic.code === 'INVALID_ORIGIN'
+						? 403
+						: 400;
+			return json({ ok: false, ...e.diagnostic }, status);
+		}
 		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
 	}
 	/** Inspect the session PDF through the Rust worker (staged under the repo
@@ -125,6 +153,42 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
 					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
+				}
+				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
+					assertSameOrigin(req, url);
+					const body = await req.json() as { runtime?: unknown; code?: unknown };
+					const runtime = serverProjectionRuntime(body.runtime);
+					if (!runtime || typeof body.code !== 'string') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A server runtime and projection source are required' });
+					}
+					await validateServerProjectionSource(runtime, body.code);
+					return json({ ok: true, runtime });
+				}
+				if (url.pathname === '/api/projection' && req.method === 'POST') {
+					assertSameOrigin(req, url);
+					const body = await req.json() as Record<string, unknown>;
+					const runtime = serverProjectionRuntime(body.runtime);
+					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
+					}
+					const result = await executeServerProjection({
+						runtime,
+						code: body.code,
+						data: body.data,
+						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
+						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
+					});
+					const final = body.final === true;
+					let revision: number | undefined;
+					let info: Session['info'] = null;
+					if (final) {
+						session.pdf = Buffer.from(result.pdfBase64, 'base64');
+						session.info = inspectSession();
+						session.revision++;
+						revision = session.revision;
+						info = session.info;
+					}
+					return json({ ok: true, ...result, final, revision, info }, 200);
 				}
 				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
 					const form = await req.formData();

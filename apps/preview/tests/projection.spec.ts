@@ -1,0 +1,170 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { readdirSync } from 'node:fs';
+import { join } from 'node:path';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import {
+	projectionRuntimeForSdk,
+	resolveBrowserProjection,
+	resolveJobOnlyProjection,
+	validateProjectionDraft,
+	type ProjectionDocument,
+} from '../src/client/projection-adapter.ui.ts';
+import {
+	executeServerProjection,
+	validateServerProjectionSource,
+	type ServerProjectionRequest,
+} from '../src/server/projection-runtime.service.ts';
+
+const baseDocument = {
+	styles: [{ type: 'css', content: 'pre{font:12pt monospace}' }],
+	size: 'A4',
+};
+
+let projectionServer: PreviewServer;
+beforeAll(async () => { projectionServer = await createPreviewServer({ port: 0 }); }, 120_000);
+afterAll(() => projectionServer?.stop());
+
+describe('projection adapter', () => {
+	test('maps browser, server and C SDK modes to distinct honest runtimes', () => {
+		expect(projectionRuntimeForSdk('web-ts')).toBe('browser-ts');
+		expect(projectionRuntimeForSdk('ts')).toBe('server-ts');
+		expect(projectionRuntimeForSdk('js')).toBe('server-js');
+		expect(projectionRuntimeForSdk('php')).toBe('server-php');
+		expect(projectionRuntimeForSdk('python')).toBe('server-python');
+		expect(projectionRuntimeForSdk('c')).toBe('c-job');
+	});
+
+	test('debounced draft validation separates bad JSON from bad projection source', () => {
+		const valid = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: `<p>${item.name}</p>` };');
+		expect(valid.ok).toBe(true);
+		if (valid.ok) expect(valid.data).toEqual([{ name: 'Ada' }]);
+
+		const badData = validateProjectionDraft('browser-ts', '{"name":"Ada"}', 'return { html: item.name };');
+		expect(badData).toMatchObject({ ok: false, reason: 'invalid-data' });
+
+		const badSource = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: ;');
+		expect(badSource).toMatchObject({ ok: false, reason: 'invalid-projection' });
+	});
+
+	test('browser projection runs only in browser runtimes and emits one neutral render job', () => {
+		const job = resolveBrowserProjection('browser-ts', {
+			data: [{ name: 'Ada', size: ['100mm', '50mm'] }],
+			code: 'return { html: `<main>${item.name}</main><img src="${asset(\'logo\')}">`, size: item.size };',
+			asset: (reference) => reference === 'logo' ? 'data:image/png;base64,AA==' : reference,
+			baseDocument,
+		});
+		expect(job.operation).toBe('renderBatch');
+		expect(job.documents).toHaveLength(1);
+		expect(job.documents[0]).toMatchObject({
+			operation: 'render',
+			html: '<main>Ada</main><img src="data:image/png;base64,AA==">',
+			size: ['100mm', '50mm'],
+			styles: baseDocument.styles,
+		});
+		expect(() => resolveBrowserProjection('server-php', { data: [], code: 'return { html: "x" };', baseDocument })).toThrow(/browser runtime/i);
+	});
+
+	test('C job mode never executes callback source and returns resolved renderBatch documents', () => {
+		const job = resolveJobOnlyProjection({
+			data: [{ name: '<unsafe>' }],
+			code: 'throw new Error("callback must never run")',
+			baseDocument,
+		});
+		expect(job.operation).toBe('renderBatch');
+		expect(job.documents).toHaveLength(1);
+		expect(JSON.stringify(job)).not.toContain('callback');
+		expect(JSON.stringify(job)).not.toContain('template');
+		const document = job.documents[0] as ProjectionDocument;
+		expect(document.html).toContain('&lt;unsafe&gt;');
+		expect(document.styles).toEqual(baseDocument.styles);
+	});
+
+	test('server Bun, Python and PHP runtimes use their real bindings and return PDF plus renderBatch', async () => {
+		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-ts', 'return { html: `<main>${item.name}</main>` };'],
+			['server-python', "return {'html': '<main>' + item['name'] + '</main>'}"],
+			['server-php', "return ['html' => '<main>' . $item['name'] . '</main>'];"],
+		];
+		for (const [runtime, code] of cases) {
+			const result = await executeServerProjection({
+				runtime,
+				code,
+				data: [{ name: runtime, size: ['100mm', '50mm'] }],
+				assets: {},
+				baseDocument: { styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }], size: 'A4' },
+			}, { timeoutMs: 30_000 });
+			expect(result.job.operation).toBe('renderBatch');
+			expect(result.job.documents).toHaveLength(1);
+			expect(result.job.documents[0]).toMatchObject({ operation: 'render', size: ['100mm', '50mm'] });
+			expect(result.pdfBase64.startsWith('JVBERi')).toBe(true);
+		}
+	}, 45_000);
+
+	test('server syntax validation parses Bun, Python and PHP without executing the projection', async () => {
+		await validateServerProjectionSource('server-ts', 'return { html: item.name };');
+		await validateServerProjectionSource('server-python', "return {'html': item['name']}");
+		await validateServerProjectionSource('server-php', "return ['html' => $item['name']];");
+		await expect(validateServerProjectionSource('server-ts', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-python', 'if')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-php', "return ['html' => ;];")).rejects.toThrow();
+	}, 30_000);
+
+	test('server projection deadlines kill the runtime and remove temporary state', async () => {
+		await expect(executeServerProjection({
+			runtime: 'server-python',
+			code: 'while True:\n    pass',
+			data: [{}],
+			assets: {},
+			baseDocument,
+		}, { timeoutMs: 250 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
+		const cache = join(import.meta.dir, '../../../.cache/yampdf');
+		const residuals = readdirSync(cache, { withFileTypes: true })
+			.filter((entry) => entry.isDirectory() && entry.name.startsWith('projection-'));
+		expect(residuals).toEqual([]);
+	});
+
+	test('loopback projection endpoint validates origin and keeps draft execution separate from the final session', async () => {
+		const validation = await fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: `<main>${item.name}</main>` };' }),
+		});
+		expect(validation.status).toBe(200);
+		const foreignOrigin = await fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: 'https://example.invalid' },
+			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: item.name };' }),
+		});
+		expect(foreignOrigin.status).toBe(403);
+
+		const request: ServerProjectionRequest & { final: boolean } = {
+			runtime: 'server-ts',
+			code: 'return { html: `<main>${item.name}</main>` };',
+			data: [{ name: 'Loopback', size: ['100mm', '50mm'] }],
+			assets: {},
+			baseDocument,
+			final: false,
+		};
+		const draft = await fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+		});
+		expect(draft.status).toBe(200);
+		const draftResult = await draft.json() as { ok: boolean; final: boolean; job: { operation: string }; pdfBase64: string };
+		expect(draftResult).toMatchObject({ ok: true, final: false, job: { operation: 'renderBatch' } });
+		expect(draftResult.pdfBase64.startsWith('JVBERi')).toBe(true);
+		const afterDraft = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
+		expect(afterDraft.hasPdf).toBe(false);
+
+		request.final = true;
+		const final = await fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+		});
+		expect(final.status).toBe(200);
+		const finalResult = await final.json() as { final: boolean; revision: number; info: { pages: number } };
+		expect(finalResult.final).toBe(true);
+		expect(finalResult.revision).toBe(1);
+		expect(finalResult.info.pages).toBe(1);
+		const afterFinal = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
+		expect(afterFinal).toMatchObject({ ok: true, revision: 1, hasPdf: true });
+	}, 30_000);
+});
