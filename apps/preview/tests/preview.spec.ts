@@ -602,7 +602,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toContain('id="health"');
 		expect(htmlText).not.toContain('id="codeStateGroup"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(3);
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(2);
+		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel is-open"');
 		for (const id of ['editorTabCode', 'editorTabOptions', 'codeFoldoutContent', 'optionsFoldoutContent']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}

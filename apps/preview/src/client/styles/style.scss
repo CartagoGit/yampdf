@@ -1211,7 +1211,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .data-dialog { width: min(1080px, calc(100vw - 2 * var(--space-5))); max-height: min(840px, calc(100dvh - 2 * var(--space-5))); overflow: hidden; }
 .data-manager-layout { grid-template-columns: 190px minmax(0, 1fr); }
 .data-manager-layout .manager-actions { margin-top: var(--space-2); }
-.data-editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
+.data-editor-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
 .data-editor-grid .editor textarea { height: 190px; }
 .data-editor-grid .editor pre { height: auto; }
 .media-manager, .data-items { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-soft); }
@@ -1231,6 +1231,16 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .data-item-row input, .data-item-row select { width: 100%; min-height: 32px; padding: 5px 7px; }
 .data-selector-row { display: flex; align-items: end; gap: var(--space-2); }
 .data-selector-row .preset-field { flex: 1; }
+.projection-head, .projection-title, .projection-run-row { display: flex; align-items: center; gap: var(--space-2); }
+.projection-title { min-width: 0; font-weight: 700; color: var(--ink); }
+.projection-content { max-height: none !important; opacity: 1 !important; visibility: visible !important; }
+.projection-editors { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
+.projection-editor .editor textarea, .projection-editor .editor pre { height: 190px; }
+.projection-run-row { justify-content: space-between; align-items: flex-start; margin-top: var(--space-2); }
+.projection-validation { min-height: 18px; margin: 0; color: var(--muted); font-size: .72rem; }
+.projection-validation.valid { color: var(--ok); }
+.projection-validation.error { color: var(--danger); }
+.data-projections-panel { overflow: visible; }
 .template-code-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-3) 0; }
 .template-code-summary > div { min-width: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
 .template-code-summary > div > span, .template-code-summary strong { font-size: .68rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
@@ -1518,6 +1528,8 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 #dataFields .editor-block { margin-bottom: 0; }
 .editor.compact textarea { height: 110px; color: transparent; caret-color: var(--accent); }
 .editor.compact pre { height: auto; }
+.projection-editors .editor.compact textarea, .projection-editors .editor.compact pre,
+.data-editor-grid .editor.compact textarea, .data-editor-grid .editor.compact pre { height: 190px; }
 .data-editor-grid .editor.compact textarea { color: transparent; }
 .preset-field { width: min(100%, 360px); }
 .custom-size-fields {

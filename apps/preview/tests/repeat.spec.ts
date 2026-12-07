@@ -37,20 +37,27 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adapter.ui.ts'), 'utf8');
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: mode selector, count input, data + template editors', () => {
-		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatTemplate', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
+		expect(html).toContain('data-i18n="dataSection">Data & Projections');
+		expect(html).toMatch(/id="manageData"[^>]*data-ui-icon="template-save"|id="manageData"[^>]*>[\s\S]*?data-ui-icon="template-save"/);
+		expect(html).not.toMatch(/id="repeatData" hidden/);
+		expect(html).not.toMatch(/id="repeatTemplate" hidden/);
+		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="off"');
 		expect(html).toContain('value="count"');
 		expect(html).toContain('value="data"');
 		expect(html).toContain('min="1" max="1000"');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
-		for (const key of ['repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled'] as const) {
+		for (const key of ['repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
 			expect(key in STRINGS, `missing ${key}`).toBe(true);
 			expect(STRINGS[key].en.length).toBeGreaterThan(2);
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
@@ -58,13 +65,16 @@ describe('repeat panel wiring', () => {
 	});
 	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
 		expect(app).toContain("operation: 'repeat', repeat: { count }");
-		expect(app).toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
+		expect(app).toContain('resolveBrowserProjection(runtime');
+		expect(app).toContain('resolveJobOnlyProjection({ data');
+		expect(app).not.toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
+		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset'");
 		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
-		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
+		expect(projectionAdapter).toContain('const size = itemSize(item)');
 		expect(app).toContain("operation: 'renderBatch'");
 		// callback errors cancel with a friendly status, never a raw throw
 		expect(app).toContain("setStatus('repeatCancelled', 'error'");
-		expect(app).toContain("setStatus('repeatBadData', 'error')");
+		expect(app).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
 	});
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
@@ -84,7 +94,7 @@ describe('repeat panel wiring', () => {
 		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
 		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');
 		expect(app).not.toContain('button.dataset.dataPresetId');
-		expect(app).toContain("validItemSize ? { ...generated, size: itemSize");
+		expect(projectionAdapter).toContain('function itemSize(item: unknown)');
 		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
 	});
 	test('data/callback presets are executable and follow the loaded example type', () => {
@@ -117,8 +127,11 @@ describe('portable data preset store', () => {
 		expect(loadUserDataPresets(storage)).toHaveLength(1);
 		expect(allDataPresets(storage)).toHaveLength(BUILTIN_DATA_PRESETS.length + 1);
 		const entries = dataPresetManagerEntries({ data: created.data, callback: created.callback }, loadUserDataPresets(storage));
-		expect(entries.map((entry) => entry.kind)).toEqual(['actual', 'saved']);
+		expect(entries[0]!.kind).toBe('actual');
 		expect(entries[0]!.id).toBe(ACTUAL_DATA_PRESET_ID);
+		expect(entries.slice(1, 1 + BUILTIN_DATA_PRESETS.length).every((entry) => entry.kind === 'builtin')).toBe(true);
+		expect(entries.at(-1)?.kind).toBe('saved');
+		expect(entries).toHaveLength(BUILTIN_DATA_PRESETS.length + 2);
 		const updated = updateUserDataPreset(storage, created.id, {
 			name: { en: 'Renamed data', es: 'Datos renombrados' },
 			data: [{ sku: 'B-2' }],

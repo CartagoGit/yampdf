@@ -19,7 +19,7 @@ export interface DataPreset {
 
 export interface DataPresetManagerEntry {
 	id: string;
-	kind: 'actual' | 'saved';
+	kind: 'actual' | 'builtin' | 'saved';
 	record: DataPreset;
 }
 
@@ -216,6 +216,7 @@ export function dataPresetManagerEntries(
 	};
 	return [
 		{ id: ACTUAL_DATA_PRESET_ID, kind: 'actual', record: actualRecord },
+		...BUILTIN_DATA_PRESETS.map((record) => ({ id: record.id, kind: 'builtin' as const, record: copyPreset(record) })),
 		...saved.map((record) => ({ id: record.id, kind: 'saved' as const, record: copyPreset(record) })),
 	];
 }
