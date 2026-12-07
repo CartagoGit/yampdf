@@ -82,6 +82,9 @@ const customSizeUnit = $<HTMLSelectElement>('customSizeUnit');
 const renderBtn = $<HTMLButtonElement>('render');
 const renderLabel = $<HTMLSpanElement>('renderLabel');
 const saveBtn = $<HTMLButtonElement>('save');
+const exportSaveBtn = $<HTMLButtonElement>('exportSave');
+const exportOpenBtn = $<HTMLButtonElement>('exportOpen');
+const exportDownloadBtn = $<HTMLButtonElement>('exportDownload');
 const status = $<HTMLParagraphElement>('status');
 const pagesEl = $<HTMLDivElement>('pages');
 const frameEmpty = $<HTMLDivElement>('frameEmpty');
@@ -180,6 +183,7 @@ let sdkFiles: SdkSourceFile[] = [];
 let selectedSdkFile = '';
 let lastResolvedServerProjectionJob: NeutralJob | null = null;
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
+const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
 const ZOOM_MIN = 1, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
 const VIEWER_CRISP_DELAY_MS = 140;
@@ -1356,6 +1360,74 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 	return { ...base, contractVersion: 0, operation: 'render' };
 }
 
+function hotReloadSnapshot(): void {
+	const snapshot = {
+		html: html.value,
+		css: css.value,
+		styleType: styleType.value,
+		size: size.value,
+		customSizeWidth: customSizeWidth.value,
+		customSizeHeight: customSizeHeight.value,
+		customSizeUnit: customSizeUnit.value,
+		repeatMode: repeatModeSel.value,
+		repeatCount: repeatCountInput.value,
+		repeatPreset: repeatPresetSel.value,
+		data: repeatDataTa.value,
+		projection: repeatTemplateTa.value,
+		sdkLanguage: sdkLangSel.value,
+		sdkMode,
+		livePreview: livePreview.checked,
+	};
+	sessionStorage.setItem(HOT_RELOAD_SNAPSHOT_KEY, JSON.stringify(snapshot));
+}
+
+function restoreHotReloadSnapshot(): void {
+	const raw = sessionStorage.getItem(HOT_RELOAD_SNAPSHOT_KEY);
+	if (!raw) return;
+	sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
+	try {
+		const snapshot = JSON.parse(raw) as Record<string, unknown>;
+		if (typeof snapshot.html === 'string') html.value = snapshot.html;
+		if (typeof snapshot.css === 'string') css.value = snapshot.css;
+		if (typeof snapshot.styleType === 'string') styleType.value = snapshot.styleType;
+		if (typeof snapshot.size === 'string') size.value = snapshot.size;
+		if (typeof snapshot.customSizeWidth === 'string') customSizeWidth.value = snapshot.customSizeWidth;
+		if (typeof snapshot.customSizeHeight === 'string') customSizeHeight.value = snapshot.customSizeHeight;
+		if (typeof snapshot.customSizeUnit === 'string') customSizeUnit.value = snapshot.customSizeUnit;
+		if (typeof snapshot.repeatMode === 'string') repeatModeSel.value = snapshot.repeatMode;
+		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
+		if (typeof snapshot.repeatPreset === 'string') repeatPresetSel.value = snapshot.repeatPreset;
+		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
+		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
+		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;
+		if (snapshot.sdkMode === 'inline' || snapshot.sdkMode === 'files') sdkMode = snapshot.sdkMode;
+		if (typeof snapshot.livePreview === 'boolean') livePreview.checked = snapshot.livePreview;
+		syncHighlight(html, htmlHl, highlightHtml);
+		syncHighlight(css, cssHl, highlightCss);
+		syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
+		syncHighlight(repeatTemplateTa, repeatTemplateHl, highlightCallback);
+		syncDropdowns();
+		syncRepeatVisibility();
+		syncSizeVisibility();
+		setCodeState('hotReloadRestored', 'ok');
+	} catch {
+		sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
+	}
+}
+
+function wirePreviewHotReload(): void {
+	const events = new EventSource('/__preview/events');
+	events.onmessage = (event) => {
+		if (event.data === 'reload') {
+			hotReloadSnapshot();
+			window.location.reload();
+		} else if (event.data === 'rebuild-error') {
+			setCodeState('hotReloadFailed', 'error');
+		}
+	};
+	window.addEventListener('pagehide', () => events.close(), { once: true });
+}
+
 function cancelAutoPreview(): void {
 	if (autoPreviewTimer) clearTimeout(autoPreviewTimer);
 	autoPreviewTimer = null;
@@ -1657,6 +1729,9 @@ function setViewerEnabled(on: boolean, exportable = false): void {
 	for (const b of [zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
 	zoomOutBtn.disabled = !on || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
+	exportSaveBtn.disabled = !exportable;
+	exportOpenBtn.disabled = !exportable;
+	exportDownloadBtn.disabled = !exportable;
 }
 function applyZoom(z: number): void {
 	if (z < ZOOM_MIN) {
@@ -1702,6 +1777,9 @@ for (const a of [openPdf, downloadPdf]) {
 
 /* ---------- save ---------- */
 saveBtn.addEventListener('click', () => { saveDialog.showModal(); savePath.focus(); });
+exportSaveBtn.addEventListener('click', () => saveBtn.click());
+exportOpenBtn.addEventListener('click', () => openPdf.click());
+exportDownloadBtn.addEventListener('click', () => downloadPdf.click());
 $<HTMLButtonElement>('saveCancel').addEventListener('click', () => saveDialog.close());
 $<HTMLButtonElement>('saveConfirm').addEventListener('click', async () => {
 	const path = savePath.value.trim();
@@ -1739,6 +1817,8 @@ syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 applyRepeatPreset('product-label', false);
+restoreHotReloadSnapshot();
+wirePreviewHotReload();
 scheduleProjectionValidation(false);
 // A refresh does not persist editor text, so an empty editor always starts
 // with a real, runnable example instead of a blank dead-end state.

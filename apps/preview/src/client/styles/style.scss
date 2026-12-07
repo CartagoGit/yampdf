@@ -678,34 +678,58 @@ button.is-busy .render-spinner { display: inline-block; }
 .icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
 .icon-btn:disabled, .icon-btn.disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
 
-/* ---------- editor tabs and foldouts ---------- */
+/* ---------- editor tabs and direct workspace views ---------- */
+.editor-panel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
 .editor-tabs {
-	display: inline-flex;
+	display: flex;
+	grid-column: 1 / -1;
 	align-items: center;
-	justify-self: end;
-	margin-left: auto;
+	justify-content: space-between;
+	width: 100%;
+	min-width: 0;
+	overflow-x: auto;
 	padding: 2px;
 	border: 1px solid var(--line);
 	border-radius: var(--radius-md);
 	background: var(--surface-deep);
+	scrollbar-width: none;
 }
+.editor-tabs::-webkit-scrollbar { display: none; }
 .editor-tabs button {
-	min-height: 28px;
-	padding: 5px 12px;
+	position: relative;
+	flex: 1 0 58px;
+	min-height: 30px;
+	padding: 5px 9px;
 	border: 0;
 	border-radius: var(--radius-sm);
 	background: transparent;
 	color: var(--muted);
 	box-shadow: none;
-	font-size: .72rem;
+	font-size: .7rem;
 	white-space: nowrap;
+	transition: color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard), transform var(--speed-fast) var(--motion-standard);
+}
+.editor-tabs button::after {
+	content: "";
+	position: absolute;
+	left: 10px;
+	right: 10px;
+	bottom: 2px;
+	height: 2px;
+	border-radius: 2px;
+	background: var(--accent);
+	transform: scaleX(0);
+	transform-origin: center;
+	transition: transform var(--speed-slow) var(--motion-emphasized);
 }
 .editor-tabs button[aria-selected='true'] {
 	background: var(--panel-soft);
 	color: var(--ink);
 	box-shadow: 0 1px 4px var(--shadow-soft);
 }
+.editor-tabs button[aria-selected='true']::after { transform: scaleX(1); }
 .editor-tabs button:hover:not(:disabled) { transform: none; color: var(--ink); }
+.editor-panel-head .panel-actions { grid-column: 2; grid-row: 1; width: auto; margin-left: 0; }
 .editor-panel-body {
 	display: flex;
 	flex: 1;
@@ -721,8 +745,28 @@ button.is-busy .render-spinner { display: inline-block; }
 	min-height: 0;
 	flex-direction: column;
 	gap: var(--space-3);
+	animation: editor-view-in var(--speed-slow) var(--motion-emphasized) both;
 }
-.options-tab-panel { overflow-y: auto; }
+.editor-code-panel { overflow: hidden; }
+.editor-view-toolbar, .editor-view-actions, .editor-view-title, .export-actions, .export-action-row {
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.editor-view-toolbar { justify-content: space-between; min-height: 34px; }
+.editor-view-title { font-size: .8rem; font-weight: 700; color: var(--ink); }
+.editor-view-actions { justify-content: flex-end; }
+.editor-code-panel .editor { flex: 1; min-height: 280px; }
+.editor-code-panel .editor pre, .editor-code-panel .editor textarea { height: 100%; min-height: 280px; resize: none; }
+.options-tab-panel, .data-tab-panel, .export-tab-panel { overflow-y: auto; }
+.export-actions { align-items: stretch; justify-content: space-between; flex-direction: column; padding-bottom: var(--space-3); border-bottom: 1px solid var(--line-soft); }
+.export-actions h3 { font-size: .84rem; }
+.export-action-row { align-items: stretch; flex-wrap: wrap; }
+.export-action-row button { min-width: 132px; }
+@keyframes editor-view-in {
+	from { opacity: 0; transform: translateY(7px); }
+	to { opacity: 1; transform: translateY(0); }
+}
 .foldout {
 	flex: 0 0 auto;
 	overflow: hidden;

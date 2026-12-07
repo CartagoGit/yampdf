@@ -603,18 +603,26 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toContain('id="health"');
 		expect(htmlText).not.toContain('id="codeStateGroup"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
-		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(2);
+		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(0);
 		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel is-open"');
-		for (const id of ['editorTabCode', 'editorTabOptions', 'codeFoldoutContent', 'optionsFoldoutContent']) {
+		for (const id of ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport', 'editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel', 'editorExportPanel']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
+		expect(htmlText).not.toContain('id="codeFoldoutContent"');
+		expect(htmlText).not.toContain('id="cssFoldoutContent"');
 		expect(htmlText).toContain("localStorage.setItem('yampdf-editor-tab'");
 		expect(htmlText).toContain("localStorage.getItem('yampdf-editor-tab')");
-		expect(htmlText).toContain('aria-controls="codeFoldoutContent"');
-		expect(htmlText).toContain('aria-controls="optionsFoldoutContent"');
+		for (const panel of ['editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel', 'editorExportPanel']) {
+			expect(htmlText).toContain(`aria-controls="${panel}"`);
+		}
+		expect(htmlText).toContain('id="exportSave"');
+		expect(htmlText).toContain('id="exportOpen"');
+		expect(htmlText).toContain('id="exportDownload"');
 		expect(shellText).not.toContain('id="examples"');
-		expect(htmlText.indexOf('id="examples"')).toBeGreaterThan(htmlText.indexOf('id="optionsFoldoutContent"'));
-		expect(htmlText.indexOf('id="examples"')).toBeLessThan(htmlText.indexOf('id="dataFoldoutContent"'));
+		const optionsPanelStart = htmlText.indexOf('id="editorOptionsPanel"');
+		const exportPanelStart = htmlText.indexOf('id="editorExportPanel"');
+		expect(htmlText.indexOf('id="examples"')).toBeGreaterThan(optionsPanelStart);
+		expect(htmlText.indexOf('id="examples"')).toBeLessThan(exportPanelStart);
 		expect(appText).toContain('footerStatusMount');
 		expect(appText).toContain("sessionStatus?.append(footerStatusMount)");
 		expect(appText).toContain('viewerProgressMount');
@@ -709,11 +717,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(nonZeroTracking).toEqual([]);
 	});
 	test('i18n covers visual shell and footer strings (format/examples/serverDown)', () => {
-			for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabCode', 'editorTabOptions'] as const) {
+		for (const k of ['formatBtn', 'examplesLabel', 'serverDown', 'themeBrand', 'formatError', 'exampleSaved', 'brandMode', 'viewerToolsLabel', 'footerLocalNote', 'allRights', 'authorProfiles', 'emptyHtml', 'viewerError', 'editorTabsLabel', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorTabExport'] as const) {
 			expect(STRINGS[k].en.length).toBeGreaterThan(0);
 			expect(STRINGS[k].es.length).toBeGreaterThan(0);
 			expect(STRINGS[k].en).not.toBe(STRINGS[k].es);
 		}
+		expect(STRINGS.editorTabHtml.en).toBe('HTML');
+		expect(STRINGS.editorTabHtml.es).toBe('HTML');
 		expect(STRINGS.serverDown.en).toContain('bun run preview');
 		expect(STRINGS.serverDown.es).toContain('bun run preview');
 	});
