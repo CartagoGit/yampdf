@@ -163,7 +163,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-5.6-luna — verified at 61a86222c56e, validate exit 0 and tests 102/102 claimed, no recorded run cited; acceptance 5/5: (1) Independent final review: bunx tsc --noEmit exited 0. (2) Final review checkout ran 102 pass / 0 fail across 7 files, including Preact ownership and the full browser export/viewer flows. (3) Both 1440x900 and 390x844 browser flows passed; tracked-artifact scan was empty, Preact mounts were present, and Sass compiled in memory. (4) The app-local server served the Preact shell, worker, fonts and CSS; a fresh archive install resolved pdfjs from apps/preview/node_modules with the worker pres… (5) Concurrent cargo build plus bun run validate both exited 0; generated-artifact check and tracked scan were clean. — Approved after Codex reran the final candidate and verified the two prior P1 fixes.
 
 ### S7 — Reframe editor, status and viewer as one non-generic workspace
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4, S5, S6]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/footer-status.component.tsx`, `apps/preview/src/client/components/viewer-progress.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/package.json`, `package.json`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -174,11 +174,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row."
   - "`bun run preview` and `bun run test:preview` synchronize the frozen workspace lock before delegating to apps/preview, and `bun run validate` proves Sass is a runtime dependency plus both root aliases and workspace-local targets resolve from a post-migration checkout."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
 
 ### S8 — Make icon assets theme-native and modal actions consistent
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S4, S5, S6, S7]
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -188,11 +190,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2, S4, S5, S6, S7, S8]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/client/i18n.ui.ts`
 - **Gate**: e2e
@@ -203,11 +207,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
 
 ### S10 — Show SDK examples as truthful server and client consumers
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3, S4, S7, S8, S9, S6]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -217,8 +223,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
   - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
@@ -233,7 +241,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
 
 ### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S10]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/hot-reload.spec.ts`
 - **Gate**: e2e
@@ -243,8 +251,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
 
 ### S13 — Store and preview complete workspace templates
 - **Status**: review
