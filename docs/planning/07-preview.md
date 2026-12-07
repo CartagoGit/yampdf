@@ -18,5 +18,14 @@ Browser TS/JS projections run in the page. Server TS/JS/PHP/Python projections r
 ## Precision
 Authoritative view: the actually generated PDF, not approximate HTML. PDF.js candidate. Rulers computed from PDF boxes/rotation/scale/UserUnit; units mm/cm/pt/in. Zoom does not alter the document. 100 mm on the monitor is not required to physically measure 100 mm; the ruler and PDF geometry must correspond. Actual-size printing on suitable paper; the printer may modify scale. Internal element measurement only when reliable geometry and traceability are available, do not infer from computed CSS. Partial preview of a batch marked provisional. Regeneration with debounce/cancellation and engine version fixed during the session.
 
+The final browser oracle checks nonblank pixels through ordinary reload, hot
+reload, tab changes and template application at desktop and mobile viewports.
+It also proves the three fit modes, zoom bounds, one measurement row per
+physical page and byte-identical Open/Download responses. Status and progress
+changes may announce work, but cannot move the header, render control or
+viewer frame. Stopping the optional loopback host leaves the open page and its
+draft intact; restarting that host on the same origin restores server-backed
+rendering without requiring a hard reload.
+
 ## Security and scope
 Editable files explicitly allowed within authorized roots, check paths and symlinks, atomic write and conflict; do not write unselected files. Arbitrary code execution only under explicit authorization: it may have the user's permissions, do not claim a universal sandbox. If a local UI server is used, bind loopback, origin/CSRF validation, bounded process groups, no remote access; stop on close. The loopback server is optional developer tooling, never a daemon required by YamPdf imports or calls. Tauri alternative only after checking distribution cost and security. Prioritize the inspector before a multi-language playground. If it does not add enough value, keep examples and an external PDF viewer.

@@ -16,6 +16,15 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   negative tests), paths (repo + packaged layout).
 - **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
   every case rendered by the native core, qpdf-judged, zero orphans.
+- **Preview final browser gate**: `apps/preview/tests/browser.spec.ts` runs
+  the real Preact/PDF.js surface at 1440x900 and 390x844. It samples rendered
+  canvas pixels through tab changes, template application, normal reload and
+  hot reload; proves fit/zoom geometry, measurements, byte-identical Open and
+  Download responses, and no layout shift in the header, render control or
+  viewer. A separate server-down scenario proves that the optional loopback
+  host can stop and restart on the same origin without a hard page reload,
+  while the active draft and final export state remain honest. Every scenario
+  terminates its own browser and asserts that no S11 engine process remains.
 - **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
   engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
   + independent qpdf oracle; never another yampdf path as judge.
