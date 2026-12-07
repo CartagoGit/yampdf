@@ -604,14 +604,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('data');
 		click('editorTabData');
 		await wait(30);
+		const activeTemplateId = byId('examples').value;
+		setSelect('examples', '');
+		await waitFor(() => byId('repeatPreset').options.length >= 6, 5000);
+		const dataAllForUndefined = byId('repeatPreset').options.length >= 6;
+		setSelect('examples', activeTemplateId);
+		await waitFor(() => !byId('render').disabled && byId('repeatPreset').options.length === 1, 10000);
 
 		setChecked('repeatEnabled', true);
+		const dataSelectorRect = byId('repeatPreset').closest('.dd').getBoundingClientRect();
+		const dataManagerRect = byId('manageData').getBoundingClientRect();
+		const dataManagerAdjacent = dataManagerRect.left >= dataSelectorRect.right
+			&& dataManagerRect.left - dataSelectorRect.right <= 10;
+		const dataOptionIds = [...byId('repeatPreset').options].map((option) => option.value);
+		const dataFilteredToTemplate = dataOptionIds.length === 1 && dataOptionIds[0] === 'custom';
+		const dataPreviewReadable = byId('dataPresetPreview').textContent.trim().length > 20;
 		click('manageData');
 		await wait(30);
 		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
+		const dataUndefinedName = byId('dataPresetName').value === ''
+			&& /undefined|sin definir/i.test(byId('dataPresetName').placeholder);
 		const dataFits = dialogFits(byId('dataDialog'));
 		const dataPresetRows = [...byId('dataPresetList').querySelectorAll('button')];
-		const dataLibraryComplete = dataPresetRows.length >= 6 && dataPresetRows[0].textContent.trim() === 'Actual';
+		const dataLibraryComplete = dataPresetRows.length >= 1
+			&& /undefined|sin definir/i.test(dataPresetRows[0].textContent.trim());
 		const modalDataRect = byId('dataEditorJson').getBoundingClientRect();
 		const modalProjectionRect = byId('dataEditorCallback').getBoundingClientRect();
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
@@ -670,6 +686,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(20);
 		const dataSavedRow = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport data'));
 		dataSavedRow.click();
+		const dataSavedSelection = byId('dataPresetName').value.includes('Viewport data')
+			&& byId('dataEditorJson').value.includes('Viewport row');
 		const dataActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete', 'exportDataPresets', 'importDataPresets']);
 		byId('dataPresetList').firstElementChild.click();
 		setValue('dataPresetName', 'viewport data');
@@ -854,7 +872,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateImportApplied,
 			templateDeleteWorked,
 			dataActualFirst,
+			dataUndefinedName,
 			dataLibraryComplete,
+			dataManagerAdjacent,
+			dataAllForUndefined,
+			dataFilteredToTemplate,
+			dataPreviewReadable,
+			dataSavedSelection,
 			dataFits,
 			modalProjectionEditorsStacked,
 			dataActionsReachable,
@@ -865,6 +889,16 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataDeleteWorked,
 			mediaAssigned,
 			inspect,
+			finalDocumentDiagnostic: {
+				data: byId('repeatData').value,
+				projection: byId('repeatTemplate').value,
+				runtime: byId('sdkLang').value,
+				repeatEnabled: byId('repeatEnabled').checked,
+				repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
+				size: byId('size').value,
+				template: byId('examples').value,
+				preset: byId('repeatPreset').value,
+			},
 			nonWhite,
 			zoomResponseMs,
 			zoomCanvasStable,
@@ -935,8 +969,14 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateCollision: true,
 				templateImportApplied: true,
 				templateDeleteWorked: true,
-				dataActualFirst: 'Actual',
+				dataActualFirst: 'Undefined',
+				dataUndefinedName: true,
 				dataLibraryComplete: true,
+				dataManagerAdjacent: true,
+				dataAllForUndefined: true,
+				dataFilteredToTemplate: true,
+				dataPreviewReadable: true,
+				dataSavedSelection: true,
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
 				dataActionsReachable: true,
@@ -980,7 +1020,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
 			const expectedWidth = Number.parseFloat(size[0]);
 			const expectedHeight = Number.parseFloat(size[1]);
-			expect(Math.abs(box.w - expectedWidth)).toBeLessThan(0.5);
+			expect(Math.abs(box.w - expectedWidth), JSON.stringify((result as { finalDocumentDiagnostic: unknown }).finalDocumentDiagnostic)).toBeLessThan(0.5);
 			expect(Math.abs(box.h - expectedHeight)).toBeLessThan(0.5);
 			expect((result as { draftLabel: string }).draftLabel).toMatch(/Previous final|Generación final anterior/);
 		}, 120000);

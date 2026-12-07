@@ -16,6 +16,7 @@ import type { NeutralJob } from './sdk-source.registry.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
+	compatibleDataPresets,
 	dataPresetManagerEntries,
 	deleteUserDataPreset,
 	exportUserDataPresets,
@@ -24,6 +25,7 @@ import {
 	loadUserDataPresets,
 	parseDataPresetArchive,
 	saveUserDataPreset,
+	suggestDataPreset,
 	updateUserDataPreset,
 	type DataPreset,
 } from './data-presets.ui.ts';
@@ -509,6 +511,14 @@ async function loadExample(id: string, dirty = true): Promise<void> {
 	const applied = await applyTemplateToActual(example, dirty);
 	if (!applied) return;
 	examplesSel.value = id;
+	fillDataPresets();
+	if (example.dataJson === undefined && example.projection === undefined) {
+		const currentIsCompatible = compatibleDataPresets(allDataPresets(storage), id)
+			.some((preset) => preset.id === repeatPresetSel.value);
+		const suggested = suggestDataPreset(id);
+		if (!currentIsCompatible && suggested) applyRepeatPreset(suggested, false);
+		documentState.applyTemplate(id, documentStatePatch());
+	}
 	for (const button of templateQuickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
 		button.classList.toggle('is-selected', button.dataset.exampleId === id);
 	}
@@ -521,6 +531,7 @@ examplesSel.addEventListener('change', () => {
 	if (examplesSel.value) void loadExample(examplesSel.value);
 	else {
 		documentState.clearTemplate();
+		fillDataPresets();
 		renderTemplateIdentity();
 	}
 });
@@ -820,6 +831,7 @@ const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
 const manageDataBtn = $<HTMLButtonElement>('manageData');
 const dataPresetSummary = $<HTMLParagraphElement>('dataPresetSummary');
+const dataPresetPreview = $<HTMLPreElement>('dataPresetPreview');
 const dataDialog = $<HTMLDialogElement>('dataDialog');
 const dataPresetList = $<HTMLDivElement>('dataPresetList');
 const dataPresetListEmpty = $<HTMLParagraphElement>('dataPresetListEmpty');
@@ -914,6 +926,7 @@ function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: stri
 
 function scheduleProjectionValidation(dirty = true): void {
 	syncDocumentState();
+	renderDataSummary();
 	cancelPendingFinalRender();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
@@ -961,18 +974,23 @@ function renderDataSummary(): void {
 	const selected = repeatPresetSel.selectedOptions[0];
 	const data = currentRepeatData();
 	const count = data?.length ?? 0;
-	dataPresetSummary.textContent = `${selected?.textContent ?? t('actualEntry', lang)} · ${count} ${t('dataItemsCount', lang)}`;
+	const compatibility = examplesSel.value ? t('dataPresetCompatibleOnly', lang) : t('dataPresetAllAvailable', lang);
+	dataPresetSummary.textContent = `${selected?.textContent ?? t('dataPresetUndefined', lang)} · ${count} ${t('dataItemsCount', lang)} · ${compatibility}`;
+	const sample = data?.[0];
+	const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
+	dataPresetPreview.textContent = `${sampleText}\n\n${repeatTemplateTa.value.trim().slice(0, 1600)}`;
 }
 
 function fillDataPresets(): void {
 	const current = repeatPresetSel.value;
+	const compatible = compatibleDataPresets(allDataPresets(storage), examplesSel.value || null);
 	const custom = document.createElement('option');
 	custom.value = 'custom';
 	custom.textContent = t('repeatPresetCustom', lang);
 	repeatPresetSel.replaceChildren(custom);
 	for (const [label, list] of [
-		['builtinGroup', allDataPresets(storage).filter((preset) => preset.builtin)],
-		['userGroup', loadUserDataPresets(storage)],
+		['builtinGroup', compatible.filter((preset) => preset.builtin)],
+		['userGroup', compatible.filter((preset) => !preset.builtin)],
 	] as const) {
 		if (list.length === 0) continue;
 		const group = document.createElement('optgroup');
@@ -1025,7 +1043,7 @@ function dataPresetRecordName(preset: DataPreset): string {
 
 function selectDataPresetRecord(id: string): void {
 	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
-	const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(storage)).find((candidate) => candidate.id === id);
+	const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null).find((candidate) => candidate.id === id);
 	if (!entry) return;
 	selectedDataPresetId = id;
 	editingDataPresetId = entry.kind === 'saved' ? id : null;
@@ -1035,6 +1053,7 @@ function selectDataPresetRecord(id: string): void {
 	dataEditorTa.value = selectedDataSnapshot.dataJson;
 	dataCallbackTa.value = selectedDataSnapshot.callback;
 	dataPresetName.value = entry.kind === 'saved' ? dataPresetRecordName(entry.record) : '';
+	dataPresetName.placeholder = t('dataPresetUndefined', lang);
 	dataLoadBtn.disabled = false;
 	dataDeleteBtn.disabled = entry.kind !== 'saved';
 	dataOverwrite.checked = false;
@@ -1051,14 +1070,14 @@ function selectDataPresetRecord(id: string): void {
 
 function renderDataPresetManager(): void {
 	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
-	const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(storage));
+	const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null);
 	dataPresetList.replaceChildren(...entries.map((entry) => {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
 		button.dataset.presetId = entry.id;
 		button.setAttribute('role', 'option');
-		button.textContent = entry.kind === 'actual' ? t('actualEntry', lang) : dataPresetRecordName(entry.record);
+		button.textContent = entry.kind === 'actual' ? t('dataPresetUndefined', lang) : dataPresetRecordName(entry.record);
 		return button;
 	}));
 	dataPresetListEmpty.hidden = entries.length > 1;
@@ -1258,13 +1277,19 @@ dataDeleteBtn.addEventListener('click', () => {
 dataConfirmBtn.addEventListener('click', () => {
 	const name = dataPresetName.value.trim();
 	if (!name) { dataPresetName.focus(); return; }
-	if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))) {
+	if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))
+		|| normalizeRecordName(name) === normalizeRecordName(t('dataPresetUndefined', lang))) {
 		dataTransferStatus.textContent = t('templateNameActual', lang);
 		return;
 	}
 	const data = currentManagedData();
 	if (!data) { dataTransferStatus.textContent = t('repeatBadData', lang); return; }
-	const fields = { name: { en: name, es: name }, data, callback: dataCallbackTa.value };
+	const fields = {
+		name: { en: name, es: name },
+		data,
+		callback: dataCallbackTa.value,
+		suggestedFor: examplesSel.value ? [examplesSel.value] : undefined,
+	};
 	try {
 		const saved = editingDataPresetId
 			? updateUserDataPreset(storage, editingDataPresetId, fields)

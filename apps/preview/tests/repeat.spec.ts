@@ -17,6 +17,7 @@ import {
 	DATA_PRESET_ARCHIVE_FORMAT,
 	DATA_PRESET_ARCHIVE_VERSION,
 	allDataPresets,
+	compatibleDataPresets,
 	dataPresetManagerEntries,
 	deleteUserDataPreset,
 	exportUserDataPresets,
@@ -42,7 +43,7 @@ const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 
 describe('repeat panel wiring', () => {
 	test('markup: explicit repeat controls, count input, data + template editors', () => {
-		for (const id of ['repeatEnabled', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+		for (const id of ['repeatEnabled', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'dataPresetPreview', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('data-i18n="dataSection">Data & Projections');
@@ -50,6 +51,8 @@ describe('repeat panel wiring', () => {
 		expect(html).not.toMatch(/id="repeatData" hidden/);
 		expect(html).not.toMatch(/id="repeatTemplate" hidden/);
 		expect(html).not.toContain('id="repeatMode"');
+		expect(html.indexOf('id="repeatPreset"')).toBeLessThan(html.indexOf('id="manageData"'));
+		expect(html.indexOf('id="manageData"')).toBeLessThan(html.indexOf('id="dataPresetPreview"'));
 		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
@@ -57,7 +60,7 @@ describe('repeat panel wiring', () => {
 		expect(html).toContain('min="1" max="1000"');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
-		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
+		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'dataPresetPreview', 'dataPresetUndefined', 'dataPresetAllAvailable', 'dataPresetCompatibleOnly', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
 			expect(key in STRINGS, `missing ${key}`).toBe(true);
 			expect(STRINGS[key].en.length).toBeGreaterThan(2);
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
@@ -86,10 +89,11 @@ describe('repeat panel wiring', () => {
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
 	});
-	test('Actual data is edited in a separate modal draft and item dimensions are applied per document', () => {
+	test('Undefined data is edited in a separate modal draft and item dimensions are applied per document', () => {
 		const manager = app.slice(app.indexOf('function selectDataPresetRecord'), app.indexOf('function renderDataPresetManager'));
 		expect(manager).toContain('dataEditorTa.value = selectedDataSnapshot.dataJson');
 		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
+		expect(manager).toContain("t('dataPresetUndefined', lang)");
 		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
 		expect(app).toContain('writeManagedData(data, false)');
 		expect(app).toContain('button.dataset.presetId = entry.id');
@@ -117,6 +121,21 @@ describe('repeat panel wiring', () => {
 });
 
 describe('portable data preset store', () => {
+	test('filters presets by selected template while legacy unrestricted records remain global', () => {
+		const presets = [
+			...BUILTIN_DATA_PRESETS,
+			{
+				id: 'global-data',
+				name: { en: 'Global data', es: 'Datos globales' },
+				data: [{ name: 'Global' }],
+				callback: 'return { html: item.name };',
+			},
+		];
+		expect(compatibleDataPresets(presets, null).map((preset) => preset.id)).toHaveLength(presets.length);
+		expect(compatibleDataPresets(presets, 'label').map((preset) => preset.id)).toEqual(['product-label', 'global-data']);
+		expect(compatibleDataPresets(presets, 'invoice').map((preset) => preset.id)).toEqual(['invoice-line', 'global-data']);
+	});
+
 	test('roundtrips named data and callback records, with Actual first and separate archives', () => {
 		const storage = memoryStorage();
 		expect(BUILTIN_DATA_PRESETS).toHaveLength(REPEAT_PRESETS.length);
@@ -131,6 +150,7 @@ describe('portable data preset store', () => {
 		const entries = dataPresetManagerEntries({ data: created.data, callback: created.callback }, loadUserDataPresets(storage));
 		expect(entries[0]!.kind).toBe('actual');
 		expect(entries[0]!.id).toBe(ACTUAL_DATA_PRESET_ID);
+		expect(entries[0]!.record.name).toEqual({ en: 'Undefined', es: 'Sin definir' });
 		expect(entries.slice(1, 1 + BUILTIN_DATA_PRESETS.length).every((entry) => entry.kind === 'builtin')).toBe(true);
 		expect(entries.at(-1)?.kind).toBe('saved');
 		expect(entries).toHaveLength(BUILTIN_DATA_PRESETS.length + 2);
@@ -138,8 +158,11 @@ describe('portable data preset store', () => {
 			name: { en: 'Renamed data', es: 'Datos renombrados' },
 			data: [{ sku: 'B-2' }],
 			callback: 'return { html: item.sku + index };',
+			suggestedFor: ['invoice'],
 		});
 		expect(updated?.id).toBe(created.id);
+		expect(dataPresetManagerEntries({ data: [], callback: '' }, loadUserDataPresets(storage), 'invoice').at(-1)?.id).toBe(created.id);
+		expect(dataPresetManagerEntries({ data: [], callback: '' }, loadUserDataPresets(storage), 'label').some((entry) => entry.id === created.id)).toBe(false);
 		const archiveText = exportUserDataPresets(storage);
 		const archive = JSON.parse(archiveText) as { format: string; version: number; presets: unknown[] };
 		expect(archive.format).toBe(DATA_PRESET_ARCHIVE_FORMAT);
