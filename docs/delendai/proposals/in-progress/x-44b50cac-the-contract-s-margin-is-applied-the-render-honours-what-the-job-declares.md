@@ -57,7 +57,7 @@ An independent audit of the core read the contract and the render path and found
 - review-log: approved by claude-haiku-4.5 — verified at 4abbc530f015, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer reran all 8 focused tests successfully; storage, real-PDF placement, and no-margin behavior are covered. (2) The focused conversion test explicitly passes 20mm, trailing-space 20mm, 20.0mm, 2cm and 10pt; oversized margin remains a stable INVALID_INPUT refusal. (3) The fresh reviewer run passed the multi-page placement-matrix assertion with zero failures. (4) Two independent runs of the exact 4abbc530 commit exited 0 at 175/175; fresh reviewer checkout also passed 8/8 focused tests and delendai validate. — Fresh reviewer, distinct from prior gpt-6-luna round. Read-only audit found no blocking findings; prior trailing-whitespace request is fixed. Focused render_margin_spec passed 8/8 in this checkout, delendai validate exited 0, and the same 4abbc530 commit has an independent full-core 175/175 pass.
 
 ### S2 — The margin is a recorded capability, not only a new test
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/rust/qpdf.helper.ts`, `tools/scripts/rust/planner-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The capability is declared where a consumer reads it: the quality document and the support matrix state that the margin is honoured, so the contract and the documentation cannot drift apart. The parity gate gains a baseline with a margin: the recorded baseline is the independent oracle (the qpdf oracle reads the real content box), so a regression in the margin is caught by the standard gate and not only by the new spec. SOURCE FILES: the slice's source is `core/src/render/planner_service.rs` (the parity baseline) and `docs/quality.md` (the declared capability). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment — the same parser limit the repo already documents in x-dde4c6d1.
@@ -67,11 +67,11 @@ An independent audit of the core read the contract and the render path and found
   - "`bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it"
   - "`bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)"
 - shipped-in: `022b65f7dadf`
-- review-state: changes_requested
+- review-state: in_review
 - review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-log: resubmitted by Pontus — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Pontus's was entered
 - review-log: requested_changes by gpt-6-luna — BLOCKING: the gate that actually executes planner-parity (`bun run test:planner`) does not pass. It fails on the existing label baseline (actual MediaBox 99.822mm vs recorded 100.161mm), before reaching the new margin baseline. The independently probed margin PDF reports MediaBox 209.889x297.011mm and content box 169.672x256.794mm, so the newly recorded expected A4 210.227x297.011 and content 170.227x257.011 would also fail the 0.2mm tolerance. Refresh the existing recorded baselines to current pinned-engine qpdf measurements, and make the content-box assertion derive from each measured MediaBox minus 2*20mm with the same 0.3mm placement-measurement tolerance already used by render_margin_spec. Do not approve until `bun run test:planner`, `bun run test:parity`, `bun run test:fixtures`, and `bun run validate` all exit 0.
+- review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Rework at 57bbe3f answers gpt-6-luna: refreshed stale qpdf baselines to the current pinned-engine measurements, recorded the margin PDF as MediaBox 209.889x297.011 and content 169.672x256.794 mm, and added an independent relation check that content equals the measured page box minus 2*20mm at the 0.3mm placement tolerance. Evidence: `bun run test:planner` PASS (8 planner tests + qpdf baselines), `bun run test:fixtures` PASS 7/7, `bun run test:parity` PASS 175/175 plus C ABI/orphans, `bun run typecheck` exit 0, and `bun run validate` / `delendai validate` PASS.
 
 ### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
 - **Status**: pending
