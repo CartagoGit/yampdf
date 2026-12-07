@@ -221,13 +221,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
-- **DependsOn**: [S4, S5, S6, S7, S8, S9, S10, S12, S13]
+- **DependsOn**: [S4, S5, S6, S7, S8, S9, S10, S12, S13, S14, S15, S16, S17, S18, S19]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/browser.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle over the finished five-view studio: every HTML/Styles/Data/Options/Export action, hot reload, complete template, SDK source, runtime projection, measurement and export must correspond to a checked-in binding/contract path. Add performance and pixel-geometry checks so blank/flashing viewer states and stale hot-reload builds fail instead of being accepted by source assertions alone.
+- **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle over the finished editor: HTML/Styles/Data/Options share one document state, template identity and dirty state survive tab changes, a valid template can be opened/downloaded immediately, and hot reload never blanks or stale-renders the final PDF. Open/download are the only PDF delivery actions because Save and the Save modal were intentionally removed. Performance and pixel geometry checks make blank/flashing viewer states, stale hot-reload builds, failed fit modes and dead zoom limits observable failures instead of accepting source assertions.
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, drafts never erase or fabricate them and complete templates restore the exact workspace snapshot."
-  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress or tab transitions."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/template application/zoom/fit, Open and Download return the exact final bytes, Save controls and Integrations UI are absent, and status/progress/tab transitions do not shift layout."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without losing the active draft or requiring a hard reload, and never leaves a resident process after test teardown."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
 
@@ -259,6 +259,76 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-state: in_review
 - review-implementer: mai-code-2
 
+### S14 — Unify the PDF document state and make repeat order explicit
+- **Status**: pending
+- **DependsOn**: [S13]
+- **Files**: `new:apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: One typed document state owns HTML, stylesheet language/content, data/projection, template/preset identity, page options, live preview and repeat order. Tabs are views over that state rather than independent DOM stores. Remove the Operation select; data mode is inferred from the presence of data and projection, while Options exposes count, enabled, whole-document order and interleaved page order as explicit controls. Interleaving preserves item order across corresponding pages (`A1,B1,A2,B2`); whole-document order concatenates complete outputs (`A1,A2,B1,B2`). Dirty state is derived from one stable fingerprint, never from whether a particular tab was last opened. Every mutation advances one monotonic document revision: new typing, a later template selection or a changed option aborts/rejects the previous projection/render; a stale promise can neither publish canvases, measurements nor status. A template switch is last-selection-wins and starts only the newest final render without waiting for an abandoned one. If public contract work is required for interleaving, it is delivered through the neutral YamPdf contract before the UI claims support.
+- acceptance:
+  - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves every tab reads/writes one state, fingerprints are stable, dirty state survives tab changes, and legacy operation values migrate deterministically."
+  - "`bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/preview.spec.ts --bail` exits 0 and proves count/data generation, whole-document ordering and interleaved ordering against real multi-page PDF measurements with no duplicated or missing pages."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves no Operation selector remains, repeat controls are usable, and every tab retains the same PDF state."
+  - "`bun run validate` exits 0."
+
+### S15 — Put template identity in the editor header and expose honest dirty state
+- **Status**: pending
+- **DependsOn**: [S14]
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Replace the Examples selector with a header control labelled Template, positioned at the right side of the editor header immediately beside Render/Update. With no saved/built-in template selected it reads Unnamed / Sin nombre. A loaded template shows its bilingual name; any subsequent document-state change keeps that name and adds an absolutely positioned warning badge at the select's upper-right corner with an explanatory tooltip, so dirty state never moves surrounding DOM. Loading a template formats default HTML/styles once, renders the final PDF automatically, and immediately enables Open/Download for the exact displayed bytes. The complete manager stays available without consuming a full editor tab.
+- acceptance:
+  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves unnamed, loaded and dirty template identity plus stable serialization/formatting."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves selecting a template loads a formatted final PDF without an extra Options action and exposes byte-exact Open/Download immediately."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the Template control is beside Update/Render, its dirty badge is zero-layout-shift, and the tooltip explains the modification."
+  - "`bun run validate` exits 0."
+
+### S16 — Make data presets template-aware, previewable and explicitly undefined
+- **Status**: pending
+- **DependsOn**: [S14, S15]
+- **Files**: `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Put Manage Data immediately to the right of the data/projection preset selector. An undefined/unnamed template lists every data set and labels the current volatile entry Undefined / Sin definir. A selected template, including a dirty copy, filters the list to presets explicitly compatible with that stable template identity, displays the compatibility reason/preview before apply, and never falls back to an unrelated preset. The data manager uses the same Undefined / Sin definir label and name input for its volatile entry; selecting a saved preset loads its saved name, data and projection. Compatibility is serialized with template/preset records rather than inferred from the last-opened tab.
+- acceptance:
+  - "`bun test apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves all presets are listed for Undefined, only compatible presets are listed for a clean or dirty template, and incompatible records cannot be applied."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves manager selection shows the saved name/data/projection, volatile selection stays Undefined, and previews correspond to the applied record."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves Manage is aligned to the selector, previews are readable, and modal/editor actions do not overlap."
+  - "`bun run validate` exits 0."
+
+### S17 — Remove redundant export surfaces and make the viewer controls total
+- **Status**: pending
+- **DependsOn**: [S14, S15]
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `del:apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Remove the Export tab, PDF Export and Integrations sections, Save PDF actions and the Save modal; the viewer exposes only Open and Download for explicit final bytes. Keep SDK source registries as generated/tested documentation assets, but do not present them as a preview UI section. Make Fit one page to viewer height, Fit all pages to viewer/document height and Fit width distinct, repeatable and bounded. Zoom in/out updates cached geometry in the click task (or the next animation frame at most), clamps to declared limits, disables controls at the relevant limit, and cannot enter a state where either direction becomes inert before the bound. Reload, zoom, fit and template application keep the existing nonblank canvas mounted while a replacement is rasterized off-DOM; the completed canvas set swaps atomically, so there is no clear frame, delayed geometry or visible flash. Every obsolete crisp-render promise is revision-checked and discarded.
+- acceptance:
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves no Save button/modal, Export tab or Integrations panel is mounted while Open/Download retain exact final-byte behavior."
+  - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and proves fit-page-height, fit-document-height and fit-width at 1440px/390px, repeated zoom-in/out to both bounds, same-frame geometry response, no dead control state and no blank pixel frame during reload or rerasterization."
+  - "`bun run validate` exits 0."
+
+### S18 — Give the unified studio a distinctive, consistent and fast visual system
+- **Status**: pending
+- **DependsOn**: [S15, S16, S17]
+- **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`, `docs/planning/07-preview.md`
+- **Gate**: e2e
+- **Decisions**: Replace the generic card/control treatment with a domain-specific editorial workbench around the PDF, using the canonical logo/palette, disciplined density, stable dimensions and restrained purposeful motion. Language and theme controls form one compact header cluster with a single intentional gap. CSS/Sass/Less and TS/JS/PHP/Python/C icons consume one technology-color token set shared with footer/profile controls; per-location ad hoc colors are removed. Templates arrive formatted by default but stay editable; applying a template auto-renders. The interaction path and live preview avoid redundant render requests, keep the final PDF bytes immutable until a completed replacement, and preserve compact PDF output by reusing the same neutral job/core path rather than layering browser-side transformations.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440px, 390px and short desktop height and proves the redesigned workbench has no clipping/overlap, stable header/tab/viewer geometry, one language/theme cluster and shared technology colors in every theme."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves template formatting, immediate final render, no redundant render request per apply and exact final bytes without a Save action."
+  - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
+
+### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
+- **Status**: pending
+- **DependsOn**: [S13, S15, S18]
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/public/template-assets/architecture.webp`, `new:apps/preview/public/template-assets/botanical.webp`, `new:apps/preview/public/template-assets/objects.webp`, `new:apps/preview/public/template-assets/people.webp`, `new:apps/preview/public/template-assets/product.webp`, `new:apps/preview/public/template-assets/workspace.webp`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Redesign every existing built-in instead of preserving its deliberately basic proof markup. Add a substantial set of distinct printable examples with bilingual names and real content: editorial report, premium invoice, product/catalog spread, image-led case study, magazine cover, event/ticket, certificate, shipping/retail label, menu, quote/proposal and portfolio pages. At least eighteen total templates must render; every template demonstrates several print-capable techniques, and the gallery collectively exercises CSS Grid, multi-column content, page headers/footers, `break-*`, masks/clip paths, `object-fit`, layered gradients, borders, counters, responsive image crops, mixed typography, background layers and intentional one-/multi-page composition. Use optimized local synthetic image assets only, with no CDN, placeholder service or unreviewed third-party license; every image is embedded through the YamPdf/resource path or data/media record so the resulting PDF is self-contained. Keep PDF size bounded through intentionally sized images and one source asset per visual role rather than oversized page screenshots. The source remains formatted by default and the HTML is copyable as a serious starting point, not a bare demo box.
+- acceptance:
+  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves at least eighteen bilingual, unique, formatted built-in templates, valid local image references, complete document options and no external URL/CDN."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and renders every built-in through the real core, reporting one or more nonblank pages and rejecting missing image resources or duplicate asset ids."
+  - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and records 1440px/390px gallery previews with readable imagery, balanced type/layout, no clipping and bounded PDF dimensions/bytes."
+  - "`bun run validate` exits 0 and every declared visual asset is local, optimized and referenced by at least one built-in template."
+
 ## dependency graph
 
 ```mermaid
@@ -269,7 +339,17 @@ graph LR
   S7 --> S8["S8 Icons + modal actions"]
   S8 --> S9["S9 Data + Projections"]
   S9 --> S10["S10 Server/client SDK truth"]
-  S10 --> S11["S11 Measurements + full e2e"]
+  S10 --> S12["S12 Hot reload + five views"]
+  S12 --> S13["S13 Complete templates"]
+  S13 --> S14["S14 Unified PDF state + repeat order"]
+  S14 --> S15["S15 Template identity + dirty state"]
+  S14 --> S16["S16 Template-aware data presets"]
+  S15 --> S16
+  S15 --> S17["S17 Remove export + reliable viewer"]
+  S16 --> S18["S18 Distinct visual system"]
+  S17 --> S18
+  S18 --> S19["S19 Rich image-led template gallery"]
+  S19 --> S11["S11 Final measurements + e2e"]
   S2["S2 Stores"] --> S9
   S3["S3 Source sets/media"] --> S10
 ```
@@ -278,13 +358,19 @@ graph LR
 
 - **Framework migration risk:** a Preact migration can regress event timing, modal focus or live-preview cancellation. S6 lands only with behavior parity plus 1440/390 browser proof; no direct DOM listeners are duplicated between app and components.
 - **Projection security risk:** TS-server/PHP/Python projection execution is arbitrary local code. The preview endpoint is loopback-only, requires an explicit user action, validates an origin/session token, caps input/output/timeout, and kills the child process on deadline. The preview never presents this as a remote or universal sandbox.
-- **Source-drift risk:** handwritten SDK strings can diverge from the public packages. S10 generates every example from one neutral job plus checked-in binding/header signatures and adds parser/type checks for each language.
-- **Viewer regress risk:** caching PDF.js state can show stale pages. S5 keys every loading task by PDF revision, double-buffers completed canvases and rejects stale render revisions; the browser e2e asserts nonblank pages and exact final bytes.
+- **Source-drift risk:** handwritten SDK strings can diverge from the public packages. S10 generates every example from one neutral job plus checked-in binding/header signatures and adds parser/type checks for each language even after the visible Integrations surface is removed.
+- **Viewer regress risk:** caching PDF.js state can show stale pages or a one-frame blank swap. S5 keys every loading task by PDF revision and S17 keeps old canvases visible until a complete replacement is ready; S17/S11 cover same-frame geometry, zoom bounds and three fit modes with pixel evidence and exact final bytes.
+- **State drift risk:** moving to one PDF state can turn template identity, presets and tabs into competing caches. S14 makes the state model, fingerprint and monotonic revision the sole mutating boundary; superseded typing/template/render work is aborted or ignored, and S15-S16 assert compatibility and dirty semantics from user actions.
+- **Repeat-order risk:** interleaving multi-page documents can lose, duplicate or reorder pages if implemented as DOM-only concatenation. S14 proves physical page order through real PDF measurements; any required public contract/core expansion uses a separate neutral-job change rather than a preview shortcut.
+- **Visual redesign risk:** a redesign can trade usability for novelty. S18 keeps stable dimensions, keyboard/focus, bilingual themes and repeated-action density; S11 validates 1440px, 390px and short viewports in a real browser.
 - **SCSS build risk:** Sass is a preview development dependency only. The generated CSS is not committed, and `/style.css` remains the stable browser route.
 
 ## notes
 
-- The implementation order is S4 -> S5 -> S6 -> S7 -> S8 -> S9 -> S10 -> S11. A later slice cannot be marked done by static source assertions when its acceptance names a browser/runtime proof.
+- The implementation order is S4 -> S5 -> S6 -> S7 -> S8 -> S9 -> S10 -> S12 -> S13 -> S14 -> S15 -> S16 -> S17 -> S18 -> S19 -> S11. A later slice cannot be marked done by static source assertions when its acceptance names a browser/runtime proof.
+- Owner feedback delta (2026-12-07): remove the PDF Export/Integrations sections, Save PDF buttons and Save modal; Open and Download are the only delivery controls. The template selector lives in the editor header, names the selected template, uses Unnamed / Sin nombre without one, and carries an always-reserved dirty warning badge. Data management sits beside the preset selector; undefined state says Undefined / Sin definir; template compatibility filters data presets and exposes a preview. The PDF tabs share one state and expose explicit page repeat options without an Operation selector. Language/theme share one header cluster; technology icon colors are standardized with the footer. Templates load formatted, render immediately and remain editable. Fit-page-height, fit-document-height and fit-width plus bounded zoom must always respond immediately without flashing. New typing or a later template selection cancels/invalidates any older pending render, so the newest input wins.
+- Every built-in template must be a polished, image-led PDF demonstration rather than a basic proof box. Rework all current examples, add enough distinct templates to exceed eighteen, use formatted HTML/CSS with advanced printable layout techniques and optimized local imagery, and prove every template renders to a nonblank, self-contained, bounded PDF.
+- S14-S18 replace, rather than layer on top of, the generic Export-oriented UX. Historical in-review slices may retain delivery evidence, but final S11 acceptance follows the owner's later direction above.
 - S1-S3 approvals and their shipped-in evidence remain unchanged.
 - The source-of-truth hierarchy is: checked-in Rust/public bindings/contract first, resolved neutral job second, visible SDK/projection example third. UI copy or preset data never outranks those sources.
 - The optional preview process must always be stopped after validation; YamPdf itself remains a library and starts no daemon on import or call.
