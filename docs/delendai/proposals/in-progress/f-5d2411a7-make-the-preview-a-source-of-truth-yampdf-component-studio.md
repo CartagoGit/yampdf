@@ -243,6 +243,18 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
   - "`bun run validate` exits 0."
 
+### S13 — Store and preview complete workspace templates
+- **Status**: pending
+- **DependsOn**: [S12]
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Replace document-only examples with complete workspace templates containing HTML, stylesheet content/language, data JSON, projection source/runtime, operation/page options and resolved media references. The Examples section lives in Options without covering the editor; its library button opens the reusable template manager modal. Modal rows preview the same syntax-highlighted HTML, Styles and Data/Projection editors as the active workspace in a read-only representation, with Actual first and explicit Save/Update/Delete/Import/Export actions. Legacy HTML/CSS-only archives remain readable and are normalized once; no saved template silently mutates Actual data or document state.
+- acceptance:
+  - "`bun test apps/preview/tests/editor.spec.ts apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves complete templates round-trip HTML, style language/content, data JSON, projection/runtime, operation/page options and media references without mutating Actual or legacy records."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping."
+  - "`bun run validate` exits 0."
+
 ## dependency graph
 
 ```mermaid
@@ -312,4 +324,8 @@ graph LR
 - `bun test apps/preview/tests/hot-reload.spec.ts --bail` exits 0 and proves a client TSX or SCSS change rebuilds and reloads the running preview without restarting the server or leaving committed generated artifacts.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes.
+- `bun run validate` exits 0.
+- `bun test apps/preview/tests/editor.spec.ts apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves complete templates round-trip HTML, style language/content, data JSON, projection/runtime, operation/page options and media references without mutating Actual or legacy records.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping.
 - `bun run validate` exits 0.
