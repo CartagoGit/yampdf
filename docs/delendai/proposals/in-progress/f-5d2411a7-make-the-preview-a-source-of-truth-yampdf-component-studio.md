@@ -305,7 +305,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun run validate` exits 0."
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S15, S16, S17]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -314,6 +314,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440px, 390px and short desktop height and proves the redesigned workbench has no clipping/overlap, stable header/tab/viewer geometry, one language/theme cluster and shared technology colors in every theme."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves template formatting, immediate final render, no redundant render request per apply and exact final bytes without a Save action."
   - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
 - **Status**: pending
