@@ -820,7 +820,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect((footer.match(/<svg/g) ?? []).length).toBe(PROFILE_LINKS.length - 1);
 		expect(footer).toContain('profile-icon--cartago');
 		expect(footer).not.toContain('f-link--docker');
-		expect(footer).toContain('Guardado explícito');
+		expect(footer).toContain('Vista previa local · descarga directa');
 		expect(footer).toContain('id="health"');
 		expect(footer).toContain('f-session-status');
 		expect(footer).toContain('Perfiles del autor');
@@ -840,9 +840,9 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
-		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*grid-template-columns:\s*repeat\(2, minmax\(160px, 220px\)\);/s);
+		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*grid-template-columns:\s*repeat\(2, 132px\);/s);
 		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
-		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*64px;[^}]*height:\s*64px;/s);
+		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
 		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
 		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 164px;/s);

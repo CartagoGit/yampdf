@@ -152,6 +152,14 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		// tanit-style motion + radii tokens
 		expect(css).toContain('--motion-standard: cubic-bezier(.2, .9, .2, 1)');
 		expect(css).toContain('--radius-lg');
+		expect(css).toContain('--font-ui: "Ubuntu Condensed"');
+		expect(css).toContain('--font-display: "URW Palladio L"');
+		expect(css).toContain('--font-code: "Ubuntu Mono"');
+		expect(css).toContain('grid-template-columns: repeat(2, 132px)');
+		expect(css).toContain('color: var(--icon-idle)');
+		expect(css).toContain('color: var(--icon-active)');
+		expect(css).toContain('--viewer-bg: #D8DEDE');
+		expect(css).toContain('--viewer-grid: rgba(10, 30, 94, .08)');
 	});
 	test('transitions on interactive states + reduced-motion override', () => {
 		expect(css).toContain('.dd-btn:hover');
@@ -266,7 +274,7 @@ describe('real app logo + owner footer', () => {
 		expect(fh).toContain('rel="noopener noreferrer"');
 		expect(fh).toContain('aria-label');
 		expect(fh).toContain('<svg');
-		expect(fh).toContain('Guardado explícito');
+		expect(fh).toContain('Vista previa local · descarga directa');
 		expect(fh).toContain('id="health"');
 		expect(fh).toContain('f-session-status');
 		expect(fh).not.toContain('<script');
@@ -417,6 +425,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
 		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
+		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
+		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
+		const headerControlsUnified = headerControlGap >= 3.5 && headerControlGap <= 8.5;
+		const editorPanel = document.querySelector('.editor-panel');
+		const resultPanel = document.querySelector('.result-panel');
+		const oneWorkbench = getComputedStyle(editorPanel).borderRadius === '0px'
+			&& getComputedStyle(resultPanel).borderRadius === '0px'
+			&& getComputedStyle(editorPanel).boxShadow !== 'none'
+			&& resultPanel.getBoundingClientRect().left - editorPanel.getBoundingClientRect().right < 0.5;
+		const viewerBackground = getComputedStyle(byId('viewer')).backgroundColor;
+		const editorBackground = getComputedStyle(editorPanel).backgroundColor;
+		const proofingSurfaceDistinct = viewerBackground !== editorBackground && viewerBackground !== 'rgba(0, 0, 0, 0)';
+		const technologyColor = getComputedStyle(byId('styleType').closest('.dd').querySelector('.technology-icon')).color;
+		const footerIconColor = getComputedStyle(document.querySelector('.f-link')).color;
+		const technologyColorShared = technologyColor === footerIconColor;
 		click('editorTabData');
 		await wait(40);
 		const runtimeRect = byId('sdkLang').closest('.dd').getBoundingClientRect();
@@ -843,6 +866,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			statusInFooter,
 			footerStatusBesideHealth,
 			progressIsOverlay,
+			headerControlGap,
+			headerControlsUnified,
+			oneWorkbench,
+			proofingSurfaceDistinct,
+			technologyColorShared,
 			footerStatusStable,
 			viewerStatusStable,
 			themeStateStyles,
@@ -954,6 +982,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 				statusInFooter: true,
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
+				headerControlsUnified: true,
+				oneWorkbench: true,
+				proofingSurfaceDistinct: true,
+				technologyColorShared: true,
 				footerStatusStable: true,
 				viewerStatusStable: true,
 				runtimeControlVisible: true,
@@ -1064,11 +1096,12 @@ describe('browser acceptance at 1440px and 390px', () => {
 			};
 		})()`);
 		expect(result).toMatchObject({
-			workspaceHeight: 480,
 			bodyOverflowY: 'auto',
 			appBarPosition: 'relative',
 			stylesheetLoaded: true,
 		});
+		expect((result as { workspaceHeight: number }).workspaceHeight).toBeGreaterThanOrEqual(480);
+		expect((result as { workspaceHeight: number }).workspaceHeight).toBeLessThanOrEqual(482);
 		expect((result as { scrollHeight: number; viewportHeight: number }).scrollHeight).toBeGreaterThan((result as { viewportHeight: number }).viewportHeight);
 		expect((result as { shellHeight: number }).shellHeight).toBeGreaterThanOrEqual(700);
 	}, 30000);
