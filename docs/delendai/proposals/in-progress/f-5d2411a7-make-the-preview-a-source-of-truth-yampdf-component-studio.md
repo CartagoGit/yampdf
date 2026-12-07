@@ -19,6 +19,7 @@ shipped-in:
   - "a6c5344ba7fb6c182674e9b86cd7fd4834419e33"
   - "b3cbadbd2dcf064d7d6520d602671e42aa676328"
   - "61a86222c56e7847f90ba469a0c1c17290c84598"
+  - "c5fac91f6b96d0dde9e76000b84a6801ce6"
 ---
 
 # f-5d2411a7 — Make the preview a source-of-truth YamPdf component studio
@@ -318,7 +319,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S13, S15, S18, S6, S7, S8, S9, S10, S12, S14, S16, S17]
 - **Files**: `new:apps/preview/templates/label.template.json`, `new:apps/preview/templates/invoice.template.json`, `new:apps/preview/templates/catalog.template.json`, `new:apps/preview/templates/badge.template.json`, `new:apps/preview/templates/unicode.template.json`, `new:apps/preview/templates/report.template.json`, `new:apps/preview/templates/labels.template.json`, `new:apps/preview/templates/mixed.template.json`, `new:apps/preview/templates/magazine.template.json`, `new:apps/preview/templates/lookbook.template.json`, `new:apps/preview/templates/proposal.template.json`, `new:apps/preview/templates/menu.template.json`, `new:apps/preview/templates/certificate.template.json`, `new:apps/preview/templates/event-ticket.template.json`, `new:apps/preview/templates/shipping-label.template.json`, `new:apps/preview/templates/case-study.template.json`, `new:apps/preview/templates/portfolio.template.json`, `new:apps/preview/templates/recipe.template.json`, `new:apps/preview/templates/README.md`, `new:apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/public/template-assets/architecture.webp`, `new:apps/preview/public/template-assets/botanical.webp`, `new:apps/preview/public/template-assets/objects.webp`, `new:apps/preview/public/template-assets/people.webp`, `new:apps/preview/public/template-assets/product.webp`, `new:apps/preview/public/template-assets/workspace.webp`, `new:apps/preview/public/template-assets/README.md`, `tsconfig.json`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -328,8 +329,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and renders every built-in through the real core, reporting one or more nonblank pages and rejecting missing image resources or duplicate asset ids."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and records 1440px/390px gallery previews with readable imagery, balanced type/layout, no clipping and bounded PDF dimensions/bytes."
   - "`bun run validate` exits 0 and every declared visual asset is local, optimized and referenced by at least one built-in template."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent review: 22/22 tests, 710 assertions; exactly 18 v3 archives, all unique/bilingual/complete, all aliases resolve and no HTTP URLs. (2) Independent review: 39/39 tests, 1742 assertions; each of 18 canonical templates produced a bounded %PDF with positive page boxes, unresolved aliases absent, d… (3) Independent review: design/browser gate passed with 18 cards, at least 12 decoded image previews and no clipping/overflow at 1440x900, 390x844 and short deskto… (4) Independent review: validate and typecheck exited 0; six local 1200x800 WebPs are below 100 KB, RIFF/WebP validated, and editor suite proves every alias is ref… — Approved by independent gpt-6-luna review unit.
 
 ## dependency graph
 
