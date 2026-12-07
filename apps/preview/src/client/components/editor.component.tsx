@@ -82,13 +82,14 @@ export function EditorComponent() {
 				</section>
 				<section id="editorOptionsPanel" className="editor-tab-panel options-tab-panel" role="tabpanel" aria-labelledby="editorTabOptions" hidden={activeTab !== 'options'}>
 					<div className="options-body">
-						<label className="field field-examples">
-							<span className="field-label"><span className="field-icon" data-ui-icon="sparkles" /><span data-i18n="examplesLabel">Templates</span></span>
-							<div className="examples-control">
-								<select id="examples"><option value="" data-i18n="examplesPlaceholder">Load an example…</option></select>
-								<button id="saveExample" className="icon-btn" data-i18n-title="saveExampleTitle" data-i18n-aria-label="saveExampleTitle" title="Save the current code as a template" aria-label="Save the current code as a template"><span className="button-icon" data-ui-icon="template-save" /></button>
+						<section className="template-library-section" aria-labelledby="templateLibraryHeading">
+							<div className="template-library-head">
+								<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
+								<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="saveExampleTitle" title="Save the complete workspace as a template" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="saveWorkspaceTemplate">Save template</span></button>
 							</div>
-						</label>
+							<select id="examples" hidden aria-hidden="true"><option value="" data-i18n="examplesPlaceholder">Load an example…</option></select>
+							<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
+						</section>
 						<div className="options-grid">
 							<label className="field"><span className="field-label" data-i18n="repeatMode">Operation</span><select id="repeatMode"><option value="off" data-i18n="repeatOff">Single document</option><option value="count" data-i18n="repeatCount">Repeat identical document</option><option value="data" data-i18n="repeatData">Render batch from data</option></select></label>
 							<label className="field size-field"><span className="field-label" data-i18n="sizeLabel">Page size</span><select id="size"><option value="css">CSS @page</option><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option><option value="100x50">100×50 mm</option><option value="custom" data-i18n="sizeCustom">Custom size</option></select></label>

@@ -631,7 +631,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('.viewer-progress-mount');
 		expect(cssText).toContain('@media (min-width: 961px) and (max-height: 559px)');
 		expect(cssText).not.toContain('.header-identity .code-state-group');
-		expect(htmlText).toMatch(/class(?:Name)?="examples-control"/);
+		expect(htmlText).toMatch(/class(?:Name)?="template-library-section"/);
+		expect(htmlText).toContain('id="templateQuickList"');
 		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
 		expect(htmlText).toContain('id="styleType"');
 		expect(htmlText).toContain('value="scss"');
@@ -641,9 +642,11 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const resultStart = shellText.indexOf('class="panel result-panel"');
 		expect(shellText.slice(editorStart, resultStart)).not.toContain('id="save"');
 		expect(shellText.slice(resultStart)).not.toContain('id="save"');
-		for (const id of ['exampleDialog', 'templateHtmlPreview', 'templateStylePreview', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
+		for (const id of ['exampleDialog', 'templateQuickList', 'templateHtmlPreview', 'templateStylePreview', 'templateDataPreview', 'templateProjectionPreview', 'templateRuntimeLabel', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
+		expect(htmlText).toMatch(/select id="examples" hidden aria-hidden="true"/);
+		expect(htmlText).toContain('data-i18n="saveWorkspaceTemplate"');
 		expect(htmlText.indexOf('id="sdkLang"')).toBeLessThan(htmlText.indexOf('id="sdkModeTabs"'));
 		expect(htmlText.indexOf('id="sdkModeTabs"')).toBeLessThan(htmlText.indexOf('id="sdkExampleTitle"'));
 		for (const id of ['sdkModeInline', 'sdkModeFiles', 'sdkFileTabs', 'sdkSetup', 'sdkExample']) {
@@ -774,7 +777,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
 		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
 		expect(loadExample).not.toContain('applyRepeatPreset');
-		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage))');
+		// The template library lists the built-in templates with the saved ones.
+		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, allExamples(storage))');
 		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage))');
 		expect(templateImport).toContain('applyTemplateToActual(actual)');
 		expect(templateImport).toContain('exampleDialog.close()');

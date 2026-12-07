@@ -15,6 +15,13 @@ export function TemplateWorkspaceComponent() {
 					<div className="template-code-summary" aria-live="polite">
 						<div><span data-i18n="htmlLabel">HTML</span><strong id="templateHtmlCount">0</strong><pre id="templateHtmlPreview" /></div>
 						<div><span data-i18n="styleLabel">Stylesheet</span><strong id="templateStyleCount">0</strong><pre id="templateStylePreview" /></div>
+						<div className="template-data-summary">
+							<div className="template-data-head"><span data-i18n="dataSection">Data & Projections</span><strong id="templateDataCount">0</strong><small id="templateRuntimeLabel">web-ts · off</small></div>
+							<div className="template-projection-grid">
+								<div><span data-i18n="repeatDataLabel">Data (JSON)</span><pre id="templateDataPreview" /></div>
+								<div><span data-i18n="repeatTemplateLabel">Projection</span><pre id="templateProjectionPreview" /></div>
+							</div>
+						</div>
 					</div>
 					<div className="manager-actions">
 						<button id="templateLoad" className="ghost" data-i18n="loadTemplate" type="button">Load into Actual</button>

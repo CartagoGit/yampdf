@@ -177,7 +177,10 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		// The examples select is hidden by the template library (S13), so it is no
+		// longer one of the enhanced dropdowns.
+		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).not.toContain('[examplesSel, langSel');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
@@ -231,7 +234,8 @@ describe('real app logo + owner footer', () => {
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
-		expect(css).toContain('.examples-control');
+		expect(css).toContain('.template-library-section');
+		expect(css).toContain('.template-quick-list');
 		expect(css).toContain('.panel-actions #render');
 		expect(css).toContain('.template-code-summary');
 		expect(css).toContain('.template-transfer-actions');
@@ -425,10 +429,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const originalFetch = window.fetch.bind(window);
 		let draftProjectionCalls = 0;
 		let serverProjectionCalls = 0;
+		let finalRenderCalls = 0;
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
 			if (String(target).endsWith('/api/preview')) draftProjectionCalls++;
 			if (String(target).endsWith('/api/projection')) serverProjectionCalls++;
+			if (String(target).endsWith('/api/render') || String(target).endsWith('/api/projection')) finalRenderCalls++;
 			return originalFetch(input, init);
 		};
 		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
@@ -504,6 +510,16 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('template');
 		click('editorTabOptions');
 		await wait(30);
+		const templateLibraryVisible = !byId('examples').closest('.dd')
+			&& byId('examples').hidden
+			&& byId('templateQuickList').querySelectorAll('button').length >= 8;
+		const templateSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			operation: byId('repeatMode').value,
+			count: byId('repeatCount').value,
+		};
 		setValue('html', '<main>Viewport actual</main>');
 		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
 		click('saveExample');
@@ -516,7 +532,33 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(20);
 		const templateSavedRow = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport template'));
 		templateSavedRow.click();
+		const templateModalSnapshot = {
+			data: byId('templateDataPreview').textContent,
+			projection: byId('templateProjectionPreview').textContent,
+			count: byId('templateDataCount').textContent,
+			runtime: byId('templateRuntimeLabel').textContent,
+		};
+		const templateModalComplete = templateModalSnapshot.data.trim().length > 0
+			&& templateModalSnapshot.projection.trim().length > 0
+			&& Number(templateModalSnapshot.count) > 0
+			&& templateModalSnapshot.runtime.includes(templateSnapshot.runtime);
 		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
+		click('templateLoad');
+		await wait(60);
+		const templateRestoredSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			operation: byId('repeatMode').value,
+			count: byId('repeatCount').value,
+		};
+		const templateSnapshotRestored = templateRestoredSnapshot.data === templateSnapshot.data
+			&& templateRestoredSnapshot.projection === templateSnapshot.projection
+			&& templateRestoredSnapshot.runtime === templateSnapshot.runtime
+			&& templateRestoredSnapshot.operation === templateSnapshot.operation
+			&& templateRestoredSnapshot.count === templateSnapshot.count;
+		click('saveExample');
+		await wait(20);
 		byId('templateList').firstElementChild.click();
 		setValue('exampleName', 'viewport template');
 		click('exampleConfirm');
@@ -639,9 +681,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('dataCancel');
 		checkpoint('render');
 
+		const finalRenderCallsBefore = finalRenderCalls;
 		click('render');
-		await waitFor(() => byId('render').disabled);
-		await waitFor(() => !byId('render').disabled && !byId('save').disabled && !byId('measurementState').hidden && document.querySelector('#pages canvas'));
+		await waitFor(() => finalRenderCalls > finalRenderCallsBefore
+			&& !byId('render').classList.contains('is-busy')
+			&& !byId('save').disabled
+			&& !byId('measurementState').hidden
+			&& document.querySelector('#pages canvas'));
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
 		const canvas = document.querySelector('#pages canvas');
 		const frameBefore = byId('viewer').getBoundingClientRect();
@@ -689,9 +735,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& String.fromCharCode(...downloadBytes.slice(0, 4)) === '%PDF'
 			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
 		const browserFetch = window.fetch.bind(window);
+		let simulatedProjectionCalls = 0;
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
-			if (String(target).endsWith('/api/inspect')) {
+			if (String(target).endsWith('/api/projection')) {
+				simulatedProjectionCalls++;
 				return new Response(JSON.stringify({ ok: false, code: 'SIMULATED' }), {
 					status: 500,
 					headers: { 'content-type': 'application/json' },
@@ -700,10 +748,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return browserFetch(input, init);
 		};
 		click('render');
-		await waitFor(() => byId('render').classList.contains('is-busy'));
-		await waitFor(() => !byId('render').classList.contains('is-busy'));
+		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 10000);
 		window.fetch = browserFetch;
-		const inspectFailureExportReady = !byId('save').disabled
+		const projectionFailureExportReady = !byId('save').disabled
 			&& !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
 		captureStates();
@@ -777,6 +824,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
 			templateActualFirst,
 			templateFits,
+			templateLibraryVisible,
+			templateModalComplete,
+			templateModalSnapshot,
+			templateSnapshot,
+			templateSnapshotRestored,
+			templateRestoredSnapshot,
 			templateActionsReachable,
 			templateCollision,
 			templateImportApplied,
@@ -803,7 +856,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			draftRows,
 			finalExportReady,
 			finalExportBytesValid,
-			inspectFailureExportReady,
+			projectionFailureExportReady,
 			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
 		};
 	})()).then(
@@ -854,6 +907,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
+				templateLibraryVisible: true,
+				templateModalComplete: true,
+				templateSnapshotRestored: true,
 				templateActionsReachable: true,
 				templateCollision: true,
 				templateImportApplied: true,
@@ -871,7 +927,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				mediaAssigned: true,
 				finalExportReady: true,
 				finalExportBytesValid: true,
-				inspectFailureExportReady: true,
+				projectionFailureExportReady: true,
 				draftMatchesFinal: true,
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);

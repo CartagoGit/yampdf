@@ -10,6 +10,9 @@ export interface StorageAdapter {
 	set(key: string, value: string): void;
 }
 
+export type TemplateProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php' | 'python' | 'c';
+export type TemplateOperation = 'off' | 'count' | 'data';
+
 export interface TemplateRecord {
 	id: string;
 	name: LocalizedName;
@@ -17,12 +20,18 @@ export interface TemplateRecord {
 	css: string;
 	styleType?: StyleLanguage;
 	size: string | [string, string];
+	dataJson?: string;
+	projection?: string;
+	projectionRuntime?: TemplateProjectionRuntime;
+	operation?: TemplateOperation;
+	repeatCount?: number;
+	mediaArchive?: string;
 	builtin?: boolean;
 }
 
-export interface TemplateManagerEntry<T extends { id: string; name: LocalizedName }> {
+export interface TemplateManagerEntry<T extends { id: string; name: LocalizedName; builtin?: boolean }> {
 	id: string;
-	kind: 'actual' | 'saved';
+	kind: 'actual' | 'builtin' | 'saved';
 	record: T;
 }
 
@@ -82,6 +91,6 @@ export function templateManagerEntries(
 	};
 	return [
 		{ id: ACTUAL_TEMPLATE_ID, kind: 'actual', record: actualRecord },
-		...saved.map((record) => ({ id: record.id, kind: 'saved' as const, record })),
+		...saved.map((record) => ({ id: record.id, kind: record.builtin ? 'builtin' as const : 'saved' as const, record })),
 	];
 }
