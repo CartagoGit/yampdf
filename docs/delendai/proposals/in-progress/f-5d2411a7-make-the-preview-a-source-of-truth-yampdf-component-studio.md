@@ -231,6 +231,18 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
 
+### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
+- **Status**: pending
+- **DependsOn**: [S10]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/hot-reload.spec.ts`
+- **Gate**: e2e
+- **Decisions**: The preview development server watches client TSX, SCSS and public shell sources, rebuilds /app.js and /style.css in memory, and emits a loopback-only live reload event; no generated app.js/style.css artifacts are committed and the server still stops with the preview process. Replace the two Code/Options tabs and foldout navigation with five persistent views: HTML, Styles, Data, Options and Export. Data keeps its JSON/projection editors stacked one above the other; other views use one workspace surface without collapsed editor foldouts. Tab buttons and panels use translated, keyboard-accessible motion with a reduced-motion path, preserve draft state and focus, and never duplicate imperative listeners.
+- acceptance:
+  - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` exits 0 and proves a client TSX or SCSS change rebuilds and reloads the running preview without restarting the server or leaving committed generated artifacts."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
+  - "`bun run validate` exits 0."
+
 ## dependency graph
 
 ```mermaid
@@ -297,3 +309,7 @@ graph LR
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates.
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available.
+- `bun test apps/preview/tests/hot-reload.spec.ts --bail` exits 0 and proves a client TSX or SCSS change rebuilds and reloads the running preview without restarting the server or leaving committed generated artifacts.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes.
+- `bun run validate` exits 0.
