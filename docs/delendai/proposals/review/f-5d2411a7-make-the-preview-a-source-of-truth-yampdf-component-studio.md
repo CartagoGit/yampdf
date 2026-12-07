@@ -21,6 +21,7 @@ shipped-in:
   - "61a86222c56e7847f90ba469a0c1c17290c84598"
   - "c5fac91f6b96d0dde9e76000b84a6801ce6"
   - "5212d3d0f3a6e9f083d3741ef74924f9f7e9253d"
+  - "652b7fd29bb42f3ec220ad8caf297b6e8bc860a1"
 ---
 
 # f-5d2411a7 — Make the preview a source-of-truth YamPdf component studio
@@ -67,19 +68,20 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - global_gate: e2e
 
 ### S1 — Add official selector assets and dropdown decoration primitives
-- **Status**: review
+- **Status**: done
 - **Files**: `new:assets/preview/flags/ar.svg`, `new:assets/preview/flags/bn.svg`, `new:assets/preview/flags/de.svg`, `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/flags/fr.svg`, `new:assets/preview/flags/hi.svg`, `new:assets/preview/flags/hr.svg`, `new:assets/preview/flags/id.svg`, `new:assets/preview/flags/it.svg`, `new:assets/preview/flags/ja.svg`, `new:assets/preview/flags/ko.svg`, `new:assets/preview/flags/pl.svg`, `new:assets/preview/flags/pt.svg`, `new:assets/preview/flags/ru.svg`, `new:assets/preview/flags/tr.svg`, `new:assets/preview/flags/uk.svg`, `new:assets/preview/flags/zh-cn.svg`, `new:assets/preview/flags/zh-tw.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Copy all flag SVGs from the sibling portfolio and the installed simple-icons technology SVGs; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
 - acceptance:
   - "`bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus."
 - ledger: {"activeMs":616126,"agent":"minimax-m3.1-flash","at":"2026-12-05T20:39:34.126Z","generation":1,"models":[{"model":"claude-haiku-4.5","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S1/turn-the-preview-into-a-portable-template-and","wallMs":3238126}
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-5.6-luna
 - review-history: requested_changes by mai-code-2 — S1 does not satisfy the required descriptor normalization. `optionFromElement` copies `option.dataset.detail` without normalization, and `optionText` treats any truthy string as content. Repro: `<option data-detail="   ">` produces an empty-looking `<small class="dd-option-detail">` in both the selected button and listbox because the whitespace string is truthy. Add a detail normalizer in the collection path (at minimum trim and map empty text to undefined, with safe control-character handling), apply it before storing the descriptor, and add a behavior-level test proving malicious/whitespace detail input is normalized while still rendered through `optionText` in both paths. Rendering is currently HTML-safe via `textContent`, but it is not normalized, so the explicit acceptance requirement is unmet. The static asset audit passes (19 flags, 9 technology SVGs), both requested Bun suites pass (3/3 and 27/27), and `delendai validate` passes (33/33).
 - review-history: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
 - shipped-in: `0250ac721fed`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 652b7fd29bb4, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 1/1: (1) Independent final gpt-6-luna review checkout at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d ran the current aggregate `bun test apps/preview/tests/*.spec.ts --bai…
 
 ### S2 — Make code templates and data presets portable named records
 - **Status**: review
