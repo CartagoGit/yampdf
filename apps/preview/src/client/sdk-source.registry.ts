@@ -1,0 +1,153 @@
+export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c'] as const;
+export type SdkLanguage = typeof SDK_LANGUAGES[number];
+export type SdkSourceMode = 'inline' | 'files';
+export type SdkFileLanguage = SdkLanguage | 'json';
+
+export interface NeutralJob {
+	contractVersion: 0;
+	operation: 'render' | 'renderBatch' | 'repeat';
+	html?: string;
+	htmlFile?: string;
+	baseDir?: string;
+	styles?: readonly unknown[];
+	size?: string | [string, string];
+	documents?: readonly unknown[];
+	repeat?: Record<string, unknown>;
+}
+
+export interface SdkSourceFile {
+	path: string;
+	language: SdkFileLanguage;
+	content: string;
+}
+
+export interface SdkSourceSet {
+	language: SdkLanguage;
+	mode: SdkSourceMode;
+	entrypoint: string;
+	setup: string[];
+	files: SdkSourceFile[];
+	job: NeutralJob;
+}
+
+interface SdkRegistryEntry {
+	kind: 'server' | 'local-http' | 'c-abi';
+	runtime: string;
+	entrypoint: string;
+	setup: string[];
+}
+
+export const SDK_SOURCE_REGISTRY: Record<SdkLanguage, SdkRegistryEntry> = {
+	ts: { kind: 'server', runtime: 'TypeScript server', entrypoint: 'index.ts', setup: ['npm install yampdf'] },
+	js: { kind: 'server', runtime: 'JavaScript server', entrypoint: 'index.mjs', setup: ['npm install yampdf'] },
+	'web-ts': { kind: 'local-http', runtime: 'TypeScript local preview client', entrypoint: 'browser.ts', setup: ['Run bun run preview; this is the local HTTP preview, not a browser YamPdf SDK.'] },
+	'web-js': { kind: 'local-http', runtime: 'JavaScript local preview client', entrypoint: 'browser.mjs', setup: ['Run bun run preview; this is the local HTTP preview, not a browser YamPdf SDK.'] },
+	php: { kind: 'server', runtime: 'PHP server', entrypoint: 'index.php', setup: ['composer require yampdf/yampdf'] },
+	python: { kind: 'server', runtime: 'Python server', entrypoint: 'main.py', setup: ['pip install yampdf'] },
+	c: { kind: 'c-abi', runtime: 'C ABI job consumer', entrypoint: 'main.c', setup: ['Make yampdf.h and libyampdf available to the compiler.'] },
+};
+
+function cloneJob(job: NeutralJob): NeutralJob {
+	return JSON.parse(JSON.stringify(job)) as NeutralJob;
+}
+
+function jobSource(job: NeutralJob): string {
+	return `${JSON.stringify(job, null, 2)}\n`;
+}
+
+function phpValue(value: unknown, depth = 0): string {
+	const indent = '  '.repeat(depth);
+	const child = '  '.repeat(depth + 1);
+	if (Array.isArray(value)) return `[\n${value.map((item) => `${child}${phpValue(item, depth + 1)}`).join(',\n')}\n${indent}]`;
+	if (value && typeof value === 'object') return `[\n${Object.entries(value).map(([key, item]) => `${child}${JSON.stringify(key)} => ${phpValue(item, depth + 1)}`).join(',\n')}\n${indent}]`;
+	return JSON.stringify(value);
+}
+
+function pythonValue(value: unknown, depth = 0): string {
+	const indent = '    '.repeat(depth);
+	const child = '    '.repeat(depth + 1);
+	if (Array.isArray(value)) return `[\n${value.map((item) => `${child}${pythonValue(item, depth + 1)}`).join(',\n')}\n${indent}]`;
+	if (value && typeof value === 'object') return `{\n${Object.entries(value).map(([key, item]) => `${child}${JSON.stringify(key)}: ${pythonValue(item, depth + 1)}`).join(',\n')}\n${indent}}`;
+	if (value === true) return 'True';
+	if (value === false) return 'False';
+	if (value === null) return 'None';
+	return JSON.stringify(value);
+}
+
+function tsCall(operation: NeutralJob['operation']): { imports: string; call: string } {
+	if (operation === 'renderBatch') return { imports: 'renderBatch, save', call: 'const pdf = renderBatch(job.documents);' };
+	if (operation === 'repeat') return { imports: 'repeat, save', call: 'const { contractVersion, operation, repeat, ...source } = job;\nconst pdf = repeat({ repeat: { ...repeat, ...source } });' };
+	return { imports: 'render, save', call: 'const pdf = render(job);' };
+}
+
+function tsSource(language: 'ts' | 'js', job: NeutralJob, files: boolean): string {
+	const { imports, call } = tsCall(job.operation);
+	if (!files) return `import { ${imports} } from 'yampdf';\n\nconst job = ${JSON.stringify(job, null, 2)};\n${call}\nsave(pdf, './output.pdf');`;
+	const reader = language === 'ts' ? "import { readFile } from 'node:fs/promises';" : "import { readFile } from 'node:fs/promises';";
+	return `${reader}\nimport { ${imports} } from 'yampdf';\n\nconst job = JSON.parse(await readFile(new URL('./job.json', import.meta.url), 'utf8'));\n${call}\nsave(pdf, './output.pdf');`;
+}
+
+function webSource(job: NeutralJob, files: boolean): string {
+	const load = files
+		? "const job = await fetch(new URL('./job.json', import.meta.url)).then((response) => response.json());"
+		: `const job = ${JSON.stringify(job, null, 2)};`;
+	return `// local preview HTTP client; this is not a browser-native YamPdf SDK\n${load}\nconst response = await fetch('/api/render', {\n  method: 'POST',\n  headers: { 'content-type': 'application/json' },\n  body: JSON.stringify(job),\n});\nif (!response.ok) throw new Error(await response.text());\nconst pdfUrl = URL.createObjectURL(await response.blob());\nwindow.open(pdfUrl, '_blank', 'noopener');`;
+}
+
+function phpSource(job: NeutralJob, files: boolean): string {
+	const load = files
+		? "$job = json_decode(file_get_contents(__DIR__ . '/job.json'), true, 512, JSON_THROW_ON_ERROR);"
+		: `$job = ${phpValue(job)};`;
+	if (job.operation === 'renderBatch') return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\renderBatch;\nuse function YamPdf\\save;\n\n${load}\n$pdf = renderBatch($job['documents']);\nsave($pdf, __DIR__ . '/output.pdf');`;
+	if (job.operation === 'repeat') return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n${load}\n$repeat = $job['repeat'];\nunset($job['contractVersion'], $job['operation'], $job['repeat']);\n$pdf = repeat(['count' => $repeat['count'], 'source' => $job]);\nsave($pdf, __DIR__ . '/output.pdf');`;
+	return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\render;\nuse function YamPdf\\save;\n\n${load}\n$pdf = render($job);\nsave($pdf, __DIR__ . '/output.pdf');`;
+}
+
+function pythonSource(job: NeutralJob, files: boolean): string {
+	const load = files
+		? "job = json.loads((Path(__file__).resolve().parent / 'job.json').read_text())"
+		: `job = ${pythonValue(job)}`;
+	const imports = files ? 'import json\nfrom pathlib import Path\n' : '';
+	if (job.operation === 'renderBatch') return `${imports}from yampdf import render_batch, save\n\n${load}\npdf = render_batch(job['documents'])\nsave(pdf, 'output.pdf')`;
+	if (job.operation === 'repeat') return `${imports}from yampdf import repeat, save\n\n${load}\nrepeat_spec = job['repeat']\nsource = {key: value for key, value in job.items() if key not in ('contractVersion', 'operation', 'repeat')}\npdf = repeat(count=repeat_spec['count'], source=source)\nsave(pdf, 'output.pdf')`;
+	return `${imports}from yampdf import render, save\n\n${load}\npdf = render(job)\nsave(pdf, 'output.pdf')`;
+}
+
+function cRuntimeSource(jobLiteral: string): string {
+	return `#include <stdio.h>\n#include <stdlib.h>\n#include "yampdf.h"\n\nint main(void) {\n  ${jobLiteral}\n  uint8_t *pdf = NULL;\n  size_t pdf_len = 0;\n  char *diagnostic = NULL;\n  int32_t result = yampdf_render_json(job, NULL, &pdf, &pdf_len, &diagnostic);\n  if (result != YAMPDF_OK) {\n    fprintf(stderr, "%s\\n", diagnostic);\n    yampdf_free((uint8_t *)diagnostic, 0);\n    return 1;\n  }\n  FILE *out = fopen("output.pdf", "wb");\n  fwrite(pdf, 1, pdf_len, out);\n  fclose(out);\n  yampdf_free(pdf, pdf_len);\n  return 0;\n}`;
+}
+
+function cSource(job: NeutralJob, files: boolean): string {
+	if (!files) return cRuntimeSource(`const char *job = ${JSON.stringify(JSON.stringify(job))};`);
+	return cRuntimeSource(`FILE *input = fopen("job.json", "rb");\n  if (!input) return 2;\n  fseek(input, 0, SEEK_END);\n  long length = ftell(input);\n  rewind(input);\n  char *job = malloc((size_t)length + 1);\n  fread(job, 1, (size_t)length, input);\n  job[length] = '\\0';\n  fclose(input);`)
+		.replace('  return 0;\n}', '  free(job);\n  return 0;\n}');
+}
+
+function inlineSource(language: SdkLanguage, job: NeutralJob): string {
+	switch (language) {
+		case 'ts': return tsSource(language, job, false);
+		case 'js': return tsSource(language, job, false);
+		case 'web-ts': case 'web-js': return webSource(job, false);
+		case 'php': return phpSource(job, false);
+		case 'python': return pythonSource(job, false);
+		case 'c': return cSource(job, false);
+	}
+}
+
+function filesEntrypoint(language: SdkLanguage, job: NeutralJob): string {
+	switch (language) {
+		case 'ts': case 'js': return tsSource(language, job, true);
+		case 'web-ts': case 'web-js': return webSource(job, true);
+		case 'php': return phpSource(job, true);
+		case 'python': return pythonSource(job, true);
+		case 'c': return cSource(job, true);
+	}
+}
+
+export function buildSdkSourceSet(language: SdkLanguage, mode: SdkSourceMode, input: NeutralJob): SdkSourceSet {
+	const metadata = SDK_SOURCE_REGISTRY[language];
+	const job = cloneJob(input);
+	const entry = { path: metadata.entrypoint, language, content: mode === 'inline' ? inlineSource(language, job) : filesEntrypoint(language, job) } satisfies SdkSourceFile;
+	const files = mode === 'inline' ? [entry] : [entry, { path: 'job.json', language: 'json' as const, content: jobSource(job) }];
+	return { language, mode, entrypoint: metadata.entrypoint, setup: [...metadata.setup], files, job };
+}

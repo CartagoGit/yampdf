@@ -45,6 +45,7 @@ export type ProjectionValidation =
 export function projectionRuntimeForSdk(language: SdkLanguage): ProjectionRuntime {
 	switch (language) {
 		case 'web-ts': return 'browser-ts';
+		case 'web-js': return 'browser-js';
 		case 'ts': return 'server-ts';
 		case 'js': return 'server-js';
 		case 'php': return 'server-php';

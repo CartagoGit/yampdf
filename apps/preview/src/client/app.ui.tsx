@@ -10,8 +10,9 @@ import { calculatePdfPageScales, destroyPdfRenderCache, renderPdfToCanvases, typ
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
-import type { PreviewOperation, SdkLanguage } from './sdk-examples.ui.ts';
+import type { SdkLanguage } from './sdk-examples.ui.ts';
 import { sdkSourceSet, type SdkSourceFile, type SdkSourceMode } from './sdk-files.ui.ts';
+import type { NeutralJob } from './sdk-source.registry.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -177,6 +178,7 @@ let mediaAssets: MediaAsset[] = [];
 let sdkMode: SdkSourceMode = 'inline';
 let sdkFiles: SdkSourceFile[] = [];
 let selectedSdkFile = '';
+let lastResolvedServerProjectionJob: NeutralJob | null = null;
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const ZOOM_MIN = 1, ZOOM_MAX = 4;
 const LIVE_PREVIEW_DELAY_MS = 1000;
@@ -233,11 +235,9 @@ function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 }
 let sdkRenderRevision = 0;
 function highlightSdkFile(file: SdkSourceFile): string {
-	if (file.language === 'html') return highlightHtml(file.content);
-	if (file.language === 'css' || file.language === 'scss' || file.language === 'sass') return highlightCss(file.content);
 	if (file.language === 'json') return highlightJson(file.content);
-	const language = file.language === 'web-ts' ? 'ts' : file.language;
-	return highlightSdk(file.content, language as Exclude<SdkLanguage, 'web-ts'>);
+	const language = file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language;
+	return highlightSdk(file.content, language);
 }
 function renderSdkFile(path: string): void {
 	const file = sdkFiles.find((candidate) => candidate.path === path);
@@ -265,21 +265,18 @@ async function renderSdkExample(): Promise<void> {
 	if (!sdkExampleEl || !sdkLangSel || !repeatModeSel) return;
 	const revision = ++sdkRenderRevision;
 	try {
-		const style = await compilePreviewStyle(styleType.value as StyleLanguage, css.value);
+		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+		const job = repeatModeSel.value === 'data' && isServerProjection(runtime)
+			? lastResolvedServerProjectionJob
+			: await buildRepeatJob(false) as NeutralJob | null;
 		if (revision !== sdkRenderRevision) return;
-		const sourceSet = sdkSourceSet(
-			sdkLangSel.value as SdkLanguage,
-			repeatModeSel.value as PreviewOperation,
-			{
-				html: html.value,
-				css: style.content,
-				styleType: style.type,
-				size: sizeValue() ?? ['100mm', '50mm'],
-				count: Math.max(1, Math.min(1000, Number(repeatCountInput.value) || 1)),
-				dataJson: repeatDataTa.value,
-			},
-			sdkMode,
-		);
+		if (!job) {
+			sdkExampleEl.textContent = t('projectionServerRunRequired', lang);
+			sdkSetup.textContent = `${t('sdkSetupLabel', lang)}: ${t('projectionServerRunRequired', lang)}`;
+			sdkFiles = [];
+			return;
+		}
+		const sourceSet = sdkSourceSet(sdkLangSel.value as SdkLanguage, sdkMode, job);
 		sdkFiles = sourceSet.files;
 		selectedSdkFile = sourceSet.entrypoint;
 		sdkSetup.textContent = `${t('sdkSetupLabel', lang)}: ${sourceSet.setup.join(' · ')}`;
@@ -752,6 +749,8 @@ function scheduleProjectionValidation(dirty = true): void {
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
 	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+	lastResolvedServerProjectionJob = null;
+	void renderSdkExample();
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
 	setCodeState('previewWaiting', 'idle');
@@ -1189,8 +1188,11 @@ repeatPresetSel.addEventListener('change', () => {
 	else renderDataSummary();
 });
 sdkLangSel.addEventListener('change', () => {
-	void renderSdkExample();
 	if (repeatModeSel.value === 'data') scheduleProjectionValidation();
+	else {
+		lastResolvedServerProjectionJob = null;
+		void renderSdkExample();
+	}
 });
 sdkFileTabs.addEventListener('click', (event) => {
 	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-sdk-file]');
@@ -1279,6 +1281,8 @@ async function executeProjectionDraft(): Promise<void> {
 	setCodeState('previewUpdating', 'busy');
 	try {
 		const response = await runServerProjection(payload);
+		lastResolvedServerProjectionJob = response.job;
+		void renderSdkExample();
 		setViewerPdf(decodeProjectionPdf(response.pdfBase64));
 		await renderViewer();
 		setViewerEnabled(true, finalPdfReady);
@@ -1462,6 +1466,8 @@ renderBtn.addEventListener('click', async () => {
 			const payload = await serverProjectionPayload(true);
 			if (!payload) throw new Error(t('previewBlocked', lang));
 			const response = await runServerProjection(payload);
+			lastResolvedServerProjectionJob = response.job;
+			void renderSdkExample();
 			renderedPdf = decodeProjectionPdf(response.pdfBase64);
 			serverInfo = response.info ?? null;
 		} else {

@@ -7,6 +7,7 @@ import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
 import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
+import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
@@ -780,17 +781,26 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	test('SDK tabs render inline and external file source sets', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		expect(appText).toContain('sdkSourceSet(');
+		expect(appText).toContain('await buildRepeatJob(false) as NeutralJob | null');
+		expect(appText).toContain('lastResolvedServerProjectionJob');
+		expect(appText).toContain('sdkSourceSet(sdkLangSel.value as SdkLanguage, sdkMode, job)');
 		expect(appText).toContain("sdkMode = button.dataset.sdkMode as SdkSourceMode");
 		expect(appText).toContain('renderSdkFileTabs');
 		expect(appText).toContain("t('sdkSetupLabel', lang)");
 	});
 	test('SDK examples expose real import/use code in every selectable language', () => {
-		const input = { html: '<main>Hi</main>', css: '@page{size:A4}', size: 'A4' as const, count: 3, dataJson: '[{"name":"A"}]' };
+		const source = { contractVersion: 0, html: '<main>Hi</main>', styles: [{ type: 'css', content: '@page{size:A4}' }], size: 'A4' } as const;
+		const jobs: NeutralJob[] = [
+			{ ...source, operation: 'render' },
+			{ ...source, operation: 'repeat', repeat: { count: 3 } },
+			{ contractVersion: 0, operation: 'renderBatch', documents: [{ ...source, operation: 'render' }] },
+		];
 		for (const lang of SDK_LANGUAGES) {
-			for (const operation of ['off', 'count', 'data'] as const) {
-				const sample = sdkExample(lang, operation, input);
+			for (const job of jobs) {
+				const sample = sdkExample(lang, job);
 				expect(sample.length).toBeGreaterThan(80);
-				if (lang === 'ts') expect(sample).toContain("from 'yampdf'");
+				if (lang === 'ts' || lang === 'js') expect(sample).toContain("from 'yampdf'");
+				if (lang === 'web-ts' || lang === 'web-js') expect(sample).toContain("fetch('/api/render'");
 				if (lang === 'php') expect(sample).toContain('use function YamPdf\\');
 				if (lang === 'python') expect(sample).toContain('from yampdf import');
 				if (lang === 'c') expect(sample).toContain('#include "yampdf.h"');
