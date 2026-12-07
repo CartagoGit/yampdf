@@ -67,22 +67,22 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - global_gate: e2e
 
 ### S1 — Add official selector assets and dropdown decoration primitives
-- **Status**: done
+- **Status**: review
 - **Files**: `new:assets/preview/flags/ar.svg`, `new:assets/preview/flags/bn.svg`, `new:assets/preview/flags/de.svg`, `new:assets/preview/flags/en.svg`, `new:assets/preview/flags/es.svg`, `new:assets/preview/flags/fr.svg`, `new:assets/preview/flags/hi.svg`, `new:assets/preview/flags/hr.svg`, `new:assets/preview/flags/id.svg`, `new:assets/preview/flags/it.svg`, `new:assets/preview/flags/ja.svg`, `new:assets/preview/flags/ko.svg`, `new:assets/preview/flags/pl.svg`, `new:assets/preview/flags/pt.svg`, `new:assets/preview/flags/ru.svg`, `new:assets/preview/flags/tr.svg`, `new:assets/preview/flags/uk.svg`, `new:assets/preview/flags/zh-cn.svg`, `new:assets/preview/flags/zh-tw.svg`, `new:assets/preview/icons/html5.svg`, `new:assets/preview/icons/css3.svg`, `new:assets/preview/icons/sass.svg`, `new:assets/preview/icons/less.svg`, `new:assets/preview/icons/typescript.svg`, `new:assets/preview/icons/javascript.svg`, `new:assets/preview/icons/php.svg`, `new:assets/preview/icons/python.svg`, `new:assets/preview/icons/c.svg`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/tests/dropdown.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Copy all flag SVGs from the sibling portfolio and the installed simple-icons technology SVGs; keep SVG paths local and use no CDN. Extend dropdown options with safe image/icon/swatch descriptors. Portfolio logo uses an exact tight mask and 19px box; theme options carry an explicit swatch color.
 - acceptance:
   - "`bun test tools/scripts/preview/dropdown.spec.ts --bail` exits 0 and proves every copied icon/flag is local, each SVG has a stable viewBox, and image/swatch/technology decorations render in selected controls and menus."
 - ledger: {"activeMs":616126,"agent":"minimax-m3.1-flash","at":"2026-12-05T20:39:34.126Z","generation":1,"models":[{"model":"claude-haiku-4.5","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S1/turn-the-preview-into-a-portable-template-and","wallMs":3238126}
-- review-state: done
-- review-implementer: claude-haiku-4.5
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-reviewer: gpt-5.6-luna
-- review-log: requested_changes by mai-code-2 — S1 does not satisfy the required descriptor normalization. `optionFromElement` copies `option.dataset.detail` without normalization, and `optionText` treats any truthy string as content. Repro: `<option data-detail="   ">` produces an empty-looking `<small class="dd-option-detail">` in both the selected button and listbox because the whitespace string is truthy. Add a detail normalizer in the collection path (at minimum trim and map empty text to undefined, with safe control-character handling), apply it before storing the descriptor, and add a behavior-level test proving malicious/whitespace detail input is normalized while still rendered through `optionText` in both paths. Rendering is currently HTML-safe via `textContent`, but it is not normalized, so the explicit acceptance requirement is unmet. The static asset audit passes (19 flags, 9 technology SVGs), both requested Bun suites pass (3/3 and 27/27), and `delendai validate` passes (33/33).
-- review-log: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
+- review-history: requested_changes by mai-code-2 — S1 does not satisfy the required descriptor normalization. `optionFromElement` copies `option.dataset.detail` without normalization, and `optionText` treats any truthy string as content. Repro: `<option data-detail="   ">` produces an empty-looking `<small class="dd-option-detail">` in both the selected button and listbox because the whitespace string is truthy. Add a detail normalizer in the collection path (at minimum trim and map empty text to undefined, with safe control-character handling), apply it before storing the descriptor, and add a behavior-level test proving malicious/whitespace detail input is normalized while still rendered through `optionText` in both paths. Rendering is currently HTML-safe via `textContent`, but it is not normalized, so the explicit acceptance requirement is unmet. The static asset audit passes (19 flags, 9 technology SVGs), both requested Bun suites pass (3/3 and 27/27), and `delendai validate` passes (33/33).
+- review-history: approved by gpt-5.6-luna — verified at 0250ac721fed, validate exit 0 and tests 30/30 claimed, no recorded run cited; acceptance 1/1: (1) From implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-f-5d2411a7-S1: bun test tools/scripts/preview/dropdow… — Independent second review completed from the valid review checkout. The prior mai-code-2 finding is fixed: optionFromElement now applies normalizeDropdownText to detail, and the behavior-level dropdown spec covers whitespace/control-character normalization, empty-to-undefined, bounded text, and textContent rendering. Static audit confirms exactly 19 local language flags and 9 local technology SVGs; every SVG has a viewBox and rejects script/image/event-handler/external-reference content. Typed local-path and hex-swatch helpers are used, and optionVisual/optionText are shared by selected control and menu. No unrelated product files are present in the integrated commit.
 - shipped-in: `0250ac721fed`
 
 ### S2 — Make code templates and data presets portable named records
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`
 - **Gate**: e2e
@@ -90,14 +90,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - acceptance:
   - "`bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 and proves case-insensitive name uniqueness, list/delete/update/export/import, Actual state, and that document templates and data presets cannot mutate each other."
 - ledger: {"activeMs":46293,"agent":"claude-haiku-4.5","at":"2026-12-05T21:19:05.293Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S2/turn-the-preview-into-a-portable-template-and","wallMs":46293}
-- review-state: done
-- review-implementer: claude-haiku-4.5
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-reviewer: minimax-m3.1-flash
-- review-log: approved by minimax-m3.1-flash — verified at 519f9e1f7294, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) Gate run from /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912… — Approved. Independent review by minimax-m3.1-flash (distinct from implementer claude-haiku-4.5) from the review unit wip/review/minimax-m3.1-flash/batch-all-G9/verdicts. Gate run from the implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912405871f3: `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 with 28 pass / 0 fail, `delendai validate` exits 0 (validate: PASS), `bunx tsc --noEmit` exits 0. The delivery touches exactly the six declared S2 files and no unrelated product file. Every acceptance item is proved by the shipped specs and re-proved independently by direct probes of the delivered modules: NFKC+trim+uppercase uniqueness across user records and builtins in both stores, explicit overwrite only for mutable (non-builtin) records, Actual first with the reserved 'actual' id, list/save/update/delete/export/parse/import on both stores, template HTML/CSS and data/callback in separate storage keys ('yampdf-examples' vs 'yampdf-data-presets') with no field leakage, and JSON cloning with versioned archives. One non-blocking observation for S4: 'Actual' is reserved as an id but not as a record name, so a saved record may be labelled 'Actual' and the list then shows two rows with that label (ids stay distinct).
+- review-history: approved by minimax-m3.1-flash — verified at 519f9e1f7294, validate exit 0 and tests 28/28 claimed, no recorded run cited; acceptance 1/1: (1) Gate run from /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912… — Approved. Independent review by minimax-m3.1-flash (distinct from implementer claude-haiku-4.5) from the review unit wip/review/minimax-m3.1-flash/batch-all-G9/verdicts. Gate run from the implementation checkout /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/claude-haiku-4.5-f-5d2411a7-S2 at the integrated merge 519f9e1f72945e58931618187d1aa912405871f3: `bun test tools/scripts/preview/editor.spec.ts tools/scripts/preview/repeat.spec.ts --bail` exits 0 with 28 pass / 0 fail, `delendai validate` exits 0 (validate: PASS), `bunx tsc --noEmit` exits 0. The delivery touches exactly the six declared S2 files and no unrelated product file. Every acceptance item is proved by the shipped specs and re-proved independently by direct probes of the delivered modules: NFKC+trim+uppercase uniqueness across user records and builtins in both stores, explicit overwrite only for mutable (non-builtin) records, Actual first with the reserved 'actual' id, list/save/update/delete/export/parse/import on both stores, template HTML/CSS and data/callback in separate storage keys ('yampdf-examples' vs 'yampdf-data-presets') with no field leakage, and JSON cloning with versioned archives. One non-blocking observation for S4: 'Actual' is reserved as an id but not as a record name, so a saved record may be labelled 'Actual' and the list then shows two rows with that label (ids stay distinct).
 - shipped-in: `519f9e1f7294`
 
 ### S3 — Add inline/external SDK source sets and local media records
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
@@ -106,13 +106,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives."
 - ledger: {"activeMs":45851,"agent":"minimax-m3.1-flash","at":"2026-12-05T22:13:28.851Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S3/turn-the-preview-into-a-portable-template-and","wallMs":45851}
 - shipped-in: `eccfe55ba505`
-- review-state: done
-- review-implementer: minimax-m3.1-flash
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-reviewer: claude-haiku-4.5
-- review-log: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
+- review-history: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
 
 ### S4 — Integrate the preview studio and prove the real browser/export behavior
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S1, S2, S3]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -123,15 +123,15 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves save/open/download remain enabled from an explicit final render even while a draft is updating or inspect returns an error."
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":609436,"agent":"claude-haiku-4.5","at":"2026-12-05T23:37:07.436Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/f-5d2411a7-S4/turn-the-preview-into-a-portable-template-and","wallMs":1911436}
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: minimax-m3.1-flash
-- review-log: requested_changes by gpt-6-luna — Acceptance item 2 is not met: bun test tools/scripts/preview/design.spec.ts --bail exits 0 with 13 passing tests, but these are static source assertions, not the required browser checks at 1440px and 390px. Reproduce by reading tools/scripts/preview/design.spec.ts:1-4 and running the command; it reads HTML/CSS/app source and checks substrings, with no browser or viewport setup. Add browser coverage proving both modals fit at both viewports, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable before approval.
-- review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Resubmitted after landing a6c5344; S4 now has real 1440/390 browser proofs and a preview.spec runtime export test.
-- review-log: approved by minimax-m3.1-flash — verified at a6c5344ba7fb, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 4/4: (1) Independent review unit ran 100 pass / 0 fail across 7 preview files. (2) Both real browser scenarios passed all modal-fit, one-scroll-surface, action-reachability, collision, import/export/delete/update/apply assertions. (3) Runtime browser smoke passed: controls remained enabled; /api/pdf and download returned 200, %PDF and byte-identical content. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all declared S4 acceptance criteria from independent execution.
+- review-history: requested_changes by gpt-6-luna — Acceptance item 2 is not met: bun test tools/scripts/preview/design.spec.ts --bail exits 0 with 13 passing tests, but these are static source assertions, not the required browser checks at 1440px and 390px. Reproduce by reading tools/scripts/preview/design.spec.ts:1-4 and running the command; it reads HTML/CSS/app source and checks substrings, with no browser or viewport setup. Add browser coverage proving both modals fit at both viewports, Actual is first, case-insensitive collisions are blocked, and delete/export/import/update actions are reachable before approval.
+- review-history: resubmitted by mai-code-2 — resubmitted; answers the request above: Resubmitted after landing a6c5344; S4 now has real 1440/390 browser proofs and a preview.spec runtime export test.
+- review-history: approved by minimax-m3.1-flash — verified at a6c5344ba7fb, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 4/4: (1) Independent review unit ran 100 pass / 0 fail across 7 preview files. (2) Both real browser scenarios passed all modal-fit, one-scroll-surface, action-reachability, collision, import/export/delete/update/apply assertions. (3) Runtime browser smoke passed: controls remained enabled; /api/pdf and download returned 200, %PDF and byte-identical content. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all declared S4 acceptance criteria from independent execution.
 
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S4]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -141,13 +141,13 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves draft edits, repeated zoom/fit changes and stale responses never blank, clear or replace the visible page set before the next complete render is ready."
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real browser and records that zoom/fit state changes within 250ms while the PDF is already available, with no full-canvas blank frame and no layout shift."
   - "`bun run validate` exits 0."
-- review-state: done
-- review-implementer: minimax-m3.1-flash
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-reviewer: gpt-5.6-luna
-- review-log: approved by gpt-5.6-luna — verified at b3cbadbd2dcf, validate exit 0 and tests 48/48 claimed, no recorded run cited; acceptance 4/4: (1) Independent review run passed 33/33 preview specs; the browser restored final controls, measurements and canvas while /api/session revision stayed unchanged be… (2) The runtime smoke passed stale-response release, repeated-fit pixel sampling and canvas identity/export checks; all 33 preview specs passed. (3) Independent 1440x900 and 390x844 runs passed 15/15; measured zoom response below 250ms with stable frame and nonblank repeated-fit canvas. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all S5 acceptance criteria after independent Codex execution.
+- review-history: approved by gpt-5.6-luna — verified at b3cbadbd2dcf, validate exit 0 and tests 48/48 claimed, no recorded run cited; acceptance 4/4: (1) Independent review run passed 33/33 preview specs; the browser restored final controls, measurements and canvas while /api/session revision stayed unchanged be… (2) The runtime smoke passed stale-response release, repeated-fit pixel sampling and canvas identity/export checks; all 33 preview specs passed. (3) Independent 1440x900 and 390x844 runs passed 15/15; measured zoom response below 250ms with stable frame and nonblank repeated-fit canvas. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all S5 acceptance criteria after independent Codex execution.
 
 ### S6 — Move the preview into apps/ with Preact and SCSS
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S4, S5]
 - **Files**: `package.json`, `bun.lock`, `tsconfig.json`, `tools/scripts/validate/validate.script.ts`, `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/fixtures.script.ts`, `.github/workflows/pr.yml`, `releases/components.json`, `releases/compatibility.json`, `docs/planning/ROADMAP.md`, `docs/versioning.md`, `docs/delendai/AGENT-BOOTSTRAP.md`, `docs/delendai/PROJECT-POLICY.md`, `new:apps/preview/package.json`, `new:apps/preview/public/index.html`, `del:tools/scripts/preview/ui/index.html`, `new:apps/preview/src/server/preview.script.ts`, `del:tools/scripts/preview/preview.script.ts`, `del:tools/scripts/preview/native.helper.ts`, `new:apps/preview/src/client/app.ui.tsx`, `del:tools/scripts/preview/ui/app.ui.ts`, `new:apps/preview/src/client/styles/style.scss`, `del:tools/scripts/preview/ui/style.css`, `new:apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/dropdown.ui.ts`, `new:apps/preview/src/client/examples.ui.ts`, `new:apps/preview/src/client/footer.ui.ts`, `new:apps/preview/src/client/format.ui.ts`, `new:apps/preview/src/client/highlight.ui.ts`, `new:apps/preview/src/client/i18n.ui.ts`, `new:apps/preview/src/client/icons.ui.ts`, `new:apps/preview/src/client/media.ui.ts`, `new:apps/preview/src/client/page-size.ui.ts`, `new:apps/preview/src/client/pdfjs.d.ts`, `new:apps/preview/src/client/pdfview.ui.ts`, `new:apps/preview/src/client/repeat-presets.ui.ts`, `new:apps/preview/src/client/sdk-examples.ui.ts`, `new:apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/style-compiler.ui.ts`, `new:apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-presets.ui.ts`, `del:tools/scripts/preview/ui/dropdown.ui.ts`, `del:tools/scripts/preview/ui/examples.ui.ts`, `del:tools/scripts/preview/ui/footer.ui.ts`, `del:tools/scripts/preview/ui/format.ui.ts`, `del:tools/scripts/preview/ui/highlight.ui.ts`, `del:tools/scripts/preview/ui/i18n.ui.ts`, `del:tools/scripts/preview/ui/icons.ui.ts`, `del:tools/scripts/preview/ui/media.ui.ts`, `del:tools/scripts/preview/ui/page-size.ui.ts`, `del:tools/scripts/preview/ui/pdfjs.d.ts`, `del:tools/scripts/preview/ui/pdfview.ui.ts`, `del:tools/scripts/preview/ui/repeat-presets.ui.ts`, `del:tools/scripts/preview/ui/sdk-examples.ui.ts`, `del:tools/scripts/preview/ui/sdk-files.ui.ts`, `del:tools/scripts/preview/ui/style-compiler.ui.ts`, `del:tools/scripts/preview/ui/template-manager.ui.ts`, `del:tools/scripts/preview/ui/data-presets.ui.ts`, `new:apps/preview/tests/view-source.helper.ts`, `new:apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/dropdown.spec.ts`, `new:apps/preview/tests/editor.spec.ts`, `new:apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/reader.spec.ts`, `del:tools/scripts/preview/preview.spec.ts`, `del:tools/scripts/preview/design.spec.ts`, `del:tools/scripts/preview/dropdown.spec.ts`, `del:tools/scripts/preview/editor.spec.ts`, `del:tools/scripts/preview/sdk-media.spec.ts`, `del:tools/scripts/preview/repeat.spec.ts`, `del:tools/scripts/preview/reader.spec.ts`
 - **Gate**: e2e
@@ -158,14 +158,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves no committed generated app.js/style.css exists; SCSS compiles to all three themes; Preact components render without duplicate listeners or framework CDN requests."
   - "`bun run preview` serves apps/preview/public/index.html and apps/preview/src/client through the local server while core/, bindings/, tools/ and assets/ preserve their distinct ownership boundaries."
   - "`bun run validate` exits 0 and rejects generated JS/CSS/map artifacts under apps/preview."
-- review-state: done
-- review-implementer: claude-haiku-4.5
+- review-state: in_review
+- review-implementer: mai-code-2
 - review-reviewer: gpt-5.6-luna
-- review-log: approved by gpt-5.6-luna — verified at 61a86222c56e, validate exit 0 and tests 102/102 claimed, no recorded run cited; acceptance 5/5: (1) Independent final review: bunx tsc --noEmit exited 0. (2) Final review checkout ran 102 pass / 0 fail across 7 files, including Preact ownership and the full browser export/viewer flows. (3) Both 1440x900 and 390x844 browser flows passed; tracked-artifact scan was empty, Preact mounts were present, and Sass compiled in memory. (4) The app-local server served the Preact shell, worker, fonts and CSS; a fresh archive install resolved pdfjs from apps/preview/node_modules with the worker pres… (5) Concurrent cargo build plus bun run validate both exited 0; generated-artifact check and tracked scan were clean. — Approved after Codex reran the final candidate and verified the two prior P1 fixes.
+- review-history: approved by gpt-5.6-luna — verified at 61a86222c56e, validate exit 0 and tests 102/102 claimed, no recorded run cited; acceptance 5/5: (1) Independent final review: bunx tsc --noEmit exited 0. (2) Final review checkout ran 102 pass / 0 fail across 7 files, including Preact ownership and the full browser export/viewer flows. (3) Both 1440x900 and 390x844 browser flows passed; tracked-artifact scan was empty, Preact mounts were present, and Sass compiled in memory. (4) The app-local server served the Preact shell, worker, fonts and CSS; a fresh archive install resolved pdfjs from apps/preview/node_modules with the worker pres… (5) Concurrent cargo build plus bun run validate both exited 0; generated-artifact check and tracked scan were clean. — Approved after Codex reran the final candidate and verified the two prior P1 fixes.
 - shipped-in: `ca0dcf9f9309`
 
 ### S7 — Reframe editor, status and viewer as one non-generic workspace
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S4, S5, S6]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/footer-status.component.tsx`, `apps/preview/src/client/components/viewer-progress.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/package.json`, `package.json`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
@@ -176,14 +176,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row."
   - "`bun run preview` and `bun run test:preview` synchronize the frozen workspace lock before delegating to apps/preview, and `bun run validate` proves Sass is a runtime dependency plus both root aliases and workspace-local targets resolve from a post-migration checkout."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
 - shipped-in: `4964eeb02a67`
 
 ### S8 — Make icon assets theme-native and modal actions consistent
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S1, S4, S5, S6, S7]
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -193,14 +193,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
 - shipped-in: `95d7f3e07060`
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S2, S4, S5, S6, S7, S8]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/client/i18n.ui.ts`
 - **Gate**: e2e
@@ -211,14 +211,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
 - shipped-in: `b25b53f39990`
 
 ### S10 — Show SDK examples as truthful server and client consumers
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S3, S4, S7, S8, S9, S6]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -228,10 +228,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
   - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
 - shipped-in: `0fc3ff73045f`
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
@@ -245,14 +245,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/template application/zoom/fit, Open and Download return the exact final bytes, Save controls and Integrations UI are absent, and status/progress/tab transitions do not shift layout."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without losing the active draft or requiring a hard reload, and never leaves a resident process after test teardown."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Independent full preview gate passed 137/137 (3610 assertions); preview.spec/session and inspect rows, reload restore, draft retention and complete-template sn… (2) Independent browser.spec passed 3/3 (13 assertions); both viewports sampled nonblank canvas pixels through reload/hot reload/tabs/templates, distinct fit modes… (3) Server-down scenario stopped and restarted the loopback host on the same origin, preserved the same page/draft token, rendered a nonblank final PDF, and left n… (4) Independent aggregate 137/137, 3610 assertions, tsc exit 0, validate PASS, diff/check clean and no worktree Chrome processes; the old reader static drift was r… — Approved by independent gpt-6-luna review at current delivered S11 merge; no code findings.
 - shipped-in: `5212d3d0f3a6`
 
 ### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S10]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/hot-reload.spec.ts`
 - **Gate**: e2e
@@ -262,14 +262,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 56/56 claimed, no recorded run cited; acceptance 4/4: (1) Independent hot-reload gate passed 1/1, 8 assertions including live TSX/SCSS rebuild, SSE reload and no generated artifacts. (2) Independent design gate 16/16, 279 assertions at 1440, 390 and short viewports; keyboard/animation/state/no-clipping proved. Export tab itself is intentionally… (3) Independent preview 39/39, 1742 assertions proves current persistent views and all render/data/projection/modal actions; delivery/export is Open/Download after… (4) Independent validate exit 0. — Independent gpt-6-luna review approved S12 at current delivered state; later S17 owner direction intentionally removed the Export tab.
 - shipped-in: `190adaf2ab36`
 
 ### S13 — Store and preview complete workspace templates
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S12]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -279,14 +279,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) Independent current-state editor 22/22 (710 assertions) plus repeat 11/11 (211 assertions), including complete workspace/media round-trips and legacy preservat… (2) Independent preview 39/39 (1742 assertions), including template manager snapshot/application/import and exact export behavior. (3) Independent design 16/16 (279 assertions) at 1440x900, 390x844 and short desktop; template/modal readable, reachable and no overflow. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S13 at current delivered state c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) Independent current-state editor 22/22 (710 assertions) plus repeat 11/11 (211 assertions), including complete workspace/media round-trips and legacy preservat… (2) Independent preview 39/39 (1742 assertions), including template manager snapshot/application/import and exact export behavior. (3) Independent design 16/16 (279 assertions) at 1440x900, 390x844 and short desktop; template/modal readable, reachable and no overflow. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S13 at current delivered state c5fac91.
 - shipped-in: `10e4d069e841`
 
 ### S14 — Unify the PDF document state and make repeat order explicit
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S13, S6, S7, S8, S9, S10, S12]
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/src/render/planner_service.rs`, `core/src/pdf/pdf_service.rs`, `core/tests/planner_parity_spec.rs`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -296,14 +296,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/preview.spec.ts --bail` exits 0 and proves count/data generation, whole-document ordering and interleaved ordering against real multi-page PDF measurements with no duplicated or missing pages."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves no Operation selector remains, repeat controls are usable, and every tab retains the same PDF state."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 74/74 claimed, no recorded run cited; acceptance 4/4: (1) Independent document-state 8/8, 25 assertions, covering one store, immutable revisions, dirty fingerprints and legacy migration. (2) Independent repeat 11/11 (211 assertions) and preview 39/39 (1742 assertions); real 3-page and interleaved projection PDFs passed physical page-order/measureme… (3) Design 16/16 (279 assertions) at desktop/mobile/short, including persistent tabs, repeat controls, no operation selector and stable state. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S14 at current delivered state c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 74/74 claimed, no recorded run cited; acceptance 4/4: (1) Independent document-state 8/8, 25 assertions, covering one store, immutable revisions, dirty fingerprints and legacy migration. (2) Independent repeat 11/11 (211 assertions) and preview 39/39 (1742 assertions); real 3-page and interleaved projection PDFs passed physical page-order/measureme… (3) Design 16/16 (279 assertions) at desktop/mobile/short, including persistent tabs, repeat controls, no operation selector and stable state. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S14 at current delivered state c5fac91.
 - shipped-in: `548b32fdcb67`
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S14]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -313,14 +313,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves selecting a template loads a formatted final PDF without an extra Options action and exposes byte-exact Open/Download immediately."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the Template control is beside Update/Render, its dirty badge is zero-layout-shift, and the tooltip explains the modification."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent editor 22/22 (710 assertions), including complete templates, formatting, identity-adjacent serialization and stable imports. (2) Independent preview 39/39 (1742 assertions), header selection auto-renders/formats, last selection wins and Open/Download bytes are identical. (3) Design 16/16 (279 assertions) at desktop/mobile/short; adjacency, translated dirty tooltip and zero-layout-shift passed. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S15 at current delivered state c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent editor 22/22 (710 assertions), including complete templates, formatting, identity-adjacent serialization and stable imports. (2) Independent preview 39/39 (1742 assertions), header selection auto-renders/formats, last selection wins and Open/Download bytes are identical. (3) Design 16/16 (279 assertions) at desktop/mobile/short; adjacency, translated dirty tooltip and zero-layout-shift passed. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S15 at current delivered state c5fac91.
 - shipped-in: `716031727e32`
 
 ### S16 — Make data presets template-aware, previewable and explicitly undefined
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13, S17]
 - **Files**: `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/tests/planner_parity_spec.rs`
 - **Gate**: e2e
@@ -330,14 +330,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves manager selection shows the saved name/data/projection, volatile selection stays Undefined, and previews correspond to the applied record."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves Manage is aligned to the selector, previews are readable, and modal/editor actions do not overlap."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 4/4: (1) Independent repeat 11/11 (211 assertions), including Undefined/global filtering, template compatibility and apply refusal. (2) Independent preview 39/39 (1742 assertions), manager snapshots, names, volatile state and applied-record behavior passed. (3) Independent design 16/16 (279 assertions), including mobile/desktop alignment, readable previews and action reachability/no overlap. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S16 at current delivered state c5fac91.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 4/4: (1) Independent repeat 11/11 (211 assertions), including Undefined/global filtering, template compatibility and apply refusal. (2) Independent preview 39/39 (1742 assertions), manager snapshots, names, volatile state and applied-record behavior passed. (3) Independent design 16/16 (279 assertions), including mobile/desktop alignment, readable previews and action reachability/no overlap. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S16 at current delivered state c5fac91.
 - shipped-in: `250d45d6f369`
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `del:apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -346,14 +346,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves no Save button/modal, Export tab or Integrations panel is mounted while Open/Download retain exact final-byte behavior."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and proves fit-page-height, fit-document-height and fit-width at 1440px/390px, repeated zoom-in/out to both bounds, same-frame geometry response, no dead control state and no blank pixel frame during reload or rerasterization."
   - "`bun run validate` exits 0."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent preview 39/39 (1742 assertions), including absent Save/Export/Integrations surfaces and byte-identical Open/Download. (2) Independent design 16/16 (279 assertions) plus preview browser scenarios proved fit modes, zoom bounds, same-frame geometry and nonblank pixels at 1440/390. Th… (3) Independent validate exit 0 and no generated JS/CSS artifacts. — Independent gpt-6-luna review approved S17 at c5fac91; final consolidated browser.spec coverage is reserved for S11 per proposal notes.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent preview 39/39 (1742 assertions), including absent Save/Export/Integrations surfaces and byte-identical Open/Download. (2) Independent design 16/16 (279 assertions) plus preview browser scenarios proved fit modes, zoom bounds, same-frame geometry and nonblank pixels at 1440/390. Th… (3) Independent validate exit 0 and no generated JS/CSS artifacts. — Independent gpt-6-luna review approved S17 at c5fac91; final consolidated browser.spec coverage is reserved for S11 per proposal notes.
 - shipped-in: `1b8c8ac6134f`
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S15, S16, S17]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -362,14 +362,14 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440px, 390px and short desktop height and proves the redesigned workbench has no clipping/overlap, stable header/tab/viewer geometry, one language/theme cluster and shared technology colors in every theme."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves template formatting, immediate final render, no redundant render request per apply and exact final bytes without a Save action."
   - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent design 16/16 (279 assertions) at 1440/390/short with stable geometry, one control cluster, shared technology colors, no clipping or overlap; consol… (2) Independent preview 39/39 (1742 assertions), including formatted immediate final renders, byte-identical Open/Download, no Save action and last-input-wins chec… (3) Independent validate exit 0; Preact/SCSS ownership and no generated JS/CSS checks passed. — Independent gpt-6-luna review approved S18 at c5fac91; browser.spec consolidation is reserved for S11.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent design 16/16 (279 assertions) at 1440/390/short with stable geometry, one control cluster, shared technology colors, no clipping or overlap; consol… (2) Independent preview 39/39 (1742 assertions), including formatted immediate final renders, byte-identical Open/Download, no Save action and last-input-wins chec… (3) Independent validate exit 0; Preact/SCSS ownership and no generated JS/CSS checks passed. — Independent gpt-6-luna review approved S18 at c5fac91; browser.spec consolidation is reserved for S11.
 - shipped-in: `2b3ca00385a7`
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
-- **Status**: done
+- **Status**: review
 - **DependsOn**: [S13, S15, S18, S6, S7, S8, S9, S10, S12, S14, S16, S17]
 - **Files**: `new:apps/preview/templates/label.template.json`, `new:apps/preview/templates/invoice.template.json`, `new:apps/preview/templates/catalog.template.json`, `new:apps/preview/templates/badge.template.json`, `new:apps/preview/templates/unicode.template.json`, `new:apps/preview/templates/report.template.json`, `new:apps/preview/templates/labels.template.json`, `new:apps/preview/templates/mixed.template.json`, `new:apps/preview/templates/magazine.template.json`, `new:apps/preview/templates/lookbook.template.json`, `new:apps/preview/templates/proposal.template.json`, `new:apps/preview/templates/menu.template.json`, `new:apps/preview/templates/certificate.template.json`, `new:apps/preview/templates/event-ticket.template.json`, `new:apps/preview/templates/shipping-label.template.json`, `new:apps/preview/templates/case-study.template.json`, `new:apps/preview/templates/portfolio.template.json`, `new:apps/preview/templates/recipe.template.json`, `new:apps/preview/templates/README.md`, `new:apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/public/template-assets/architecture.webp`, `new:apps/preview/public/template-assets/botanical.webp`, `new:apps/preview/public/template-assets/objects.webp`, `new:apps/preview/public/template-assets/people.webp`, `new:apps/preview/public/template-assets/product.webp`, `new:apps/preview/public/template-assets/workspace.webp`, `new:apps/preview/public/template-assets/README.md`, `tsconfig.json`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -379,10 +379,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and renders every built-in through the real core, reporting one or more nonblank pages and rejecting missing image resources or duplicate asset ids."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and records 1440px/390px gallery previews with readable imagery, balanced type/layout, no clipping and bounded PDF dimensions/bytes."
   - "`bun run validate` exits 0 and every declared visual asset is local, optimized and referenced by at least one built-in template."
-- review-state: done
+- review-state: in_review
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
-- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent review: 22/22 tests, 710 assertions; exactly 18 v3 archives, all unique/bilingual/complete, all aliases resolve and no HTTP URLs. (2) Independent review: 39/39 tests, 1742 assertions; each of 18 canonical templates produced a bounded %PDF with positive page boxes, unresolved aliases absent, d… (3) Independent review: design/browser gate passed with 18 cards, at least 12 decoded image previews and no clipping/overflow at 1440x900, 390x844 and short deskto… (4) Independent review: validate and typecheck exited 0; six local 1200x800 WebPs are below 100 KB, RIFF/WebP validated, and editor suite proves every alias is ref… — Approved by independent gpt-6-luna review unit.
+- review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent review: 22/22 tests, 710 assertions; exactly 18 v3 archives, all unique/bilingual/complete, all aliases resolve and no HTTP URLs. (2) Independent review: 39/39 tests, 1742 assertions; each of 18 canonical templates produced a bounded %PDF with positive page boxes, unresolved aliases absent, d… (3) Independent review: design/browser gate passed with 18 cards, at least 12 decoded image previews and no clipping/overflow at 1440x900, 390x844 and short deskto… (4) Independent review: validate and typecheck exited 0; six local 1200x800 WebPs are below 100 KB, RIFF/WebP validated, and editor suite proves every alias is ref… — Approved by independent gpt-6-luna review unit.
 - shipped-in: `c5fac91f6b96`
 
 ## dependency graph
