@@ -180,7 +180,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 5/5: (1) Independent current-state design.spec: 16/16, 279 assertions, desktop/mobile/short browser proofs for footer status, progress overlay and zero layout shift. (2) Independent current-state preview.spec: 39/39, 1742 assertions; browser, tabs, actions and bilingual source checks all passed. (3) Isolated current-state design gate passed at 1440x900, 390x844 and short desktop with no overflow/overlap. (4) Current preview server/browser gate passed through root workspace entrypoints; validate independently audited the app workspace and SCSS/runtime aliases. (5) Independent `bun run validate`: exit 0. — Independent gpt-6-luna review approved S7 at the current delivered state c5fac91.
 
 ### S8 — Make icon assets theme-native and modal actions consistent
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S4, S5, S6, S7]
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -190,8 +190,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
 - **Status**: review
