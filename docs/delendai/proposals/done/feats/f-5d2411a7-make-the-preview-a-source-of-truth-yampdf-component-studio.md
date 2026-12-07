@@ -2,16 +2,16 @@
 id: f-5d2411a7
 title: "Make the preview a source-of-truth YamPdf component studio"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T19:41:54.637Z
-last-transition-id: c05c0ac1-d5ab-49ef-8e9e-45d33adfe565
-last-correlation-id: c05c0ac1-d5ab-49ef-8e9e-45d33adfe565
-last-transition-from: in-progress
-last-transition-at: 2026-12-07T18:44:41.279Z
+last-transition-id: adf913ff-59b6-4867-bd05-4f423aaa8e31
+last-correlation-id: adf913ff-59b6-4867-bd05-4f423aaa8e31
+last-transition-from: review
+last-transition-at: 2026-12-07T19:21:14.891Z
 shipped-in:
   - "0250ac721fed3f9ffff74bd05038a6702a08aab7"
   - "519f9e1f72945e58931618187d1aa912405871f3"
