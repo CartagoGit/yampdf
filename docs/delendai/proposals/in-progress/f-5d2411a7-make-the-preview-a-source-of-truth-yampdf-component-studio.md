@@ -191,7 +191,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2, S4, S5, S6, S7, S8]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/client/i18n.ui.ts`
 - **Gate**: e2e
@@ -202,6 +202,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S10 — Show SDK examples as truthful server and client consumers
 - **Status**: pending
