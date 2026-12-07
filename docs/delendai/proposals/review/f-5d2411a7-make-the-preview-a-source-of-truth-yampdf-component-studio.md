@@ -228,7 +228,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 5/5: (1) The 137/137 final aggregate with 3610 assertions included projection.spec coverage for debounce timing, valid/invalid JSON and source, refusal to call /api/pre… (2) Final repeat/editor/preview coverage passed the complete preset list, modal trigger, import/export/save/update/delete and vertically stacked data/projection ed… (3) Real-browser design and browser.spec coverage passed at 1440x900 and 390x844, with both editors visible, one modal scroll surface, no clipping/overlap and no r… (4) The final projection/sdk suites exercised browser TS/JS callbacks and real Bun/Python/PHP server/contract paths; C remained honest job/ABI mode. No browser-nat… (5) Independent final `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; current develop has no product…
 
 ### S10 — Show SDK examples as truthful server and client consumers
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S3, S4, S7, S8, S9, S6]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `new:apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/sdk-truth.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/src/client/i18n.ui.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -238,11 +238,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result."
   - "`bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
 - shipped-in: `0fc3ff73045f`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Within the final 137/137, 3610-assertion aggregate, sdk-truth passed all checked-in TypeScript/JavaScript/PHP/Python binding-name and shape checks and C header… (2) Final SDK/projection coverage verified the TS/JS client sends the explicit loopback preview HTTP job, server examples consume the actual package APIs, and C us… (3) Current sdk-media coverage in the 137/137 aggregate proved inline/files parity from one resolved neutral job, including edited data/projection output, bounded … (4) `bunx tsc --noEmit` exited 0 and `bun run validate` reported PASS at 5212; current diff review found the loopback wording honest and the only post-5212 diff is…
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: done
