@@ -317,7 +317,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The 137/137 final aggregate with 3610 assertions included document-state coverage for one typed store, immutable revisions, stable fingerprints, dirty-state re… (2) Final repeat/preview/browser suites passed real rendered multi-page PDFs, whole-document and interleaved page order, physical measurement counts, and assertion… (3) Final design and browser coverage at 1440x900 and 390x844 passed with no Operation selector, reachable repeat controls, shared PDF state across every view and … (4) Independent final validation was PASS and typecheck exited 0 at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; the post-5212 current-develop diff is review metadata…
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S14]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -327,11 +327,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves selecting a template loads a formatted final PDF without an extra Options action and exposes byte-exact Open/Download immediately."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the Template control is beside Update/Render, its dirty badge is zero-layout-shift, and the tooltip explains the modification."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 4/4: (1) Independent editor 22/22 (710 assertions), including complete templates, formatting, identity-adjacent serialization and stable imports. (2) Independent preview 39/39 (1742 assertions), header selection auto-renders/formats, last selection wins and Open/Download bytes are identical. (3) Design 16/16 (279 assertions) at desktop/mobile/short; adjacency, translated dirty tooltip and zero-layout-shift passed. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S15 at current delivered state c5fac91.
 - shipped-in: `716031727e32`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The 137/137 final aggregate with 3610 assertions included editor coverage for unnamed, loaded and dirty bilingual template identity, stable complete-record ser… (2) Final preview/browser coverage passed direct template selection, automatic final rendering and immediate byte-identical Open/Download delivery; browser.spec 3/… (3) Real-browser design checks at 1440x900 and 390x844 passed header adjacency, absolute dirty-badge geometry, translated explanatory tooltip and no clipping/overl… (4) `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 in the independent final review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; no post-5212 pro…
 
 ### S16 — Make data presets template-aware, previewable and explicitly undefined
 - **Status**: review
