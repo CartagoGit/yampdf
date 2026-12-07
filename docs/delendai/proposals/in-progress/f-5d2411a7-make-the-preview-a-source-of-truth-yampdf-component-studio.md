@@ -313,7 +313,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `del:apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -322,6 +322,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves no Save button/modal, Export tab or Integrations panel is mounted while Open/Download retain exact final-byte behavior."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and proves fit-page-height, fit-document-height and fit-width at 1440px/390px, repeated zoom-in/out to both bounds, same-frame geometry response, no dead control state and no blank pixel frame during reload or rerasterization."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
 - **Status**: pending
