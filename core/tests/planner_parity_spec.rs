@@ -44,6 +44,21 @@ fn batch_concat_order_and_sizes() {
 }
 
 #[test]
+fn explicit_wide_size_overrides_css_page_orientation() {
+    if !engine() { return; }
+    let job = json!({
+        "contractVersion":0,
+        "operation":"render",
+        "html":"<style>@page{size:A5 portrait;margin:5mm}main{width:100%;height:100%}</style><main>wide</main>",
+        "size":["50mm","30mm"]
+    });
+    let pdf = execute(&job, &opts()).unwrap();
+    let info = inspect(&pdf, "inspect").unwrap();
+    assert!((info.boxes_mm[0].0 - 50.0).abs() < 0.5, "unexpected width: {:?}", info.boxes_mm[0]);
+    assert!((info.boxes_mm[0].1 - 30.0).abs() < 0.5, "unexpected height: {:?}", info.boxes_mm[0]);
+}
+
+#[test]
 fn batch_interleaves_corresponding_pages_without_losing_geometry() {
     if !engine() { return; }
     let job = json!({
