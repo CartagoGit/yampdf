@@ -316,7 +316,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S13, S15, S18, S6, S7, S8, S9, S10, S12, S14, S16, S17]
 - **Files**: `new:apps/preview/templates/label.template.json`, `new:apps/preview/templates/invoice.template.json`, `new:apps/preview/templates/catalog.template.json`, `new:apps/preview/templates/badge.template.json`, `new:apps/preview/templates/unicode.template.json`, `new:apps/preview/templates/report.template.json`, `new:apps/preview/templates/labels.template.json`, `new:apps/preview/templates/mixed.template.json`, `new:apps/preview/templates/magazine.template.json`, `new:apps/preview/templates/lookbook.template.json`, `new:apps/preview/templates/proposal.template.json`, `new:apps/preview/templates/menu.template.json`, `new:apps/preview/templates/certificate.template.json`, `new:apps/preview/templates/event-ticket.template.json`, `new:apps/preview/templates/shipping-label.template.json`, `new:apps/preview/templates/case-study.template.json`, `new:apps/preview/templates/portfolio.template.json`, `new:apps/preview/templates/recipe.template.json`, `new:apps/preview/templates/README.md`, `new:apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/public/template-assets/architecture.webp`, `new:apps/preview/public/template-assets/botanical.webp`, `new:apps/preview/public/template-assets/objects.webp`, `new:apps/preview/public/template-assets/people.webp`, `new:apps/preview/public/template-assets/product.webp`, `new:apps/preview/public/template-assets/workspace.webp`, `new:apps/preview/public/template-assets/README.md`, `tsconfig.json`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -326,6 +326,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and renders every built-in through the real core, reporting one or more nonblank pages and rejecting missing image resources or duplicate asset ids."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and records 1440px/390px gallery previews with readable imagery, balanced type/layout, no clipping and bounded PDF dimensions/bytes."
   - "`bun run validate` exits 0 and every declared visual asset is local, optimized and referenced by at least one built-in template."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## dependency graph
 
