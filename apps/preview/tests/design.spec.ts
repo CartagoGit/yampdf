@@ -415,8 +415,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const sdkSetupReadable = sdkSetupStyle.whiteSpace === 'normal'
 			? byId('sdkSetup').scrollWidth <= byId('sdkSetup').clientWidth + 1
 			: sdkSetupStyle.textOverflow === 'ellipsis';
-		const technologyPreloaded = [...document.querySelectorAll('link[data-technology-preload]')]
-			.filter((link) => link.getAttribute('href')?.startsWith('/assets/preview/icons/')).length === 9;
+		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
 		const inspectTechnologyMenu = (id) => {
 			const dropdown = byId(id).closest('.dd');
 			dropdown.querySelector('.dd-btn').click();

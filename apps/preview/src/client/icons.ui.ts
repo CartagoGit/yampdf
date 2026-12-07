@@ -72,20 +72,17 @@ export function mountTechnologyIcons(root: ParentNode = document): void {
 	});
 }
 
+const preloadedTechnologyImages = new Map<string, HTMLImageElement>();
+
 export function preloadTechnologyIcons(root: Document = document): void {
 	for (const source of Object.values(TECHNOLOGY_ICON_PATHS)) {
-		const loaded = Array.from(root.head.querySelectorAll<HTMLLinkElement>('link[data-technology-preload]'))
-			.some((link) => link.getAttribute('href') === source);
-		if (loaded) continue;
-		const link = root.createElement('link');
-		link.rel = 'preload';
-		link.as = 'image';
-		link.type = 'image/svg+xml';
-		link.crossOrigin = 'anonymous';
-		link.href = source;
-		link.dataset.technologyPreload = 'true';
-		root.head.append(link);
+		if (preloadedTechnologyImages.has(source)) continue;
+		const image = root.createElement('img');
+		image.decoding = 'async';
+		image.src = source;
+		preloadedTechnologyImages.set(source, image);
 	}
+	root.documentElement.dataset.technologyPreloads = String(preloadedTechnologyImages.size);
 }
 
 interface IconDefinition {
