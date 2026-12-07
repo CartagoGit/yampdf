@@ -100,7 +100,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 1/1: (1) Independent final gpt-6-luna review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d passed the current aggregate `bun test apps/preview/tests/*.spec.ts --bail`: 13…
 
 ### S3 — Add inline/external SDK source sets and local media records
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/client/sdk-examples.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
@@ -109,10 +109,11 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/sdk-media.spec.ts --bail` exits 0 and proves valid inline/external source sets for TS/JS, PHP, Python and C, explicit PHP Composer setup, external htmlFile/styles.file/baseDir output, bounded local image data URLs, stable asset ids, and serializable archives."
 - ledger: {"activeMs":45851,"agent":"minimax-m3.1-flash","at":"2026-12-05T22:13:28.851Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/f-5d2411a7-S3/turn-the-preview-into-a-portable-template-and","wallMs":45851}
 - shipped-in: `eccfe55ba505`
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: claude-haiku-4.5
 - review-history: approved by claude-haiku-4.5 — verified at 8c2660421fbc, validate exit 0 and tests 8/8 claimed, no recorded run cited; acceptance 1/1: (1) Verified all 8/8 tests passing: SDK_LANGUAGES=[ts,js,php,python,c] with inline and external modes; externalDocument returns {htmlFile:'template.html', styles:[…
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 1/1: (1) Independent final gpt-6-luna review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d passed `bun test apps/preview/tests/*.spec.ts --bail`: 137/137 with 3610 assert…
 
 ### S4 — Integrate the preview studio and prove the real browser/export behavior
 - **Status**: review
