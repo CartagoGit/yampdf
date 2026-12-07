@@ -179,7 +179,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 ### S8 — Make icon assets theme-native and modal actions consistent
 - **Status**: pending
 - **DependsOn**: [S1, S4, S5, S6, S7]
-- **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Render technology marks as masks/currentColor like the rest of the UI; flags remain real assets. Preload all technology SVGs before the first dropdown render and reuse one icon primitive in selected controls, menus, editor headings and modal actions. The selected item keeps its explicit theme accent, while unselected marks inherit the current text/accent token and never require hover to be visible. Put the HTML mark immediately before Format in the HTML editor header. All modal Cancel buttons reuse one danger/neutral-secondary style and all Save/Confirm actions reuse one primary style; import/export sit in the modal footer left group and destructive actions remain separate and explicit.
 - acceptance:
@@ -275,10 +275,10 @@ graph LR
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Code/Options tabs, moved examples, render controls, SDK selector/tab/setup alignment, and the integrated header preserve every existing action and bilingual string.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves 1440px/390px have no overlap, no card-in-card header shell, and no text clipping in the SDK setup row.
 - `bun run preview` and `bun run test:preview` synchronize the frozen workspace lock before delegating to apps/preview, and `bun run validate` proves Sass is a runtime dependency plus both root aliases and workspace-local targets resolve from a post-migration checkout.
-- `bun run validate` exits 0.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves every SDK/style control renders its icon before hover in brand/light/dark, with no monochrome filter and no invisible selected state.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling.
+- `bun run validate` exits 0.
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves valid/invalid JSON and projection code are checked after the debounce, invalid input never calls /api/preview, and each supported host projection resolves to a real neutral renderBatch job.
 - `bun test apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves Actual plus all built-in and saved presets are listed, the preset icon opens the modal, import/export/save/update/delete work, and editors are vertically stacked.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content.
