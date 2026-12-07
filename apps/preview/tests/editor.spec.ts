@@ -1,12 +1,15 @@
 // Editor tooling tests (S1): highlighter escaping/tokens, Prettier format
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
+import { mediaArchivePreviewUrl, parseMediaArchive, resolveMediaSourceReferences, type MediaAsset } from '../src/client/media.ui.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const m = new Map<string, string>();
@@ -112,8 +115,29 @@ describe('custom page sizes', () => {
 });
 
 describe('examples gallery', () => {
-	test('>=5 built-in examples, bilingual names, valid fields', () => {
-		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(5);
+	test('portable template source resolves bundled media aliases in HTML and CSS', () => {
+		const asset: MediaAsset = {
+			id: 'media-product',
+			name: 'product.webp',
+			alias: 'product',
+			mimeType: 'image/webp',
+			size: 8,
+			dataUrl: 'data:image/webp;base64,AA==',
+		};
+		const source = '<img src="asset:product"><style>main{background:url(asset:product)}body{background:url(asset:missing)}</style>';
+		const resolved = resolveMediaSourceReferences(source, [asset]);
+		expect(resolved.match(/data:image\/webp;base64,AA==/g)).toHaveLength(2);
+		expect(resolved).toContain('asset:missing');
+		const archive = JSON.stringify({ format: 'yampdf-media', version: 1, assets: [asset] });
+		expect(mediaArchivePreviewUrl(archive, 'asset:product')).toBe(asset.dataUrl);
+		expect(mediaArchivePreviewUrl('{"format":"yampdf-media","version":1,"assets":[{"mimeType":"text/html","dataUrl":"data:text/html;base64,AA=="}]}')).toBeNull();
+	});
+
+	test('>=18 built-in examples, bilingual names, advanced source and local visual assets', () => {
+		expect(BUILTIN_EXAMPLES.length).toBeGreaterThanOrEqual(18);
+		expect(new Set(BUILTIN_EXAMPLES.map((example) => example.id)).size).toBe(BUILTIN_EXAMPLES.length);
+		const withImages = BUILTIN_EXAMPLES.filter((example) => /asset:[a-zA-Z0-9_-]+/.test(`${example.html}\n${example.css}`));
+		expect(withImages.length).toBeGreaterThanOrEqual(12);
 		for (const e of BUILTIN_EXAMPLES) {
 			expect(e.name.en.length).toBeGreaterThan(0);
 			expect(e.name.es.length).toBeGreaterThan(0);
@@ -129,6 +153,58 @@ describe('examples gallery', () => {
 				expect(e.size[1]!.length).toBeGreaterThan(0);
 			}
 			expect(e.builtin).toBe(true);
+		}
+	});
+	test('18 canonical archive files are complete, portable and parse through Import/Export', async () => {
+		const templateDirectory = join(import.meta.dir, '../templates');
+		const assetDirectory = join(import.meta.dir, '../public/template-assets');
+		const files = readdirSync(templateDirectory).filter((file) => file.endsWith('.template.json')).sort();
+		const ids = new Set<string>();
+		const referencedAliases = new Set<string>();
+		expect(files).toHaveLength(18);
+		for (const file of files) {
+			const source = readFileSync(join(templateDirectory, file), 'utf8');
+			const archive = JSON.parse(source) as { format?: unknown; version?: unknown; templates?: unknown[] };
+			expect(archive.format).toBe(TEMPLATE_ARCHIVE_FORMAT);
+			expect(archive.version).toBe(TEMPLATE_ARCHIVE_VERSION);
+			expect(archive.templates).toHaveLength(1);
+			const parsed = parseTemplateArchive(source);
+			expect(parsed).toHaveLength(1);
+			const template = parsed[0]!;
+			const filenameId = basename(file, '.template.json');
+			expect(template.id).toBe(filenameId);
+			expect(ids.has(template.id)).toBe(false);
+			ids.add(template.id);
+			expect(template.html.length).toBeGreaterThan(120);
+			expect(template.css.length).toBeGreaterThan(120);
+			expect(`${template.html}\n${template.css}`).not.toMatch(/https?:\/\//i);
+			expect(template.styleType).toBe('css');
+			expect(typeof template.dataJson).toBe('string');
+			expect(Array.isArray(JSON.parse(template.dataJson!))).toBe(true);
+			expect(typeof template.projection).toBe('string');
+			expect(template.projectionRuntime).toBe('web-ts');
+			expect(template.repeatEnabled).toBe(false);
+			expect(template.repeatOrder).toBe('sequential');
+			expect(template.repeatCount).toBe(1);
+			expect(typeof template.mediaArchive).toBe('string');
+			const assets = await parseMediaArchive(template.mediaArchive!);
+			const rawMedia = JSON.parse(template.mediaArchive!) as { assets?: unknown[] };
+			expect(rawMedia.assets?.length ?? 0).toBe(assets.length);
+			expect(new Set(assets.map((asset) => asset.id)).size).toBe(assets.length);
+			const aliases = new Set(assets.map((asset) => asset.alias));
+			for (const match of `${template.html}\n${template.css}`.matchAll(/asset:([a-zA-Z0-9_-]+)/g)) {
+				expect(aliases.has(match[1]!)).toBe(true);
+				referencedAliases.add(match[1]!);
+			}
+		}
+		expect([...ids].sort()).toEqual(BUILTIN_EXAMPLES.map((template) => template.id).sort());
+		for (const assetName of ['architecture', 'botanical', 'objects', 'people', 'product', 'workspace']) {
+			const bytes = readFileSync(join(assetDirectory, `${assetName}.webp`));
+			expect(referencedAliases.has(assetName)).toBe(true);
+			expect(bytes.byteLength).toBeLessThanOrEqual(100 * 1024);
+			expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
+			expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
+			expect(statSync(join(assetDirectory, `${assetName}.webp`)).isFile()).toBe(true);
 		}
 	});
 	test('user example roundtrip: save -> load -> delete', () => {

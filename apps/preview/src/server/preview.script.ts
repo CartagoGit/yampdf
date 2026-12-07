@@ -217,6 +217,13 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!(await file.exists())) return new Response('not found', { status: 404 });
 					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
 				}
+				if (url.pathname.startsWith('/template-assets/')) {
+					const asset = url.pathname.slice('/template-assets/'.length);
+					if (!/^[a-z0-9-]+\.webp$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(APP_ROOT, 'public/template-assets', asset));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					return new Response(file, { headers: { 'content-type': 'image/webp' } });
+				}
 				if (url.pathname === '/pdf.worker.js') {
 					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
 					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
