@@ -179,7 +179,7 @@ describe('custom animated dropdowns', () => {
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
 		// The examples select is hidden by the template library (S13), so it is no
 		// longer one of the enhanced dropdowns.
-		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
 		expect(app).not.toContain('[examplesSel, langSel');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
@@ -360,6 +360,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			select.value = value;
 			select.dispatchEvent(new Event('change', { bubbles: true }));
 		};
+		const setChecked = (id, checked) => {
+			const input = byId(id);
+			input.checked = checked;
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+		};
 		const firstRows = (selector) => [...document.querySelectorAll(selector)].map((button) => button.textContent.trim());
 		const dialogFits = (dialog) => {
 			const rect = dialog.getBoundingClientRect();
@@ -432,9 +437,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let finalRenderCalls = 0;
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
-			if (String(target).endsWith('/api/preview')) draftProjectionCalls++;
-			if (String(target).endsWith('/api/projection')) serverProjectionCalls++;
-			if (String(target).endsWith('/api/render') || String(target).endsWith('/api/projection')) finalRenderCalls++;
+			const path = new URL(String(target), location.href).pathname;
+			if (path === '/api/preview') draftProjectionCalls++;
+			if (path === '/api/projection') serverProjectionCalls++;
+			if (path === '/api/render' || path === '/api/projection') finalRenderCalls++;
 			return originalFetch(input, init);
 		};
 		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
@@ -487,7 +493,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const projectionEditorsVisible = dataEditorRect.width > 0 && dataEditorRect.height >= 150
 			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
 			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
-		setSelect('repeatMode', 'data');
+		setChecked('repeatEnabled', true);
 		const validDataJson = byId('repeatData').value;
 		const validProjectionSource = byId('repeatTemplate').value;
 		setValue('repeatData', '{');
@@ -517,7 +523,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			data: byId('repeatData').value,
 			projection: byId('repeatTemplate').value,
 			runtime: byId('sdkLang').value,
-			operation: byId('repeatMode').value,
+			repeatEnabled: byId('repeatEnabled').checked,
+			repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
 			count: byId('repeatCount').value,
 		};
 		setValue('html', '<main>Viewport actual</main>');
@@ -549,13 +556,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			data: byId('repeatData').value,
 			projection: byId('repeatTemplate').value,
 			runtime: byId('sdkLang').value,
-			operation: byId('repeatMode').value,
+			repeatEnabled: byId('repeatEnabled').checked,
+			repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
 			count: byId('repeatCount').value,
 		};
 		const templateSnapshotRestored = templateRestoredSnapshot.data === templateSnapshot.data
 			&& templateRestoredSnapshot.projection === templateSnapshot.projection
 			&& templateRestoredSnapshot.runtime === templateSnapshot.runtime
-			&& templateRestoredSnapshot.operation === templateSnapshot.operation
+			&& templateRestoredSnapshot.repeatEnabled === templateSnapshot.repeatEnabled
+			&& templateRestoredSnapshot.repeatOrder === templateSnapshot.repeatOrder
 			&& templateRestoredSnapshot.count === templateSnapshot.count;
 		click('saveExample');
 		await wait(20);
@@ -588,7 +597,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('editorTabData');
 		await wait(30);
 
-		setSelect('repeatMode', 'data');
+		setChecked('repeatEnabled', true);
 		click('manageData');
 		await wait(30);
 		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
@@ -695,7 +704,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const zoomStart = performance.now();
 		click('zoomIn');
 		const zoomCanvasStable = document.querySelector('#pages canvas') === canvas;
-		await waitFor(() => document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5, 240);
+		await waitFor(() => document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5, 100);
 		const zoomResponseMs = performance.now() - zoomStart;
 		const frameAfter = byId('viewer').getBoundingClientRect();
 		const frameStable = Math.abs(frameAfter.left - frameBefore.left) < 0.5
@@ -931,7 +940,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				draftMatchesFinal: true,
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
-			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(250);
+			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(100);
 			expect(result).toMatchObject({ zoomCanvasStable: true, frameStable: true, repeatedFitNonBlank: true });
 			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));

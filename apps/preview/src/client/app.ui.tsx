@@ -50,6 +50,7 @@ import {
 	type ServerProjectionPayload,
 } from './projection-adapter.ui.ts';
 import { compilePreviewStyle } from './style-compiler.ui.ts';
+import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from './document-state.model.ts';
 import { render } from 'preact';
 import { DataPresetDialog } from './components/data-workspace.component.tsx';
 import { EditorComponent } from './components/editor.component.tsx';
@@ -166,6 +167,8 @@ let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
 let autoPreviewRevision = 0;
+let finalRenderController: AbortController | null = null;
+let projectionRenderController: AbortController | null = null;
 let finalPdfReady = false;
 let measurementsCurrent = false;
 let lastPageCount = 0;
@@ -179,7 +182,8 @@ let actualTemplateSnapshot: Omit<Example, 'id' | 'builtin' | 'name'> = {
 	dataJson: '[]',
 	projection: '',
 	projectionRuntime: 'web-ts',
-	operation: 'off',
+	repeatEnabled: false,
+	repeatOrder: 'sequential',
 	repeatCount: 1,
 	mediaArchive: '',
 };
@@ -277,11 +281,11 @@ function renderSdkFileTabs(): void {
 	renderSdkFile(sdkFiles.some((file) => file.path === selectedSdkFile) ? selectedSdkFile : sdkFiles[0]!.path);
 }
 async function renderSdkExample(): Promise<void> {
-	if (!sdkExampleEl || !sdkLangSel || !repeatModeSel) return;
+	if (!sdkExampleEl || !sdkLangSel) return;
 	const revision = ++sdkRenderRevision;
 	try {
 		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
-		const job = repeatModeSel.value === 'data' && isServerProjection(runtime)
+		const job = currentRepeatMode() === 'data' && isServerProjection(runtime)
 			? lastResolvedServerProjectionJob
 			: await buildRepeatJob(false) as NeutralJob | null;
 		if (revision !== sdkRenderRevision) return;
@@ -412,8 +416,16 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	if (typeof example.dataJson === 'string') repeatDataTa.value = example.dataJson;
 	if (typeof example.projection === 'string') repeatTemplateTa.value = example.projection;
 	if (example.projectionRuntime) sdkLangSel.value = example.projectionRuntime;
-	if (example.operation) repeatModeSel.value = example.operation;
-	if (typeof example.repeatCount === 'number') repeatCountInput.value = String(example.repeatCount);
+	const migratedRepeat = migrateRepeatState({
+		operation: example.operation,
+		repeatEnabled: example.repeatEnabled ?? (example.operation === undefined ? repeatEnabledInput.checked : undefined),
+		repeatCount: example.repeatCount ?? Number(repeatCountInput.value),
+		repeatOrder: example.repeatOrder,
+	});
+	repeatEnabledInput.checked = migratedRepeat.repeatEnabled;
+	repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
+	repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
+	repeatCountInput.value = String(migratedRepeat.repeatCount);
 	if (typeof example.mediaArchive === 'string') mediaAssets = example.mediaArchive ? await parseMediaArchive(example.mediaArchive) : [];
 	if (example.dataJson !== undefined || example.projection !== undefined) repeatPresetSel.value = 'custom';
 	persistMediaArchive();
@@ -427,6 +439,8 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	syncRepeatVisibility();
 	syncSizeVisibility();
 	syncDropdowns();
+	if ('id' in example && typeof example.id === 'string') documentState.applyTemplate(example.id, documentStatePatch());
+	else syncDocumentState();
 	scheduleProjectionValidation(false);
 	if (dirty) markPreviewDirty();
 }
@@ -494,7 +508,7 @@ function renderTemplatePreview(snapshot = selectedTemplateSnapshot): void {
 	templateHtmlCount.textContent = `${snapshot.html.length}`;
 	templateStyleCount.textContent = `${(snapshot.styleType ?? 'css').toUpperCase()} · ${snapshot.css.length}`;
 	templateDataCount.textContent = `${dataCount}`;
-	templateRuntimeLabel.textContent = `${snapshot.projectionRuntime ?? 'web-ts'} · ${snapshot.operation ?? 'off'}`;
+	templateRuntimeLabel.textContent = `${snapshot.projectionRuntime ?? 'web-ts'} · ${snapshot.repeatEnabled ? snapshot.repeatOrder ?? 'sequential' : 'single'}`;
 	templateHtmlPreview.innerHTML = highlightHtml(snapshot.html) + '\n';
 	templateStylePreview.innerHTML = highlightCss(snapshot.css) + '\n';
 	templateDataPreview.innerHTML = highlightJson(dataJson) + '\n';
@@ -514,7 +528,8 @@ function selectTemplateRecord(id: string): void {
 		dataJson: entry.record.dataJson ?? actualTemplateSnapshot.dataJson ?? '[]',
 		projection: entry.record.projection ?? actualTemplateSnapshot.projection ?? '',
 		projectionRuntime: entry.record.projectionRuntime ?? actualTemplateSnapshot.projectionRuntime ?? 'web-ts',
-		operation: entry.record.operation ?? actualTemplateSnapshot.operation ?? 'off',
+		repeatEnabled: entry.record.repeatEnabled ?? actualTemplateSnapshot.repeatEnabled ?? false,
+		repeatOrder: entry.record.repeatOrder ?? actualTemplateSnapshot.repeatOrder ?? 'sequential',
 		repeatCount: entry.record.repeatCount ?? actualTemplateSnapshot.repeatCount ?? 1,
 		mediaArchive: entry.record.mediaArchive ?? actualTemplateSnapshot.mediaArchive ?? '',
 	};
@@ -566,7 +581,8 @@ $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		projectionRuntime: sdkLangSel.value as Example['projectionRuntime'],
-		operation: repeatModeSel.value as Example['operation'],
+		repeatEnabled: repeatEnabledInput.checked,
+		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 		repeatCount: Math.max(1, Math.floor(Number(repeatCountInput.value) || 1)),
 		mediaArchive: exportMediaArchive(mediaAssets),
 	};
@@ -750,7 +766,9 @@ function renderMeasures(): void {
 	}).join('');
 }
 /* ---------- repeat playground + independent data/media manager ---------- */
-const repeatModeSel = $<HTMLSelectElement>('repeatMode');
+const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
+const repeatOrderSequential = $<HTMLInputElement>('repeatOrderSequential');
+const repeatOrderInterleaved = $<HTMLInputElement>('repeatOrderInterleaved');
 const repeatCountInput = $<HTMLInputElement>('repeatCount');
 const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
@@ -783,6 +801,45 @@ const mediaFile = $<HTMLInputElement>('mediaFile');
 const mediaAssetsEl = $<HTMLDivElement>('mediaAssets');
 const dataItemControls = $<HTMLDivElement>('dataItemControls');
 
+function documentStatePatch(): DocumentStatePatch {
+	const resolvedSize = sizeValue();
+	const repeat = migrateRepeatState({
+		repeatEnabled: repeatEnabledInput.checked,
+		repeatCount: Number(repeatCountInput.value),
+		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+	});
+	return {
+		html: html.value,
+		css: css.value,
+		styleType: styleType.value as DocumentStyleType,
+		size: resolvedSize ?? 'A4',
+		pageSizeValid: resolvedSize !== null,
+		dataJson: repeatDataTa.value,
+		projection: repeatTemplateTa.value,
+		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		templateId: examplesSel.value || null,
+		dataPresetId: repeatPresetSel.value !== 'custom' ? repeatPresetSel.value : null,
+		mediaArchive: exportMediaArchive(mediaAssets),
+		...repeat,
+		livePreview: livePreview.checked,
+	};
+}
+
+const documentState = new DocumentStateStore(documentStatePatch());
+
+function currentDataProjectionEnabled(): boolean {
+	return repeatDataTa.value.trim().length > 0 && repeatTemplateTa.value.trim().length > 0;
+}
+
+function currentRepeatMode(): 'off' | 'count' | 'data' {
+	syncDocumentState();
+	return repeatModeForState(documentState.read());
+}
+
+function syncDocumentState(): void {
+	documentState.update(documentStatePatch());
+}
+
 function currentRepeatData(): unknown[] | null {
 	try {
 		const parsed = JSON.parse(repeatDataTa.value);
@@ -812,6 +869,8 @@ function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: stri
 }
 
 function scheduleProjectionValidation(dirty = true): void {
+	syncDocumentState();
+	cancelPendingFinalRender();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
 	const revision = ++projectionValidationRevision;
@@ -850,7 +909,7 @@ function scheduleProjectionValidation(dirty = true): void {
 		}
 		runProjectionBtn.hidden = true;
 		setProjectionValidation('valid', t('projectionValidationValid', lang));
-		if (dirty && repeatModeSel.value === 'data') markPreviewDirty();
+		if (dirty && currentRepeatMode() === 'data') markPreviewDirty();
 	})(), PROJECTION_VALIDATION_DELAY_MS);
 }
 
@@ -911,6 +970,7 @@ function applyRepeatPreset(id: string, dirty = true): void {
 		selectDataPresetRecord(ACTUAL_DATA_PRESET_ID);
 	}
 	renderDataSummary();
+	documentState.applyDataPreset(id, documentStatePatch());
 	if (dirty) scheduleProjectionValidation();
 	syncDropdowns();
 }
@@ -1111,8 +1171,8 @@ function renderDataItemControls(): void {
 }
 
 function syncRepeatVisibility(): void {
-	const mode = repeatModeSel.value;
-	countField.hidden = mode !== 'count';
+	syncDocumentState();
+	countField.hidden = !repeatEnabledInput.checked || currentDataProjectionEnabled();
 	dataFields.hidden = false;
 	renderDataSummary();
 }
@@ -1138,6 +1198,7 @@ dataLoadBtn.addEventListener('click', () => {
 	repeatDataTa.value = dataEditorTa.value;
 	repeatTemplateTa.value = dataCallbackTa.value;
 	repeatPresetSel.value = 'custom';
+	documentState.clearDataPreset();
 	renderDataSummary();
 	scheduleProjectionValidation();
 	dataDialog.close();
@@ -1206,6 +1267,7 @@ importDataPresetsFile.addEventListener('change', async () => {
 		repeatDataTa.value = JSON.stringify(actual.data, null, 2);
 		repeatTemplateTa.value = actual.callback;
 		repeatPresetSel.value = 'custom';
+		documentState.clearDataPreset();
 		fillDataPresets();
 		renderDataSummary();
 		dataDialog.close();
@@ -1230,13 +1292,17 @@ mediaFile.addEventListener('change', async () => {
 	persistMediaArchive();
 	renderMediaAssets();
 	mediaFile.value = '';
+	markPreviewDirty();
 });
 
-repeatModeSel.addEventListener('change', () => {
+repeatEnabledInput.addEventListener('change', () => {
 	syncRepeatVisibility();
-	if (repeatModeSel.value === 'data') scheduleProjectionValidation();
+	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else markPreviewDirty();
 });
+for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
+	control.addEventListener('change', markPreviewDirty);
+}
 repeatDataTa.addEventListener('input', () => scheduleProjectionValidation());
 repeatTemplateTa.addEventListener('input', () => scheduleProjectionValidation());
 size.addEventListener('change', () => {
@@ -1252,10 +1318,14 @@ dataEditorTa.addEventListener('input', () => {
 });
 repeatPresetSel.addEventListener('change', () => {
 	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value);
-	else renderDataSummary();
+	else {
+		documentState.clearDataPreset();
+		renderDataSummary();
+	}
 });
 sdkLangSel.addEventListener('change', () => {
-	if (repeatModeSel.value === 'data') scheduleProjectionValidation();
+	syncDocumentState();
+	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else {
 		lastResolvedServerProjectionJob = null;
 		void renderSdkExample();
@@ -1274,6 +1344,7 @@ for (const button of [sdkModeInline, sdkModeFiles]) {
 runProjectionBtn.addEventListener('click', () => void executeProjectionDraft());
 livePreview.addEventListener('change', () => {
 	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
+	syncDocumentState();
 	scheduleLivePreview();
 });
 
@@ -1316,50 +1387,61 @@ function projectionAssetMap(): Record<string, string> {
 }
 
 async function serverProjectionPayload(final: boolean, notify = true): Promise<ServerProjectionPayload | null> {
-	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+	syncDocumentState();
+	const state = documentState.read();
+	const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
 	if (!isServerProjection(runtime)) return null;
-	const validation = validateProjectionDraft(runtime, repeatDataTa.value, repeatTemplateTa.value);
+	const validation = validateProjectionDraft(runtime, state.dataJson, state.projection);
 	if (!validation.ok) {
 		if (notify) setStatus(validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate', 'error', `: ${validation.message.slice(0, 160)}`);
 		return null;
 	}
-	const resolvedSize = sizeValue();
-	if (!resolvedSize) {
+	if (!state.pageSizeValid) {
 		if (notify) setStatus('customSizeInvalid', 'error');
 		return null;
 	}
-	const baseStyle = await resolveStyle(styleType.value, css.value, notify);
+	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
 	if (!baseStyle) return null;
 	return {
 		runtime,
-		code: repeatTemplateTa.value,
+		code: state.projection,
 		data: resolveMediaReferences(validation.data, mediaAssets) as unknown[],
 		assets: projectionAssetMap(),
-		baseDocument: { html: html.value, styles: [baseStyle], size: resolvedSize },
+		baseDocument: { html: state.html, styles: [baseStyle], size: state.size },
+		repeatOrder: state.repeatOrder,
 		final,
+		stageFinal: final,
 	};
 }
 
 async function executeProjectionDraft(): Promise<void> {
 	cancelAutoPreview();
+	projectionRenderController?.abort();
+	const token = documentState.capture();
 	const payload = await serverProjectionPayload(false);
-	if (!payload) return;
+	if (!payload || !documentState.isCurrent(token)) return;
+	const controller = new AbortController();
+	projectionRenderController = controller;
 	runProjectionBtn.disabled = true;
 	setCodeState('previewUpdating', 'busy');
 	try {
-		const response = await runServerProjection(payload);
+		const response = await runServerProjection(payload, controller.signal);
+		if (!documentState.isCurrent(token)) return;
 		lastResolvedServerProjectionJob = response.job;
 		void renderSdkExample();
 		setViewerPdf(decodeProjectionPdf(response.pdfBase64));
 		await renderViewer();
+		if (!documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
 		setCodeState('previewApplied', 'ok');
 		setStatus('previewApplied', 'ok');
 	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return;
 		setCodeState('previewBlocked', 'error');
 		setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
 		void health();
 	} finally {
+		if (projectionRenderController === controller) projectionRenderController = null;
 		runProjectionBtn.disabled = false;
 	}
 }
@@ -1367,26 +1449,33 @@ async function executeProjectionDraft(): Promise<void> {
  * callback runs HERE (browser host) — never shipped to the engine, exactly
  * like the SDK contract. Less is resolved to CSS before crossing the API. */
 async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
-	const mode = repeatModeSel.value;
-	if (mode !== 'data' && !html.value.trim()) {
+	syncDocumentState();
+	const state = documentState.read();
+	const mode = repeatModeForState(state);
+	if (mode !== 'data' && !state.html.trim()) {
 		if (notify) setStatus('emptyHtml', 'error');
 		return null;
 	}
-	const resolvedSize = sizeValue();
-	if (!resolvedSize) {
+	if (!state.pageSizeValid) {
 		if (notify) setStatus('customSizeInvalid', 'error');
 		return null;
 	}
-	const baseStyle = await resolveStyle(styleType.value, css.value, notify);
+	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
 	if (!baseStyle) return null;
-	const base = { html: html.value, styles: [baseStyle], size: resolvedSize };
+	const base = { html: state.html, styles: [baseStyle], size: state.size };
 	if (mode === 'count') {
-		const count = Math.max(1, Math.min(1000, Math.floor(Number(repeatCountInput.value) || 1)));
-		return { ...base, contractVersion: 0, operation: 'repeat', repeat: { count } };
+		const count = state.repeatCount;
+		return {
+			...base,
+			contractVersion: 0,
+			operation: 'repeat',
+			repeat: { count },
+			repeatOrder: state.repeatOrder,
+		};
 	}
 	if (mode === 'data') {
-		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
-		const validation = validateProjectionDraft(runtime, repeatDataTa.value, repeatTemplateTa.value);
+		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
+		const validation = validateProjectionDraft(runtime, state.dataJson, state.projection);
 		if (!validation.ok) {
 			if (notify) setStatus(validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate', 'error', `: ${validation.message.slice(0, 160)}`);
 			return null;
@@ -1400,12 +1489,18 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 		let projectionJob;
 		try {
 			projectionJob = runtime === 'c-job'
-				? resolveJobOnlyProjection({ data, code: repeatTemplateTa.value, baseDocument: base })
+				? resolveJobOnlyProjection({
+					data,
+					code: state.projection,
+					baseDocument: base,
+					repeatOrder: state.repeatOrder,
+				})
 				: resolveBrowserProjection(runtime, {
 					data,
-					code: repeatTemplateTa.value,
+					code: state.projection,
 					asset: (reference) => mediaAssetUrl(mediaAssets, reference) ?? reference,
 					baseDocument: base,
+					repeatOrder: state.repeatOrder,
 				});
 		} catch (error) {
 			if (notify) setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)}: ${String((error as Error).message ?? error).slice(0, 160)}`);
@@ -1418,7 +1513,12 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 			if (!document) return null;
 			documents.push(document);
 		}
-		return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })) };
+		return {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })),
+			repeatOrder: state.repeatOrder,
+		};
 	}
 	return { ...base, contractVersion: 0, operation: 'render' };
 }
@@ -1432,7 +1532,8 @@ function hotReloadSnapshot(): void {
 		customSizeWidth: customSizeWidth.value,
 		customSizeHeight: customSizeHeight.value,
 		customSizeUnit: customSizeUnit.value,
-		repeatMode: repeatModeSel.value,
+		repeatEnabled: repeatEnabledInput.checked,
+		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 		repeatCount: repeatCountInput.value,
 		repeatPreset: repeatPresetSel.value,
 		data: repeatDataTa.value,
@@ -1457,7 +1558,11 @@ function restoreHotReloadSnapshot(): void {
 		if (typeof snapshot.customSizeWidth === 'string') customSizeWidth.value = snapshot.customSizeWidth;
 		if (typeof snapshot.customSizeHeight === 'string') customSizeHeight.value = snapshot.customSizeHeight;
 		if (typeof snapshot.customSizeUnit === 'string') customSizeUnit.value = snapshot.customSizeUnit;
-		if (typeof snapshot.repeatMode === 'string') repeatModeSel.value = snapshot.repeatMode;
+		if (typeof snapshot.repeatEnabled === 'boolean') repeatEnabledInput.checked = snapshot.repeatEnabled;
+		if (snapshot.repeatOrder === 'interleaved' || snapshot.repeatOrder === 'sequential') {
+			repeatOrderInterleaved.checked = snapshot.repeatOrder === 'interleaved';
+			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
+		}
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
 		if (typeof snapshot.repeatPreset === 'string') repeatPresetSel.value = snapshot.repeatPreset;
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
@@ -1472,6 +1577,7 @@ function restoreHotReloadSnapshot(): void {
 		syncDropdowns();
 		syncRepeatVisibility();
 		syncSizeVisibility();
+		syncDocumentState();
 		setCodeState('hotReloadRestored', 'ok');
 	} catch {
 		sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
@@ -1498,13 +1604,23 @@ function cancelAutoPreview(): void {
 	autoPreviewController = null;
 	autoPreviewRevision++;
 }
+function cancelPendingFinalRender(): void {
+	finalRenderController?.abort();
+	finalRenderController = null;
+	projectionRenderController?.abort();
+	projectionRenderController = null;
+	runProjectionBtn.disabled = false;
+	renderBtn.disabled = false;
+	renderBtn.classList.remove('is-busy');
+	renderLabel.textContent = t('renderBtn', lang);
+}
 function scheduleLivePreview(): void {
 	cancelAutoPreview();
 	if (!livePreview.checked) {
 		setCodeState('previewPaused', 'idle');
 		return;
 	}
-	if (repeatModeSel.value === 'data' && isServerProjection(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage))) {
+	if (currentRepeatMode() === 'data' && isServerProjection(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage))) {
 		setCodeState('previewIdle', 'idle');
 		return;
 	}
@@ -1521,9 +1637,10 @@ function setViewerPdf(pdf: ArrayBuffer): void {
 	lastPdf = pdf;
 	pdfDocumentRevision++;
 	viewerRenderRevision++;
-	displayedPageBounds = [];
 }
 function markPreviewDirty(): void {
+	syncDocumentState();
+	cancelPendingFinalRender();
 	viewerRenderRevision++;
 	cancelViewerCrispRender();
 	measurementsCurrent = false;
@@ -1536,8 +1653,9 @@ function markPreviewDirty(): void {
 }
 async function renderLivePreview(): Promise<void> {
 	const revision = autoPreviewRevision;
+	const token = documentState.capture();
 	const job = await buildRepeatJob(false);
-	if (revision !== autoPreviewRevision) return;
+	if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 	if (!job) {
 		setCodeState('previewBlocked', 'error');
 		return;
@@ -1559,10 +1677,10 @@ async function renderLivePreview(): Promise<void> {
 			return;
 		}
 		const pdf = await response.arrayBuffer();
-		if (revision !== autoPreviewRevision) return;
+		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		setViewerPdf(pdf);
 		await renderViewer();
-		if (revision !== autoPreviewRevision) return;
+		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
 		setCodeState('previewApplied', 'ok');
 	} catch (error) {
@@ -1575,12 +1693,30 @@ async function renderLivePreview(): Promise<void> {
 	}
 }
 
+async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{ revision: number; info: typeof lastMeasures }> {
+	const response = await fetch('/api/session/commit', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ token }),
+		signal,
+	});
+	const result = await response.json() as { ok: boolean; code?: string; message?: string; revision?: number; info?: typeof lastMeasures };
+	if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info) {
+		throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
+	}
+	return { revision: result.revision, info: result.info };
+}
+
 renderBtn.addEventListener('click', async () => {
 	cancelAutoPreview();
+	cancelPendingFinalRender();
+	syncDocumentState();
+	const token = documentState.capture();
 	setCodeState('previewUpdating', 'busy');
 	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
-	const serverFinal = repeatModeSel.value === 'data' && isServerProjection(runtime);
+	const serverFinal = currentRepeatMode() === 'data' && isServerProjection(runtime);
 	const job = serverFinal ? null : await buildRepeatJob();
+	if (!documentState.isCurrent(token)) return;
 	if (!serverFinal && !job) {
 		setCodeState('previewBlocked', 'error');
 		return;
@@ -1590,58 +1726,71 @@ renderBtn.addEventListener('click', async () => {
 	finalPdfReady = finalPdf !== null;
 	saveBtn.disabled = !finalPdfReady;
 	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
+	const controller = new AbortController();
+	finalRenderController = controller;
 	renderBtn.disabled = true;
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
 	setStatus('rendering', 'busy');
 	try {
 		let renderedPdf: ArrayBuffer;
-		let serverInfo: typeof lastMeasures = null;
+		let stagedToken: string | null = null;
 		if (serverFinal) {
 			const payload = await serverProjectionPayload(true);
-			if (!payload) throw new Error(t('previewBlocked', lang));
-			const response = await runServerProjection(payload);
+			if (!payload || !documentState.isCurrent(token)) return;
+			const response = await runServerProjection(payload, controller.signal);
+			if (!documentState.isCurrent(token)) return;
 			lastResolvedServerProjectionJob = response.job;
 			void renderSdkExample();
 			renderedPdf = decodeProjectionPdf(response.pdfBase64);
-			serverInfo = response.info ?? null;
+			stagedToken = response.stagedToken ?? null;
 		} else {
-			const r = await fetch('/api/render', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
+			const r = await fetch('/api/render?staged=1', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(job),
+				signal: controller.signal,
+			});
 			if (!r.ok) {
 				const j = await r.json() as { code: string; message: string };
+				if (!documentState.isCurrent(token)) return;
 				setCodeState('previewBlocked', 'error');
 				setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
 				return;
 			}
+			stagedToken = r.headers.get('x-yampdf-staged-token');
 			renderedPdf = await r.arrayBuffer();
+			if (!documentState.isCurrent(token)) return;
 		}
+		if (!stagedToken) throw new Error(t('previewBlocked', lang));
+		const byteCount = renderedPdf.byteLength;
 		setViewerPdf(renderedPdf);
+		const prepared = await prepareViewer();
+		if (!prepared || !documentState.isCurrent(token)) return;
+		const committed = await commitStagedPdf(stagedToken, controller.signal);
+		if (!documentState.isCurrent(token) || !publishPreparedViewer(prepared)) return;
 		finalPdf = renderedPdf.slice(0);
 		finalPdfReady = true;
 		saveBtn.disabled = false;
 		setViewerEnabled(true, true);
-		const byteCount = renderedPdf.byteLength;
-		await renderViewer();
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
-		if (serverFinal) {
-			if (!serverInfo) throw new Error(t('previewBlocked', lang));
-			lastMeasures = serverInfo;
-		} else {
-			const ir = await fetch('/api/inspect');
-			if (!ir.ok) throw new Error(t('previewBlocked', lang));
-			lastMeasures = await ir.json() as typeof lastMeasures;
-		}
+		lastMeasures = committed.info;
 		measurementsCurrent = true;
 		renderMeasures();
 	} catch (e) {
+		if (e instanceof DOMException && e.name === 'AbortError') return;
+		if (!documentState.isCurrent(token)) return;
 		setCodeState('previewBlocked', 'error');
 		setStatus('errorPrefix', 'error', `: ${friendlyError(e)}`);
 		void health();
 	} finally {
-		renderBtn.disabled = false;
-		renderBtn.classList.remove('is-busy');
-		renderLabel.textContent = t('renderBtn', lang);
+		if (finalRenderController === controller) {
+			finalRenderController = null;
+			renderBtn.disabled = false;
+			renderBtn.classList.remove('is-busy');
+			renderLabel.textContent = t('renderBtn', lang);
+		}
 	}
 });
 
@@ -1665,6 +1814,7 @@ function renderFitMode(): void {
 		button.setAttribute('aria-pressed', String(active));
 	}
 	pagesEl.dataset.fitMode = fitMode;
+	zoomInBtn.disabled = !lastPdf || zoom >= ZOOM_MAX;
 	zoomOutBtn.disabled = !lastPdf || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 }
 function renderPageSummary(): void {
@@ -1706,8 +1856,15 @@ function reportViewerFailure(error: unknown): void {
 	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
 	void health();
 }
-async function renderViewer(): Promise<void> {
-	if (!lastPdf) return;
+interface PreparedViewer {
+	canvases: HTMLCanvasElement[];
+	bounds: PdfPageBounds[];
+	documentRevision: number;
+	renderRevision: number;
+}
+
+async function prepareViewer(): Promise<PreparedViewer | null> {
+	if (!lastPdf) return null;
 	const pdf = lastPdf.slice(0);
 	const documentRevision = pdfDocumentRevision;
 	const renderRevision = ++viewerRenderRevision;
@@ -1721,11 +1878,16 @@ async function renderViewer(): Promise<void> {
 			pageLabelHeightPx: sizing.labelHeight,
 		}, documentRevision);
 	} catch (error) {
-		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return;
+		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
 		throw error;
 	}
-	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return;
-	const { canvases, bounds } = rendered;
+	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
+	return { ...rendered, documentRevision, renderRevision };
+}
+
+function publishPreparedViewer(prepared: PreparedViewer): boolean {
+	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
+	const { canvases, bounds } = prepared;
 	lastPageCount = canvases.length;
 	const sheets = canvases.map((canvas, index) => {
 		const sheet = document.createElement('figure');
@@ -1744,6 +1906,11 @@ async function renderViewer(): Promise<void> {
 	frameEmpty.classList.add('hidden');
 	applyViewerGeometry();
 	renderPageSummary();
+	return true;
+}
+async function renderViewer(): Promise<void> {
+	const prepared = await prepareViewer();
+	if (prepared) publishPreparedViewer(prepared);
 }
 function scheduleViewerCrispRender(): void {
 	cancelViewerCrispRender();
@@ -1790,6 +1957,7 @@ async function bootstrapFinalSession(): Promise<void> {
 }
 function setViewerEnabled(on: boolean, exportable = false): void {
 	for (const b of [zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
+	zoomInBtn.disabled = !on || zoom >= ZOOM_MAX;
 	zoomOutBtn.disabled = !on || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
 	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
 	exportSaveBtn.disabled = !exportable;
@@ -1868,7 +2036,7 @@ fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 preloadTechnologyIcons();
-for (const sel of [langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
+for (const sel of [langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();
@@ -1881,6 +2049,7 @@ syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 applyRepeatPreset('product-label', false);
 restoreHotReloadSnapshot();
+syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 // A refresh does not persist editor text, so an empty editor always starts

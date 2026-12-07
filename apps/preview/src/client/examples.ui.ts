@@ -294,9 +294,10 @@ body { font-family: system-ui, sans-serif; color: #1a1a2e }
 const KEY = 'yampdf-examples';
 const STYLE_TYPES = new Set<StyleLanguage>(['css', 'scss', 'sass', 'less']);
 export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
-export const TEMPLATE_ARCHIVE_VERSION = 2;
+export const TEMPLATE_ARCHIVE_VERSION = 3;
 const PROJECTION_RUNTIMES = new Set<NonNullable<TemplateRecord['projectionRuntime']>>(['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c']);
 const TEMPLATE_OPERATIONS = new Set<NonNullable<TemplateRecord['operation']>>(['off', 'count', 'data']);
+const TEMPLATE_REPEAT_ORDERS = new Set<NonNullable<TemplateRecord['repeatOrder']>>(['sequential', 'interleaved']);
 
 function validPageSize(value: unknown): value is string | [string, string] {
 	return typeof value === 'string' || (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === 'string'));
@@ -321,6 +322,10 @@ function normalizeExample(value: unknown): Example | null {
 		? raw.projectionRuntime
 		: undefined;
 	const operation = raw.operation && TEMPLATE_OPERATIONS.has(raw.operation) ? raw.operation : undefined;
+	const repeatEnabled = typeof raw.repeatEnabled === 'boolean'
+		? raw.repeatEnabled
+		: operation === undefined ? undefined : operation !== 'off';
+	const repeatOrder = raw.repeatOrder && TEMPLATE_REPEAT_ORDERS.has(raw.repeatOrder) ? raw.repeatOrder : undefined;
 	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
 		? Math.min(raw.repeatCount, 1000)
 		: undefined;
@@ -335,6 +340,8 @@ function normalizeExample(value: unknown): Example | null {
 		...(typeof raw.projection === 'string' ? { projection: raw.projection } : {}),
 		...(projectionRuntime ? { projectionRuntime } : {}),
 		...(operation ? { operation } : {}),
+		...(repeatEnabled !== undefined ? { repeatEnabled } : {}),
+		...(repeatOrder ? { repeatOrder } : {}),
 		...(repeatCount !== undefined ? { repeatCount } : {}),
 		...(typeof raw.mediaArchive === 'string' ? { mediaArchive: raw.mediaArchive } : {}),
 		builtin: false,
@@ -351,6 +358,8 @@ function templateSignature(example: Example): string {
 		example.projection ?? '',
 		example.projectionRuntime ?? 'web-ts',
 		example.operation ?? 'off',
+		example.repeatEnabled ?? false,
+		example.repeatOrder ?? 'sequential',
 		example.repeatCount ?? 1,
 		example.mediaArchive ?? '',
 	]);

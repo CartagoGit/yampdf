@@ -41,32 +41,33 @@ const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adap
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 
 describe('repeat panel wiring', () => {
-	test('markup: mode selector, count input, data + template editors', () => {
-		for (const id of ['repeatMode', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+	test('markup: explicit repeat controls, count input, data + template editors', () => {
+		for (const id of ['repeatEnabled', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('data-i18n="dataSection">Data & Projections');
 		expect(html).toMatch(/id="manageData"[^>]*data-ui-icon="template-save"|id="manageData"[^>]*>[\s\S]*?data-ui-icon="template-save"/);
 		expect(html).not.toMatch(/id="repeatData" hidden/);
 		expect(html).not.toMatch(/id="repeatTemplate" hidden/);
+		expect(html).not.toContain('id="repeatMode"');
 		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
-		expect(html).toContain('value="off"');
-		expect(html).toContain('value="count"');
-		expect(html).toContain('value="data"');
+		expect(html).toContain('value="sequential"');
+		expect(html).toContain('value="interleaved"');
 		expect(html).toContain('min="1" max="1000"');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
-		for (const key of ['repeatMode', 'repeatOff', 'repeatCount', 'repeatData', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
+		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
 			expect(key in STRINGS, `missing ${key}`).toBe(true);
 			expect(STRINGS[key].en.length).toBeGreaterThan(2);
 			expect(STRINGS[key].es.length).toBeGreaterThan(2);
 		}
 	});
 	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
-		expect(app).toContain("operation: 'repeat', repeat: { count }");
+		expect(app).toContain("operation: 'repeat'");
+		expect(app).toContain('repeat: { count }');
 		expect(app).toContain('resolveBrowserProjection(runtime');
-		expect(app).toContain('resolveJobOnlyProjection({ data');
+		expect(app).toContain('resolveJobOnlyProjection({');
 		expect(app).not.toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
 		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset'");
 		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
@@ -78,10 +79,11 @@ describe('repeat panel wiring', () => {
 	});
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
-		expect(app).toContain('repeatModeSel');
+		expect(app).toContain('currentRepeatMode');
+		expect(app).not.toContain('repeatModeSel');
 		// The examples select is hidden by the template library (S13), so it is no
 		// longer one of the enhanced dropdowns.
-		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
 		expect(app).not.toContain('[examplesSel, langSel');
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');

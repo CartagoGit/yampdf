@@ -162,6 +162,8 @@ describe('examples gallery', () => {
 			projection: 'return { html: `<main>${item.name}</main>` };',
 			projectionRuntime: 'web-ts' as const,
 			operation: 'data' as const,
+			repeatEnabled: true,
+			repeatOrder: 'interleaved' as const,
 			repeatCount: 3,
 			mediaArchive: '{"format":"yampdf-media","version":1,"assets":[]}',
 		};
@@ -171,6 +173,8 @@ describe('examples gallery', () => {
 		expect(restored.projection).toBe(complete.projection);
 		expect(restored.projectionRuntime).toBe('web-ts');
 		expect(restored.operation).toBe('data');
+		expect(restored.repeatEnabled).toBe(true);
+		expect(restored.repeatOrder).toBe('interleaved');
 		expect(restored.repeatCount).toBe(3);
 		expect(restored.mediaArchive).toBe(complete.mediaArchive);
 		const copied = memoryStorage();
@@ -184,6 +188,8 @@ describe('examples gallery', () => {
 		expect(legacy.projection).toBeUndefined();
 		expect(legacy.projectionRuntime).toBeUndefined();
 		expect(legacy.operation).toBeUndefined();
+		expect(legacy.repeatEnabled).toBeUndefined();
+		expect(legacy.repeatOrder).toBeUndefined();
 		expect(legacy.repeatCount).toBeUndefined();
 		expect(legacy.mediaArchive).toBeUndefined();
 	});

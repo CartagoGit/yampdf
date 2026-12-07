@@ -154,6 +154,37 @@ describe('preview server (localhost only, real core)', () => {
 		const session = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean; info: { pages: number } };
 		expect(session).toMatchObject({ revision: 1, hasPdf: true, info: { pages: 1 } });
 	}, 60000);
+	test('staged final PDFs stay private until the current browser commits them', async () => {
+		const before = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean };
+		const staged = await fetch(`${server.url}/api/render?staged=1`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ html: '<main>STAGED</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
+		});
+		const stagedBytes = Buffer.from(await staged.arrayBuffer());
+		const token = staged.headers.get('x-yampdf-staged-token');
+		expect(staged.status).toBe(200);
+		expect(token).toBeTruthy();
+		const uncommitted = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean };
+		expect(uncommitted.revision).toBe(before.revision);
+		expect(uncommitted.hasPdf).toBe(before.hasPdf);
+		const commit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ token }),
+		});
+		expect(commit.status).toBe(200);
+		const committed = await commit.json() as { revision: number };
+		expect(committed.revision).toBe(before.revision + 1);
+		const exported = Buffer.from(await (await fetch(`${server.url}/api/pdf`)).arrayBuffer());
+		expect(exported.equals(stagedBytes)).toBe(true);
+		const replay = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ token }),
+		});
+		expect(replay.status).toBe(409);
+	}, 60_000);
 	test('GET /api/inspect reports qpdf measurements of last render', async () => {
 		const r = await fetch(`${server.url}/api/inspect`);
 		const j = await r.json() as { pages: number; boxesMm: { w: number; h: number }[] };
@@ -377,16 +408,40 @@ describe('preview server (localhost only, real core)', () => {
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			const staleStable = document.querySelector('#pages canvas') === beforeStaleRelease
 				&& beforeStaleRelease.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
+			const revisionBeforeCanceledFinal = (await fetch('/api/session').then((response) => response.json())).revision;
+			let stagedFinalReady = false;
+			let releaseCanceledFinal;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
-				if (String(target).endsWith('/api/inspect')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
+				if (new URL(String(target), location.href).pathname === '/api/render') {
+					const response = await browserFetch(input, init);
+					stagedFinalReady = true;
+					await new Promise((resolve) => { releaseCanceledFinal = resolve; });
+					return response;
+				}
+				return browserFetch(input, init);
+			};
+			const canvasBeforeCanceledFinal = document.querySelector('#pages canvas');
+			byId('render').click();
+			await waitFor(() => stagedFinalReady, 30000);
+			css.value += '\\nmain{border:1px solid #3FE0D0}';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			await waitFor(() => !byId('render').disabled, 1000);
+			releaseCanceledFinal();
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			const revisionAfterCanceledFinal = (await browserFetch('/api/session').then((response) => response.json())).revision;
+			const cancelledFinalStable = revisionAfterCanceledFinal === revisionBeforeCanceledFinal
+				&& document.querySelector('#pages canvas') === canvasBeforeCanceledFinal;
+			window.fetch = async (input, init) => {
+				const target = typeof input === 'string' ? input : input.url;
+				if (String(target).endsWith('/api/session/commit')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
 				return browserFetch(input, init);
 			};
 			byId('render').click();
 			await waitFor(() => byId('render').disabled);
 			await waitFor(() => !byId('render').disabled);
 			window.fetch = browserFetch;
-			const inspectFailureReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const commitFailureReady = !byId('save').disabled && !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const inline = await fetch('/api/pdf');
 			const download = await fetch('/api/pdf?download=1');
 			const inlineBytes = new Uint8Array(await inline.arrayBuffer());
@@ -400,13 +455,14 @@ describe('preview server (localhost only, real core)', () => {
 				stableFrame,
 				draftReady,
 				staleStable,
-				inspectFailureReady,
+				cancelledFinalStable,
+				commitFailureReady,
 				statuses: [inline.status, download.status],
 				pdfHeaders: [String.fromCharCode(...inlineBytes.slice(0, 4)), String.fromCharCode(...downloadBytes.slice(0, 4))],
 				identical,
 				attachment: download.headers.get('content-disposition'),
 			};
-		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; inspectFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
+		})()` ) as { revisionAtRestore: number; restoredOnLoad: boolean; immediateZoom: boolean; stableFrame: boolean; draftReady: boolean; staleStable: boolean; cancelledFinalStable: boolean; commitFailureReady: boolean; statuses: number[]; pdfHeaders: string[]; identical: boolean; attachment: string };
 		expect(result.revisionAtRestore).toBe(sessionBefore.revision);
 		expect(result).toMatchObject({
 			restoredOnLoad: true,
@@ -414,7 +470,8 @@ describe('preview server (localhost only, real core)', () => {
 			stableFrame: true,
 			draftReady: true,
 			staleStable: true,
-			inspectFailureReady: true,
+			cancelledFinalStable: true,
+			commitFailureReady: true,
 			statuses: [200, 200],
 			pdfHeaders: ['%PDF', '%PDF'],
 			identical: true,
@@ -740,7 +797,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dirty).not.toContain('lastMeasures = null');
 		expect(dirty).not.toContain("measures.innerHTML = ''");
 		expect(appText).toContain("measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal'");
-		expect(appText.indexOf('lastMeasures = await ir.json()')).toBeLessThan(appText.indexOf('measurementsCurrent = true'));
+		expect(appText.indexOf('lastMeasures = committed.info')).toBeLessThan(appText.indexOf('measurementsCurrent = true'));
 		expect(htmlText).toContain('id="measurementState"');
 		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
 	});
@@ -749,13 +806,14 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).toContain('friendlyError');
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
-		expect(appText).toContain("if (mode !== 'data' && !html.value.trim())");
-		expect(appText.indexOf('const job = await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+		expect(appText).toContain("if (mode !== 'data' && !state.html.trim())");
+		expect(appText.indexOf('const job = serverFinal ? null : await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = appText.slice(appText.indexOf("renderBtn.addEventListener"), appText.indexOf('/* ---------- viewer'));
 		expect(renderHandler).toContain('finalPdf = renderedPdf.slice(0)');
-		expect(renderHandler.indexOf('finalPdfReady = true')).toBeLessThan(renderHandler.indexOf('await renderViewer()'));
-		expect(renderHandler.indexOf('setViewerEnabled(true, true)')).toBeLessThan(renderHandler.indexOf("const ir = await fetch('/api/inspect')"));
+		expect(renderHandler.indexOf('prepareViewer()')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
+		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('publishPreparedViewer(prepared)'));
+		expect(renderHandler.indexOf('publishPreparedViewer(prepared)')).toBeLessThan(renderHandler.indexOf('finalPdfReady = true'));
 		expect(appText).toContain('finalPdfReady = finalPdf !== null');
 		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
 		expect(appText).not.toContain('if (!lastPdf || !finalPdfReady)');

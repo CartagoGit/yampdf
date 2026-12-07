@@ -12,6 +12,7 @@ export interface StorageAdapter {
 
 export type TemplateProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php' | 'python' | 'c';
 export type TemplateOperation = 'off' | 'count' | 'data';
+export type TemplateRepeatOrder = 'sequential' | 'interleaved';
 
 export interface TemplateRecord {
 	id: string;
@@ -24,6 +25,8 @@ export interface TemplateRecord {
 	projection?: string;
 	projectionRuntime?: TemplateProjectionRuntime;
 	operation?: TemplateOperation;
+	repeatEnabled?: boolean;
+	repeatOrder?: TemplateRepeatOrder;
 	repeatCount?: number;
 	mediaArchive?: string;
 	builtin?: boolean;

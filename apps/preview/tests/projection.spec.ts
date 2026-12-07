@@ -1,6 +1,7 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { readdirSync } from 'node:fs';
+import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import {
 	projectionRuntimeForSdk,
@@ -52,7 +53,9 @@ describe('projection adapter', () => {
 			code: 'return { html: `<main>${item.name}</main><img src="${asset(\'logo\')}">`, size: item.size };',
 			asset: (reference) => reference === 'logo' ? 'data:image/png;base64,AA==' : reference,
 			baseDocument,
+			repeatOrder: 'interleaved',
 		});
+		expect(job.repeatOrder).toBe('interleaved');
 		expect(job.operation).toBe('renderBatch');
 		expect(job.documents).toHaveLength(1);
 		expect(job.documents[0]).toMatchObject({
@@ -69,7 +72,9 @@ describe('projection adapter', () => {
 			data: [{ name: '<unsafe>' }],
 			code: 'throw new Error("callback must never run")',
 			baseDocument,
+			repeatOrder: 'interleaved',
 		});
+		expect(job.repeatOrder).toBe('interleaved');
 		expect(job.operation).toBe('renderBatch');
 		expect(job.documents).toHaveLength(1);
 		expect(JSON.stringify(job)).not.toContain('callback');
@@ -97,6 +102,34 @@ describe('projection adapter', () => {
 			expect(result.job.documents).toHaveLength(1);
 			expect(result.job.documents[0]).toMatchObject({ operation: 'render', size: ['100mm', '50mm'] });
 			expect(result.pdfBase64.startsWith('JVBERi')).toBe(true);
+		}
+	}, 45_000);
+
+	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {
+		const result = await executeServerProjection({
+			runtime: 'server-ts',
+			code: 'return { html: `<style>@page{margin:0}.page{break-after:page}.page:last-child{break-after:auto}</style><section class="page">${item.label}1</section><section class="page">${item.label}2</section>`, size: item.size };',
+			data: [
+				{ label: 'A', size: ['100mm', '50mm'] },
+				{ label: 'B', size: ['150mm', '50mm'] },
+			],
+			baseDocument: { styles: [{ type: 'css', content: '*{box-sizing:border-box}' }] },
+			repeatOrder: 'interleaved',
+		}, { timeoutMs: 30_000 });
+		const dir = mkdtempSync(join(import.meta.dir, '../../../.cache/yampdf/interleaved-projection-'));
+		try {
+			const path = join(dir, 'projection.pdf');
+			writeFileSync(path, Buffer.from(result.pdfBase64, 'base64'));
+			const info = nativeInspect(path);
+			expect(info.pages).toBe(4);
+			const widths = info.boxesMm.map((box) => box.w);
+			expect(Math.round(widths[0]!)).toBe(100);
+			expect(Math.round(widths[1]!)).toBe(150);
+			expect(Math.round(widths[2]!)).toBe(100);
+			expect(Math.round(widths[3]!)).toBe(150);
+			expect(result.job.repeatOrder).toBe('interleaved');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
 		}
 	}, 45_000);
 

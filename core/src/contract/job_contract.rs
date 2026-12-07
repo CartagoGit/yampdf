@@ -239,6 +239,7 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
     match input.get("operation").and_then(|v| v.as_str()) {
         Some("render") => Ok(Job::Render(parse_render(input, "render")?)),
         Some("renderBatch") => {
+            typed_field(input, "repeatOrder", "renderBatch", |v| matches!(v.as_str(), Some("sequential" | "interleaved")))?;
             let docs = input.get("documents").and_then(|v| v.as_array())
                 .ok_or_else(|| fail("renderBatch", "renderBatch requires a non-empty documents array"))?;
             if docs.is_empty() {
