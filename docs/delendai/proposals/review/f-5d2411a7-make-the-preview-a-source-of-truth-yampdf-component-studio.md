@@ -135,7 +135,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-history: approved by minimax-m3.1-flash — verified at a6c5344ba7fb, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 4/4: (1) Independent review unit ran 100 pass / 0 fail across 7 preview files. (2) Both real browser scenarios passed all modal-fit, one-scroll-surface, action-reachability, collision, import/export/delete/update/apply assertions. (3) Runtime browser smoke passed: controls remained enabled; /api/pdf and download returned 200, %PDF and byte-identical content. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all declared S4 acceptance criteria from independent execution.
 
 ### S5 — Bootstrap the final session and make PDF viewing/export flicker-free
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S4]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -145,10 +145,11 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test tools/scripts/preview/preview.spec.ts --bail` exits 0 and proves draft edits, repeated zoom/fit changes and stale responses never blank, clear or replace the visible page set before the next complete render is ready."
   - "`bun test tools/scripts/preview/design.spec.ts --bail` exits 0 in a real browser and records that zoom/fit state changes within 250ms while the PDF is already available, with no full-canvas blank frame and no layout shift."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-5.6-luna
 - review-history: approved by gpt-5.6-luna — verified at b3cbadbd2dcf, validate exit 0 and tests 48/48 claimed, no recorded run cited; acceptance 4/4: (1) Independent review run passed 33/33 preview specs; the browser restored final controls, measurements and canvas while /api/session revision stayed unchanged be… (2) The runtime smoke passed stale-response release, repeated-fit pixel sampling and canvas identity/export checks; all 33 preview specs passed. (3) Independent 1440x900 and 390x844 runs passed 15/15; measured zoom response below 250ms with stable frame and nonblank repeated-fit canvas. (4) bunx tsc --noEmit exited 0 and bun run validate reported validate: PASS. — Approved all S5 acceptance criteria after independent Codex execution.
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Final aggregate `bun test apps/preview/tests/*.spec.ts --bail` passed 137/137 with 3610 assertions; preview.spec and browser.spec together proved /api/session/… (2) The same final run passed the preview and browser stale-response cases: browser.spec was 3/3, including repeated 1440x900 and 390x844 reload/hot-reload/tab/tem… (3) The 137/137 final suite included current real-browser design/browser coverage at 1440 and 390, with geometry responding in-frame, nonblank pixels through fit/z… (4) Independent final review recorded `bunx tsc --noEmit` exit 0 and `bun run validate` PASS; current develop's diff from validated 5212d3d0f3a6e9f083d3741ef74924f…
 
 ### S6 — Move the preview into apps/ with Preact and SCSS
 - **Status**: review
