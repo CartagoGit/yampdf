@@ -2,16 +2,16 @@
 id: x-44b50cac
 title: "The contract's margin is applied — the render honours what the job declares"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:23:51.612Z
-last-transition-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
-last-correlation-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
-last-transition-from: ready
-last-transition-at: 2026-12-05T04:30:35.830Z
+last-transition-id: 5d4cfd2f-4ae7-4c99-a728-09ac8c0dd877
+last-correlation-id: 5d4cfd2f-4ae7-4c99-a728-09ac8c0dd877
+last-transition-from: in-progress
+last-transition-at: 2026-12-07T23:53:03.931Z
 shipped-in:
   - "4abbc530f0152a84e61b88825924cf150e7ccc26"
   - "23fb4596ca14d571cd9db44bb78fad08cf708c60"
@@ -77,7 +77,7 @@ An independent audit of the core read the contract and the render path and found
 - review-log: approved by claude-haiku-4.5 — verified at 23fb4596ca14, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer ran the planner gate successfully (8 planner tests plus qpdf baselines) and full parity exited 0 with 175 Rust tests. (2) The A4 baseline uses qpdf QDF decoding to measure 209.889x297.011 page and 169.672x256.794 content; the gate directly checks content equals measured page minus… (3) Fresh reviewer delendai validate exited 0; docs/quality.md already states the contract margin is measured and last-word on the rendered document. (4) Fresh reviewer fixtures run passed 7/7 native renders against the qpdf oracle with zero orphans. — Fresh reviewer, distinct from gpt-6-luna's request-changes round. The stale baseline/expected-content issue is fixed; read-only review found no blockers. Fresh reviewer reproduced planner parity 8/8 baselines, fixtures 7/7, validate exit 0, and full parity 175/175 plus C ABI/error/orphan checks.
 
 ### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `core/src/render/render_service.rs`, `core/src/contract/job_contract.rs`, `core/tests/render_margin_spec.rs`, `docs/quality.md`
 - **Gate**: type
@@ -90,6 +90,8 @@ An independent audit of the core read the contract and the render path and found
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":305000,"agent":"qwen-4-max","at":"2026-12-05T04:30:35.652Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-44b50cac-all/margin-real","wallMs":1441000}
 - shipped-in: `022b65f7dadf`
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## acceptance
 
