@@ -299,7 +299,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The final 137/137 aggregate with 3610 assertions included editor/repeat proof of complete workspace-template round trips across HTML, style language/content, d… (2) Final preview coverage passed template-library location, reusable editor previews, exact complete-snapshot import/export/apply/update/delete behavior and brows… (3) The final 1440x900 and 390x844 design/browser suites passed readable template previews, one modal scroll surface, no nested clipping, stable actions and no ove… (4) `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 in the final independent review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; the post-5212 di…
 
 ### S14 — Unify the PDF document state and make repeat order explicit
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S13, S6, S7, S8, S9, S10, S12]
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/src/render/planner_service.rs`, `core/src/pdf/pdf_service.rs`, `core/tests/planner_parity_spec.rs`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -309,11 +309,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/preview.spec.ts --bail` exits 0 and proves count/data generation, whole-document ordering and interleaved ordering against real multi-page PDF measurements with no duplicated or missing pages."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves no Operation selector remains, repeat controls are usable, and every tab retains the same PDF state."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 74/74 claimed, no recorded run cited; acceptance 4/4: (1) Independent document-state 8/8, 25 assertions, covering one store, immutable revisions, dirty fingerprints and legacy migration. (2) Independent repeat 11/11 (211 assertions) and preview 39/39 (1742 assertions); real 3-page and interleaved projection PDFs passed physical page-order/measureme… (3) Design 16/16 (279 assertions) at desktop/mobile/short, including persistent tabs, repeat controls, no operation selector and stable state. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S14 at current delivered state c5fac91.
 - shipped-in: `548b32fdcb67`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The 137/137 final aggregate with 3610 assertions included document-state coverage for one typed store, immutable revisions, stable fingerprints, dirty-state re… (2) Final repeat/preview/browser suites passed real rendered multi-page PDFs, whole-document and interleaved page order, physical measurement counts, and assertion… (3) Final design and browser coverage at 1440x900 and 390x844 passed with no Operation selector, reachable repeat controls, shared PDF state across every view and … (4) Independent final validation was PASS and typecheck exited 0 at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; the post-5212 current-develop diff is review metadata…
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
 - **Status**: review
