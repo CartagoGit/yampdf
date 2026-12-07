@@ -281,7 +281,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) Final `bun test apps/preview/tests/*.spec.ts --bail` passed 137/137 with 3610 assertions; hot-reload coverage rebuilt and reloaded live TSX/SCSS without restar… (2) The final 1440x900 and 390x844 design/browser coverage passed keyboard, reduced-motion, state-retention, animation and no-clipping checks. S17 later removed th… (3) Final preview/browser coverage passed render, formatting, data/projection, modal and exact Open/Download delivery after view changes. The obsolete Export view … (4) `bunx tsc --noEmit` exited 0 and `bun run validate` reported PASS at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; no product files differ from 5212 in current dev…
 
 ### S13 — Store and preview complete workspace templates
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S12]
 - **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -291,11 +291,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 88/88 claimed, no recorded run cited; acceptance 4/4: (1) Independent current-state editor 22/22 (710 assertions) plus repeat 11/11 (211 assertions), including complete workspace/media round-trips and legacy preservat… (2) Independent preview 39/39 (1742 assertions), including template manager snapshot/application/import and exact export behavior. (3) Independent design 16/16 (279 assertions) at 1440x900, 390x844 and short desktop; template/modal readable, reachable and no overflow. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S13 at current delivered state c5fac91.
 - shipped-in: `10e4d069e841`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The final 137/137 aggregate with 3610 assertions included editor/repeat proof of complete workspace-template round trips across HTML, style language/content, d… (2) Final preview coverage passed template-library location, reusable editor previews, exact complete-snapshot import/export/apply/update/delete behavior and brows… (3) The final 1440x900 and 390x844 design/browser suites passed readable template previews, one modal scroll surface, no nested clipping, stable actions and no ove… (4) `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 in the final independent review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; the post-5212 di…
 
 ### S14 — Unify the PDF document state and make repeat order explicit
 - **Status**: review
