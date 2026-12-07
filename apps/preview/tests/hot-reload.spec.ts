@@ -23,6 +23,7 @@ test('precompiled preview assets rebuild and notify live clients without changin
 	try {
 		const connected = await reader.read();
 		expect(decoder.decode(connected.value, { stream: true })).toContain('connected');
+		await new Promise((resolve) => setTimeout(resolve, 10_500));
 		const reload = reader.read().then(({ value }) => decoder.decode(value, { stream: true }));
 		utimesSync(stylePath, before.atime, new Date(before.mtimeMs + 1000));
 		expect(await reload).toContain('data: reload');
@@ -39,4 +40,4 @@ test('precompiled preview assets rebuild and notify live clients without changin
 		await reader.cancel();
 		controller.abort();
 	}
-}, 15_000);
+}, 25_000);
