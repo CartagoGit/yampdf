@@ -1,0 +1,210 @@
+import type { SdkLanguage } from './sdk-examples.ui.ts';
+
+export type ProjectionRuntime =
+	| 'browser-ts'
+	| 'browser-js'
+	| 'server-ts'
+	| 'server-js'
+	| 'server-php'
+	| 'server-python'
+	| 'c-job';
+
+export interface ProjectionStyle {
+	type: string;
+	content?: string;
+	file?: string;
+}
+
+export interface ProjectionDocument {
+	html?: string;
+	htmlFile?: string;
+	baseDir?: string;
+	styles?: ProjectionStyle[];
+	size?: string | [string, string];
+	margin?: string;
+	js?: boolean;
+	waitForNetwork?: boolean;
+}
+
+export interface ProjectionBaseDocument {
+	html?: string;
+	styles?: ProjectionStyle[];
+	size?: string | [string, string];
+}
+
+export interface RenderBatchJob {
+	contractVersion: 0;
+	operation: 'renderBatch';
+	documents: Array<ProjectionDocument & { contractVersion: 0; operation: 'render' }>;
+	repeatOrder?: 'sequential' | 'interleaved';
+}
+
+export type ProjectionValidation =
+	| { ok: true; data: unknown[] }
+	| { ok: false; reason: 'invalid-data' | 'invalid-projection'; message: string };
+
+export function projectionRuntimeForSdk(language: SdkLanguage): ProjectionRuntime {
+	switch (language) {
+		case 'web-ts': return 'browser-ts';
+		case 'web-js': return 'browser-js';
+		case 'ts': return 'server-ts';
+		case 'js': return 'server-js';
+		case 'php': return 'server-php';
+		case 'python': return 'server-python';
+		case 'c': return 'c-job';
+	}
+}
+
+export function isBrowserProjection(runtime: ProjectionRuntime): runtime is 'browser-ts' | 'browser-js' {
+	return runtime === 'browser-ts' || runtime === 'browser-js';
+}
+
+export function isServerProjection(runtime: ProjectionRuntime): runtime is 'server-ts' | 'server-js' | 'server-php' | 'server-python' {
+	return runtime === 'server-ts' || runtime === 'server-js' || runtime === 'server-php' || runtime === 'server-python';
+}
+
+export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: string, source: string): ProjectionValidation {
+	let parsed: unknown;
+	try { parsed = JSON.parse(dataJson); }
+	catch (error) { return { ok: false, reason: 'invalid-data', message: String((error as Error).message ?? error) }; }
+	if (!Array.isArray(parsed)) return { ok: false, reason: 'invalid-data', message: 'Projection data must be a JSON array' };
+	if (runtime === 'c-job') return { ok: true, data: parsed };
+	if (!source.trim()) return { ok: false, reason: 'invalid-projection', message: 'Projection source is required' };
+	if (isBrowserProjection(runtime) || runtime === 'server-ts' || runtime === 'server-js') {
+		try { new Function('item', 'index', 'asset', source); }
+		catch (error) { return { ok: false, reason: 'invalid-projection', message: String((error as Error).message ?? error) }; }
+	}
+	return { ok: true, data: parsed };
+}
+
+function itemSize(item: unknown): string | [string, string] | undefined {
+	if (!item || typeof item !== 'object' || Array.isArray(item)) return undefined;
+	const value = (item as { size?: unknown }).size;
+	if (typeof value === 'string') return value;
+	if (Array.isArray(value) && value.length === 2) {
+		const [width, height] = value;
+		if (typeof width === 'string' && typeof height === 'string') return [width, height];
+	}
+	return undefined;
+}
+
+function neutralJob(documents: ProjectionDocument[], repeatOrder: RenderBatchJob['repeatOrder'] = 'sequential'): RenderBatchJob {
+	return {
+		contractVersion: 0,
+		operation: 'renderBatch',
+		documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })),
+		repeatOrder,
+	};
+}
+
+export function resolveBrowserProjection(
+	runtime: ProjectionRuntime,
+	options: {
+		data: unknown[];
+		code: string;
+		baseDocument: ProjectionBaseDocument;
+		asset?: (reference: string) => string;
+		repeatOrder?: RenderBatchJob['repeatOrder'];
+	},
+): RenderBatchJob {
+	if (!isBrowserProjection(runtime)) throw new Error(`Projection ${runtime} is not a browser runtime`);
+	const project = new Function('item', 'index', 'asset', options.code) as (
+		item: unknown,
+		index: number,
+		asset: (reference: string) => string,
+	) => ProjectionDocument;
+	const asset = options.asset ?? ((reference: string) => reference);
+	const documents = options.data.map((item, index) => {
+		const generated = project(item, index, asset);
+		if (!generated || typeof generated !== 'object' || Array.isArray(generated)) {
+			throw new Error(`Projection at item ${index} did not return a document object`);
+		}
+		const size = itemSize(item);
+		return { ...options.baseDocument, ...generated, ...(size ? { size } : {}) };
+	});
+	return neutralJob(documents, options.repeatOrder);
+}
+
+function escapeHtml(value: string): string {
+	return value.replace(/&/gu, '&amp;').replace(/</gu, '&lt;').replace(/>/gu, '&gt;');
+}
+
+export function resolveJobOnlyProjection(options: {
+	data: unknown[];
+	code: string;
+	baseDocument: ProjectionBaseDocument;
+	repeatOrder?: RenderBatchJob['repeatOrder'];
+}): RenderBatchJob {
+	return neutralJob(options.data.map((item) => ({
+		...options.baseDocument,
+		html: `<pre>${escapeHtml(JSON.stringify(item, null, 2))}</pre>`,
+		...(itemSize(item) ? { size: itemSize(item)! } : {}),
+	})), options.repeatOrder);
+}
+
+export interface ServerProjectionPayload {
+	runtime: 'server-ts' | 'server-js' | 'server-php' | 'server-python';
+	code: string;
+	data: unknown[];
+	assets?: Record<string, string>;
+	baseDocument: ProjectionBaseDocument;
+	repeatOrder?: RenderBatchJob['repeatOrder'];
+	final: boolean;
+	stageFinal?: boolean;
+}
+
+export interface ServerProjectionResponse {
+	ok: true;
+	job: RenderBatchJob;
+	pdfBase64: string;
+	final: boolean;
+	revision?: number;
+	stagedToken?: string;
+	info?: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };
+}
+
+async function projectionResponse(response: Response): Promise<Record<string, unknown>> {
+	let body: Record<string, unknown>;
+	try { body = await response.json() as Record<string, unknown>; }
+	catch { throw new Error(`Projection request failed with HTTP ${response.status}`); }
+	if (!response.ok || body.ok === false) {
+		const code = typeof body.code === 'string' ? body.code : `HTTP_${response.status}`;
+		const message = typeof body.message === 'string' ? body.message : 'Projection request failed';
+		throw new Error(`[${code}] ${message}`);
+	}
+	return body;
+}
+
+export async function validateServerProjection(
+	runtime: ServerProjectionPayload['runtime'],
+	code: string,
+	signal?: AbortSignal,
+): Promise<void> {
+	const response = await fetch('/api/projection/validate', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ runtime, code }),
+		signal,
+	});
+	await projectionResponse(response);
+}
+
+export async function runServerProjection(
+	payload: ServerProjectionPayload,
+	signal?: AbortSignal,
+): Promise<ServerProjectionResponse> {
+	const response = await fetch('/api/projection', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify(payload),
+		signal,
+	});
+	return await projectionResponse(response) as unknown as ServerProjectionResponse;
+}
+
+export function decodeProjectionPdf(pdfBase64: string): ArrayBuffer {
+	const binary = atob(pdfBase64);
+	const bytes = new Uint8Array(binary.length);
+	for (let index = 0; index < binary.length; index++) bytes[index] = binary.charCodeAt(index);
+	return bytes.buffer;
+}

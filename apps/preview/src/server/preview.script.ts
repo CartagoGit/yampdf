@@ -1,0 +1,398 @@
+#!/usr/bin/env bun
+// YamPdf preview inspector server — explicitly launched local tool,
+// localhost ONLY, no resident process by default. Renders through the Rust
+// core via bun:ffi, measurements from the core inspect (lopdf, no Docker), saves
+// explicitly (no overwrite by default). Business data (HTML/PDF) stays in
+// memory only — never persisted automatically (product doc).
+// Tools convention §3.1 (TS + Bun). Launch: bun run preview
+// (builds the native core on demand — single deployable command).
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
+import { compileAsync } from 'sass';
+import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
+// Engine status comes from the native engine-manager bin.
+import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
+// The core's save, through the public binding: the preview demonstrates the
+// same API a consumer uses, and keeps no second save implementation.
+import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
+import {
+	executeServerProjection,
+	ProjectionRuntimeError,
+	validateServerProjectionSource,
+	type ServerProjectionRequest,
+} from './projection-runtime.service.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
+
+function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runtime'] | null {
+	return typeof value === 'string' && SERVER_PROJECTION_RUNTIMES.has(value as ServerProjectionRequest['runtime'])
+		? value as ServerProjectionRequest['runtime']
+		: null;
+}
+
+function assertSameOrigin(req: Request, url: URL): void {
+	const origin = req.headers.get('origin');
+	if (origin && origin !== url.origin) throw new ProjectionRuntimeError({ code: 'INVALID_ORIGIN', operation: 'projection', message: 'Projection execution is limited to the local preview origin' });
+}
+
+export interface PreviewServer {
+	port: number;
+	url: string;
+	stop(): void;
+}
+
+/** Last rendered PDF, in memory only (explicit save required to persist). */
+interface Session {
+	revision: number;
+	pdf: Buffer | null;
+	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+}
+interface StagedSession {
+	pdf: Buffer;
+	info: NonNullable<Session['info']>;
+	createdAt: number;
+}
+
+export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
+	ensureNative(); // build the Rust core on demand (single deployable command)
+	const session: Session = { revision: 0, pdf: null, info: null };
+	const stagedSessions = new Map<string, StagedSession>();
+	const ROOT = join(HERE, '../../../..');
+	const APP_ROOT = join(HERE, '../..');
+
+	async function buildClientAssets(): Promise<{ appJs: ArrayBuffer; styleCss: string }> {
+		const bundle = await Bun.build({
+			entrypoints: [join(HERE, '../client/app.ui.tsx')],
+			target: 'browser',
+			format: 'esm',
+			jsx: {
+				factory: 'h',
+				fragment: 'Fragment',
+				runtime: 'automatic',
+				importSource: 'preact',
+			},
+			minify: false,
+		});
+		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
+		const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+		return { appJs: await bundle.outputs[0]!.arrayBuffer(), styleCss: style.css };
+	}
+
+	let clientAssets = await buildClientAssets();
+	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
+	const liveEncoder = new TextEncoder();
+	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
+	let rebuildQueue = Promise.resolve();
+	const watchers: FSWatcher[] = [];
+
+	function notifyLiveClients(message: 'reload' | 'rebuild-error'): void {
+		const frame = liveEncoder.encode(`data: ${message}\n\n`);
+		for (const client of liveClients) {
+			try { client.enqueue(frame); }
+			catch { liveClients.delete(client); }
+		}
+	}
+
+	function scheduleClientRebuild(): void {
+		if (reloadTimer) clearTimeout(reloadTimer);
+		reloadTimer = setTimeout(() => {
+			reloadTimer = null;
+			rebuildQueue = rebuildQueue
+				.then(async () => {
+					clientAssets = await buildClientAssets();
+					notifyLiveClients('reload');
+				})
+				.catch((error) => {
+					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
+					notifyLiveClients('rebuild-error');
+				});
+		}, 50);
+	}
+
+	for (const source of [join(HERE, '../client'), join(HERE, '../../public')]) {
+		watchers.push(watch(source, { recursive: true }, scheduleClientRebuild));
+	}
+
+	function json(body: unknown, status = 200): Response {
+		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
+	}
+	function errJson(e: unknown): Response {
+		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		if (e instanceof ProjectionRuntimeError) {
+			const status = e.diagnostic.code === 'RUNTIME_TIMEOUT'
+				? 504
+				: e.diagnostic.code === 'RUNTIME_UNAVAILABLE'
+					? 503
+					: e.diagnostic.code === 'INVALID_ORIGIN'
+						? 403
+						: 400;
+			return json({ ok: false, ...e.diagnostic }, status);
+		}
+		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
+	}
+	/** Inspect PDF bytes through the Rust worker (staged under the repo cache so
+	 * the path is stable); measurements never leave the machine. */
+	function inspectPdf(pdf: Buffer): NonNullable<Session['info']> {
+		const dir = mkdtempSync(join(ROOT, '.cache/yampdf/preview-inspect-'));
+		try {
+			const path = join(dir, 'session.pdf');
+			writeFileSync(path, pdf);
+			return nativeInspect(path);
+		} finally { rmSync(dir, { recursive: true, force: true }); }
+	}
+	function inspectSession(): Session['info'] {
+		return session.pdf ? inspectPdf(session.pdf) : null;
+	}
+	function stageSession(pdf: Buffer): { token: string; info: NonNullable<Session['info']> } {
+		const token = randomUUID();
+		const info = inspectPdf(pdf);
+		stagedSessions.set(token, { pdf, info, createdAt: Date.now() });
+		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
+		while (stagedSessions.size > 4 && oldest.length > 0) {
+			const expired = oldest.shift();
+			if (expired) stagedSessions.delete(expired[0]);
+		}
+		return { token, info };
+	}
+	function commitSession(token: unknown): Response {
+		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
+		const staged = stagedSessions.get(token);
+		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
+		stagedSessions.delete(token);
+		session.pdf = staged.pdf;
+		session.info = staged.info;
+		session.revision++;
+		return json({ ok: true, revision: session.revision, info: session.info });
+	}
+
+	const server = Bun.serve({
+		hostname: '127.0.0.1', // localhost only — never exposed to the network
+		port: opts.port ?? 4780,
+		idleTimeout: 0,
+		async fetch(req) {
+			const url = new URL(req.url);
+			try {
+				if (url.pathname === '/' || url.pathname === '/index.html') {
+					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
+				}
+				if (url.pathname === '/app.js') {
+					return new Response(clientAssets.appJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+				}
+				if (url.pathname === '/style.css') {
+					return new Response(clientAssets.styleCss, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+				}
+				if (url.pathname === '/__preview/events') {
+					let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
+					const stream = new ReadableStream<Uint8Array>({
+						start(controller) {
+							streamController = controller;
+							liveClients.add(controller);
+							controller.enqueue(liveEncoder.encode(': connected\n\n'));
+						},
+						cancel() {
+							if (streamController) liveClients.delete(streamController);
+						},
+					});
+					return new Response(stream, { headers: {
+						'content-type': 'text/event-stream; charset=utf-8',
+						'cache-control': 'no-cache, no-transform',
+						'connection': 'keep-alive',
+					} });
+				}
+				if (url.pathname === '/favicon.svg') {
+					// Canonical brand asset, referenced in place (policy §4: never copied).
+					return new Response(Bun.file(join(ROOT, 'assets/branding/favicon.svg')), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname === '/branding/cartago.svg' || url.pathname === '/branding/cartago-current.svg') {
+					const asset = url.pathname.slice('/branding/'.length);
+					return new Response(Bun.file(join(ROOT, 'assets/branding', asset)), { headers: { 'content-type': 'image/svg+xml' } });
+				}
+				if (url.pathname.startsWith('/assets/preview/')) {
+					const asset = url.pathname.slice('/assets/preview/'.length);
+					if (!/^(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(ROOT, 'assets/preview', asset));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					return new Response(file, { headers: { 'content-type': 'image/svg+xml; charset=utf-8' } });
+				}
+				if (url.pathname.startsWith('/template-assets/')) {
+					const asset = url.pathname.slice('/template-assets/'.length);
+					if (!/^[a-z0-9-]+\.webp$/i.test(asset)) return new Response('bad path', { status: 400 });
+					const file = Bun.file(join(APP_ROOT, 'public/template-assets', asset));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					return new Response(file, { headers: { 'content-type': 'image/webp' } });
+				}
+				if (url.pathname === '/pdf.worker.js') {
+					// pdf.js worker (Apache-2.0), served same-origin from the app workspace.
+					return new Response(Bun.file(join(APP_ROOT, 'node_modules/pdfjs-dist/build/pdf.worker.min.mjs')), { headers: { 'content-type': 'text/javascript; charset=utf-8' } });
+				}
+				// pdf.js v6 binary resources (fonts, CMaps, ICC profiles, wasm
+				// decoders) — same-origin, no CDN, no runtime downloads.
+				if (url.pathname.startsWith('/pdfjs/')) {
+					const rel = url.pathname.slice('/pdfjs/'.length);
+					if (rel.includes('..')) return new Response('bad path', { status: 400 });
+					const base = join(APP_ROOT, 'node_modules/pdfjs-dist');
+					const file = Bun.file(join(base, rel));
+					if (!(await file.exists())) return new Response('not found', { status: 404 });
+					const type = rel.endsWith('.wasm') ? 'application/wasm'
+						: rel.endsWith('.bcmap') ? 'application/octet-stream'
+						: rel.endsWith('.icc') ? 'application/vnd.iccprofile'
+						: 'application/octet-stream';
+					return new Response(file, { headers: { 'content-type': type } });
+				}
+				if (url.pathname === '/api/health') {
+					const s = nativeEngineStatus();
+					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
+				}
+				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
+					assertSameOrigin(req, url);
+					const body = await req.json() as { runtime?: unknown; code?: unknown };
+					const runtime = serverProjectionRuntime(body.runtime);
+					if (!runtime || typeof body.code !== 'string') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A server runtime and projection source are required' });
+					}
+					await validateServerProjectionSource(runtime, body.code);
+					return json({ ok: true, runtime });
+				}
+				if (url.pathname === '/api/projection' && req.method === 'POST') {
+					assertSameOrigin(req, url);
+					const body = await req.json() as Record<string, unknown>;
+					const runtime = serverProjectionRuntime(body.runtime);
+					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
+					}
+					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
+					}
+					const result = await executeServerProjection({
+						runtime,
+						code: body.code,
+						data: body.data,
+						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
+						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
+						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
+					});
+					const final = body.final === true;
+					let revision: number | undefined;
+					let stagedToken: string | undefined;
+					let info: Session['info'] = null;
+					if (body.stageFinal === true) {
+						const staged = stageSession(Buffer.from(result.pdfBase64, 'base64'));
+						stagedToken = staged.token;
+						info = staged.info;
+					} else if (final) {
+						session.pdf = Buffer.from(result.pdfBase64, 'base64');
+						session.info = inspectSession();
+						session.revision++;
+						revision = session.revision;
+						info = session.info;
+					}
+					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
+				}
+				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
+					const form = await req.formData();
+					const archive = String(form.get('archive') ?? '');
+					if (archive.length === 0 || archive.length > 5_000_000) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					let parsed: { format?: unknown; templates?: unknown };
+					try { parsed = JSON.parse(archive) as typeof parsed; }
+					catch { return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400); }
+					if (parsed.format !== 'yampdf-templates' || !Array.isArray(parsed.templates)) {
+						return json({ ok: false, code: 'INVALID_INPUT', operation: 'templates.export', message: 'invalid template archive' }, 400);
+					}
+					return new Response(archive, {
+						headers: {
+							'content-type': 'application/json; charset=utf-8',
+							'content-disposition': 'attachment; filename="yampdf-templates.json"',
+							'cache-control': 'no-store',
+						},
+					});
+				}
+				if (url.pathname === '/api/preview' && req.method === 'POST') {
+					const job = await req.json() as Record<string, unknown>;
+					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					return new Response(new Uint8Array(pdf), {
+						headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-yampdf-draft': '1' },
+					});
+				}
+				if (url.pathname === '/api/render' && req.method === 'POST') {
+					const job = await req.json() as Record<string, unknown>;
+					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					if (url.searchParams.get('staged') === '1') {
+						const staged = stageSession(pdf);
+						return new Response(new Uint8Array(pdf), { headers: {
+							'content-type': 'application/pdf',
+							'x-yampdf-pages': String(staged.info.pages),
+							'x-yampdf-staged-token': staged.token,
+						} });
+					}
+					session.pdf = pdf;
+					session.info = inspectSession();
+					session.revision++;
+					return new Response(new Uint8Array(pdf), { headers: {
+						'content-type': 'application/pdf',
+						'x-yampdf-pages': String(session.info?.pages ?? 0),
+						'x-yampdf-revision': String(session.revision),
+					} });
+				}
+				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
+					const body = await req.json() as { token?: unknown };
+					return commitSession(body.token);
+				}
+				if (url.pathname === '/api/session') {
+					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info });
+				}
+				if (url.pathname === '/api/inspect') {
+					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
+					return json({ ok: true, ...session.info });
+				}
+				if (url.pathname === '/api/pdf') {
+					// The last rendered PDF, served inline so the browser's real PDF
+					// viewer can open it in a tab, or download it for any reader.
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
+					const dl = url.searchParams.get('download') === '1';
+					return new Response(new Uint8Array(session.pdf), {
+						headers: {
+							'content-type': 'application/pdf',
+							'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+							'cache-control': 'no-store',
+						},
+					});
+				}
+				if (url.pathname === '/api/save' && req.method === 'POST') {
+					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
+     const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
+     // The write happens in the CORE (the worker calls the core's save),
+     // so the guarantee is the core's: an exclusive create that never
+     // replaces an existing file. The preview keeps no second save
+     // implementation that could drift from it.
+     const saved = coreSave(session.pdf, path, { overwrite: overwrite === true });
+     return json({ ok: true, path: saved, bytes: session.pdf.length });
+				}
+				return json({ ok: false, code: 'INVALID_INPUT', operation: 'preview', message: 'unknown route' }, 404);
+			} catch (e) { return errJson(e); }
+		},
+	});
+
+	return {
+		port: server.port ?? opts.port ?? 4780,
+		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
+		stop() {
+			if (reloadTimer) clearTimeout(reloadTimer);
+			for (const watcher of watchers) watcher.close();
+			for (const client of liveClients) {
+				try { client.close(); } catch {}
+			}
+			liveClients.clear();
+			server.stop(true);
+		},
+	};
+}
+
+if (import.meta.main) {
+	const s = await createPreviewServer({ port: Number(process.env.YAMPDF_PREVIEW_PORT ?? 4780) });
+	console.log(`YamPdf preview inspector: ${s.url} (localhost only; Ctrl+C to stop)`);
+}
