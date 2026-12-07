@@ -51,7 +51,14 @@ export function EditorComponent() {
 					<button id="editorTabOptions" type="button" role="tab" data-i18n="editorTabOptions" aria-controls="editorOptionsPanel" aria-selected={activeTab === 'options'} tabIndex={activeTab === 'options' ? 0 : -1} onClick={() => selectTab('options')}>Options</button>
 					<button id="editorTabExport" type="button" role="tab" data-i18n="editorTabExport" aria-controls="editorExportPanel" aria-selected={activeTab === 'export'} tabIndex={activeTab === 'export' ? 0 : -1} onClick={() => selectTab('export')}>Export</button>
 				</div>
-				<div className="panel-actions">
+				<div className="panel-actions editor-header-actions">
+					<label className="template-selector-field">
+						<span className="template-selector-label" data-i18n="templateSelectorLabel">Template</span>
+						<span className="template-selector-shell">
+							<select id="examples" data-i18n-aria-label="templateSelectorLabel" aria-label="Template"><option value="" data-i18n="templateUnnamed">Unnamed</option></select>
+							<span id="templateDirtyBadge" className="template-dirty-badge" data-i18n-title="templateDirtyTooltip" data-i18n-aria-label="templateDirtyTooltip" title="This template has been modified" aria-label="This template has been modified" hidden>!</span>
+						</span>
+					</label>
 					<button id="render" className="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render PDF" aria-label="Render PDF">
 						<span className="button-icon" data-ui-icon="refresh" />
 						<span className="render-spinner" aria-hidden="true" />
@@ -87,7 +94,6 @@ export function EditorComponent() {
 								<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
 								<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="saveExampleTitle" title="Save the complete workspace as a template" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="saveWorkspaceTemplate">Save template</span></button>
 							</div>
-							<select id="examples" hidden aria-hidden="true"><option value="" data-i18n="examplesPlaceholder">Load an example…</option></select>
 							<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
 						</section>
 						<div className="options-grid">
