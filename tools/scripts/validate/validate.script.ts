@@ -327,9 +327,38 @@ function checkShortcuts(): void {
 	// owner-facing commands are package.json shortcuts to real tool paths.
 	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
 	const scripts = pkg.scripts ?? {};
+	const previewPkg = JSON.parse(readFileSync(join(root, 'apps/preview/package.json'), 'utf8')) as {
+		scripts?: Record<string, string>;
+		dependencies?: Record<string, string>;
+		devDependencies?: Record<string, string>;
+	};
+	const previewScripts = previewPkg.scripts ?? {};
+	if (!previewPkg.dependencies?.sass || previewPkg.devDependencies?.sass) {
+		fail('apps/preview/package.json', 'sass must be an app runtime dependency');
+	}
+	const delegated: Record<string, { command: string; script: string; target: string; path: string }> = {
+		preview: {
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview dev',
+			script: 'dev',
+			target: 'src/server/preview.script.ts',
+			path: 'apps/preview/src/server/preview.script.ts',
+		},
+		'test:preview': {
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview test',
+			script: 'test',
+			target: 'tests/*.spec.ts',
+			path: 'apps/preview/tests',
+		},
+	};
+	for (const [name, expected] of Object.entries(delegated)) {
+		const cmd = scripts[name];
+		if (cmd !== expected.command) fail('package.json', `shortcut ${name} must delegate with: ${expected.command}`);
+		const workspaceCmd = previewScripts[expected.script];
+		if (!workspaceCmd) fail('apps/preview/package.json', `missing workspace shortcut: ${expected.script}`);
+		else if (!workspaceCmd.includes(expected.target)) fail('apps/preview/package.json', `shortcut ${expected.script} does not point at ${expected.target}`);
+		else if (!existsSync(join(root, expected.path))) fail('apps/preview/package.json', `shortcut ${expected.script} target missing: ${expected.path}`);
+	}
 	const required: Record<string, string> = {
-		preview: 'apps/preview/src/server/preview.script.ts',
-		'test:preview': 'apps/preview/tests',
 		build: 'tools/scripts/rust/build.script.ts',
 		validate: 'tools/scripts/validate/validate.script.ts',
 		test: 'tools/scripts/rust/fixtures.script.ts',
