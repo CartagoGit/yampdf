@@ -313,15 +313,17 @@ function normalizeExample(value: unknown): Example | null {
 	if (!normalizeRecordName(name.en) || !normalizeRecordName(name.es)) return null;
 	const styleType = raw.styleType ?? 'css';
 	if (!STYLE_TYPES.has(styleType)) return null;
-	let dataJson = '[]';
+	let dataJson: string | undefined;
 	if (typeof raw.dataJson === 'string') {
 		try { if (Array.isArray(JSON.parse(raw.dataJson))) dataJson = raw.dataJson; } catch {}
 	}
-	const projectionRuntime = raw.projectionRuntime && PROJECTION_RUNTIMES.has(raw.projectionRuntime) ? raw.projectionRuntime : 'web-ts';
-	const operation = raw.operation && TEMPLATE_OPERATIONS.has(raw.operation) ? raw.operation : 'off';
+	const projectionRuntime = raw.projectionRuntime && PROJECTION_RUNTIMES.has(raw.projectionRuntime)
+		? raw.projectionRuntime
+		: undefined;
+	const operation = raw.operation && TEMPLATE_OPERATIONS.has(raw.operation) ? raw.operation : undefined;
 	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
 		? Math.min(raw.repeatCount, 1000)
-		: 1;
+		: undefined;
 	return {
 		id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('user'),
 		name,
@@ -329,12 +331,12 @@ function normalizeExample(value: unknown): Example | null {
 		css: raw.css,
 		styleType,
 		size: raw.size,
-		dataJson,
-		projection: typeof raw.projection === 'string' ? raw.projection : '',
-		projectionRuntime,
-		operation,
-		repeatCount,
-		mediaArchive: typeof raw.mediaArchive === 'string' ? raw.mediaArchive : '',
+		...(dataJson !== undefined ? { dataJson } : {}),
+		...(typeof raw.projection === 'string' ? { projection: raw.projection } : {}),
+		...(projectionRuntime ? { projectionRuntime } : {}),
+		...(operation ? { operation } : {}),
+		...(repeatCount !== undefined ? { repeatCount } : {}),
+		...(typeof raw.mediaArchive === 'string' ? { mediaArchive: raw.mediaArchive } : {}),
 		builtin: false,
 	};
 }

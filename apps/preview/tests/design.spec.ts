@@ -177,7 +177,10 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		// The examples select is hidden by the template library (S13), so it is no
+		// longer one of the enhanced dropdowns.
+		expect(app).toContain('[langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]');
+		expect(app).not.toContain('[examplesSel, langSel');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
@@ -426,10 +429,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const originalFetch = window.fetch.bind(window);
 		let draftProjectionCalls = 0;
 		let serverProjectionCalls = 0;
+		let finalRenderCalls = 0;
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
 			if (String(target).endsWith('/api/preview')) draftProjectionCalls++;
 			if (String(target).endsWith('/api/projection')) serverProjectionCalls++;
+			if (String(target).endsWith('/api/render') || String(target).endsWith('/api/projection')) finalRenderCalls++;
 			return originalFetch(input, init);
 		};
 		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
@@ -676,8 +681,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('dataCancel');
 		checkpoint('render');
 
+		const finalRenderCallsBefore = finalRenderCalls;
 		click('render');
-		await waitFor(() => !byId('render').disabled && !byId('save').disabled && !byId('measurementState').hidden && document.querySelector('#pages canvas'));
+		await waitFor(() => finalRenderCalls > finalRenderCallsBefore
+			&& !byId('render').classList.contains('is-busy')
+			&& !byId('save').disabled
+			&& !byId('measurementState').hidden
+			&& document.querySelector('#pages canvas'));
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
 		const canvas = document.querySelector('#pages canvas');
 		const frameBefore = byId('viewer').getBoundingClientRect();
@@ -725,9 +735,11 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& String.fromCharCode(...downloadBytes.slice(0, 4)) === '%PDF'
 			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
 		const browserFetch = window.fetch.bind(window);
+		let simulatedProjectionCalls = 0;
 		window.fetch = async (input, init) => {
 			const target = typeof input === 'string' ? input : input.url;
-			if (String(target).endsWith('/api/inspect')) {
+			if (String(target).endsWith('/api/projection')) {
+				simulatedProjectionCalls++;
 				return new Response(JSON.stringify({ ok: false, code: 'SIMULATED' }), {
 					status: 500,
 					headers: { 'content-type': 'application/json' },
@@ -736,9 +748,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return browserFetch(input, init);
 		};
 		click('render');
-		await waitFor(() => !byId('render').classList.contains('is-busy'));
+		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 10000);
 		window.fetch = browserFetch;
-		const inspectFailureExportReady = !byId('save').disabled
+		const projectionFailureExportReady = !byId('save').disabled
 			&& !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
 		captureStates();
@@ -844,7 +856,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			draftRows,
 			finalExportReady,
 			finalExportBytesValid,
-			inspectFailureExportReady,
+			projectionFailureExportReady,
 			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
 		};
 	})()).then(
@@ -915,7 +927,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				mediaAssigned: true,
 				finalExportReady: true,
 				finalExportBytesValid: true,
-				inspectFailureExportReady: true,
+				projectionFailureExportReady: true,
 				draftMatchesFinal: true,
 			});
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);

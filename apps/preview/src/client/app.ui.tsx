@@ -511,12 +511,12 @@ function selectTemplateRecord(id: string): void {
 		css: entry.record.css,
 		styleType: entry.record.styleType ?? 'css',
 		size: entry.record.size,
-		dataJson: entry.record.dataJson ?? '[]',
-		projection: entry.record.projection ?? '',
-		projectionRuntime: entry.record.projectionRuntime ?? 'web-ts',
-		operation: entry.record.operation ?? 'off',
-		repeatCount: entry.record.repeatCount ?? 1,
-		mediaArchive: entry.record.mediaArchive ?? '',
+		dataJson: entry.record.dataJson ?? actualTemplateSnapshot.dataJson ?? '[]',
+		projection: entry.record.projection ?? actualTemplateSnapshot.projection ?? '',
+		projectionRuntime: entry.record.projectionRuntime ?? actualTemplateSnapshot.projectionRuntime ?? 'web-ts',
+		operation: entry.record.operation ?? actualTemplateSnapshot.operation ?? 'off',
+		repeatCount: entry.record.repeatCount ?? actualTemplateSnapshot.repeatCount ?? 1,
+		mediaArchive: entry.record.mediaArchive ?? actualTemplateSnapshot.mediaArchive ?? '',
 	};
 	exampleName.value = entry.kind === 'saved' ? templateRecordName(entry.record) : '';
 	templateLoadBtn.disabled = entry.kind === 'actual';

@@ -777,7 +777,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
 		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
 		expect(loadExample).not.toContain('applyRepeatPreset');
-		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage))');
+		// The template library lists the built-in templates with the saved ones.
+		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, allExamples(storage))');
 		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage))');
 		expect(templateImport).toContain('applyTemplateToActual(actual)');
 		expect(templateImport).toContain('exampleDialog.close()');

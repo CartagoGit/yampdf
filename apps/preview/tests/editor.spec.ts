@@ -179,13 +179,13 @@ describe('examples gallery', () => {
 
 		const legacy = parseTemplateArchive(JSON.stringify({ templates: [{
 			name: { en: 'Legacy', es: 'Legado' }, html: '<p>old</p>', css: 'p{color:red}', size: 'A4',
-		}] }))[0] as typeof saved & typeof complete;
-		expect(legacy.dataJson).toBe('[]');
-		expect(legacy.projection).toBe('');
-		expect(legacy.projectionRuntime).toBe('web-ts');
-		expect(legacy.operation as string).toBe('off');
-		expect(legacy.repeatCount).toBe(1);
-		expect(legacy.mediaArchive).toBe('');
+		}] }))[0]!;
+		expect(legacy.dataJson).toBeUndefined();
+		expect(legacy.projection).toBeUndefined();
+		expect(legacy.projectionRuntime).toBeUndefined();
+		expect(legacy.operation).toBeUndefined();
+		expect(legacy.repeatCount).toBeUndefined();
+		expect(legacy.mediaArchive).toBeUndefined();
 	});
 	test('template names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
 		const storage = memoryStorage();
