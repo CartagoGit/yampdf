@@ -47,7 +47,8 @@ fn fail(operation: &str, msg: impl Into<String>) -> YamPdfError {
 }
 
 fn is_length(v: &Value) -> bool {
-    let Some(s) = v.as_str() else { return false };
+    let Some(raw) = v.as_str() else { return false };
+    let s = raw.trim();
     // ^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$
     let bytes = s.as_bytes();
     let mut i = 0;
@@ -76,10 +77,11 @@ fn valid_size(v: &Value) -> bool {
 
 /// Parse a contract length string to millimeters.
 pub fn length_to_mm(value: &str) -> Result<f64, YamPdfError> {
-    let unit_start = value
+    let trimmed = value.trim();
+    let unit_start = trimmed
         .find(|c: char| c.is_alphabetic())
         .ok_or_else(|| fail("units", format!("bad length: {value}")))?;
-    let (num, unit) = value.split_at(unit_start);
+    let (num, unit) = trimmed.split_at(unit_start);
     let n: f64 = num.parse().map_err(|_| fail("units", format!("bad length: {value}")))?;
     if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         return Err(fail("units", format!("bad length: {value}")));

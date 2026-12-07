@@ -98,7 +98,13 @@ fn the_margin_is_stored_and_converted() {
 /// margin.
 #[test]
 fn the_margin_is_converted_with_the_size_rules() {
-    for (written, expected) in [("20mm", 20.0), ("2cm", 20.0), ("10pt", 25.4 / 72.0 * 10.0)] {
+    for (written, expected) in [
+        ("20mm", 20.0),
+        ("20mm ", 20.0),
+        ("20.0mm", 20.0),
+        ("2cm", 20.0),
+        ("10pt", 25.4 / 72.0 * 10.0),
+    ] {
         let job = validate_job(&serde_json::json!({
             "contractVersion": 0,
             "operation": "render",
