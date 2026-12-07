@@ -177,7 +177,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 
 ### S8 — Make icon assets theme-native and modal actions consistent
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S4, S5, S6, S7]
 - **Files**: `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `new:apps/preview/src/client/components/modal-actions.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -187,6 +187,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves all local icon assets are preloaded/available and flags keep their native colors while technology marks use currentColor."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in a real 390px browser and proves Cancel/Save/Delete/Import/Export actions reuse the same modal action primitives and remain reachable without nested scrolling."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
 - **Status**: pending
