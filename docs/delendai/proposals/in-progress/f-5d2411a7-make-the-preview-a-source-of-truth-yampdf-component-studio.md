@@ -321,7 +321,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 4/4: (1) Independent repeat 11/11 (211 assertions), including Undefined/global filtering, template compatibility and apply refusal. (2) Independent preview 39/39 (1742 assertions), manager snapshots, names, volatile state and applied-record behavior passed. (3) Independent design 16/16 (279 assertions), including mobile/desktop alignment, readable previews and action reachability/no overlap. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S16 at current delivered state c5fac91.
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `del:apps/preview/src/client/components/sdk-panel.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/view-source.helper.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
@@ -330,8 +330,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves no Save button/modal, Export tab or Integrations panel is mounted while Open/Download retain exact final-byte behavior."
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 and proves fit-page-height, fit-document-height and fit-width at 1440px/390px, repeated zoom-in/out to both bounds, same-frame geometry response, no dead control state and no blank pixel frame during reload or rerasterization."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent preview 39/39 (1742 assertions), including absent Save/Export/Integrations surfaces and byte-identical Open/Download. (2) Independent design 16/16 (279 assertions) plus preview browser scenarios proved fit modes, zoom bounds, same-frame geometry and nonblank pixels at 1440/390. Th… (3) Independent validate exit 0 and no generated JS/CSS artifacts. — Independent gpt-6-luna review approved S17 at c5fac91; final consolidated browser.spec coverage is reserved for S11 per proposal notes.
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
 - **Status**: review
