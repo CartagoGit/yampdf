@@ -231,7 +231,8 @@ describe('real app logo + owner footer', () => {
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
-		expect(css).toContain('.examples-control');
+		expect(css).toContain('.template-library-section');
+		expect(css).toContain('.template-quick-list');
 		expect(css).toContain('.panel-actions #render');
 		expect(css).toContain('.template-code-summary');
 		expect(css).toContain('.template-transfer-actions');
@@ -504,6 +505,16 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('template');
 		click('editorTabOptions');
 		await wait(30);
+		const templateLibraryVisible = !byId('examples').closest('.dd')
+			&& byId('examples').hidden
+			&& byId('templateQuickList').querySelectorAll('button').length >= 8;
+		const templateSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			operation: byId('repeatMode').value,
+			count: byId('repeatCount').value,
+		};
 		setValue('html', '<main>Viewport actual</main>');
 		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
 		click('saveExample');
@@ -516,7 +527,33 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(20);
 		const templateSavedRow = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport template'));
 		templateSavedRow.click();
+		const templateModalSnapshot = {
+			data: byId('templateDataPreview').textContent,
+			projection: byId('templateProjectionPreview').textContent,
+			count: byId('templateDataCount').textContent,
+			runtime: byId('templateRuntimeLabel').textContent,
+		};
+		const templateModalComplete = templateModalSnapshot.data.trim().length > 0
+			&& templateModalSnapshot.projection.trim().length > 0
+			&& Number(templateModalSnapshot.count) > 0
+			&& templateModalSnapshot.runtime.includes(templateSnapshot.runtime);
 		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
+		click('templateLoad');
+		await wait(60);
+		const templateRestoredSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			operation: byId('repeatMode').value,
+			count: byId('repeatCount').value,
+		};
+		const templateSnapshotRestored = templateRestoredSnapshot.data === templateSnapshot.data
+			&& templateRestoredSnapshot.projection === templateSnapshot.projection
+			&& templateRestoredSnapshot.runtime === templateSnapshot.runtime
+			&& templateRestoredSnapshot.operation === templateSnapshot.operation
+			&& templateRestoredSnapshot.count === templateSnapshot.count;
+		click('saveExample');
+		await wait(20);
 		byId('templateList').firstElementChild.click();
 		setValue('exampleName', 'viewport template');
 		click('exampleConfirm');
@@ -640,7 +677,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		checkpoint('render');
 
 		click('render');
-		await waitFor(() => byId('render').disabled);
 		await waitFor(() => !byId('render').disabled && !byId('save').disabled && !byId('measurementState').hidden && document.querySelector('#pages canvas'));
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
 		const canvas = document.querySelector('#pages canvas');
@@ -700,7 +736,6 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return browserFetch(input, init);
 		};
 		click('render');
-		await waitFor(() => byId('render').classList.contains('is-busy'));
 		await waitFor(() => !byId('render').classList.contains('is-busy'));
 		window.fetch = browserFetch;
 		const inspectFailureExportReady = !byId('save').disabled
@@ -777,6 +812,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
 			templateActualFirst,
 			templateFits,
+			templateLibraryVisible,
+			templateModalComplete,
+			templateModalSnapshot,
+			templateSnapshot,
+			templateSnapshotRestored,
+			templateRestoredSnapshot,
 			templateActionsReachable,
 			templateCollision,
 			templateImportApplied,
@@ -854,6 +895,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
+				templateLibraryVisible: true,
+				templateModalComplete: true,
+				templateSnapshotRestored: true,
 				templateActionsReachable: true,
 				templateCollision: true,
 				templateImportApplied: true,

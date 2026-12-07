@@ -93,6 +93,7 @@ const measurementState = $<HTMLParagraphElement>('measurementState');
 const langSel = $<HTMLSelectElement>('lang');
 const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
+const templateQuickList = $<HTMLDivElement>('templateQuickList');
 const saveDialog = $<HTMLDialogElement>('saveDialog');
 const savePath = $<HTMLInputElement>('savePath');
 const overwrite = $<HTMLInputElement>('overwrite');
@@ -102,6 +103,10 @@ const templateHtmlCount = $<HTMLElement>('templateHtmlCount');
 const templateStyleCount = $<HTMLElement>('templateStyleCount');
 const templateHtmlPreview = $<HTMLPreElement>('templateHtmlPreview');
 const templateStylePreview = $<HTMLPreElement>('templateStylePreview');
+const templateDataCount = $<HTMLElement>('templateDataCount');
+const templateDataPreview = $<HTMLPreElement>('templateDataPreview');
+const templateProjectionPreview = $<HTMLPreElement>('templateProjectionPreview');
+const templateRuntimeLabel = $<HTMLElement>('templateRuntimeLabel');
 const exportTemplatesBtn = $<HTMLButtonElement>('exportTemplates');
 const importTemplatesBtn = $<HTMLButtonElement>('importTemplates');
 const importTemplatesFile = $<HTMLInputElement>('importTemplatesFile');
@@ -171,6 +176,12 @@ let actualTemplateSnapshot: Omit<Example, 'id' | 'builtin' | 'name'> = {
 	css: '',
 	styleType: 'css',
 	size: 'A4',
+	dataJson: '[]',
+	projection: '',
+	projectionRuntime: 'web-ts',
+	operation: 'off',
+	repeatCount: 1,
+	mediaArchive: '',
 };
 let selectedTemplateSnapshot = actualTemplateSnapshot;
 let selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
@@ -392,21 +403,38 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 	update();
 }
 
-/* ---------- examples + portable template manager ---------- */
-function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): void {
+/* ---------- examples + complete workspace template manager ---------- */
+async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<void> {
 	html.value = example.html;
 	css.value = example.css;
 	styleType.value = example.styleType ?? 'css';
 	applyPageSize(example.size);
+	if (typeof example.dataJson === 'string') repeatDataTa.value = example.dataJson;
+	if (typeof example.projection === 'string') repeatTemplateTa.value = example.projection;
+	if (example.projectionRuntime) sdkLangSel.value = example.projectionRuntime;
+	if (example.operation) repeatModeSel.value = example.operation;
+	if (typeof example.repeatCount === 'number') repeatCountInput.value = String(example.repeatCount);
+	if (typeof example.mediaArchive === 'string') mediaAssets = example.mediaArchive ? await parseMediaArchive(example.mediaArchive) : [];
+	if (example.dataJson !== undefined || example.projection !== undefined) repeatPresetSel.value = 'custom';
+	persistMediaArchive();
+	lastResolvedServerProjectionJob = null;
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
+	syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
+	syncHighlight(repeatTemplateTa, repeatTemplateHl, highlightCallback);
+	renderMediaAssets();
+	renderDataSummary();
+	syncRepeatVisibility();
+	syncSizeVisibility();
 	syncDropdowns();
+	scheduleProjectionValidation(false);
 	if (dirty) markPreviewDirty();
 }
 
 function fillExamples(): void {
 	const current = examplesSel.value;
 	examplesSel.innerHTML = `<option value="">${t('examplesPlaceholder', lang)}</option>`;
+	const records = allExamples(storage);
 	const groups: [StringKey, Example[]][] = [
 		['builtinGroup', allExamples(storage).filter((e) => e.builtin)],
 		['userGroup', loadUserExamples(storage)],
@@ -424,33 +452,57 @@ function fillExamples(): void {
 		examplesSel.appendChild(og);
 	}
 	examplesSel.value = current;
+	templateQuickList.replaceChildren(...records.map((example) => {
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'template-quick-item';
+		button.dataset.exampleId = example.id;
+		button.setAttribute('role', 'listitem');
+		button.textContent = example.name[lang] || example.name.en;
+		button.classList.toggle('is-selected', example.id === examplesSel.value);
+		return button;
+	}));
 	syncDropdowns();
 	if (exampleDialog.open) renderTemplateManager();
 }
 
-function loadExample(id: string, dirty = true): void {
+async function loadExample(id: string, dirty = true): Promise<void> {
 	const example = allExamples(storage).find((candidate) => candidate.id === id);
 	if (!example) return;
-	applyTemplateToActual(example, dirty);
+	await applyTemplateToActual(example, dirty);
 	examplesSel.value = id;
+	for (const button of templateQuickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
+		button.classList.toggle('is-selected', button.dataset.exampleId === id);
+	}
 	syncDropdowns();
 	setStatus('exampleLoaded', 'ok', `: ${example.name[lang] || example.name.en}`);
 }
-examplesSel.addEventListener('change', () => { if (examplesSel.value) loadExample(examplesSel.value); });
+examplesSel.addEventListener('change', () => { if (examplesSel.value) void loadExample(examplesSel.value); });
+templateQuickList.addEventListener('click', (event) => {
+	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-example-id]');
+	if (button?.dataset.exampleId) void loadExample(button.dataset.exampleId);
+});
 
 function templateRecordName(example: Example): string {
 	return example.name[lang] || example.name.en;
 }
 
 function renderTemplatePreview(snapshot = selectedTemplateSnapshot): void {
+	const dataJson = snapshot.dataJson ?? '[]';
+	let dataCount = 0;
+	try { dataCount = JSON.parse(dataJson).length; } catch {}
 	templateHtmlCount.textContent = `${snapshot.html.length}`;
 	templateStyleCount.textContent = `${(snapshot.styleType ?? 'css').toUpperCase()} · ${snapshot.css.length}`;
+	templateDataCount.textContent = `${dataCount}`;
+	templateRuntimeLabel.textContent = `${snapshot.projectionRuntime ?? 'web-ts'} · ${snapshot.operation ?? 'off'}`;
 	templateHtmlPreview.innerHTML = highlightHtml(snapshot.html) + '\n';
 	templateStylePreview.innerHTML = highlightCss(snapshot.css) + '\n';
+	templateDataPreview.innerHTML = highlightJson(dataJson) + '\n';
+	templateProjectionPreview.innerHTML = highlightCallback(snapshot.projection ?? '') + '\n';
 }
 
 function selectTemplateRecord(id: string): void {
-	const entry = templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage)).find((candidate) => candidate.id === id);
+	const entry = templateManagerEntries(actualTemplateSnapshot, allExamples(storage)).find((candidate) => candidate.id === id);
 	if (!entry) return;
 	selectedTemplateId = id;
 	editingTemplateId = entry.kind === 'saved' ? id : null;
@@ -459,11 +511,17 @@ function selectTemplateRecord(id: string): void {
 		css: entry.record.css,
 		styleType: entry.record.styleType ?? 'css',
 		size: entry.record.size,
+		dataJson: entry.record.dataJson ?? '[]',
+		projection: entry.record.projection ?? '',
+		projectionRuntime: entry.record.projectionRuntime ?? 'web-ts',
+		operation: entry.record.operation ?? 'off',
+		repeatCount: entry.record.repeatCount ?? 1,
+		mediaArchive: entry.record.mediaArchive ?? '',
 	};
 	exampleName.value = entry.kind === 'saved' ? templateRecordName(entry.record) : '';
 	templateLoadBtn.disabled = entry.kind === 'actual';
 	templateLoadBtn.classList.toggle('ghost', entry.kind === 'actual');
-	templateDeleteBtn.disabled = entry.kind === 'actual';
+	templateDeleteBtn.disabled = entry.kind !== 'saved';
 	templateOverwrite.checked = false;
 	(templateOverwrite.closest('label') as HTMLElement).hidden = true;
 	const templateConfirm = $<HTMLButtonElement>('exampleConfirm');
@@ -478,7 +536,7 @@ function selectTemplateRecord(id: string): void {
 }
 
 function renderTemplateManager(): void {
-	const entries = templateManagerEntries(actualTemplateSnapshot, loadUserExamples(storage));
+	const entries = templateManagerEntries(actualTemplateSnapshot, allExamples(storage));
 	templateList.replaceChildren(...entries.map((entry) => {
 		const button = document.createElement('button');
 		button.type = 'button';
@@ -505,9 +563,14 @@ $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 		css: css.value,
 		styleType: styleType.value as StyleLanguage,
 		size: savedSize,
+		dataJson: repeatDataTa.value,
+		projection: repeatTemplateTa.value,
+		projectionRuntime: sdkLangSel.value as Example['projectionRuntime'],
+		operation: repeatModeSel.value as Example['operation'],
+		repeatCount: Math.max(1, Math.floor(Number(repeatCountInput.value) || 1)),
+		mediaArchive: exportMediaArchive(mediaAssets),
 	};
-	const selected = loadUserExamples(storage).find((example) => example.id === examplesSel.value);
-	selectedTemplateId = selected?.id ?? ACTUAL_TEMPLATE_ID;
+	selectedTemplateId = ACTUAL_TEMPLATE_ID;
 	templateTransferStatus.textContent = '';
 	renderTemplateManager();
 	exampleDialog.showModal();
@@ -515,10 +578,10 @@ $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 });
 $<HTMLButtonElement>('exampleCancel').addEventListener('click', () => exampleDialog.close());
 
-templateLoadBtn.addEventListener('click', () => {
-	const record = loadUserExamples(storage).find((example) => example.id === selectedTemplateId);
+templateLoadBtn.addEventListener('click', async () => {
+	const record = allExamples(storage).find((example) => example.id === selectedTemplateId);
 	if (!record) return;
-	applyTemplateToActual(record);
+	await applyTemplateToActual(record);
 	examplesSel.value = record.id;
 	syncDropdowns();
 	exampleDialog.close();
@@ -597,7 +660,7 @@ importTemplatesFile.addEventListener('change', async () => {
 		const actual = records[0];
 		if (!actual) throw new Error('No valid YamPdf templates found');
 		const result = importUserExamples(storage, source, { overwrite: templateOverwrite.checked });
-		applyTemplateToActual(actual);
+		await applyTemplateToActual(actual);
 		fillExamples();
 		exampleDialog.close();
 		setStatus('templatesImported', 'ok', `: ${result.imported}; ${result.skipped} ${t('templatesSkipped', lang)}`);
@@ -1805,8 +1868,8 @@ fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 preloadTechnologyIcons();
-for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
-	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
+for (const sel of [langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
+	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();
 mountIcons();

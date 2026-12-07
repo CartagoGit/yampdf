@@ -294,7 +294,9 @@ body { font-family: system-ui, sans-serif; color: #1a1a2e }
 const KEY = 'yampdf-examples';
 const STYLE_TYPES = new Set<StyleLanguage>(['css', 'scss', 'sass', 'less']);
 export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
-export const TEMPLATE_ARCHIVE_VERSION = 1;
+export const TEMPLATE_ARCHIVE_VERSION = 2;
+const PROJECTION_RUNTIMES = new Set<NonNullable<TemplateRecord['projectionRuntime']>>(['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c']);
+const TEMPLATE_OPERATIONS = new Set<NonNullable<TemplateRecord['operation']>>(['off', 'count', 'data']);
 
 function validPageSize(value: unknown): value is string | [string, string] {
 	return typeof value === 'string' || (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === 'string'));
@@ -311,6 +313,15 @@ function normalizeExample(value: unknown): Example | null {
 	if (!normalizeRecordName(name.en) || !normalizeRecordName(name.es)) return null;
 	const styleType = raw.styleType ?? 'css';
 	if (!STYLE_TYPES.has(styleType)) return null;
+	let dataJson = '[]';
+	if (typeof raw.dataJson === 'string') {
+		try { if (Array.isArray(JSON.parse(raw.dataJson))) dataJson = raw.dataJson; } catch {}
+	}
+	const projectionRuntime = raw.projectionRuntime && PROJECTION_RUNTIMES.has(raw.projectionRuntime) ? raw.projectionRuntime : 'web-ts';
+	const operation = raw.operation && TEMPLATE_OPERATIONS.has(raw.operation) ? raw.operation : 'off';
+	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
+		? Math.min(raw.repeatCount, 1000)
+		: 1;
 	return {
 		id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('user'),
 		name,
@@ -318,11 +329,29 @@ function normalizeExample(value: unknown): Example | null {
 		css: raw.css,
 		styleType,
 		size: raw.size,
+		dataJson,
+		projection: typeof raw.projection === 'string' ? raw.projection : '',
+		projectionRuntime,
+		operation,
+		repeatCount,
+		mediaArchive: typeof raw.mediaArchive === 'string' ? raw.mediaArchive : '',
 		builtin: false,
 	};
 }
 function templateSignature(example: Example): string {
-	return JSON.stringify([example.name, example.html, example.css, example.styleType ?? 'css', example.size]);
+	return JSON.stringify([
+		example.name,
+		example.html,
+		example.css,
+		example.styleType ?? 'css',
+		example.size,
+		example.dataJson ?? '[]',
+		example.projection ?? '',
+		example.projectionRuntime ?? 'web-ts',
+		example.operation ?? 'off',
+		example.repeatCount ?? 1,
+		example.mediaArchive ?? '',
+	]);
 }
 
 export function loadUserExamples(storage: StorageAdapter): Example[] {

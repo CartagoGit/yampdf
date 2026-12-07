@@ -150,6 +150,43 @@ describe('examples gallery', () => {
 		expect(loadUserExamples(s)).toEqual([]);
 		expect(allExamples(s).length).toBe(BUILTIN_EXAMPLES.length);
 	});
+	test('complete workspace template round-trips document, data, projection, options and media while legacy archives normalize', () => {
+		const storage = memoryStorage();
+		const complete = {
+			name: { en: 'Complete workspace', es: 'Workspace completo' },
+			html: '<main>${item.name}</main>',
+			css: '@page{size:100mm 50mm}main{color:#0A1E5E}',
+			styleType: 'css' as const,
+			size: ['100mm', '50mm'] as [string, string],
+			dataJson: '[{"name":"Ada"}]',
+			projection: 'return { html: `<main>${item.name}</main>` };',
+			projectionRuntime: 'web-ts' as const,
+			operation: 'data' as const,
+			repeatCount: 3,
+			mediaArchive: '{"format":"yampdf-media","version":1,"assets":[]}',
+		};
+		const saved = saveUserExample(storage, complete);
+		const restored = loadUserExamples(storage)[0] as typeof saved & typeof complete;
+		expect(restored.dataJson).toBe(complete.dataJson);
+		expect(restored.projection).toBe(complete.projection);
+		expect(restored.projectionRuntime).toBe('web-ts');
+		expect(restored.operation).toBe('data');
+		expect(restored.repeatCount).toBe(3);
+		expect(restored.mediaArchive).toBe(complete.mediaArchive);
+		const copied = memoryStorage();
+		expect(importUserExamples(copied, exportUserExamples(storage))).toEqual({ imported: 1, skipped: 0 });
+		expect(loadUserExamples(copied)[0]).toMatchObject(complete);
+
+		const legacy = parseTemplateArchive(JSON.stringify({ templates: [{
+			name: { en: 'Legacy', es: 'Legado' }, html: '<p>old</p>', css: 'p{color:red}', size: 'A4',
+		}] }))[0] as typeof saved & typeof complete;
+		expect(legacy.dataJson).toBe('[]');
+		expect(legacy.projection).toBe('');
+		expect(legacy.projectionRuntime).toBe('web-ts');
+		expect(legacy.operation as string).toBe('off');
+		expect(legacy.repeatCount).toBe(1);
+		expect(legacy.mediaArchive).toBe('');
+	});
 	test('template names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
 		const storage = memoryStorage();
 		const original = saveUserExample(storage, {
