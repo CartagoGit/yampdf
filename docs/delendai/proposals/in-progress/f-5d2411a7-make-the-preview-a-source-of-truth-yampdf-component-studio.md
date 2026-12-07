@@ -196,7 +196,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 4/4: (1) Independent current design gate: 16/16, 279 assertions; technology icons exercised in brand/light/dark with mask/filter/visibility checks. (2) Independent preview gate: 39/39, 1742 assertions; all local assets/preloads, native flags and technology currentColor checks passed. (3) 390x844 real-browser design scenario passed with modal action consistency, reachability and isolated single-scroll checks. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S8 at c5fac91.
 
 ### S9 — Make Data and Projections a real editable host-runtime workspace
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S2, S4, S5, S6, S7, S8]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/repeat.spec.ts`, `new:apps/preview/tests/projection.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/src/client/i18n.ui.ts`
 - **Gate**: e2e
@@ -207,8 +207,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390px and 1440px proving the editors are visible and spacious, the preset modal has one scroll surface, and footer actions do not overlap content."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves browser mode executes only TS/JS client code; PHP/Python/TS-server/C examples are produced from their actual runtime/contract path and no source pretends otherwise."
   - "`bun run validate` exits 0."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 5/5: (1) Independent projection/repeat/SDK batch: projection assertions passed for debounce, browser/server/C runtimes and real renderBatch output. (2) Independent repeat suite passed all 11 tests/211 assertions including stores, compatibility, modal actions and real 3-page repeat. (3) Independent design gate 16/16, 279 assertions at 1440, 390 and short desktop. (4) Projection suite exercised real Bun/Python/PHP server paths and C job mode; no browser callback execution was claimed. (5) Independent validate exit 0. — Independent gpt-6-luna review approved S9 at c5fac91.
 
 ### S10 — Show SDK examples as truthful server and client consumers
 - **Status**: review
