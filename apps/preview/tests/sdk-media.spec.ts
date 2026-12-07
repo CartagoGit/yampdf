@@ -11,60 +11,59 @@ import {
 	parseMediaArchive,
 	resolveMediaReferences,
 } from '../src/client/media.ui.ts';
-import { SDK_LANGUAGES, type SdkExampleInput } from '../src/client/sdk-examples.ui.ts';
+import { SDK_LANGUAGES } from '../src/client/sdk-examples.ui.ts';
 import { sdkSourceSet } from '../src/client/sdk-files.ui.ts';
+import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
 
-const INPUT: SdkExampleInput = {
+const RENDER_JOB: NeutralJob = {
+	contractVersion: 0,
+	operation: 'render',
 	html: '<main><h1>Preview</h1></main>',
-	css: 'main { color: #0A1E5E; }',
-	styleType: 'css',
+	styles: [{ type: 'css', content: 'main { color: #0A1E5E; }' }],
 	size: ['100mm', '50mm'],
-	count: 3,
-		dataJson: JSON.stringify([{ name: 'Ada', active: true, note: null }, { name: 'Grace', active: false }]),
+};
+const REPEAT_JOB: NeutralJob = { ...RENDER_JOB, operation: 'repeat', repeat: { count: 3 } };
+const DATA_JOB: NeutralJob = {
+	contractVersion: 0,
+	operation: 'renderBatch',
+	documents: [
+		{ contractVersion: 0, operation: 'render', html: '<main>Ada</main>', styles: RENDER_JOB.styles, size: RENDER_JOB.size },
+		{ contractVersion: 0, operation: 'render', html: '<main>Grace</main>', styles: RENDER_JOB.styles, size: RENDER_JOB.size },
+	],
 };
 
-function entrypoint(language: typeof SDK_LANGUAGES[number], mode: 'inline' | 'files', operation: 'off' | 'count' | 'data' = 'off'): ReturnType<typeof sdkSourceSet> {
-	return sdkSourceSet(language, operation, INPUT, mode);
+function entrypoint(language: typeof SDK_LANGUAGES[number], mode: 'inline' | 'files', job: NeutralJob = RENDER_JOB): ReturnType<typeof sdkSourceSet> {
+	return sdkSourceSet(language, mode, job);
 }
 
 describe('SDK source sets', () => {
-	test('exposes backend SDKs and a distinct browser TypeScript API mode', () => {
-		expect(SDK_LANGUAGES).toEqual(['ts', 'js', 'web-ts', 'php', 'python', 'c']);
+	test('exposes server SDKs and distinct TS/JS local-HTTP client modes', () => {
+		expect(SDK_LANGUAGES).toEqual(['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c']);
 		for (const language of SDK_LANGUAGES) {
 			const inline = entrypoint(language, 'inline');
 			expect(inline.files).toHaveLength(1);
 			expect(inline.files[0]!.path).toBe(inline.entrypoint);
-			expect(inline.files[0]!.content.length).toBeGreaterThan(40);
+			expect(inline.files[0]!.content.length).toBeGreaterThan(80);
 			const external = entrypoint(language, 'files');
-			if (language === 'web-ts') {
-				expect(external.entrypoint).toBe('browser.ts');
-				expect(external.files.map((file) => file.path)).toEqual(['browser.ts', 'job.json']);
+			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json']);
+			expect(JSON.parse(external.files[1]!.content)).toEqual(RENDER_JOB);
+			if (language === 'web-ts' || language === 'web-js') {
 				expect(external.files[0]!.content).toContain("fetch('/api/render'");
-				expect(external.setup[0]).toContain('backend exposes POST /api/render');
-				continue;
+				expect(external.setup[0]).toContain('local HTTP preview');
 			}
-			expect(external.files.some((file) => file.path === 'template.html')).toBe(true);
-			expect(external.files.some((file) => file.path === 'styles.css')).toBe(true);
-			const main = external.files.find((file) => file.path === external.entrypoint)!;
-			expect(main.content).toContain('htmlFile');
-			expect(main.content).toContain('file');
-			expect(main.content).toContain('baseDir');
-			expect(main.content).toContain('styles.css');
-			expect(external.files.find((file) => file.path === 'template.html')!.content).toBe(INPUT.html);
-			expect(external.files.find((file) => file.path === 'styles.css')!.content).toBe(INPUT.css);
 		}
 	});
 
 	test('Python inline JSON values and C strings keep language-safe escaping', () => {
-		const typescript = entrypoint('ts', 'inline', 'data').files[0]!.content;
-		expect(typescript).toContain("typeof item === 'object' && 'name' in item");
-		const python = entrypoint('python', 'inline', 'data').files[0]!.content;
+		const typedJob: NeutralJob = {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: [{ contractVersion: 0, operation: 'render', html: '<main>A\u0000B</main>', size: 'A4', metadata: { active: true, note: null } } as never],
+		};
+		const python = entrypoint('python', 'inline', typedJob).files[0]!.content;
 		expect(python).toContain('"active": True');
 		expect(python).toContain('"note": None');
-		const c = sdkSourceSet('c', 'data', {
-			...INPUT,
-			dataJson: JSON.stringify([{ name: 'A\u0000B' }]),
-		}, 'inline').files[0]!.content;
+		const c = entrypoint('c', 'inline', typedJob).files[0]!.content;
 		expect(c).toContain('\\u0000');
 		expect(c).not.toContain('\\x0000');
 	});
@@ -78,27 +77,21 @@ describe('SDK source sets', () => {
 		}
 	});
 
-	test('count and data examples keep file references and portable JSON separate', () => {
-		for (const language of SDK_LANGUAGES.filter((candidate) => candidate !== 'web-ts')) {
-			const count = entrypoint(language, 'files', 'count');
-			const countMain = count.files.find((file) => file.path === count.entrypoint)!;
-			expect(countMain.content).toContain('htmlFile');
-			expect(countMain.content).toContain('baseDir');
-			expect(countMain.content).toContain('3');
-			const data = entrypoint(language, 'files', 'data');
-			const dataFile = data.files.find((file) => file.path === 'data.json');
-			expect(dataFile).toBeDefined();
-			expect(JSON.parse(dataFile!.content)).toEqual([{ name: 'Ada', active: true, note: null }, { name: 'Grace', active: false }]);
-			expect(data.files.find((file) => file.path === 'template.html')!.content).toBe(INPUT.html);
-			if (language === 'c') {
-				expect(data.files.find((file) => file.path.startsWith('items/item-'))!.content).toContain('Preview');
+	test('inline and files preserve the exact count/data neutral job', () => {
+		for (const language of SDK_LANGUAGES) {
+			for (const job of [REPEAT_JOB, DATA_JOB]) {
+				const inline = entrypoint(language, 'inline', job);
+				const files = entrypoint(language, 'files', job);
+				expect(inline.job).toEqual(job);
+				expect(files.job).toEqual(job);
+				expect(JSON.parse(files.files[1]!.content)).toEqual(job);
+				if (language === 'web-ts' || language === 'web-js') {
+					expect(files.files[0]!.content).toContain("fetch(new URL('./job.json', import.meta.url))");
+				} else {
+					expect(files.files[0]!.content).toContain('job.json');
+				}
 			}
-			else expect(data.files.find((file) => file.path === data.entrypoint)!.content).toContain('data.json');
 		}
-		const browserCount = entrypoint('web-ts', 'files', 'count');
-		expect(JSON.parse(browserCount.files.find((file) => file.path === 'job.json')!.content)).toMatchObject({ operation: 'repeat', repeat: { count: 3 } });
-		const browserData = entrypoint('web-ts', 'files', 'data');
-		expect(JSON.parse(browserData.files.find((file) => file.path === 'job.json')!.content)).toMatchObject({ operation: 'renderBatch' });
 	});
 });
 
