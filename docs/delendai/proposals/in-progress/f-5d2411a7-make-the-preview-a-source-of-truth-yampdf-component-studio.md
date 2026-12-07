@@ -271,7 +271,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-implementer: mai-code-2
 
 ### S14 — Unify the PDF document state and make repeat order explicit
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S13, S6, S7, S8, S9, S10, S12]
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/src/render/planner_service.rs`, `core/src/pdf/pdf_service.rs`, `core/tests/planner_parity_spec.rs`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/repeat-presets.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -281,6 +281,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/preview.spec.ts --bail` exits 0 and proves count/data generation, whole-document ordering and interleaved ordering against real multi-page PDF measurements with no duplicated or missing pages."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves no Operation selector remains, repeat controls are usable, and every tab retains the same PDF state."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S15 — Put template identity in the editor header and expose honest dirty state
 - **Status**: pending
