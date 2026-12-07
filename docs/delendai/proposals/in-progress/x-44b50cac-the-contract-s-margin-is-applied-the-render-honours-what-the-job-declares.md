@@ -12,6 +12,8 @@ last-transition-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
 last-correlation-id: c5860b02-52a9-4159-9d3a-016115a8f5eb
 last-transition-from: ready
 last-transition-at: 2026-12-05T04:30:35.830Z
+shipped-in:
+  - "4abbc530f0152a84e61b88825924cf150e7ccc26"
 ---
 
 # x-44b50cac — The contract's margin is applied — the render honours what the job declares
@@ -37,7 +39,7 @@ An independent audit of the core read the contract and the render path and found
 - global_gate: lint
 
 ### S1 — A declared margin is applied to the rendered pages
-- **Status**: review
+- **Status**: done
 - **Files**: `core/src/contract/job_contract.rs`, `core/tests/render_margin_spec.rs`
 - **Gate**: type
 - **Decisions**: The margin reaches Chromium's printToPDF as the four margin parameters (marginTop/Bottom/Left/Right), in points, converted with the SAME unit rules as the size. A job without `margin` keeps the current behaviour: zero margins, which is what the parity baselines record. A margin that does not fit the page is refused with a stable diagnostic: Chromium would otherwise silently produce a document whose content does not fit. The contract keeps its current shape — `margin` is already a valid field; this makes the code do what the contract says.
@@ -47,10 +49,12 @@ An independent audit of the core read the contract and the render path and found
   - "`cd core && cargo test --release --test render_margin_spec -- --test-threads=1` proves the margin is applied on EVERY page of a multi-page document, not only the first"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the parity specs that render without a margin are unchanged)"
 - shipped-in: `022b65f7dadf`
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: claude-haiku-4.5
 - review-log: requested_changes by gpt-6-luna — BLOCKING: S1 AC2 explicitly requires "20mm " (trailing space), numeric millimetre form, and normal unit forms to produce the same result, but the conversion test only covers 20mm, 2cm and 10pt. `is_length` rejects the trailing-space value during validation, and `length_to_mm` would parse the unit as `mm `. Add the trailing-space case, normalize surrounding whitespace consistently in contract length validation/conversion, and rerun the focused/full gates.
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Review fix implemented at 0fcc3db after scope commit 3f92947. `is_length` and `length_to_mm` now trim surrounding whitespace consistently; the conversion regression covers `20mm`, `20mm `, `20.0mm`, `2cm`, and `10pt`. Focused spec 1/1, full render_margin_spec 8/8, full core suite 175/175, and `bun run validate` / `delendai validate` passed.
+- review-log: approved by claude-haiku-4.5 — verified at 4abbc530f015, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer reran all 8 focused tests successfully; storage, real-PDF placement, and no-margin behavior are covered. (2) The focused conversion test explicitly passes 20mm, trailing-space 20mm, 20.0mm, 2cm and 10pt; oversized margin remains a stable INVALID_INPUT refusal. (3) The fresh reviewer run passed the multi-page placement-matrix assertion with zero failures. (4) Two independent runs of the exact 4abbc530 commit exited 0 at 175/175; fresh reviewer checkout also passed 8/8 focused tests and delendai validate. — Fresh reviewer, distinct from prior gpt-6-luna round. Read-only audit found no blocking findings; prior trailing-whitespace request is fixed. Focused render_margin_spec passed 8/8 in this checkout, delendai validate exited 0, and the same 4abbc530 commit has an independent full-core 175/175 pass.
 
 ### S2 — The margin is a recorded capability, not only a new test
 - **Status**: pending
