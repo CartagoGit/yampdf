@@ -57,8 +57,8 @@ An independent audit of the core read the contract and the render path and found
 - review-log: approved by claude-haiku-4.5 — verified at 4abbc530f015, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer reran all 8 focused tests successfully; storage, real-PDF placement, and no-margin behavior are covered. (2) The focused conversion test explicitly passes 20mm, trailing-space 20mm, 20.0mm, 2cm and 10pt; oversized margin remains a stable INVALID_INPUT refusal. (3) The fresh reviewer run passed the multi-page placement-matrix assertion with zero failures. (4) Two independent runs of the exact 4abbc530 commit exited 0 at 175/175; fresh reviewer checkout also passed 8/8 focused tests and delendai validate. — Fresh reviewer, distinct from prior gpt-6-luna round. Read-only audit found no blocking findings; prior trailing-whitespace request is fixed. Focused render_margin_spec passed 8/8 in this checkout, delendai validate exited 0, and the same 4abbc530 commit has an independent full-core 175/175 pass.
 
 ### S2 — The margin is a recorded capability, not only a new test
-- **Status**: pending
-- **Files**: `core/tests/planner_parity_spec.rs`, `docs/quality.md`
+- **Status**: review
+- **Files**: `tools/scripts/rust/qpdf.helper.ts`, `tools/scripts/rust/planner-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The capability is declared where a consumer reads it: the quality document and the support matrix state that the margin is honoured, so the contract and the documentation cannot drift apart. The parity gate gains a baseline with a margin: the recorded baseline is the independent oracle (the qpdf oracle reads the real content box), so a regression in the margin is caught by the standard gate and not only by the new spec. SOURCE FILES: the slice's source is `core/src/render/planner_service.rs` (the parity baseline) and `docs/quality.md` (the declared capability). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
@@ -67,6 +67,9 @@ An independent audit of the core read the contract and the render path and found
   - "`bun run validate` exits 0 and the support matrix or the quality document states that the margin is honoured, so the capability is declared where a consumer reads it"
   - "`bun run test:fixtures` exits 0 (the shared neutral fixtures still render: they declare no margin and must be unchanged)"
 - shipped-in: `022b65f7dadf`
+- review-state: in_review
+- review-implementer: mai-code-2
+- review-log: resubmitted by Pontus — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Pontus's was entered
 
 ### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
 - **Status**: pending
