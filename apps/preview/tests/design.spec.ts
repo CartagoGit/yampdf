@@ -241,6 +241,10 @@ describe('real app logo + owner footer', () => {
 		expect(css).toContain('.panel-icon');
 		expect(css).toContain('.template-library-section');
 		expect(css).toContain('.template-quick-list');
+		expect(css).toContain('.template-quick-preview img');
+		expect(css).toContain('object-fit: cover');
+		expect(app).toContain('mediaArchivePreviewUrl');
+		expect(app).toContain('template-quick-preview');
 		expect(css).toContain('.panel-actions #render');
 		expect(css).toContain('.template-code-summary');
 		expect(css).toContain('.template-transfer-actions');
@@ -510,8 +514,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
 			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
 		setChecked('repeatEnabled', true);
-		const validDataJson = byId('repeatData').value;
-		const validProjectionSource = byId('repeatTemplate').value;
+		const validDataJson = '[{"name":"Viewport"}]';
+		const validProjectionSource = "return { html: '<main>Viewport projected</main>' };";
 		setValue('repeatData', '{');
 		await wait(750);
 		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
@@ -535,9 +539,20 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateControl = byId('examples');
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
+		const templateGalleryItems = [...byId('templateQuickList').querySelectorAll('button')];
+		const templateGalleryImages = [...byId('templateQuickList').querySelectorAll('img')];
+		await waitFor(() => templateGalleryItems.length === 18 && templateGalleryImages.length >= 12
+			&& templateGalleryImages.every((image) => image.complete && image.naturalWidth > 0), 5000);
+		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
+		const templateGalleryRenderable = templateGalleryItems.every((button) => {
+			const rect = button.getBoundingClientRect();
+			const preview = button.querySelector('.template-quick-preview').getBoundingClientRect();
+			const copy = button.querySelector('.template-quick-copy').getBoundingClientRect();
+			return rect.width > 0 && rect.height >= 76 && preview.width >= 88 && copy.right <= rect.right + 0.5;
+		});
 		const templateLibraryVisible = !templateControl.hidden
 			&& templateControl.closest('.editor-header-actions')
-			&& byId('templateQuickList').querySelectorAll('button').length >= 8
+			&& templateGalleryRenderable
 			&& templateControlRect.right <= renderRect.left + 0.5;
 		const templateFrameBefore = byId('render').getBoundingClientRect();
 		const templateSnapshot = {
@@ -890,6 +905,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
 			templateActualFirst,
 			templateFits,
+			templateGalleryCount: templateGalleryItems.length,
+			templateGalleryImageFloor,
+			templateGalleryRenderable,
 			templateLibraryVisible,
 			templateDirtyVisible,
 			templateDirtyNoShift,
@@ -1001,6 +1019,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
+				templateGalleryCount: 18,
+				templateGalleryImageFloor: true,
+				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
 				templateDirtyVisible: true,
 				templateDirtyNoShift: true,

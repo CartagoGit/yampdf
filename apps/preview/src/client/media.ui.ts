@@ -157,12 +157,35 @@ export async function parseMediaArchive(source: string): Promise<MediaAsset[]> {
 	return assets;
 }
 
+export function mediaArchivePreviewUrl(source: string, references = ''): string | null {
+	try {
+		const parsed = JSON.parse(source) as { format?: unknown; version?: unknown; assets?: unknown };
+		if (parsed.format !== MEDIA_ARCHIVE_FORMAT || parsed.version !== MEDIA_ARCHIVE_VERSION || !Array.isArray(parsed.assets)) return null;
+		const aliases = new Set([...references.matchAll(/asset:([a-zA-Z0-9_-]+)/g)].map((match) => match[1]));
+		const candidates = parsed.assets.filter((candidate): candidate is Partial<MediaAsset> => Boolean(candidate && typeof candidate === 'object'));
+		const ordered = [...candidates].sort((left, right) => Number(aliases.has(right.alias ?? '')) - Number(aliases.has(left.alias ?? '')));
+		for (const candidate of ordered) {
+			if (typeof candidate.dataUrl !== 'string' || typeof candidate.mimeType !== 'string') continue;
+			if (!MEDIA_IMAGE_TYPES.some((type) => type === candidate.mimeType)) continue;
+			if (!new RegExp(`^data:${candidate.mimeType};base64,[a-zA-Z0-9+/=]+$`).test(candidate.dataUrl)) continue;
+			return candidate.dataUrl;
+		}
+		return null;
+	} catch {
+		return null;
+	}
+}
+
 function findMediaAsset(assets: readonly MediaAsset[], reference: string): MediaAsset | undefined {
 	return assets.find((asset) => asset.id === reference) ?? assets.find((asset) => asset.alias === reference);
 }
 
 export function mediaAssetUrl(assets: readonly MediaAsset[], reference: string): string | null {
 	return findMediaAsset(assets, reference)?.dataUrl ?? null;
+}
+
+export function resolveMediaSourceReferences(source: string, assets: readonly MediaAsset[]): string {
+	return source.replace(/asset:([a-zA-Z0-9_-]+)/g, (reference, alias: string) => mediaAssetUrl(assets, alias) ?? reference);
 }
 
 export function resolveMediaReferences(value: unknown, assets: readonly MediaAsset[]): unknown {

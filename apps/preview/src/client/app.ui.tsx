@@ -31,9 +31,11 @@ import {
 	assignMediaAsset,
 	exportMediaArchive,
 	importLocalImage,
+	mediaArchivePreviewUrl,
 	mediaAssetUrl,
 	parseMediaArchive,
 	resolveMediaReferences,
+	resolveMediaSourceReferences,
 	type MediaAsset,
 } from './media.ui.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
@@ -419,7 +421,27 @@ function fillExamples(): void {
 		button.className = 'template-quick-item';
 		button.dataset.exampleId = example.id;
 		button.setAttribute('role', 'listitem');
-		button.textContent = example.name[lang] || example.name.en;
+		const preview = document.createElement('span');
+		preview.className = 'template-quick-preview';
+		const previewUrl = mediaArchivePreviewUrl(example.mediaArchive ?? '', `${example.html}\n${example.css}`);
+		if (previewUrl) {
+			const image = document.createElement('img');
+			image.src = previewUrl;
+			image.alt = '';
+			image.loading = 'lazy';
+			preview.appendChild(image);
+		} else {
+			preview.classList.add('is-text');
+			preview.textContent = 'Aa';
+		}
+		const copy = document.createElement('span');
+		copy.className = 'template-quick-copy';
+		const title = document.createElement('strong');
+		title.textContent = example.name[lang] || example.name.en;
+		const detail = document.createElement('small');
+		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()}`;
+		copy.append(title, detail);
+		button.append(preview, copy);
 		button.classList.toggle('is-selected', example.id === examplesSel.value);
 		return button;
 	}));
@@ -1328,7 +1350,10 @@ type RepeatDoc = ProjectionDocument;
 async function resolveStyle(type: string, content: string, notify: boolean): Promise<{ type: string; content: string } | null> {
 	try {
 		if (type === 'css' || type === 'scss' || type === 'sass' || type === 'less') {
-			return await compilePreviewStyle(type, content);
+			const resolved = await compilePreviewStyle(type, content);
+			return resolved.content === undefined
+				? resolved
+				: { ...resolved, content: resolveMediaSourceReferences(resolved.content, mediaAssets) };
 		}
 		return { type, content };
 	} catch (error) {
@@ -1337,7 +1362,10 @@ async function resolveStyle(type: string, content: string, notify: boolean): Pro
 	}
 }
 async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Promise<RepeatDoc | null> {
-	if (!document.styles) return document;
+	const withHtml = document.html === undefined
+		? document
+		: { ...document, html: resolveMediaSourceReferences(document.html, mediaAssets) };
+	if (!document.styles) return withHtml;
 	const styles: { type: string; content?: string; file?: string }[] = [];
 	for (const style of document.styles) {
 		if (style.type === 'less') {
@@ -1352,7 +1380,7 @@ async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Prom
 			styles.push(style);
 		}
 	}
-	return { ...document, styles };
+	return { ...withHtml, styles };
 }
 
 function projectionAssetMap(): Record<string, string> {
@@ -1383,7 +1411,7 @@ async function serverProjectionPayload(final: boolean, notify = true): Promise<S
 		code: state.projection,
 		data: resolveMediaReferences(validation.data, mediaAssets) as unknown[],
 		assets: projectionAssetMap(),
-		baseDocument: { html: state.html, styles: [baseStyle], size: state.size },
+		baseDocument: { html: resolveMediaSourceReferences(state.html, mediaAssets), styles: [baseStyle], size: state.size },
 		repeatOrder: state.repeatOrder,
 		final,
 		stageFinal: final,
@@ -1436,7 +1464,7 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 	}
 	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
 	if (!baseStyle) return null;
-	const base = { html: state.html, styles: [baseStyle], size: state.size };
+	const base = { html: resolveMediaSourceReferences(state.html, mediaAssets), styles: [baseStyle], size: state.size };
 	if (mode === 'count') {
 		const count = state.repeatCount;
 		return {

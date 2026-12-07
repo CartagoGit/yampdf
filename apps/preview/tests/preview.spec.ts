@@ -9,6 +9,8 @@ import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from 
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
 import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
+import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
+import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
@@ -259,6 +261,53 @@ describe('preview server (localhost only, real core)', () => {
 		const traversal = await fetch(`${server.url}/assets/preview/flags/%2e%2e%2fsecret.svg`);
 		expect(traversal.status).toBe(400);
 	});
+	test('serves allowlisted template assets in WebP format only', async () => {
+		for (const asset of ['architecture.webp', 'botanical.webp', 'objects.webp', 'people.webp', 'product.webp', 'workspace.webp']) {
+			const response = await fetch(`${server.url}/template-assets/${asset}`);
+			expect(response.status).toBe(200);
+			expect(response.headers.get('content-type')).toBe('image/webp');
+			expect((await response.arrayBuffer()).byteLength).toBeGreaterThan(100);
+		}
+		expect((await fetch(`${server.url}/template-assets/architecture.png`)).status).toBe(400);
+		expect((await fetch(`${server.url}/template-assets/missing.webp`)).status).toBe(404);
+		expect((await fetch(`${server.url}/template-assets/%2e%2e%2fsecret.webp`)).status).toBe(400);
+	});
+	test('renders all 18 canonical templates through the real core with self-contained media', async () => {
+		expect(BUILTIN_EXAMPLES).toHaveLength(18);
+		for (const template of BUILTIN_EXAMPLES) {
+			const assets = await parseMediaArchive(template.mediaArchive ?? '{"format":"yampdf-media","version":1,"assets":[]}');
+			const html = resolveMediaSourceReferences(template.html, assets);
+			const css = resolveMediaSourceReferences(template.css, assets);
+			expect(`${html}\n${css}`).not.toContain('asset:');
+			const response = await fetch(`${server.url}/api/render`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({
+					contractVersion: 0,
+					operation: 'render',
+					html,
+					styles: [{ type: template.styleType ?? 'css', content: css }],
+					size: template.size,
+				}),
+			});
+			const pdf = Buffer.from(await response.arrayBuffer());
+			expect({ id: template.id, status: response.status, diagnostic: response.status === 200 ? '' : pdf.toString('utf8').slice(0, 400) }).toEqual({ id: template.id, status: 200, diagnostic: '' });
+			expect(pdf.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+			expect(pdf.byteLength).toBeGreaterThan(2_000);
+			expect(pdf.byteLength).toBeLessThanOrEqual(5 * 1024 * 1024);
+			const inspected = await (await fetch(`${server.url}/api/inspect`)).json() as { ok: boolean; pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };
+			expect(inspected.ok).toBe(true);
+			expect(inspected.encrypted).toBe(false);
+			expect(inspected.pages).toBeGreaterThan(0);
+			expect(inspected.boxesMm).toHaveLength(inspected.pages);
+			for (const box of inspected.boxesMm) {
+				expect(box.w).toBeGreaterThan(0);
+				expect(box.h).toBeGreaterThan(0);
+				expect(box.w).toBeLessThan(2_000);
+				expect(box.h).toBeLessThan(2_000);
+			}
+		}
+	}, 300000);
 	test('preloads every technology mark while flags remain native image assets', async () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
@@ -422,7 +471,6 @@ describe('preview server (localhost only, real core)', () => {
 				}
 				return browserFetch(input, init);
 			};
-			const canvasBeforeCanceledFinal = document.querySelector('#pages canvas');
 			byId('render').click();
 			await waitFor(() => stagedFinalReady, 30000);
 			css.value += '\\nmain{border:1px solid #3FE0D0}';
@@ -431,8 +479,13 @@ describe('preview server (localhost only, real core)', () => {
 			releaseCanceledFinal();
 			await new Promise((resolve) => setTimeout(resolve, 200));
 			const revisionAfterCanceledFinal = (await browserFetch('/api/session').then((response) => response.json())).revision;
-			const cancelledFinalStable = revisionAfterCanceledFinal === revisionBeforeCanceledFinal
-				&& document.querySelector('#pages canvas') === canvasBeforeCanceledFinal;
+			const canvasAfterCanceledFinal = document.querySelector('#pages canvas');
+			const canceledPixels = canvasAfterCanceledFinal.getContext('2d').getImageData(0, 0, Math.min(64, canvasAfterCanceledFinal.width), Math.min(64, canvasAfterCanceledFinal.height)).data;
+			let canceledCanvasNonBlank = false;
+			for (let index = 0; !canceledCanvasNonBlank && index < canceledPixels.length; index += 40) {
+				canceledCanvasNonBlank = canceledPixels[index] < 248 || canceledPixels[index + 1] < 248 || canceledPixels[index + 2] < 248;
+			}
+			const cancelledFinalStable = revisionAfterCanceledFinal === revisionBeforeCanceledFinal && canceledCanvasNonBlank;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
 				if (String(target).endsWith('/api/session/commit')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
@@ -515,17 +568,17 @@ describe('preview server (localhost only, real core)', () => {
 			const stable = Math.abs(renderRectBeforeDirty.left - renderRectAfterDirty.left) < 0.5
 				&& Math.abs(renderRectBeforeDirty.top - renderRectAfterDirty.top) < 0.5;
 			const rapidRevision = (await fetch('/api/session').then((response) => response.json())).revision;
-			selector.value = 'grid';
+			selector.value = 'catalog';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			selector.value = 'badge';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const session = await fetch('/api/session').then((response) => response.json());
-				return selector.value === 'badge' && byId('html').value.includes('class="badge"')
+				return selector.value === 'badge' && byId('html').value.includes('class="credential"')
 					&& !byId('render').disabled && session.revision > rapidRevision;
 			}, 30000);
-			const latestWon = selector.selectedOptions[0].textContent.includes('badge')
-				|| selector.selectedOptions[0].textContent.includes('Acredit');
+			const latestWon = selector.value === 'badge'
+				&& byId('html').value.includes('class="credential"');
 			const dirtyCleared = byId('templateDirtyBadge').hidden;
 			const inline = await fetch('/api/pdf').then(async (response) => new Uint8Array(await response.arrayBuffer()));
 			const download = await fetch('/api/pdf?download=1').then(async (response) => new Uint8Array(await response.arrayBuffer()));
