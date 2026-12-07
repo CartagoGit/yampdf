@@ -16,6 +16,14 @@ fn invalid_before_engine() {
     assert_eq!(e.code, "INVALID_INPUT");
     let e = execute(&json!({"contractVersion":0,"operation":"renderBatch","documents":[]}), &opts()).unwrap_err();
     assert_eq!(e.code, "INVALID_INPUT");
+    let e = execute(&json!({
+        "contractVersion":0,
+        "operation":"renderBatch",
+        "repeatOrder":"sideways",
+        "documents":[{"html":"<p>x</p>","size":"A5"}]
+    }), &opts()).unwrap_err();
+    assert_eq!(e.code, "INVALID_INPUT");
+    assert!(e.message.contains("repeatOrder"));
 }
 
 #[test]
@@ -33,6 +41,26 @@ fn batch_concat_order_and_sizes() {
     assert_eq!(info.pages, 2);
     assert!((info.boxes_mm[0].0 - 100.0).abs() < 0.5);
     assert!((info.boxes_mm[1].0 - 210.0).abs() < 0.5);
+}
+
+#[test]
+fn batch_interleaves_corresponding_pages_without_losing_geometry() {
+    if !engine() { return; }
+    let job = json!({
+        "contractVersion": 0, "operation": "renderBatch", "repeatOrder": "interleaved",
+        "documents": [
+            {"contractVersion":0,"operation":"render","html":"<style>@page{size:100mm 50mm;margin:0}.page{break-after:page}.page:last-child{break-after:auto}</style><section class=page>A1</section><section class=page>A2</section>","size":["100mm","50mm"]},
+            {"contractVersion":0,"operation":"render","html":"<style>@page{size:150mm 50mm;margin:0}.page{break-after:page}.page:last-child{break-after:auto}</style><section class=page>B1</section><section class=page>B2</section>","size":["150mm","50mm"]}
+        ]
+    });
+    let pdf = execute(&job, &opts()).unwrap();
+    let info = inspect(&pdf, "inspect").unwrap();
+    assert_eq!(info.pages, 4);
+    let widths: Vec<f64> = info.boxes_mm.iter().map(|page_box| page_box.0).collect();
+    assert!((widths[0] - 100.0).abs() < 0.5, "unexpected page order: {widths:?}");
+    assert!((widths[1] - 150.0).abs() < 0.5, "unexpected page order: {widths:?}");
+    assert!((widths[2] - 100.0).abs() < 0.5, "unexpected page order: {widths:?}");
+    assert!((widths[3] - 150.0).abs() < 0.5, "unexpected page order: {widths:?}");
 }
 
 #[test]

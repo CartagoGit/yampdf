@@ -42,6 +42,11 @@
 			"description": "renderBatch: ordered independent jobs (each a render-shaped object).",
 			"items": { "type": "object" }
 		},
+		"repeatOrder": {
+			"enum": ["sequential", "interleaved"],
+			"default": "sequential",
+			"description": "renderBatch: concatenate complete documents or interleave corresponding pages while preserving item order."
+		},
 		"repeat": {
 			"type": "object",
 			"description": "count+identical source OR data+host callback; mutually exclusive (callback runs in the host SDK, never shipped to the engine).",

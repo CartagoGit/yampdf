@@ -13,6 +13,7 @@ export interface NeutralJob {
 	size?: string | [string, string];
 	documents?: readonly unknown[];
 	repeat?: Record<string, unknown>;
+	repeatOrder?: 'sequential' | 'interleaved';
 }
 
 export interface SdkSourceFile {

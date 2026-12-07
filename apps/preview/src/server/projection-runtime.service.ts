@@ -3,6 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
+import { nativeExecute } from '../../../../tools/scripts/rust/native.helper.ts';
 import type {
 	ProjectionBaseDocument,
 	ProjectionDocument,
@@ -30,6 +31,7 @@ export interface ServerProjectionRequest {
 	data: unknown[];
 	assets?: Record<string, string>;
 	baseDocument: ProjectionBaseDocument;
+	repeatOrder?: RenderBatchJob['repeatOrder'];
 }
 
 export interface ServerProjectionResult {
@@ -64,6 +66,9 @@ function ensureProjectionWorker(): string {
 
 function assertRequest(request: ServerProjectionRequest): void {
 	if (!Array.isArray(request.data)) throw projectionError('INVALID_INPUT', 'Projection data must be an array');
+	if (request.repeatOrder !== undefined && request.repeatOrder !== 'sequential' && request.repeatOrder !== 'interleaved') {
+		throw projectionError('INVALID_INPUT', 'Projection repeat order must be sequential or interleaved');
+	}
 	if (!request.code.trim()) throw projectionError('INVALID_INPUT', 'Projection source is required');
 	if (Buffer.byteLength(request.code, 'utf8') > MAX_CODE_BYTES) throw projectionError('INVALID_INPUT', 'Projection source exceeds 50 KB');
 	if (Buffer.byteLength(JSON.stringify(request), 'utf8') > MAX_INPUT_BYTES) throw projectionError('INVALID_INPUT', 'Projection input exceeds 2 MB');
@@ -172,9 +177,10 @@ const documents = request.data.map((item, index) => {
   const size = item && typeof item === 'object' && !Array.isArray(item) && item.size;
   return { ...request.baseDocument, ...generated, ...(size ? { size } : {}) };
 });
-const job = { contractVersion: 0, operation: 'renderBatch', documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })) };
-const pdf = renderBatch(documents);
-process.stdout.write(JSON.stringify({ job, pdfBase64: Buffer.from(pdf).toString('base64') }));
+const repeatOrder = request.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
+const job = { contractVersion: 0, operation: 'renderBatch', repeatOrder, documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })) };
+const pdf = repeatOrder === 'interleaved' ? null : renderBatch(documents);
+process.stdout.write(JSON.stringify({ job, pdfBase64: pdf ? Buffer.from(pdf).toString('base64') : '' }));
 `;
 }
 
@@ -202,9 +208,10 @@ for index, item in enumerate(request['data']):
     if isinstance(item, dict) and item.get('size'):
         document['size'] = item['size']
     documents.append(document)
-job = {'contractVersion': 0, 'operation': 'renderBatch', 'documents': [{**document, 'contractVersion': 0, 'operation': 'render'} for document in documents]}
-pdf = render_batch(documents)
-print(json.dumps({'job': job, 'pdfBase64': base64.b64encode(pdf).decode('ascii')}))
+repeat_order = 'interleaved' if request.get('repeatOrder') == 'interleaved' else 'sequential'
+job = {'contractVersion': 0, 'operation': 'renderBatch', 'repeatOrder': repeat_order, 'documents': [{**document, 'contractVersion': 0, 'operation': 'render'} for document in documents]}
+pdf = None if repeat_order == 'interleaved' else render_batch(documents)
+print(json.dumps({'job': job, 'pdfBase64': '' if pdf is None else base64.b64encode(pdf).decode('ascii')}))
 `;
 }
 
@@ -228,9 +235,10 @@ foreach ($request['data'] as $index => $item) {
     $documents[] = $document;
 }
 $jobDocuments = array_map(static fn (array $document): array => array_merge($document, ['contractVersion' => 0, 'operation' => 'render']), $documents);
-$job = ['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $jobDocuments];
-$pdf = \\YamPdf\\renderBatch($documents);
-echo json_encode(['job' => $job, 'pdfBase64' => base64_encode($pdf)], JSON_THROW_ON_ERROR);
+$repeatOrder = ($request['repeatOrder'] ?? 'sequential') === 'interleaved' ? 'interleaved' : 'sequential';
+$job = ['contractVersion' => 0, 'operation' => 'renderBatch', 'repeatOrder' => $repeatOrder, 'documents' => $jobDocuments];
+$pdf = $repeatOrder === 'interleaved' ? null : \\YamPdf\\renderBatch($documents);
+echo json_encode(['job' => $job, 'pdfBase64' => $pdf === null ? '' : base64_encode($pdf)], JSON_THROW_ON_ERROR);
 `;
 }
 
@@ -263,9 +271,13 @@ export async function executeServerProjection(
 		const invocation = runtimeInvocation(request.runtime, scriptPath);
 		const { stdout } = await runIsolated(invocation, { timeoutMs: options.timeoutMs });
 		const parsed = JSON.parse(stdout) as ServerProjectionResult;
-		if (!parsed?.job || !parsed?.pdfBase64 || parsed.job.operation !== 'renderBatch') {
+		if (!parsed?.job || typeof parsed.pdfBase64 !== 'string' || parsed.job.operation !== 'renderBatch') {
 			throw projectionError('IO_ERROR', 'Projection runtime returned an invalid result');
 		}
+		if (request.repeatOrder === 'interleaved') {
+			parsed.pdfBase64 = nativeExecute(parsed.job).toString('base64');
+		}
+		if (!parsed.pdfBase64) throw projectionError('IO_ERROR', 'Projection runtime returned no PDF bytes');
 		return parsed;
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;

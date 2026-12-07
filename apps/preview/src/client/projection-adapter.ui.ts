@@ -36,6 +36,7 @@ export interface RenderBatchJob {
 	contractVersion: 0;
 	operation: 'renderBatch';
 	documents: Array<ProjectionDocument & { contractVersion: 0; operation: 'render' }>;
+	repeatOrder?: 'sequential' | 'interleaved';
 }
 
 export type ProjectionValidation =
@@ -87,11 +88,12 @@ function itemSize(item: unknown): string | [string, string] | undefined {
 	return undefined;
 }
 
-function neutralJob(documents: ProjectionDocument[]): RenderBatchJob {
+function neutralJob(documents: ProjectionDocument[], repeatOrder: RenderBatchJob['repeatOrder'] = 'sequential'): RenderBatchJob {
 	return {
 		contractVersion: 0,
 		operation: 'renderBatch',
 		documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })),
+		repeatOrder,
 	};
 }
 
@@ -102,6 +104,7 @@ export function resolveBrowserProjection(
 		code: string;
 		baseDocument: ProjectionBaseDocument;
 		asset?: (reference: string) => string;
+		repeatOrder?: RenderBatchJob['repeatOrder'];
 	},
 ): RenderBatchJob {
 	if (!isBrowserProjection(runtime)) throw new Error(`Projection ${runtime} is not a browser runtime`);
@@ -119,7 +122,7 @@ export function resolveBrowserProjection(
 		const size = itemSize(item);
 		return { ...options.baseDocument, ...generated, ...(size ? { size } : {}) };
 	});
-	return neutralJob(documents);
+	return neutralJob(documents, options.repeatOrder);
 }
 
 function escapeHtml(value: string): string {
@@ -130,12 +133,13 @@ export function resolveJobOnlyProjection(options: {
 	data: unknown[];
 	code: string;
 	baseDocument: ProjectionBaseDocument;
+	repeatOrder?: RenderBatchJob['repeatOrder'];
 }): RenderBatchJob {
 	return neutralJob(options.data.map((item) => ({
 		...options.baseDocument,
 		html: `<pre>${escapeHtml(JSON.stringify(item, null, 2))}</pre>`,
 		...(itemSize(item) ? { size: itemSize(item)! } : {}),
-	})));
+	})), options.repeatOrder);
 }
 
 export interface ServerProjectionPayload {
@@ -144,7 +148,9 @@ export interface ServerProjectionPayload {
 	data: unknown[];
 	assets?: Record<string, string>;
 	baseDocument: ProjectionBaseDocument;
+	repeatOrder?: RenderBatchJob['repeatOrder'];
 	final: boolean;
+	stageFinal?: boolean;
 }
 
 export interface ServerProjectionResponse {
@@ -153,6 +159,7 @@ export interface ServerProjectionResponse {
 	pdfBase64: string;
 	final: boolean;
 	revision?: number;
+	stagedToken?: string;
 	info?: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean };
 }
 

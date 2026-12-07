@@ -91,12 +91,15 @@ export function EditorComponent() {
 							<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
 						</section>
 						<div className="options-grid">
-							<label className="field"><span className="field-label" data-i18n="repeatMode">Operation</span><select id="repeatMode"><option value="off" data-i18n="repeatOff">Single document</option><option value="count" data-i18n="repeatCount">Repeat identical document</option><option value="data" data-i18n="repeatData">Render batch from data</option></select></label>
 							<label className="field size-field"><span className="field-label" data-i18n="sizeLabel">Page size</span><select id="size"><option value="css">CSS @page</option><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option><option value="100x50">100×50 mm</option><option value="custom" data-i18n="sizeCustom">Custom size</option></select></label>
 							<label className="toggle-field"><input id="livePreview" type="checkbox" checked /><span className="toggle-track" aria-hidden="true" /><span data-i18n="livePreview">Live preview</span></label>
 						</div>
 						<div id="customSizeFields" className="custom-size-fields" hidden><label className="field"><span className="field-label" data-i18n="sizeWidth">Width</span><input id="customSizeWidth" type="number" min="0.1" step="0.1" value="100" data-i18n-aria-label="sizeWidth" /></label><label className="field"><span className="field-label" data-i18n="sizeHeight">Height</span><input id="customSizeHeight" type="number" min="0.1" step="0.1" value="50" data-i18n-aria-label="sizeHeight" /></label><label className="field"><span className="field-label" data-i18n="sizeUnit">Unit</span><select id="customSizeUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option><option value="pt">pt</option></select></label></div>
-						<label className="field" id="countField" hidden><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max="1000" value="3" /></label>
+						<section className="repeat-options" aria-labelledby="repeatOptionsHeading">
+							<div className="repeat-options-head"><h3 id="repeatOptionsHeading" data-i18n="repeatOptionsLabel">Repetition</h3><label className="toggle-field"><input id="repeatEnabled" type="checkbox" /><span className="toggle-track" aria-hidden="true" /><span data-i18n="repeatEnabled">Repeat content</span></label></div>
+							<label className="field" id="countField"><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max="1000" value="3" /></label>
+							<fieldset className="repeat-order-field"><legend data-i18n="repeatOrderLabel">Page order</legend><div className="segmented-control"><label><input id="repeatOrderSequential" name="repeatOrder" type="radio" value="sequential" checked /><span data-i18n="repeatOrderSequential">Whole documents</span></label><label><input id="repeatOrderInterleaved" name="repeatOrder" type="radio" value="interleaved" /><span data-i18n="repeatOrderInterleaved">Interleaved pages</span></label></div></fieldset>
+						</section>
 					</div>
 				</section>
 				<section id="editorExportPanel" className="editor-tab-panel export-tab-panel" role="tabpanel" aria-labelledby="editorTabExport" hidden={activeTab !== 'export'}>
