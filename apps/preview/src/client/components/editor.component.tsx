@@ -44,8 +44,8 @@ export function EditorComponent() {
 				<section id="codeFoldoutContent" className="editor-tab-panel code-tab-panel" role="tabpanel" aria-labelledby="editorTabCode" hidden={activeTab !== 'code'}>
 					<section className="foldout editor-foldout is-open" data-foldout="">
 						<div className="foldout-head">
-							<button className="foldout-toggle" type="button" data-foldout-toggle="" aria-expanded="true" aria-controls="htmlFoldoutContent"><span className="foldout-chevron" aria-hidden="true" /><img className="tech-logo" src="/assets/preview/icons/html5.svg" alt="" /><span data-i18n="htmlLabel">HTML</span></button>
-							<button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button>
+							<button className="foldout-toggle" type="button" data-foldout-toggle="" aria-expanded="true" aria-controls="htmlFoldoutContent"><span className="foldout-chevron" aria-hidden="true" /><span data-i18n="htmlLabel">HTML</span></button>
+							<div className="foldout-actions"><span className="tech-logo technology-icon" data-technology-icon="html" aria-hidden="true" /><button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button></div>
 						</div>
 						<div id="htmlFoldoutContent" className="foldout-content"><div className="foldout-inner"><div className="editor"><pre id="htmlHl" aria-hidden="true" /><textarea id="html" spellcheck={false} data-i18n-aria-label="htmlLabel" aria-label="HTML" /></div></div></div>
 					</section>

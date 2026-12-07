@@ -57,9 +57,12 @@
 			<input type="text" id="savePath" placeholder="/absolute/path/output.pdf">
 		</label>
 		<label class="checkline"><input type="checkbox" id="overwrite"><span data-i18n="overwriteLabel">Allow overwrite</span></label>
-		<div class="row">
-			<button id="saveCancel" class="ghost" data-i18n="cancel">Cancel</button>
-			<button id="saveConfirm" data-i18n="confirmSave">Save</button>
+		<div class="modal-actions" data-modal-actions="">
+			<div class="modal-actions-start"></div>
+			<div class="modal-actions-end">
+				<button id="saveCancel" class="ghost modal-action modal-action-cancel" data-i18n="cancel" type="button">Cancel</button>
+				<button id="saveConfirm" class="primary modal-action modal-action-confirm" data-i18n="confirmSave" type="button">Save</button>
+			</div>
 		</div>
 	</dialog>
 

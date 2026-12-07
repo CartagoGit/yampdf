@@ -1,3 +1,5 @@
+import { ModalActionsComponent } from './modal-actions.component.tsx';
+
 export function TemplateWorkspaceComponent() {
 	return (
 		<>
@@ -22,21 +24,21 @@ export function TemplateWorkspaceComponent() {
 				</section>
 			</div>
 			<p id="templateTransferStatus" className="template-transfer-status" role="status" aria-live="polite" />
-			<details className="secondary-tools template-tools">
-				<summary data-i18n="templateTools">Import and export</summary>
-				<section className="template-transfer" aria-labelledby="templateTransferTitle">
-					<h3 id="templateTransferTitle" data-i18n="templateTransferTitle">Move templates</h3>
-					<div className="template-transfer-actions">
+			<ModalActionsComponent
+				cancelId="exampleCancel"
+				confirmId="exampleConfirm"
+				cancelLabelKey="cancel"
+				confirmLabelKey="saveTemplateBtn"
+				cancelText="Cancel"
+				confirmText="Save template"
+				leftActions={
+					<>
 						<button id="exportTemplates" className="ghost icon-text-btn"><span className="button-icon" data-ui-icon="download" /><span data-i18n="exportTemplates">Export templates</span></button>
 						<button id="importTemplates" className="ghost icon-text-btn" type="button"><span className="button-icon" data-ui-icon="upload" /><span data-i18n="importTemplates">Import templates</span></button>
 						<input id="importTemplatesFile" type="file" accept="application/json,.json" hidden />
-					</div>
-				</section>
-			</details>
-			<div className="row">
-				<button id="exampleCancel" className="ghost" data-i18n="cancel">Cancel</button>
-				<button id="exampleConfirm" data-i18n="saveTemplateBtn">Save template</button>
-			</div>
+					</>
+				}
+			/>
 		</>
 	);
 }

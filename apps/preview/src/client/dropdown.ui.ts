@@ -4,6 +4,7 @@
 // the Bun bundle and is testable with a minimal fake document in bun test.
 // Keyboard: Enter/Space/Arrows open, Arrows move, Enter picks, Esc closes,
 // Home/End jump, typeahead by first letter. ARIA combobox pattern.
+import { applyTechnologyIcon } from './icons.ui.ts';
 
 export interface DropdownOption {
 	value: string;
@@ -61,8 +62,19 @@ function collectOptions(select: HTMLSelectElement): DropdownOption[] {
 
 function optionVisual(option: DropdownOption): HTMLElement | null {
 	if (option.iconSrc) {
+		if (option.iconSrc.includes('/assets/preview/icons/')) {
+			const icon = document.createElement('span');
+			icon.className = 'dd-option-icon technology-icon';
+			icon.style.width = '18px';
+			icon.style.height = '18px';
+			icon.style.flex = '0 0 18px';
+			icon.setAttribute('aria-hidden', 'true');
+			applyTechnologyIcon(icon, option.iconSrc);
+			return icon;
+		}
 		const image = document.createElement('img');
 		image.className = 'dd-option-icon';
+		image.dataset.iconKind = 'flag';
 		image.src = option.iconSrc;
 		image.alt = option.iconAlt ?? '';
 		image.style.width = '18px';
