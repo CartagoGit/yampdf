@@ -58,7 +58,7 @@ An independent audit of the core read the contract and the render path and found
 
 ### S2 — The margin is a recorded capability, not only a new test
 - **Status**: pending
-- **Files**: `core/tests/planner_parity_spec.rs`, `docs/quality.md`
+- **Files**: `tools/scripts/rust/qpdf.helper.ts`, `tools/scripts/rust/planner-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The capability is declared where a consumer reads it: the quality document and the support matrix state that the margin is honoured, so the contract and the documentation cannot drift apart. The parity gate gains a baseline with a margin: the recorded baseline is the independent oracle (the qpdf oracle reads the real content box), so a regression in the margin is caught by the standard gate and not only by the new spec. SOURCE FILES: the slice's source is `core/src/render/planner_service.rs` (the parity baseline) and `docs/quality.md` (the declared capability). The sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
