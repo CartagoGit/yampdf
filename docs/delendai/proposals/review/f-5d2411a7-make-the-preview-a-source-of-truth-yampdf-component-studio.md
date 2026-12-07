@@ -335,7 +335,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The 137/137 final aggregate with 3610 assertions included editor coverage for unnamed, loaded and dirty bilingual template identity, stable complete-record ser… (2) Final preview/browser coverage passed direct template selection, automatic final rendering and immediate byte-identical Open/Download delivery; browser.spec 3/… (3) Real-browser design checks at 1440x900 and 390x844 passed header adjacency, absolute dirty-badge geometry, translated explanatory tooltip and no clipping/overl… (4) `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 in the independent final review at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; no post-5212 pro…
 
 ### S16 — Make data presets template-aware, previewable and explicitly undefined
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S14, S15, S6, S7, S8, S9, S10, S12, S13, S17]
 - **Files**: `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/tests/planner_parity_spec.rs`
 - **Gate**: e2e
@@ -345,11 +345,12 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves manager selection shows the saved name/data/projection, volatile selection stays Undefined, and previews correspond to the applied record."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves Manage is aligned to the selector, previews are readable, and modal/editor actions do not overlap."
   - "`bun run validate` exits 0."
-- review-state: in_review
-- review-implementer: mai-code-2
-- review-reviewer: gpt-6-luna
 - review-history: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 66/66 claimed, no recorded run cited; acceptance 4/4: (1) Independent repeat 11/11 (211 assertions), including Undefined/global filtering, template compatibility and apply refusal. (2) Independent preview 39/39 (1742 assertions), manager snapshots, names, volatile state and applied-record behavior passed. (3) Independent design 16/16 (279 assertions), including mobile/desktop alignment, readable previews and action reachability/no overlap. (4) Independent validate exit 0. — Independent gpt-6-luna review approved S16 at current delivered state c5fac91.
 - shipped-in: `250d45d6f369`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 5212d3d0f3a6, validate exit 0 and tests 137/137 claimed, no recorded run cited; acceptance 4/4: (1) The 137/137 final aggregate with 3610 assertions included repeat coverage for Undefined/global listing, clean and dirty template compatibility filtering, and r… (2) Final preview coverage proved saved manager names/data/projections, volatile Undefined identity, compatibility reason/preview and exact applied-record state; b… (3) Real-browser design/browser checks at 1440x900 and 390x844 passed selector/Manage alignment, readable previews, one scroll surface and no modal/editor action o… (4) Independent `bun run validate` reported PASS and `bunx tsc --noEmit` exited 0 at 5212d3d0f3a6e9f083d3741ef74924f9f7e9253d; no post-5212 product diff or scoped …
 
 ### S17 — Remove redundant export surfaces and make the viewer controls total
 - **Status**: review
