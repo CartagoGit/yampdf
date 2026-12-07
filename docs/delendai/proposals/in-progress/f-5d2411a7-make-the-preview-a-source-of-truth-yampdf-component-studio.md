@@ -221,15 +221,39 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
 - **Status**: pending
-- **DependsOn**: [S4, S5, S6, S7, S8, S9, S10]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/browser.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
+- **DependsOn**: [S4, S5, S6, S7, S8, S9, S10, S12, S13]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/browser.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle: every visible example, operation, SDK source, projection, measurement and export must correspond to a checked-in binding/contract path. Add a performance and pixel-geometry check so blank/flashing viewer states fail instead of being accepted by source assertions alone.
+- **Decisions**: Measurements are produced only from the explicit final PDF's /api/session or /api/inspect response and are rendered as one row per physical PDF page; draft edits retain the prior final snapshot instead of clearing or inventing values. Engine health is cached and announced honestly, with the preview server identified as an optional loopback development host rather than a YamPdf runtime requirement. The final browser suite is the acceptance oracle over the finished five-view studio: every HTML/Styles/Data/Options/Export action, hot reload, complete template, SDK source, runtime projection, measurement and export must correspond to a checked-in binding/contract path. Add performance and pixel-geometry checks so blank/flashing viewer states and stale hot-reload builds fail instead of being accepted by source assertions alone.
 - acceptance:
-  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, and drafts never erase or fabricate them."
-  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates."
-  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, drafts never erase or fabricate them and complete templates restore the exact workspace snapshot."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress or tab transitions."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without losing the active draft or requiring a hard reload, and never leaves a resident process after test teardown."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
+
+### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
+- **Status**: pending
+- **DependsOn**: [S10]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/public/index.html`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `new:apps/preview/tests/hot-reload.spec.ts`
+- **Gate**: e2e
+- **Decisions**: The preview development server watches client TSX, SCSS and public shell sources, rebuilds /app.js and /style.css in memory, and emits a loopback-only live reload event; no generated app.js/style.css artifacts are committed and the server still stops with the preview process. Replace the two Code/Options tabs and foldout navigation with five persistent views: HTML, Styles, Data, Options and Export. Data keeps its JSON/projection editors stacked one above the other; other views use one workspace surface without collapsed editor foldouts. Tab buttons and panels use translated, keyboard-accessible motion with a reduced-motion path, preserve draft state and focus, and never duplicate imperative listeners.
+- acceptance:
+  - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` exits 0 and proves a client TSX or SCSS change rebuilds and reloads the running preview without restarting the server or leaving committed generated artifacts."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes."
+  - "`bun run validate` exits 0."
+
+### S13 — Store and preview complete workspace templates
+- **Status**: pending
+- **DependsOn**: [S12]
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Replace document-only examples with complete workspace templates containing HTML, stylesheet content/language, data JSON, projection source/runtime, operation/page options and resolved media references. The Examples section lives in Options without covering the editor; its library button opens the reusable template manager modal. Modal rows preview the same syntax-highlighted HTML, Styles and Data/Projection editors as the active workspace in a read-only representation, with Actual first and explicit Save/Update/Delete/Import/Export actions. Legacy HTML/CSS-only archives remain readable and are normalized once; no saved template silently mutates Actual data or document state.
+- acceptance:
+  - "`bun test apps/preview/tests/editor.spec.ts apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves complete templates round-trip HTML, style language/content, data JSON, projection/runtime, operation/page options and media references without mutating Actual or legacy records."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping."
+  - "`bun run validate` exits 0."
 
 ## dependency graph
 
@@ -293,7 +317,15 @@ graph LR
 - `bun test apps/preview/tests/sdk-truth.spec.ts --bail` exits 0 and proves a TS/JS client example sends the actual preview HTTP job, while TS/JS/PHP/Python server examples use the actual package API and C uses the actual JSON C ABI.
 - `bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves inline and files source sets derive from the same neutral job, including the currently edited data/projection result.
 - `bun run validate` exits 0 and docs/planning/03-api-contract.md plus docs/planning/07-preview.md explain the apps/preview loopback server without implying that YamPdf requires a daemon or that a browser-native SDK exists.
-- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, and drafts never erase or fabricate them.
-- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank during reload/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress updates.
-- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without a hard reload, and never leaves a resident process after test teardown.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session and /api/inspect report one physical measurement row per final PDF page, reload restores them, drafts never erase or fabricate them and complete templates restore the exact workspace snapshot.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/zoom/fit, save/open/download return the exact final bytes, and no layout shift is introduced by status/progress or tab transitions.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without losing the active draft or requiring a hard reload, and never leaves a resident process after test teardown.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available.
+- `bun test apps/preview/tests/hot-reload.spec.ts --bail` exits 0 and proves a client TSX or SCSS change rebuilds and reloads the running preview without restarting the server or leaving committed generated artifacts.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves HTML/Styles/Data/Options/Export tabs are keyboard-accessible, animated, reduced-motion aware and preserve editor state without clipping.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves the five views preserve render, format, data, projection, export and modal actions after tab changes.
+- `bun run validate` exits 0.
+- `bun test apps/preview/tests/editor.spec.ts apps/preview/tests/repeat.spec.ts --bail` exits 0 and proves complete templates round-trip HTML, style language/content, data JSON, projection/runtime, operation/page options and media references without mutating Actual or legacy records.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves Options hosts the template library, the modal reuses the active HTML/Styles/Data preview representation, and import/export/apply/update/delete preserve the complete workspace snapshot.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1440px and 390px and proves the template section and modal preview are readable, have one scroll surface and no nested layout/clipping.
+- `bun run validate` exits 0.
