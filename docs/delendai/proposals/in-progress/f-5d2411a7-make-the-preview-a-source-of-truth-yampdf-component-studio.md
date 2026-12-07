@@ -229,7 +229,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 12/12 claimed, no recorded run cited; acceptance 4/4: (1) Independent sdk-truth: 4/4, 100 assertions; generated source uses checked-in binding names and explicit local HTTP mode. (2) SDK truth/source-set assertions and projection server/runtime batch proved each transport and honest C job/ABI path. (3) Independent sdk-media: 8/8, 133 assertions, including inline/files parity, bounded media, archives and real current-job derivation. (4) Validate exit 0; independent diff/doc review confirmed the optional loopback preview wording and no browser-native SDK claim. — Independent gpt-6-luna review approved S10 at c5fac91.
 
 ### S11 — Verify measurements, health, source-of-truth examples and the complete preview e2e
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S4, S5, S6, S7, S8, S9, S10, S12, S13, S14, S15, S16, S17, S18, S19]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/public/index.html`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/reader.spec.ts`, `docs/planning/07-preview.md`, `docs/quality.md`
 - **Gate**: e2e
@@ -239,6 +239,8 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and the 1440x900 plus 390x844 flows prove final PDF canvases remain nonblank through reload/hot reload/tab/template application/zoom/fit, Open and Download return the exact final bytes, Save controls and Integrations UI are absent, and status/progress/tab transitions do not shift layout."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the server-down state distinguishes the optional preview host from the YamPdf library, recovers without losing the active draft or requiring a hard reload, and never leaves a resident process after test teardown."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0; `bunx tsc --noEmit` exits 0; `bun run validate` exits 0; no proposal acceptance relies on a static substring when a real browser/runtime assertion is available."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S12 — Hot-reload the preview and replace foldouts with five animated workspace views
 - **Status**: done
