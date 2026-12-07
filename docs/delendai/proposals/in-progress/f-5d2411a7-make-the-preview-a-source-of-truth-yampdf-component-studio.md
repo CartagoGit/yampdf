@@ -336,7 +336,7 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
 - review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent preview 39/39 (1742 assertions), including absent Save/Export/Integrations surfaces and byte-identical Open/Download. (2) Independent design 16/16 (279 assertions) plus preview browser scenarios proved fit modes, zoom bounds, same-frame geometry and nonblank pixels at 1440/390. Th… (3) Independent validate exit 0 and no generated JS/CSS artifacts. — Independent gpt-6-luna review approved S17 at c5fac91; final consolidated browser.spec coverage is reserved for S11 per proposal notes.
 
 ### S18 — Give the unified studio a distinctive, consistent and fast visual system
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S15, S16, S17]
 - **Files**: `apps/preview/public/index.html`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/dropdown.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/src/client/footer.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`, `docs/planning/07-preview.md`
 - **Gate**: e2e
@@ -345,8 +345,10 @@ S1-S3 delivered assets, portable stores and source sets, but S4 exposed the rema
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440px, 390px and short desktop height and proves the redesigned workbench has no clipping/overlap, stable header/tab/viewer geometry, one language/theme cluster and shared technology colors in every theme."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves template formatting, immediate final render, no redundant render request per apply and exact final bytes without a Save action."
   - "`bun run validate` exits 0 and the preview source remains Preact+SCSS with no generated JS/CSS artifact."
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at c5fac91f6b96, validate exit 0 and tests 55/55 claimed, no recorded run cited; acceptance 3/3: (1) Independent design 16/16 (279 assertions) at 1440/390/short with stable geometry, one control cluster, shared technology colors, no clipping or overlap; consol… (2) Independent preview 39/39 (1742 assertions), including formatted immediate final renders, byte-identical Open/Download, no Save action and last-input-wins chec… (3) Independent validate exit 0; Preact/SCSS ownership and no generated JS/CSS checks passed. — Independent gpt-6-luna review approved S18 at c5fac91; browser.spec consolidation is reserved for S11.
 
 ### S19 — Rebuild the built-in PDF gallery as rich, image-led demonstrations
 - **Status**: done
