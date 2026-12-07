@@ -8,6 +8,7 @@
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
@@ -49,10 +50,16 @@ interface Session {
 	pdf: Buffer | null;
 	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
 }
+interface StagedSession {
+	pdf: Buffer;
+	info: NonNullable<Session['info']>;
+	createdAt: number;
+}
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	ensureNative(); // build the Rust core on demand (single deployable command)
 	const session: Session = { revision: 0, pdf: null, info: null };
+	const stagedSessions = new Map<string, StagedSession>();
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
 
@@ -126,16 +133,39 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		}
 		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
 	}
-	/** Inspect the session PDF through the Rust worker (staged under the repo
-	 * cache so the path is stable); measurements never leave the machine. */
-	function inspectSession(): Session['info'] {
-		if (!session.pdf) return null;
+	/** Inspect PDF bytes through the Rust worker (staged under the repo cache so
+	 * the path is stable); measurements never leave the machine. */
+	function inspectPdf(pdf: Buffer): NonNullable<Session['info']> {
 		const dir = mkdtempSync(join(ROOT, '.cache/yampdf/preview-inspect-'));
 		try {
-			const p = join(dir, 'session.pdf');
-			writeFileSync(p, session.pdf);
-			return nativeInspect(p);
+			const path = join(dir, 'session.pdf');
+			writeFileSync(path, pdf);
+			return nativeInspect(path);
 		} finally { rmSync(dir, { recursive: true, force: true }); }
+	}
+	function inspectSession(): Session['info'] {
+		return session.pdf ? inspectPdf(session.pdf) : null;
+	}
+	function stageSession(pdf: Buffer): { token: string; info: NonNullable<Session['info']> } {
+		const token = randomUUID();
+		const info = inspectPdf(pdf);
+		stagedSessions.set(token, { pdf, info, createdAt: Date.now() });
+		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
+		while (stagedSessions.size > 4 && oldest.length > 0) {
+			const expired = oldest.shift();
+			if (expired) stagedSessions.delete(expired[0]);
+		}
+		return { token, info };
+	}
+	function commitSession(token: unknown): Response {
+		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
+		const staged = stagedSessions.get(token);
+		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
+		stagedSessions.delete(token);
+		session.pdf = staged.pdf;
+		session.info = staged.info;
+		session.revision++;
+		return json({ ok: true, revision: session.revision, info: session.info });
 	}
 
 	const server = Bun.serve({
@@ -225,24 +255,33 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
 					}
+					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
+					}
 					const result = await executeServerProjection({
 						runtime,
 						code: body.code,
 						data: body.data,
 						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
 						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
+						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
 					});
 					const final = body.final === true;
 					let revision: number | undefined;
+					let stagedToken: string | undefined;
 					let info: Session['info'] = null;
-					if (final) {
+					if (body.stageFinal === true) {
+						const staged = stageSession(Buffer.from(result.pdfBase64, 'base64'));
+						stagedToken = staged.token;
+						info = staged.info;
+					} else if (final) {
 						session.pdf = Buffer.from(result.pdfBase64, 'base64');
 						session.info = inspectSession();
 						session.revision++;
 						revision = session.revision;
 						info = session.info;
 					}
-					return json({ ok: true, ...result, final, revision, info }, 200);
+					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
 				}
 				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
 					const form = await req.formData();
@@ -274,6 +313,14 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				if (url.pathname === '/api/render' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;
 					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					if (url.searchParams.get('staged') === '1') {
+						const staged = stageSession(pdf);
+						return new Response(new Uint8Array(pdf), { headers: {
+							'content-type': 'application/pdf',
+							'x-yampdf-pages': String(staged.info.pages),
+							'x-yampdf-staged-token': staged.token,
+						} });
+					}
 					session.pdf = pdf;
 					session.info = inspectSession();
 					session.revision++;
@@ -282,6 +329,10 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						'x-yampdf-pages': String(session.info?.pages ?? 0),
 						'x-yampdf-revision': String(session.revision),
 					} });
+				}
+				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
+					const body = await req.json() as { token?: unknown };
+					return commitSession(body.token);
 				}
 				if (url.pathname === '/api/session') {
 					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info });

@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::merge;
+use crate::pdf::pdf_service::{interleave, merge};
 use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
@@ -62,7 +62,11 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
         }
         Job::Batch(docs) => {
             let parts = run_documents(&docs, recycle, opts)?;
-            concat(parts)
+            if input.get("repeatOrder").and_then(|value| value.as_str()) == Some("interleaved") {
+                interleave(&parts, "renderBatch")
+            } else {
+                concat(parts)
+            }
         }
         Job::Compose(cj) => {
             let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();

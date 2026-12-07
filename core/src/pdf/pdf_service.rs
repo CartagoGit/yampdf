@@ -185,11 +185,22 @@ fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
 /// document, references remapped, page order and boxes untouched. Inherited
 /// MediaBox/Resources are materialized per page using the per-input mapping.
 pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_pages(inputs, op, false)
+}
+
+/// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
+/// continue with the documents that have extra pages. Source objects are
+/// copied once per document, just like a normal merge.
+pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_pages(inputs, op, true)
+}
+
+fn merge_pages(inputs: &[Vec<u8>], op: &str, interleaved: bool) -> Result<Vec<u8>, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
     let mut out = Document::with_version("1.5");
-    let mut page_ids: Vec<ObjectId> = Vec::new();
+    let mut pages_by_input: Vec<Vec<ObjectId>> = Vec::with_capacity(inputs.len());
 
     for (i, bytes) in inputs.iter().enumerate() {
         let src = load(bytes, op)?;
@@ -210,6 +221,7 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
         // 3. materialize inherited MediaBox/Resources/Rotate/CropBox on each
         //    page BEFORE flattening (the new flat parent carries no ancestor
         //    state).
+        let mut input_pages = Vec::new();
         for (_num, old_page_id) in src.get_pages() {
             let new_page_id = mapping[&old_page_id];
             // effective box from the source tree
@@ -256,9 +268,25 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
                     }
                 }
             }
-            page_ids.push(new_page_id);
+            input_pages.push(new_page_id);
         }
+        pages_by_input.push(input_pages);
     }
+
+    let page_ids = if interleaved {
+        let max_pages = pages_by_input.iter().map(Vec::len).max().unwrap_or(0);
+        let mut ordered = Vec::with_capacity(pages_by_input.iter().map(Vec::len).sum());
+        for page_index in 0..max_pages {
+            for input_pages in &pages_by_input {
+                if let Some(page_id) = input_pages.get(page_index) {
+                    ordered.push(*page_id);
+                }
+            }
+        }
+        ordered
+    } else {
+        pages_by_input.into_iter().flatten().collect()
+    };
 
     // Build a fresh flat page tree in the output document.
     let pages_id = out.new_object_id();
