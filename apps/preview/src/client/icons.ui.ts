@@ -56,6 +56,37 @@ export const TECHNOLOGY_ICON_PATHS = {
 	typescript: '/assets/preview/icons/typescript.svg',
 } as const;
 
+export type TechnologyIconName = keyof typeof TECHNOLOGY_ICON_PATHS;
+
+export function applyTechnologyIcon(element: HTMLElement, source: string): void {
+	element.classList.add('technology-icon');
+	element.dataset.iconKind = 'technology';
+	element.style.setProperty('--technology-icon-mask', `url("${source}")`);
+}
+
+export function mountTechnologyIcons(root: ParentNode = document): void {
+	root.querySelectorAll<HTMLElement>('[data-technology-icon]').forEach((element) => {
+		const name = element.dataset.technologyIcon as TechnologyIconName | undefined;
+		const source = name ? TECHNOLOGY_ICON_PATHS[name] : undefined;
+		if (source) applyTechnologyIcon(element, source);
+	});
+}
+
+export function preloadTechnologyIcons(root: Document = document): void {
+	for (const source of Object.values(TECHNOLOGY_ICON_PATHS)) {
+		const loaded = Array.from(root.head.querySelectorAll<HTMLLinkElement>('link[data-technology-preload]'))
+			.some((link) => link.getAttribute('href') === source);
+		if (loaded) continue;
+		const link = root.createElement('link');
+		link.rel = 'preload';
+		link.as = 'image';
+		link.type = 'image/svg+xml';
+		link.href = source;
+		link.dataset.technologyPreload = 'true';
+		root.head.append(link);
+	}
+}
+
 interface IconDefinition {
 	content: string;
 	fill?: string;

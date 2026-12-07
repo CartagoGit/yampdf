@@ -1,3 +1,5 @@
+import { ModalActionsComponent } from './modal-actions.component.tsx';
+
 export function DataWorkspaceComponent() {
 	return (
 		<section className="foldout data-foldout" data-foldout="">
@@ -77,21 +79,21 @@ export function DataPresetDialog() {
 				</section>
 			</div>
 			<p id="dataTransferStatus" className="template-transfer-status" role="status" aria-live="polite" />
-			<details className="secondary-tools data-transfer-tools">
-				<summary data-i18n="dataTools">Import and export</summary>
-				<section className="template-transfer" aria-labelledby="dataTransferTitle">
-					<h3 id="dataTransferTitle" data-i18n="dataTransferTitle">Move data presets</h3>
-					<div className="template-transfer-actions">
+			<ModalActionsComponent
+				cancelId="dataCancel"
+				confirmId="dataConfirm"
+				cancelLabelKey="cancel"
+				confirmLabelKey="saveDataPreset"
+				cancelText="Cancel"
+				confirmText="Save data preset"
+				leftActions={
+					<>
 						<button id="exportDataPresets" className="ghost icon-text-btn"><span className="button-icon" data-ui-icon="download" /><span data-i18n="exportDataPresets">Export data presets</span></button>
 						<button id="importDataPresets" className="ghost icon-text-btn" type="button"><span className="button-icon" data-ui-icon="upload" /><span data-i18n="importDataPresets">Import data presets</span></button>
 						<input id="importDataPresetsFile" type="file" accept="application/json,.json" hidden />
-					</div>
-				</section>
-			</details>
-			<div className="row">
-				<button id="dataCancel" className="ghost" data-i18n="cancel">Cancel</button>
-				<button id="dataConfirm" className="ghost" data-i18n="saveDataPreset">Save data preset</button>
-			</div>
+					</>
+				}
+			/>
 		</>
 	);
 }

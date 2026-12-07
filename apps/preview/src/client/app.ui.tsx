@@ -9,7 +9,7 @@ import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, temp
 import { calculatePdfPageScales, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
-import { uiIcon, type UiIconName } from './icons.ui.ts';
+import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
 import type { PreviewOperation, SdkLanguage } from './sdk-examples.ui.ts';
 import { sdkSourceSet, type SdkSourceFile, type SdkSourceMode } from './sdk-files.ui.ts';
 import {
@@ -178,6 +178,7 @@ function mountIcons(): void {
 		const name = slot.dataset.uiIcon as UiIconName | undefined;
 		if (name) slot.innerHTML = uiIcon(name);
 	});
+	mountTechnologyIcons();
 }
 function wireFoldouts(): void {
 	document.querySelectorAll<HTMLElement>('[data-foldout]').forEach((foldout) => {
@@ -1566,6 +1567,7 @@ wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
+preloadTechnologyIcons();
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatModeSel, repeatPresetSel, sdkLangSel]) {
 	dds.push(enhanceDropdown(sel, sel === examplesSel ? { placeholder: t('examplesPlaceholder', lang) } : {}));
 }

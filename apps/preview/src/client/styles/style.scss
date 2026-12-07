@@ -62,7 +62,6 @@
 	--shadow-soft: rgba(3, 10, 28, .3);
 	--code-bg: #08162F;
 	--code-ink: #E3EAF4;
-	--tech-icon-filter: brightness(0) invert(1);
 	--viewer-bg: #07142F;
 	--thumb: #465C7C;
 	--thumb-hover: #5C7396;
@@ -108,7 +107,6 @@
 	--shadow-soft: rgba(28, 35, 64, .07);
 	--code-bg: #fbfaf6;
 	--code-ink: #2a3050;
-	--tech-icon-filter: brightness(0) opacity(.78);
 	--viewer-bg: #e7e3d8;
 	--thumb: #cdc7b8;
 	--thumb-hover: #b3ac99;
@@ -153,7 +151,6 @@
 	--shadow-soft: rgba(0, 0, 0, .3);
 	--code-bg: #12141a;
 	--code-ink: #dde3f0;
-	--tech-icon-filter: brightness(0) invert(1);
 	--viewer-bg: #0e1015;
 	--thumb: #3a4152;
 	--thumb-hover: #4d5568;
@@ -424,8 +421,19 @@ select.dd-native { display: none; }
 .dd-value { min-width: 0; flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dd-visual { display: inline-flex; align-items: center; justify-content: center; width: 18px; min-width: 18px; height: 18px; flex: 0 0 18px; }
 .dd-option-icon { display: block; width: 18px; height: 18px; object-fit: contain; }
-.dd-option-icon[src*="/assets/preview/icons/"], .tech-logo { filter: var(--tech-icon-filter); }
-.dd-option-icon[src*="/assets/preview/flags/"] { border-radius: 2px; }
+.technology-icon {
+	display: inline-block;
+	background-color: currentColor;
+	-webkit-mask-image: var(--technology-icon-mask);
+	mask-image: var(--technology-icon-mask);
+	-webkit-mask-position: center;
+	mask-position: center;
+	-webkit-mask-repeat: no-repeat;
+	mask-repeat: no-repeat;
+	-webkit-mask-size: contain;
+	mask-size: contain;
+}
+.dd-option-icon[data-icon-kind="flag"] { border-radius: 2px; }
 .dd-option-swatch { display: block; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); }
 .dd-placeholder .dd-value { color: var(--muted); }
 .dd-caret {
@@ -735,7 +743,7 @@ button.is-busy .render-spinner { display: inline-block; }
 .foldout-actions { display: flex; align-items: center; gap: var(--space-2); flex: 0 0 auto; }
 .style-picker { width: 92px; }
 .style-picker .dd-btn { min-height: 30px; padding: 4px 8px; font-size: .72rem; }
-.tech-logo { width: 17px; height: 17px; flex: 0 0 17px; object-fit: contain; }
+.tech-logo { width: 17px; height: 17px; flex: 0 0 17px; }
 .dd-option-copy { overflow: hidden; text-overflow: ellipsis; }
 .dd-option-detail { margin-top: 1px; font-size: .68rem; color: var(--muted); white-space: normal; }
 .dd-option-swatch { border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
@@ -1186,11 +1194,12 @@ dialog::backdrop {
 }
 dialog h2 { font-size: .98rem; margin-bottom: var(--space-2); }
 .dialog-copy { margin: 0 0 var(--space-3); color: var(--muted); font-size: .78rem; line-height: 1.45; }
-.template-dialog { width: min(900px, calc(100vw - 2 * var(--space-5))); max-height: min(780px, calc(100dvh - 2 * var(--space-5))); overflow: auto; }
-.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--space-4); min-height: 300px; }
+.template-dialog { width: min(900px, calc(100vw - 2 * var(--space-5))); max-height: min(780px, calc(100dvh - 2 * var(--space-5))); overflow: hidden; }
+.template-dialog[open], .data-dialog[open] { display: flex; flex-direction: column; }
+.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr); gap: var(--space-4); min-height: 0; overflow-y: auto; flex: 1 1 auto; }
 .record-list-pane { min-width: 0; padding-right: var(--space-3); border-right: 1px solid var(--line-soft); }
 .record-list-pane h3 { margin: 0 0 var(--space-2); font-size: .72rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
-.record-list { display: flex; flex-direction: column; gap: var(--space-1); max-height: 330px; overflow: auto; }
+.record-list { display: flex; flex-direction: column; gap: var(--space-1); overflow: visible; }
 .record-list button { min-height: 40px; padding: 8px 10px; justify-content: flex-start; text-align: left; background: transparent; color: var(--ink); border-color: transparent; }
 .record-list button:hover:not(:disabled), .record-list button.is-selected { transform: none; background: color-mix(in srgb, var(--accent) 12%, transparent); border-color: color-mix(in srgb, var(--accent) 35%, var(--line)); box-shadow: none; }
 .record-list button.is-actual { border-left: 3px solid var(--accent); font-weight: 700; }
@@ -1199,7 +1208,7 @@ dialog h2 { font-size: .98rem; margin-bottom: var(--space-2); }
 .manager-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .manager-actions .compact-check { margin: 0 0 0 auto; }
 button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-.data-dialog { width: min(1080px, calc(100vw - 2 * var(--space-5))); max-height: min(840px, calc(100dvh - 2 * var(--space-5))); overflow: auto; }
+.data-dialog { width: min(1080px, calc(100vw - 2 * var(--space-5))); max-height: min(840px, calc(100dvh - 2 * var(--space-5))); overflow: hidden; }
 .data-manager-layout { grid-template-columns: 190px minmax(0, 1fr); }
 .data-manager-layout .manager-actions { margin-top: var(--space-2); }
 .data-editor-grid { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
@@ -1215,7 +1224,7 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .media-asset { display: grid; grid-template-columns: 34px minmax(90px, 1fr); align-items: center; gap: var(--space-2); min-width: 150px; padding: var(--space-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
 .media-asset img { width: 34px; height: 34px; object-fit: contain; background: var(--surface-deep); }
 .media-asset span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .7rem; }
-.data-item-controls { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); max-height: 250px; overflow: auto; }
+.data-item-controls { display: flex; flex-direction: column; gap: var(--space-2); margin-top: var(--space-2); overflow: visible; }
 .data-item-row { display: grid; grid-template-columns: minmax(90px, .8fr) minmax(120px, 1.1fr) 72px 72px 82px; gap: var(--space-2); align-items: end; padding: var(--space-2); border: 1px solid var(--line-soft); border-radius: var(--radius-sm); }
 .data-item-row .field { gap: 3px; }
 .data-item-row .field-label { font-size: .6rem; }
@@ -1230,7 +1239,12 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .template-transfer { margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-soft); }
 .template-transfer h3 { margin: 0 0 var(--space-1); font-size: .82rem; }
 .template-transfer-actions { display: flex; gap: var(--space-2); flex-wrap: wrap; }
-.template-transfer-status { min-height: 20px; margin: var(--space-2) 0 0; font-size: .72rem; color: var(--ok); }
+.template-transfer-status { min-height: 20px; margin: var(--space-2) 0 0; font-size: .72rem; color: var(--ok); flex: 0 0 auto; }
+.modal-actions { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-3); padding-top: var(--space-3); border-top: 1px solid var(--line-soft); flex: 0 0 auto; }
+.modal-actions-start, .modal-actions-end { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; min-width: 0; }
+.modal-actions-end { justify-content: flex-end; margin-left: auto; }
+.modal-action-cancel { min-width: 84px; }
+.modal-action-confirm { min-width: 116px; }
 dialog label { display: flex; flex-direction: column; gap: var(--space-1); font-size: .8rem; color: var(--muted); margin-bottom: var(--space-3); }
 dialog input[type="text"] {
 	font: inherit;
@@ -1418,8 +1432,12 @@ dialog .row { justify-content: flex-end; margin-top: var(--space-4); }
 	.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4)); padding: var(--space-3); }
 	.record-manager-layout { grid-template-columns: 1fr; gap: var(--space-3); min-height: 0; }
 	.record-list-pane { padding: 0 0 var(--space-3); border-right: 0; border-bottom: 1px solid var(--line-soft); }
-	.record-list { max-height: 150px; }
+	.record-list { max-height: none; }
 	.manager-actions .compact-check { width: 100%; margin: var(--space-1) 0 0; }
+	.modal-actions { align-items: stretch; flex-direction: column; }
+	.modal-actions-start, .modal-actions-end { width: 100%; }
+	.modal-actions-start .icon-text-btn { flex: 1 1 0; }
+	.modal-actions-end .modal-action { flex: 1 1 0; }
 	.data-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4)); padding: var(--space-3); }
 	.data-editor-grid { grid-template-columns: 1fr; }
 	.data-item-row { grid-template-columns: 1fr 1fr; }

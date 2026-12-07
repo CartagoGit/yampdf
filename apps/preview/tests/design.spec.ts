@@ -182,9 +182,15 @@ describe('custom animated dropdowns', () => {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
 		expect(html).toContain('data-swatch="#7FD6CC"');
-		expect(html).toMatch(/class(?:Name)?="tech-logo" src="\/assets\/preview\/icons\/html5\.svg"/);
-		expect(css).toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
-		expect(css).toContain('filter: var(--tech-icon-filter)');
+		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
+		expect(dd).toContain('technology-icon');
+		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
+		expect(css).toContain('.technology-icon {');
+		expect(css).toContain('-webkit-mask-image: var(--technology-icon-mask)');
+		expect(css).toContain('mask-image: var(--technology-icon-mask)');
+		expect(css).toContain('background-color: currentColor');
+		expect(css).not.toContain('filter: var(--tech-icon-filter)');
+		expect(css).not.toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
 		expect(css).toContain('.dd-option-swatch {');
 		for (const language of ['ts', 'js', 'web-ts', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
 		expect(html).toContain('id="sdkBackendGroup"');
@@ -409,6 +415,52 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const sdkSetupReadable = sdkSetupStyle.whiteSpace === 'normal'
 			? byId('sdkSetup').scrollWidth <= byId('sdkSetup').clientWidth + 1
 			: sdkSetupStyle.textOverflow === 'ellipsis';
+		const technologyPreloaded = [...document.querySelectorAll('link[data-technology-preload]')]
+			.filter((link) => link.getAttribute('href')?.startsWith('/assets/preview/icons/')).length === 9;
+		const inspectTechnologyMenu = (id) => {
+			const dropdown = byId(id).closest('.dd');
+			dropdown.querySelector('.dd-btn').click();
+			const icons = [...dropdown.querySelectorAll('.dd-option .technology-icon')];
+			const ready = icons.length >= 2 && icons.every((icon) => {
+				const style = getComputedStyle(icon);
+				return style.maskImage !== 'none' && style.filter === 'none' && Number.parseFloat(style.opacity) > 0.4;
+			});
+			dropdown.querySelector('.dd-btn').click();
+			return ready;
+		};
+		const sdkTechnologyMenuReady = inspectTechnologyMenu('sdkLang');
+		const languageDropdown = byId('lang').closest('.dd');
+		languageDropdown.querySelector('.dd-btn').click();
+		const nativeFlags = [...languageDropdown.querySelectorAll('.dd-option img')];
+		const flagIconsNative = nativeFlags.length >= 2 && nativeFlags.every((image) => image.tagName === 'IMG'
+			&& image.getAttribute('src').includes('/assets/preview/flags/')
+			&& getComputedStyle(image).filter === 'none');
+		languageDropdown.querySelector('.dd-btn').click();
+		click('editorTabCode');
+		await wait(30);
+		const styleTechnologyMenuReady = inspectTechnologyMenu('styleType');
+		const technologyMarks = [
+			document.querySelector('[data-technology-icon="html"]'),
+			byId('styleType').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
+			byId('sdkLang').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
+		];
+		const technologyIconsReady = technologyMarks.every((icon) => {
+			if (!icon) return false;
+			const style = getComputedStyle(icon);
+			return style.maskImage !== 'none' && style.filter === 'none' && style.width !== '0px' && style.height !== '0px';
+		});
+		const originalIconTheme = document.documentElement.dataset.theme;
+		const technologyThemeColors = {};
+		for (const theme of ['brand', 'light', 'dark']) {
+			document.documentElement.dataset.theme = theme;
+			technologyThemeColors[theme] = technologyMarks.map((icon) => {
+				const style = getComputedStyle(icon);
+				return { color: style.color, backgroundColor: style.backgroundColor, maskImage: style.maskImage, opacity: style.opacity };
+			});
+		}
+		document.documentElement.dataset.theme = originalIconTheme;
+		click('editorTabOptions');
+		await wait(30);
 
 		checkpoint('template');
 		setValue('html', '<main>Viewport actual</main>');
@@ -456,6 +508,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(30);
 		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
 		const dataFits = dialogFits(byId('dataDialog'));
+		const modalRows = [
+			{ dialog: 'saveDialog', cancel: 'saveCancel', confirm: 'saveConfirm', transfers: [] },
+			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
+			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
+		];
+		const modalActionsConsistent = modalRows.every(({ dialog, cancel, confirm, transfers }) => {
+			const actions = byId(dialog).querySelector('.modal-actions');
+			const start = actions?.querySelector('.modal-actions-start');
+			const end = actions?.querySelector('.modal-actions-end');
+			return Boolean(actions && start && end
+				&& byId(cancel).closest('.modal-actions-end')
+				&& byId(cancel).classList.contains('modal-action-cancel')
+				&& byId(confirm).closest('.modal-actions-end')
+				&& byId(confirm).classList.contains('modal-action-confirm')
+				&& transfers.every((id) => byId(id).closest('.modal-actions-start')));
+		});
+		const modalScrollsIsolated = ['exampleDialog', 'dataDialog'].every((id) => {
+			const layout = byId(id).querySelector('.record-manager-layout');
+			const list = byId(id).querySelector('.record-list');
+			const itemControls = byId(id).querySelector('.data-item-controls');
+			return getComputedStyle(layout).overflowY === 'auto'
+				&& !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)
+				&& (!itemControls || !['auto', 'scroll'].includes(getComputedStyle(itemControls).overflowY));
+		});
 		setValue('dataEditorJson', JSON.stringify([{ name: 'Viewport row' }], null, 2));
 		const row = byId('dataItemControls').querySelector('.data-item-row');
 		const numbers = row.querySelectorAll('input[type="number"]');
@@ -485,13 +561,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await wait(20);
 		const dataSavedRow = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport data'));
 		dataSavedRow.click();
-		const dataTransferDetails = byId('exportDataPresets').closest('details');
-		const dataTransferCollapsed = !dataTransferDetails.open;
-		const dataPrimaryActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete']);
-		dataTransferDetails.open = true;
-		const dataTransferActionsReachable = reachable(['exportDataPresets', 'importDataPresets']);
-		dataTransferDetails.open = false;
-		const dataActionsReachable = dataPrimaryActionsReachable && dataTransferActionsReachable;
+		const dataActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete', 'exportDataPresets', 'importDataPresets']);
 		byId('dataPresetList').firstElementChild.click();
 		setValue('dataPresetName', 'viewport data');
 		click('dataConfirm');
@@ -633,6 +703,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			sdkToolbarAligned,
 			sdkSetupAligned,
 			sdkSetupReadable,
+			technologyPreloaded,
+			technologyIconsReady,
+			sdkTechnologyMenuReady,
+			styleTechnologyMenuReady,
+			flagIconsNative,
+			technologyThemeColors,
 			statusStates: [...statusStates].sort(),
 			progressStates: [...progressStates].sort(),
 			noPageOverflow: document.body.scrollWidth <= innerWidth,
@@ -644,8 +720,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateDeleteWorked,
 			dataActualFirst,
 			dataFits,
-			dataTransferCollapsed,
 			dataActionsReachable,
+			modalActionsConsistent,
+			modalScrollsIsolated,
 			dataCollision,
 			dataImportApplied,
 			dataDeleteWorked,
@@ -698,6 +775,11 @@ describe('browser acceptance at 1440px and 390px', () => {
 				sdkToolbarAligned: true,
 				sdkSetupAligned: true,
 				sdkSetupReadable: true,
+				technologyPreloaded: true,
+				technologyIconsReady: true,
+				sdkTechnologyMenuReady: true,
+				styleTechnologyMenuReady: true,
+				flagIconsNative: true,
 				noPageOverflow: true,
 				templateActualFirst: 'Actual',
 				templateFits: true,
@@ -707,8 +789,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateDeleteWorked: true,
 				dataActualFirst: 'Actual',
 				dataFits: true,
-				dataTransferCollapsed: true,
 				dataActionsReachable: true,
+				modalActionsConsistent: true,
+				modalScrollsIsolated: true,
 				dataCollision: true,
 				dataImportApplied: true,
 				dataDeleteWorked: true,
@@ -724,10 +807,17 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
+			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
 			for (const theme of ['brand', 'light', 'dark']) {
 				expect(themeStateStyles[theme]).toHaveProperty('idle');
 				for (const kind of ['idle', 'busy', 'ok', 'error']) {
 					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
+				}
+				expect(technologyThemeColors[theme]).toHaveLength(3);
+				for (const style of technologyThemeColors[theme]!) {
+					expect(style.maskImage).not.toBe('none');
+					expect(style.backgroundColor).toBe(style.color);
+					expect(Number.parseFloat(style.opacity)).toBeGreaterThan(.4);
 				}
 			expect(Number(themeStateStyles[theme]!.idle!.progressOpacity)).toBe(0);
 			expect(Number(themeStateStyles[theme]!.busy!.progressOpacity)).toBe(1);

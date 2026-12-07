@@ -5,7 +5,7 @@ import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
-import { profileIcon, uiIcon } from '../src/client/icons.ui.ts';
+import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
@@ -227,6 +227,22 @@ describe('preview server (localhost only, real core)', () => {
 		const traversal = await fetch(`${server.url}/assets/preview/flags/%2e%2e%2fsecret.svg`);
 		expect(traversal.status).toBe(400);
 	});
+	test('preloads every technology mark while flags remain native image assets', async () => {
+		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
+		const dropdownText = readFileSync(join(import.meta.dir, '../src/client/dropdown.ui.ts'), 'utf8');
+		for (const source of [...Object.values(TECHNOLOGY_ICON_PATHS), LANGUAGE_FLAG_PATHS.en, LANGUAGE_FLAG_PATHS.es]) {
+			const response = await fetch(`${server.url}${source}`);
+			expect(response.status).toBe(200);
+			expect(await response.text()).toContain('viewBox');
+		}
+		expect(appText.indexOf('preloadTechnologyIcons();')).toBeLessThan(appText.indexOf('dds.push(enhanceDropdown'));
+		expect(iconsText).toContain('link.rel = \'preload\'');
+		expect(iconsText).toContain('Object.values(TECHNOLOGY_ICON_PATHS)');
+		expect(dropdownText).toContain("option.iconSrc.includes('/assets/preview/icons/')");
+		expect(dropdownText).toContain("image.dataset.iconKind = 'flag'");
+		expect(dropdownText).toContain('applyTechnologyIcon(icon, option.iconSrc)');
+	});
 	test('serves pdf.js worker same-origin and canonical favicon (no copies)', async () => {
 		const w = await fetch(`${server.url}/pdf.worker.js`);
 		expect(w.status).toBe(200);
@@ -257,9 +273,14 @@ describe('preview server (localhost only, real core)', () => {
 		for (const component of ['EditorComponent', 'PdfViewerComponent', 'TemplateWorkspaceComponent', 'DataPresetDialog']) {
 			expect(appText).toContain(`render(<${component} />`);
 		}
-		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'sdk-panel.component.tsx']) {
+		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'sdk-panel.component.tsx', 'modal-actions.component.tsx']) {
 			expect(existsSync(join(import.meta.dir, '../src/client/components', component))).toBe(true);
 		}
+		const modalActionsText = readFileSync(join(import.meta.dir, '../src/client/components/modal-actions.component.tsx'), 'utf8');
+		expect(modalActionsText).toContain('modal-actions-start');
+		expect(modalActionsText).toContain('modal-action-cancel');
+		expect(modalActionsText).toContain('modal-action-confirm');
+		expect(shellText).toContain('data-modal-actions=""');
 		expect(shellText).not.toContain('id="render"');
 		expect(shellText).not.toContain('id="sdkLang"');
 		expect(shellText).not.toContain('id="dataFields"');
