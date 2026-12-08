@@ -2,12 +2,16 @@
 id: r-b6586756
 title: "The repository's structure says what each thing is: apps, libraries, tools"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T22:17:34.387Z
+last-transition-id: c52fbac1-78dd-412b-bd35-bc7cf0a06d3d
+last-correlation-id: c52fbac1-78dd-412b-bd35-bc7cf0a06d3d
+last-transition-from: ready
+last-transition-at: 2026-12-08T04:57:22.847Z
 ---
 
 # r-b6586756 — The repository's structure says what each thing is: apps, libraries, tools
