@@ -1,0 +1,213 @@
+//! The contract REFUSES a malformed job; it never panics.
+//!
+//! The renderer stamps the operation into every document of a batch, and
+//! stamping a NUMBER is a panic, not an error: a caller that sends a
+//! number instead of a job took the worker down instead of being
+//! answered. A malformed job is an INVALID_INPUT, and that is what a
+//! caller may rely on.
+//!
+//! cargo test --release --test job_contract_spec -- --test-threads=1
+use serde_json::json;
+use yampdf::contract::job_contract::validate_job;
+use yampdf::planner_service::{execute, PlannerOptions};
+
+/// A batch whose documents array holds `entry` where a job belongs.
+fn batch_with(entry: serde_json::Value) -> serde_json::Value {
+    json!({
+        "contractVersion": 0,
+        "operation": "renderBatch",
+        "documents": [entry]
+    })
+}
+
+/// The refusal a malformed job gets: a code and a message, never a panic.
+fn refusal(job: &serde_json::Value) -> (String, String) {
+    match validate_job(job) {
+        Ok(_) => panic!("the job must be refused, not accepted"),
+        Err(e) => (e.code.to_string(), e.message.clone()),
+    }
+}
+
+#[test]
+fn a_document_that_is_not_a_job_is_refused() {
+    let (code, message) = refusal(&batch_with(json!(123)));
+    assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+    assert!(
+        message.contains("documents[0]"),
+        "the refusal must name the entry it refused: {message}"
+    );
+}
+
+#[test]
+fn every_malformed_document_is_refused_the_same_way() {
+    // A string, a boolean, an array and a null are refused exactly like
+    // the number: the same code, and the refusal names the entry.
+    for entry in [
+        json!("not a job"),
+        json!(true),
+        json!([1, 2]),
+        json!(null),
+    ] {
+        let (code, message) = refusal(&batch_with(entry.clone()));
+        assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+        assert!(
+            message.contains("documents[0]"),
+            "the refusal must name the entry it refused: {message}"
+        );
+    }
+}
+
+#[test]
+fn the_planner_answers_a_malformed_batch_instead_of_dying() {
+    // The same job through the planner: the caller gets the refusal, and
+    // the process is still alive to answer the next one.
+    let err = execute(&batch_with(json!(123)), &PlannerOptions::default())
+        .expect_err("the malformed batch must be refused");
+    assert_eq!(err.code, "INVALID_INPUT", "the refusal must carry the stable code");
+    // The process survived: a second, well-formed refusal still comes back.
+    let err = execute(&batch_with(json!("x")), &PlannerOptions::default())
+        .expect_err("the malformed batch must be refused");
+    assert_eq!(err.code, "INVALID_INPUT");
+}
+
+#[test]
+fn a_well_formed_batch_is_still_accepted() {
+    // The refusal must not swallow the valid jobs: the contract accepts
+    // what it always accepted.
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "renderBatch",
+        "documents": [
+            {"html": "<p>a</p>", "size": ["100mm", "50mm"]}
+        ]
+    });
+    assert!(
+        validate_job(&job).is_ok(),
+        "a well-formed batch must still be accepted"
+    );
+}
+
+/// A render job with the extra field under test.
+fn job_with(field: &str, value: serde_json::Value) -> serde_json::Value {
+    let mut job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>"
+    });
+    job[field] = value;
+    job
+}
+
+#[test]
+fn a_field_of_the_wrong_type_is_refused_and_named() {
+    for (field, value) in [
+        ("waitForNetwork", json!("yes")),
+        ("baseDir", json!(42)),
+        ("margin", json!(true)),
+        ("size", json!(42)),
+    ] {
+        let (code, message) = refusal(&job_with(field, value));
+        assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+        assert!(
+            message.contains(field),
+            "the refusal must name the field it refused ({field}): {message}"
+        );
+    }
+}
+
+#[test]
+fn the_other_fields_are_refused_too() {
+    // The rest of the fields that carry a meaning: a wrong type is a
+    // refusal in every one of them, and the refusal names the field.
+    for (field, value) in [
+        ("html", json!(7)),
+        ("htmlFile", json!(7)),
+        ("js", json!("true")),
+        ("styles", json!("body{}")),
+        ("recycleEvery", json!("250")),
+        ("enginePolicy", json!(3)),
+    ] {
+        let (code, message) = refusal(&job_with(field, value));
+        assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+        assert!(
+            message.contains(field),
+            "the refusal must name the field it refused ({field}): {message}"
+        );
+    }
+}
+
+#[test]
+fn a_valid_job_keeps_its_meaning() {
+    // The refusal must not swallow the valid jobs: every field with the
+    // right type keeps what it means.
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>",
+        "baseDir": "/tmp",
+        "waitForNetwork": true,
+        "js": false,
+        "margin": "10mm",
+        "size": ["100mm", "50mm"],
+        "recycleEvery": 250,
+        "enginePolicy": "pinned",
+        "styles": [{"type": "css", "content": "body{color:red}"}]
+    });
+    let parsed = validate_job(&job).expect("a valid job must be accepted");
+    let rendered = match parsed {
+        yampdf::contract::job_contract::Job::Render(r) => r,
+        other => panic!("expected a render job, got {other:?}"),
+    };
+    assert_eq!(rendered.base_dir.as_deref(), Some("/tmp"), "the base directory keeps its meaning");
+    assert!(rendered.wait_for_network, "the network wait keeps its meaning");
+    assert_eq!(rendered.margin.as_deref(), Some("10mm"), "the margin keeps its meaning");
+    assert_eq!(rendered.recycle_every, Some(250), "the recycle count keeps its meaning");
+    assert_eq!(rendered.engine_policy, "pinned", "the engine policy keeps its meaning");
+    assert_eq!(rendered.styles.len(), 1, "the styles keep their meaning");
+}
+
+#[test]
+fn an_absent_field_keeps_its_default() {
+    // A field that is not there is not a wrong type: the defaults hold.
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "render",
+        "html": "<p>x</p>"
+    });
+    let parsed = validate_job(&job).expect("a job without optional fields must be accepted");
+    let rendered = match parsed {
+        yampdf::contract::job_contract::Job::Render(r) => r,
+        other => panic!("expected a render job, got {other:?}"),
+    };
+    assert_eq!(rendered.base_dir, None, "no base directory keeps the default");
+    assert!(!rendered.wait_for_network, "no network wait keeps the default");
+    assert_eq!(rendered.margin, None, "no margin keeps the default");
+    assert_eq!(rendered.recycle_every, None, "no recycle count keeps the default");
+    assert_eq!(rendered.engine_policy, "pinned", "no engine policy keeps the default");
+    assert!(rendered.styles.is_empty(), "no styles keeps the default");
+}
+
+#[test]
+fn the_repeat_and_compose_fields_are_refused_too() {
+    // The other operations carry fields of their own, and a wrong type is
+    // refused in them too.
+    let repeat = json!({
+        "contractVersion": 0,
+        "operation": "repeat",
+        "html": "<p>x</p>",
+        "repeat": {"count": "3"}
+    });
+    let (code, message) = refusal(&repeat);
+    assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+    assert!(message.contains("count"), "the refusal must name the field: {message}");
+
+    let compose = json!({
+        "contractVersion": 0,
+        "operation": "compose",
+        "inputs": "a.pdf",
+        "sheet": ["100mm", "50mm"]
+    });
+    let (code, message) = refusal(&compose);
+    assert_eq!(code, "INVALID_INPUT", "the refusal must carry the stable code");
+    assert!(message.contains("inputs"), "the refusal must name the field: {message}");
+}

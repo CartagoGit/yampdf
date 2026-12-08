@@ -1,0 +1,1154 @@
+// S3 — design system audit: token-based themes (brand PRIMARY keeps the five
+// policy hexes), custom animated dropdowns, themed scrollbars, real app logo,
+// owner footer with copyright + profile links. Static audits + pure-module
+// tests (no browser needed; the bundle is exercised by preview.spec.ts).
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
+import { profileIcon } from '../src/client/icons.ui.ts';
+import { readPreviewViewSource } from './view-source.helper.ts';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '../../..');
+const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const html = readPreviewViewSource();
+const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
+const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+
+interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
+class CdpClient {
+	private nextId = 1;
+	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+	readonly socket: WebSocket;
+
+	constructor(url: string) {
+		this.socket = new WebSocket(url);
+		this.socket.addEventListener('message', (event) => {
+			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (!message.id) return;
+			const request = this.pending.get(message.id);
+			if (!request) return;
+			this.pending.delete(message.id);
+			clearTimeout(request.timer);
+			request.resolve(message.result);
+		});
+	}
+
+	async ready(): Promise<void> {
+		if (this.socket.readyState === WebSocket.OPEN) return;
+		await new Promise<void>((resolve, reject) => {
+			this.socket.addEventListener('open', () => resolve(), { once: true });
+			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
+		});
+	}
+
+	fire(method: string, params: Record<string, unknown> = {}): void {
+		this.socket.send(JSON.stringify({ id: this.nextId++, method, params }));
+	}
+
+	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
+		const id = this.nextId++;
+		const promise = new Promise<CdpReply['result']>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new Error(`CDP ${method} timed out`));
+			}, 15000);
+			this.pending.set(id, { resolve, reject, timer });
+		});
+		this.socket.send(JSON.stringify({ id, method, params }));
+		return promise;
+	}
+
+	async evaluate(expression: string): Promise<unknown> {
+		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+		const exception = reply?.exceptionDetails;
+		if (exception) {
+			const source = expression.length > 320 ? `${expression.slice(0, 320)}…` : expression;
+			throw new Error(`${exception.exception?.description ?? exception.text ?? 'Browser evaluation failed'}\nSCRIPT: ${source}`);
+		}
+		return reply?.result?.value;
+	}
+
+	close(): void { this.socket.close(); }
+}
+
+let browserServer: PreviewServer | null = null;
+let browserProfile = '';
+let browserProcess: ReturnType<typeof Bun.spawn> | null = null;
+let browser: CdpClient | null = null;
+let browserDebuggerUrl = '';
+
+async function freshBrowserEvaluate(expression: string): Promise<unknown> {
+	const probe = new CdpClient(browserDebuggerUrl);
+	try {
+		await probe.ready();
+		return await probe.evaluate(expression);
+	} finally {
+		probe.close();
+	}
+}
+
+async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Promise<T> {
+	const deadline = Date.now() + timeoutMs;
+	let last: unknown;
+	while (Date.now() < deadline) {
+		try {
+			const value = await read();
+			if (value !== null) return value;
+		} catch (error) { last = error; }
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+beforeAll(async () => {
+	if (!existsSync(ENGINE)) {
+		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+	browserServer = await createPreviewServer({ port: 0 });
+}, 200000);
+
+afterAll(async () => {
+	browser?.close();
+	browserProcess?.kill();
+	if (browserProcess) await browserProcess.exited.catch(() => undefined);
+	browserServer?.stop();
+	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
+	if (browserProcess?.pid) {
+		expect(() => process.kill(browserProcess!.pid!, 0)).toThrow();
+	}
+});
+
+describe('themes are token-based (tanit aesthetic, logo palette)', () => {
+	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
+		expect(html).toContain('data-theme="brand"'); // default on <html>
+		const start = css.indexOf("[data-theme='brand']");
+		const end = css.indexOf("[data-theme='light']");
+		expect(start).toBeGreaterThan(-1);
+		expect(end).toBeGreaterThan(start);
+		const roots = css.slice(0, start).toUpperCase();
+		const brand = css.slice(start, end).toUpperCase();
+		for (const hex of ['#0A1E5E', '#3FE0D0', '#F7F0E3', '#2E6FD8', '#E63946']) {
+			expect(roots).toContain(hex);
+		}
+		expect(brand).toContain('--ACCENT: #7FD6CC');
+		expect(brand).toContain('--ACCENT-2: #7898C8');
+	});
+	test('light and dark themes exist besides brand', () => {
+		expect(css).toContain("[data-theme='light']");
+		expect(css).toContain("[data-theme='dark']");
+	});
+	test('component rules consume tokens, not hard-coded theme colors', () => {
+		expect(css).toContain('var(--panel)');
+		expect(css).toContain('var(--ink)');
+		expect(css).toContain('var(--accent)');
+		expect(css).toContain('var(--line)');
+		// tanit-style motion + radii tokens
+		expect(css).toContain('--motion-standard: cubic-bezier(.2, .9, .2, 1)');
+		expect(css).toContain('--radius-lg');
+		expect(css).toContain('--font-ui: "Ubuntu Condensed"');
+		expect(css).toContain('--font-display: "URW Palladio L"');
+		expect(css).toContain('--font-code: "Ubuntu Mono"');
+		expect(css).toContain('grid-template-columns: repeat(2, 132px)');
+		expect(css).toContain('color: var(--icon-idle)');
+		expect(css).toContain('color: var(--icon-active)');
+		expect(css).toContain('--viewer-bg: #D8DEDE');
+		expect(css).toContain('--viewer-grid: rgba(10, 30, 94, .08)');
+	});
+	test('transitions on interactive states + reduced-motion override', () => {
+		expect(css).toContain('.dd-btn:hover');
+		expect(css).toContain(':focus-visible');
+		expect(css).toContain('prefers-reduced-motion: reduce');
+		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
+	});
+});
+
+describe('custom animated dropdowns', () => {
+	test('menu opens/closes with opacity+transform transition and caret rotation', () => {
+		expect(css).toMatch(/\.dd-menu\s*{[^}]*transition:[^}]*opacity/s);
+		expect(css).toMatch(/\.dd\.open \.dd-menu\s*{[^}]*opacity: 1/s);
+		expect(css).toMatch(/\.dd\.open \.dd-caret\s*{[^}]*rotate\(180deg\)/s);
+	});
+	test('dropdown module: ARIA combobox, keyboard, groups, hidden native select', () => {
+		expect(dd).toContain("aria-haspopup', 'listbox'");
+		expect(dd).toContain("'ArrowDown'");
+		expect(dd).toContain("'Escape'");
+		expect(dd).toContain('HTMLOptGroupElement');
+		expect(dd).toContain("dispatchEvent(new Event('change'");
+		expect(css).toContain('select.dd-native { display: none; }');
+		expect(app).toContain('enhanceDropdown');
+	});
+	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
+		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
+			expect(html).toContain(`data-icon-src="${asset}"`);
+		}
+		expect(html).toContain('data-swatch="#7FD6CC"');
+		expect(html).toMatch(/data-technology-icon="html"[\s\S]{0,300}id="formatHtml"/);
+		expect(dd).toContain('technology-icon');
+		expect(dd).toContain("option.iconSrc.includes('/assets/preview/icons/')");
+		expect(css).toContain('.technology-icon {');
+		expect(css).toContain('-webkit-mask-image: var(--technology-icon-mask)');
+		expect(css).toContain('mask-image: var(--technology-icon-mask)');
+		expect(css).toContain('background-color: currentColor');
+		expect(css).not.toContain('filter: var(--tech-icon-filter)');
+		expect(css).not.toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
+		expect(css).toContain('.dd-option-swatch {');
+		for (const language of ['ts', 'js', 'web-ts', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(html).toContain('id="sdkBackendGroup"');
+		expect(html).toContain('id="sdkBrowserGroup"');
+		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
+	});
+});
+
+describe('themed scrollbars', () => {
+	test('Firefox + WebKit scrollbar styling uses theme tokens', () => {
+		expect(css).toContain('scrollbar-color: var(--thumb)');
+		expect(css).toContain('::-webkit-scrollbar-thumb');
+		expect(css).toMatch(/::-webkit-scrollbar-thumb:hover[^}]*--thumb-hover/);
+	});
+});
+
+describe('real app logo + owner footer', () => {
+	test('header shows the canonical app logo served in place', () => {
+		expect(html).toContain('<img class="app-logo" src="/favicon.svg"');
+		expect(html).toContain('rel="icon" href="/favicon.svg"');
+	});
+	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
+		expect(html).toContain('data-ui-icon="code"');
+		expect(html).toContain('data-ui-icon="eye"');
+		expect(html).toContain('id="templateList"');
+		expect(html).toContain('id="dataPresetList"');
+		expect(html).toContain('id="dataEditorJsonHl"');
+		expect(html).toContain('id="dataEditorCallbackHl"');
+		expect(html).toMatch(/class(?:Name)?="record-manager-layout"/);
+		expect(html).toContain('id="templateLoad"');
+		expect(html).toContain('id="templateDelete"');
+		expect(html).toContain('id="templateOverwrite"');
+		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
+		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4))');
+		expect(css).toContain('.data-item-row { grid-template-columns: 1fr 1fr');
+		expect(html).not.toContain('class="panel-index"');
+		expect(html).not.toMatch(/>0[12]<\/span>/);
+		expect(css).toContain('.panel-icon');
+		expect(css).toContain('.template-library-section');
+		expect(css).toContain('.template-quick-list');
+		expect(css).toContain('.template-quick-preview img');
+		expect(css).toContain('object-fit: cover');
+		expect(app).toContain('mediaArchivePreviewUrl');
+		expect(app).toContain('template-quick-preview');
+		expect(css).toContain('.panel-actions #render');
+		expect(css).toContain('.template-code-summary');
+		expect(css).toContain('.template-transfer-actions');
+	});
+	test('footer catalog: owner copyright + GitHub/npm/Docker/LinkedIn/portfolio links', () => {
+		expect(OWNER_NAME).toBe('Mario Cabrero Volarich');
+		const ids = PROFILE_LINKS.map((l) => l.id);
+		for (const id of ['github', 'npm', 'docker', 'linkedin', 'portfolio']) expect(ids).toContain(id);
+		expect(PROFILE_LINKS.find((l) => l.id === 'github')!.href).toBe('https://github.com/CartagoGit');
+		expect(PROFILE_LINKS.find((l) => l.id === 'npm')!.href).toContain('npmjs.com');
+		expect(PROFILE_LINKS.find((l) => l.id === 'docker')!.href).toContain('hub.docker.com');
+		expect(PROFILE_LINKS.find((l) => l.id === 'linkedin')!.href).toContain('linkedin.com/in/');
+		const docker = profileIcon('docker');
+		expect(docker).toContain('viewBox="0 0 1252 757.78"');
+		expect(docker).toContain('fill="currentColor"');
+		expect(docker).toContain('M1077.76,0c-75.81');
+		expect(docker).not.toContain('M13.983 11.078');
+		expect(css).not.toContain('.f-link--docker');
+		expect(css).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px/s);
+		const portfolio = profileIcon('portfolio');
+		expect(portfolio).toContain('profile-icon--cartago');
+		expect(portfolio).toContain('aria-hidden="true"');
+		expect(portfolio).not.toContain('<svg');
+		expect(css).toContain("mask: url('/branding/cartago-current.svg')");
+		expect(css).toContain('background: currentColor');
+	});
+	test('copyright line is bilingual and footer HTML is safe (noopener, aria)', () => {
+		expect(copyrightLine('en')).toContain(`© 2026 ${OWNER_NAME}`);
+		expect(copyrightLine('es')).toContain('Todos los derechos reservados');
+		const fh = footerHtml('es');
+		expect(fh).toContain('rel="noopener noreferrer"');
+		expect(fh).toContain('aria-label');
+		expect(fh).toContain('<svg');
+		expect(fh).toContain('Vista previa local · descarga directa');
+		expect(fh).toContain('id="health"');
+		expect(fh).toContain('f-session-status');
+		expect(fh).not.toContain('<script');
+	});
+	test('app wires the footer and re-renders it on language change', () => {
+		expect(html).toContain('id="appFooter"');
+		expect(app).toContain('footerHtml(lang)');
+		expect(css).toContain('.app-footer');
+		expect(css).toContain('.f-link:hover');
+	});
+});
+
+async function navigateBrowser(width: number, height: number): Promise<void> {
+	if (!browserServer) throw new Error('Browser harness unavailable');
+	browser?.close();
+	browserProcess?.kill();
+	if (browserProcess) await browserProcess.exited.catch(() => undefined);
+	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
+	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
+	const debugPort = 39000 + Math.floor(Math.random() * 1000);
+	browserProcess = Bun.spawn([
+		ENGINE,
+		'--headless',
+		'--no-sandbox',
+		'--disable-dev-shm-usage',
+		`--remote-debugging-port=${debugPort}`,
+		`--window-size=${width},${height}`,
+		`--user-data-dir=${browserProfile}`,
+		'about:blank',
+	], { stdout: 'ignore', stderr: 'ignore' });
+	const target = await waitFor(async () => {
+		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+		if (!response.ok) return null;
+		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
+	}, 30000);
+	const navigator = new CdpClient(target);
+	await navigator.ready();
+	navigator.fire('Runtime.enable');
+	navigator.fire('Runtime.evaluate', {
+		expression: `location.replace(${JSON.stringify(browserServer.url)}); true`,
+		returnByValue: true,
+	});
+	const loadedTarget = await waitFor(async () => {
+		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+		if (!response.ok) return null;
+		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page'
+			&& candidate.url.startsWith(browserServer!.url)
+			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
+	}, 30000);
+	browserDebuggerUrl = loadedTarget;
+	browser = navigator;
+	await waitFor(async () => {
+		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
+		return ready === true ? true : null;
+	}, 30000);
+}
+
+async function exerciseBrowserViewport(width: number, height: number, itemSize: [string, string]) {
+	await navigateBrowser(width, height);
+	const mediaCallback = "return { html: '<main><img src=\"' + asset('logo') + '\" style=\"width:20mm;height:20mm\"></main>', size: item.size };";
+	const importedCallback = 'return { html: "<main>" + item.name + "</main>", size: item.size };';
+	await browser!.evaluate(`window.__browserScenario = { state: 'running' };
+	((async () => {
+		const itemSize = ${JSON.stringify(itemSize)};
+		const checkpoint = (name) => { window.__browserStep = name; };
+		checkpoint('start');
+		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+		const waitFor = async (predicate, timeout = 15000) => {
+			const deadline = Date.now() + timeout;
+			while (Date.now() < deadline) {
+				if (predicate()) return;
+				await wait(25);
+			}
+			throw new Error('Page condition timed out');
+		};
+		const byId = (id) => document.getElementById(id);
+		const click = (id) => byId(id).click();
+		const setValue = (id, value) => {
+			const input = byId(id);
+			input.value = value;
+			input.dispatchEvent(new Event('input', { bubbles: true }));
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		const setSelect = (id, value) => {
+			const select = byId(id);
+			select.value = value;
+			select.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		const setChecked = (id, checked) => {
+			const input = byId(id);
+			input.checked = checked;
+			input.dispatchEvent(new Event('change', { bubbles: true }));
+		};
+		const firstRows = (selector) => [...document.querySelectorAll(selector)].map((button) => button.textContent.trim());
+		const dialogFits = (dialog) => {
+			const rect = dialog.getBoundingClientRect();
+			return rect.left >= 0 && rect.top >= 0 && rect.right <= innerWidth && rect.bottom <= innerHeight
+				&& dialog.scrollWidth <= dialog.clientWidth + 1;
+		};
+		const reachable = (ids) => {
+			for (const id of ids) {
+				const element = byId(id);
+				element.scrollIntoView({ block: 'center' });
+				const rect = element.getBoundingClientRect();
+				if (rect.left < 0 || rect.top < 0 || rect.right > innerWidth || rect.bottom > innerHeight) return false;
+			}
+			return true;
+		};
+		const statusStates = new Set();
+		const progressStates = new Set();
+		const captureStates = () => {
+			const footerState = byId('footerStatus')?.dataset.state;
+			const progressState = document.querySelector('.viewer-progress-border')?.dataset.state;
+			if (footerState) statusStates.add(footerState);
+			if (progressState) progressStates.add(progressState);
+		};
+		const stateObserver = new MutationObserver(captureStates);
+		stateObserver.observe(byId('footerStatusMount'), { attributes: true, childList: true, subtree: true });
+		stateObserver.observe(byId('viewerProgressMount'), { attributes: true, childList: true, subtree: true });
+		captureStates();
+		click('editorTabHtml');
+		byId('editorTabHtml').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true }));
+		await wait(40);
+		const editorTabPersists = localStorage.getItem('yampdf-editor-tab') === 'styles';
+		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
+			&& !byId('editorStylesPanel').hidden
+			&& byId('editorHtmlPanel').hidden;
+		const fourTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions']
+			.every((id) => Boolean(byId(id)));
+		const removedDeliverySurfacesAbsent = !byId('editorTabExport')
+			&& !byId('editorExportPanel')
+			&& !byId('saveDialog')
+			&& !byId('save')
+			&& !document.querySelector('.sdk-example');
+		const editorTabAnimation = getComputedStyle(byId('editorTabStyles'), '::after').transitionDuration;
+		const editorPanelAnimation = getComputedStyle(byId('editorStylesPanel')).animationName;
+		const statusInFooter = Boolean(byId('footerStatus')?.closest('.f-session-status')?.contains(byId('health')));
+		const healthRect = byId('health').getBoundingClientRect();
+		const footerStatusRect = byId('footerStatus').getBoundingClientRect();
+		const healthCenter = healthRect.top + healthRect.height / 2;
+		const footerStatusCenter = footerStatusRect.top + footerStatusRect.height / 2;
+		const footerStatusBesideHealth = Math.abs(healthCenter - footerStatusCenter) <= 2
+			&& footerStatusRect.left - healthRect.right >= 4
+			&& footerStatusRect.left - healthRect.right <= 12;
+		const footerBefore = byId('appFooter').getBoundingClientRect();
+		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
+		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
+		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
+		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
+		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
+		const headerControlsUnified = headerControlGap >= 3.5 && headerControlGap <= 8.5;
+		const isTransparent = (color) => color === 'transparent' || color === 'rgba(0, 0, 0, 0)';
+		const isBorderless = (style) => ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+			.every((side) => style[side] === '0px');
+		const appBar = document.querySelector('.app-bar');
+		const globalControls = document.querySelector('.global-controls');
+		const workspace = document.querySelector('.workspace');
+		const editorPanel = document.querySelector('.editor-panel');
+		const resultPanel = document.querySelector('.result-panel');
+		const mainChrome = [appBar, globalControls, workspace, editorPanel, resultPanel];
+		const mainChromeUnframed = mainChrome.every((element) => {
+			const style = getComputedStyle(element);
+			return isTransparent(style.backgroundColor)
+				&& isBorderless(style)
+				&& style.boxShadow === 'none'
+				&& style.backdropFilter === 'none';
+		});
+		const globalControlsTransparent = [...globalControls.querySelectorAll('.dd-btn')].every((button) => {
+			const style = getComputedStyle(button);
+			return isTransparent(style.backgroundColor) && isBorderless(style);
+		});
+		const editorRect = editorPanel.getBoundingClientRect();
+		const resultRect = resultPanel.getBoundingClientRect();
+		const panelsDoNotOverlap = editorRect.right <= resultRect.left + .5
+			|| editorRect.bottom <= resultRect.top + .5
+			|| resultRect.right <= editorRect.left + .5
+			|| resultRect.bottom <= editorRect.top + .5;
+		const viewerWorkspaceStyle = getComputedStyle(document.querySelector('.viewer-workspace'));
+		const viewerBackground = getComputedStyle(byId('viewer')).backgroundColor;
+		const proofingSurfaceDistinct = viewerBackground !== getComputedStyle(editorPanel).backgroundColor
+			&& (!isTransparent(viewerBackground) || !isTransparent(viewerWorkspaceStyle.backgroundColor) || !isBorderless(viewerWorkspaceStyle));
+		const technologyColor = getComputedStyle(byId('styleType').closest('.dd').querySelector('.technology-icon')).color;
+		const footerIconColor = getComputedStyle(document.querySelector('.f-link')).color;
+		const technologyColorShared = technologyColor === footerIconColor;
+		click('editorTabData');
+		await wait(40);
+		const runtimeRect = byId('sdkLang').closest('.dd').getBoundingClientRect();
+		const projectionEditorsRect = document.querySelector('.projection-editors').getBoundingClientRect();
+		const runtimeControlVisible = runtimeRect.width > 0
+			&& runtimeRect.height >= 28
+			&& runtimeRect.bottom <= projectionEditorsRect.top + 0.5;
+		const originalFetch = window.fetch.bind(window);
+		let draftProjectionCalls = 0;
+		let serverProjectionCalls = 0;
+		let finalRenderCalls = 0;
+		window.fetch = async (input, init) => {
+			const target = typeof input === 'string' ? input : input.url;
+			const path = new URL(String(target), location.href).pathname;
+			if (path === '/api/preview') draftProjectionCalls++;
+			if (path === '/api/projection') serverProjectionCalls++;
+			if (path === '/api/render' || path === '/api/projection') finalRenderCalls++;
+			return originalFetch(input, init);
+		};
+		const technologyPreloaded = Number(document.documentElement.dataset.technologyPreloads) === 9;
+		const inspectTechnologyMenu = (id) => {
+			const dropdown = byId(id).closest('.dd');
+			dropdown.querySelector('.dd-btn').click();
+			const icons = [...dropdown.querySelectorAll('.dd-option .technology-icon')];
+			const ready = icons.length >= 2 && icons.every((icon) => {
+				const style = getComputedStyle(icon);
+				return style.maskImage !== 'none' && style.filter === 'none' && Number.parseFloat(style.opacity) > 0.4;
+			});
+			dropdown.querySelector('.dd-btn').click();
+			return ready;
+		};
+		const sdkTechnologyMenuReady = inspectTechnologyMenu('sdkLang');
+		const languageDropdown = byId('lang').closest('.dd');
+		languageDropdown.querySelector('.dd-btn').click();
+		const nativeFlags = [...languageDropdown.querySelectorAll('.dd-option img')];
+		const flagIconsNative = nativeFlags.length >= 2 && nativeFlags.every((image) => image.tagName === 'IMG'
+			&& image.getAttribute('src').includes('/assets/preview/flags/')
+			&& getComputedStyle(image).filter === 'none');
+		languageDropdown.querySelector('.dd-btn').click();
+		click('editorTabStyles');
+		await wait(30);
+		const styleTechnologyMenuReady = inspectTechnologyMenu('styleType');
+		const technologyMarks = [
+			document.querySelector('[data-technology-icon="html"]'),
+			byId('styleType').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
+			byId('sdkLang').closest('.dd')?.querySelector('.dd-btn .technology-icon'),
+		];
+		const technologyIconsReady = technologyMarks.every((icon) => {
+			if (!icon) return false;
+			const style = getComputedStyle(icon);
+			return style.maskImage !== 'none' && style.filter === 'none' && style.width !== '0px' && style.height !== '0px';
+		});
+		const originalIconTheme = document.documentElement.dataset.theme;
+		const technologyThemeColors = {};
+		for (const theme of ['brand', 'light', 'dark']) {
+			document.documentElement.dataset.theme = theme;
+			technologyThemeColors[theme] = technologyMarks.map((icon) => {
+				const style = getComputedStyle(icon);
+				return { color: style.color, backgroundColor: style.backgroundColor, maskImage: style.maskImage, opacity: style.opacity };
+			});
+		}
+		document.documentElement.dataset.theme = originalIconTheme;
+		click('editorTabData');
+		await wait(30);
+		const dataEditorRect = byId('repeatData').getBoundingClientRect();
+		const projectionEditorRect = byId('repeatTemplate').getBoundingClientRect();
+		const projectionEditorsVisible = dataEditorRect.width > 0 && dataEditorRect.height >= 150
+			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
+			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
+		setChecked('repeatEnabled', true);
+		const validDataJson = '[{"name":"Viewport"}]';
+		const validProjectionSource = "return { html: '<main>Viewport projected</main>' };";
+		setValue('repeatData', '{');
+		await wait(750);
+		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
+			&& byId('projectionValidation').classList.contains('error');
+		setValue('repeatData', validDataJson);
+		setSelect('sdkLang', 'web-ts');
+		await wait(650);
+		await waitFor(() => draftProjectionCalls > 0, 5000);
+		const browserProjectionAutoRuns = draftProjectionCalls > 0;
+		setSelect('sdkLang', 'ts');
+		setValue('repeatTemplate', validProjectionSource);
+		await waitFor(() => !byId('runProjection').hidden && byId('projectionValidation').classList.contains('valid'), 5000);
+		const serverCallsBefore = serverProjectionCalls;
+		click('runProjection');
+		await waitFor(() => serverProjectionCalls > serverCallsBefore && !byId('runProjection').disabled, 10000);
+		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
+
+		checkpoint('template');
+		click('editorTabOptions');
+		await wait(30);
+		const templateControl = byId('examples');
+		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
+		const renderRect = byId('render').getBoundingClientRect();
+		const templateGalleryItems = [...byId('templateQuickList').querySelectorAll('button')];
+		const templateGalleryImages = [...byId('templateQuickList').querySelectorAll('img')];
+		await waitFor(() => templateGalleryItems.length === 18 && templateGalleryImages.length >= 12
+			&& templateGalleryImages.every((image) => image.complete && image.naturalWidth > 0), 5000);
+		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
+		const templateGalleryRenderable = templateGalleryItems.every((button) => {
+			const rect = button.getBoundingClientRect();
+			const preview = button.querySelector('.template-quick-preview').getBoundingClientRect();
+			const copy = button.querySelector('.template-quick-copy').getBoundingClientRect();
+			return rect.width > 0 && rect.height >= 76 && preview.width >= 88 && copy.right <= rect.right + 0.5;
+		});
+		const templateLibraryVisible = !templateControl.hidden
+			&& templateControl.closest('.editor-header-actions')
+			&& templateGalleryRenderable
+			&& templateControlRect.right <= renderRect.left + 0.5;
+		const templateFrameBefore = byId('render').getBoundingClientRect();
+		const templateSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			repeatEnabled: byId('repeatEnabled').checked,
+			repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
+			count: byId('repeatCount').value,
+		};
+		setValue('html', '<main>Viewport actual</main>');
+		setValue('css', '@page{size:A5;margin:5mm}main{color:#0A1E5E}');
+		const templateDirtyVisible = !byId('templateDirtyBadge').hidden
+			&& /modified|modific/i.test(byId('templateDirtyBadge').title);
+		const templateFrameAfterDirty = byId('render').getBoundingClientRect();
+		const templateDirtyNoShift = Math.abs(templateFrameAfterDirty.left - templateFrameBefore.left) < 0.5
+			&& Math.abs(templateFrameAfterDirty.top - templateFrameBefore.top) < 0.5
+			&& Math.abs(templateFrameAfterDirty.width - templateFrameBefore.width) < 0.5;
+		click('saveExample');
+		await wait(30);
+		const templateActualFirst = byId('templateList').firstElementChild.textContent.trim();
+		const templateFits = dialogFits(byId('exampleDialog'));
+		setValue('exampleName', 'Viewport template');
+		click('exampleConfirm');
+		click('saveExample');
+		await wait(20);
+		const templateSavedRow = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport template'));
+		templateSavedRow.click();
+		const templateModalSnapshot = {
+			data: byId('templateDataPreview').textContent,
+			projection: byId('templateProjectionPreview').textContent,
+			count: byId('templateDataCount').textContent,
+			runtime: byId('templateRuntimeLabel').textContent,
+		};
+		const templateModalComplete = templateModalSnapshot.data.trim().length > 0
+			&& templateModalSnapshot.projection.trim().length > 0
+			&& Number(templateModalSnapshot.count) > 0
+			&& templateModalSnapshot.runtime.includes(templateSnapshot.runtime);
+		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
+		click('templateLoad');
+		await wait(60);
+		const templateRestoredSnapshot = {
+			data: byId('repeatData').value,
+			projection: byId('repeatTemplate').value,
+			runtime: byId('sdkLang').value,
+			repeatEnabled: byId('repeatEnabled').checked,
+			repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
+			count: byId('repeatCount').value,
+		};
+		const templateSnapshotRestored = templateRestoredSnapshot.data === templateSnapshot.data
+			&& templateRestoredSnapshot.projection === templateSnapshot.projection
+			&& templateRestoredSnapshot.runtime === templateSnapshot.runtime
+			&& templateRestoredSnapshot.repeatEnabled === templateSnapshot.repeatEnabled
+			&& templateRestoredSnapshot.repeatOrder === templateSnapshot.repeatOrder
+			&& templateRestoredSnapshot.count === templateSnapshot.count;
+		click('saveExample');
+		await wait(20);
+		byId('templateList').firstElementChild.click();
+		setValue('exampleName', 'viewport template');
+		click('exampleConfirm');
+		const templateCollision = byId('exampleDialog').open && /already exists|ya existe/i.test(byId('templateTransferStatus').textContent);
+		byId('templateOverwrite').checked = true;
+		click('exampleConfirm');
+		await wait(30);
+		click('saveExample');
+		const templateArchive = {
+			format: 'yampdf-templates',
+			version: 1,
+			templates: [{ name: { en: 'Imported viewport', es: 'Importada viewport' }, html: '<main>Imported viewport</main>', css: 'main{color:#E63946}', styleType: 'css', size: 'A5' }],
+		};
+		const templateTransfer = new DataTransfer();
+		templateTransfer.items.add(new File([JSON.stringify(templateArchive)], 'template.json', { type: 'application/json' }));
+		Object.defineProperty(byId('importTemplatesFile'), 'files', { value: templateTransfer.files, configurable: true });
+		byId('importTemplatesFile').dispatchEvent(new Event('change', { bubbles: true }));
+		await wait(80);
+		const templateImportApplied = !byId('exampleDialog').open && byId('html').value.includes('Imported viewport');
+		click('saveExample');
+		const importedTemplate = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Imported viewport'));
+		importedTemplate.click();
+		click('templateDelete');
+		const templateDeleteWorked = ![...byId('templateList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported viewport'));
+		click('exampleCancel');
+		checkpoint('data');
+		click('editorTabData');
+		await wait(30);
+		const activeTemplateId = byId('examples').value;
+		setSelect('examples', '');
+		await waitFor(() => byId('repeatPreset').options.length >= 6, 5000);
+		const dataAllForUndefined = byId('repeatPreset').options.length >= 6;
+		setSelect('examples', activeTemplateId);
+		await waitFor(() => !byId('render').disabled && byId('repeatPreset').options.length === 1, 10000);
+
+		setChecked('repeatEnabled', true);
+		const dataSelectorRect = byId('repeatPreset').closest('.dd').getBoundingClientRect();
+		const dataManagerRect = byId('manageData').getBoundingClientRect();
+		const dataManagerAdjacent = dataManagerRect.left >= dataSelectorRect.right
+			&& dataManagerRect.left - dataSelectorRect.right <= 10;
+		const dataOptionIds = [...byId('repeatPreset').options].map((option) => option.value);
+		const dataFilteredToTemplate = dataOptionIds.length === 1 && dataOptionIds[0] === 'custom';
+		const dataPreviewReadable = byId('dataPresetPreview').textContent.trim().length > 20;
+		click('manageData');
+		await wait(30);
+		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
+		const dataUndefinedName = byId('dataPresetName').value === ''
+			&& /undefined|sin definir/i.test(byId('dataPresetName').placeholder);
+		const dataFits = dialogFits(byId('dataDialog'));
+		const dataPresetRows = [...byId('dataPresetList').querySelectorAll('button')];
+		const dataLibraryComplete = dataPresetRows.length >= 1
+			&& /undefined|sin definir/i.test(dataPresetRows[0].textContent.trim());
+		const modalDataRect = byId('dataEditorJson').getBoundingClientRect();
+		const modalProjectionRect = byId('dataEditorCallback').getBoundingClientRect();
+		const modalProjectionEditorsStacked = modalDataRect.height >= 150
+			&& modalProjectionRect.height >= 150
+			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
+		const modalRows = [
+			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
+			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
+		];
+		const modalActionsConsistent = modalRows.every(({ dialog, cancel, confirm, transfers }) => {
+			const actions = byId(dialog).querySelector('.modal-actions');
+			const start = actions?.querySelector('.modal-actions-start');
+			const end = actions?.querySelector('.modal-actions-end');
+			return Boolean(actions && start && end
+				&& byId(cancel).closest('.modal-actions-end')
+				&& byId(cancel).classList.contains('modal-action-cancel')
+				&& byId(confirm).closest('.modal-actions-end')
+				&& byId(confirm).classList.contains('modal-action-confirm')
+				&& transfers.every((id) => byId(id).closest('.modal-actions-start')));
+		});
+		const modalScrollsIsolated = ['exampleDialog', 'dataDialog'].every((id) => {
+			const layout = byId(id).querySelector('.record-manager-layout');
+			const list = byId(id).querySelector('.record-list');
+			const itemControls = byId(id).querySelector('.data-item-controls');
+			return getComputedStyle(layout).overflowY === 'auto'
+				&& !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)
+				&& (!itemControls || !['auto', 'scroll'].includes(getComputedStyle(itemControls).overflowY));
+		});
+		setValue('dataEditorJson', JSON.stringify([{ name: 'Viewport row' }], null, 2));
+		const row = byId('dataItemControls').querySelector('.data-item-row');
+		const numbers = row.querySelectorAll('input[type="number"]');
+		numbers[0].value = itemSize[0].replace(/[^0-9.]/g, '');
+		numbers[0].dispatchEvent(new Event('change', { bubbles: true }));
+		numbers[1].value = itemSize[1].replace(/[^0-9.]/g, '');
+		numbers[1].dispatchEvent(new Event('change', { bubbles: true }));
+		const unit = row.querySelectorAll('select')[1];
+		unit.value = itemSize[0].replace(/[0-9.]/g, '');
+		unit.dispatchEvent(new Event('change', { bubbles: true }));
+		const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M8AAAQBAgDg4uQ0AAAAAElFTkSuQmCC'), (character) => character.charCodeAt(0));
+		const mediaTransfer = new DataTransfer();
+		mediaTransfer.items.add(new File([png], 'logo.png', { type: 'image/png' }));
+		Object.defineProperty(byId('mediaFile'), 'files', { value: mediaTransfer.files, configurable: true });
+		byId('mediaFile').dispatchEvent(new Event('change', { bubbles: true }));
+		checkpoint('media');
+		await waitFor(() => byId('mediaAssets').querySelector('.media-asset'));
+		const imageSelect = byId('dataItemControls').querySelector('select');
+		imageSelect.value = imageSelect.options[1].value;
+		imageSelect.dispatchEvent(new Event('change', { bubbles: true }));
+		const mediaAssigned = JSON.parse(byId('dataEditorJson').value)[0].image?.startsWith('media-') || false;
+		setValue('dataEditorCallback', ${JSON.stringify(mediaCallback)});
+		setValue('dataPresetName', 'Viewport data');
+		click('dataConfirm');
+		await wait(30);
+		click('manageData');
+		await wait(20);
+		const dataSavedRow = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Viewport data'));
+		dataSavedRow.click();
+		const dataSavedSelection = byId('dataPresetName').value.includes('Viewport data')
+			&& byId('dataEditorJson').value.includes('Viewport row');
+		const dataActionsReachable = reachable(['dataConfirm', 'dataLoad', 'dataDelete', 'exportDataPresets', 'importDataPresets']);
+		byId('dataPresetList').firstElementChild.click();
+		setValue('dataPresetName', 'viewport data');
+		click('dataConfirm');
+		const dataCollision = byId('dataDialog').open && /already exists|ya existe/i.test(byId('dataTransferStatus').textContent);
+		byId('dataOverwrite').checked = true;
+		click('dataConfirm');
+		await wait(30);
+		click('manageData');
+		const dataArchive = {
+			format: 'yampdf-data-presets',
+			version: 1,
+			presets: [{ name: { en: 'Imported data', es: 'Datos importados' }, data: [{ name: 'Imported item', size: itemSize }], callback: ${JSON.stringify(importedCallback)} }],
+		};
+		const dataTransfer = new DataTransfer();
+		dataTransfer.items.add(new File([JSON.stringify(dataArchive)], 'data.json', { type: 'application/json' }));
+		Object.defineProperty(byId('importDataPresetsFile'), 'files', { value: dataTransfer.files, configurable: true });
+		byId('importDataPresetsFile').dispatchEvent(new Event('change', { bubbles: true }));
+		await wait(80);
+		const dataImportApplied = !byId('dataDialog').open && JSON.parse(byId('repeatData').value)[0].size[0] === itemSize[0];
+		click('manageData');
+		const importedData = [...byId('dataPresetList').querySelectorAll('button')].find((button) => button.textContent.includes('Imported data'));
+		importedData.click();
+		click('dataDelete');
+		const dataDeleteWorked = ![...byId('dataPresetList').querySelectorAll('button')].some((button) => button.textContent.includes('Imported data'));
+		click('dataCancel');
+		checkpoint('render');
+
+		const finalRenderCallsBefore = finalRenderCalls;
+		click('render');
+		await waitFor(() => finalRenderCalls > finalRenderCallsBefore
+			&& !byId('render').classList.contains('is-busy')
+			&& !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled')
+			&& !byId('measurementState').hidden
+			&& document.querySelector('#pages canvas'));
+		const inspect = await fetch('/api/inspect').then((response) => response.json());
+		const canvas = document.querySelector('#pages canvas');
+		const frameBefore = byId('viewer').getBoundingClientRect();
+		const widthBefore = canvas.getBoundingClientRect().width;
+		const zoomStart = performance.now();
+		click('zoomIn');
+		const zoomCanvasStable = document.querySelector('#pages canvas') === canvas;
+		const zoomGeometryImmediate = document.querySelector('#pages canvas').getBoundingClientRect().width > widthBefore + 0.5;
+		const zoomResponseMs = performance.now() - zoomStart;
+		const frameAfter = byId('viewer').getBoundingClientRect();
+		const frameStable = Math.abs(frameAfter.left - frameBefore.left) < 0.5
+			&& Math.abs(frameAfter.top - frameBefore.top) < 0.5
+			&& Math.abs(frameAfter.width - frameBefore.width) < 0.5
+			&& Math.abs(frameAfter.height - frameBefore.height) < 0.5;
+		click('fitPageHeight');
+		click('fitWidth');
+		click('fitAllPages');
+		click('fitWidth');
+		await wait(20);
+		const repeatedFitCanvas = document.querySelector('#pages canvas');
+		const pixels = repeatedFitCanvas.getContext('2d').getImageData(0, 0, Math.min(120, repeatedFitCanvas.width), Math.min(120, repeatedFitCanvas.height)).data;
+		let nonWhite = 0;
+		for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
+		const repeatedFitNonBlank = nonWhite > 0;
+		for (let index = 0; index < 20; index++) click('zoomIn');
+		const zoomMaxBounded = byId('zoomLevel').textContent === '400%' && byId('zoomIn').disabled;
+		for (let index = 0; index < 20; index++) click('zoomOut');
+		const zoomMinBounded = byId('zoomLevel').textContent === '100%'
+			&& byId('pages').dataset.fitMode === 'document-height'
+			&& byId('zoomOut').disabled;
+		click('fitPageHeight');
+		const pageHeightMode = byId('pages').dataset.fitMode === 'page-height';
+		click('fitAllPages');
+		const allPagesMode = byId('pages').dataset.fitMode === 'document-height';
+		click('fitWidth');
+		const widthMode = byId('pages').dataset.fitMode === 'width';
+		const boundCanvas = document.querySelector('#pages canvas');
+		const zoomBoundsNonBlank = boundCanvas && boundCanvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
+		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		setValue('css', 'main{color:#2E6FD8}');
+		await wait(1300);
+		const draftLabel = byId('measurementState').textContent;
+		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		const finalExportReady = !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled');
+		const exportControlsMirrorSession = finalExportReady;
+		const inlinePdf = await fetch('/api/pdf');
+		const downloadPdf = await fetch('/api/pdf?download=1');
+		const inlineBytes = new Uint8Array(await inlinePdf.arrayBuffer());
+		const downloadBytes = new Uint8Array(await downloadPdf.arrayBuffer());
+		const finalExportBytesValid = inlinePdf.status === 200 && downloadPdf.status === 200
+			&& inlineBytes.length > 4 && downloadBytes.length > 4
+			&& String.fromCharCode(...inlineBytes.slice(0, 4)) === '%PDF'
+			&& String.fromCharCode(...downloadBytes.slice(0, 4)) === '%PDF'
+			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
+		const browserFetch = window.fetch.bind(window);
+		let simulatedProjectionCalls = 0;
+		window.fetch = async (input, init) => {
+			const target = typeof input === 'string' ? input : input.url;
+			if (String(target).endsWith('/api/projection')) {
+				simulatedProjectionCalls++;
+				return new Response(JSON.stringify({ ok: false, code: 'SIMULATED' }), {
+					status: 500,
+					headers: { 'content-type': 'application/json' },
+				});
+			}
+			return browserFetch(input, init);
+		};
+		click('render');
+		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 10000);
+		window.fetch = browserFetch;
+		const projectionFailureExportReady = !byId('openPdf').classList.contains('disabled')
+			&& !byId('downloadPdf').classList.contains('disabled');
+		captureStates();
+		await wait(30);
+		captureStates();
+		const footerAfter = byId('appFooter').getBoundingClientRect();
+		const viewerAfter = document.querySelector('.viewer-workspace').getBoundingClientRect();
+		const footerStatusStable = Math.abs(footerBefore.width - footerAfter.width) < 0.5
+			&& Math.abs(footerBefore.height - footerAfter.height) < 0.5;
+		const viewerStatusStable = Math.abs(viewerBefore.width - viewerAfter.width) < 0.5
+			&& Math.abs(viewerBefore.height - viewerAfter.height) < 0.5;
+		const footerStatus = byId('footerStatus');
+		const progress = document.querySelector('.viewer-progress-border');
+		const originalTheme = document.documentElement.dataset.theme;
+		const originalFooterClass = footerStatus.className;
+		const originalProgressClass = progress.className;
+		const noTransition = document.createElement('style');
+		noTransition.textContent = '* { transition: none !important; }';
+		document.head.append(noTransition);
+		const themeStateStyles = {};
+		for (const theme of ['brand', 'light', 'dark']) {
+			document.documentElement.dataset.theme = theme;
+			themeStateStyles[theme] = {};
+			for (const kind of ['idle', 'busy', 'ok', 'error']) {
+				footerStatus.className = 'footer-status-badge ' + kind;
+				progress.className = 'viewer-progress-border ' + kind;
+				const badgeStyle = getComputedStyle(footerStatus);
+				const progressStyle = getComputedStyle(progress);
+				themeStateStyles[theme][kind] = {
+					badgeColor: badgeStyle.color,
+					progressOpacity: progressStyle.opacity,
+					progressAnimation: progressStyle.animationName,
+				};
+			}
+		}
+		document.documentElement.dataset.theme = originalTheme;
+		footerStatus.className = originalFooterClass;
+		progress.className = originalProgressClass;
+		noTransition.remove();
+		stateObserver.disconnect();
+		checkpoint('done');
+		return {
+			viewport: [innerWidth, innerHeight],
+			editorTabPersists,
+			editorTabsKeyboard,
+			fourTabsPresent,
+			removedDeliverySurfacesAbsent,
+			editorTabAnimation,
+			editorPanelAnimation,
+			exportControlsMirrorSession,
+			statusInFooter,
+			footerStatusBesideHealth,
+			progressIsOverlay,
+			headerControlGap,
+			headerControlsUnified,
+			mainChromeUnframed,
+			globalControlsTransparent,
+			panelsDoNotOverlap,
+			proofingSurfaceDistinct,
+			technologyColorShared,
+			footerStatusStable,
+			viewerStatusStable,
+			themeStateStyles,
+			runtimeControlVisible,
+			projectionEditorsVisible,
+			invalidProjectionBlocksDraft,
+			browserProjectionAutoRuns,
+			serverProjectionExplicit,
+			technologyPreloaded,
+			technologyIconsReady,
+			sdkTechnologyMenuReady,
+			styleTechnologyMenuReady,
+			flagIconsNative,
+			technologyThemeColors,
+			statusStates: [...statusStates].sort(),
+			progressStates: [...progressStates].sort(),
+			noPageOverflow: document.body.scrollWidth <= innerWidth,
+			templateActualFirst,
+			templateFits,
+			templateGalleryCount: templateGalleryItems.length,
+			templateGalleryImageFloor,
+			templateGalleryRenderable,
+			templateLibraryVisible,
+			templateDirtyVisible,
+			templateDirtyNoShift,
+			templateModalComplete,
+			templateModalSnapshot,
+			templateSnapshot,
+			templateSnapshotRestored,
+			templateRestoredSnapshot,
+			templateActionsReachable,
+			templateCollision,
+			templateImportApplied,
+			templateDeleteWorked,
+			dataActualFirst,
+			dataUndefinedName,
+			dataLibraryComplete,
+			dataManagerAdjacent,
+			dataAllForUndefined,
+			dataFilteredToTemplate,
+			dataPreviewReadable,
+			dataSavedSelection,
+			dataFits,
+			modalProjectionEditorsStacked,
+			dataActionsReachable,
+			modalActionsConsistent,
+			modalScrollsIsolated,
+			dataCollision,
+			dataImportApplied,
+			dataDeleteWorked,
+			mediaAssigned,
+			inspect,
+			finalDocumentDiagnostic: {
+				data: byId('repeatData').value,
+				projection: byId('repeatTemplate').value,
+				runtime: byId('sdkLang').value,
+				repeatEnabled: byId('repeatEnabled').checked,
+				repeatOrder: byId('repeatOrderInterleaved').checked ? 'interleaved' : 'sequential',
+				size: byId('size').value,
+				template: byId('examples').value,
+				preset: byId('repeatPreset').value,
+			},
+			nonWhite,
+			zoomResponseMs,
+			zoomCanvasStable,
+			zoomGeometryImmediate,
+			frameStable,
+			repeatedFitNonBlank,
+			zoomMaxBounded,
+			zoomMinBounded,
+			pageHeightMode,
+			allPagesMode,
+			widthMode,
+			zoomBoundsNonBlank,
+			finalRows,
+			draftLabel,
+			draftRows,
+			finalExportReady,
+			finalExportBytesValid,
+			projectionFailureExportReady,
+			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
+		};
+	})()).then(
+		(result) => { window.__browserScenario = { state: 'done', result }; },
+		(error) => { window.__browserScenario = { state: 'error', message: String(error?.message ?? error), stack: String(error?.stack ?? '') }; },
+	);
+	true;`);
+	const deadline = Date.now() + 90000;
+	while (Date.now() < deadline) {
+		const scenario = await freshBrowserEvaluate('window.__browserScenario') as { state?: string; result?: unknown; message?: string; stack?: string } | undefined;
+		if (scenario?.state === 'done') return scenario.result;
+		if (scenario?.state === 'error') throw new Error(`${scenario.message ?? 'Browser scenario failed'}\n${scenario.stack ?? ''}`);
+		await new Promise((resolve) => setTimeout(resolve, 50));
+	}
+	throw new Error('Browser scenario timed out while polling result');
+}
+
+describe('browser acceptance at 1440px and 390px', () => {
+	for (const [width, height, size] of [
+		[1440, 900, ['74mm', '52mm']],
+		[390, 844, ['50mm', '30mm']],
+	] as const) {
+		test(`${width}px template/data studio is operable and preserves real measurements`, async () => {
+			const result = await exerciseBrowserViewport(width, height, [...size]);
+			expect(result).toMatchObject({
+				viewport: [width, height],
+				editorTabPersists: true,
+				editorTabsKeyboard: true,
+				fourTabsPresent: true,
+				removedDeliverySurfacesAbsent: true,
+				exportControlsMirrorSession: true,
+				statusInFooter: true,
+				footerStatusBesideHealth: true,
+				progressIsOverlay: true,
+				headerControlsUnified: true,
+				mainChromeUnframed: true,
+				globalControlsTransparent: true,
+				panelsDoNotOverlap: true,
+				proofingSurfaceDistinct: true,
+				technologyColorShared: true,
+				footerStatusStable: true,
+				viewerStatusStable: true,
+				runtimeControlVisible: true,
+				projectionEditorsVisible: true,
+				invalidProjectionBlocksDraft: true,
+				browserProjectionAutoRuns: true,
+				serverProjectionExplicit: true,
+				technologyPreloaded: true,
+				technologyIconsReady: true,
+				sdkTechnologyMenuReady: true,
+				styleTechnologyMenuReady: true,
+				flagIconsNative: true,
+				noPageOverflow: true,
+				templateActualFirst: 'Actual',
+				templateFits: true,
+				templateGalleryCount: 18,
+				templateGalleryImageFloor: true,
+				templateGalleryRenderable: true,
+				templateLibraryVisible: true,
+				templateDirtyVisible: true,
+				templateDirtyNoShift: true,
+				templateModalComplete: true,
+				templateSnapshotRestored: true,
+				templateActionsReachable: true,
+				templateCollision: true,
+				templateImportApplied: true,
+				templateDeleteWorked: true,
+				dataActualFirst: 'Undefined',
+				dataUndefinedName: true,
+				dataLibraryComplete: true,
+				dataManagerAdjacent: true,
+				dataAllForUndefined: true,
+				dataFilteredToTemplate: true,
+				dataPreviewReadable: true,
+				dataSavedSelection: true,
+				dataFits: true,
+				modalProjectionEditorsStacked: true,
+				dataActionsReachable: true,
+				modalActionsConsistent: true,
+				modalScrollsIsolated: true,
+				dataCollision: true,
+				dataImportApplied: true,
+				dataDeleteWorked: true,
+				mediaAssigned: true,
+				finalExportReady: true,
+				finalExportBytesValid: true,
+				projectionFailureExportReady: true,
+				draftMatchesFinal: true,
+			});
+			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
+			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(100);
+			expect(result).toMatchObject({
+				zoomCanvasStable: true,
+				zoomGeometryImmediate: true,
+				frameStable: true,
+				repeatedFitNonBlank: true,
+				zoomMaxBounded: true,
+				zoomMinBounded: true,
+				pageHeightMode: true,
+				allPagesMode: true,
+				widthMode: true,
+				zoomBoundsNonBlank: true,
+			});
+			expect((result as { statusStates: string[] }).statusStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
+			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
+			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');
+			expect((result as { editorPanelAnimation: string }).editorPanelAnimation).toContain('editor-view-in');
+			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
+			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
+			for (const theme of ['brand', 'light', 'dark']) {
+				expect(themeStateStyles[theme]).toHaveProperty('idle');
+				for (const kind of ['idle', 'busy', 'ok', 'error']) {
+					expect(themeStateStyles[theme]![kind]!.badgeColor).not.toBe('');
+				}
+				expect(technologyThemeColors[theme]).toHaveLength(3);
+				for (const style of technologyThemeColors[theme]!) {
+					expect(style.maskImage).not.toBe('none');
+					expect(style.backgroundColor).toBe(style.color);
+					expect(Number.parseFloat(style.opacity)).toBeGreaterThan(.4);
+				}
+			expect(Number(themeStateStyles[theme]!.idle!.progressOpacity)).toBe(0);
+			expect(Number(themeStateStyles[theme]!.busy!.progressOpacity)).toBe(1);
+			expect(Number(themeStateStyles[theme]!.ok!.progressOpacity)).toBeCloseTo(.42, 2);
+			expect(Number(themeStateStyles[theme]!.error!.progressOpacity)).toBeCloseTo(.9, 2);
+			expect(themeStateStyles[theme]!.busy!.progressAnimation).toContain('viewer-border-progress');
+			}
+			const box = (result as { inspect: { boxesMm: { w: number; h: number }[] } }).inspect.boxesMm[0]!;
+			const expectedWidth = Number.parseFloat(size[0]);
+			const expectedHeight = Number.parseFloat(size[1]);
+			expect(Math.abs(box.w - expectedWidth), JSON.stringify((result as { finalDocumentDiagnostic: unknown }).finalDocumentDiagnostic)).toBeLessThan(0.5);
+			expect(Math.abs(box.h - expectedHeight)).toBeLessThan(0.5);
+			expect((result as { draftLabel: string }).draftLabel).toMatch(/Previous final|Generación final anterior/);
+		}, 120000);
+	}
+
+	test('short desktop viewport scrolls instead of collapsing the Preact workspace', async () => {
+		await navigateBrowser(1024, 180);
+		const result = await browser!.evaluate(`(() => {
+			const workspace = document.querySelector('.workspace').getBoundingClientRect();
+			const shell = document.querySelector('.app-shell').getBoundingClientRect();
+			const appBarStyle = getComputedStyle(document.querySelector('.app-bar'));
+			const bodyStyle = getComputedStyle(document.body);
+			return {
+				workspaceHeight: workspace.height,
+				scrollHeight: document.documentElement.scrollHeight,
+				viewportHeight: innerHeight,
+				bodyOverflowY: bodyStyle.overflowY,
+				appBarPosition: appBarStyle.position,
+				shellHeight: shell.height,
+				stylesheetLoaded: [...document.styleSheets].some((sheet) => sheet.href?.endsWith('/style.css') && sheet.cssRules.length > 0),
+			};
+		})()`);
+		expect(result).toMatchObject({
+			bodyOverflowY: 'auto',
+			appBarPosition: 'relative',
+			stylesheetLoaded: true,
+		});
+		expect((result as { workspaceHeight: number }).workspaceHeight).toBeGreaterThanOrEqual(480);
+		expect((result as { workspaceHeight: number }).workspaceHeight).toBeLessThanOrEqual(482);
+		expect((result as { scrollHeight: number; viewportHeight: number }).scrollHeight).toBeGreaterThan((result as { viewportHeight: number }).viewportHeight);
+		expect((result as { shellHeight: number }).shellHeight).toBeGreaterThanOrEqual(700);
+	}, 30000);
+});

@@ -1,0 +1,124 @@
+{
+  "$comment": "Component registry \u2014 the single source of truth for what YamPdf publishes, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "schemaVersion": 1,
+  "components": {
+    "core": {
+      "title": "YamPdf Rust core",
+      "path": "core",
+      "kind": "rust",
+      "registry": "crates.io",
+      "manifest": "core/Cargo.toml",
+      "versionField": "package.version",
+      "tagPrefix": "core/v",
+      "dependsOn": [],
+      "publishable": true,
+      "publicApi": [
+        "core/src/lib.rs",
+        "core/include/yampdf.h"
+      ],
+      "contract": [
+        "core/contract/job.schema.json",
+        "core/src/transport"
+      ],
+      "validations": [
+        "cargo-test",
+        "fixtures",
+        "pdf-parity",
+        "planner-parity"
+      ]
+    },
+    "ts": {
+      "title": "YamPdf TypeScript/JavaScript binding",
+      "path": "bindings/ts",
+      "kind": "typescript",
+      "registry": "npm",
+      "manifest": "bindings/ts/package.json",
+      "versionField": "version",
+      "tagPrefix": "ts/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "bindings/ts/src/index.ts",
+        "bindings/ts/src/version.service.ts"
+      ],
+      "validations": [
+        "ts-suite",
+        "node-smoke",
+        "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
+      ]
+    },
+    "python": {
+      "title": "YamPdf Python binding",
+      "path": "bindings/python",
+      "kind": "python",
+      "registry": "pypi",
+      "manifest": "bindings/python/pyproject.toml",
+      "versionField": "project.version",
+      "tagPrefix": "python/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "bindings/python/src/yampdf/client.py"
+      ],
+      "validations": [
+        "python-suite",
+        "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
+      ]
+    },
+    "php": {
+      "title": "YamPdf PHP binding",
+      "path": "bindings/php",
+      "kind": "php",
+      "registry": "packagist",
+      "manifest": "bindings/php/composer.json",
+      "versionField": "version",
+      "tagPrefix": "php/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": true,
+      "publicApi": [
+        "bindings/php/src/Client.php",
+        "bindings/php/src/functions.php",
+        "bindings/php/src/VersionConstant.php"
+      ],
+      "validations": [
+        "php-suite",
+        "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
+      ]
+    },
+    "preview": {
+      "title": "YamPdf preview inspector (developer app, never published)",
+      "path": "apps/preview",
+      "kind": "typescript",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": null,
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "preview-suite"
+      ],
+      "contract": [
+        "core/src/transport"
+      ]
+    }
+  }
+}
