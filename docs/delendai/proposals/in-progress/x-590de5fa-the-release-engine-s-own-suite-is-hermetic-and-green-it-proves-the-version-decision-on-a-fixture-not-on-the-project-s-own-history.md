@@ -37,7 +37,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
 - global_gate: none
 
 ### S1 — The Release Engine git access is rooted, so a test can point it at a synthetic repository
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/surface.analyzer.ts`
 - **Gate**: type
 - **Decisions**: Every git access the engine makes already funnels through git.helper.ts (git, listFiles, readFile, resolveRevision, componentBaseline), which is what makes this change possible without touching the decision logic. The helper root becomes a parameter with the repository root as its default, so every existing caller keeps working unchanged and the production behaviour is identical. The planner receives the root it analyses and passes it down to the fingerprint and surface analysers, which read through the same helper. loadRegistry already takes a root, so it needs no change in shape, only in being reachable from a fixture. The default stays the project root: the release scripts (plan, prepare, record, tag, changelog) keep analysing the project, unchanged.
@@ -46,6 +46,8 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun x tsc --noEmit` exits 0 and reports no error in tools/scripts/release/engine/planner.service.ts — the planner passes the root it analyses down to the fingerprint and surface analysers"
   - "`bun run validate` exits 0 and the release engine still analyses THIS project by default: `bun run release:plan` exits 0 and its plan names the same per-component baselines (core/v0.1.1, ts/v0.2.1, python/v0.2.1, php/v0.1.1) it named before the change"
 - ledger: {"activeMs":104625,"agent":"minimax-m3.1-flash","at":"2026-12-08T03:23:15.625Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-590de5fa-S1/rooted-git-access","wallMs":104625}
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ### S2 — The suite proves the version decision against a synthetic repository it builds itself
 - **Status**: pending
