@@ -45,6 +45,7 @@ An independent audit read the GitHub Actions logs of the current develop and fou
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`"
 - shipped-in: `b33de2c75703875aa68347cba4cfad9b4ee99051`
 - review-state: in_review
+- review-implementer: qwen-4-max
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
 - **Status**: review
