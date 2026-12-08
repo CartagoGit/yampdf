@@ -49,6 +49,7 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and Scenario final publication records exact byte length, human-readable byte text, generation duration and revision once, then proves stale revisions and draft edits cannot mutate the published metadata snapshot."
 - review-state: in_review
 - review-implementer: mai-code-2
+- ledger: {"activeMs":562538,"agent":"mai-code-2","at":"2026-12-08T16:28:49.538Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-6375732e-S1/overhaul-the-preview-into-a-truthful-virtualized","wallMs":562538}
 
 ### S2 — Build the bounded virtual PDF viewer and truthful fit/zoom engine
 - **Status**: pending
