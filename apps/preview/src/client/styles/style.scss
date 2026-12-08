@@ -310,10 +310,10 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	min-height: 74px;
 	padding: var(--space-3) 0;
 	margin: 0 0 var(--space-4);
-	background: color-mix(in srgb, var(--surface) 94%, transparent);
-	backdrop-filter: blur(18px) saturate(125%);
-	-webkit-backdrop-filter: blur(18px) saturate(125%);
-	border-bottom: 1px solid var(--line);
+	background: transparent;
+	backdrop-filter: none;
+	-webkit-backdrop-filter: none;
+	border-bottom: 0;
 	border-radius: 0;
 	box-shadow: none;
 	animation: rise var(--speed-slow) var(--motion-emphasized) both;
@@ -386,12 +386,20 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 	gap: var(--space-1);
 	align-items: end;
 	padding: var(--space-1);
-	border: 1px solid var(--line);
-	border-radius: var(--radius-md);
-	background: color-mix(in srgb, var(--panel) 76%, transparent);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
 }
 .global-controls .field-label { min-height: 12px; font-size: .58rem; }
-.global-controls .dd-btn { min-height: 30px; padding: 5px 8px; }
+.global-controls .dd-btn,
+.global-controls .dd-btn:hover,
+.global-controls .dd-btn:focus-visible,
+.global-controls .dd.open .dd-btn {
+	min-height: 30px;
+	padding: 5px 8px;
+	background: transparent;
+	border: 0;
+}
 
 /* health pill */
 .health {
@@ -553,10 +561,10 @@ select.dd-native { display: none; }
 	flex: 1;
 	min-height: 0;
 	overflow: hidden;
-	border: 1px solid var(--line);
-	border-radius: var(--radius-lg);
-	background: color-mix(in srgb, var(--panel) 58%, var(--surface-deep));
-	box-shadow: 0 18px 50px color-mix(in srgb, var(--shadow) 38%, transparent);
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
 }
 @media (min-width: 961px) {
 	html, body { height: 100%; overflow: hidden; }
@@ -589,9 +597,9 @@ select.dd-native { display: none; }
 	flex-direction: column;
 	min-height: 0;
 	overflow: hidden;
-	border-right: 1px solid var(--line);
-	background: color-mix(in srgb, var(--panel) 92%, transparent);
-	box-shadow: inset 0 2px 0 color-mix(in srgb, var(--danger) 65%, transparent);
+	border-right: 0;
+	background: transparent;
+	box-shadow: none;
 	animation-delay: 40ms;
 }
 .result-panel {
@@ -599,8 +607,9 @@ select.dd-native { display: none; }
 	flex-direction: column;
 	min-height: 0;
 	overflow: hidden;
-	background: color-mix(in srgb, var(--surface-deep) 72%, var(--panel));
-	box-shadow: inset 0 2px 0 color-mix(in srgb, var(--accent-2) 65%, transparent);
+	border: 0;
+	background: transparent;
+	box-shadow: none;
 	animation-delay: 90ms;
 }
 .panel-head {

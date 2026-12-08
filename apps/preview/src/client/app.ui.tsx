@@ -7,6 +7,7 @@ import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
 import { calculatePdfPageScales, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
+import { formatByteSize } from './file-size.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
@@ -1758,7 +1759,6 @@ async function renderFinalDocument(): Promise<void> {
 			if (!documentState.isCurrent(token)) return;
 		}
 		if (!stagedToken) throw new Error(t('previewBlocked', lang));
-		const byteCount = renderedPdf.byteLength;
 		setViewerPdf(renderedPdf);
 		const prepared = await prepareViewer();
 		if (!prepared || !documentState.isCurrent(token)) return;
@@ -1768,7 +1768,7 @@ async function renderFinalDocument(): Promise<void> {
 		finalPdfReady = true;
 		setViewerEnabled(true, true);
 		setCodeState('previewApplied', 'ok');
-		setStatus('rendered', 'ok', ` (${byteCount} ${t('bytes', lang)})`);
+		setStatus('rendered', 'ok', ` (${formatByteSize(renderedPdf.byteLength)})`);
 		lastMeasures = committed.info;
 		measurementsCurrent = true;
 		renderMeasures();
@@ -1940,7 +1940,7 @@ async function bootstrapFinalSession(): Promise<void> {
 		setViewerEnabled(true, true);
 		await renderViewer();
 		setCodeState('previewApplied', 'ok');
-		setStatus('rendered', 'ok', ` (${pdf.byteLength} ${t('bytes', lang)})`);
+		setStatus('rendered', 'ok', ` (${formatByteSize(pdf.byteLength)})`);
 	} catch (error) {
 		if (finalPdfReady) reportViewerFailure(error);
 		else {

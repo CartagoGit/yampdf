@@ -432,15 +432,36 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
 		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
 		const headerControlsUnified = headerControlGap >= 3.5 && headerControlGap <= 8.5;
+		const isTransparent = (color) => color === 'transparent' || color === 'rgba(0, 0, 0, 0)';
+		const isBorderless = (style) => ['borderTopWidth', 'borderRightWidth', 'borderBottomWidth', 'borderLeftWidth']
+			.every((side) => style[side] === '0px');
+		const appBar = document.querySelector('.app-bar');
+		const globalControls = document.querySelector('.global-controls');
+		const workspace = document.querySelector('.workspace');
 		const editorPanel = document.querySelector('.editor-panel');
 		const resultPanel = document.querySelector('.result-panel');
-		const oneWorkbench = getComputedStyle(editorPanel).borderRadius === '0px'
-			&& getComputedStyle(resultPanel).borderRadius === '0px'
-			&& getComputedStyle(editorPanel).boxShadow !== 'none'
-			&& resultPanel.getBoundingClientRect().left - editorPanel.getBoundingClientRect().right < 0.5;
+		const mainChrome = [appBar, globalControls, workspace, editorPanel, resultPanel];
+		const mainChromeUnframed = mainChrome.every((element) => {
+			const style = getComputedStyle(element);
+			return isTransparent(style.backgroundColor)
+				&& isBorderless(style)
+				&& style.boxShadow === 'none'
+				&& style.backdropFilter === 'none';
+		});
+		const globalControlsTransparent = [...globalControls.querySelectorAll('.dd-btn')].every((button) => {
+			const style = getComputedStyle(button);
+			return isTransparent(style.backgroundColor) && isBorderless(style);
+		});
+		const editorRect = editorPanel.getBoundingClientRect();
+		const resultRect = resultPanel.getBoundingClientRect();
+		const panelsDoNotOverlap = editorRect.right <= resultRect.left + .5
+			|| editorRect.bottom <= resultRect.top + .5
+			|| resultRect.right <= editorRect.left + .5
+			|| resultRect.bottom <= editorRect.top + .5;
+		const viewerWorkspaceStyle = getComputedStyle(document.querySelector('.viewer-workspace'));
 		const viewerBackground = getComputedStyle(byId('viewer')).backgroundColor;
-		const editorBackground = getComputedStyle(editorPanel).backgroundColor;
-		const proofingSurfaceDistinct = viewerBackground !== editorBackground && viewerBackground !== 'rgba(0, 0, 0, 0)';
+		const proofingSurfaceDistinct = viewerBackground !== getComputedStyle(editorPanel).backgroundColor
+			&& (!isTransparent(viewerBackground) || !isTransparent(viewerWorkspaceStyle.backgroundColor) || !isBorderless(viewerWorkspaceStyle));
 		const technologyColor = getComputedStyle(byId('styleType').closest('.dd').querySelector('.technology-icon')).color;
 		const footerIconColor = getComputedStyle(document.querySelector('.f-link')).color;
 		const technologyColorShared = technologyColor === footerIconColor;
@@ -883,7 +904,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			progressIsOverlay,
 			headerControlGap,
 			headerControlsUnified,
-			oneWorkbench,
+			mainChromeUnframed,
+			globalControlsTransparent,
+			panelsDoNotOverlap,
 			proofingSurfaceDistinct,
 			technologyColorShared,
 			footerStatusStable,
@@ -1001,7 +1024,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
 				headerControlsUnified: true,
-				oneWorkbench: true,
+				mainChromeUnframed: true,
+				globalControlsTransparent: true,
+				panelsDoNotOverlap: true,
 				proofingSurfaceDistinct: true,
 				technologyColorShared: true,
 				footerStatusStable: true,
