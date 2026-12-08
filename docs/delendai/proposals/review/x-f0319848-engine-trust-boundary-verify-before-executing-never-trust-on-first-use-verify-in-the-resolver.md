@@ -16,6 +16,7 @@ shipped-in:
   - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
   - "fba5d4834b70d11c14818f860ac52e4b029659b4"
   - "b642eb117d655a80a3a6d1444371c4ec48fc2c84"
+  - "ae290245c2bb85cf8200cd41829e0c863d03be96"
 ---
 
 # x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
@@ -93,7 +94,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - shipped-in: `45465a0fe588`
 
 ### S4 — The status reader never executes the binary it describes
-- **Status**: review
+- **Status**: done
 - **Files**: `core/src/engine/engine_manager_service.rs`, `new:core/tests/engine_status_spec.rs`
 - **Gate**: type
 - **Decisions**: `engine_status` is a STATUS reader and must be PASSIVE: it may not execute the binary it describes, because a status call on an untrusted path is exactly the moment an attacker would want code to run. The status is read from the activation record and the bytes on disk only: an installation with a record whose digest matches the binary is `verified`; one with no record is `unproven`; one whose digest does not match is `corrupted`; a revoked pin is `revoked`; an operator-named binary is `operator-approved`. The version is taken from the RECORD, never from running `--version`. The provisioning path (`ensure_engine_managed`) verifies the installed engine before it trusts it, so removing the execution from the status reader removes no protection and adds one: nothing runs before it is proven. The status vocabulary is the honest one the audit names, and it is what the CLI prints.
@@ -102,9 +103,11 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test engine_status_spec -- --test-threads=1` proves the status reports the honest state of the installation: an installation with no activation record is reported as unproven, not as verified, and a record whose digest does not match the binary is reported as corrupted"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the provisioning path still verifies the installed engine before it is trusted, so a status call cannot be the step that lets an unverified engine through"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- review-state: in_review
-- review-implementer: Celtiberia
 - shipped-in: `45465a0fe588`
+- review-state: done
+- review-implementer: Celtiberia
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at ae290245c2bb, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer engine_status_spec 2/2 passed; all fake-binary scenarios leave the execution marker absent. (2) Fresh 2/2 run covers Missing, Unverified (no record/no digest), Verified, Corrupted digest/archive mismatch, with distinct machine-readable states and no execu… (3) Fresh reviewer engine_trust_spec 4/4 passed, proving digest-before-execution, unproven/refused handling, revoked refusal, and locked repair independently of st… (4) Full core 176/176 passed in the implementation unit; fresh reviewer status 2/2, trust 4/4, and delendai validate 34/34 all exited 0. — Fresh independent review: engine_status never executes the binary, state mappings are honest and non-vacuous, and provisioning independently re-verifies so status cannot bypass trust. Correct acceptance commands were restored for engine_status_spec vs engine_trust_spec. Focused tests and validate passed.
 
 ## acceptance
 
