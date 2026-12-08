@@ -1,7 +1,7 @@
 export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c'] as const;
 export type SdkLanguage = typeof SDK_LANGUAGES[number];
 export type SdkSourceMode = 'inline' | 'files';
-export type SdkFileLanguage = SdkLanguage | 'json';
+export type SdkFileLanguage = SdkLanguage | 'json' | 'html' | 'css';
 
 export interface NeutralJob {
 	contractVersion: 0;
@@ -145,10 +145,48 @@ function filesEntrypoint(language: SdkLanguage, job: NeutralJob): string {
 	}
 }
 
+function sourceDocuments(job: NeutralJob): Record<string, unknown>[] {
+	if (Array.isArray(job.documents)) return job.documents.filter((document): document is Record<string, unknown> => Boolean(document) && typeof document === 'object');
+	return [job as unknown as Record<string, unknown>];
+}
+
+function htmlFile(job: NeutralJob): string {
+	return sourceDocuments(job)
+		.map((document) => typeof document.html === 'string' ? document.html : '')
+		.filter(Boolean)
+		.join('\n\n');
+}
+
+function stylesheetFile(job: NeutralJob): string {
+	const chunks = new Set<string>();
+	for (const document of sourceDocuments(job)) {
+		if (!Array.isArray(document.styles)) continue;
+		for (const style of document.styles) {
+			if (!style || typeof style !== 'object') continue;
+			const content = (style as { content?: unknown }).content;
+			if (typeof content === 'string') chunks.add(content);
+		}
+	}
+	return [...chunks].join('\n\n');
+}
+
+function dataFile(job: NeutralJob): string {
+	const value = Array.isArray(job.documents) ? job.documents : [];
+	return `${JSON.stringify(value, null, 2)}\n`;
+}
+
 export function buildSdkSourceSet(language: SdkLanguage, mode: SdkSourceMode, input: NeutralJob): SdkSourceSet {
 	const metadata = SDK_SOURCE_REGISTRY[language];
 	const job = cloneJob(input);
 	const entry = { path: metadata.entrypoint, language, content: mode === 'inline' ? inlineSource(language, job) : filesEntrypoint(language, job) } satisfies SdkSourceFile;
-	const files = mode === 'inline' ? [entry] : [entry, { path: 'job.json', language: 'json' as const, content: jobSource(job) }];
+	const files = mode === 'inline'
+		? [entry]
+		: [
+			entry,
+			{ path: 'job.json', language: 'json' as const, content: jobSource(job) },
+			{ path: 'document.html', language: 'html' as const, content: htmlFile(job) },
+			{ path: 'styles.css', language: 'css' as const, content: stylesheetFile(job) },
+			{ path: 'data.json', language: 'json' as const, content: dataFile(job) },
+		];
 	return { language, mode, entrypoint: metadata.entrypoint, setup: [...metadata.setup], files, job };
 }

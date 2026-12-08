@@ -1,11 +1,12 @@
 // Editor tooling tests (S1): highlighter escaping/tokens, Prettier format
 // (bundled standalone), examples module roundtrip through a storage adapter.
 import { describe, expect, test } from 'bun:test';
-import { readFileSync, readdirSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
+import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
 import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
@@ -114,6 +115,61 @@ describe('custom page sizes', () => {
 	});
 });
 
+describe('document studio workspaces', () => {
+	test('tabs own Templates, Options and Summary while Data owns media and item dimensions', () => {
+		const components = join(import.meta.dir, '../src/client/components');
+		const editor = readFileSync(join(components, 'editor.component.tsx'), 'utf8');
+		const data = readFileSync(join(components, 'data-workspace.component.tsx'), 'utf8');
+		const workspaceEnd = data.indexOf('export function DataPresetDialog');
+		const dataWorkspace = data.slice(0, workspaceEnd);
+		const dataDialog = data.slice(workspaceEnd);
+		const templates = readFileSync(join(components, 'template-workspace.component.tsx'), 'utf8');
+		const summaryPath = join(components, 'summary-workspace.component.tsx');
+		const ids = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary'];
+		const positions = ids.map((id) => editor.indexOf(`id="${id}"`));
+		expect(positions.every((position) => position >= 0)).toBe(true);
+		expect(positions).toEqual([...positions].sort((left, right) => left - right));
+		expect(editor.indexOf('editor-tabs-spacer')).toBeGreaterThan(editor.indexOf('id="editorTabData"'));
+		expect(editor.indexOf('editor-tabs-spacer')).toBeLessThan(editor.indexOf('id="editorTabTemplates"'));
+		expect(editor).toContain('editorTemplatesPanel');
+		expect(editor).toContain('editorSummaryPanel');
+		expect(dataWorkspace).toContain('id="mediaFile"');
+		expect(dataWorkspace).toContain('id="dataItemControls"');
+		expect(dataDialog).not.toContain('id="mediaFile"');
+		expect(dataDialog).not.toContain('id="dataItemControls"');
+		expect(templates).toContain('TemplateLibraryWorkspace');
+		expect(templates).toContain('Manage templates');
+		expect(existsSync(summaryPath)).toBe(true);
+	});
+
+	test('files Summary exports exact job, HTML, CSS, data and runtime entrypoint', () => {
+		const job = {
+			contractVersion: 0 as const,
+			operation: 'renderBatch' as const,
+			documents: [{
+				contractVersion: 0,
+				operation: 'render',
+				html: '<main>Exact</main>',
+				styles: [{ type: 'css', content: 'main{color:#0A1E5E}' }],
+				size: ['100mm', '50mm'],
+			}],
+			repeatOrder: 'sequential' as const,
+		};
+		const sourceSet = buildSdkSourceSet('ts', 'files', job);
+		expect(sourceSet.files.map(({ path }) => path).sort()).toEqual([
+			'data.json',
+			'document.html',
+			'index.ts',
+			'job.json',
+			'styles.css',
+		]);
+		expect(JSON.parse(sourceSet.files.find(({ path }) => path === 'job.json')!.content)).toEqual(job);
+		expect(sourceSet.files.find(({ path }) => path === 'document.html')!.content).toBe('<main>Exact</main>');
+		expect(sourceSet.files.find(({ path }) => path === 'styles.css')!.content).toBe('main{color:#0A1E5E}');
+		expect(JSON.parse(sourceSet.files.find(({ path }) => path === 'data.json')!.content)).toEqual(job.documents);
+	});
+});
+
 describe('examples gallery', () => {
 	test('portable template source resolves bundled media aliases in HTML and CSS', () => {
 		const asset: MediaAsset = {
@@ -127,7 +183,8 @@ describe('examples gallery', () => {
 		const source = '<img src="asset:product"><style>main{background:url(asset:product)}body{background:url(asset:missing)}</style>';
 		const resolved = resolveMediaSourceReferences(source, [asset]);
 		expect(resolved.match(/data:image\/webp;base64,AA==/g)).toHaveLength(2);
-		expect(resolved).toContain('asset:missing');
+		expect(resolved).not.toContain('asset:missing');
+		expect(resolved).toContain('data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==');
 		const archive = JSON.stringify({ format: 'yampdf-media', version: 1, assets: [asset] });
 		expect(mediaArchivePreviewUrl(archive, 'asset:product')).toBe(asset.dataUrl);
 		expect(mediaArchivePreviewUrl('{"format":"yampdf-media","version":1,"assets":[{"mimeType":"text/html","dataUrl":"data:text/html;base64,AA=="}]}')).toBeNull();

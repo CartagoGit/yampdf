@@ -6,12 +6,14 @@ import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '.
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
-import { calculatePdfPageScales, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
 import { formatByteSize } from './file-size.ui.ts';
+import { documentProtectionMetadata, formatRenderDuration, groupPageMeasurements } from './document-metrics.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
+import { sdkSourceSet, type NeutralJob, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from './sdk-files.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -127,13 +129,25 @@ const fitPageHeightBtn = $<HTMLButtonElement>('fitPageHeight');
 const fitAllPagesBtn = $<HTMLButtonElement>('fitAllPages');
 const resetViewBtn = $<HTMLButtonElement>('resetView');
 const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
-const zoomLevel = $<HTMLSpanElement>('zoomLevel');
+const zoomLevel = $<HTMLButtonElement>('zoomLevel');
+const pageJump = $<HTMLInputElement>('pageJump');
+const pageJumpTotal = $<HTMLOutputElement>('pageJumpTotal');
 const pageCount = $<HTMLSpanElement>('pageCount');
 const openPdf = $<HTMLAnchorElement>('openPdf');
 const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
 const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
+const summaryLanguage = $<HTMLSelectElement>('summaryLanguage');
+const summaryMode = $<HTMLSelectElement>('summaryMode');
+const summarySetup = $<HTMLOListElement>('summarySetup');
+const summaryFiles = $<HTMLDivElement>('summaryFiles');
+const summaryFileLabel = $<HTMLElement>('summaryFileLabel');
+const summaryState = $<HTMLElement>('summaryState');
+const summarySource = $<HTMLPreElement>('summarySource');
+const copySummaryBtn = $<HTMLButtonElement>('copySummary');
+let currentSummarySet: SdkSourceSet | null = null;
+let selectedSummaryPath = '';
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -154,6 +168,8 @@ let displayedPageBounds: PdfPageBounds[] = [];
 let viewerCrispTimer: ReturnType<typeof setTimeout> | null = null;
 let zoom = 1;
 let fitMode: PdfFitMode = 'width';
+let activePage = 1;
+let viewerScrollFrame = 0;
 let finalPdf: ArrayBuffer | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
@@ -188,7 +204,7 @@ let selectedDataSnapshot = actualDataSnapshot;
 let mediaAssets: MediaAsset[] = [];
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
-const ZOOM_MIN = 1, ZOOM_MAX = 4;
+const ZOOM_MIN = PDF_ZOOM_MIN, ZOOM_MAX = PDF_ZOOM_MAX;
 const LIVE_PREVIEW_DELAY_MS = 1000;
 const VIEWER_CRISP_DELAY_MS = 140;
 
@@ -258,12 +274,15 @@ function applyI18n(): void {
 	});
 	$<HTMLOptGroupElement>('sdkBackendGroup').label = t('sdkBackendGroup', lang);
 	$<HTMLOptGroupElement>('sdkBrowserGroup').label = t('sdkBrowserGroup', lang);
+	$<HTMLOptGroupElement>('summaryBackendGroup').label = t('sdkBackendGroup', lang);
+	$<HTMLOptGroupElement>('summaryBrowserGroup').label = t('sdkBrowserGroup', lang);
 	document.title = t('title', lang);
 	renderMeasures();
 	renderPageSummary();
 	renderStatus();
 	fillExamples();
 	fillDataPresets();
+	renderSummaryWorkspace();
 	if (exampleDialog.open) renderTemplateManager();
 	if (dataDialog.open) renderDataPresetManager();
 	syncDropdowns();
@@ -440,7 +459,8 @@ function fillExamples(): void {
 		const title = document.createElement('strong');
 		title.textContent = example.name[lang] || example.name.en;
 		const detail = document.createElement('small');
-		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()}`;
+		const variantCount = compatibleDataPresets(allDataPresets(storage), example.id).length;
+		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', lang)}`;
 		copy.append(title, detail);
 		button.append(preview, copy);
 		button.classList.toggle('is-selected', example.id === examplesSel.value);
@@ -746,11 +766,16 @@ function renderMeasures(): void {
 	const j = lastMeasures;
 	measurementState.hidden = false;
 	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
+	const grouped = groupPageMeasurements(j.boxesMm);
 	const rows: [string, string][] = [['pages', String(j.pages)]];
-	for (const [index, box] of j.boxesMm.entries()) {
-		rows.push([`${t('pageSingular', lang)} ${index + 1}`, `${box.w.toFixed(2)} × ${box.h.toFixed(2)} mm`]);
+	for (const range of grouped.ranges) {
+		const pageLabel = range.firstPage === range.lastPage
+			? `${t('pageSingular', lang)} ${range.firstPage}`
+			: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
+		rows.push([pageLabel, `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`]);
 	}
-	rows.push(['encrypted', j.encrypted ? t('yes', lang) : t('no', lang)]);
+	const protection = documentProtectionMetadata(j.encrypted);
+	rows.push([t(protection.labelKey, lang), `${t(protection.explanationKey, lang)}`]);
 	measures.innerHTML = rows.map(([key, value]) => {
 		const label = key in STRINGS ? t(key as StringKey, lang) : key;
 		return `<tr><th>${label}</th><td>${value}</td></tr>`;
@@ -859,10 +884,31 @@ function currentManagedData(): unknown[] | null {
 	}
 }
 
+function currentActualData(): unknown[] | null {
+	return currentRepeatData();
+}
+
+function writeActualData(data: unknown[]): void {
+	repeatDataTa.value = JSON.stringify(data, null, 2);
+	syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
+	repeatPresetSel.value = 'custom';
+	documentState.clearDataPreset();
+	renderDataSummary();
+	scheduleProjectionValidation();
+}
+
 let projectionValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let projectionValidationController: AbortController | null = null;
 let projectionValidationRevision = 0;
 const PROJECTION_VALIDATION_DELAY_MS = 550;
+
+function cancelProjectionValidation(): void {
+	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
+	projectionValidationTimer = null;
+	projectionValidationController?.abort();
+	projectionValidationController = null;
+	projectionValidationRevision++;
+}
 
 function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: string): void {
 	projectionValidation.className = `projection-validation ${kind === 'pending' ? '' : kind}`.trim();
@@ -922,6 +968,7 @@ function renderDataSummary(): void {
 	const sample = data?.[0];
 	const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
 	dataPresetPreview.textContent = `${sampleText}\n\n${repeatTemplateTa.value.trim().slice(0, 1600)}`;
+	renderDataItemControls();
 }
 
 function fillDataPresets(): void {
@@ -961,7 +1008,6 @@ function writeManagedData(data: unknown[], refreshItems = true): void {
 function syncDataEditors(): void {
 	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
 	syncHighlight(dataCallbackTa, dataCallbackHl, highlightCallback);
-	renderDataItemControls();
 }
 
 function applyRepeatPreset(id: string, dirty = true): void {
@@ -1055,7 +1101,7 @@ function renderMediaAssets(): void {
 		item.append(image, name);
 		return item;
 	}));
-	if (dataDialog.open) renderDataItemControls();
+	renderDataItemControls();
 }
 
 function dimensionParts(size: unknown): { value: string; unit: string }[] {
@@ -1067,18 +1113,18 @@ function dimensionParts(size: unknown): { value: string; unit: string }[] {
 }
 
 function updateDataItem(index: number, update: (record: Record<string, unknown>) => void): void {
-	const data = currentManagedData();
+	const data = currentActualData();
 	if (!data) return;
 	const current = data[index];
 	if (!current || typeof current !== 'object' || Array.isArray(current)) return;
 	const record = { ...(current as Record<string, unknown>) };
 	update(record);
 	data[index] = record;
-	writeManagedData(data, false);
+	writeActualData(data);
 }
 
 function renderDataItemControls(): void {
-	const data = currentManagedData();
+	const data = currentActualData();
 	if (!data) {
 		dataItemControls.replaceChildren();
 		return;
@@ -1125,8 +1171,8 @@ function renderDataItemControls(): void {
 		imageSelect.addEventListener('change', () => {
 			const asset = mediaAssets.find((candidate) => candidate.id === imageSelect.value);
 			if (asset) {
-				const updated = currentManagedData();
-				if (updated) writeManagedData(assignMediaAsset(updated, index, 'image', asset), false);
+				const updated = currentActualData();
+				if (updated) writeActualData(assignMediaAsset(updated, index, 'image', asset));
 			} else {
 				updateDataItem(index, (target) => { delete target.image; });
 			}
@@ -1252,13 +1298,119 @@ dataConfirmBtn.addEventListener('click', () => {
 });
 
 function downloadArchive(source: string, filename: string): void {
-	const url = URL.createObjectURL(new Blob([source], { type: 'application/json' }));
+	downloadSource(source, filename, 'application/json');
+}
+
+function downloadSource(source: string, filename: string, mimeType: string): void {
+	const url = URL.createObjectURL(new Blob([source], { type: mimeType }));
 	const anchor = document.createElement('a');
 	anchor.href = url;
 	anchor.download = filename;
 	anchor.click();
 	setTimeout(() => URL.revokeObjectURL(url), 0);
 }
+
+function isNeutralJob(value: unknown): value is NeutralJob {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
+}
+
+function sourceMimeType(file: SdkSourceFile): string {
+	if (file.language === 'html') return 'text/html;charset=utf-8';
+	if (file.language === 'css') return 'text/css;charset=utf-8';
+	if (file.language === 'json') return 'application/json';
+	return 'text/plain;charset=utf-8';
+}
+
+function renderSummaryFile(file: SdkSourceFile): void {
+	selectedSummaryPath = file.path;
+	summaryFileLabel.textContent = file.path;
+	summarySource.textContent = file.content;
+	for (const button of summaryFiles.querySelectorAll<HTMLButtonElement>('[data-summary-file]')) {
+		button.setAttribute('aria-current', String(button.dataset.summaryFile === file.path));
+	}
+}
+
+function renderSummaryWorkspace(): void {
+	const publication = documentState.readFinal();
+	if (!publication || !isNeutralJob(publication.neutralJob)) {
+		currentSummarySet = null;
+		selectedSummaryPath = '';
+		summarySetup.replaceChildren();
+		summaryFiles.replaceChildren();
+		summaryFileLabel.textContent = '';
+		summarySource.textContent = '';
+		summaryState.textContent = t('summaryUnavailable', lang);
+		copySummaryBtn.disabled = true;
+		return;
+	}
+	const language = summaryLanguage.value as SdkLanguage;
+	const mode = summaryMode.value as SdkSourceMode;
+	const sourceSet = sdkSourceSet(language, mode, publication.neutralJob);
+	currentSummarySet = sourceSet;
+	summarySetup.replaceChildren(...sourceSet.setup.map((step) => {
+		const item = document.createElement('li');
+		item.textContent = step;
+		return item;
+	}));
+	summaryFiles.replaceChildren(...sourceSet.files.map((file) => {
+		const item = document.createElement('div');
+		item.className = 'summary-file';
+		item.setAttribute('role', 'listitem');
+		const selectButton = document.createElement('button');
+		selectButton.type = 'button';
+		selectButton.className = 'summary-file-select';
+		selectButton.dataset.summaryFile = file.path;
+		selectButton.textContent = file.path;
+		const downloadButton = document.createElement('button');
+		downloadButton.type = 'button';
+		downloadButton.className = 'summary-file-download icon-btn';
+		downloadButton.dataset.summaryDownload = file.path;
+		downloadButton.title = t('downloadFile', lang);
+		downloadButton.setAttribute('aria-label', `${t('downloadFile', lang)}: ${file.path}`);
+		downloadButton.innerHTML = `<span class="button-icon">${uiIcon('download')}</span>`;
+		item.append(selectButton, downloadButton);
+		return item;
+	}));
+	const selected = sourceSet.files.find((file) => file.path === selectedSummaryPath)
+		?? sourceSet.files.find((file) => file.path === sourceSet.entrypoint)
+		?? sourceSet.files[0];
+	if (selected) renderSummaryFile(selected);
+	summaryState.textContent = t(publication.revision === documentState.version ? 'summaryCurrent' : 'summaryPrevious', lang);
+	copySummaryBtn.disabled = false;
+}
+
+async function copyText(source: string): Promise<void> {
+	if (navigator.clipboard?.writeText) {
+		await navigator.clipboard.writeText(source);
+		return;
+	}
+	const field = document.createElement('textarea');
+	field.value = source;
+	field.style.position = 'fixed';
+	field.style.opacity = '0';
+	document.body.append(field);
+	field.select();
+	if (!document.execCommand('copy')) throw new Error(t('summaryCopyFailed', lang));
+	field.remove();
+}
+
+summaryLanguage.addEventListener('change', renderSummaryWorkspace);
+summaryMode.addEventListener('change', renderSummaryWorkspace);
+summaryFiles.addEventListener('click', (event) => {
+	const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-summary-file], [data-summary-download]');
+	const path = target?.dataset.summaryFile ?? target?.dataset.summaryDownload;
+	const file = currentSummarySet?.files.find((candidate) => candidate.path === path);
+	if (!file || !target) return;
+	if (target.dataset.summaryDownload) downloadSource(file.content, file.path, sourceMimeType(file));
+	else renderSummaryFile(file);
+});
+copySummaryBtn.addEventListener('click', () => {
+	void copyText(summarySource.textContent ?? '')
+		.then(() => { summaryState.textContent = t('summaryCopied', lang); })
+		.catch(() => { summaryState.textContent = t('summaryCopyFailed', lang); });
+});
+
 exportDataPresetsBtn.addEventListener('click', () => {
 	const archive = JSON.parse(exportUserDataPresets(storage)) as { presets: { data: unknown[] }[] } & Record<string, unknown>;
 	archive.presets = archive.presets.map((preset) => ({ ...preset, data: resolveMediaReferences(preset.data, mediaAssets) as unknown[] }));
@@ -1325,9 +1477,6 @@ customSizeWidth.addEventListener('input', markPreviewDirty);
 customSizeHeight.addEventListener('input', markPreviewDirty);
 customSizeUnit.addEventListener('change', markPreviewDirty);
 repeatCountInput.addEventListener('input', markPreviewDirty);
-dataEditorTa.addEventListener('input', () => {
-	renderDataItemControls();
-});
 repeatPresetSel.addEventListener('change', () => {
 	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value);
 	else {
@@ -1647,6 +1796,7 @@ function markPreviewDirty(): void {
 	measurementsCurrent = false;
 	finalPdfReady = finalPdf !== null;
 	renderMeasures();
+	renderSummaryWorkspace();
 	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
 	scheduleLivePreview();
 }
@@ -1709,6 +1859,7 @@ async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{ re
 async function renderFinalDocument(): Promise<void> {
 	cancelAutoPreview();
 	cancelPendingFinalRender();
+	cancelProjectionValidation();
 	syncDocumentState();
 	const token = documentState.capture();
 	setCodeState('previewUpdating', 'busy');
@@ -1730,9 +1881,11 @@ async function renderFinalDocument(): Promise<void> {
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
 	setStatus('rendering', 'busy');
+	const generationStartedAt = performance.now();
 	try {
 		let renderedPdf: ArrayBuffer;
 		let stagedToken: string | null = null;
+		let finalJob: unknown = job;
 		if (serverFinal) {
 			const payload = await serverProjectionPayload(true);
 			if (!payload || !documentState.isCurrent(token)) return;
@@ -1740,6 +1893,7 @@ async function renderFinalDocument(): Promise<void> {
 			if (!documentState.isCurrent(token)) return;
 			renderedPdf = decodeProjectionPdf(response.pdfBase64);
 			stagedToken = response.stagedToken ?? null;
+			finalJob = response.job;
 		} else {
 			const r = await fetch('/api/render?staged=1', {
 				method: 'POST',
@@ -1759,6 +1913,7 @@ async function renderFinalDocument(): Promise<void> {
 			if (!documentState.isCurrent(token)) return;
 		}
 		if (!stagedToken) throw new Error(t('previewBlocked', lang));
+		if (!isNeutralJob(finalJob)) throw new Error(t('previewBlocked', lang));
 		setViewerPdf(renderedPdf);
 		const prepared = await prepareViewer();
 		if (!prepared || !documentState.isCurrent(token)) return;
@@ -1766,12 +1921,24 @@ async function renderFinalDocument(): Promise<void> {
 		if (!documentState.isCurrent(token) || !publishPreparedViewer(prepared)) return;
 		finalPdf = renderedPdf.slice(0);
 		finalPdfReady = true;
+		const publication = documentState.publishFinal(token, {
+			neutralJob: finalJob,
+			generation: {
+				byteLength: renderedPdf.byteLength,
+				humanByteLength: formatByteSize(renderedPdf.byteLength),
+				renderDurationMs: Math.max(0, Math.round(performance.now() - generationStartedAt)),
+				revision: token.revision,
+				publicationId: `${committed.revision}:${token.revision}:${Date.now()}`,
+			},
+		});
+		if (!publication) return;
 		setViewerEnabled(true, true);
 		setCodeState('previewApplied', 'ok');
-		setStatus('rendered', 'ok', ` (${formatByteSize(renderedPdf.byteLength)})`);
+		setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);
 		lastMeasures = committed.info;
 		measurementsCurrent = true;
 		renderMeasures();
+		renderSummaryWorkspace();
 	} catch (e) {
 		if (e instanceof DOMException && e.name === 'AbortError') return;
 		if (!documentState.isCurrent(token)) return;
@@ -1802,23 +1969,35 @@ function viewerSizing(): { width: number; height: number; gap: number; labelHeig
 		labelHeight: 18,
 	};
 }
+function displayedZoom(): string {
+	const percent = zoom * 100;
+	if (percent > 0 && percent < 1) return '<1%';
+	const rounded = Math.round(percent * 10) / 10;
+	return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
+}
 function renderFitMode(): void {
-	for (const [button, mode] of [[fitBtn, 'width'], [fitPageHeightBtn, 'page-height'], [fitAllPagesBtn, 'document-height']] as const) {
-		const active = fitMode === mode;
-		button.classList.toggle('is-active', active);
-		button.setAttribute('aria-pressed', String(active));
+	for (const button of [fitBtn, fitPageHeightBtn, fitAllPagesBtn]) {
+		button.classList.remove('is-active');
+		button.removeAttribute('aria-pressed');
 	}
-	pagesEl.dataset.fitMode = fitMode;
+	pagesEl.dataset.zoomRatio = String(zoom);
+	zoomLevel.textContent = displayedZoom();
+	zoomLevel.setAttribute('aria-label', `${displayedZoom()} ${t('zoomLevelLabel', lang)}`);
 	zoomInBtn.disabled = !lastPdf || zoom >= ZOOM_MAX;
-	zoomOutBtn.disabled = !lastPdf || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
+	zoomOutBtn.disabled = !lastPdf || zoom <= ZOOM_MIN;
 }
 function renderPageSummary(): void {
 	pageCount.hidden = lastPageCount === 0;
+	pageJump.disabled = lastPageCount === 0;
+	pageJump.max = String(Math.max(1, lastPageCount));
+	pageJump.value = String(Math.min(Math.max(1, activePage), Math.max(1, lastPageCount)));
+	pageJumpTotal.textContent = String(lastPageCount);
 	if (lastPageCount === 0) return;
 	const unit = t(lastPageCount === 1 ? 'pageSingular' : 'pagePlural', lang);
 	pageCount.textContent = `${lastPageCount} ${unit}`;
 	pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet').forEach((sheet, index) => {
-		const label = `${t('pageSingular', lang)} ${index + 1} / ${lastPageCount}`;
+		const pageNumber = Number(sheet.dataset.page ?? index + 1);
+		const label = `${t('pageSingular', lang)} ${pageNumber} / ${lastPageCount}`;
 		sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent = label;
 		sheet.setAttribute('aria-label', label);
 		sheet.querySelector('canvas')?.setAttribute('aria-label', label);
@@ -1826,23 +2005,14 @@ function renderPageSummary(): void {
 }
 function applyViewerGeometry(): boolean {
 	if (displayedPageBounds.length === 0) return false;
-	const sizing = viewerSizing();
-	const scales = calculatePdfPageScales(displayedPageBounds, {
-		maxWidthPx: sizing.width,
-		maxHeightPx: sizing.height,
-		zoom,
-		fitMode,
-		pageGapPx: sizing.gap,
-		pageLabelHeightPx: sizing.labelHeight,
-	});
 	const canvases = Array.from(pagesEl.querySelectorAll<HTMLCanvasElement>('.pdf-page'));
-	if (canvases.length !== scales.length) return false;
+	if (canvases.length !== displayedPageBounds.length) return false;
 	for (let index = 0; index < canvases.length; index++) {
 		const canvas = canvases[index]!;
-		canvas.style.width = `${Math.round(displayedPageBounds[index]!.width * scales[index]!)}px`;
-		canvas.style.height = `${Math.round(displayedPageBounds[index]!.height * scales[index]!)}px`;
+		const scale = calculatePdfScaleAtZoom(displayedPageBounds[index]!, zoom);
+		canvas.style.width = `${Math.max(1, Math.round(displayedPageBounds[index]!.width * scale))}px`;
+		canvas.style.height = `${Math.max(1, Math.round(displayedPageBounds[index]!.height * scale))}px`;
 	}
-	zoomLevel.textContent = `${Math.round(zoom * 100)}%`;
 	renderFitMode();
 	return true;
 }
@@ -1883,21 +2053,35 @@ async function prepareViewer(): Promise<PreparedViewer | null> {
 function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
 	const { canvases, bounds } = prepared;
+	const existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
 	lastPageCount = canvases.length;
-	const sheets = canvases.map((canvas, index) => {
-		const sheet = document.createElement('figure');
-		sheet.className = 'pdf-sheet';
-		const caption = document.createElement('figcaption');
-		caption.className = 'pdf-page-label';
-		caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${canvases.length}`;
-		canvas.setAttribute('role', 'img');
-		canvas.setAttribute('aria-label', caption.textContent);
-		sheet.setAttribute('aria-label', caption.textContent);
-		sheet.append(caption, canvas);
-		return sheet;
-	});
+	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
+	if (existingSheets.length === canvases.length) {
+		for (let index = 0; index < canvases.length; index++) {
+			const sheet = existingSheets[index]!;
+			const canvas = canvases[index]!;
+			const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
+			canvas.setAttribute('role', 'img');
+			canvas.setAttribute('aria-label', caption);
+			sheet.querySelector('canvas')?.replaceWith(canvas);
+		}
+	} else {
+		const sheets = canvases.map((canvas, index) => {
+			const sheet = document.createElement('figure');
+			sheet.className = 'pdf-sheet';
+			sheet.dataset.page = String(index + 1);
+			const caption = document.createElement('figcaption');
+			caption.className = 'pdf-page-label';
+			caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${canvases.length}`;
+			canvas.setAttribute('role', 'img');
+			canvas.setAttribute('aria-label', caption.textContent);
+			sheet.setAttribute('aria-label', caption.textContent);
+			sheet.append(caption, canvas);
+			return sheet;
+		});
+		pagesEl.replaceChildren(...sheets);
+	}
 	displayedPageBounds = bounds;
-	pagesEl.replaceChildren(...sheets);
 	frameEmpty.classList.add('hidden');
 	applyViewerGeometry();
 	renderPageSummary();
@@ -1950,31 +2134,62 @@ async function bootstrapFinalSession(): Promise<void> {
 	}
 }
 function setViewerEnabled(on: boolean, exportable = false): void {
-	for (const b of [zoomInBtn, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn]) b.disabled = !on;
+	for (const button of [zoomOutBtn, zoomInBtn, zoomLevel, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn, pageJump]) button.disabled = !on;
 	zoomInBtn.disabled = !on || zoom >= ZOOM_MAX;
-	zoomOutBtn.disabled = !on || (fitMode === 'document-height' && zoom <= ZOOM_MIN);
+	zoomOutBtn.disabled = !on || zoom <= ZOOM_MIN;
 	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
 }
 function applyZoom(z: number): void {
-	if (z < ZOOM_MIN) {
-		fitMode = 'document-height';
-		zoom = 1;
-	} else {
-		zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));
-	}
+	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(z) ? z : 1));
 	scheduleViewerCrispRender();
 }
 function applyFitMode(mode: PdfFitMode): void {
-	fitMode = mode;
-	zoom = 1;
+	if (displayedPageBounds.length === 0) return;
+	const sizing = viewerSizing();
+	zoom = calculateFitZoom(displayedPageBounds, mode, { width: sizing.width, height: sizing.height }, activePage);
 	scheduleViewerCrispRender();
+}
+function focusPage(pageNumber: number, smooth = true): void {
+	const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, lastPageCount));
+	activePage = page;
+	renderPageSummary();
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
+	if (!sheet) return;
+	const target = Math.max(0, sheet.offsetTop - Math.max(0, viewerEl.clientHeight - sheet.offsetHeight) / 2);
+	viewerEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
 }
 zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
 zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
+zoomLevel.addEventListener('click', () => applyZoom(1));
 fitBtn.addEventListener('click', () => applyFitMode('width'));
 fitPageHeightBtn.addEventListener('click', () => applyFitMode('page-height'));
 fitAllPagesBtn.addEventListener('click', () => applyFitMode('document-height'));
-resetViewBtn.addEventListener('click', () => applyFitMode('width'));
+resetViewBtn.addEventListener('click', () => applyZoom(1));
+pageJump.addEventListener('change', () => focusPage(Number(pageJump.value)));
+pageJump.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter') focusPage(Number(pageJump.value));
+});
+viewerEl.addEventListener('scroll', () => {
+	if (viewerScrollFrame) cancelAnimationFrame(viewerScrollFrame);
+	viewerScrollFrame = requestAnimationFrame(() => {
+		viewerScrollFrame = 0;
+		const viewerCenter = viewerEl.getBoundingClientRect().top + viewerEl.clientHeight / 2;
+		let closestPage = activePage;
+		let closestDistance = Number.POSITIVE_INFINITY;
+		for (const sheet of pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet')) {
+			const rect = sheet.getBoundingClientRect();
+			const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+			if (distance < closestDistance) {
+				closestDistance = distance;
+				closestPage = Number(sheet.dataset.page ?? 1);
+			}
+		}
+		if (closestPage !== activePage) {
+			activePage = closestPage;
+			renderPageSummary();
+		}
+	});
+});
 fullscreenBtn.addEventListener('click', () => {
 	if (document.fullscreenElement) void document.exitFullscreen();
 	else void resultPanel.requestFullscreen?.();
@@ -2009,7 +2224,9 @@ fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 preloadTechnologyIcons();
-for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]) {
+summaryLanguage.value = sdkLangSel.value;
+summaryMode.value = 'files';
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]) {
 	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();

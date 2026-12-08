@@ -1,13 +1,17 @@
 import { useState } from 'preact/hooks';
 import { DataWorkspaceComponent } from './data-workspace.component.tsx';
+import { SummaryWorkspaceComponent } from './summary-workspace.component.tsx';
+import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
 
-type EditorTab = 'html' | 'styles' | 'data' | 'options';
-const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'options'];
+type EditorTab = 'html' | 'styles' | 'data' | 'templates' | 'options' | 'summary';
+const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'templates', 'options', 'summary'];
 const TAB_IDS: Record<EditorTab, string> = {
 	html: 'editorTabHtml',
 	styles: 'editorTabStyles',
 	data: 'editorTabData',
+	templates: 'editorTabTemplates',
 	options: 'editorTabOptions',
+	summary: 'editorTabSummary',
 };
 
 function initialEditorTab(): EditorTab {
@@ -43,10 +47,17 @@ export function EditorComponent() {
 					<h2 id="editorTitle" data-i18n="editorPanel">Editor</h2>
 				</div>
 				<div className="editor-tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
-					<button id="editorTabHtml" type="button" role="tab" data-i18n="editorTabHtml" aria-controls="editorHtmlPanel" aria-selected={activeTab === 'html'} tabIndex={activeTab === 'html' ? 0 : -1} onClick={() => selectTab('html')}>HTML</button>
-					<button id="editorTabStyles" type="button" role="tab" data-i18n="editorTabStyles" aria-controls="editorStylesPanel" aria-selected={activeTab === 'styles'} tabIndex={activeTab === 'styles' ? 0 : -1} onClick={() => selectTab('styles')}>Styles</button>
-					<button id="editorTabData" type="button" role="tab" data-i18n="editorTabData" aria-controls="editorDataPanel" aria-selected={activeTab === 'data'} tabIndex={activeTab === 'data' ? 0 : -1} onClick={() => selectTab('data')}>Data</button>
-					<button id="editorTabOptions" type="button" role="tab" data-i18n="editorTabOptions" aria-controls="editorOptionsPanel" aria-selected={activeTab === 'options'} tabIndex={activeTab === 'options' ? 0 : -1} onClick={() => selectTab('options')}>Options</button>
+					<div className="editor-tabs-group" style={{ display: 'flex', flex: '0 0 auto' }}>
+						<button id="editorTabHtml" type="button" role="tab" data-i18n="editorTabHtml" aria-controls="editorHtmlPanel" aria-selected={activeTab === 'html'} tabIndex={activeTab === 'html' ? 0 : -1} onClick={() => selectTab('html')}>HTML</button>
+						<button id="editorTabStyles" type="button" role="tab" data-i18n="editorTabStyles" aria-controls="editorStylesPanel" aria-selected={activeTab === 'styles'} tabIndex={activeTab === 'styles' ? 0 : -1} onClick={() => selectTab('styles')}>Styles</button>
+						<button id="editorTabData" type="button" role="tab" data-i18n="editorTabData" aria-controls="editorDataPanel" aria-selected={activeTab === 'data'} tabIndex={activeTab === 'data' ? 0 : -1} onClick={() => selectTab('data')}>Data</button>
+					</div>
+					<span className="editor-tabs-spacer" style={{ flex: '1 1 24px', minWidth: '24px' }} aria-hidden="true" />
+					<div className="editor-tabs-group editor-tabs-secondary" style={{ display: 'flex', flex: '0 0 auto' }}>
+						<button id="editorTabTemplates" type="button" role="tab" data-i18n="editorTabTemplates" aria-controls="editorTemplatesPanel" aria-selected={activeTab === 'templates'} tabIndex={activeTab === 'templates' ? 0 : -1} onClick={() => selectTab('templates')}>Templates</button>
+						<button id="editorTabOptions" type="button" role="tab" data-i18n="editorTabOptions" aria-controls="editorOptionsPanel" aria-selected={activeTab === 'options'} tabIndex={activeTab === 'options' ? 0 : -1} onClick={() => selectTab('options')}>Options</button>
+						<button id="editorTabSummary" type="button" role="tab" data-i18n="editorTabSummary" aria-controls="editorSummaryPanel" aria-selected={activeTab === 'summary'} tabIndex={activeTab === 'summary' ? 0 : -1} onClick={() => selectTab('summary')}>Summary</button>
+					</div>
 				</div>
 				<div className="panel-actions editor-header-actions">
 					<label className="template-selector-field">
@@ -84,15 +95,11 @@ export function EditorComponent() {
 				<section id="editorDataPanel" className="editor-tab-panel data-tab-panel" role="tabpanel" aria-labelledby="editorTabData" hidden={activeTab !== 'data'}>
 					<DataWorkspaceComponent />
 				</section>
+				<section id="editorTemplatesPanel" className="editor-tab-panel templates-tab-panel" role="tabpanel" aria-labelledby="editorTabTemplates" hidden={activeTab !== 'templates'}>
+					<TemplateLibraryWorkspace />
+				</section>
 				<section id="editorOptionsPanel" className="editor-tab-panel options-tab-panel" role="tabpanel" aria-labelledby="editorTabOptions" hidden={activeTab !== 'options'}>
 					<div className="options-body">
-						<section className="template-library-section" aria-labelledby="templateLibraryHeading">
-							<div className="template-library-head">
-								<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
-								<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="saveExampleTitle" title="Save the complete workspace as a template" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="saveWorkspaceTemplate">Save template</span></button>
-							</div>
-							<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
-						</section>
 						<div className="options-grid">
 							<label className="field size-field"><span className="field-label" data-i18n="sizeLabel">Page size</span><select id="size"><option value="css">CSS @page</option><option value="A4">A4</option><option value="A5">A5</option><option value="Letter">Letter</option><option value="100x50">100×50 mm</option><option value="custom" data-i18n="sizeCustom">Custom size</option></select></label>
 							<label className="toggle-field"><input id="livePreview" type="checkbox" checked /><span className="toggle-track" aria-hidden="true" /><span data-i18n="livePreview">Live preview</span></label>
@@ -100,10 +107,13 @@ export function EditorComponent() {
 						<div id="customSizeFields" className="custom-size-fields" hidden><label className="field"><span className="field-label" data-i18n="sizeWidth">Width</span><input id="customSizeWidth" type="number" min="0.1" step="0.1" value="100" data-i18n-aria-label="sizeWidth" /></label><label className="field"><span className="field-label" data-i18n="sizeHeight">Height</span><input id="customSizeHeight" type="number" min="0.1" step="0.1" value="50" data-i18n-aria-label="sizeHeight" /></label><label className="field"><span className="field-label" data-i18n="sizeUnit">Unit</span><select id="customSizeUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option><option value="pt">pt</option></select></label></div>
 						<section className="repeat-options" aria-labelledby="repeatOptionsHeading">
 							<div className="repeat-options-head"><h3 id="repeatOptionsHeading" data-i18n="repeatOptionsLabel">Repetition</h3><label className="toggle-field"><input id="repeatEnabled" type="checkbox" /><span className="toggle-track" aria-hidden="true" /><span data-i18n="repeatEnabled">Repeat content</span></label></div>
-							<label className="field" id="countField"><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max="1000" value="3" /></label>
+							<label className="field" id="countField"><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max="2000" value="3" /></label>
 							<fieldset className="repeat-order-field"><legend data-i18n="repeatOrderLabel">Page order</legend><div className="segmented-control"><label><input id="repeatOrderSequential" name="repeatOrder" type="radio" value="sequential" checked /><span data-i18n="repeatOrderSequential">Whole documents</span></label><label><input id="repeatOrderInterleaved" name="repeatOrder" type="radio" value="interleaved" /><span data-i18n="repeatOrderInterleaved">Interleaved pages</span></label></div></fieldset>
 						</section>
 					</div>
+				</section>
+				<section id="editorSummaryPanel" className="editor-tab-panel summary-tab-panel" role="tabpanel" aria-labelledby="editorTabSummary" hidden={activeTab !== 'summary'}>
+					<SummaryWorkspaceComponent />
 				</section>
 				<p id="status" className="status" role="status" aria-live="polite" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
 			</div>
