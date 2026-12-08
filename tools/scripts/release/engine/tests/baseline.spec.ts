@@ -7,14 +7,20 @@
 // computed from the version the engine itself last wrote instead of from
 // the version the component carried at its own release.
 //
+// The proofs run against a SYNTHETIC repository the test builds itself
+// (fixture.helper.ts), never against this project's own history: a suite
+// that resolves `v0.6.1` fails on a shallow checkout, and that is exactly
+// how the CI went red.
+//
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
-import { test, expect } from 'bun:test';
+import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { join } from 'node:path';
 import { readFileSync } from 'node:fs';
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
+import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
 const policy: PolicyOptions = {
 	preReleaseBumpAsMinor: true,
@@ -22,7 +28,19 @@ const policy: PolicyOptions = {
 	propagateBreakingToDependents: true,
 };
 
+// The real registry, for the checks that are about this project and need
+// no git history at all.
 const registry = loadRegistry(ROOT);
+
+// The synthetic repository: its own commits, its own tags, its own
+// sources. Every git read below is rooted there.
+let fx: Fixture;
+beforeAll(() => {
+	fx = createFixture();
+});
+afterAll(() => {
+	fx.cleanup();
+});
 
 test('a component tag carries a plain version', () => {
 	expect(versionFromTag('core/v0.1.1')).toBe('0.1.1');
@@ -70,22 +88,20 @@ test('a component that was NEVER released publishes the version it carries', () 
         // The synthetic component borrows the core's real files (so the
         // surface it publishes is real) under an id that was never tagged.
         const neverReleased: ComponentDef = {
-                ...registry.components.core!,
+                ...fx.registry.components.core!,
                 title: 'Never released component',
         };
         const synthetic: Registry = {
                 schemaVersion: 1,
                 components: { 'never-released': neverReleased },
         };
-        const target = resolveRevision('HEAD');
-        // The baseline is the LAST RELEASE, where the component's sources
-        // were different: with the target as its own baseline there would
-        // be no change at all, the bump would be 'none', and the old code
-        // would publish the very same version — a proof that passes for
-        // the wrong reason.
-        const baseline = resolveRevision('v0.6.1');
+        // The baseline is the fixture's own release, where the component's
+        // sources were different: with the target as its own baseline there
+        // would be no change at all, the bump would be 'none', and the old
+        // code would publish the very same version — a proof that passes
+        // for the wrong reason.
         const state = { versions: {}, adopted: {}, revision: '' };
-        const plan = planRelease(synthetic, state, target, baseline, policy);
+        const plan = planRelease(synthetic, state, fx.baseline, fx.target, policy, fx.root);
         const c = plan.components.find((x) => x.component === 'never-released');
         expect(c, 'the never-released component must be planned').toBeDefined();
         expect(c!.baselineTag, 'it was never released: it has no baseline tag').toBe('');
@@ -119,11 +135,10 @@ test('every planned version is derived from the component baseline', () => {
         // The rule holds for the WHOLE plan, not only for the components
         // that changed: the version a component publishes is the bump
         // applied to the version it carried at its own baseline.
-        const target = resolveRevision('HEAD');
         const state = { versions: {}, adopted: {}, revision: '' };
-        const plan = planRelease(registry, state, target, target, policy);
+        const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
         for (const c of plan.components) {
-                const def = registry.components[c.component]!;
+                const def = fx.registry.components[c.component]!;
                 if (!def.publishable || !def.versionField) continue;
                 expect(
                         c.nextVersion,
@@ -133,12 +148,11 @@ test('every planned version is derived from the component baseline', () => {
 });
 
 test('each component finds its OWN baseline tag, not a shared one', () => {
-	const target = resolveRevision('HEAD');
-	for (const id of Object.keys(registry.components)) {
-		const def = registry.components[id]!;
+	for (const id of Object.keys(fx.registry.components)) {
+		const def = fx.registry.components[id]!;
 		if (!def.publishable || !def.tagPrefix) continue;
-		const base = componentBaseline(id, target);
-		if (!base.tag) continue; // never released: nothing to compare against
+		const base = componentBaseline(id, fx.target, fx.root);
+		expect(base.tag, `${id} must find a baseline tag`).not.toBe('');
 		expect(base.tag.startsWith(`${def.tagPrefix}`), `${id} baseline tag ${base.tag}`).toBe(true);
 		expect(base.revision.length, `${id} baseline revision`).toBeGreaterThan(0);
 		expect(base.version, `${id} baseline version`).toMatch(/^\d+\.\d+\.\d+$/);
@@ -146,10 +160,9 @@ test('each component finds its OWN baseline tag, not a shared one', () => {
 });
 
 test('the plan is idempotent: planning twice yields the same versions', () => {
-	const target = resolveRevision('HEAD');
 	const state = { versions: {}, adopted: {}, revision: '' };
-	const first = planRelease(registry, state, target, target, policy);
-	const second = planRelease(registry, state, target, target, policy);
+	const first = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
+	const second = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
 	for (const c of first.components) {
 		const other = second.components.find((x) => x.component === c.component)!;
 		expect(other.nextVersion, `${c.component} version must not move between two plans`).toBe(c.nextVersion);
@@ -158,13 +171,12 @@ test('the plan is idempotent: planning twice yields the same versions', () => {
 });
 
 test('the reference version is the one at the component baseline, not the manifest', () => {
-	const target = resolveRevision('HEAD');
 	const state = { versions: {}, adopted: {}, revision: '' };
-	const plan = planRelease(registry, state, target, target, policy);
+	const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
 	for (const c of plan.components) {
-		const def = registry.components[c.component]!;
+		const def = fx.registry.components[c.component]!;
 		if (!def.publishable || !def.versionField) continue;
-		const base = componentBaseline(c.component, target);
+		const base = componentBaseline(c.component, fx.target, fx.root);
 		if (!base.version) continue;
 		// The reference is the RELEASED version. The next version is derived
 		// from it, so the decision cannot compound.
@@ -174,25 +186,23 @@ test('the reference version is the one at the component baseline, not the manife
 });
 
 test('a version never decreases, even if the manifest carries a newer one', () => {
-	const target = resolveRevision('HEAD');
 	const state = { versions: {}, adopted: {}, revision: '' };
-	const plan = planRelease(registry, state, target, target, policy);
+	const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
 	for (const c of plan.components) {
-		const def = registry.components[c.component]!;
+		const def = fx.registry.components[c.component]!;
 		if (!def.publishable || !def.versionField) continue;
-		const carried = manifestVersion(target, def);
+		const carried = manifestVersion(fx.target, def, fx.root);
 		expect(compareVersions(c.nextVersion, carried) >= 0, `${c.component}: ${c.nextVersion} < carried ${carried}`).toBe(true);
 	}
 });
 
 test('a component whose sources did not change since its own tag is not re-versioned', () => {
-	const target = resolveRevision('HEAD');
 	const state = { versions: {}, adopted: {}, revision: '' };
-	const plan = planRelease(registry, state, target, target, policy);
+	const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
 	for (const c of plan.components) {
-		const def = registry.components[c.component]!;
+		const def = fx.registry.components[c.component]!;
 		if (!def.publishable || !def.tagPrefix) continue;
-		const base = componentBaseline(c.component, target);
+		const base = componentBaseline(c.component, fx.target, fx.root);
 		if (!base.revision) continue;
 		// The comparison is against the component's OWN baseline, so an
 		// unrelated component moving never re-versions this one.
@@ -210,9 +220,8 @@ test('the registry keeps every publishable component on a dependency order', () 
 });
 
 test('the engine reports the per-component baselines it used', () => {
-	const target = resolveRevision('HEAD');
 	const state = { versions: {}, adopted: {}, revision: '' };
-	const plan = planRelease(registry, state, target, target, policy);
+	const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
 	expect(plan.componentBaselines).toBeDefined();
 	for (const c of plan.components) {
 		expect(plan.componentBaselines![c.component], `${c.component} baseline revision`).toBeTruthy();
@@ -232,4 +241,24 @@ test('a manifest that already carries the version is not an error', () => {
 	// so the caller can skip it instead of throwing.
 	const after = before.replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`);
 	expect(after).toBe(before);
+});
+
+test('the suite is HERMETIC: it reads the fixture, not this project', () => {
+	// The proof that the suite no longer depends on this project's
+	// history: the baseline it decides against is the FIXTURE's tag, and
+	// the tags of THIS project mean nothing inside the fixture.
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const plan = planRelease(fx.registry, state, fx.baseline, fx.target, policy, fx.root);
+	const core = plan.components.find((c) => c.component === 'core');
+	expect(core, 'the fixture core must be planned').toBeDefined();
+	expect(core!.baselineTag, 'the baseline is the FIXTURE tag').toBe(FIXTURE_COMPONENT_TAGS.core!);
+
+	// This project's own tags are NOT in the fixture: a suite that read
+	// them would fail here, and a suite that read this project's history
+	// would fail on a tagless checkout.
+	for (const tag of ['v0.6.1', 'v0.5.0', 'core/v0.1.1', 'ts/v0.2.1']) {
+		expect(() => resolveRevision(tag, fx.root), `${tag} must not resolve inside the fixture`).toThrow();
+	}
+	// And the fixture's own tag is the one the plan used.
+	expect(resolveRevision(FIXTURE_PROJECT_TAG, fx.root)).toBe(fx.baseline);
 });
