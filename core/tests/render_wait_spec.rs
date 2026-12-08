@@ -27,6 +27,12 @@ fn a_render_job(html: String) -> RenderJob {
         "html": html,
         "size": ["100mm", "50mm"],
         "waitForNetwork": true,
+        // This spec exercises the WAIT for the network, so the network must
+        // be reachable: with the network blocked the requests never leave
+        // and the page reaches networkIdle immediately — which would prove
+        // nothing about the deadline. The opt-in is the point: a job that
+        // wants the network asks for it.
+        "network": true,
     }))
     .expect("the job must be valid");
     let Job::Render(job) = job else { panic!("expected a render job") };
