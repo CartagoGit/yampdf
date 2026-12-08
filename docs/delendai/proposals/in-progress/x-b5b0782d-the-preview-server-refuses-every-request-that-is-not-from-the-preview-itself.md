@@ -2,12 +2,16 @@
 id: x-b5b0782d
 title: "The preview server refuses every request that is not from the preview itself"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T14:56:06.763Z
+last-transition-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
+last-correlation-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
+last-transition-from: ready
+last-transition-at: 2026-12-08T15:29:48.671Z
 ---
 
 # x-b5b0782d — The preview server refuses every request that is not from the preview itself
@@ -34,7 +38,7 @@ An independent audit found that the preview's local origin check was applied to 
 
 ### S1 — The guard checks the request against the address the server bound to, and it covers every state-changing route
 - **Status**: pending
-- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/preview-security.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/preview-security.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`
 - **Gate**: type
 - **Decisions**: The server knows the address it bound to: it binds 127.0.0.1 on a port it chose, and it already publishes that address as its own url. The guard compares the request against THAT address - the Host header must be the one the server is serving, and the Origin, when present, must be that address too. A request with no Origin is REFUSED on a state-changing route: every browser sends Origin on a POST (same-origin and cross-origin alike), so a missing Origin is not the preview's own request. The state-changing routes are declared ONCE, in one set, and the guard is applied from that set before the route dispatch - so the coverage is a single decision instead of a call at each route, and a route added later is in the set, or visibly not in it. The error stays the one the caller already knows: INVALID_ORIGIN with the operation naming the route. The preview's own requests are unaffected: the browser's Origin is the server's own origin, and the Host is 127.0.0.1 with the server's port.
 - acceptance:
@@ -44,6 +48,7 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun test apps/preview/tests/preview-security.spec.ts` exits 0 and the test proves the preview's OWN request still works: a POST carrying the server's own address as both Host and Origin is accepted and renders a real PDF"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- ledger: {"activeMs":155944,"agent":"minimax-m3.1-flash","at":"2026-12-08T15:30:18.944Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-b5b0782d-S1/preview-origin-guard","wallMs":1654944}
 
 ### S2 — The gate proves every state-changing route is guarded
 - **Status**: pending
