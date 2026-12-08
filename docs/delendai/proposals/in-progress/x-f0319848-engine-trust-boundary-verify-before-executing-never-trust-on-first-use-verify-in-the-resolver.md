@@ -73,7 +73,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-log: approved by claude-haiku-4.5 — verified at fba5d4834b70, validate exit 0 and tests 174/174 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused 4/4 passed; the tampered managed-cache marker stays absent and ensure_engine_with_source returns the stable security diagnostic. (2) Fresh test iterates both environment variables, returns the exact approved path, and restores each variable via RAII; managed-cache paths still call digest ver… (3) The no-record/no-digest/tamper scenarios pass with stable codes and no marker, confirming no unchecked binary runs. (4) Implementer full core run passed 174/174; fresh reviewer focused 4/4 and delendai validate exited 0. — Fresh independent review: managed cache remains digest-verified, operator overrides remain explicit, diagnostics stable, and the test safely exercises both YAMPDF_ENGINE and YAMPDF_CHROME with RAII restoration. Focused 4/4 and validate passed; full core passed 174/174.
 
 ### S3 — The worker verifies the engine it runs — the public path has no bypass
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/src/engine/engine_service.rs`, `core/src/engine/engine_manager_service.rs`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/src/lib.rs`, `core/src/abi/capi_service.rs`, `core/src/transport/worker_service.rs`, `new:core/tests/worker_engine_trust_spec.rs`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/preview/preview.script.ts`
 - **Gate**: type
 - **Decisions**: The worker is the PUBLIC entry point of the library: the TypeScript, Python and PHP bindings all reach the engine through it. It resolved the engine with `resolve_engine()` — which returns a PATH without checking the digest — and handed that path to the planner as an OVERRIDE, and the renderer treats an override as an explicit approval. The managed cache therefore reached the renderer UNVERIFIED through the worker, even though the resolver verifies it when it is called directly. The fix is one rule: the worker resolves the engine through the SAME resolver the renderer uses (`ensure_engine_with_source`), and it never presents a managed-cache path as an override. An operator override (YAMPDF_ENGINE / YAMPDF_CHROME) stays an explicit approval and is still passed through. A managed engine that fails verification is REFUSED with the stable diagnostic before any process is spawned.
@@ -82,6 +82,8 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the worker still RUNS a verified managed engine (the happy path is not broken by the stricter rule) and that the engine it runs is the one the activation record attests"
   - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working through the worker (an explicit approval stays an approval)"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S4 — The status reader never executes the binary it describes
 - **Status**: pending
