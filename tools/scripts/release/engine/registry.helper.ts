@@ -22,7 +22,8 @@ export interface ComponentDef {
 	dependsOn: string[];
 	publishable: boolean;
 	publicApi: string[];
-	contract?: string;
+	/** One path or a list, files or directories; may lie outside `path`. */
+	contract?: string | string[];
 	validations: string[];
 }
 
