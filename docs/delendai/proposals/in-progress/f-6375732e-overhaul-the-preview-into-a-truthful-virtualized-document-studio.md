@@ -132,7 +132,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 ### S6 — Prove generation timing, 2000-page performance and final-session restore
 - **Status**: pending
 - **DependsOn**: [S2, S4, S5]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/performance.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: TDD: add failing server/performance proofs before metadata or instrumentation changes. Start a monotonic clock at actual final generation, measure through publication of the final PDF/session, and obtain exact byte length from the published PDF bytes. Store those values and a final-session revision together; GET/session reload and restore display the same exact byte count and duration instead of estimating them again or using draft inspect timing. Instrument the render/replication boundary so the 2000-copy E2E proves one core base render, exactly 2000 final PDF pages, optimized page replication and a bounded viewer canvas budget. The proof server remains optional loopback development infrastructure. The final acceptance run exercises viewer virtualization, range grouping, jump/active tracking, fit-then-zoom, 100%, Summary copy/download, variants/images, per-item page sizes, aligned responsive headers, thick loading perimeter, transitions/reduced motion, no overflow and truthful status as one real end-to-end system. No acceptance substitutes a static substring assertion where a runtime or browser proof is available.
 - acceptance:
