@@ -1,8 +1,40 @@
 export type PageSize = string | [string, string];
 export type PageSizeUnit = 'mm' | 'cm' | 'in' | 'pt';
 
-const STANDARD_PAGE_SIZES = new Set(['css', 'A4', 'A5', 'Letter', '100x50']);
+const STANDARD_PAGE_SIZES = new Set(['css', 'A3', 'A4', 'A5', 'Letter', 'Legal', '100x50']);
 const LENGTH_PATTERN = /^([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt)$/;
+
+function normalizedLength(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const trimmed = value.trim();
+	const match = LENGTH_PATTERN.exec(trimmed);
+	if (!match || !Number.isFinite(Number(match[1])) || Number(match[1]) <= 0) return null;
+	return trimmed;
+}
+
+function normalizedSizePair(value: readonly unknown[]): [string, string] | null {
+	if (value.length !== 2) return null;
+	const width = normalizedLength(value[0]);
+	const height = normalizedLength(value[1]);
+	return width && height ? [width, height] : null;
+}
+
+export function normalizePageSize(value: unknown): PageSize | null {
+	if (typeof value === 'string') {
+		const trimmed = value.trim();
+		if (trimmed === '100x50') return ['100mm', '50mm'];
+		if (STANDARD_PAGE_SIZES.has(trimmed)) return trimmed;
+		const lengths = trimmed.split(/\s+/);
+		return lengths.length === 2 ? normalizedSizePair(lengths) : null;
+	}
+	return Array.isArray(value) ? normalizedSizePair(value) : null;
+}
+
+export function pageSizeForItem(defaultSize: PageSize, item: unknown, _pageIndex?: number): PageSize {
+	if (item === null || typeof item !== 'object' || Array.isArray(item)) return defaultSize;
+	const value = (item as { size?: unknown }).size;
+	return normalizePageSize(value) ?? defaultSize;
+}
 
 export function resolvePageSize(
 	selection: string,

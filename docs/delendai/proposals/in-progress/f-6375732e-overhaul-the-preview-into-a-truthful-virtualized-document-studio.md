@@ -2,12 +2,16 @@
 id: f-6375732e
 title: "Overhaul the preview into a truthful virtualized document studio"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T16:05:54.834Z
+last-transition-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
+last-correlation-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
+last-transition-from: ready
+last-transition-at: 2026-12-08T16:28:12.593Z
 ---
 
 # f-6375732e — Overhaul the preview into a truthful virtualized document studio
@@ -33,7 +37,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - global_gate: e2e
 
 ### S1 — Define the document truth, grouped measurements and per-item size model
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/page-size.ui.ts`, `apps/preview/tests/document-state.spec.ts`
 - **Gate**: e2e
 - **Decisions**: TDD: add failing document-state specs before implementation and prove the expected failures. One typed DocumentState owns draft inputs, template identity, HTML, stylesheet language/content, data/projection, options, media references, per-item and default page sizes, monotonically increasing revisions, the final neutral job and the published final PDF/session snapshot. Page measurements are derived solely from the final PDF and compacted into contiguous inclusive ranges only while physical width, height and rotation remain equal; the full page count is retained. Encryption is protected-document metadata, never a page measurement, and its presentation vocabulary is Protected or Not protected with explanatory text rather than an opaque yes/no. Generation metadata contains exact final byte length, a human-readable byte value, generation duration, revision and publication identity from the final session. Repeat count is normalized as an integer from 1 through 2000. Per-item page size overrides are carried into each neutral job item while items without an override inherit the global/default size; no public contract field is invented for UI convenience. A final-session snapshot is immutable until a newer revision completes, and stale async results are unable to publish.
@@ -43,6 +47,9 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and Scenario mixed item page sizes proves an explicit item override reaches that item's rendered neutral-job item, while an item without one resolves to the current global/default page size including CSS @page/named-page-compatible values."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and Scenario repeat values `0`, `1`, `2000` and `2001` normalizes accepted values to 1-2000, rejects out-of-range input, and keeps one base-document job with normalized 2000-copy replication intent rather than 2000 source renders."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and Scenario final publication records exact byte length, human-readable byte text, generation duration and revision once, then proves stale revisions and draft edits cannot mutate the published metadata snapshot."
+- review-state: in_review
+- review-implementer: mai-code-2
+- ledger: {"activeMs":562538,"agent":"mai-code-2","at":"2026-12-08T16:28:49.538Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-6375732e-S1/overhaul-the-preview-into-a-truthful-virtualized","wallMs":562538}
 
 ### S2 — Build the bounded virtual PDF viewer and truthful fit/zoom engine
 - **Status**: pending

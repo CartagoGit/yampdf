@@ -1,11 +1,19 @@
 import { describe, expect, test } from 'bun:test';
 import {
+	documentProtectionMetadata,
+	formatRenderDuration,
+	groupPageMeasurements,
+	type GenerationMetadata,
+} from '../src/client/document-metrics.ui.ts';
+import {
 	DEFAULT_DOCUMENT_STATE,
 	DocumentStateStore,
+	MAX_PREVIEW_REPEAT_COUNT,
 	fingerprintDocument,
 	migrateRepeatState,
 	repeatModeForState,
 } from '../src/client/document-state.model.ts';
+import { normalizePageSize, pageSizeForItem } from '../src/client/page-size.ui.ts';
 
 describe('preview document state', () => {
 	test('normalizes repeat options from legacy operation values', () => {
@@ -101,5 +109,127 @@ describe('preview document state', () => {
 		expect(store.read().templateId).toBe('second');
 		expect(store.read().html).toBe('<main>Second</main>');
 		expect(store.templateDirty).toBe(false);
+	});
+
+	test('groups displayed page dimensions into compact inclusive ranges without mutating source boxes', () => {
+		const boxes = Array.from({ length: 205 }, (_, index) => index < 200
+			? { w: 210.001, h: 297.001 }
+			: index < 202
+				? { w: 215.9, h: 279.4 }
+				: { w: 210, h: 297 });
+		const original = structuredClone(boxes);
+
+		const grouped = groupPageMeasurements(boxes);
+
+		expect(grouped.totalPages).toBe(205);
+		expect(grouped.ranges.map((range) => ({
+			label: range.label,
+			pages: range.pageCount,
+			widthMm: range.widthMm,
+			heightMm: range.heightMm,
+		}))).toEqual([
+			{ label: { kind: 'range', firstPage: 1, lastPage: 200 }, pages: 200, widthMm: 210, heightMm: 297 },
+			{ label: { kind: 'range', firstPage: 201, lastPage: 202 }, pages: 2, widthMm: 215.9, heightMm: 279.4 },
+			{ label: { kind: 'range', firstPage: 203, lastPage: 205 }, pages: 3, widthMm: 210, heightMm: 297 },
+		]);
+		expect(boxes).toEqual(original);
+
+		const repeated = Array.from({ length: 200 }, () => ({ w: 210, h: 297 }));
+		expect(groupPageMeasurements(repeated).ranges).toHaveLength(1);
+		const alternating = [
+			{ w: 210, h: 297 },
+			{ w: 210.004, h: 297.004 },
+			{ w: 148, h: 210 },
+			{ w: 148, h: 210 },
+			{ w: 210, h: 297 },
+		];
+		expect(groupPageMeasurements(alternating).ranges.map((range) => [range.firstPage, range.lastPage]))
+			.toEqual([[1, 2], [3, 4], [5, 5]]);
+	});
+
+	test('keeps document protection as explained tri-state metadata outside dimensions', () => {
+		const protectedDocument = documentProtectionMetadata(true);
+		const unprotectedDocument = documentProtectionMetadata(false);
+		const unknownDocument = documentProtectionMetadata(undefined);
+
+		expect(protectedDocument).toEqual({
+			status: 'protected',
+			labelKey: 'documentProtection',
+			explanationKey: 'documentProtectionProtected',
+			hasExplanation: true,
+		});
+		expect(unprotectedDocument.status).toBe('unprotected');
+		expect(unprotectedDocument.explanationKey).toBe('documentProtectionUnprotected');
+		expect(unknownDocument.status).toBe('unknown');
+		expect(unknownDocument.explanationKey).toBe('documentProtectionUnknown');
+		const range = groupPageMeasurements([{ w: 210, h: 297 }]).ranges[0]!;
+		expect(Object.keys(range)).not.toContain('encrypted');
+		expect(Object.keys(range)).not.toContain('documentProtection');
+	});
+
+	test('formats render elapsed time without localized prose', () => {
+		expect(formatRenderDuration(0)).toBe('0 ms');
+		expect(formatRenderDuration(999)).toBe('999 ms');
+		expect(formatRenderDuration(1000)).toBe('1 s');
+		expect(formatRenderDuration(12_340)).toBe('12.34 s');
+		expect(formatRenderDuration(60_000)).toBe('1 min');
+	});
+
+	test('normalizes finite preview repeat counts through the 2000-copy boundary', () => {
+		expect(MAX_PREVIEW_REPEAT_COUNT).toBe(2000);
+		expect(migrateRepeatState({ repeatCount: 0 }).repeatCount).toBe(1);
+		expect(migrateRepeatState({ repeatCount: 1 }).repeatCount).toBe(1);
+		expect(migrateRepeatState({ repeatCount: 2000 }).repeatCount).toBe(2000);
+		expect(migrateRepeatState({ repeatCount: 2001 }).repeatCount).toBe(2000);
+		expect(migrateRepeatState({ repeatCount: 12.9 }).repeatCount).toBe(12);
+		expect(migrateRepeatState({ repeatCount: Number.NaN }).repeatCount).toBe(1);
+		expect(migrateRepeatState({ repeatCount: Number.POSITIVE_INFINITY }).repeatCount).toBe(1);
+		expect(fingerprintDocument({ ...DEFAULT_DOCUMENT_STATE, repeatCount: 2000 }))
+			.toBe(fingerprintDocument({ ...DEFAULT_DOCUMENT_STATE, repeatCount: 2001 }));
+	});
+
+	test('resolves only valid item page sizes and otherwise inherits the default', () => {
+		const defaultSize = 'A4' as const;
+		expect(pageSizeForItem(defaultSize, { size: 'Letter' })).toBe('Letter');
+		expect(pageSizeForItem(defaultSize, { size: 'css' }, 3)).toBe('css');
+		expect(pageSizeForItem(defaultSize, { size: ['74mm', '52mm'] })).toEqual(['74mm', '52mm']);
+		expect(normalizePageSize('74mm 52mm')).toEqual(['74mm', '52mm']);
+		expect(normalizePageSize('100x50')).toEqual(['100mm', '50mm']);
+		expect(pageSizeForItem(defaultSize, {})).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: '' })).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: '   ' })).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: ['74mm'] })).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: ['0mm', '52mm'] })).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: ['74mm', 52] })).toBe(defaultSize);
+		expect(pageSizeForItem(defaultSize, { size: 'javascript:' })).toBe(defaultSize);
+	});
+
+	test('publishes final metadata once and rejects stale revisions without allowing draft mutation', () => {
+		const store = new DocumentStateStore({ html: '<main>Final source</main>' });
+		const token = store.capture();
+		const generation: GenerationMetadata = {
+			byteLength: 12_345,
+			humanByteLength: '12.1 KB',
+			renderDurationMs: 1234,
+			revision: token.revision,
+			publicationId: 'final-0',
+		};
+		const publication = {
+			neutralJob: { contractVersion: 0, operation: 'render', document: { size: 'A4' } },
+			generation,
+		};
+
+		const published = store.publishFinal(token, publication);
+		expect(published?.generation).toEqual(generation);
+		expect(published?.revision).toBe(token.revision);
+		expect(store.publishFinal(token, {
+			...publication,
+			generation: { ...generation, publicationId: 'replacement' },
+		})?.generation.publicationId).toBe('final-0');
+
+		store.update({ html: '<main>New draft</main>' });
+		expect(store.publishFinal(token, publication)).toBeNull();
+		expect(store.readFinal()?.generation).toEqual(generation);
+		expect(store.readFinal()?.neutralJob).toEqual(publication.neutralJob);
 	});
 });

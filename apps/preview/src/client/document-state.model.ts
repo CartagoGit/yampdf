@@ -1,7 +1,13 @@
+import type { GenerationMetadata } from './document-metrics.ui.ts';
+
+export type { GenerationMetadata } from './document-metrics.ui.ts';
+
 export type DocumentStyleType = 'css' | 'scss' | 'sass' | 'less';
 export type DocumentProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php' | 'python' | 'c' | 'c-job';
 export type RepeatOrder = 'sequential' | 'interleaved';
 export type PageSizeValue = string | [string, string];
+
+export const MAX_PREVIEW_REPEAT_COUNT = 2000;
 
 export interface DocumentState {
 	html: string;
@@ -25,6 +31,25 @@ export type DocumentStatePatch = Partial<DocumentState>;
 export interface DocumentStateToken {
 	revision: number;
 	fingerprint: string;
+}
+
+export interface FinalDocumentPublication {
+	readonly neutralJob: unknown;
+	readonly generation: GenerationMetadata;
+}
+
+export interface FinalDocumentSnapshot extends FinalDocumentPublication {
+	readonly revision: number;
+	readonly fingerprint: string;
+}
+
+function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapshot {
+	return Object.freeze({
+		revision: snapshot.revision,
+		fingerprint: snapshot.fingerprint,
+		neutralJob: structuredClone(snapshot.neutralJob),
+		generation: Object.freeze({ ...snapshot.generation }),
+	});
 }
 
 export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
@@ -54,7 +79,7 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 
 function normalizedCount(value: number): number {
 	if (!Number.isFinite(value)) return 1;
-	return Math.min(1000, Math.max(1, Math.floor(value)));
+	return Math.min(MAX_PREVIEW_REPEAT_COUNT, Math.max(1, Math.floor(value)));
 }
 
 function normalizedState(state: Readonly<DocumentState>): DocumentState {
@@ -109,6 +134,7 @@ export function migrateRepeatState(input: {
 export class DocumentStateStore {
 	private state: DocumentState;
 	private revision = 0;
+	private finalSnapshot: FinalDocumentSnapshot | null = null;
 	private templateBaseline: { id: string; fingerprint: string } | null = null;
 	private dataPresetBaseline: { id: string; fingerprint: string } | null = null;
 
@@ -118,6 +144,25 @@ export class DocumentStateStore {
 
 	read(): Readonly<DocumentState> {
 		return Object.freeze(copyState(this.state));
+	}
+
+	readFinal(): Readonly<FinalDocumentSnapshot> | null {
+		return this.finalSnapshot === null ? null : copyFinalSnapshot(this.finalSnapshot);
+	}
+
+	publishFinal(token: DocumentStateToken, publication: FinalDocumentPublication): Readonly<FinalDocumentSnapshot> | null {
+		if (!this.isCurrent(token) || publication.generation.revision !== token.revision) return null;
+		if (this.finalSnapshot !== null
+			&& this.finalSnapshot.revision === token.revision
+			&& this.finalSnapshot.fingerprint === token.fingerprint) {
+			return this.readFinal();
+		}
+		this.finalSnapshot = copyFinalSnapshot({
+			...publication,
+			revision: token.revision,
+			fingerprint: token.fingerprint,
+		});
+		return this.readFinal();
 	}
 
 	capture(): DocumentStateToken {
