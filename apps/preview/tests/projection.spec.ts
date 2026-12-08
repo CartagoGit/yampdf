@@ -145,6 +145,43 @@ describe('projection adapter', () => {
 		expect(sharedBase.html).toContain('{{title}}');
 	}, 60_000);
 
+	test('projection base snapshots stay immutable and equivalent across runtimes', async () => {
+		const sharedBase = {
+			html: '<main>base</main>',
+			styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }],
+			size: 'Letter',
+		};
+		const data = [
+			{ value: '1', size: 'javascript:' },
+			{ value: '2', size: ['0mm', '52mm'] },
+			{ value: '3', size: '100x50' },
+			{ value: '4' },
+		];
+		const browser = resolveBrowserProjection('browser-ts', {
+			data,
+			code: 'base.html += item.value; return { html: base.html, size: item.size };',
+			baseDocument: sharedBase,
+		});
+		expect(browser.documents.map(({ html }) => html)).toEqual(data.map(() => sharedBase.html));
+		expect(browser.documents.map(({ size }) => size)).toEqual([
+			'Letter',
+			'Letter',
+			['100mm', '50mm'],
+			'Letter',
+		]);
+		const serverCases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-ts', 'base.html += item.value; return { html: base.html, size: item.size };'],
+			['server-js', 'base.html += item.value; return { html: base.html, size: item.size };'],
+			['server-python', "base['html'] += item['value']\nreturn {'html': base['html'], 'size': item.get('size')}"],
+			['server-php', "$base['html'] .= $item['value']; return ['html' => $base['html'], 'size' => $item['size'] ?? null];"],
+		];
+		for (const [runtime, code] of serverCases) {
+			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
+			expect(result.job).toEqual(browser);
+		}
+		expect(sharedBase.html).toBe('<main>base</main>');
+	}, 90_000);
+
 	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {
 		const result = await executeServerProjection({
 			runtime: 'server-ts',
