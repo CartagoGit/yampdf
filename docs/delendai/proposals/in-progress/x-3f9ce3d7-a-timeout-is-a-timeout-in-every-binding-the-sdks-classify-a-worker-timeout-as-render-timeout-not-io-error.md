@@ -37,7 +37,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - global_gate: none
 
 ### S1 — The TypeScript binding classifies a timeout as RENDER_TIMEOUT, and both worker paths classify the same way
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `new:bindings/ts/test/errors.spec.ts`
 - **Gate**: type
 - **Decisions**: ONE function classifies a spawn failure, and BOTH worker paths call it: callWorker and callSplit must not disagree about the same failure. It maps the spawnSync error to the code the core uses — ETIMEDOUT (and the timeout wording Node uses) is RENDER_TIMEOUT, ENOENT is ENGINE_UNAVAILABLE, anything else is IO_ERROR — and it keeps the original message, so the diagnostic is not lost. The engine-missing case was already ENGINE_UNAVAILABLE before the call (the worker is resolved first), so the classifier handles the case where the binary disappears between the check and the spawn. The timeout is NOT a silent default: a timeout that reached the caller as IO_ERROR is exactly the bug being fixed, and the test proves the difference by asserting the code, not by asserting that an error happened.
@@ -48,6 +48,8 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":95513,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":95513}
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: pending
