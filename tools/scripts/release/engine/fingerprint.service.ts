@@ -17,7 +17,7 @@
 // Fingerprints are computed at a fixed git revision, so the same revision
 // always yields the same value on any machine.
 // Tools convention §3.1 (TS+Bun).
-import { listFiles, readFile } from './git.helper.ts';
+import { listFiles, readFile, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
 import type { ComponentDef } from './registry.helper.ts';
 
@@ -43,26 +43,26 @@ function inComponent(def: ComponentDef, file: string): boolean {
 }
 
 /** The lockfiles that belong to THIS component (never the repository root's). */
-export function ownLockfiles(revision: string, def: ComponentDef): string[] {
+export function ownLockfiles(revision: string, def: ComponentDef, root?: Root): string[] {
 	const out: string[] = [];
 	for (const name of LOCKFILES) {
 		const path = def.path ? `${def.path}/${name}` : name;
-		if (readFile(revision, path) !== null) out.push(path);
+		if (readFile(revision, path, root) !== null) out.push(path);
 	}
 	return out;
 }
 
 /** The contract + protocol version fingerprint of a component. */
-export function contractHash(revision: string, def: ComponentDef): string {
+export function contractHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
 	if (def.contract) {
-		const c = readFile(revision, def.contract);
+		const c = readFile(revision, def.contract, root);
 		if (c !== null) files.push({ path: def.contract, content: c });
 	}
 	// The worker protocol version lives in the transport domain; it is part
 	// of the published contract even though it is not a JSON file.
-	for (const f of listFiles(revision, 'core/src/transport')) {
-		const c = readFile(revision, f);
+	for (const f of listFiles(revision, 'core/src/transport', root)) {
+		const c = readFile(revision, f, root);
 		if (c !== null) files.push({ path: f, content: c });
 	}
 	return hashFiles(files);
@@ -73,14 +73,14 @@ export function contractHash(revision: string, def: ComponentDef): string {
  * its version literal stripped — a bump is not a dependency change) plus
  * the lockfile that belongs to the component's OWN directory.
  */
-export function dependenciesHash(revision: string, def: ComponentDef): string {
+export function dependenciesHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
 	if (def.manifest) {
-		const c = readFile(revision, def.manifest);
+		const c = readFile(revision, def.manifest, root);
 		if (c !== null) files.push({ path: def.manifest, content: stripVersion(c, def) });
 	}
-	for (const lock of ownLockfiles(revision, def)) {
-		const c = readFile(revision, lock);
+	for (const lock of ownLockfiles(revision, def, root)) {
+		const c = readFile(revision, lock, root);
 		if (c !== null) files.push({ path: lock, content: c });
 	}
 	return hashFiles(files);
@@ -91,9 +91,9 @@ export function dependenciesHash(revision: string, def: ComponentDef): string {
  * ships, without the manifest, the lockfiles and the build configuration
  * (those have their own fingerprints).
  */
-export function sourceFiles(revision: string, def: ComponentDef): string[] {
-	const locks = ownLockfiles(revision, def);
-	return listFiles(revision, def.path).filter((f) => {
+export function sourceFiles(revision: string, def: ComponentDef, root?: Root): string[] {
+	const locks = ownLockfiles(revision, def, root);
+	return listFiles(revision, def.path, root).filter((f) => {
 		if (!inComponent(def, f)) return false;
 		if (NEVER_SHIPS.test(f)) return false;
 		if (def.manifest && f === def.manifest) return false;
@@ -106,8 +106,8 @@ export function sourceFiles(revision: string, def: ComponentDef): string[] {
  * The files that make up the published ARTIFACT: everything the component
  * ships, including the manifest, the lockfile and the assets.
  */
-export function artifactFiles(revision: string, def: ComponentDef): string[] {
-	return listFiles(revision, def.path).filter((f) => inComponent(def, f) && !NEVER_SHIPS.test(f));
+export function artifactFiles(revision: string, def: ComponentDef, root?: Root): string[] {
+	return listFiles(revision, def.path, root).filter((f) => inComponent(def, f) && !NEVER_SHIPS.test(f));
 }
 
 /**
@@ -115,10 +115,10 @@ export function artifactFiles(revision: string, def: ComponentDef): string[] {
  * manifest, the lockfiles and the build configuration are NOT here (they
  * have their own fingerprints); the version literal is stripped.
  */
-export function implementationHash(revision: string, def: ComponentDef): string {
+export function implementationHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of sourceFiles(revision, def)) {
-		const c = readFile(revision, f);
+	for (const f of sourceFiles(revision, def, root)) {
+		const c = readFile(revision, f, root);
 		if (c === null) continue;
 		files.push({ path: f, content: stripVersion(c, def) });
 	}
@@ -129,13 +129,13 @@ export function implementationHash(revision: string, def: ComponentDef): string 
  * The build-input fingerprint: everything the build reads — the code, the
  * dependency set and the build configuration.
  */
-export function buildInputHash(revision: string, def: ComponentDef): string {
+export function buildInputHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of listFiles(revision, def.path)) {
+	for (const f of listFiles(revision, def.path, root)) {
 		if (!inComponent(def, f)) continue;
 		if (NEVER_SHIPS.test(f)) continue;
 		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)) continue;
-		const c = readFile(revision, f);
+		const c = readFile(revision, f, root);
 		if (c === null) continue;
 		files.push({ path: f, content: stripVersion(c, def) });
 	}
@@ -148,10 +148,10 @@ export function buildInputHash(revision: string, def: ComponentDef): string {
  * asset (images, schemas) that ships — those are part of the artifact even
  * though they are not source code.
  */
-export function packageHash(revision: string, def: ComponentDef): string {
+export function packageHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	for (const f of artifactFiles(revision, def)) {
-		const c = readFile(revision, f);
+	for (const f of artifactFiles(revision, def, root)) {
+		const c = readFile(revision, f, root);
 		if (c === null) continue;
 		files.push({ path: f, content: stripVersion(c, def) });
 	}
