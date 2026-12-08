@@ -50,7 +50,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
 - ledger: {"activeMs":104625,"agent":"minimax-m3.1-flash","at":"2026-12-08T03:23:15.625Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-590de5fa-S1/rooted-git-access","wallMs":104625}
 
 ### S2 — The suite proves the version decision against a synthetic repository it builds itself
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/release/engine/tests/fixture.helper.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: type
 - **Decisions**: The suite stops resolving this project history. A fixture helper builds a temporary git repository with controlled commits and controlled tags: its own project tag and its own per-component tags. The proofs that needed v0.6.1 become proofs against the fixture tag, and the proofs that needed the project per-component tags become proofs against the fixture ones. The fixture is SYNTHETIC (PROJECT-POLICY inherited prohibitions), it is created under the test own temporary directory and it is removed when the test ends. The properties that must still be proven are the ones the audit and the proposal x-3311ebfa are about, and they are preserved rather than dropped: a first release is not a bump, the bump applies to the baseline and never to the carried version, a version never decreases, preparing twice yields the same version, and each component finds its OWN baseline tag. The suite additionally proves it is hermetic by asserting it does not read the project history: a test that read v0.6.1 would fail on a tagless checkout, and that failure IS the proof.
@@ -60,6 +60,8 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` exits 0 and the test proves each component finds its OWN baseline tag, against the fixture per-component tags"
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` exits 0 and the suite is HERMETIC: it runs green in a checkout with NO history and NO tags — the test proves it by asserting it resolves no tag of this project"
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` exits 0 and the whole suite completes in under 10 seconds, because the fixture is small and the engine no longer walks 534 files of this project per component"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ### S3 — The CI jobs that run the Release Engine suite check out the history and the tags it reads
 - **Status**: done
