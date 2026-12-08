@@ -33,9 +33,70 @@ function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runti
 		: null;
 }
 
-function assertSameOrigin(req: Request, url: URL): void {
+/**
+ * The routes that CHANGE state: they render a document, run a projection or
+ * write a file. They are declared ONCE, with the operation each one reports,
+ * so the guard is a single decision and a route added later is in the set, or
+ * visibly not in it.
+ */
+const STATE_CHANGING_ROUTES = new Map<string, string>([
+	['/api/render', 'render'],
+	['/api/preview', 'preview'],
+	['/api/session/commit', 'session.commit'],
+	['/api/templates/export', 'templates.export'],
+	['/api/save', 'save'],
+	['/api/projection', 'projection'],
+	['/api/projection/validate', 'projection'],
+]);
+
+/**
+ * A request the preview refuses. The shape is the one the caller already
+ * knows: a code, an operation and a message, with no sensitive data.
+ */
+class PreviewRequestError extends Error {
+	constructor(readonly diagnostic: { code: string; operation: string; message: string }) {
+		super(`[${diagnostic.code}] ${diagnostic.operation}: ${diagnostic.message}`);
+	}
+}
+
+/**
+ * The authorities the preview answers to. The server binds 127.0.0.1, but
+ * the user may type `localhost` or `[::1]` in the browser, and those name
+ * the SAME address — the Host header then carries the loopback name the
+ * user typed, and the check must accept it.
+ */
+function ownHosts(port: number): string[] {
+	return ['127.0.0.1', 'localhost', '[::1]'].map((host) => `${host}:${port}`);
+}
+
+/**
+ * The guard.
+ *
+ * The Host header is checked against the address the server actually bound
+ * to, and the check applies to EVERY route. In Bun.serve the request URL is
+ * rebuilt FROM the Host header, so a check against `url.origin` compares the
+ * caller against ITSELF: a rebound name (`Host: attacker.test`) agrees with
+ * its own Origin and passes by construction. The Host check is what closes
+ * that hole, and it closes the read side too — a rebound GET must not be
+ * able to take the rendered PDF either.
+ *
+ * The Origin header is checked against the same address when it is present,
+ * and a state-changing route REFUSES a request that carries none: every
+ * browser sends Origin on a POST, so a missing Origin is not the preview's
+ * own request.
+ */
+function assertTrustedRequest(req: Request, hosts: string[], operation: string, needsOrigin: boolean): void {
+	const host = req.headers.get('host');
+	if (host === null || !hosts.includes(host)) {
+		throw new PreviewRequestError({ code: 'INVALID_ORIGIN', operation, message: 'the request must address the preview itself' });
+	}
 	const origin = req.headers.get('origin');
-	if (origin && origin !== url.origin) throw new ProjectionRuntimeError({ code: 'INVALID_ORIGIN', operation: 'projection', message: 'Projection execution is limited to the local preview origin' });
+	if (needsOrigin && origin === null) {
+		throw new PreviewRequestError({ code: 'INVALID_ORIGIN', operation, message: 'a state-changing request must carry its origin' });
+	}
+	if (origin !== null && !hosts.includes(origin.replace(/^https?:\/\//, ''))) {
+		throw new PreviewRequestError({ code: 'INVALID_ORIGIN', operation, message: 'the request must come from the local preview origin' });
+	}
 }
 
 export interface PreviewServer {
@@ -121,6 +182,10 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	function errJson(e: unknown): Response {
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		if (e instanceof PreviewRequestError) {
+			// The preview refuses the request: the caller is not the preview.
+			return json({ ok: false, ...e.diagnostic }, e.diagnostic.code === 'INVALID_ORIGIN' ? 403 : 400);
+		}
 		if (e instanceof ProjectionRuntimeError) {
 			const status = e.diagnostic.code === 'RUNTIME_TIMEOUT'
 				? 504
@@ -174,7 +239,16 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		idleTimeout: 0,
 		async fetch(req) {
 			const url = new URL(req.url);
+			const hosts = ownHosts(server.port ?? opts.port ?? 4780);
 			try {
+				// The guard runs BEFORE the route dispatch, so it covers every
+				// route — including the ones that only READ (a rebound GET
+				// must not take the rendered PDF either) — and every route
+				// that CHANGES state is guarded by one decision, not by a
+				// call at each route.
+				const operation = STATE_CHANGING_ROUTES.get(url.pathname);
+				const changesState = operation !== undefined && req.method !== 'GET' && req.method !== 'HEAD';
+				assertTrustedRequest(req, hosts, operation ?? 'preview', changesState);
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
@@ -247,7 +321,6 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
-					assertSameOrigin(req, url);
 					const body = await req.json() as { runtime?: unknown; code?: unknown };
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string') {
@@ -257,7 +330,6 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, runtime });
 				}
 				if (url.pathname === '/api/projection' && req.method === 'POST') {
-					assertSameOrigin(req, url);
 					const body = await req.json() as Record<string, unknown>;
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {

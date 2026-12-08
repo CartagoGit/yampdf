@@ -145,21 +145,21 @@ describe('preview server (localhost only, real core)', () => {
 	test('POST /api/templates/export returns a JSON attachment without persisting templates', async () => {
 		const archive = JSON.stringify({ format: 'yampdf-templates', version: 1, templates: [{ id: 'u1', name: { en: 'Card', es: 'Tarjeta' }, html: '<main>Card</main>', css: 'main{}', styleType: 'css', size: 'A5' }] });
 		const body = new URLSearchParams({ archive });
-		const response = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body });
+		const response = await fetch(`${server.url}/api/templates/export`, { method: 'POST', headers: { origin: server.url }, body });
 		expect(response.status).toBe(200);
 		expect(response.headers.get('content-disposition')).toBe('attachment; filename="yampdf-templates.json"');
 		expect(response.headers.get('cache-control')).toBe('no-store');
 		expect(await response.text()).toBe(archive);
-		const invalid = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: JSON.stringify({ format: 'other', templates: [] }) }) });
+		const invalid = await fetch(`${server.url}/api/templates/export`, { method: 'POST', headers: { origin: server.url }, body: new URLSearchParams({ archive: JSON.stringify({ format: 'other', templates: [] }) }) });
 		expect(invalid.status).toBe(400);
-		const malformed = await fetch(`${server.url}/api/templates/export`, { method: 'POST', body: new URLSearchParams({ archive: '{broken' }) });
+		const malformed = await fetch(`${server.url}/api/templates/export`, { method: 'POST', headers: { origin: server.url }, body: new URLSearchParams({ archive: '{broken' }) });
 		expect(malformed.status).toBe(400);
 	});
 	test('POST /api/preview returns a draft PDF without replacing the final session', async () => {
 		const before = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean; info: unknown };
 		expect(before).toMatchObject({ revision: 0, hasPdf: false, info: null });
 		const r = await fetch(`${server.url}/api/preview`, {
-			method: 'POST', headers: { 'content-type': 'application/json' },
+			method: 'POST', headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ html: '<main>DRAFT</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
 		});
 		expect(r.status).toBe(200);
@@ -174,7 +174,7 @@ describe('preview server (localhost only, real core)', () => {
 	}, 60000);
 	test('POST /api/render returns real PDF bytes and advances the final session', async () => {
 		const r = await fetch(`${server.url}/api/render`, {
-			method: 'POST', headers: { 'content-type': 'application/json' },
+			method: 'POST', headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ html: '<main style="width:100mm;height:50mm">PREVIEW</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}*{margin:0}' }], size: ['100mm', '50mm'] }),
 		});
 		expect(r.status).toBe(200);
@@ -189,7 +189,7 @@ describe('preview server (localhost only, real core)', () => {
 		const before = await (await fetch(`${server.url}/api/session`)).json() as { revision: number; hasPdf: boolean };
 		const staged = await fetch(`${server.url}/api/render?staged=1`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ html: '<main>STAGED</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }], size: ['100mm', '50mm'] }),
 		});
 		const stagedBytes = Buffer.from(await staged.arrayBuffer());
@@ -201,7 +201,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(uncommitted.hasPdf).toBe(before.hasPdf);
 		const commit = await fetch(`${server.url}/api/session/commit`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ token }),
 		});
 		expect(commit.status).toBe(200);
@@ -211,7 +211,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(exported.equals(stagedBytes)).toBe(true);
 		const replay = await fetch(`${server.url}/api/session/commit`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ token }),
 		});
 		expect(replay.status).toBe(409);
@@ -224,19 +224,19 @@ describe('preview server (localhost only, real core)', () => {
 	}, 30000);
 	test('POST /api/save writes explicitly; refuses overwrite by default', async () => {
 		const p = join(dir, 'out.pdf');
-		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const r1 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ path: p }) });
 		const j1 = await r1.json() as { ok: boolean; path: string };
 		expect(j1.ok).toBe(true);
 		expect(existsSync(p)).toBe(true);
-		const r2 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p }) });
+		const r2 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ path: p }) });
 		const j2 = await r2.json() as { ok: boolean; code: string };
 		expect(j2.ok).toBe(false);
 		expect(j2.code).toBe('IO_ERROR');
-		const r3 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ path: p, overwrite: true }) });
+		const r3 = await fetch(`${server.url}/api/save`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ path: p, overwrite: true }) });
 		expect(((await r3.json()) as { ok: boolean }).ok).toBe(true);
 	}, 30000);
 	test('invalid render job -> stable error code, no crash', async () => {
-		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ operation: 'render' }) });
+		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify({ operation: 'render' }) });
 		expect(r.status).toBe(400);
 		const j = await r.json() as { code: string };
 		expect(j.code).toBe('INVALID_INPUT');
@@ -310,7 +310,7 @@ describe('preview server (localhost only, real core)', () => {
 			expect(`${html}\n${css}`).not.toContain('asset:');
 			const response = await fetch(`${server.url}/api/render`, {
 				method: 'POST',
-				headers: { 'content-type': 'application/json' },
+				headers: { 'content-type': 'application/json', origin: server.url },
 				body: JSON.stringify({
 					contractVersion: 0,
 					operation: 'render',
@@ -410,7 +410,7 @@ describe('preview server (localhost only, real core)', () => {
 	test('browser restores the final session, stays immediate, and keeps exports independent', async () => {
 		const seed = await fetch(`${server.url}/api/render`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ html: '<main>RESTORE</main>', styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}main{color:#0A1E5E}' }], size: ['100mm', '50mm'] }),
 		});
 		expect(seed.status).toBe(200);

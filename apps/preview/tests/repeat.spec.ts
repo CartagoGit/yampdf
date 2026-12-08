@@ -261,7 +261,7 @@ describe('live repeat render through the real core', () => {
 			size: ['100mm', '50mm'],
 			repeat: { count: 3 },
 		};
-		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(job) });
+		const r = await fetch(`${server.url}/api/render`, { method: 'POST', headers: { 'content-type': 'application/json', origin: server.url }, body: JSON.stringify(job) });
 		expect(r.status).toBe(200);
 		expect(r.headers.get('x-yampdf-pages')).toBe('3');
 		const pdf = Buffer.from(await r.arrayBuffer());
