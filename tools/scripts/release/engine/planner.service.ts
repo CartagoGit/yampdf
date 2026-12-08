@@ -7,7 +7,7 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision, componentBaseline } from './git.helper.ts';
+import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision, componentBaseline, type Root } from './git.helper.ts';
 import { readFileSync } from 'node:fs';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
@@ -73,9 +73,9 @@ export interface PolicyOptions {
 }
 
 /** Read the current version of a component from its manifest. */
-export function manifestVersion(revision: string, def: ComponentDef): string {
+export function manifestVersion(revision: string, def: ComponentDef, root?: Root): string {
 	if (!def.manifest || !def.versionField) throw new Error(`${def.title}: no manifest/versionField`);
-	const raw = readFile(revision, def.manifest);
+	const raw = readFile(revision, def.manifest, root);
 	if (raw === null) throw new Error(`${def.title}: manifest not found at ${def.manifest}`);
 	const field = def.versionField;
 	if (field.startsWith('package.')) {
@@ -100,11 +100,12 @@ export function planRelease(
 	baselineRevision: string,
 	targetRevision: string,
 	policy: PolicyOptions,
+	root?: Root,
 ): ReleasePlan {
 	const blockers: string[] = [];
-	const fallbackBaseline = resolveRevision(baselineRevision);
+	const fallbackBaseline = resolveRevision(baselineRevision, root);
 	const baseline = fallbackBaseline;
-	const target = resolveRevision(targetRevision);
+	const target = resolveRevision(targetRevision, root);
 	const plans: ComponentPlan[] = [];
 
 	// 1. Per-component analysis against EACH COMPONENT'S OWN baseline.
@@ -120,25 +121,25 @@ export function planRelease(
 		//     last release, so the bump never compounds. Computing it from
 		//     the version the engine itself last wrote is what made
 		//     prepare() loop (0.1.1 → 0.1.2 → 0.1.3 on three runs).
-		const componentBase = componentBaseline(id, target);
+		const componentBase = componentBaseline(id, target, root);
 		const baseline = componentBase.revision ? componentBase.revision : fallbackBaseline;
 
-		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined);
+		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, undefined, root);
 		// The baseline may predate a declared file (added later): its
 		// symbols are new, not missing — so it is compared leniently.
-		const beforeApi: ApiSurface = extractSurface(baseline, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, { strict: false });
+		const beforeApi: ApiSurface = extractSurface(baseline, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, { strict: false }, root);
 		const apiChange = diffApi(beforeApi, api);
 
-		const implNow = implementationHash(target, def);
-		const implBefore = implementationHash(baseline, def);
+		const implNow = implementationHash(target, def, root);
+		const implBefore = implementationHash(baseline, def, root);
 		const apiHashNow = hashFiles(api.symbols.map((s) => ({ path: s.name, content: s.signature })));
 		const apiHashBefore = hashFiles(beforeApi.symbols.map((s) => ({ path: s.name, content: s.signature })));
-		const contractNow = contractHash(target, def);
-		const contractBefore = contractHash(baseline, def);
-		const depsNow = dependenciesHash(target, def);
-		const depsBefore = dependenciesHash(baseline, def);
-		const pkgNow = packageHash(target, def);
-		const pkgBefore = packageHash(baseline, def);
+		const contractNow = contractHash(target, def, root);
+		const contractBefore = contractHash(baseline, def, root);
+		const depsNow = dependenciesHash(target, def, root);
+		const depsBefore = dependenciesHash(baseline, def, root);
+		const pkgNow = packageHash(target, def, root);
+		const pkgBefore = packageHash(baseline, def, root);
 
 		const delta: FingerprintDelta = {
 			implementationChanged: implNow !== implBefore,
@@ -152,7 +153,7 @@ export function planRelease(
 		// A non-publishable component (a developer tool) has no version: it
 		// is reported but never released.
 		const carriedVersion = def.manifest && def.versionField
-			? manifestVersion(target, def)
+			? manifestVersion(target, def, root)
 			: '0.0.0';
 		// The REFERENCE version is the one the component carried at its own
 		// last release. A component that was never released has no

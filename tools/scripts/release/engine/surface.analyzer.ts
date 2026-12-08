@@ -17,7 +17,7 @@
 //   python      → `def|class` at module level that do not start with `_`.
 //   php         → `public function|const` methods of the public classes.
 // Tools convention §3.1 (TS+Bun).
-import { listFiles, readFile } from './git.helper.ts';
+import { listFiles, readFile, type Root } from './git.helper.ts';
 import type { ApiSymbol, ApiSurface } from './analyzer.model.ts';
 
 /**
@@ -152,13 +152,14 @@ export function extractSurface(
 	// is the BASELINE revision, where a file added later simply does not
 	// exist yet (its symbols are new, not missing).
 	options: { strict?: boolean } = {},
+	root?: Root,
 ): ApiSurface {
 	const strict = options.strict ?? true;
 	// One symbol per NAME across the component's public files: a re-export
 	// and its declaration are the same published symbol.
 	const byName = new Map<string, ApiSymbol>();
 	for (const file of publicApi) {
-		const src = readFile(revision, file);
+		const src = readFile(revision, file, root);
 		// A DECLARED public-API file that does not exist is a registry bug.
 		// Silently yielding an empty surface would blind the breaking/minor
 		// detection for that component, so it is a hard error (reviewer
@@ -186,7 +187,7 @@ export function extractSurface(
 		}
 	}
 	if (header) {
-		const src = readFile(revision, header);
+		const src = readFile(revision, header, root);
 		if (src === null) {
 			if (strict) {
 				throw new Error(`${component}: declared public header not found at this revision: ${header}`);
@@ -205,6 +206,6 @@ export function extractSurface(
 }
 
 /** Files of a component that ship (implementation fingerprint). */
-export function implementationFiles(revision: string, path: string, exclude: RegExp): string[] {
-	return listFiles(revision, path).filter((f) => !exclude.test(f));
+export function implementationFiles(revision: string, path: string, exclude: RegExp, root?: Root): string[] {
+	return listFiles(revision, path, root).filter((f) => !exclude.test(f));
 }
