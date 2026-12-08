@@ -2,12 +2,16 @@
 id: x-c98e60c9
 title: "The orphan-engine check counts the engine, not any command line that mentions it"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T01:39:44.064Z
+last-transition-id: d1c0867c-98a6-47b6-9541-53388ffaae07
+last-correlation-id: d1c0867c-98a6-47b6-9541-53388ffaae07
+last-transition-from: ready
+last-transition-at: 2026-12-08T00:22:49.660Z
 ---
 
 # x-c98e60c9 — The orphan-engine check counts the engine, not any command line that mentions it
