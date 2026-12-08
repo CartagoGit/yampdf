@@ -12,6 +12,8 @@ last-transition-id: a54f7e92-bc86-43af-971c-ff8d491e021c
 last-correlation-id: a54f7e92-bc86-43af-971c-ff8d491e021c
 last-transition-from: ready
 last-transition-at: 2026-12-04T21:17:06.503Z
+shipped-in:
+  - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
 ---
 
 # x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
@@ -37,7 +39,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - global_gate: lint
 
 ### S1 — The engine is verified BEFORE it is executed and an unproven install is never trusted
-- **Status**: review
+- **Status**: done
 - **Files**: `core/src/engine/engine_manager_service.rs`, `new:core/tests/engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: Verification order is mechanical: the digest is computed and COMPARED first; only a binary whose digest matches the recorded one is executed. An activation record without a recorded binary digest proves nothing about the bytes on disk, so the honest answer is to re-provision from the verified archive (the download path already verifies the archive digest) instead of adopting the bytes as trusted. The revoked-pin list is checked on every use, not only before a download. The invalid cache is purged while the provisioning lock is held, so a concurrent process cannot purge a cache another process is repairing. The engine stays a pinned, digest-verified binary; no new trust anchor is introduced.
@@ -46,9 +48,11 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves an activation record with no recorded binary digest is REFUSED as unproven (never adopted on first use) and the honest answer is to re-provision from the verified archive"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves a revoked pin is refused before the engine is used, not only before a download"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the invalid cache is removed only while the provisioning lock is held, so two concurrent processes cannot both purge it"
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
 - review-log: resubmitted by Himyar — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Himyar's was entered
+- review-log: approved by gpt-6-luna — verified at 45b769107ee0, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused run passed 4/4; tampered marker remains absent after SECURITY_POLICY refusal. (2) The no-digest scenario in the fresh 4/4 run returned SECURITY_POLICY, named the missing binary digest, and left the record unchanged. (3) The revocation test executes through the public ensure path with a valid installed digest and receives SECURITY_POLICY before its marker appears. The env hook … (4) Fresh reviewer passed the concurrency test, then repeated it 3/3. It observes both invalid-cache callers, one purge under the lock, one archive request, and on… — Independent review finds no blocking defect. The refusal-only revocation hook cannot un-revoke a configured pin; Command::output waits for the version script, so marker creation is synchronous; the server request counter increments before responding, so joins prove the count; and the concurrency spec passed 3/3 additional repetitions. Focused S1 4/4 and validate passed; full core passed 176/176.
 
 ### S2 — The renderer verifies the engine it is about to run
 - **Status**: pending
