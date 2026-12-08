@@ -43,29 +43,62 @@ export class YamPdfBindingError extends Error {
 
 interface Frame { ok: boolean; kind?: 'pdf' | 'json'; payloadLength?: number; code?: string; operation?: string; message?: string }
 
+/**
+ * The code a caller may rely on, decided from the failure the SAME WAY the
+ * core decides it (core/src/contract/errors_constant.rs, classify_engine_failure).
+ *
+ * A worker that ran out of time is RENDER_TIMEOUT — not IO_ERROR. A
+ * caller that catches IO_ERROR to mean "the transport broke" must not
+ * also catch a render that simply took too long, and the core has said
+ * so since the classification was introduced: a socket that had nothing
+ * to read until its timeout is a timeout, not a broken pipe.
+ *
+ * ONE function, so callWorker and callSplit can never drift apart.
+ */
+export function classifyFailure(message: string, operation: string): YamPdfBindingError {
+        const code = /RENDER_TIMEOUT|timed out|ETIMEDOUT/i.test(message) ? 'RENDER_TIMEOUT'
+                : /Resource temporarily unavailable|WouldBlock|os error 11/i.test(message) ? 'RENDER_TIMEOUT'
+                : /ENGINE_UNAVAILABLE|No such file|ENOENT/i.test(message) ? 'ENGINE_UNAVAILABLE'
+                : /version/i.test(message) && /mismatch/i.test(message) ? 'ENGINE_VERSION_MISMATCH'
+                : 'IO_ERROR';
+        return new YamPdfBindingError({ code, operation, message: message.slice(0, 300) });
+}
+
+/**
+ * The failure of a spawn, in one place: both worker paths call it, so the
+ * same failure is always reported the same way.
+ */
+function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
+        const err = error as NodeJS.ErrnoException;
+        const code = err?.code ?? '';
+        const message = code ? `${code}: ${err.message}` : String(error);
+        return classifyFailure(message, operation);
+}
+
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
 export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer | unknown)[] {
-	const w = workerCmd(opts.runtime);
-	const r = spawnSync(w.cmd, w.args, {
-		input: jobs.map((j) => JSON.stringify(j)).join('\n'),
-		cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
-		timeout: opts.timeoutMs ?? 120000,
-		env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
-	});
-	if (r.error) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: String(r.error) });
-	if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
-	return parseFrames(r.stdout, jobs.length);
+        const w = workerCmd(opts.runtime);
+        const r = spawnSync(w.cmd, w.args, {
+                input: jobs.map((j) => JSON.stringify(j)).join('\n'),
+                cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                timeout: opts.timeoutMs ?? 120000,
+                env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+        });
+        if (r.error) throw spawnFailure(r.error, 'worker');
+        if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
+        return parseFrames(r.stdout, jobs.length);
 }
 
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}): Buffer[] {
-	const w = workerCmd(opts.runtime);
-	const r = spawnSync(w.cmd, w.args, {
-		input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
-		timeout: opts.timeoutMs ?? 120000,
-		env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
-	});
+        const w = workerCmd(opts.runtime);
+        const r = spawnSync(w.cmd, w.args, {
+                input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                timeout: opts.timeoutMs ?? 120000,
+                env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+        });
+        if (r.error) throw spawnFailure(r.error, 'split');
 	if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'split', message: `worker exit ${r.status}` });
 	const out = parseFrames(r.stdout, ranges);
 	return out as Buffer[];
