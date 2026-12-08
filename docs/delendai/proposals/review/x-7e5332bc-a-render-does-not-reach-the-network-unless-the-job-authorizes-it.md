@@ -2,16 +2,16 @@
 id: x-7e5332bc
 title: "A render does not reach the network unless the job authorizes it"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
-last-transition-id: ffacc1d1-d38f-4b5b-a9a3-438f17cb5dc5
-last-correlation-id: ffacc1d1-d38f-4b5b-a9a3-438f17cb5dc5
-last-transition-from: ready
-last-transition-at: 2026-12-08T16:34:37.112Z
+last-transition-id: 495b25c3-ac64-4eae-9b4a-8fd699a00e91
+last-correlation-id: 495b25c3-ac64-4eae-9b4a-8fd699a00e91
+last-transition-from: in-progress
+last-transition-at: 2026-12-08T18:26:05.547Z
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
@@ -49,9 +49,10 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - ledger: {"activeMs":830771,"agent":"minimax-m3.1-flash","at":"2026-12-08T16:35:20.771Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-7e5332bc-S1/renderer-blocks-network","wallMs":1885771}
 - review-state: in_review
 - review-implementer: minimax-m3.1-flash
+- shipped-in: `4111b6893010`
 
 ### S2 — The contract states that the network is off by default, and the gate proves the schema and the code agree
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/05-runtime-security.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: The threat model already says the network is disabled by default; what was missing was the implementation, so the document is updated to name the option that now carries it — 'network', false by default — and to say plainly that the threat model's promise is met by the renderer rather than only by the process isolation that is still to come. The gate then compares the schema and the code: the 'network' field must be declared in the neutral schema AND read by the job contract AND applied by the renderer. A rule that is only written down decays, and the field is the kind of thing that is added to one layer and forgotten in another.
@@ -60,6 +61,9 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`bun run validate` exits 0 and the gate reports that the network option is declared in the schema, read by the contract and applied by the renderer"
   - "`bun run validate` exits 1 when the renderer stops applying the option, and the failure names the layer that dropped it (the negative proof: the application is removed, the gate fails naming it, and it is restored and the gate passes again)"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
+- shipped-in: `8359817f4d61`
 
 ## acceptance
 
