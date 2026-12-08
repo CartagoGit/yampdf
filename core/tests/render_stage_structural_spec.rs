@@ -22,6 +22,7 @@ fn job(html: &str, css: &str) -> RenderJob {
         size: None,
         margin: None,
         js: false,
+        network: false,
         wait_for_network: false,
         engine_policy: "pinned".into(),
         recycle_every: None,

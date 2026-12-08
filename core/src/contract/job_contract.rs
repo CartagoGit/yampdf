@@ -27,6 +27,11 @@ pub struct RenderJob {
     /// Page margin, as declared ("20mm"). None = no margin (the default).
     pub margin: Option<String>,
     pub js: bool,
+    /// Whether the document may reach the NETWORK. False by default: the
+    /// threat model (docs/planning/05-runtime-security.md) says "document JS
+    /// and network disabled unless authorized", and a document that names an
+    /// external URL must not make the machine contact it.
+    pub network: bool,
     pub wait_for_network: bool,
     pub engine_policy: String,
     pub recycle_every: Option<u64>,
@@ -165,6 +170,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     typed_field(j, "baseDir", operation, |v| v.is_string())?;
     typed_field(j, "waitForNetwork", operation, |v| v.is_boolean())?;
     typed_field(j, "js", operation, |v| v.is_boolean())?;
+    typed_field(j, "network", operation, |v| v.is_boolean())?;
     typed_field(j, "styles", operation, |v| v.is_array())?;
     typed_field(j, "size", operation, |v| v.is_array() || v.is_string())?;
     typed_field(j, "margin", operation, |v| v.is_string())?;
@@ -206,6 +212,9 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     if let Some(js) = j.get("js") {
         if !js.is_boolean() { return Err(fail(operation, "js must be boolean")); }
     }
+    if let Some(n) = j.get("network") {
+        if !n.is_boolean() { return Err(fail(operation, "network must be boolean")); }
+    }
     if let Some(r) = j.get("recycleEvery") {
         let ok = r.as_u64().map(|n| n >= 1).unwrap_or(false);
         if !ok { return Err(fail(operation, "recycleEvery must be a positive integer")); }
@@ -223,6 +232,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
         size: j.get("size").filter(|v| !v.is_null()).cloned(),
         margin: j.get("margin").and_then(|v| v.as_str()).map(String::from),
         js: j.get("js").and_then(|v| v.as_bool()).unwrap_or(false),
+        network: j.get("network").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
         engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
         recycle_every: j.get("recycleEvery").and_then(|v| v.as_u64()),
