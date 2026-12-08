@@ -2,12 +2,16 @@
 id: x-590de5fa
 title: "The Release Engine's own suite is hermetic and green — it proves the version decision on a fixture, not on the project's own history"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.7
 createdAt: 2026-12-08T03:12:39.073Z
+last-transition-id: 3ef174c2-f56c-43ea-8cb3-f1c3cde93c89
+last-correlation-id: 3ef174c2-f56c-43ea-8cb3-f1c3cde93c89
+last-transition-from: ready
+last-transition-at: 2026-12-08T03:22:49.310Z
 ---
 
 # x-590de5fa — The Release Engine's own suite is hermetic and green — it proves the version decision on a fixture, not on the project's own history
