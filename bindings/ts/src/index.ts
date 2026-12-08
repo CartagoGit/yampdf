@@ -2,10 +2,10 @@
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
-import { callWorker, callSplit, YamPdfBindingError, classifyFailure, type ClientOptions, type Diagnostic } from './client.service.ts';
+import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
 import { resolve } from 'node:path';
 
-export { YamPdfBindingError, classifyFailure, type ClientOptions, type Diagnostic };
+export { YamPdfBindingError, type ClientOptions, type Diagnostic };
 export { version, type YamPdfVersion } from './version.service.ts';
 
 type RenderFields = {

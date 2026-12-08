@@ -57,11 +57,12 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - **Status**: pending
 - **Files**: `bindings/python/src/yampdf/client.py`, `new:bindings/python/tests/test_errors.py`
 - **Gate**: type
-- **Decisions**: The subprocess timeout is caught and raised as the stable code: YamPdfError('RENDER_TIMEOUT', 'worker', ...), chained from the original TimeoutExpired with `from e`, so the cause is never lost. A timeout is a timeout in every language, so the code is the one the core already uses (core/src/transport/errors_constant.rs) and not a new one invented here. The FileNotFoundError case keeps its own code (IO_ERROR) — a missing binary is not a timeout — and the two are caught SEPARATELY, because one handler for both would have to guess which happened.
+- **Decisions**: The subprocess timeout is caught and raised as the stable code: YamPdfError('RENDER_TIMEOUT', 'worker', ...), chained from the original TimeoutExpired with `from e`, so the cause is never lost. A timeout is a timeout in every language, so the code is the one the core already uses (core/src/contract/errors_constant.rs) and not a new one invented here. A failure to START the worker is ENGINE_UNAVAILABLE: the core's own rule maps a spawn failure and 'No such file' to ENGINE_UNAVAILABLE, so FileNotFoundError and PermissionError both carry that code. The timeout and the start failure are caught SEPARATELY, because one handler for both would have to guess which happened. The criterion that said a missing binary raises IO_ERROR was AMENDED: that criterion was the inconsistency itself — TypeScript and PHP already answered ENGINE_UNAVAILABLE for the very same failure — so the criterion now names the code the core and the other two bindings already use.
 - acceptance:
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker timeout raises YamPdfError with the code RENDER_TIMEOUT, and NOT subprocess.TimeoutExpired"
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves the raised error keeps the original timeout as its cause, so the diagnostic is not lost"
-  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a missing worker binary still raises IO_ERROR and is NOT reported as a timeout"
+  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker that cannot be STARTED raises exactly ENGINE_UNAVAILABLE — the code the core and the other two bindings use for that failure — and is NOT reported as a timeout"
+  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a PermissionError (a worker file that exists but cannot be executed) is caught and classified, never escaping as a raw Python exception"
   - "`bun run validate` exits 0"
 - review-state: changes_requested
 - review-implementer: minimax-m3.1-flash
@@ -70,14 +71,16 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 
 ### S3 — The three bindings agree on the code of every failure
 - **Status**: pending
-- **Files**: `docs/planning/03-api-contract.md`, `new:bindings/ts/test/contract-codes.spec.ts`, `new:bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`
+- **Files**: `docs/planning/03-api-contract.md`, `new:bindings/ts/test/contract-codes.spec.ts`, `new:bindings/python/tests/test_contract_codes.py`, `bindings/php/src/Client.php`, `bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: The contract document states the shared vocabulary ONCE: the codes a caller may rely on and the failure each one names. The three binding suites then prove the SAME table — a timeout is RENDER_TIMEOUT, a missing engine is ENGINE_UNAVAILABLE, a transport failure is IO_ERROR — so the agreement is checked rather than asserted. The PHP binding is included in the proof because it is a Tier-1 binding with its own timeout path; if its classification already matches, its proof simply records that. The document is the contract's home: a caller reads it and knows what to catch, whichever language they wrote in.
 - acceptance:
   - "`grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on"
-  - "`bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout"
-  - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves the same shared table"
-  - "`bun run validate` exits 0 and the contract document and the three suites name the same codes, so the document cannot drift from the code"
+  - "`grep -n 'ENGINE_UNAVAILABLE' docs/planning/03-api-contract.md` shows the contract naming ENGINE_UNAVAILABLE as the code of a worker that could not be STARTED — the one rule every binding answers the same way"
+  - "`bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code"
 - review-state: changes_requested
 - review-implementer: minimax-m3.1-flash
 - review-reviewer: gpt-6-luna
@@ -89,15 +92,17 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - `bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves a missing worker binary carries ENGINE_UNAVAILABLE, not IO_ERROR
 - `bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again
 - `bun x tsc --noEmit` exits 0 (the whole project typechecks)
-- `bun run validate` exits 0
 - `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker timeout raises YamPdfError with the code RENDER_TIMEOUT, and NOT subprocess.TimeoutExpired
 - `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves the raised error keeps the original timeout as its cause, so the diagnostic is not lost
-- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a missing worker binary still raises IO_ERROR and is NOT reported as a timeout
+- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker that cannot be STARTED raises exactly ENGINE_UNAVAILABLE — the code the core and the other two bindings use for that failure — and is NOT reported as a timeout
+- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a PermissionError (a worker file that exists but cannot be executed) is caught and classified, never escaping as a raw Python exception
 - `bun run validate` exits 0
 - `grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on
-- `bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout
-- `python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves the same shared table
-- `bun run validate` exits 0 and the contract document and the three suites name the same codes, so the document cannot drift from the code
+- `grep -n 'ENGINE_UNAVAILABLE' docs/planning/03-api-contract.md` shows the contract naming ENGINE_UNAVAILABLE as the code of a worker that could not be STARTED — the one rule every binding answers the same way
+- `bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code
 
 ## Ledger
 

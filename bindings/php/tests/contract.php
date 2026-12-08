@@ -401,11 +401,14 @@ foreach ($endOrphans as $pid) {
 check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(' | ', $detail) . ')' : ''));
 
 // The shared error table (docs/planning/03-api-contract.md): the same
-// failure carries the same code in EVERY language, and the codes a caller
-// may rely on are the core's own (core/src/contract/errors_constant.rs).
-// The PHP binding already classified a timeout as RENDER_TIMEOUT; this
-// proof records that, so the three bindings are CHECKED against one table
-// rather than assumed to agree.
+// failure carries the same code in EVERY language. The rows below are the
+// SAME rows, with the SAME names, that bindings/ts/test/errors.spec.ts and
+// bindings/python/tests/test_errors.py prove. The names are the join:
+// 'timeout', 'cannot-be-started' and 'failed-after-start' mean the same
+// failure in all three languages.
+//
+// The codes a caller may rely on are the core's own
+// (core/src/contract/errors_constant.rs, classify_engine_failure).
 $declaredCodes = [
     'INVALID_INPUT', 'UNSUPPORTED_PLATFORM', 'UNSUPPORTED_CAPABILITY',
     'ENGINE_UNAVAILABLE', 'ENGINE_VERSION_MISMATCH', 'SECURITY_POLICY',
@@ -415,39 +418,97 @@ $declaredCodes = [
 
 // A worker that sleeps: the timeout is REAL, not simulated. The binding
 // kills the worker and the tree it spawned when the deadline expires.
+//
+// The Client reads YAMPDF_WORKER in its CONSTRUCTOR, so a fresh client is
+// built for every case: reusing one would keep the FIRST worker and every
+// row would prove the same thing.
 $sleepWorker = $dir . '/sleeping-worker';
 file_put_contents($sleepWorker, "#!/bin/sh\nsleep 30\n");
 chmod($sleepWorker, 0755);
-$timeoutClient = new Client(null, 0.5);
 putenv('YAMPDF_WORKER=' . $sleepWorker);
+$timeoutClient = new Client(null, 0.5);
 try {
     render(['html' => '<p>x</p>', 'size' => 'A5'], $timeoutClient);
-    check(false, 'a worker that ran out of time raises RENDER_TIMEOUT');
+    check(false, 'timeout -> RENDER_TIMEOUT');
 } catch (YamPdfException $e) {
     check($e->errorCode === 'RENDER_TIMEOUT',
-        'a worker that ran out of time raises RENDER_TIMEOUT (got ' . $e->errorCode . ')');
+        'timeout -> RENDER_TIMEOUT (got ' . $e->errorCode . ')');
     check(in_array($e->errorCode, $declaredCodes, true),
         'RENDER_TIMEOUT is a code the contract declares');
     check($e->operation === 'worker', 'the operation is never lost');
 }
 
-// A worker that never answers: the script EXISTS, so the binding does use
-// it — but the binary it names does not, so nothing ever comes back and
-// the deadline ends the call. The code must still be one the contract
-// declares: the binding must never invent a code outside the table.
-$brokenWorker = $dir . '/worker-without-an-interpreter';
-file_put_contents($brokenWorker, "#!/nonexistent/interpreter\nexit 0\n");
-chmod($brokenWorker, 0755);
-putenv('YAMPDF_WORKER=' . $brokenWorker);
+// A worker that cannot be STARTED. The core's own rule maps a spawn
+// failure to ENGINE_UNAVAILABLE, and TypeScript and Python answer that
+// way for this very failure — so the code must be EXACTLY that one.
+//
+// PHP observes this failure at the RESOLUTION step, not at the spawn:
+// proc_open returns a resource even for a file that cannot be executed
+// (the shell reports it and the child exits 126), so the only way the
+// binding can see "there is no worker to run" is when it resolves none.
+// The proof puts the REAL Client class in a tree that has no worker in it
+// — the Client derives its root from where the file lives — and lets the
+// real constructor decide.
+$probeRoot = $dir . '/no-worker-tree';
+@mkdir($probeRoot . '/bindings/php/src', 0755, true);
+copy(__DIR__ . '/../src/Client.php', $probeRoot . '/bindings/php/src/Client.php');
+file_put_contents($probeRoot . '/probe.php', <<<'PROBE'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/bindings/php/src/Client.php';
 try {
-    render(['html' => '<p>x</p>', 'size' => 'A5'], $timeoutClient);
-    check(false, 'a worker that never answers raises a code');
-} catch (YamPdfException $e) {
-    check(in_array($e->errorCode, $declaredCodes, true),
-        'the code of a worker that never answers is one the contract declares (got ' . $e->errorCode . ')');
-    check($e->errorCode !== 'IO_ERROR',
-        'a worker that never answers is not reported as a broken transport (got ' . $e->errorCode . ')');
+    new YamPdf\Client(null, 1.0);
+    echo 'NO-CODE';
+} catch (YamPdf\YamPdfException $e) {
+    echo $e->errorCode;
 }
+PROBE
+);
+// The probe must not find a worker through the environment either.
+$workerEnv = getenv('YAMPDF_WORKER');
+putenv('YAMPDF_WORKER=' . $dir . '/no-such-worker');
+$probeProc = @proc_open(['php', $probeRoot . '/probe.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $probePipes);
+$probeCode = 'NO-CODE';
+if (is_resource($probeProc)) {
+    $probeCode = trim((string) stream_get_contents($probePipes[1]));
+    fclose($probePipes[1]);
+    fclose($probePipes[2]);
+    proc_close($probeProc);
+}
+if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
+check($probeCode === 'ENGINE_UNAVAILABLE',
+    'cannot-be-started -> ENGINE_UNAVAILABLE (got ' . $probeCode . ')');
+check(in_array($probeCode, $declaredCodes, true),
+    'ENGINE_UNAVAILABLE is a code the contract declares');
+
+// The probe tree is deeper than the suite's own cleanup reaches, so it is
+// removed here: a test that leaves files behind is a test that makes the
+// NEXT run see the previous one.
+$removeTree = function (string $path) use (&$removeTree): void {
+    if (!is_dir($path)) { if (is_file($path)) { @unlink($path); } return; }
+    foreach (glob($path . '/*') ?: [] as $entry) { $removeTree($entry); }
+    @rmdir($path);
+};
+$removeTree($probeRoot);
+
+// A worker that starts and then refuses: the transport worked and the job
+// failed. That is a broken transport, not an unavailable engine and not a
+// timeout.
+$failingWorker = $dir . '/failing-worker';
+file_put_contents($failingWorker, "#!/bin/sh\nexit 3\n");
+chmod($failingWorker, 0755);
+putenv('YAMPDF_WORKER=' . $failingWorker);
+$failingClient = new Client(null, 5.0);
+try {
+    render(['html' => '<p>x</p>', 'size' => 'A5'], $failingClient);
+    check(false, 'failed-after-start -> IO_ERROR');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'IO_ERROR',
+        'failed-after-start -> IO_ERROR (got ' . $e->errorCode . ')');
+    check(in_array($e->errorCode, $declaredCodes, true),
+        'IO_ERROR is a code the contract declares');
+}
+putenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER');
 
 // cleanup

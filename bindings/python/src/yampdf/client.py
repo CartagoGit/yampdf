@@ -119,8 +119,20 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             "worker",
             f"worker exceeded {timeout}s",
         ) from e
-    except FileNotFoundError as e:
-        raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
+    except (FileNotFoundError, PermissionError) as e:
+        # A worker that could not be STARTED is an UNAVAILABLE engine — the
+        # core's own rule maps a spawn failure and "No such file" to
+        # ENGINE_UNAVAILABLE, and TypeScript and PHP already answered that
+        # way for this very failure. The binary is missing (FileNotFoundError)
+        # or it is there but cannot be executed (PermissionError); both are
+        # the same failure to a caller: the worker never ran.
+        #
+        # The original exception is chained, so the cause is never lost.
+        raise YamPdfError(
+            "ENGINE_UNAVAILABLE",
+            "worker",
+            f"native worker binary could not be started: {e}",
+        ) from e
     if r.returncode != 0:
         raise YamPdfError("IO_ERROR", "worker",
                           f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")

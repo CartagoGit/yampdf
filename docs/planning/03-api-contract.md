@@ -70,17 +70,32 @@ binding maps its own failures onto it. The binding suites prove the mapping
 `bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`),
 so the table is checked rather than asserted.
 
+The rule behind the table is the one the core already applies: a failure
+BEFORE the worker ran is an unavailable engine, a failure AFTER it ran is a
+broken transport. The core's own classifier maps a spawn failure and
+"No such file" to `ENGINE_UNAVAILABLE`, so that is the code every binding
+uses for a worker that could not be started.
+
 | Code | The failure it names |
 |---|---|
 | `RENDER_TIMEOUT` | The worker ran out of time. A timeout is a timeout in every language: never `IO_ERROR`, never a raw language exception. |
-| `ENGINE_UNAVAILABLE` | The engine or the worker binary is missing, cannot be executed, or its version does not match. |
-| `IO_ERROR` | The transport itself failed: a broken pipe, a truncated frame, a spawn that failed for another reason. |
+| `ENGINE_UNAVAILABLE` | The worker could not be STARTED: the binary is missing, it cannot be executed, or its interpreter is not there. Nothing ran, so nothing can have broken. |
+| `IO_ERROR` | The worker STARTED and then the transport failed: a non-zero exit, a broken pipe, a truncated frame. |
 | `INVALID_INPUT` | The job is not valid: a missing field, a bad range, a malformed request. |
 | `CANCELLED` | The host cancelled the operation, or a host callback failed. |
 | `ENGINE_VERSION_MISMATCH` | The engine present is not the engine that was certified. |
 
-The rule behind the table: a failure is classified by WHAT IT IS, never by
-which code the layer happened to default to. The three bindings once disagreed
-— a timeout was `IO_ERROR` in TypeScript and a raw `subprocess.TimeoutExpired`
-in Python — and the contract's whole point is that a caller can rely on the
-code, so the classification is proven in each language rather than assumed.
+The three rows every binding proves, for the same cases, with the exact
+code — the row names are the join between the three languages:
+
+| Row | How it is produced | Code |
+|---|---|---|
+| `timeout` | a worker that sleeps | `RENDER_TIMEOUT` |
+| `cannot-be-started` | a worker file that cannot be executed | `ENGINE_UNAVAILABLE` |
+| `failed-after-start` | a worker that exits non-zero | `IO_ERROR` |
+
+The three bindings once disagreed: a timeout was `IO_ERROR` in TypeScript
+and a raw `subprocess.TimeoutExpired` in Python, and a worker that could not
+be started was `ENGINE_UNAVAILABLE` in one language and `IO_ERROR` in
+another. The contract's whole point is that a caller can rely on the code,
+so the classification is proven in each language rather than assumed.
