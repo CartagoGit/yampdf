@@ -33,17 +33,19 @@ The release engine and delendai's per-component versioning decide the same thing
 - **Status**: pending
 - **Files**: `delendai.config.json`, `package.json`, `releases/components.json`, `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: none
-- **Decisions**: A contract is a path or a list of paths; core lists the job schema and the transport, the bindings and the preview list the transport, so every hash stays what it was.
+- **Decisions**: A contract is a path or a list of paths; core lists the job schema and the transport, the bindings and the preview list the transport, so every hash stays what it was. release:plan stays on the engine (CI, docs and proposals in review read its baselines); release:plan:delendai asks the plugin.
 - acceptance:
   - "`bun test tools/scripts/release/engine` passes"
-  - "`bun run release:plan` and `bun tools/scripts/release/engine/plan.script.ts` print the same plan, publish order included"
+  - "`bun run release:plan:delendai` and `bun run release:plan` decide the same bumps, rules and publish order"
   - "`bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` proves a list contract hashes every listed path and a one-path list hashes as the path"
+  - "`bun run validate` exits 0"
 
 ## acceptance
 
 - `bun test tools/scripts/release/engine` passes
-- `bun run release:plan` and `bun tools/scripts/release/engine/plan.script.ts` print the same plan, publish order included
+- `bun run release:plan:delendai` and `bun run release:plan` decide the same bumps, rules and publish order
 - `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` proves a list contract hashes every listed path and a one-path list hashes as the path
+- `bun run validate` exits 0
 
 ## Ledger
 
