@@ -31,7 +31,7 @@ The preview currently renders raw integer byte counts in both the immediate rend
 - global_gate: e2e
 
 ### S1 — Format generated size and make the preview panel chrome transparent
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/client/file-size.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Add a pure formatByteSize(bytes: number): string helper that uses base 1024 and caps its unit scale at B, KB, MB, GB, and TB, with at most one trimmed decimal for scaled units. Exact examples are 0 -> 0 B, 1024 -> 1 KB, 109640 -> 107.1 KB, and 1 MiB -> 1 MB. Negative, NaN, and non-finite values return 0 B so UI status never exposes an invalid number. Replace exactly both final byte status interpolations: renderedPdf.byteLength on direct render and pdf.byteLength on reload or restore, preserving the localized status text and calling formatByteSize for the byte value. Remove background, border, top-accent shadow, blur, and decorative shadow from .app-bar, .global-controls, .workspace, .editor-panel, and .result-panel; language and theme controls stay transparent and borderless. Keep viewer proofing presentation only in .viewer-workspace and .frame-wrap, and retain tab or content dividers that carry workflow meaning.
@@ -42,6 +42,8 @@ The preview currently renders raw integer byte counts in both the immediate rend
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390x844 and proves the same computed-style contract with no overflow, overlap, or viewport-caused layout shift"
   - "`bun x tsc --noEmit` exits 0 for the whole project"
   - "`bun run validate` exits 0 after the focused formatter, browser design, and type checks pass"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## acceptance
 
