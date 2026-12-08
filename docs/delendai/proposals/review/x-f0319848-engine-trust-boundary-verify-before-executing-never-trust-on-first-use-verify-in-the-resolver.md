@@ -2,16 +2,16 @@
 id: x-f0319848
 title: "Engine trust boundary — verify before executing, never trust on first use, verify in the resolver"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T19:48:57.713Z
-last-transition-id: a54f7e92-bc86-43af-971c-ff8d491e021c
-last-correlation-id: a54f7e92-bc86-43af-971c-ff8d491e021c
-last-transition-from: ready
-last-transition-at: 2026-12-04T21:17:06.503Z
+last-transition-id: efb8a36c-e46c-4ff7-8464-f94eb2d8641a
+last-correlation-id: efb8a36c-e46c-4ff7-8464-f94eb2d8641a
+last-transition-from: in-progress
+last-transition-at: 2026-12-08T03:00:33.714Z
 shipped-in:
   - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
   - "fba5d4834b70d11c14818f860ac52e4b029659b4"
@@ -55,6 +55,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-reviewer: gpt-6-luna
 - review-log: resubmitted by Himyar — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Himyar's was entered
 - review-log: approved by gpt-6-luna — verified at 45b769107ee0, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused run passed 4/4; tampered marker remains absent after SECURITY_POLICY refusal. (2) The no-digest scenario in the fresh 4/4 run returned SECURITY_POLICY, named the missing binary digest, and left the record unchanged. (3) The revocation test executes through the public ensure path with a valid installed digest and receives SECURITY_POLICY before its marker appears. The env hook … (4) Fresh reviewer passed the concurrency test, then repeated it 3/3. It observes both invalid-cache callers, one purge under the lock, one archive request, and on… — Independent review finds no blocking defect. The refusal-only revocation hook cannot un-revoke a configured pin; Command::output waits for the version script, so marker creation is synchronous; the server request counter increments before responding, so joins prove the count; and the concurrency spec passed 3/3 additional repetitions. Focused S1 4/4 and validate passed; full core passed 176/176.
+- shipped-in: `45b769107ee0`
 
 ### S2 — The renderer verifies the engine it is about to run
 - **Status**: done
@@ -72,6 +73,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-reviewer: claude-haiku-4.5
 - review-log: resubmitted by Saba — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Saba's was entered
 - review-log: approved by claude-haiku-4.5 — verified at fba5d4834b70, validate exit 0 and tests 174/174 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused 4/4 passed; the tampered managed-cache marker stays absent and ensure_engine_with_source returns the stable security diagnostic. (2) Fresh test iterates both environment variables, returns the exact approved path, and restores each variable via RAII; managed-cache paths still call digest ver… (3) The no-record/no-digest/tamper scenarios pass with stable codes and no marker, confirming no unchecked binary runs. (4) Implementer full core run passed 174/174; fresh reviewer focused 4/4 and delendai validate exited 0. — Fresh independent review: managed cache remains digest-verified, operator overrides remain explicit, diagnostics stable, and the test safely exercises both YAMPDF_ENGINE and YAMPDF_CHROME with RAII restoration. Focused 4/4 and validate passed; full core passed 174/174.
+- shipped-in: `fba5d4834b70`
 
 ### S3 — The worker verifies the engine it runs — the public path has no bypass
 - **Status**: done
@@ -88,9 +90,10 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-implementer: mai-code-2
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at b642eb117d65, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer 4/4 run passed the tampered-marker assertion and SECURITY_POLICY refusal through the public worker path. (2) The verified happy path returned the exact attested binary and EngineSource::VerifiedCache; the focused 4/4 run passed. (3) Fresh tests prove both override variables return EngineSource::OperatorOverride and the exact caller-approved path. (4) Implementer full core passed 176/176; fresh reviewer focused 4/4 and delendai validate also exited 0. — Fresh independent review finds no blockers. Worker path verifies managed engines before wrapping ApprovedEngine, preserves explicit operator overrides, and leaves pure PDF operations independent. Scope paths now point to the current native helper and preview server. Focused 4/4, full core 176/176, and validate passed.
+- shipped-in: `45465a0fe588`
 
 ### S4 — The status reader never executes the binary it describes
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/src/engine/engine_manager_service.rs`, `new:core/tests/engine_status_spec.rs`
 - **Gate**: type
 - **Decisions**: `engine_status` is a STATUS reader and must be PASSIVE: it may not execute the binary it describes, because a status call on an untrusted path is exactly the moment an attacker would want code to run. The status is read from the activation record and the bytes on disk only: an installation with a record whose digest matches the binary is `verified`; one with no record is `unproven`; one whose digest does not match is `corrupted`; a revoked pin is `revoked`; an operator-named binary is `operator-approved`. The version is taken from the RECORD, never from running `--version`. The provisioning path (`ensure_engine_managed`) verifies the installed engine before it trusts it, so removing the execution from the status reader removes no protection and adds one: nothing runs before it is proven. The status vocabulary is the honest one the audit names, and it is what the CLI prints.
@@ -99,6 +102,9 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test engine_status_spec -- --test-threads=1` proves the status reports the honest state of the installation: an installation with no activation record is reported as unproven, not as verified, and a record whose digest does not match the binary is reported as corrupted"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the provisioning path still verifies the installed engine before it is trusted, so a status call cannot be the step that lets an unverified engine through"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
+- review-state: in_review
+- review-implementer: Celtiberia
+- shipped-in: `45465a0fe588`
 
 ## acceptance
 
