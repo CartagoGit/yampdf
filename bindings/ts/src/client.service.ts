@@ -45,7 +45,7 @@ interface Frame { ok: boolean; kind?: 'pdf' | 'json'; payloadLength?: number; co
 
 /**
  * The code a caller may rely on, decided from the failure the SAME WAY the
- * core decides it (core/src/contract/errors_constant.rs, classify_engine_failure).
+ * core decides it (core/src/transport/errors_constant.rs, classify_engine_failure).
  *
  * A worker that ran out of time is RENDER_TIMEOUT — not IO_ERROR. A
  * caller that catches IO_ERROR to mean "the transport broke" must not

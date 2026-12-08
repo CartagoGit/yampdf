@@ -3,7 +3,7 @@
 // The binding is where the core's classification used to be LOST: every
 // spawnSync error became IO_ERROR, so a worker that ran out of time was
 // reported as a broken transport. The core has always said otherwise
-// (core/src/contract/errors_constant.rs): a socket that had nothing to
+// (core/src/transport/errors_constant.rs): a socket that had nothing to
 // read until its timeout is a TIMEOUT, not a broken pipe.
 //
 // The proofs here are against the REAL worker path: a real process that
