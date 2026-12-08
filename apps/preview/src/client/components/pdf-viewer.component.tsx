@@ -9,13 +9,20 @@ export function PdfViewerComponent() {
 					<div className="viewer-bar">
 						<div className="viewer-caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
 						<div className="viewer-tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
-							<button id="zoomOut" className="icon-btn" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span className="button-icon" data-ui-icon="zoom-out" /></button>
-							<span id="zoomLevel" className="zoom-level" aria-live="polite">100%</span>
-							<button id="zoomIn" className="icon-btn" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span className="button-icon" data-ui-icon="zoom-in" /></button>
-							<button id="fitWidth" className="icon-btn" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" aria-pressed="true" disabled><span className="button-icon" data-ui-icon="fit-width" /></button>
-							<button id="fitPageHeight" className="icon-btn" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" aria-pressed="false" disabled><span className="button-icon" data-ui-icon="fit-page-height" /></button>
-							<button id="fitAllPages" className="icon-btn" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" aria-pressed="false" disabled><span className="button-icon" data-ui-icon="fit-all-pages" /></button>
-							<button id="resetView" className="icon-btn" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
+							<div className="viewer-page-jump" role="group" aria-label="Page navigation">
+								<label htmlFor="pageJump" className="page-jump-label" data-i18n="pageSingular">Page</label>
+								<input id="pageJump" className="page-jump-input" type="number" min="1" max="1" value="1" inputMode="numeric" data-command="page-jump" aria-describedby="pageJumpTotal" disabled />
+								<span className="page-jump-divider" aria-hidden="true">/</span>
+								<output id="pageJumpTotal" className="page-jump-total" aria-live="polite">0</output>
+							</div>
+							<span className="vsep" aria-hidden="true" />
+							<button id="zoomOut" className="icon-btn" data-command="zoom-out" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span className="button-icon" data-ui-icon="zoom-out" /></button>
+							<button id="zoomLevel" className="zoom-level" data-command="zoom-reset" title="Set zoom to 100 percent" aria-label="Set zoom to 100 percent" aria-live="polite" disabled>100%</button>
+							<button id="zoomIn" className="icon-btn" data-command="zoom-in" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span className="button-icon" data-ui-icon="zoom-in" /></button>
+							<button id="fitWidth" className="icon-btn" data-command="fit" data-fit-command="width" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" disabled><span className="button-icon" data-ui-icon="fit-width" /></button>
+							<button id="fitPageHeight" className="icon-btn" data-command="fit" data-fit-command="page-height" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-page-height" /></button>
+							<button id="fitAllPages" className="icon-btn" data-command="fit" data-fit-command="document-height" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-all-pages" /></button>
+							<button id="resetView" className="icon-btn" data-command="view-reset" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
 							<span className="vsep" aria-hidden="true" />
 							<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
 							<a id="openPdf" className="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>

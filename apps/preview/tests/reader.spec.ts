@@ -8,6 +8,14 @@ import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILTIN_EXAMPLES, allExamples, type StorageAdapter } from '../src/client/examples.ui.ts';
+import {
+	NATIVE_PDF_CSS_SCALE,
+	calculateFitZoom,
+	calculatePdfPageScales,
+	calculatePdfScaleAtZoom,
+	pagePlaceholderHeight,
+	visiblePageNumbers,
+} from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
@@ -16,27 +24,114 @@ const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
+const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
+const viewerProgressComponent = readFileSync(join(HERE, '../src/client/components/viewer-progress.component.tsx'), 'utf8');
 const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
 
+describe('bounded PDF virtualization', () => {
+	test('a 2000-page document keeps a complete ordered window of at most seven pages', () => {
+		const middle = visiblePageNumbers(2000, 1337);
+		const start = visiblePageNumbers(2000, -100);
+		const end = visiblePageNumbers(2000, 100_000);
+		expect(middle).toEqual([1334, 1335, 1336, 1337, 1338, 1339, 1340]);
+		expect(start).toEqual([1, 2, 3, 4, 5, 6, 7]);
+		expect(end).toEqual([1994, 1995, 1996, 1997, 1998, 1999, 2000]);
+		for (const window of [middle, start, end]) {
+			expect(window.length).toBeLessThanOrEqual(7);
+			expect(new Set(window).size).toBe(window.length);
+			expect(window.every((page, index) => index === 0 || page === window[index - 1]! + 1)).toBe(true);
+		}
+		expect(visiblePageNumbers(0, 1)).toEqual([]);
+		expect(visiblePageNumbers(Number.NaN, Number.NaN)).toEqual([]);
+		expect(visiblePageNumbers(3, 2, 1000)).toEqual([1, 2, 3]);
+	});
+
+	test('placeholder geometry preserves PDF content scale and optional chrome', () => {
+		const bounds = { width: 612, height: 792 };
+		expect(pagePlaceholderHeight(bounds, NATIVE_PDF_CSS_SCALE)).toBeCloseTo(1056, 6);
+		expect(pagePlaceholderHeight(bounds, 1, { labelHeightPx: 18, gapPx: 16 })).toBeCloseTo(826, 6);
+	});
+
+	test('PDF loading is lazy and exposes a selective page-window renderer', () => {
+		expect(pdfview).toContain('new Map<number, Promise<PDFPageProxy>>');
+		expect(pdfview).not.toMatch(/Promise\.all\(\s*Array\.from\(\{ length: doc\.numPages \}.*?doc\.getPage/s);
+		expect(pdfview).toContain('export async function renderPdfPageWindow');
+		expect(pdfview).toMatch(/pageNumber[,:]/);
+		expect(pdfview).toContain('renderTask.cancel()');
+	});
+});
+
+describe('truthful PDF scale model', () => {
+	const page = { width: 612, height: 792 };
+
+	test('100 percent uses real 96 DPI CSS pixels, independent of fit mode', () => {
+		expect(NATIVE_PDF_CSS_SCALE).toBeCloseTo(96 / 72, 12);
+		expect(calculatePdfScaleAtZoom(page, 1)).toBeCloseTo(96 / 72, 12);
+		expect(page.width * calculatePdfScaleAtZoom(page, 1)).toBeCloseTo(816, 6);
+		expect(page.height * calculatePdfScaleAtZoom(page, 1)).toBeCloseTo(1056, 6);
+	});
+
+	test('fit commands return one-shot zoom ratios while compatibility scales remain available', () => {
+		const pages = [{ width: 612, height: 792 }, { width: 420, height: 595 }];
+		const viewport = { width: 816, height: 793 };
+		const fitWidth = calculateFitZoom(pages, 'width', viewport, 1);
+		const fitPage = calculateFitZoom(pages, 'page-height', viewport, 2);
+		const fitDocument = calculateFitZoom(pages, 'document-height', viewport, 1);
+		expect(fitWidth).toBeCloseTo(1, 6);
+		expect(pages[1]!.height * calculatePdfScaleAtZoom(pages[1]!, fitPage)).toBeCloseTo(793, 6);
+		expect((pages[0]!.height + pages[1]!.height) * calculatePdfScaleAtZoom(pages[0]!, fitDocument)).toBeCloseTo(793, 6);
+		expect(calculatePdfPageScales(pages, { maxWidthPx: 500, maxHeightPx: 600, fitMode: 'width' }).length).toBe(2);
+	});
+
+	test('document fit remains truthful below the old floor and zoom can reset or move from it', () => {
+		const pages = Array.from({ length: 2000 }, () => ({ width: 612, height: 792 }));
+		const documentZoom = calculateFitZoom(pages, 'document-height', { width: 816, height: 600 }, 1500);
+		const renderedScale = calculatePdfScaleAtZoom(pages[0]!, documentZoom);
+		expect(documentZoom).toBeGreaterThan(0);
+		expect(documentZoom).toBeLessThan(0.02);
+		expect(renderedScale * pages[0]!.height * pages.length).toBeCloseTo(600, 3);
+		expect(calculatePdfScaleAtZoom(pages[0]!, documentZoom / 2)).toBeLessThan(renderedScale);
+		expect(calculatePdfScaleAtZoom(pages[0]!, documentZoom * 2)).toBeGreaterThan(renderedScale);
+		expect(calculatePdfScaleAtZoom(pages[0]!, 1)).toBeCloseTo(NATIVE_PDF_CSS_SCALE, 12);
+	});
+});
+
 describe('reader toolbar: zoom + fullscreen + export', () => {
-	test('toolbar wires zoom out/in, fit, level readout, fullscreen, open and download', () => {
-		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'fullscreen', 'openPdf', 'downloadPdf']) {
+	test('toolbar wires one-shot fit, direct 100 percent, page jump, fullscreen, open and download', () => {
+		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'zoomLevel', 'pageJump', 'pageJumpTotal', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(html).toContain(`id="${id}"`);
 		}
+		const pageJump = pdfViewerComponent.match(/<input(?=[^>]*id="pageJump")(?=[^>]*type="number")(?=[^>]*disabled)[^>]*\/>/)?.[0];
+		expect(pageJump).toBeDefined();
+		const zoomReset = pdfViewerComponent.match(/<button(?=[^>]*id="zoomLevel")(?=[^>]*data-command="zoom-reset")[^>]*>/)?.[0];
+		expect(zoomReset).toContain('disabled');
+		for (const [id, command] of [['fitWidth', 'width'], ['fitPageHeight', 'page-height'], ['fitAllPages', 'document-height']] as const) {
+			const fit = pdfViewerComponent.match(new RegExp(`<button(?=[^>]*id="${id}")(?=[^>]*data-fit-command="${command}")[^>]*>`))?.[0];
+			expect(fit).toBeDefined();
+			expect(fit).not.toContain('aria-pressed');
+		}
+		expect(pdfViewerComponent).not.toContain('aria-pressed=');
 		expect(html).not.toContain('id="save"');
-		expect(html).toContain('href="/api/pdf"'); // real browser viewer, new tab
+		expect(html).toContain('href="/api/pdf"');
 		expect(html).toContain('href="/api/pdf?download=1"');
 		expect(html).toContain('download="yampdf-preview.pdf"');
 		expect(html).toContain('rel="noopener"');
 	});
-	test('zoom is clamped and re-renders from a preserved byte copy', () => {
+
+	test('viewer progress remains a stable element with state on a data contract', () => {
+		expect(viewerProgressComponent).toContain('className="viewer-progress-border"');
+		expect(viewerProgressComponent).toContain('data-state={kind}');
+		expect(viewerProgressComponent).not.toContain('viewer-progress-border ${kind}');
+	});
+
+	test('zoom and render state retain preserved PDF bytes and explicit revision gates', () => {
 		expect(app).toContain('ZOOM_MIN');
 		expect(app).toContain('ZOOM_MAX');
-		expect(app).toContain('lastPdf.slice(0)'); // pdf.js detaches its buffer
-		expect(pdfview).toContain('zoom = 1');
-		expect(pdfview).toContain('calculatePdfPageScales');
-		expect(pdfview).toContain('scale * zoom');
+		expect(app).toContain('lastPdf.slice(0)');
+		expect(app).toContain('documentRevision !== pdfDocumentRevision');
+		expect(app).toContain('renderRevision !== viewerRenderRevision');
 	});
+
 	test('fullscreen uses the Fullscreen API on the result panel and re-fits pages', () => {
 		expect(app).toContain('requestFullscreen');
 		expect(app).toContain('exitFullscreen');
@@ -48,7 +143,7 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		expect(app).toContain('setViewerEnabled(true,');
 		expect(css).toContain('.icon-btn.disabled');
 	});
-	test('reader strings are bilingual (en/es parity for the new keys)', () => {
+	test('reader strings are bilingual (en/es parity for the existing keys)', () => {
 		for (const key of ['zoomOutTitle', 'zoomInTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
 			const m = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
 			expect(m).not.toBeNull();
