@@ -61,7 +61,8 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - acceptance:
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker timeout raises YamPdfError with the code RENDER_TIMEOUT, and NOT subprocess.TimeoutExpired"
   - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves the raised error keeps the original timeout as its cause, so the diagnostic is not lost"
-  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a missing worker binary still raises IO_ERROR and is NOT reported as a timeout"
+  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker that cannot be STARTED raises exactly ENGINE_UNAVAILABLE — the code the core and the other two bindings use for that failure — and is NOT reported as a timeout"
+  - "`python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a PermissionError (a worker file that exists but cannot be executed) is caught and classified, never escaping as a raw Python exception"
   - "`bun run validate` exits 0"
 - review-state: changes_requested
 - review-implementer: minimax-m3.1-flash
@@ -89,10 +90,10 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - `bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves a missing worker binary carries ENGINE_UNAVAILABLE, not IO_ERROR
 - `bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again
 - `bun x tsc --noEmit` exits 0 (the whole project typechecks)
-- `bun run validate` exits 0
 - `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker timeout raises YamPdfError with the code RENDER_TIMEOUT, and NOT subprocess.TimeoutExpired
 - `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves the raised error keeps the original timeout as its cause, so the diagnostic is not lost
-- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a missing worker binary still raises IO_ERROR and is NOT reported as a timeout
+- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a worker that cannot be STARTED raises exactly ENGINE_UNAVAILABLE — the code the core and the other two bindings use for that failure — and is NOT reported as a timeout
+- `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a PermissionError (a worker file that exists but cannot be executed) is caught and classified, never escaping as a raw Python exception
 - `bun run validate` exits 0
 - `grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on
 - `bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout
