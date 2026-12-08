@@ -2,12 +2,16 @@
 id: c-15d60f44
 title: "The landing tool keeps the shared checkout aligned with the origin"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T22:01:51.041Z
+last-transition-id: 603b69fe-cbb8-44d2-af83-909d78ff4ae0
+last-correlation-id: 603b69fe-cbb8-44d2-af83-909d78ff4ae0
+last-transition-from: ready
+last-transition-at: 2026-12-08T04:42:47.870Z
 ---
 
 # c-15d60f44 — The landing tool keeps the shared checkout aligned with the origin
