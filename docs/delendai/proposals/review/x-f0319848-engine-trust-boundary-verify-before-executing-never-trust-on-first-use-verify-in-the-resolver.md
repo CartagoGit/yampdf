@@ -2,16 +2,16 @@
 id: x-f0319848
 title: "Engine trust boundary — verify before executing, never trust on first use, verify in the resolver"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T19:48:57.713Z
-last-transition-id: 2d6aa646-a149-4f76-b581-ac0b86954f7c
-last-correlation-id: 2d6aa646-a149-4f76-b581-ac0b86954f7c
-last-transition-from: review
-last-transition-at: 2026-12-08T03:39:15.373Z
+last-transition-id: 84716399-358c-475f-a9bb-3bde8b7d9cbe
+last-correlation-id: 84716399-358c-475f-a9bb-3bde8b7d9cbe
+last-transition-from: in-progress
+last-transition-at: 2026-12-08T04:32:23.432Z
 shipped-in:
   - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
   - "fba5d4834b70d11c14818f860ac52e4b029659b4"
