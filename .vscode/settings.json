@@ -3,9 +3,15 @@
 		"delendai.config.json": "jsonc"
 	},
 	"files.watcherExclude": {
-		".cache/**": true
+		".cache/**": true,
+		"core/target/**": true,
+		"dist/**": true,
+		"**/node_modules/**": true
 	},
 	"search.exclude": {
-		".cache/**": true
+		".cache/**": true,
+		"core/target/**": true,
+		"dist/**": true,
+		"**/node_modules/**": true
 	}
 }
