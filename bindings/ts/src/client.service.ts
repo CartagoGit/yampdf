@@ -53,12 +53,21 @@ interface Frame { ok: boolean; kind?: 'pdf' | 'json'; payloadLength?: number; co
  * so since the classification was introduced: a socket that had nothing
  * to read until its timeout is a timeout, not a broken pipe.
  *
+ * A worker that could not be STARTED is ENGINE_UNAVAILABLE — the core's
+ * own rule maps a spawn failure and "No such file" to that code. The
+ * distinction is the one every binding now answers the same way: a
+ * failure BEFORE the worker ran is an unavailable engine, a failure
+ * AFTER it ran is a broken transport.
+ *
  * ONE function, so callWorker and callSplit can never drift apart.
  */
 export function classifyFailure(message: string, operation: string): YamPdfBindingError {
         const code = /RENDER_TIMEOUT|timed out|ETIMEDOUT/i.test(message) ? 'RENDER_TIMEOUT'
                 : /Resource temporarily unavailable|WouldBlock|os error 11/i.test(message) ? 'RENDER_TIMEOUT'
-                : /ENGINE_UNAVAILABLE|No such file|ENOENT/i.test(message) ? 'ENGINE_UNAVAILABLE'
+                // A failure to START the worker: the binary is missing, it
+                // cannot be executed, or its interpreter is not there. The
+                // core maps "No such file" and "spawn" to ENGINE_UNAVAILABLE.
+                : /ENGINE_UNAVAILABLE|No such file|ENOENT|EACCES|EPERM|ENOEXEC|spawn/i.test(message) ? 'ENGINE_UNAVAILABLE'
                 : /version/i.test(message) && /mismatch/i.test(message) ? 'ENGINE_VERSION_MISMATCH'
                 : 'IO_ERROR';
         return new YamPdfBindingError({ code, operation, message: message.slice(0, 300) });
