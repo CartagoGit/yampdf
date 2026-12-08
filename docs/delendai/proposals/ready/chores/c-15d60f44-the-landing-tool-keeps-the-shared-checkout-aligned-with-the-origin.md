@@ -31,7 +31,7 @@ Measured on this repository: `delendai work publish` PUSHES the merge to origin 
 - global_gate: none
 
 ### S1 — The landing tool lands a unit and aligns the shared checkout
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/dev/land-work.script.ts`, `package.json`
 - **Gate**: type
 - **Decisions**: The tool lives in the repository so the fix outlives this session, and it follows the tools convention (tools/scripts/{purpose}/{name}.script.ts, TypeScript + Bun) so the convention gate accepts it. The alignment is done with `git merge --ff-only origin/develop` in the shared checkout: a fast-forward only, never a commit of its own, and it warns instead of failing when the checkout cannot be aligned. The publish race is retried (the head moving is not a failure); a CONFLICT stops the run and says so, because a conflict is the one thing a machine must not resolve by itself. The scope argument is the part of the work ref after wip/<kind>/<agent>/, so the tool finds its own unit without a hard-coded path.
@@ -40,6 +40,8 @@ Measured on this repository: `delendai work publish` PUSHES the merge to origin 
   - "`bun run land` without arguments exits 64 and prints the usage, so the tool cannot be run wrong"
   - "after a landing through the tool, `git rev-list --left-right --count develop...origin/develop` prints 0 0: the shared checkout is aligned with the origin"
   - "after a landing through the tool, `git status --short` prints nothing for the shared checkout: the tool leaves no uncommitted change behind"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ## acceptance
 
