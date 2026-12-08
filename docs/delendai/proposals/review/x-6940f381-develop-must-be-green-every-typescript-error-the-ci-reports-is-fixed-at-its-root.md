@@ -58,8 +58,9 @@ An independent audit read the GitHub Actions logs of the current develop and fou
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/preview/editor.spec.ts` — the example's size is asserted in the shape it has"
   - "`bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0"
 - shipped-in: `b8c5aa75e370af034bcec3aece8d58a09f4de531`
-- review-state: in_review
 - ledger: {"activeMs":71919,"agent":"qwen-4-max","at":"2026-12-05T17:39:02.919Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6940f381-S2/preview-types","wallMs":71919}
+- review-state: in_review
+- review-implementer: qwen-4-max
 
 ## acceptance
 
