@@ -37,7 +37,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - global_gate: lint
 
 ### S1 — The engine is verified BEFORE it is executed and an unproven install is never trusted
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/src/engine/engine_manager_service.rs`, `new:core/tests/engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: Verification order is mechanical: the digest is computed and COMPARED first; only a binary whose digest matches the recorded one is executed. An activation record without a recorded binary digest proves nothing about the bytes on disk, so the honest answer is to re-provision from the verified archive (the download path already verifies the archive digest) instead of adopting the bytes as trusted. The revoked-pin list is checked on every use, not only before a download. The invalid cache is purged while the provisioning lock is held, so a concurrent process cannot purge a cache another process is repairing. The engine stays a pinned, digest-verified binary; no new trust anchor is introduced.
@@ -46,6 +46,9 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves an activation record with no recorded binary digest is REFUSED as unproven (never adopted on first use) and the honest answer is to re-provision from the verified archive"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves a revoked pin is refused before the engine is used, not only before a download"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the invalid cache is removed only while the provisioning lock is held, so two concurrent processes cannot both purge it"
+- review-state: in_review
+- review-implementer: mai-code-2
+- review-log: resubmitted by Himyar — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Himyar's was entered
 
 ### S2 — The renderer verifies the engine it is about to run
 - **Status**: pending
