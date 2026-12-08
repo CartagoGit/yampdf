@@ -8,6 +8,7 @@ use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
@@ -25,6 +26,18 @@ pub const ENGINE_URL: &str = "https://storage.googleapis.com/chrome-for-testing-
 pub const ENGINE_MAX_BYTES: u64 = 512 * 1024 * 1024;
 /// Revoked pins are NEVER activated.
 pub const ENGINE_REVOKED: &[&str] = &[];
+
+/// Test-only refusal selector. It may mark the current pin as revoked, and
+/// only that refusal can be added. It never overrides `ENGINE_REVOKED` or
+/// approves a pin that the project has revoked.
+fn pin_is_revoked(version: &str) -> bool {
+    ENGINE_REVOKED.contains(&version)
+        || (version == ENGINE_VERSION
+            && std::env::var("YAMPDF_TEST_REVOKE_ENGINE_PIN")
+                .ok()
+                .as_deref()
+                == Some(ENGINE_VERSION))
+}
 
 /// What is KNOWN about the installed engine.
 ///
@@ -90,6 +103,52 @@ fn bin_path() -> PathBuf { engine_root().join("chrome-headless-shell-linux64/chr
 fn lock_path() -> PathBuf { engine_root().join(".lock") }
 fn version_file() -> PathBuf { engine_root().join("engine.lock.json") }
 
+static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+
+/// Private integration-test observer. It can delay an already-refused cache
+/// and record lifecycle evidence, but it cannot select bytes, approve a pin,
+/// skip a digest comparison, or change a trust decision.
+fn record_test_lifecycle(event: &str) -> Result<Option<PathBuf>, YamPdfError> {
+    let Some(root) = std::env::var_os("YAMPDF_TEST_ENGINE_LIFECYCLE_DIR") else {
+        return Ok(None);
+    };
+    let root = PathBuf::from(root);
+    fs::create_dir_all(&root).map_err(|e| {
+        YamPdfError::new(IO_ERROR, "engine", format!("test lifecycle dir: {e}"))
+    })?;
+    let sequence = TEST_LIFECYCLE_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let marker = root.join(format!("{event}-{sequence:04}.json"));
+    let evidence = json!({
+        "event": event,
+        "provisioningLockPresent": lock_path().exists(),
+    });
+    fs::write(&marker, serde_json::to_vec(&evidence).unwrap()).map_err(|e| {
+        YamPdfError::new(IO_ERROR, "engine", format!("test lifecycle marker: {e}"))
+    })?;
+    Ok(Some(root))
+}
+
+/// Hold two concurrent callers after both observe the same invalid cache, so
+/// the test deterministically exercises the lock before either can repair it.
+fn wait_at_test_invalid_cache_barrier() -> Result<(), YamPdfError> {
+    let Some(root) = record_test_lifecycle("invalid-cache")? else {
+        return Ok(());
+    };
+    let release = root.join("release-invalid-cache");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !release.exists() {
+        if Instant::now() > deadline {
+            return Err(YamPdfError::new(
+                IO_ERROR,
+                "engine",
+                "test invalid-cache barrier timed out",
+            ));
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    }
+    Ok(())
+}
+
 /// Read the recorded, verified activation (engine.lock.json).
 ///
 /// The status NEVER EXECUTES the binary it describes. It used to run
@@ -121,7 +180,7 @@ pub fn engine_status(policy: &str) -> EngineStatus {
         Some(v) => {
             let recorded_version = v.get("version").and_then(|x| x.as_str()).unwrap_or("");
             let recorded_archive = v.get("sha256").and_then(|x| x.as_str()).unwrap_or("");
-            if ENGINE_REVOKED.contains(&recorded_version) {
+            if pin_is_revoked(recorded_version) {
                 EngineState::Revoked
             } else if recorded_version != ENGINE_VERSION || recorded_archive != expected_digest() {
                 EngineState::Corrupted
@@ -339,7 +398,7 @@ fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> 
     }
     // A revoked pin is refused BEFORE the binary is used, not only before a
     // download: a revoked engine must never run, however it got installed.
-    if ENGINE_REVOKED.contains(&ENGINE_VERSION) {
+    if pin_is_revoked(ENGINE_VERSION) {
         return Err(YamPdfError::new(
             SECURITY_POLICY,
             "engine",
@@ -491,13 +550,14 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
                 // re-provisioned from the verified archive. The purge happens
                 // UNDER the provisioning lock (below), never here: two
                 // processes must not race on the same cache.
+                wait_at_test_invalid_cache_barrier()?;
             }
         }
     }
     if policy == "offline" {
         return Err(YamPdfError::new(ENGINE_UNAVAILABLE, "engine", "offline policy: no provisioned engine and no download permitted"));
     }
-    if ENGINE_REVOKED.contains(&ENGINE_VERSION) {
+    if pin_is_revoked(ENGINE_VERSION) {
         return Err(YamPdfError::new(SECURITY_POLICY, "engine", format!("pinned version {ENGINE_VERSION} is revoked")));
     }
     let _lock = acquire_lock(Duration::from_secs(120))?;
@@ -512,6 +572,7 @@ pub fn ensure_engine_managed(policy: &str) -> Result<PathBuf, YamPdfError> {
             // The cache is invalid. Purging it happens HERE, under the lock:
             // a concurrent process cannot purge a cache another one is
             // repairing.
+            record_test_lifecycle("purge")?;
             let _ = fs::remove_dir_all(root.join("chrome-headless-shell-linux64"));
             let _ = fs::remove_file(version_file());
         }
