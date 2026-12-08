@@ -58,7 +58,7 @@ Non-goals hold: tsconfig.json is untouched by the delivery and still carries str
 No blocking finding on this slice.
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
-- **Status**: review
+- **Status**: pending
 - **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/style-compiler.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
 - **Gate**: type
 - **Decisions**: pdf.js ships its OFFICIAL declarations at `pdfjs-dist/types/src/pdf.d.ts`; the import points at the ESM build (`pdfjs-dist/build/pdf.mjs`), which carries no types of its own. A local ambient declaration resolves that module to the official ones, so `getDocument` and `GlobalWorkerOptions` are typed by the library itself and the implicit `any` on the page disappears with them. Less ships no declarations, so `@types/less` is added as a devDependency — the types the ecosystem publishes, not a hand-written stub. The editor spec asserts the example's SIZE, which may be a name or a `[width, height]` tuple: the assertion reads the shape it really has instead of pretending it is always a string. SOURCE FILES: the three preview files and the manifest. The preview sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/preview/ui/pdfview.ui.ts` is read as `scripts/preview/ui/pdfview.ui.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
@@ -69,8 +69,20 @@ No blocking finding on this slice.
   - "`bunx tsc --noEmit` exits 0 (the whole project typechecks) and `bun run validate` exits 0"
 - shipped-in: `b8c5aa75e370af034bcec3aece8d58a09f4de531`
 - ledger: {"activeMs":71919,"agent":"qwen-4-max","at":"2026-12-05T17:39:02.919Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-6940f381-S2/preview-types","wallMs":71919}
-- review-state: in_review
+- review-state: changes_requested
 - review-implementer: qwen-4-max
+- review-reviewer: minimax-m3.1-flash
+- review-log: requested_changes by minimax-m3.1-flash — The delivery 99b480f3a46e is correct and its substance still holds — the pdf.js ambient declaration resolves the ESM module to the library's own types, @types/less is the published Less types, and the editor spec still asserts the example's size in the shape it really has (I verified all three where they live now, and the delivered assertion is byte-for-byte the one in the file today). What is wrong is the SLICE RECORD, not the code.
+
+What is wrong: the slice's declared Files no longer exist on develop. The preview moved from tools/scripts/preview/ to apps/preview/ in 4472e346dc55, which renamed all three:
+  tools/scripts/preview/ui/pdfview.ui.ts      -> apps/preview/src/client/pdfview.ui.ts
+  tools/scripts/preview/ui/style-compiler.ui.ts -> apps/preview/src/client/style-compiler.ui.ts
+  tools/scripts/preview/editor.spec.ts          -> apps/preview/tests/editor.spec.ts
+The deliverable cannot be certified against paths that no longer exist, so the slice cannot be approved as declared.
+
+How to reproduce: `git diff 99b480f3a46e 99b480f3a46e -- tools/scripts/preview/ui/pdfview.ui.ts` resolves to nothing on develop; `ls tools/scripts/preview/ui/` in the review unit says 'No such file or directory'; the current paths are apps/preview/src/client/pdfview.ui.ts, apps/preview/src/client/style-compiler.ui.ts and apps/preview/tests/editor.spec.ts, and the substance (the ambient declaration at apps/preview/src/client/pdfjs.d.ts, @types/less 3.0.8 in apps/preview/package.json) travelled with the move.
+
+What must hold to approve: the slice's Files must name the paths as they stand — apps/preview/src/client/pdfview.ui.ts, apps/preview/src/client/style-compiler.ui.ts and apps/preview/tests/editor.spec.ts — so the delivery can be certified against the tree it actually lands in. The code itself needs no change.
 
 ## acceptance
 
