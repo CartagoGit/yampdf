@@ -2,12 +2,16 @@
 id: c-06c5c424
 title: "The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
+last-transition-id: 56ba3090-d43a-4c45-86c4-6db3a2bc8316
+last-correlation-id: 56ba3090-d43a-4c45-86c4-6db3a2bc8316
+last-transition-from: ready
+last-transition-at: 2026-12-08T05:43:35.858Z
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
@@ -42,6 +46,7 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`bun x tsc --noEmit --listFilesOnly` reports the same number of files as before the change, so the exclusions are a guard and not a behaviour change"
   - "`grep -n 'core/target' tsconfig.json` shows the Rust build output excluded from the TypeScript project"
   - "`bun run validate` exits 0"
+- ledger: {"activeMs":49442,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:43:52.442Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/c-06c5c424-S1/tsconfig-excludes-build-output","wallMs":49442}
 
 ### S2 — The editor does not watch or search the build output
 - **Status**: pending

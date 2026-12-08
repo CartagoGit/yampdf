@@ -27,5 +27,13 @@
 		"apps/**/*.ts",
 		"apps/**/*.tsx",
 		"bindings/ts/**/*.ts"
+	],
+	"exclude": [
+		"node_modules",
+		"**/node_modules",
+		"dist",
+		".cache",
+		"core/target",
+		"**/target"
 	]
 }
