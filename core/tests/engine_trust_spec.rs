@@ -11,11 +11,190 @@
 //! nothing about the product.
 //!
 //! cargo test --release --test engine_trust_spec -- --test-threads=1
+use std::ffi::OsString;
 use std::fs;
-use std::path::PathBuf;
+use std::io::{Cursor, Read, Write};
+use std::net::TcpListener;
+use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::Arc;
+use std::thread;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
+use yampdf::engine_manager_service::ensure_engine_managed;
 use yampdf::engine_service::ensure_engine;
+use zip::write::SimpleFileOptions;
+use zip::ZipWriter;
+
+fn sha256_hex(bytes: &[u8]) -> String {
+    let mut hasher = Sha256::new();
+    hasher.update(bytes);
+    let digest = hasher.finalize();
+    let mut hex = String::with_capacity(digest.len() * 2);
+    for byte in digest {
+        hex.push_str(&format!("{byte:02x}"));
+    }
+    hex
+}
+
+struct EnvironmentGuard {
+    name: &'static str,
+    previous: Option<OsString>,
+}
+
+impl EnvironmentGuard {
+    fn set(name: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+        let previous = std::env::var_os(name);
+        std::env::set_var(name, value);
+        Self { name, previous }
+    }
+}
+
+impl Drop for EnvironmentGuard {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => std::env::set_var(self.name, value),
+            None => std::env::remove_var(self.name),
+        }
+    }
+}
+
+struct ArchiveServer {
+    url: String,
+    requests: Arc<AtomicUsize>,
+    stale_marker_observed: Arc<AtomicBool>,
+    download_without_lock: Arc<AtomicBool>,
+    stop: Arc<AtomicBool>,
+    handle: Option<thread::JoinHandle<()>>,
+}
+
+impl ArchiveServer {
+    fn start(archive: Vec<u8>, stale_marker: PathBuf, provisioning_lock: PathBuf) -> Self {
+        let listener = TcpListener::bind("127.0.0.1:0").expect("the archive server must bind");
+        listener
+            .set_nonblocking(true)
+            .expect("the archive server must be nonblocking");
+        let url = format!("http://{}/engine.zip", listener.local_addr().unwrap());
+        let requests = Arc::new(AtomicUsize::new(0));
+        let stale_marker_observed = Arc::new(AtomicBool::new(false));
+        let download_without_lock = Arc::new(AtomicBool::new(false));
+        let stop = Arc::new(AtomicBool::new(false));
+        let requests_in_server = Arc::clone(&requests);
+        let stale_marker_in_server = Arc::clone(&stale_marker_observed);
+        let lock_in_server = Arc::clone(&download_without_lock);
+        let stop_in_server = Arc::clone(&stop);
+        let handle = thread::spawn(move || {
+            loop {
+                if stop_in_server.load(Ordering::Relaxed) {
+                    break;
+                }
+                match listener.accept() {
+                    Ok((mut stream, _)) => {
+                        let mut request = [0_u8; 8192];
+                        let _ = stream.read(&mut request);
+                        requests_in_server.fetch_add(1, Ordering::Relaxed);
+                        if stale_marker.exists() {
+                            stale_marker_in_server.store(true, Ordering::Relaxed);
+                        }
+                        if !provisioning_lock.exists() {
+                            lock_in_server.store(true, Ordering::Relaxed);
+                        }
+                        let header = format!(
+                            "HTTP/1.1 200 OK\r\nContent-Length: {}\r\nConnection: close\r\n\r\n",
+                            archive.len()
+                        );
+                        let _ = stream.write_all(header.as_bytes());
+                        let _ = stream.write_all(&archive);
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        thread::sleep(Duration::from_millis(5));
+                    }
+                    Err(_) => break,
+                }
+            }
+        });
+        Self {
+            url,
+            requests,
+            stale_marker_observed,
+            download_without_lock,
+            stop,
+            handle: Some(handle),
+        }
+    }
+
+    fn request_count(&self) -> usize {
+        self.requests.load(Ordering::Relaxed)
+    }
+
+    fn stop(&mut self) {
+        self.stop.store(true, Ordering::Relaxed);
+        if let Some(handle) = self.handle.take() {
+            handle.join().expect("the archive server must stop");
+        }
+    }
+}
+
+impl Drop for ArchiveServer {
+    fn drop(&mut self) {
+        self.stop();
+    }
+}
+
+fn verified_engine_archive(repaired_marker: &Path) -> Vec<u8> {
+    let script = format!(
+        "#!/bin/sh\ntouch '{}'\necho \"Chrome Headless Shell {}\"\n",
+        repaired_marker.display(),
+        yampdf::engine_manager_service::ENGINE_VERSION
+    );
+    let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
+    archive
+        .start_file(
+            "chrome-headless-shell-linux64/chrome-headless-shell",
+            SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Stored)
+                .unix_permissions(0o755),
+        )
+        .expect("the fake engine entry must start");
+    archive
+        .write_all(script.as_bytes())
+        .expect("the fake engine must be written");
+    archive.finish().expect("the fake archive must finish").into_inner()
+}
+
+fn lifecycle_markers(root: &Path, prefix: &str) -> Vec<PathBuf> {
+    let Ok(entries) = fs::read_dir(root) else {
+        return Vec::new();
+    };
+    let mut markers: Vec<PathBuf> = entries
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|path| {
+            path.file_name()
+                .and_then(|name| name.to_str())
+                .is_some_and(|name| name.starts_with(prefix))
+        })
+        .collect();
+    markers.sort();
+    markers
+}
+
+fn wait_for_lifecycle_markers(root: &Path, prefix: &str, count: usize) -> Vec<PathBuf> {
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let markers = lifecycle_markers(root, prefix);
+        if markers.len() >= count {
+            return markers;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "timed out waiting for {count} {prefix} markers; found {}",
+            markers.len()
+        );
+        thread::sleep(Duration::from_millis(5));
+    }
+}
 
 /// A managed cache in a temporary home: `home/core` (so YAMPDF_HOME is
 /// accepted), `home/.cache/yampdf/engine/<binary>` and its activation
@@ -107,15 +286,7 @@ impl ManagedCache {
     /// The SHA-256 of the binary on disk, computed with the SAME crate the
     /// core uses.
     fn digest_of(&self) -> String {
-        let bytes = fs::read(&self.bin).unwrap();
-        let mut hasher = Sha256::new();
-        hasher.update(&bytes);
-        let digest = hasher.finalize();
-        let mut hex = String::with_capacity(digest.len() * 2);
-        for byte in digest.iter() {
-            hex.push_str(&format!("{byte:02x}"));
-        }
-        hex
+        sha256_hex(&fs::read(&self.bin).unwrap())
     }
 
     fn cleanup(&self) {
@@ -138,6 +309,21 @@ fn with_home<R>(cache: &ManagedCache, body: impl FnOnce() -> R) -> R {
     result
 }
 
+/// The selector can only add a refusal for the exact current pin.
+fn with_revoked_pin<R>(body: impl FnOnce() -> R) -> R {
+    let previous = std::env::var("YAMPDF_TEST_REVOKE_ENGINE_PIN").ok();
+    std::env::set_var(
+        "YAMPDF_TEST_REVOKE_ENGINE_PIN",
+        yampdf::engine_manager_service::ENGINE_VERSION,
+    );
+    let result = body();
+    match previous {
+        Some(value) => std::env::set_var("YAMPDF_TEST_REVOKE_ENGINE_PIN", value),
+        None => std::env::remove_var("YAMPDF_TEST_REVOKE_ENGINE_PIN"),
+    }
+    result
+}
+
 #[test]
 fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
     // Every scenario of the trust boundary, in one test: the variable that
@@ -146,11 +332,13 @@ fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
     // 1. A tampered engine is refused BEFORE it is executed.
     // 2. An activation record with no recorded digest is refused as
     //    unproven, and the record is NOT rewritten (no trust on first use).
-    // 3. An engine from another archive is refused before it is executed.
-    // 4. A verified engine is accepted and does run.
-    // 5. An engine with no activation record at all is refused.
+    // 3. A revoked pin is refused even when the installed bytes are valid.
+    // 4. An engine from another archive is refused before it is executed.
+    // 5. A verified engine is accepted and does run.
+    // 6. An engine with no activation record at all is refused.
     let tampered = ManagedCache::new("tampered", yampdf::engine_manager_service::ENGINE_VERSION);
     let unproven = ManagedCache::new("unproven", yampdf::engine_manager_service::ENGINE_VERSION);
+    let revoked = ManagedCache::new("revoked", yampdf::engine_manager_service::ENGINE_VERSION);
     let other_archive =
         ManagedCache::new("other-archive", yampdf::engine_manager_service::ENGINE_VERSION);
     let verified = ManagedCache::new("verified", yampdf::engine_manager_service::ENGINE_VERSION);
@@ -183,6 +371,26 @@ fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
         );
     });
 
+    with_home(&revoked, || {
+        revoked.write_record(
+            Some(&revoked.digest_of()),
+            yampdf::engine_manager_service::ENGINE_SHA256,
+        );
+        with_revoked_pin(|| {
+            let e = ensure_engine("pinned").expect_err("a revoked pin must be refused");
+            assert_eq!(e.code, "SECURITY_POLICY");
+            assert!(
+                e.message.contains("is revoked"),
+                "the error must name the revocation: {}",
+                e.message
+            );
+            assert!(
+                !revoked.marker().exists(),
+                "a revoked pin must not be executed, even with a valid digest"
+            );
+        });
+    });
+
     with_home(&other_archive, || {
         other_archive.write_record(
             Some(&other_archive.digest_of()),
@@ -210,9 +418,122 @@ fn the_engine_is_proven_before_it_runs_and_never_trusted_on_first_use() {
         assert!(!no_record.marker().exists(), "an engine with no record must not run");
     });
 
-    for cache in [&tampered, &unproven, &other_archive, &verified, &no_record] {
+    for cache in [
+        &tampered,
+        &unproven,
+        &revoked,
+        &other_archive,
+        &verified,
+        &no_record,
+    ] {
         cache.cleanup();
     }
+}
+
+#[test]
+fn concurrent_invalid_cache_repair_happens_once_under_the_lock() {
+    let cache = ManagedCache::new("concurrent-repair", yampdf::engine_manager_service::ENGINE_VERSION);
+    let repaired_marker = cache.home.join("repaired.marker");
+    let archive = verified_engine_archive(&repaired_marker);
+    let archive_sha = sha256_hex(&archive);
+    cache.write_record(Some(&"0".repeat(64)), &archive_sha);
+    let lifecycle = cache.home.join("lifecycle");
+    let provisioning_lock = cache.home.join(".cache/yampdf/engine/.lock");
+    let mut server = ArchiveServer::start(
+        archive,
+        cache.marker(),
+        provisioning_lock.clone(),
+    );
+
+    with_home(&cache, || {
+        let _url = EnvironmentGuard::set("YAMPDF_ENGINE_URL", &server.url);
+        let _digest = EnvironmentGuard::set("YAMPDF_ENGINE_SHA256", &archive_sha);
+        let _lifecycle =
+            EnvironmentGuard::set("YAMPDF_TEST_ENGINE_LIFECYCLE_DIR", &lifecycle);
+
+        let first = thread::spawn(|| ensure_engine_managed("pinned"));
+        let second = thread::spawn(|| ensure_engine_managed("pinned"));
+
+        let invalid_observations =
+            wait_for_lifecycle_markers(&lifecycle, "invalid-cache-", 2);
+        assert_eq!(
+            invalid_observations.len(),
+            2,
+            "both callers must observe the invalid cache before either repairs it"
+        );
+        for marker in invalid_observations {
+            let evidence: serde_json::Value =
+                serde_json::from_slice(&fs::read(marker).unwrap()).unwrap();
+            assert_eq!(
+                evidence["provisioningLockPresent"],
+                false,
+                "the shared observation happens before provisioning acquires the lock"
+            );
+        }
+        fs::write(lifecycle.join("release-invalid-cache"), b"").unwrap();
+
+        let first_path = first
+            .join()
+            .expect("the first caller must return")
+            .expect("the first caller must repair the engine");
+        let second_path = second
+            .join()
+            .expect("the second caller must return")
+            .expect("the second caller must use the repaired engine");
+        assert_eq!(first_path, cache.bin);
+        assert_eq!(second_path, cache.bin);
+
+        let purges = lifecycle_markers(&lifecycle, "purge-");
+        assert_eq!(
+            purges.len(),
+            1,
+            "one caller must purge the invalid cache; the waiter must re-use its repair"
+        );
+        let purge_evidence: serde_json::Value =
+            serde_json::from_slice(&fs::read(&purges[0]).unwrap()).unwrap();
+        assert_eq!(
+            purge_evidence["provisioningLockPresent"],
+            true,
+            "the invalid cache must be purged only while the provisioning lock is held"
+        );
+        assert!(
+            !provisioning_lock.exists(),
+            "the completed repair must release the provisioning lock"
+        );
+
+        let final_path = ensure_engine_managed("pinned")
+            .expect("the repaired engine must pass final verification");
+        assert_eq!(final_path, cache.bin);
+        let record: serde_json::Value =
+            serde_json::from_slice(&fs::read(&cache.lock).unwrap()).unwrap();
+        assert_eq!(record["version"], yampdf::engine_manager_service::ENGINE_VERSION);
+        assert_eq!(record["sha256"], archive_sha);
+        assert_eq!(record["binarySha256"], cache.digest_of());
+        assert!(
+            repaired_marker.exists(),
+            "the verified repaired engine must be the binary that is run"
+        );
+        assert!(
+            !cache.marker().exists(),
+            "the stale engine must never execute before its digest is compared"
+        );
+    });
+
+    assert_eq!(
+        server.request_count(),
+        1,
+        "two concurrent callers must perform exactly one archive download"
+    );
+    assert!(
+        !server.stale_marker_observed.load(Ordering::Relaxed),
+        "the stale engine marker must not exist when the verified archive is requested"
+    );
+    assert!(
+        !server.download_without_lock.load(Ordering::Relaxed),
+        "repair download must begin while the provisioning lock is held"
+    );
+    server.stop();
+    cache.cleanup();
 }
 
 #[test]
