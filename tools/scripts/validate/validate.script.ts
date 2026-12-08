@@ -455,6 +455,58 @@ function checkPreviewGuardedRoutes(): void {
 }
 
 /**
+ * The network option must be declared, READ and APPLIED.
+ *
+ * The threat model (docs/planning/05-runtime-security.md) says the network
+ * is disabled unless a job authorizes it. The option is the kind of thing
+ * that is added to one layer and forgotten in another: declared in the
+ * schema but never read, or read but never applied — and then the promise
+ * is a sentence in a document rather than a behaviour.
+ *
+ * The three layers are checked against each other, and the check names the
+ * one that dropped it.
+ */
+function checkNetworkOption(): void {
+	const schemaPath = join(root, 'core/contract/job.schema.json');
+	const contractPath = join(root, 'core/src/contract/job_contract.rs');
+	const rendererPath = join(root, 'core/src/render/render_service.rs');
+	for (const p of [schemaPath, contractPath, rendererPath]) {
+		if (!existsSync(p)) { fail('network option', `missing ${p.slice(root.length + 1)}`); return; }
+	}
+	const schema = readFileSync(schemaPath, 'utf8');
+	const contract = readFileSync(contractPath, 'utf8');
+	const renderer = readFileSync(rendererPath, 'utf8');
+
+	// 1. Declared: the neutral schema names the field, and it is off.
+	if (!/"network"\s*:\s*\{[^}]*"default"\s*:\s*false/.test(schema)) {
+		fail('network option', 'the neutral schema does not declare "network" with default false');
+		return;
+	}
+	// 2. Read: the contract validates the field and takes it from the job.
+	if (!/typed_field\(j,\s*"network"/.test(contract)) {
+		fail('network option', 'the job contract does not validate the "network" field');
+		return;
+	}
+	if (!/network:\s*j\.get\("network"\)/.test(contract)) {
+		fail('network option', 'the job contract does not read the "network" field from the job');
+		return;
+	}
+	// 3. Applied: the renderer blocks the network unless it is authorized.
+	// The command name is matched EXACTLY: a substring match would still
+	// accept a renamed command, and the check would pass on a renderer
+	// that blocks nothing.
+	if (!/"Network\.setBlockedURLs"/.test(renderer)) {
+		fail('network option', 'the renderer does not block the network — the promise is not kept');
+		return;
+	}
+	if (!/if\s*!\s*opts\.network\s*\{/.test(renderer)) {
+		fail('network option', 'the renderer does not gate the blocking on the option');
+		return;
+	}
+	ok('the network option is declared in the schema, read by the contract and applied by the renderer');
+}
+
+/**
  * Release Engine consistency (owner rule: versions are NEVER edited by
  * hand). The registry declares every component; the ledger declares what
  * is actually published; the manifests carry the versions. They must agree,
@@ -534,6 +586,7 @@ const steps: Record<string, () => void> = {
 	bytecode: checkNoBytecode,
 	apps: checkPreviewApp,
 	previewGuard: checkPreviewGuardedRoutes,
+	networkOption: checkNetworkOption,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,
