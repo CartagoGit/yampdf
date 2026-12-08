@@ -45,6 +45,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun x tsc --noEmit` exits 0 and reports no error in tools/scripts/release/engine/git.helper.ts — the git root is a parameter with the project root as its default"
   - "`bun x tsc --noEmit` exits 0 and reports no error in tools/scripts/release/engine/planner.service.ts — the planner passes the root it analyses down to the fingerprint and surface analysers"
   - "`bun run validate` exits 0 and the release engine still analyses THIS project by default: `bun run release:plan` exits 0 and its plan names the same per-component baselines (core/v0.1.1, ts/v0.2.1, python/v0.2.1, php/v0.1.1) it named before the change"
+- ledger: {"activeMs":104625,"agent":"minimax-m3.1-flash","at":"2026-12-08T03:23:15.625Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-590de5fa-S1/rooted-git-access","wallMs":104625}
 
 ### S2 — The suite proves the version decision against a synthetic repository it builds itself
 - **Status**: pending
