@@ -13,6 +13,7 @@ import {
 	artifactFiles,
 	buildInputHash,
 	contractHash,
+	contractPaths,
 	dependenciesHash,
 	implementationHash,
 	ownLockfiles,
@@ -68,6 +69,16 @@ test('a version bump moves none of the fingerprints', () => {
 	const manifest = 'version = "0.1.1"\n[package]\nname = "yampdf"\n';
 	expect(stripVersion(manifest, core())).toContain('<version>');
 	expect(stripVersion(manifest, core())).not.toContain('0.1.1');
+});
+
+test('a contract is one path or a list, and a one-path list hashes as the path', () => {
+	const single = core();
+	const listed = { ...single, contract: ['core/contract/job.schema.json'] };
+	const wider = { ...single, contract: ['core/contract/job.schema.json', 'core/Cargo.lock', ''] };
+	expect(contractPaths(wider)).toEqual(['core/contract/job.schema.json', 'core/Cargo.lock']);
+	expect(contractPaths({ ...single, contract: undefined })).toEqual([]);
+	expect(contractHash(fx.target, listed, fx.root)).toBe(contractHash(fx.target, single, fx.root));
+	expect(contractHash(fx.target, wider, fx.root)).not.toBe(contractHash(fx.target, single, fx.root));
 });
 
 test('the contract fingerprint covers the neutral contract and the protocol', () => {

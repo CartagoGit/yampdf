@@ -52,18 +52,24 @@ export function ownLockfiles(revision: string, def: ComponentDef, root?: Root): 
 	return out;
 }
 
-/** The contract + protocol version fingerprint of a component. */
+/** The paths a component's contract names: one or a list, files or directories. */
+export function contractPaths(def: ComponentDef): string[] {
+	const declared = def.contract ?? [];
+	return (typeof declared === 'string' ? [declared] : declared).filter(Boolean);
+}
+
+/**
+ * The contract fingerprint of a component: every file its `contract`
+ * names or holds. A binding names the core's transport domain too, so a
+ * worker protocol change is a contract change for it as well.
+ */
 export function contractHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	if (def.contract) {
-		const c = readFile(revision, def.contract, root);
-		if (c !== null) files.push({ path: def.contract, content: c });
-	}
-	// The worker protocol version lives in the transport domain; it is part
-	// of the published contract even though it is not a JSON file.
-	for (const f of listFiles(revision, 'core/src/transport', root)) {
-		const c = readFile(revision, f, root);
-		if (c !== null) files.push({ path: f, content: c });
+	for (const path of contractPaths(def)) {
+		for (const f of listFiles(revision, path, root)) {
+			const c = readFile(revision, f, root);
+			if (c !== null) files.push({ path: f, content: c });
+		}
 	}
 	return hashFiles(files);
 }
