@@ -9,6 +9,7 @@ import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from 
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
 import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
+import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
@@ -17,6 +18,34 @@ const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer;
 let dir: string;
+
+describe('byte size formatting', () => {
+	test('scales B through TB with trimmed precision', () => {
+		const cases = [
+			[0, '0 B'],
+			[1023, '1023 B'],
+			[1024, '1 KB'],
+			[1536, '1.5 KB'],
+			[109640, '107.1 KB'],
+			[1024 ** 2, '1 MB'],
+			[1024 ** 3, '1 GB'],
+			[1024 ** 4, '1 TB'],
+		] as const;
+		for (const [bytes, expected] of cases) expect(formatByteSize(bytes)).toBe(expected);
+	});
+
+	test('normalizes negative and non-finite values', () => {
+		for (const bytes of [-1, Number.NaN, Number.POSITIVE_INFINITY, Number.NEGATIVE_INFINITY]) {
+			expect(formatByteSize(bytes)).toBe('0 B');
+		}
+	});
+
+	test('formats both generated PDF status paths without replacing localized status copy', () => {
+		const appSource = readFileSync(join(root, 'apps/preview/src/client/app.ui.tsx'), 'utf8');
+		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${formatByteSize(renderedPdf.byteLength)})`);");
+		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${formatByteSize(pdf.byteLength)})`);");
+	});
+});
 
 interface CdpEvaluation { result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
 
