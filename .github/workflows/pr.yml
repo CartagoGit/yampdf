@@ -73,6 +73,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -84,7 +87,7 @@ jobs:
       - name: Workflow audit (tiered CI structure)
         run: bun tools/scripts/ci/workflows.script.ts
       - name: Release Engine tests (versioning rules are mechanical)
-        run: bun test tools/scripts/release/engine/tests/
+        run: bun test tools/scripts/release/engine/tests/ --timeout 60000
 
   # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
   core-suite:

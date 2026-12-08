@@ -5,6 +5,7 @@
 //   - nightly.yml: schedule cron + declared Tier-1 matrix + package smoke
 //   - release.yml: workflow_dispatch ONLY (owner-gated), artifacts + smoke,
 //     and NO registry publication step anywhere
+//   - Release Engine jobs: full checkout with tags + an explicit timeout
 //   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
@@ -203,6 +204,190 @@ function jobsOf(t: string): Array<[string, string]> {
 	if (cur) jobs.push([cur, buf.join('\n')]);
 	return jobs;
 }
+
+function indentOf(line: string): number {
+	return line.match(/^ */)?.[0].length ?? 0;
+}
+
+function stepsOf(job: string): string[] {
+	const lines = job.split('\n');
+	const stepsAt = lines.findIndex((line) => /^\s+steps:\s*$/.test(line));
+	if (stepsAt < 0) return [];
+	const stepsIndent = indentOf(lines[stepsAt] ?? '');
+	const stepIndent = stepsIndent + 2;
+	const steps: string[] = [];
+	let current: string[] | null = null;
+	for (const line of lines.slice(stepsAt + 1)) {
+		if (line.trim() === '') {
+			if (current) current.push(line);
+			continue;
+		}
+		const indent = indentOf(line);
+		if (indent <= stepsIndent) break;
+		if (indent === stepIndent && /^\s*-\s+/.test(line)) {
+			if (current) steps.push(current.join('\n'));
+			current = [line];
+		} else if (current) {
+			current.push(line);
+		}
+	}
+	if (current) steps.push(current.join('\n'));
+	return steps;
+}
+
+function shellCommands(lines: string[]): string[] {
+	const commands: string[] = [];
+	let pending = '';
+	for (const line of lines) {
+		const trimmed = line.trim();
+		if (trimmed === '' || trimmed.startsWith('#')) continue;
+		const continued = /\\\s*$/.test(trimmed);
+		const fragment = trimmed.replace(/\\\s*$/, '').trim();
+		pending = pending === '' ? fragment : `${pending} ${fragment}`;
+		if (!continued) {
+			commands.push(pending);
+			pending = '';
+		}
+	}
+	if (pending !== '') commands.push(pending);
+	return commands;
+}
+
+function runCommandsOf(step: string): string[] {
+	const lines = step.split('\n');
+	const commands: string[] = [];
+	for (let index = 0; index < lines.length; index++) {
+		const line = lines[index] ?? '';
+		const match = /^(\s*)(?:-\s*)?run:\s*(.*)$/.exec(line);
+		if (!match) continue;
+		const value = match[2]?.trim() ?? '';
+		if (!/^[|>]/.test(value)) {
+			if (value !== '') commands.push(...shellCommands([value]));
+			continue;
+		}
+		const runIndent = match[1]?.length ?? 0;
+		const body: string[] = [];
+		let next = index + 1;
+		for (; next < lines.length; next++) {
+			const bodyLine = lines[next] ?? '';
+			if (bodyLine.trim() !== '' && indentOf(bodyLine) <= runIndent) break;
+			body.push(bodyLine);
+		}
+		if (value.startsWith('>')) {
+			const folded = body.map((bodyLine) => bodyLine.trim()).filter((bodyLine) => bodyLine !== '' && !bodyLine.startsWith('#')).join(' ');
+			if (folded !== '') commands.push(folded);
+		} else {
+			commands.push(...shellCommands(body));
+		}
+		index = next - 1;
+	}
+	return commands;
+}
+
+function withBlockOf(step: string): string | null {
+	const lines = step.split('\n');
+	const withAt = lines.findIndex((line) => /^\s+with:\s*$/.test(line));
+	if (withAt < 0) return null;
+	const withIndent = indentOf(lines[withAt] ?? '');
+	const body: string[] = [];
+	for (const line of lines.slice(withAt + 1)) {
+		if (line.trim() !== '' && indentOf(line) <= withIndent) break;
+		body.push(line);
+	}
+	return body.join('\n');
+}
+
+const RELEASE_ENGINE_SUITE = /tools\/scripts\/release\/engine\/tests(?:\/|\b)/;
+
+function releaseEngineJobProblems(job: string): string[] {
+	const steps = stepsOf(job);
+	const releaseCommands: string[] = [];
+	for (const step of steps) {
+		for (const command of runCommandsOf(step)) {
+			for (const executable of command.split(/\s*(?:&&|\|\||;|\|)\s*/)) {
+				if (RELEASE_ENGINE_SUITE.test(executable)) releaseCommands.push(executable);
+			}
+		}
+	}
+	if (releaseCommands.length === 0) return [];
+
+	const problems: string[] = [];
+	const checkoutSteps = steps.filter((step) => /^\s*(?:-\s*)?uses:\s*actions\/checkout@[^\s]+/m.test(step));
+	if (checkoutSteps.length === 0) {
+		problems.push('runs the Release Engine suite but has no actions/checkout step');
+	}
+	for (const checkout of checkoutSteps) {
+		const withBlock = withBlockOf(checkout);
+		if (!withBlock || !/^\s*fetch-depth:\s*['"]?0['"]?\s*(?:#.*)?$/m.test(withBlock)) {
+			problems.push('the Release Engine checkout must declare fetch-depth: 0 in its own with block');
+		}
+		if (!withBlock || !/^\s*fetch-tags:\s*['"]?true['"]?\s*(?:#.*)?$/im.test(withBlock)) {
+			problems.push('the Release Engine checkout must declare fetch-tags: true in its own with block');
+		}
+	}
+	for (const command of releaseCommands) {
+		const timeouts = [...command.matchAll(/(?:^|\s)--timeout(?:=|\s+)(\d+)\b/g)];
+		const last = timeouts[timeouts.length - 1]?.[1];
+		if (last === undefined || !Number.isSafeInteger(Number(last)) || Number(last) < 60000) {
+			problems.push(`Release Engine command has no valid numeric timeout of at least 60000 ms: ${command}`);
+		}
+	}
+	return problems;
+}
+
+function syntheticReleaseWorkflow(checkout: string[], command: string): string {
+	return [
+		'jobs:',
+		'  release-probe:',
+		'    runs-on: ubuntu-latest',
+		'    steps:',
+		'      - uses: actions/checkout@v7',
+		'        with:',
+		...checkout.map((line) => `          ${line}`),
+		'      - name: Release Engine',
+		`        run: ${command}`,
+	].join('\n');
+}
+
+function syntheticReleaseProblems(workflow: string): string[] {
+	const job = jobsOf(workflow)[0]?.[1];
+	return job === undefined ? ['synthetic job was not parsed'] : releaseEngineJobProblems(job);
+}
+
+for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
+	const workflow = read(name);
+	if (!workflow) continue;
+	for (const [job, body] of jobsOf(workflow)) {
+		for (const problem of releaseEngineJobProblems(body)) {
+			fail(`${name} job '${job}': ${problem}`);
+		}
+	}
+}
+
+const shallowReleaseProblems = syntheticReleaseProblems(syntheticReleaseWorkflow(
+	['fetch-depth: 1'],
+	'bun test tools/scripts/release/engine/tests/ --timeout 60000',
+));
+if (!shallowReleaseProblems.some((problem) => problem.includes('fetch-depth')) || !shallowReleaseProblems.some((problem) => problem.includes('fetch-tags'))) {
+	fail('workflow audit self-probe: a shallow, tagless Release Engine checkout was accepted');
+} else ok('workflow audit rejects a shallow, tagless Release Engine checkout');
+
+const unboundedReleaseProblems = syntheticReleaseProblems(syntheticReleaseWorkflow(
+	['fetch-depth: 0', 'fetch-tags: true'],
+	'bun test tools/scripts/release/engine/tests/',
+));
+if (!unboundedReleaseProblems.some((problem) => problem.includes('timeout'))) {
+	fail('workflow audit self-probe: a Release Engine command without a timeout was accepted');
+} else ok('workflow audit rejects a Release Engine command without a timeout');
+
+const validReleaseProblems = syntheticReleaseProblems(syntheticReleaseWorkflow(
+	['fetch-depth: 0', 'fetch-tags: true'],
+	'bun test tools/scripts/release/engine/tests/ --timeout 60000',
+));
+if (validReleaseProblems.length !== 0) {
+	fail(`workflow audit self-probe: a correct Release Engine job was rejected (${validReleaseProblems.join('; ')})`);
+} else ok('workflow audit accepts a correctly configured Release Engine job');
+
 const NEEDS_TOOLBOX = /test:worker|worker-parity|php bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const t = read(name);

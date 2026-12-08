@@ -60,7 +60,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` exits 0 and the whole suite completes in under 10 seconds, because the fixture is small and the engine no longer walks 534 files of this project per component"
 
 ### S3 — The CI jobs that run the Release Engine suite check out the history and the tags it reads
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: type
 - **Decisions**: The gate job in pr.yml and the tier1-matrix job in nightly.yml both check out with a bare actions/checkout@v7, so the default fetch-depth of 1 applies and no tag is fetched; the changes job in pr.yml already declares fetch-depth: 0, which is why the surface detection worked while the Release Engine job did not. Both jobs that run the Release Engine suite now declare fetch-depth: 0 and fetch-tags: true, so the history and the tags are present whatever the checkout depth. The suite also gets the --timeout 60000 every other suite in these workflows already has: the Release Engine suite is the only one running without it, and its own cost (a git subprocess per component per revision) is what makes the 5000ms default a coin flip. The workflow audit is extended to PROVE the invariant rather than to read it: it asserts that every job running the Release Engine suite declares the history and the tags, and it asserts that the suite declares a timeout, so a future edit that drops one of those two is caught by the audit instead of by a red CI.
@@ -69,6 +69,9 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit refuses a workflow that runs the Release Engine suite WITHOUT a timeout"
   - "`bun run validate` exits 0 and the workflow audit still passes with the corrected workflows"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
+- review-log: resubmitted by Egypt — carried for minimax-m3.1-flash: every commit it brings was made in minimax-m3.1-flash's unit before Egypt's was entered
 
 ## acceptance
 
