@@ -1,0 +1,267 @@
+// YamPdf preview — custom accessible dropdown. Replaces a native <select>
+// (kept hidden for value/state) with a styled button + animated listbox so
+// every open/close/hover carries the app's motion tokens. Pure DOM: works in
+// the Bun bundle and is testable with a minimal fake document in bun test.
+// Keyboard: Enter/Space/Arrows open, Arrows move, Enter picks, Esc closes,
+// Home/End jump, typeahead by first letter. ARIA combobox pattern.
+import { applyTechnologyIcon } from './icons.ui.ts';
+
+export interface DropdownOption {
+	value: string;
+	label: string;
+	group?: string;
+	iconSrc?: string;
+	iconAlt?: string;
+	swatch?: string;
+	detail?: string;
+}
+
+export interface Dropdown {
+	/** Rebuild the menu from the hidden select's current options. */
+	refresh(): void;
+	/** Current value (mirrors the hidden select). */
+	readonly value: string;
+	setValue(v: string): void;
+	destroy(): void;
+}
+
+export function normalizeDropdownIconSrc(value: string | undefined): string | undefined {
+	return value && /^\/assets\/preview\/(?:flags|icons)\/[a-z0-9-]+\.svg$/i.test(value) ? value : undefined;
+}
+export function normalizeDropdownSwatch(value: string | undefined): string | undefined {
+	return value && /^#[0-9a-f]{6}$/i.test(value) ? value : undefined;
+}
+export function normalizeDropdownText(value: string | undefined): string | undefined {
+	const normalized = value?.normalize('NFC').replace(/[\u0000-\u001f\u007f]/g, ' ').replace(/\s+/g, ' ').trim();
+	return normalized ? normalized.slice(0, 120) : undefined;
+}
+function optionFromElement(option: HTMLOptionElement, group?: string): DropdownOption {
+	return {
+		value: option.value,
+		label: option.textContent ?? option.value,
+		group,
+		iconSrc: normalizeDropdownIconSrc(option.dataset.iconSrc),
+		iconAlt: normalizeDropdownText(option.dataset.iconAlt),
+		swatch: normalizeDropdownSwatch(option.dataset.swatch),
+		detail: normalizeDropdownText(option.dataset.detail),
+	};
+}
+function collectOptions(select: HTMLSelectElement): DropdownOption[] {
+	const out: DropdownOption[] = [];
+	for (const child of Array.from(select.children)) {
+		if (child instanceof HTMLOptGroupElement) {
+			for (const opt of Array.from(child.children)) {
+				if (opt instanceof HTMLOptionElement) out.push(optionFromElement(opt, child.label));
+			}
+		} else if (child instanceof HTMLOptionElement) {
+			out.push(optionFromElement(child));
+		}
+	}
+	return out;
+}
+
+function optionVisual(option: DropdownOption): HTMLElement | null {
+	if (option.iconSrc) {
+		if (option.iconSrc.includes('/assets/preview/icons/')) {
+			const icon = document.createElement('span');
+			icon.className = 'dd-option-icon technology-icon';
+			icon.style.width = '18px';
+			icon.style.height = '18px';
+			icon.style.flex = '0 0 18px';
+			icon.setAttribute('aria-hidden', 'true');
+			applyTechnologyIcon(icon, option.iconSrc);
+			return icon;
+		}
+		const image = document.createElement('img');
+		image.className = 'dd-option-icon';
+		image.dataset.iconKind = 'flag';
+		image.src = option.iconSrc;
+		image.alt = option.iconAlt ?? '';
+		image.style.width = '18px';
+		image.style.height = '18px';
+		image.style.objectFit = 'contain';
+		image.style.flex = '0 0 18px';
+		image.setAttribute('aria-hidden', option.iconAlt ? 'false' : 'true');
+		return image;
+	}
+	if (option.swatch) {
+		const swatch = document.createElement('span');
+		swatch.className = 'dd-option-swatch';
+		swatch.style.backgroundColor = option.swatch;
+		swatch.style.width = '14px';
+		swatch.style.height = '14px';
+		swatch.style.borderRadius = '3px';
+		swatch.style.flex = '0 0 14px';
+		swatch.setAttribute('aria-hidden', 'true');
+		return swatch;
+	}
+	return null;
+}
+function optionText(option: DropdownOption, className: string): HTMLSpanElement {
+	const text = document.createElement('span');
+	text.className = className;
+	text.style.display = 'flex';
+	text.style.flexDirection = 'column';
+	text.style.minWidth = '0';
+	const label = document.createElement('span');
+	label.className = 'dd-option-label';
+	label.textContent = option.label;
+	text.append(label);
+	if (option.detail) {
+		const detail = document.createElement('small');
+		detail.className = 'dd-option-detail';
+		detail.textContent = option.detail;
+		text.append(detail);
+	}
+	return text;
+}
+
+/**
+ * Enhance a native select into a styled dropdown. The select stays in the DOM
+ * (hidden) so existing `.value` reads/writes and 'change' listeners keep
+ * working; picking an option sets select.value and dispatches 'change'.
+ */
+export function enhanceDropdown(select: HTMLSelectElement, opts: { placeholder?: string } = {}): Dropdown {
+	const wrap = document.createElement('div');
+	wrap.className = 'dd';
+	select.classList.add('dd-native');
+	select.parentNode!.insertBefore(wrap, select);
+	wrap.appendChild(select);
+
+	const btn = document.createElement('button');
+	btn.type = 'button';
+	btn.className = 'dd-btn';
+	btn.setAttribute('aria-haspopup', 'listbox');
+	btn.setAttribute('aria-expanded', 'false');
+	const btnVisual = document.createElement('span');
+	btnVisual.className = 'dd-visual';
+	const btnLabel = document.createElement('span');
+	btnLabel.className = 'dd-value';
+	const caret = document.createElement('span');
+	caret.className = 'dd-caret';
+	caret.setAttribute('aria-hidden', 'true');
+	caret.innerHTML = '<svg viewBox="0 0 10 6" width="10" height="6"><path d="M1 1l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>';
+	btn.append(btnVisual, btnLabel, caret);
+
+	const menu = document.createElement('div');
+	menu.className = 'dd-menu';
+	menu.setAttribute('role', 'listbox');
+	menu.tabIndex = -1;
+	wrap.append(btn, menu);
+
+	let options: DropdownOption[] = [];
+	let open = false;
+	let active = -1;
+
+	function currentLabel(): string {
+		const cur = options.find((o) => o.value === select.value);
+		return cur && cur.value !== '' ? cur.label : (opts.placeholder ?? cur?.label ?? '');
+	}
+	function syncButton(): void {
+		const option = options.find((candidate) => candidate.value === select.value);
+		btnVisual.replaceChildren(...(option ? [optionVisual(option)].filter((value): value is HTMLElement => value !== null) : []));
+		btnVisual.hidden = btnVisual.childElementCount === 0;
+		btnLabel.replaceChildren(optionText(option ?? { value: select.value, label: currentLabel() }, 'dd-option-copy'));
+		btn.classList.toggle('dd-placeholder', select.value === '');
+	}
+	function renderMenu(): void {
+		menu.innerHTML = '';
+		let lastGroup: string | undefined;
+		options.forEach((o, i) => {
+			if (o.group && o.group !== lastGroup) {
+				const g = document.createElement('div');
+				g.className = 'dd-group';
+				g.textContent = o.group;
+				menu.appendChild(g);
+				lastGroup = o.group;
+			}
+			const item = document.createElement('div');
+			item.className = 'dd-option';
+			item.style.display = 'flex';
+			item.style.alignItems = 'center';
+			item.style.gap = '8px';
+			item.setAttribute('role', 'option');
+			item.id = `${select.id}-opt-${i}`;
+			item.dataset.value = o.value;
+			const visual = optionVisual(o);
+			if (visual) item.append(visual);
+			item.append(optionText(o, 'dd-option-copy'));
+			item.setAttribute('aria-selected', String(o.value === select.value));
+			item.classList.toggle('selected', o.value === select.value);
+			item.addEventListener('pointerenter', () => setActive(i, false));
+			item.addEventListener('click', () => { pick(i); close(); btn.focus(); });
+			menu.appendChild(item);
+		});
+	}
+	function setActive(i: number, scroll = true): void {
+		active = i;
+		const items = menu.querySelectorAll<HTMLElement>('.dd-option');
+		items.forEach((el, j) => el.classList.toggle('active', j === i));
+		if (scroll && items[i]) items[i].scrollIntoView({ block: 'nearest' });
+		if (items[i]) btn.setAttribute('aria-activedescendant', items[i].id);
+		else btn.removeAttribute('aria-activedescendant');
+	}
+	function pick(i: number): void {
+		const o = options[i];
+		if (!o) return;
+		select.value = o.value;
+		select.dispatchEvent(new Event('change', { bubbles: true }));
+		syncButton();
+		renderMenu();
+	}
+	function openMenu(): void {
+		if (open) return;
+		open = true;
+		renderMenu();
+		wrap.classList.add('open');
+		btn.setAttribute('aria-expanded', 'true');
+		setActive(Math.max(0, options.findIndex((o) => o.value === select.value)));
+	}
+	function close(): void {
+		if (!open) return;
+		open = false;
+		wrap.classList.remove('open');
+		btn.setAttribute('aria-expanded', 'false');
+		btn.removeAttribute('aria-activedescendant');
+	}
+	function onDocPointer(ev: Event): void {
+		if (!wrap.contains(ev.target as Node)) close();
+	}
+	btn.addEventListener('click', () => (open ? close() : openMenu()));
+	btn.addEventListener('keydown', (ev) => {
+		const selectable = options.map((o, i) => ({ o, i })).filter(({ o }) => o.value !== '');
+		switch (ev.key) {
+			case 'ArrowDown': case 'ArrowUp': case 'Enter': case ' ':
+				ev.preventDefault();
+				if (!open) { openMenu(); return; }
+				if (ev.key === 'Enter' || ev.key === ' ') { pick(active); close(); return; }
+				setActive(Math.min(options.length - 1, Math.max(0, active + (ev.key === 'ArrowDown' ? 1 : -1))));
+				return;
+			case 'Escape': ev.preventDefault(); close(); return;
+			case 'Home': if (open) { ev.preventDefault(); setActive(selectable[0]?.i ?? 0); } return;
+			case 'End': if (open) { ev.preventDefault(); setActive(selectable[selectable.length - 1]?.i ?? options.length - 1); } return;
+			case 'Tab': close(); return;
+			default:
+				if (ev.key.length === 1 && /\S/.test(ev.key)) {
+					const k = ev.key.toLowerCase();
+					const hit = options.find((o) => o.value !== '' && o.label.toLowerCase().startsWith(k));
+					if (hit) { if (!open) openMenu(); setActive(options.indexOf(hit)); }
+				}
+		}
+	});
+	document.addEventListener('pointerdown', onDocPointer);
+
+	const api: Dropdown = {
+		refresh() { options = collectOptions(select); syncButton(); if (open) renderMenu(); },
+		get value() { return select.value; },
+		setValue(v: string) { select.value = v; syncButton(); renderMenu(); },
+		destroy() {
+			document.removeEventListener('pointerdown', onDocPointer);
+			select.classList.remove('dd-native');
+			wrap.parentNode?.insertBefore(select, wrap);
+			wrap.remove();
+		},
+	};
+	api.refresh();
+	return api;
+}

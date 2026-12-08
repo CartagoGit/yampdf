@@ -1,0 +1,181 @@
+export type DocumentStyleType = 'css' | 'scss' | 'sass' | 'less';
+export type DocumentProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php' | 'python' | 'c' | 'c-job';
+export type RepeatOrder = 'sequential' | 'interleaved';
+export type PageSizeValue = string | [string, string];
+
+export interface DocumentState {
+	html: string;
+	css: string;
+	styleType: DocumentStyleType;
+	size: PageSizeValue;
+	pageSizeValid: boolean;
+	dataJson: string;
+	projection: string;
+	projectionRuntime: DocumentProjectionRuntime;
+	templateId: string | null;
+	dataPresetId: string | null;
+	mediaArchive: string;
+	repeatEnabled: boolean;
+	repeatCount: number;
+	repeatOrder: RepeatOrder;
+	livePreview: boolean;
+}
+
+export type DocumentStatePatch = Partial<DocumentState>;
+export interface DocumentStateToken {
+	revision: number;
+	fingerprint: string;
+}
+
+export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
+	html: '',
+	css: '',
+	styleType: 'css',
+	size: 'A4',
+	pageSizeValid: true,
+	dataJson: '[]',
+	projection: '',
+	projectionRuntime: 'web-ts',
+	templateId: null,
+	dataPresetId: null,
+	mediaArchive: '',
+	repeatEnabled: false,
+	repeatCount: 1,
+	repeatOrder: 'sequential',
+	livePreview: true,
+});
+
+function copyState(state: Readonly<DocumentState>): DocumentState {
+	return {
+		...state,
+		size: Array.isArray(state.size) ? [...state.size] : state.size,
+	};
+}
+
+function normalizedCount(value: number): number {
+	if (!Number.isFinite(value)) return 1;
+	return Math.min(1000, Math.max(1, Math.floor(value)));
+}
+
+function normalizedState(state: Readonly<DocumentState>): DocumentState {
+	const copied = copyState(state);
+	copied.repeatCount = normalizedCount(copied.repeatCount);
+	copied.repeatOrder = copied.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
+	return copied;
+}
+
+export function fingerprintDocument(state: Readonly<DocumentState>): string {
+	return JSON.stringify([
+		state.html,
+		state.css,
+		state.styleType,
+		Array.isArray(state.size) ? [...state.size] : state.size,
+		state.pageSizeValid,
+		state.dataJson,
+		state.projection,
+		state.projectionRuntime,
+		state.mediaArchive,
+		state.repeatEnabled,
+		normalizedCount(state.repeatCount),
+		state.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+	]);
+}
+
+export function repeatModeForState(state: Readonly<DocumentState>): 'off' | 'count' | 'data' {
+	if (!state.repeatEnabled) return 'off';
+	return state.dataJson.trim().length > 0 && state.projection.trim().length > 0 ? 'data' : 'count';
+}
+
+export function migrateRepeatState(input: {
+	operation?: unknown;
+	repeatEnabled?: unknown;
+	repeatCount?: unknown;
+	repeatOrder?: unknown;
+}): Pick<DocumentState, 'repeatEnabled' | 'repeatCount' | 'repeatOrder'> {
+	const legacyOperation = input.operation === 'count' || input.operation === 'data'
+		? true
+		: input.operation === 'off'
+			? false
+			: undefined;
+	const repeatEnabled = typeof input.repeatEnabled === 'boolean' ? input.repeatEnabled : legacyOperation ?? false;
+	const repeatCount = normalizedCount(typeof input.repeatCount === 'number' ? input.repeatCount : Number(input.repeatCount ?? 1));
+	return {
+		repeatEnabled,
+		repeatCount,
+		repeatOrder: input.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
+	};
+}
+
+export class DocumentStateStore {
+	private state: DocumentState;
+	private revision = 0;
+	private templateBaseline: { id: string; fingerprint: string } | null = null;
+	private dataPresetBaseline: { id: string; fingerprint: string } | null = null;
+
+	constructor(initial: Partial<DocumentState> = {}) {
+		this.state = normalizedState({ ...copyState(DEFAULT_DOCUMENT_STATE), ...initial });
+	}
+
+	read(): Readonly<DocumentState> {
+		return Object.freeze(copyState(this.state));
+	}
+
+	capture(): DocumentStateToken {
+		return { revision: this.revision, fingerprint: fingerprintDocument(this.state) };
+	}
+
+	isCurrent(token: DocumentStateToken): boolean {
+		return token.revision === this.revision && token.fingerprint === fingerprintDocument(this.state);
+	}
+
+	update(patch: DocumentStatePatch): Readonly<DocumentState> {
+		const next = normalizedState({ ...this.state, ...patch });
+		if (JSON.stringify(next) !== JSON.stringify(this.state)) {
+			this.state = next;
+			this.revision++;
+		}
+		return this.read();
+	}
+
+	applyTemplate(id: string, patch: DocumentStatePatch): Readonly<DocumentState> {
+		this.update({ ...patch, templateId: id });
+		this.templateBaseline = { id, fingerprint: fingerprintDocument(this.state) };
+		return this.read();
+	}
+
+	applyDataPreset(id: string, patch: DocumentStatePatch): Readonly<DocumentState> {
+		this.update({ ...patch, dataPresetId: id });
+		this.dataPresetBaseline = { id, fingerprint: this.dataFingerprint() };
+		return this.read();
+	}
+
+	clearTemplate(): Readonly<DocumentState> {
+		this.templateBaseline = null;
+		return this.update({ templateId: null });
+	}
+
+	clearDataPreset(): Readonly<DocumentState> {
+		this.dataPresetBaseline = null;
+		return this.update({ dataPresetId: null });
+	}
+
+	get templateDirty(): boolean {
+		return this.templateBaseline !== null
+			&& (this.state.templateId !== this.templateBaseline.id
+				|| fingerprintDocument(this.state) !== this.templateBaseline.fingerprint);
+	}
+
+	get dataPresetDirty(): boolean {
+		return this.dataPresetBaseline !== null
+			&& (this.state.dataPresetId !== this.dataPresetBaseline.id
+				|| this.dataFingerprint() !== this.dataPresetBaseline.fingerprint);
+	}
+
+	get version(): number {
+		return this.revision;
+	}
+
+	private dataFingerprint(): string {
+		return JSON.stringify([this.state.dataJson, this.state.projection, this.state.projectionRuntime]);
+	}
+}
