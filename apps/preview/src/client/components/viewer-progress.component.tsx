@@ -5,5 +5,5 @@ export interface ViewerProgressProps {
 }
 
 export function ViewerProgressComponent({ kind }: ViewerProgressProps) {
-	return <span className={`viewer-progress-border ${kind}`} data-state={kind} aria-hidden="true" />;
+	return <span className="viewer-progress-border" data-state={kind} aria-hidden="true" />;
 }
