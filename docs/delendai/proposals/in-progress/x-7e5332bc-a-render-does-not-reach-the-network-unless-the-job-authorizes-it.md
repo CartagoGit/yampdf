@@ -2,12 +2,16 @@
 id: x-7e5332bc
 title: "A render does not reach the network unless the job authorizes it"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
+last-transition-id: ffacc1d1-d38f-4b5b-a9a3-438f17cb5dc5
+last-correlation-id: ffacc1d1-d38f-4b5b-a9a3-438f17cb5dc5
+last-transition-from: ready
+last-transition-at: 2026-12-08T16:34:37.112Z
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
