@@ -49,6 +49,12 @@ impl EnvironmentGuard {
         std::env::set_var(name, value);
         Self { name, previous }
     }
+
+    fn remove(name: &'static str) -> Self {
+        let previous = std::env::var_os(name);
+        std::env::remove_var(name);
+        Self { name, previous }
+    }
 }
 
 impl Drop for EnvironmentGuard {
@@ -555,15 +561,17 @@ fn an_operator_override_stays_an_explicit_approval() {
         use std::os::unix::fs::PermissionsExt;
         fs::set_permissions(&bin, fs::Permissions::from_mode(0o755)).unwrap();
     }
-    let previous = std::env::var("YAMPDF_ENGINE").ok();
-    std::env::set_var("YAMPDF_ENGINE", &bin);
-    let resolved = ensure_engine("pinned");
-    match previous {
-        Some(value) => std::env::set_var("YAMPDF_ENGINE", value),
-        None => std::env::remove_var("YAMPDF_ENGINE"),
+
+    for variable in ["YAMPDF_ENGINE", "YAMPDF_CHROME"] {
+        let _engine = EnvironmentGuard::remove("YAMPDF_ENGINE");
+        let _chrome = EnvironmentGuard::remove("YAMPDF_CHROME");
+        let _override = EnvironmentGuard::set(variable, &bin);
+
+        let path = ensure_engine("pinned")
+            .expect("an explicit operator approval is honoured");
+        assert_eq!(path, bin, "{variable} must select the approved binary");
     }
-    let path = resolved.expect("an explicit operator approval is honoured");
-    assert_eq!(path, bin);
+
     let _ = fs::remove_dir_all(&dir);
 }
 
