@@ -16,7 +16,10 @@
         "core/src/lib.rs",
         "core/include/yampdf.h"
       ],
-      "contract": "core/contract/job.schema.json",
+      "contract": [
+        "core/contract/job.schema.json",
+        "core/src/transport"
+      ],
       "validations": [
         "cargo-test",
         "fixtures",
@@ -44,6 +47,9 @@
         "ts-suite",
         "node-smoke",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "python": {
@@ -64,6 +70,9 @@
       "validations": [
         "python-suite",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "php": {
@@ -86,6 +95,9 @@
       "validations": [
         "php-suite",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "preview": {
@@ -103,6 +115,9 @@
       "publicApi": [],
       "validations": [
         "preview-suite"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     }
   }
