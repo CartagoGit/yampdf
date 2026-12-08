@@ -2,12 +2,16 @@
 id: c-06c5c424
 title: "The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
+last-transition-id: 56ba3090-d43a-4c45-86c4-6db3a2bc8316
+last-correlation-id: 56ba3090-d43a-4c45-86c4-6db3a2bc8316
+last-transition-from: ready
+last-transition-at: 2026-12-08T05:43:35.858Z
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it
