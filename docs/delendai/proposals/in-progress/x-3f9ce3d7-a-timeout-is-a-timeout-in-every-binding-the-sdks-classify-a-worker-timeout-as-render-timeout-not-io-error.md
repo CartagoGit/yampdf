@@ -47,6 +47,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- ledger: {"activeMs":95513,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":95513}
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: pending
