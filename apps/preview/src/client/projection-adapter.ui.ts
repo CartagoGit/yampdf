@@ -1,4 +1,5 @@
 import type { SdkLanguage } from './sdk-examples.ui.ts';
+import { pageSizeForItem, type PageSize } from './page-size.ui.ts';
 
 export type ProjectionRuntime =
 	| 'browser-ts'
@@ -71,21 +72,18 @@ export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: st
 	if (runtime === 'c-job') return { ok: true, data: parsed };
 	if (!source.trim()) return { ok: false, reason: 'invalid-projection', message: 'Projection source is required' };
 	if (isBrowserProjection(runtime) || runtime === 'server-ts' || runtime === 'server-js') {
-		try { new Function('item', 'index', 'asset', source); }
-		catch (error) { return { ok: false, reason: 'invalid-projection', message: String((error as Error).message ?? error) }; }
+		try {
+			if (isBrowserProjection(runtime)) new Function('item', 'index', 'asset', 'base', source);
+			else new Function('item', 'index', 'asset', source);
+		} catch (error) {
+			return { ok: false, reason: 'invalid-projection', message: String((error as Error).message ?? error) };
+		}
 	}
 	return { ok: true, data: parsed };
 }
 
-function itemSize(item: unknown): string | [string, string] | undefined {
-	if (!item || typeof item !== 'object' || Array.isArray(item)) return undefined;
-	const value = (item as { size?: unknown }).size;
-	if (typeof value === 'string') return value;
-	if (Array.isArray(value) && value.length === 2) {
-		const [width, height] = value;
-		if (typeof width === 'string' && typeof height === 'string') return [width, height];
-	}
-	return undefined;
+function projectionBaseSize(baseDocument: ProjectionBaseDocument): PageSize {
+	return pageSizeForItem('A4', { size: baseDocument.size });
 }
 
 function neutralJob(documents: ProjectionDocument[], repeatOrder: RenderBatchJob['repeatOrder'] = 'sequential'): RenderBatchJob {
@@ -108,19 +106,24 @@ export function resolveBrowserProjection(
 	},
 ): RenderBatchJob {
 	if (!isBrowserProjection(runtime)) throw new Error(`Projection ${runtime} is not a browser runtime`);
-	const project = new Function('item', 'index', 'asset', options.code) as (
+	const project = new Function('item', 'index', 'asset', 'base', options.code) as (
 		item: unknown,
 		index: number,
 		asset: (reference: string) => string,
+		base: ProjectionBaseDocument,
 	) => ProjectionDocument;
 	const asset = options.asset ?? ((reference: string) => reference);
+	const baseSize = projectionBaseSize(options.baseDocument);
 	const documents = options.data.map((item, index) => {
-		const generated = project(item, index, asset);
+		const generated = project(item, index, asset, options.baseDocument);
 		if (!generated || typeof generated !== 'object' || Array.isArray(generated)) {
 			throw new Error(`Projection at item ${index} did not return a document object`);
 		}
-		const size = itemSize(item);
-		return { ...options.baseDocument, ...generated, ...(size ? { size } : {}) };
+		return {
+			...options.baseDocument,
+			...generated,
+			size: pageSizeForItem(baseSize, item, index),
+		};
 	});
 	return neutralJob(documents, options.repeatOrder);
 }
@@ -135,10 +138,11 @@ export function resolveJobOnlyProjection(options: {
 	baseDocument: ProjectionBaseDocument;
 	repeatOrder?: RenderBatchJob['repeatOrder'];
 }): RenderBatchJob {
-	return neutralJob(options.data.map((item) => ({
+	const baseSize = projectionBaseSize(options.baseDocument);
+	return neutralJob(options.data.map((item, index) => ({
 		...options.baseDocument,
 		html: `<pre>${escapeHtml(JSON.stringify(item, null, 2))}</pre>`,
-		...(itemSize(item) ? { size: itemSize(item)! } : {}),
+		size: pageSizeForItem(baseSize, item, index),
 	})), options.repeatOrder);
 }
 

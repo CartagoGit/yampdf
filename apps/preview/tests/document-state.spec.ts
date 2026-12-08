@@ -14,6 +14,11 @@ import {
 	repeatModeForState,
 } from '../src/client/document-state.model.ts';
 import { normalizePageSize, pageSizeForItem } from '../src/client/page-size.ui.ts';
+import {
+	resolveBrowserProjection,
+	resolveJobOnlyProjection,
+	validateProjectionDraft,
+} from '../src/client/projection-adapter.ui.ts';
 
 describe('preview document state', () => {
 	test('normalizes repeat options from legacy operation values', () => {
@@ -202,6 +207,52 @@ describe('preview document state', () => {
 		expect(pageSizeForItem(defaultSize, { size: ['0mm', '52mm'] })).toBe(defaultSize);
 		expect(pageSizeForItem(defaultSize, { size: ['74mm', 52] })).toBe(defaultSize);
 		expect(pageSizeForItem(defaultSize, { size: 'javascript:' })).toBe(defaultSize);
+	});
+
+	test('normalizes item page sizes in browser and job-only neutral jobs', () => {
+		const baseDocument = { html: '<main>Base</main>', size: 'A4' as const };
+		const data = [
+			{ size: 'javascript:' },
+			{ size: [] },
+			{ size: ['0mm', '52mm'] },
+			{ size: '100x50' },
+			{ size: 'A4' },
+		];
+		const expectedSizes: Array<string | [string, string]> = [
+			'A4', 'A4', 'A4', ['100mm', '50mm'], 'A4',
+		];
+		const browser = resolveBrowserProjection('browser-ts', {
+			data,
+			code: 'return { html: `<main>${index}</main>` };',
+			baseDocument,
+		});
+		const jobOnly = resolveJobOnlyProjection({
+			data,
+			code: 'unused',
+			baseDocument,
+		});
+
+		expect(browser.documents.map((document) => document.size)).toEqual(expectedSizes);
+		expect(jobOnly.documents.map((document) => document.size)).toEqual(expectedSizes);
+	});
+
+	test('gives browser projections the exact base document to replace base HTML', () => {
+		let receivedBase: unknown;
+		const baseDocument = { html: '<main>Base</main>', size: 'A4' as const };
+		Object.defineProperty(baseDocument, 'capture', {
+			value: (value: unknown) => { receivedBase = value; },
+		});
+		const code = 'base.capture(base); return { html: base.html.replace("Base", "Projected") };';
+
+		expect(validateProjectionDraft('browser-ts', '[{}]', code).ok).toBe(true);
+		const job = resolveBrowserProjection('browser-ts', {
+			data: [{}],
+			code,
+			baseDocument,
+		});
+
+		expect(receivedBase).toBe(baseDocument);
+		expect(job.documents[0]?.html).toBe('<main>Projected</main>');
 	});
 
 	test('publishes final metadata once and rejects stale revisions without allowing draft mutation', () => {
