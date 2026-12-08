@@ -114,7 +114,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 ### S5 — Apply the product visual system, aligned headers and complete motion states
 - **Status**: pending
 - **DependsOn**: [S4]
-- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/icons.ui.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: TDD: add failing real-browser design scenarios before visual changes. Build a deliberate document-workbench visual language rather than generic floating panels while preserving the canonical brand palette, English/Spanish parity and brand, light and dark token themes. Editor and Result title/header surfaces use the same outer height and baseline even when Editor has a template selector/action. The calm viewer surface removes painted proofing grids and horizontal guide lines. The S2 loading layer becomes a visibly thick perimeter with an animated loop and a static reduced-motion treatment, never a size-changing border. Give every meaningful interaction a tokenized transition: tab changes, dropdown/options, panel visibility, page jumps, viewer scale, enabled/disabled controls, loading, modal entry/exit, status changes, media/data row changes and template selection. Use `prefers-reduced-motion: reduce` to remove non-essential movement while preserving state feedback and focus. All newly visible copy is bilingual, icons have labels/tooltips where necessary, and responsive rules preserve 1440 desktop, 390 mobile and short desktop-height reachability without clipping or overflow.
 - acceptance:
