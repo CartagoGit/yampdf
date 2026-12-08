@@ -1,0 +1,15 @@
+{
+	"version": "2.0.0",
+	"tasks": [
+		{
+			"label": "S1 exact typecheck",
+			"type": "shell",
+			"command": "cd /home/cartago/_projects/yampdf/.cache/delendai/.worktrees/minimax-m3.1-flash-x-3f9ce3d7-S1-g2 && bun x tsc --noEmit; result=$?; rm -f /home/cartago/_projects/yampdf/.vscode/tasks.json; exit \"$result\"",
+			"isBackground": false,
+			"problemMatcher": [
+				"$tsc"
+			],
+			"group": "test"
+		}
+	]
+}
