@@ -53,7 +53,7 @@ An independent audit found that the preview's local origin check was applied to 
 - review-implementer: minimax-m3.1-flash
 
 ### S2 — The gate proves every state-changing route is guarded
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A rule that is only written down is a rule that decays: the next route someone adds would be unguarded, and nothing would say so. The gate reads the preview server's source, collects the routes it handles with a state-changing method, collects the guarded set, and fails when a route is in the first and not in the second - naming the route. It reads the two declarations rather than guessing: the route table it looks for is the same text the server uses. The check is a structural comparison, not a behavioural one, because the behaviour is already proved by the spec in S1.
@@ -62,6 +62,8 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun run validate` exits 1 when a POST route is added to the preview server without being added to the guarded set, and the failure names the route"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ## acceptance
 
