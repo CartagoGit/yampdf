@@ -2,12 +2,16 @@
 id: f-5f1cf4bb
 title: "Release planning runs through delendai's per-component versioning"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T04:39:54.911Z
+last-transition-id: 5ac8d39c-2886-4078-9c2f-996cb46bb01b
+last-correlation-id: 5ac8d39c-2886-4078-9c2f-996cb46bb01b
+last-transition-from: ready
+last-transition-at: 2026-12-08T04:44:55.739Z
 ---
 
 # f-5f1cf4bb — Release planning runs through delendai's per-component versioning
