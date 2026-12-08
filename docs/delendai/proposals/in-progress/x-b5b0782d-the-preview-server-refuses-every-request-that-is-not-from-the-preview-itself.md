@@ -48,6 +48,7 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun test apps/preview/tests/preview-security.spec.ts` exits 0 and the test proves the preview's OWN request still works: a POST carrying the server's own address as both Host and Origin is accepted and renders a real PDF"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- ledger: {"activeMs":155944,"agent":"minimax-m3.1-flash","at":"2026-12-08T15:30:18.944Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-b5b0782d-S1/preview-origin-guard","wallMs":1654944}
 
 ### S2 — The gate proves every state-changing route is guarded
 - **Status**: pending
