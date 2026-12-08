@@ -41,15 +41,29 @@ The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago)
 
 ## 3.1 Naming convention (owner rule, ALWAYS — every source file)
 
-The top-level folders declare ownership: `core/` is the Rust product library,
-`bindings/` contains per-language SDK adapters, `apps/` contains runnable
-applications with their own client/server/tests, `tools/` contains repository
-build/validation/release utilities, and `assets/` contains canonical shared
-assets. An application must not be placed under `tools/`, and a reusable product
-library must not be placed under `apps/`. The preview application uses Preact
-TSX and Sass source; its `/app.js` and `/style.css` responses are generated in
-memory by the loopback development server and are never committed as source
-artifacts.
+The top-level folders declare ownership:
+
+- **Application under `apps/`**: a runnable product surface with its own
+  manifest, tests and app-owned source. `apps/preview/` is one application;
+  a future extension or local host is another application.
+- **Library under `libs/`**: importable shared code used by applications,
+  tools or published libraries. A library has no command of its own, so it
+  must not contain `*.script.ts` entrypoints.
+- **Utility under `tools/`**: a repository command that is run by people or
+  automation, such as a validator, release utility or parity harness.
+- **Published libraries at the root**: `core/` is the Rust product library and
+  `bindings/` contains the published per-language SDK adapters. They remain at
+  the top level because these paths are part of the compatibility and package
+  contracts, not shared repository implementation.
+- **NEW app**: copy the application pattern under `apps/<name>/`; its manifest
+  must be named `@yampdf/<name>` and it must bring its own tests. Adding an app
+  therefore changes no ownership rule and needs no new layout decision.
+
+`assets/` contains canonical shared assets. An application must not be placed
+under `tools/`, and a reusable product library must not be placed under `apps/`.
+The preview application uses Preact TSX and Sass source; its `/app.js` and
+`/style.css` responses are generated in memory by the loopback development
+server and are never committed as source artifacts.
 
 Every source file in the repository is named `{name}.{type}.{ext}`: the middle
 segment declares WHAT the file is (its kind), the extension declares the
