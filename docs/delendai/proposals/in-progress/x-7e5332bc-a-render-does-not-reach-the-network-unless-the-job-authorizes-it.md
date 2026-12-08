@@ -49,7 +49,7 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - ledger: {"activeMs":830771,"agent":"minimax-m3.1-flash","at":"2026-12-08T16:35:20.771Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-7e5332bc-S1/renderer-blocks-network","wallMs":1885771}
 
 ### S2 — The contract states that the network is off by default, and the gate proves the schema and the code agree
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/05-runtime-security.md`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: The threat model already says the network is disabled by default; what was missing was the implementation, so the document is updated to name the option that now carries it — 'network', false by default — and to say plainly that the threat model's promise is met by the renderer rather than only by the process isolation that is still to come. The gate then compares the schema and the code: the 'network' field must be declared in the neutral schema AND read by the job contract AND applied by the renderer. A rule that is only written down decays, and the field is the kind of thing that is added to one layer and forgotten in another.
@@ -58,6 +58,8 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`bun run validate` exits 0 and the gate reports that the network option is declared in the schema, read by the contract and applied by the renderer"
   - "`bun run validate` exits 1 when the renderer stops applying the option, and the failure names the layer that dropped it (the negative proof: the application is removed, the gate fails naming it, and it is restored and the gate passes again)"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ## acceptance
 
