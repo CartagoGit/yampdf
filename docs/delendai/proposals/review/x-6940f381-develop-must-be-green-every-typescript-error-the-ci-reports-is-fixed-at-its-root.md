@@ -59,7 +59,7 @@ No blocking finding on this slice.
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
 - **Status**: pending
-- **Files**: `tools/scripts/preview/ui/pdfview.ui.ts`, `tools/scripts/preview/ui/style-compiler.ui.ts`, `tools/scripts/preview/editor.spec.ts`, `package.json`
+- **Files**: `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/tests/editor.spec.ts`, `package.json`
 - **Gate**: type
 - **Decisions**: pdf.js ships its OFFICIAL declarations at `pdfjs-dist/types/src/pdf.d.ts`; the import points at the ESM build (`pdfjs-dist/build/pdf.mjs`), which carries no types of its own. A local ambient declaration resolves that module to the official ones, so `getDocument` and `GlobalWorkerOptions` are typed by the library itself and the implicit `any` on the page disappears with them. Less ships no declarations, so `@types/less` is added as a devDependency — the types the ecosystem publishes, not a hand-written stub. The editor spec asserts the example's SIZE, which may be a name or a `[width, height]` tuple: the assertion reads the shape it really has instead of pretending it is always a string. SOURCE FILES: the three preview files and the manifest. The preview sources are named here and not in Files because delendai 0.4.4 truncates a declared path at its first `packages|plugins|extensions|apps|tools|docs|scripts|src|lib` segment, so `tools/scripts/preview/ui/pdfview.ui.ts` is read as `scripts/preview/ui/pdfview.ui.ts` and can never exist on disk — the same parser limit the repo already documents in x-dde4c6d1.
 - acceptance:
