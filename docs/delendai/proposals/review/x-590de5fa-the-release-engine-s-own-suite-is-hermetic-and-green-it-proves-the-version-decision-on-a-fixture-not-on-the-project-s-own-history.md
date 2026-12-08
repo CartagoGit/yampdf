@@ -15,6 +15,7 @@ last-transition-at: 2026-12-08T04:26:32.181Z
 shipped-in:
   - "f9fdb2bee7a095bf2afc387e8b3f3301a80eb7bb"
   - "7f22a95589de6f934def97f88a645646f5042d57"
+  - "ce2b5cb30a316aa1846c31ba7896906a7a6981de"
 ---
 
 # x-590de5fa — The Release Engine's own suite is hermetic and green — it proves the version decision on a fixture, not on the project's own history
@@ -40,7 +41,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
 - global_gate: none
 
 ### S1 — The Release Engine git access is rooted, so a test can point it at a synthetic repository
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/git.helper.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/surface.analyzer.ts`
 - **Gate**: type
 - **Decisions**: Every git access the engine makes already funnels through git.helper.ts (git, listFiles, readFile, resolveRevision, componentBaseline), which is what makes this change possible without touching the decision logic. The helper root becomes a parameter with the repository root as its default, so every existing caller keeps working unchanged and the production behaviour is identical. The planner receives the root it analyses and passes it down to the fingerprint and surface analysers, which read through the same helper. loadRegistry already takes a root, so it needs no change in shape, only in being reachable from a fixture. The default stays the project root: the release scripts (plan, prepare, record, tag, changelog) keep analysing the project, unchanged.
@@ -49,9 +50,11 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun x tsc --noEmit` exits 0 and reports no error in tools/scripts/release/engine/planner.service.ts — the planner passes the root it analyses down to the fingerprint and surface analysers"
   - "`bun run validate` exits 0 and the release engine still analyses THIS project by default: `bun run release:plan` exits 0 and its plan names the same per-component baselines (core/v0.1.1, ts/v0.2.1, python/v0.2.1, php/v0.1.1) it named before the change"
 - ledger: {"activeMs":104625,"agent":"minimax-m3.1-flash","at":"2026-12-08T03:23:15.625Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-590de5fa-S1/rooted-git-access","wallMs":104625}
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
 - shipped-in: `ce2b5cb30a31`
+- review-state: done
+- review-implementer: minimax-m3.1-flash
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at ce2b5cb30a31, validate exit 0 and tests 3/3 claimed, no recorded run cited; acceptance 3/3: (1) Typecheck exited 0; reviewed git.helper.ts Root parameter and ROOT defaults on git/listFiles/readFile/resolveRevision/tag and baseline helpers. (2) Typecheck exited 0; reviewed root propagation from planRelease into resolveRevision, componentBaseline, manifestVersion, extractSurface and every fingerprint h… (3) bun run validate exited 0; bun run release:plan exited 0 and reported core 0.1.1, ts 0.2.1, python 0.2.1 and php 0.1.1 as the baselines before calculating the … — Independent review of S1 at delivery ce2b5cb30a316aa1846c31ba7896906a7a6981de. Reviewed 8bb0036: git.helper exports Root and defaults every git helper to the production repository; planner receives and threads it through fingerprint and surface reads; registry already accepted a root. Production scripts call planRelease without a root and retain the same behavior. Reproduced whole-project typecheck, this project's release plan, and full validation on the current merged tree; no release decision or version rule changed.
 
 ### S2 — The suite proves the version decision against a synthetic repository it builds itself
 - **Status**: done
