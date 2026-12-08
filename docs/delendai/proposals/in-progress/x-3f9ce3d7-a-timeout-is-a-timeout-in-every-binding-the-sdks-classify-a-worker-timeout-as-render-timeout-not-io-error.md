@@ -76,9 +76,11 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - **Decisions**: The contract document states the shared vocabulary ONCE: the codes a caller may rely on and the failure each one names. The three binding suites then prove the SAME table — a timeout is RENDER_TIMEOUT, a missing engine is ENGINE_UNAVAILABLE, a transport failure is IO_ERROR — so the agreement is checked rather than asserted. The PHP binding is included in the proof because it is a Tier-1 binding with its own timeout path; if its classification already matches, its proof simply records that. The document is the contract's home: a caller reads it and knows what to catch, whichever language they wrote in.
 - acceptance:
   - "`grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on"
-  - "`bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout"
-  - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves the same shared table"
-  - "`bun run validate` exits 0 and the contract document and the three suites name the same codes, so the document cannot drift from the code"
+  - "`grep -n 'ENGINE_UNAVAILABLE' docs/planning/03-api-contract.md` shows the contract naming ENGINE_UNAVAILABLE as the code of a worker that could not be STARTED — the one rule every binding answers the same way"
+  - "`bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
+  - "`bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code"
 - review-state: changes_requested
 - review-implementer: minimax-m3.1-flash
 - review-reviewer: gpt-6-luna
@@ -96,9 +98,11 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - `python3 bindings/python/tests/test_errors.py` exits 0 and the test proves a PermissionError (a worker file that exists but cannot be executed) is caught and classified, never escaping as a raw Python exception
 - `bun run validate` exits 0
 - `grep -n 'RENDER_TIMEOUT' docs/planning/03-api-contract.md` shows the contract naming RENDER_TIMEOUT as the code of a timeout, alongside the other codes a caller may rely on
-- `bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout
-- `python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves the same shared table
-- `bun run validate` exits 0 and the contract document and the three suites name the same codes, so the document cannot drift from the code
+- `grep -n 'ENGINE_UNAVAILABLE' docs/planning/03-api-contract.md` shows the contract naming ENGINE_UNAVAILABLE as the code of a worker that could not be STARTED — the one rule every binding answers the same way
+- `bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use
+- `bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code
 
 ## Ledger
 
