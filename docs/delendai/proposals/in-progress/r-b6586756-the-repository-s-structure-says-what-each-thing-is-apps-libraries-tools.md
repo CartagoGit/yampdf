@@ -12,6 +12,8 @@ last-transition-id: c52fbac1-78dd-412b-bd35-bc7cf0a06d3d
 last-correlation-id: c52fbac1-78dd-412b-bd35-bc7cf0a06d3d
 last-transition-from: ready
 last-transition-at: 2026-12-08T04:57:22.847Z
+shipped-in:
+  - "e21ecd613f74a6a31d4ebf8de40a8db2e4b275c4"
 ---
 
 # r-b6586756 — The repository's structure says what each thing is: apps, libraries, tools
@@ -38,7 +40,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - global_gate: none
 
 ### S1 — The layout is declared
-- **Status**: review
+- **Status**: done
 - **Files**: `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: type
 - **Decisions**: The policy states the three categories in ONE place, next to the tools convention it already carries: an APPLICATION lives under apps/ and has its own manifest whose name starts with @yampdf/ and its own tests; a LIBRARY lives under libs/ and has no command of its own (no *.script.ts inside it); a UTILITY lives under tools/ and is a command you run. core/ and bindings/ are named explicitly as the published libraries that stay at the top, so a reader is never left guessing why they are not under libs/. The rule is short enough to be read in a minute and complete enough that a new app needs no new decision: a folder under apps/, a manifest named @yampdf/<name>, its own tests.
@@ -46,8 +48,10 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`grep -n 'apps/' docs/delendai/PROJECT-POLICY.md` shows the policy stating the three categories (an application under apps/, a library under libs/, a utility under tools/) and says that core/ and bindings/ stay at the top because they are the published libraries"
   - "`grep -n 'libs/' docs/delendai/PROJECT-POLICY.md` shows the policy stating what a library is (it has no command of its own) and where the shared code goes"
   - "`grep -n 'NEW app' docs/delendai/PROJECT-POLICY.md` shows the policy stating what a NEW app has to bring (a folder under apps/, a manifest named @yampdf/<name>, its own tests), so the next app - an extension, a local host - is a copy of the pattern and not a decision"
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at e21ecd613f74, validate exit 0 and tests 34/34 claimed, no recorded run cited; acceptance 3/3: (1) grep exit 0; delivered lines declare apps as runnable with own manifest/tests/source, libs as shared, tools as commands, and core/bindings as top-level publish… (2) grep exit 0; delivered lines 49-52 declare libs as importable shared code with no command of its own and no *.script.ts entrypoints. (3) grep exit 0; delivered lines 58-60 require apps/<name>/, manifest @yampdf/<name>, its own tests, and no new layout decision. — Independent gpt-6-luna review: three exact greps exit 0, tsc exit 0, validate 34/34 checks exit 0, diff-check exit 0; policy at e21 equals the checked file and has no defect.
 
 ### S2 — The gate enforces the layout
 - **Status**: pending
