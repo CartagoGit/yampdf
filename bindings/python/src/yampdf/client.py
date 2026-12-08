@@ -104,6 +104,21 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=timeout, env=env,
         )
+    except subprocess.TimeoutExpired as e:
+        # A worker that ran out of time is a TIMEOUT, not a broken transport:
+        # the core has always classified it that way
+        # (core/src/contract/errors_constant.rs, classify_engine_failure),
+        # and the contract's whole point is that a caller can rely on the
+        # code. Without this the timeout escaped as a native
+        # subprocess.TimeoutExpired, so a caller catching YamPdfError to
+        # handle a timeout never saw it.
+        #
+        # The original exception is chained, so the cause is never lost.
+        raise YamPdfError(
+            "RENDER_TIMEOUT",
+            "worker",
+            f"worker exceeded {timeout}s",
+        ) from e
     except FileNotFoundError as e:
         raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
     if r.returncode != 0:
