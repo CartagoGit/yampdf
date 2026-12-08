@@ -60,3 +60,27 @@ Expose ABI version, job creation/execution with buffer and length, cancellation 
 
 ## Stable errors
 `INVALID_INPUT`, `UNSUPPORTED_PLATFORM`, `UNSUPPORTED_CAPABILITY`, `ENGINE_UNAVAILABLE`, `ENGINE_VERSION_MISMATCH`, `SECURITY_POLICY`, `RESOURCE_MISSING`, `COMPILE_FAILED`, `RENDER_TIMEOUT`, `OVERFLOW`, `PDF_INVALID`, `CANCELLED`, `IO_ERROR`. Diagnostics without sensitive data by default; include version, operation and safe cause. Never silent fallback to raster, another size, remote or insecure mode.
+
+### The codes a caller may rely on
+The same failure carries the same code in EVERY language. The table below is
+what a caller writes against; it is the vocabulary of the core
+(`core/src/contract/errors_constant.rs`, `classify_engine_failure`) and every
+binding maps its own failures onto it. The binding suites prove the mapping
+(`bindings/ts/test/contract-codes.spec.ts`,
+`bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`),
+so the table is checked rather than asserted.
+
+| Code | The failure it names |
+|---|---|
+| `RENDER_TIMEOUT` | The worker ran out of time. A timeout is a timeout in every language: never `IO_ERROR`, never a raw language exception. |
+| `ENGINE_UNAVAILABLE` | The engine or the worker binary is missing, cannot be executed, or its version does not match. |
+| `IO_ERROR` | The transport itself failed: a broken pipe, a truncated frame, a spawn that failed for another reason. |
+| `INVALID_INPUT` | The job is not valid: a missing field, a bad range, a malformed request. |
+| `CANCELLED` | The host cancelled the operation, or a host callback failed. |
+| `ENGINE_VERSION_MISMATCH` | The engine present is not the engine that was certified. |
+
+The rule behind the table: a failure is classified by WHAT IT IS, never by
+which code the layer happened to default to. The three bindings once disagreed
+— a timeout was `IO_ERROR` in TypeScript and a raw `subprocess.TimeoutExpired`
+in Python — and the contract's whole point is that a caller can rely on the
+code, so the classification is proven in each language rather than assumed.

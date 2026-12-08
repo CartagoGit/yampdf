@@ -86,9 +86,15 @@ class TimeoutIsATimeout(unittest.TestCase):
             self.fail("the call did not fail")
 
     def test_a_missing_binary_is_still_io_error(self) -> None:
-        # A missing binary is NOT a timeout: the two are caught separately,
-        # because one handler for both would have to guess which happened.
-        os.environ["YAMPDF_WORKER"] = os.path.join(self._dir, "no-such-worker")
+        # The script EXISTS, so the binding does use it — but the binary it
+        # names does not, so the spawn itself fails with ENOENT. A missing
+        # binary is NOT a timeout: the two are caught separately, because
+        # one handler for both would have to guess which happened.
+        path = os.path.join(self._dir, "worker-without-an-interpreter")
+        with open(path, "w", encoding="utf-8") as handle:
+            handle.write("#!/nonexistent/interpreter\nexit 0\n")
+        os.chmod(path, 0o755)
+        os.environ["YAMPDF_WORKER"] = path
         with self.assertRaises(YamPdfError) as caught:
             yampdf.render({"html": "<p>x</p>", "size": "A5"}, timeout=5.0)
         self.assertNotEqual(

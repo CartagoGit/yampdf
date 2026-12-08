@@ -400,6 +400,56 @@ foreach ($endOrphans as $pid) {
 }
 check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(' | ', $detail) . ')' : ''));
 
+// The shared error table (docs/planning/03-api-contract.md): the same
+// failure carries the same code in EVERY language, and the codes a caller
+// may rely on are the core's own (core/src/contract/errors_constant.rs).
+// The PHP binding already classified a timeout as RENDER_TIMEOUT; this
+// proof records that, so the three bindings are CHECKED against one table
+// rather than assumed to agree.
+$declaredCodes = [
+    'INVALID_INPUT', 'UNSUPPORTED_PLATFORM', 'UNSUPPORTED_CAPABILITY',
+    'ENGINE_UNAVAILABLE', 'ENGINE_VERSION_MISMATCH', 'SECURITY_POLICY',
+    'RESOURCE_MISSING', 'COMPILE_FAILED', 'RENDER_TIMEOUT', 'OVERFLOW',
+    'PDF_INVALID', 'CANCELLED', 'IO_ERROR',
+];
+
+// A worker that sleeps: the timeout is REAL, not simulated. The binding
+// kills the worker and the tree it spawned when the deadline expires.
+$sleepWorker = $dir . '/sleeping-worker';
+file_put_contents($sleepWorker, "#!/bin/sh\nsleep 30\n");
+chmod($sleepWorker, 0755);
+$timeoutClient = new Client(null, 0.5);
+putenv('YAMPDF_WORKER=' . $sleepWorker);
+try {
+    render(['html' => '<p>x</p>', 'size' => 'A5'], $timeoutClient);
+    check(false, 'a worker that ran out of time raises RENDER_TIMEOUT');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'RENDER_TIMEOUT',
+        'a worker that ran out of time raises RENDER_TIMEOUT (got ' . $e->errorCode . ')');
+    check(in_array($e->errorCode, $declaredCodes, true),
+        'RENDER_TIMEOUT is a code the contract declares');
+    check($e->operation === 'worker', 'the operation is never lost');
+}
+
+// A worker that never answers: the script EXISTS, so the binding does use
+// it — but the binary it names does not, so nothing ever comes back and
+// the deadline ends the call. The code must still be one the contract
+// declares: the binding must never invent a code outside the table.
+$brokenWorker = $dir . '/worker-without-an-interpreter';
+file_put_contents($brokenWorker, "#!/nonexistent/interpreter\nexit 0\n");
+chmod($brokenWorker, 0755);
+putenv('YAMPDF_WORKER=' . $brokenWorker);
+try {
+    render(['html' => '<p>x</p>', 'size' => 'A5'], $timeoutClient);
+    check(false, 'a worker that never answers raises a code');
+} catch (YamPdfException $e) {
+    check(in_array($e->errorCode, $declaredCodes, true),
+        'the code of a worker that never answers is one the contract declares (got ' . $e->errorCode . ')');
+    check($e->errorCode !== 'IO_ERROR',
+        'a worker that never answers is not reported as a broken transport (got ' . $e->errorCode . ')');
+}
+putenv('YAMPDF_WORKER');
+
 // cleanup
 foreach (glob($dir . '/*') ?: [] as $entry) {
     is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
