@@ -167,6 +167,11 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('prefers-reduced-motion: reduce');
 		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
 	});
+	test('workbench headers align while preview proofing and loading stay calm', () => {
+		expect(css).toMatch(/\.editor-panel-head,\s*\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:/s);
+		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
+		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*[5-9]px/s);
+	});
 });
 
 describe('custom animated dropdowns', () => {
@@ -185,7 +190,7 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
@@ -408,7 +413,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const editorTabsKeyboard = byId('editorTabStyles').getAttribute('aria-selected') === 'true'
 			&& !byId('editorStylesPanel').hidden
 			&& byId('editorHtmlPanel').hidden;
-		const fourTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions']
+		const sixTabsPresent = ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']
 			.every((id) => Boolean(byId(id)));
 		const removedDeliverySurfacesAbsent = !byId('editorTabExport')
 			&& !byId('editorExportPanel')
@@ -427,8 +432,29 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& footerStatusRect.left - healthRect.right <= 12;
 		const footerBefore = byId('appFooter').getBoundingClientRect();
 		const viewerBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
-		const progressStyle = getComputedStyle(document.querySelector('.viewer-progress-mount'));
+		const progressMount = document.querySelector('.viewer-progress-mount');
+		const progressElement = document.querySelector('.viewer-progress-border');
+		const progressStyle = getComputedStyle(progressMount);
 		const progressIsOverlay = progressStyle.position === 'absolute' && progressStyle.pointerEvents === 'none';
+		const editorHeader = document.querySelector('.editor-panel-head');
+		const resultHeader = document.querySelector('.result-panel > .panel-head');
+		const editorTitleRect = byId('editorTitle').getBoundingClientRect();
+		const resultTitleRect = byId('resultTitle').getBoundingClientRect();
+		const editorHeaderRect = editorHeader.getBoundingClientRect();
+		const resultHeaderRect = resultHeader.getBoundingClientRect();
+		const editorHeaderHeight = editorHeaderRect.height;
+		const resultHeaderHeight = resultHeaderRect.height;
+		const headerTitleDelta = Math.abs((editorTitleRect.top - editorHeaderRect.top) - (resultTitleRect.top - resultHeaderRect.top));
+		const alignedWorkbenchHeaders = Math.abs(editorHeaderHeight - resultHeaderHeight) < 1 && headerTitleDelta < 1;
+		const viewerFrameBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
+		const initialProgressClass = progressElement.className;
+		progressElement.className = 'viewer-progress-border busy';
+		const busyProgressStyle = getComputedStyle(progressElement);
+		const thickLoadingPerimeter = busyProgressStyle.position === 'absolute' && Number.parseFloat(busyProgressStyle.paddingTop) >= 5;
+		const loadingPerimeterStable = Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().height - viewerFrameBefore.height) < 0.5
+			&& Math.abs(document.querySelector('.viewer-workspace').getBoundingClientRect().width - viewerFrameBefore.width) < 0.5;
+		progressElement.className = initialProgressClass;
+		const viewerGuideLinesRemoved = getComputedStyle(byId('viewer')).backgroundImage === 'none';
 		const headerDropdowns = [...document.querySelectorAll('.global-controls .dd')].map((dropdown) => dropdown.getBoundingClientRect());
 		const headerControlGap = headerDropdowns.length === 2 ? headerDropdowns[1].left - headerDropdowns[0].right : 999;
 		const headerControlsUnified = headerControlGap >= 3.5 && headerControlGap <= 8.5;
@@ -555,7 +581,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
 
 		checkpoint('template');
-		click('editorTabOptions');
+		click('editorTabTemplates');
 		await wait(30);
 		const templateControl = byId('examples');
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
@@ -711,7 +737,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)
 				&& (!itemControls || !['auto', 'scroll'].includes(getComputedStyle(itemControls).overflowY));
 		});
-		setValue('dataEditorJson', JSON.stringify([{ name: 'Viewport row' }], null, 2));
+		click('dataCancel');
+		click('editorTabData');
+		setValue('repeatData', JSON.stringify([{ name: 'Viewport row' }], null, 2));
+		await waitFor(() => byId('dataItemControls').querySelector('.data-item-row'), 5000);
 		const row = byId('dataItemControls').querySelector('.data-item-row');
 		const numbers = row.querySelectorAll('input[type="number"]');
 		numbers[0].value = itemSize[0].replace(/[^0-9.]/g, '');
@@ -731,8 +760,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const imageSelect = byId('dataItemControls').querySelector('select');
 		imageSelect.value = imageSelect.options[1].value;
 		imageSelect.dispatchEvent(new Event('change', { bubbles: true }));
-		const mediaAssigned = JSON.parse(byId('dataEditorJson').value)[0].image?.startsWith('media-') || false;
-		setValue('dataEditorCallback', ${JSON.stringify(mediaCallback)});
+		const mediaAssigned = JSON.parse(byId('repeatData').value)[0].image?.startsWith('media-') || false;
+		setValue('repeatTemplate', ${JSON.stringify(mediaCallback)});
+		click('manageData');
+		await wait(30);
 		setValue('dataPresetName', 'Viewport data');
 		click('dataConfirm');
 		await wait(30);
@@ -802,18 +833,20 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let nonWhite = 0;
 		for (let index = 0; index < pixels.length; index += 40) if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) nonWhite++;
 		const repeatedFitNonBlank = nonWhite > 0;
-		for (let index = 0; index < 20; index++) click('zoomIn');
-		const zoomMaxBounded = byId('zoomLevel').textContent === '400%' && byId('zoomIn').disabled;
-		for (let index = 0; index < 20; index++) click('zoomOut');
-		const zoomMinBounded = byId('zoomLevel').textContent === '100%'
-			&& byId('pages').dataset.fitMode === 'document-height'
-			&& byId('zoomOut').disabled;
+		let zoomSteps = 0;
+		while (!byId('zoomIn').disabled && zoomSteps++ < 100) click('zoomIn');
+		const zoomMaxBounded = byId('zoomLevel').textContent === '800%' && byId('zoomIn').disabled;
+		zoomSteps = 0;
+		while (!byId('zoomOut').disabled && zoomSteps++ < 100) click('zoomOut');
+		const zoomMinBounded = byId('zoomLevel').textContent === '<1%' && byId('zoomOut').disabled;
+		const fitCommandIsMomentary = () => ['fitWidth', 'fitPageHeight', 'fitAllPages']
+			.every((id) => !byId(id).classList.contains('is-active') && !byId(id).hasAttribute('aria-pressed'));
 		click('fitPageHeight');
-		const pageHeightMode = byId('pages').dataset.fitMode === 'page-height';
+		const pageHeightMode = fitCommandIsMomentary();
 		click('fitAllPages');
-		const allPagesMode = byId('pages').dataset.fitMode === 'document-height';
+		const allPagesMode = fitCommandIsMomentary();
 		click('fitWidth');
-		const widthMode = byId('pages').dataset.fitMode === 'width';
+		const widthMode = fitCommandIsMomentary();
 		const boundCanvas = document.querySelector('#pages canvas');
 		const zoomBoundsNonBlank = boundCanvas && boundCanvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
 		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
@@ -860,6 +893,19 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& Math.abs(footerBefore.height - footerAfter.height) < 0.5;
 		const viewerStatusStable = Math.abs(viewerBefore.width - viewerAfter.width) < 0.5
 			&& Math.abs(viewerBefore.height - viewerAfter.height) < 0.5;
+		const interactionTransitions = [
+			'.dd-option',
+			'.template-quick-item',
+			'.data-item-row',
+			'.media-asset',
+			'.summary-file',
+			'.toggle-track',
+			'.viewer-progress-border',
+		].every((selector) => {
+			const element = document.querySelector(selector);
+			if (!element) return false;
+			return getComputedStyle(element).transitionDuration.split(',').some((duration) => Number.parseFloat(duration) > 0);
+		});
 		const footerStatus = byId('footerStatus');
 		const progress = document.querySelector('.viewer-progress-border');
 		const originalTheme = document.documentElement.dataset.theme;
@@ -894,7 +940,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			viewport: [innerWidth, innerHeight],
 			editorTabPersists,
 			editorTabsKeyboard,
-			fourTabsPresent,
+			sixTabsPresent,
 			removedDeliverySurfacesAbsent,
 			editorTabAnimation,
 			editorPanelAnimation,
@@ -902,6 +948,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			statusInFooter,
 			footerStatusBesideHealth,
 			progressIsOverlay,
+			alignedWorkbenchHeaders,
+			editorHeaderHeight,
+			resultHeaderHeight,
+			headerTitleDelta,
+			thickLoadingPerimeter,
+			loadingPerimeterStable,
+			viewerGuideLinesRemoved,
 			headerControlGap,
 			headerControlsUnified,
 			mainChromeUnframed,
@@ -911,6 +964,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			technologyColorShared,
 			footerStatusStable,
 			viewerStatusStable,
+			interactionTransitions,
 			themeStateStyles,
 			runtimeControlVisible,
 			projectionEditorsVisible,
@@ -1009,6 +1063,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 describe('browser acceptance at 1440px and 390px', () => {
 	for (const [width, height, size] of [
 		[1440, 900, ['74mm', '52mm']],
+		[1280, 640, ['60mm', '40mm']],
 		[390, 844, ['50mm', '30mm']],
 	] as const) {
 		test(`${width}px template/data studio is operable and preserves real measurements`, async () => {
@@ -1017,12 +1072,16 @@ describe('browser acceptance at 1440px and 390px', () => {
 				viewport: [width, height],
 				editorTabPersists: true,
 				editorTabsKeyboard: true,
-				fourTabsPresent: true,
+				sixTabsPresent: true,
 				removedDeliverySurfacesAbsent: true,
 				exportControlsMirrorSession: true,
 				statusInFooter: true,
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
+				alignedWorkbenchHeaders: true,
+				thickLoadingPerimeter: true,
+				loadingPerimeterStable: true,
+				viewerGuideLinesRemoved: true,
 				headerControlsUnified: true,
 				mainChromeUnframed: true,
 				globalControlsTransparent: true,
@@ -1031,6 +1090,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				technologyColorShared: true,
 				footerStatusStable: true,
 				viewerStatusStable: true,
+				interactionTransitions: true,
 				runtimeControlVisible: true,
 				projectionEditorsVisible: true,
 				invalidProjectionBlocksDraft: true,
@@ -1096,6 +1156,13 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { progressStates: string[] }).progressStates).toEqual(expect.arrayContaining(['busy', 'error', 'idle', 'ok']));
 			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');
 			expect((result as { editorPanelAnimation: string }).editorPanelAnimation).toContain('editor-view-in');
+			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-quick-item', '.viewer-progress-border'].every((selector) => {
+				const style = getComputedStyle(document.querySelector(selector));
+				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001;
+			}))()`);
+			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
+			expect(reducedMotionSafe).toBe(true);
 			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
 			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
 			for (const theme of ['brand', 'light', 'dark']) {
