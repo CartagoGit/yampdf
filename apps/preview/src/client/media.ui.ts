@@ -2,6 +2,7 @@ export const MAX_MEDIA_IMAGE_BYTES = 2 * 1024 * 1024;
 export const MEDIA_ARCHIVE_FORMAT = 'yampdf-media';
 export const MEDIA_ARCHIVE_VERSION = 1;
 export const MEDIA_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
+export const MISSING_MEDIA_IMAGE_DATA_URL = 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==';
 
 export type MediaImageType = typeof MEDIA_IMAGE_TYPES[number];
 
@@ -139,15 +140,18 @@ export async function parseMediaArchive(source: string): Promise<MediaAsset[]> {
 	const assets: MediaAsset[] = [];
 	const ids = new Set<string>();
 	const aliases = new Set<string>();
+	let decodedBytes = 0;
 	for (const candidate of candidates) {
 		const decoded = decodeMediaAsset(candidate);
 		const raw = candidate as Partial<MediaAsset> | null;
 		if (!decoded || !raw || typeof raw.name !== 'string' || typeof raw.id !== 'string') continue;
 		try {
+			if (decodedBytes + decoded.bytes.byteLength > MAX_MEDIA_IMAGE_BYTES) continue;
 			const generated = await createMediaAsset(raw.name, decoded.mimeType, decoded.bytes, typeof raw.alias === 'string' ? raw.alias : undefined);
 			if (generated.id !== raw.id || ids.has(generated.id) || aliases.has(generated.alias)) continue;
 			ids.add(generated.id);
 			aliases.add(generated.alias);
+			decodedBytes += decoded.bytes.byteLength;
 			assets.push(generated);
 		} catch {
 			continue;
@@ -185,7 +189,10 @@ export function mediaAssetUrl(assets: readonly MediaAsset[], reference: string):
 }
 
 export function resolveMediaSourceReferences(source: string, assets: readonly MediaAsset[]): string {
-	return source.replace(/asset:([a-zA-Z0-9_-]+)/g, (reference, alias: string) => mediaAssetUrl(assets, alias) ?? reference);
+	if (/https?:\/\//iu.test(source)) throw new Error('Remote runtime URLs are not allowed');
+	return source.replace(/asset:([a-zA-Z0-9_-]+)/g, (_reference, alias: string) => (
+		mediaAssetUrl(assets, alias) ?? MISSING_MEDIA_IMAGE_DATA_URL
+	));
 }
 
 export function resolveMediaReferences(value: unknown, assets: readonly MediaAsset[]): unknown {

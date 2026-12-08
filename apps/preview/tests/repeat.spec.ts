@@ -4,18 +4,21 @@
 // the engine). Static wiring audits + a live-server render through the real
 // core (engine required; skipped honestly when not provisioned).
 import { describe, test, expect, afterAll } from 'bun:test';
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS } from '../src/client/i18n.ui.ts';
-import { REPEAT_PRESETS, findRepeatPreset, suggestRepeatPreset } from '../src/client/repeat-presets.ui.ts';
-import { loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { REPEAT_PRESETS, buildRepeatRenderIntent, findRepeatPreset, suggestRepeatPreset } from '../src/client/repeat-presets.ui.ts';
+import { allExamples, loadUserExamples, saveUserExample, updateUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { createMediaAsset, assignMediaAsset } from '../src/client/media.ui.ts';
+import { resolveBrowserProjection } from '../src/client/projection-adapter.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	BUILTIN_DATA_PRESETS,
 	DATA_PRESET_ARCHIVE_FORMAT,
 	DATA_PRESET_ARCHIVE_VERSION,
+	MAX_DATA_PRESET_ARCHIVE_BYTES,
 	allDataPresets,
 	compatibleDataPresets,
 	dataPresetManagerEntries,
@@ -27,7 +30,7 @@ import {
 	saveUserDataPreset,
 	updateUserDataPreset,
 } from '../src/client/data-presets.ui.ts';
-import { DuplicateRecordNameError } from '../src/client/template-manager.ui.ts';
+import { DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
@@ -71,10 +74,10 @@ describe('repeat panel wiring', () => {
 		expect(app).toContain('repeat: { count }');
 		expect(app).toContain('resolveBrowserProjection(runtime');
 		expect(app).toContain('resolveJobOnlyProjection({');
-		expect(app).not.toContain("new Function('item', 'index', 'asset', repeatTemplateTa.value)");
-		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset'");
+		expect(app).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
+		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset', 'base'");
 		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
-		expect(projectionAdapter).toContain('const size = itemSize(item)');
+		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
 		expect(app).toContain("operation: 'renderBatch'");
 		// callback errors cancel with a friendly status, never a raw throw
 		expect(app).toContain("setStatus('repeatCancelled', 'error'");
@@ -100,7 +103,7 @@ describe('repeat panel wiring', () => {
 		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
 		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');
 		expect(app).not.toContain('button.dataset.dataPresetId');
-		expect(projectionAdapter).toContain('function itemSize(item: unknown)');
+		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
 		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
 	});
 	test('data/callback presets are executable and follow the loaded example type', () => {
@@ -132,13 +135,18 @@ describe('portable data preset store', () => {
 			},
 		];
 		expect(compatibleDataPresets(presets, null).map((preset) => preset.id)).toHaveLength(presets.length);
-		expect(compatibleDataPresets(presets, 'label').map((preset) => preset.id)).toEqual(['product-label', 'global-data']);
-		expect(compatibleDataPresets(presets, 'invoice').map((preset) => preset.id)).toEqual(['invoice-line', 'global-data']);
+		expect(compatibleDataPresets(presets, 'label').map((preset) => preset.id)).toEqual([
+			'product-label', 'label-reserve', 'label-blend', 'label-edition', 'global-data',
+		]);
+		expect(compatibleDataPresets(presets, 'invoice').map((preset) => preset.id)).toEqual([
+			'invoice-line', 'invoice-research', 'invoice-print', 'invoice-audit', 'global-data',
+		]);
 	});
 
 	test('roundtrips named data and callback records, with Actual first and separate archives', () => {
 		const storage = memoryStorage();
-		expect(BUILTIN_DATA_PRESETS).toHaveLength(REPEAT_PRESETS.length);
+		expect(BUILTIN_DATA_PRESETS.length).toBeGreaterThanOrEqual(REPEAT_PRESETS.length + 54);
+		expect(REPEAT_PRESETS.every((legacy) => BUILTIN_DATA_PRESETS.some((preset) => preset.id === legacy.id))).toBe(true);
 		const created = saveUserDataPreset(storage, {
 			name: { en: 'Campaign items', es: 'Elementos de campana' },
 			data: [{ sku: 'A-1' }],
@@ -170,6 +178,10 @@ describe('portable data preset store', () => {
 		expect(archive.presets).toHaveLength(1);
 		deleteUserDataPreset(storage, created.id);
 		expect(loadUserDataPresets(storage)).toEqual([]);
+	});
+
+	test('rejects data archives above the 2 MB bounded import size', () => {
+		expect(() => parseDataPresetArchive(' '.repeat(MAX_DATA_PRESET_ARCHIVE_BYTES + 1))).toThrow('exceeds 2 MB');
 	});
 
 	test('data names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
@@ -243,17 +255,86 @@ describe('portable data preset store', () => {
 		deleteUserDataPreset(storage, imported.id);
 		expect(loadUserExamples(storage)).toHaveLength(1);
 	});
+
+	test('roundtrips schema, help, image assignments and per-item sizes into a neutral job', async () => {
+		const storage = memoryStorage();
+		const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M8AAAQBAgDg4uQ0AAAAAElFTkSuQmCC'), (value) => value.charCodeAt(0));
+		const image = await createMediaAsset('row.png', 'image/png', png, 'row-image');
+		const rows = assignMediaAsset([
+			{ title: 'Letter row', size: 'Letter' },
+			{ title: 'Custom row', size: ['100mm', '50mm'] },
+			{ title: 'Inherited row' },
+		], 1, 'image', image);
+		const record = saveUserDataPreset(storage, {
+			name: { en: 'Measured rows', es: 'Filas medidas' },
+			data: rows,
+			callback: 'return { html: `<main>${item.title}</main>` };',
+			schema: [{ field: 'title', type: 'string', required: true, label: { en: 'Title', es: 'Título' }, help: { en: 'Visible title', es: 'Título visible' } }, { field: 'size', type: 'page-size' }],
+			help: { en: 'Rows may override the base page size.', es: 'Las filas pueden sobrescribir el tamaño base.' },
+		} as never);
+		expect((record as { schema?: unknown[] }).schema).toHaveLength(2);
+		expect((record as { help?: unknown }).help).toEqual({
+			en: 'Rows may override the base page size.',
+			es: 'Las filas pueden sobrescribir el tamaño base.',
+		});
+		const restored = parseDataPresetArchive(exportUserDataPresets(storage))[0]! as typeof record & { schema: unknown[]; help: unknown };
+		expect(restored.data).toEqual(rows);
+		expect(restored.schema).toEqual((record as typeof restored).schema);
+		expect(restored.help).toEqual((record as typeof restored).help);
+		const job = resolveBrowserProjection('browser-ts', {
+			data: restored.data,
+			code: restored.callback,
+			baseDocument: { html: '<main>base</main>', size: 'A4' },
+		});
+		expect(job.documents.map((document) => document.size)).toEqual(['Letter', ['100mm', '50mm'], 'A4']);
+	});
+});
+
+describe('repeat and template intent models', () => {
+	test('repeat 2000 keeps one source render intent and 2000 copied PDF pages', () => {
+		const intent = buildRepeatRenderIntent({
+			html: '<main>one base document</main>',
+			styles: [{ type: 'css', content: '@page{size:A4;margin:0}' }],
+			size: 'A4',
+		}, 2000);
+		expect(intent).toEqual({
+			sourceDocuments: 1,
+			coreRenders: 1,
+			copiedPdfPages: 2000,
+			job: {
+				contractVersion: 0,
+				operation: 'repeat',
+				html: '<main>one base document</main>',
+				styles: [{ type: 'css', content: '@page{size:A4;margin:0}' }],
+				size: 'A4',
+				repeat: { count: 2000 },
+			},
+		});
+	});
+
+	test('template manager excludes built-ins while the independent gallery retains all 18', () => {
+		const storage = memoryStorage();
+		const saved = saveUserExample(storage, {
+			name: { en: 'Personal', es: 'Personal' },
+			html: '<main>personal</main>',
+			css: 'main{color:black}',
+			size: 'A4',
+		});
+		const gallery = allExamples(storage);
+		expect(gallery.filter((example) => example.builtin)).toHaveLength(18);
+		const entries = templateManagerEntries({
+			html: '<main>actual</main>', css: '', size: 'A4',
+		}, gallery);
+		expect(entries.map((entry) => entry.kind)).toEqual(['actual', 'saved']);
+		expect(entries.map((entry) => entry.id)).toEqual(['actual', saved.id]);
+		updateUserExample(storage, saved.id, { ...saved, name: { en: 'Updated', es: 'Actualizado' } });
+		expect(loadUserExamples(storage)).toHaveLength(1);
+	});
 });
 
 describe('live repeat render through the real core', () => {
-	const ENGINE = join(HERE, '../../../.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 	let server: PreviewServer | null = null;
 	test('repeat count=3 produces a 3-page PDF (qpdf duplication, one render)', async () => {
-		if (!existsSync(ENGINE)) {
-			// honest skip: provisioning is explicit (bun run fetch-engine)
-			console.warn('SKIP live repeat: engine not provisioned');
-			return;
-		}
 		server = await createPreviewServer({ port: 0 });
 		const job = {
 			contractVersion: 0, operation: 'repeat',

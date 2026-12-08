@@ -22,7 +22,11 @@ Each `<id>.template.json` file is a complete `yampdf-templates` version 3 archiv
       "repeatEnabled": false,
       "repeatOrder": "sequential",
       "repeatCount": 1,
-      "mediaArchive": "..."
+      "mediaArchive": "...",
+      "dataVariants": {
+        "registry": "data-variants.registry.json",
+        "ids": ["example-en", "example-es", "example-compact"]
+      }
     }
   ]
 }
@@ -32,7 +36,9 @@ Rules:
 
 - Keep exactly one template in each file, with an `id` that matches the file name.
 - Keep complete workspace state in the archive: document, styles, data, projection, page options, repeat options, and media.
+- Reference at least three compatible presets from the versioned `data-variants.registry.json`; the registry owns variant rows, bilingual schema/help and its portable projection, while each template keeps its own complete base state.
 - Use portable `asset:<alias>` references in HTML or CSS. At runtime the matching `mediaArchive` asset is validated and replaced with its embedded data URL before rendering.
-- Do not add a second built-in source in TypeScript. The gallery registry only validates and indexes these JSON files.
-- Keep all assets self-contained. The checked-in JSON must round-trip through Import and Export without network access.
-- Do not put `http://` or `https://` resources in built-in HTML or CSS.
+- Keep variant images among the aliases present in the template archive. Variant rows may provide `size`; rows without an override inherit the complete base document size.
+- Do not add a second built-in source in TypeScript. The gallery registry only validates and indexes the canonical JSON files, and the data-preset store exposes registry records through the ordinary `DataPreset` contract.
+- Keep all assets self-contained. Checked-in templates, variants and import/export archives must round-trip without network access.
+- Do not put remote network resources in built-in HTML, CSS, data, projection code or generated neutral jobs.

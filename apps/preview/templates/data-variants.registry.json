@@ -1,0 +1,3940 @@
+{
+  "format": "yampdf-data-variants",
+  "version": 1,
+  "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nconst label = typeof item?.copy === 'string' ? item.copy : '';\nlet html = source;\nif (typeof item?.image === 'string' && /^[a-z0-9_-]+$/.test(item.image)) {\n  html = html.replace(/src=\"asset:[a-z0-9_-]+\"/u, 'src=\"asset:' + item.image + '\"');\n}\nconst banner = label ? '<aside data-yampdf-variant=\"true\" style=\"position:fixed;left:8mm;top:8mm;z-index:2147483647;max-width:78mm;padding:2.5mm 4mm;background:#F7F0E3;color:#0A1E5E;border-left:2mm solid #3FE0D0;font:700 8pt system-ui,sans-serif\">' + escapeText(label) + '</aside>' : '';\nconst generated = { html: banner + html };\nif (item?.size !== undefined) generated.size = item.size;\nreturn generated;",
+  "variants": [
+    {
+      "id": "badge-keynote",
+      "templateId": "badge",
+      "name": {
+        "en": "Keynote speaker",
+        "es": "Ponente principal"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Projects two localized rows for keynote speaker while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para ponente principal conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Opening keynote with Ada Navarro.",
+          "language": "en",
+          "image": "people",
+          "size": "A5"
+        },
+        {
+          "copy": "Apertura magistral con Ada Navarro.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "badge-workshop",
+      "templateId": "badge",
+      "name": {
+        "en": "Workshop host",
+        "es": "Moderador del taller"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Projects two localized rows for workshop host while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para moderador del taller conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Systems workshop with Luis Martín.",
+          "language": "en",
+          "image": "people",
+          "size": "A5"
+        },
+        {
+          "copy": "Taller de sistemas con Luis Martín.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "badge-guest",
+      "templateId": "badge",
+      "name": {
+        "en": "Community guest",
+        "es": "Invitado de la comunidad"
+      },
+      "suggestedFor": [
+        "badge"
+      ],
+      "help": {
+        "en": "Projects two localized rows for community guest while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para invitado de la comunidad conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Community summit guest pass.",
+          "language": "en",
+          "image": "people",
+          "size": "A5"
+        },
+        {
+          "copy": "Pase de invitado a la cumbre comunitaria.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "case-study-courtyard",
+      "templateId": "case-study",
+      "name": {
+        "en": "Courtyard house",
+        "es": "Casa patio"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Projects two localized rows for courtyard house while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para casa patio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A shaded home organized around a garden court.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Una vivienda sombreada organizada alrededor de un patio.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "case-study-studio",
+      "templateId": "case-study",
+      "name": {
+        "en": "Studio conversion",
+        "es": "Reconversión de estudio"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Projects two localized rows for studio conversion while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para reconversión de estudio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A former workshop becomes a collaborative studio.",
+          "language": "en",
+          "image": "workspace",
+          "size": "A4"
+        },
+        {
+          "copy": "Un antiguo taller se convierte en estudio colaborativo.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "case-study-civic",
+      "templateId": "case-study",
+      "name": {
+        "en": "Civic pavilion",
+        "es": "Pabellón cívico"
+      },
+      "suggestedFor": [
+        "case-study"
+      ],
+      "help": {
+        "en": "Projects two localized rows for civic pavilion while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para pabellón cívico conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A lightweight pavilion for public learning.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Un pabellón ligero para el aprendizaje público.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "catalog-lighting",
+      "templateId": "catalog",
+      "name": {
+        "en": "Lighting collection",
+        "es": "Colección de iluminación"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Projects two localized rows for lighting collection while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para colección de iluminación conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Task lights for quiet, focused work.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Lámparas de trabajo para concentrarse con calma.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "catalog-objects",
+      "templateId": "catalog",
+      "name": {
+        "en": "Objects collection",
+        "es": "Colección de objetos"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Projects two localized rows for objects collection while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para colección de objetos conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Balanced desk objects for daily rituals.",
+          "language": "en",
+          "image": "product",
+          "size": "A4"
+        },
+        {
+          "copy": "Objetos de escritorio equilibrados para el día a día.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "catalog-field-kit",
+      "templateId": "catalog",
+      "name": {
+        "en": "Field kit",
+        "es": "Kit de campo"
+      },
+      "suggestedFor": [
+        "catalog"
+      ],
+      "help": {
+        "en": "Projects two localized rows for field kit while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para kit de campo conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Portable tools for a changing workspace.",
+          "language": "en",
+          "image": "workspace",
+          "size": "A4"
+        },
+        {
+          "copy": "Herramientas portátiles para un espacio de trabajo cambiante.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "certificate-ecology",
+      "templateId": "certificate",
+      "name": {
+        "en": "Ecology workshop",
+        "es": "Taller de ecología"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Projects two localized rows for ecology workshop while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para taller de ecología conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Recognizing practical urban ecology skills.",
+          "language": "en",
+          "image": "botanical",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Reconoce competencias prácticas de ecología urbana.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "certificate-garden",
+      "templateId": "certificate",
+      "name": {
+        "en": "Urban garden study",
+        "es": "Estudio de huerto urbano"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Projects two localized rows for urban garden study while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para estudio de huerto urbano conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Awarded for a complete seasonal garden plan.",
+          "language": "en",
+          "image": "botanical",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Otorgado por un plan completo de huerto estacional.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "certificate-climate",
+      "templateId": "certificate",
+      "name": {
+        "en": "Climate literacy",
+        "es": "Alfabetización climática"
+      },
+      "suggestedFor": [
+        "certificate"
+      ],
+      "help": {
+        "en": "Projects two localized rows for climate literacy while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para alfabetización climática conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "For clear and evidence-based climate communication.",
+          "language": "en",
+          "image": "botanical",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Por comunicación climática clara y basada en datos.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-opening",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "Opening night",
+        "es": "Noche de apertura"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Projects two localized rows for opening night while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para noche de apertura conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Opening performance with reserved floor access.",
+          "language": "en",
+          "image": "people",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "Actuación de apertura con acceso reservado.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-weekend",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "Weekend pass",
+        "es": "Pase de fin de semana"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Projects two localized rows for weekend pass while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para pase de fin de semana conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Two-day festival access and evening programme.",
+          "language": "en",
+          "image": "people",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "Acceso de dos días al festival y programa nocturno.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "event-ticket-studio",
+      "templateId": "event-ticket",
+      "name": {
+        "en": "Studio session",
+        "es": "Sesión de estudio"
+      },
+      "suggestedFor": [
+        "event-ticket"
+      ],
+      "help": {
+        "en": "Projects two localized rows for studio session while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para sesión de estudio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A small-group session with the featured makers.",
+          "language": "en",
+          "image": "people",
+          "size": [
+            "180mm",
+            "70mm"
+          ]
+        },
+        {
+          "copy": "Sesión reducida con los creadores invitados.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "invoice-research",
+      "templateId": "invoice",
+      "name": {
+        "en": "Research retainer",
+        "es": "Anticipo de investigación"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Projects two localized rows for research retainer while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para anticipo de investigación conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Research and discovery for the spring release.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Investigación y descubrimiento para la edición de primavera.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "invoice-print",
+      "templateId": "invoice",
+      "name": {
+        "en": "Print production",
+        "es": "Producción impresa"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Projects two localized rows for print production while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para producción impresa conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Proofing, finishing and a bounded print run.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Pruebas, acabados y tirada de impresión acotada.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "invoice-audit",
+      "templateId": "invoice",
+      "name": {
+        "en": "Site audit",
+        "es": "Auditoría del espacio"
+      },
+      "suggestedFor": [
+        "invoice"
+      ],
+      "help": {
+        "en": "Projects two localized rows for site audit while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para auditoría del espacio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Accessibility and content audit for the new site.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Auditoría de accesibilidad y contenido del nuevo sitio.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "label-reserve",
+      "templateId": "label",
+      "name": {
+        "en": "Amber reserve",
+        "es": "Reserva ámbar"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for amber reserve while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para reserva ámbar conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Small-batch botanical oil, batch 021.",
+          "language": "en",
+          "image": "product",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Aceite botánico de lote pequeño, partida 021.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "label-blend",
+      "templateId": "label",
+      "name": {
+        "en": "Studio blend",
+        "es": "Mezcla de estudio"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for studio blend while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para mezcla de estudio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Roasted coffee selected for slow mornings.",
+          "language": "en",
+          "image": "product",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Café tostado para mañanas sin prisa.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "label-edition",
+      "templateId": "label",
+      "name": {
+        "en": "Collector edition",
+        "es": "Edición de coleccionista"
+      },
+      "suggestedFor": [
+        "label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for collector edition while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para edición de coleccionista conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Numbered workshop edition with natural finish.",
+          "language": "en",
+          "image": "product",
+          "size": [
+            "100mm",
+            "50mm"
+          ]
+        },
+        {
+          "copy": "Edición numerada del taller con acabado natural.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "labels-dispatch",
+      "templateId": "labels",
+      "name": {
+        "en": "Daily dispatch",
+        "es": "Envío diario"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Projects two localized rows for daily dispatch while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para envío diario conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Priority order with tracked local delivery.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Pedido prioritario con entrega local trazada.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "labels-samples",
+      "templateId": "labels",
+      "name": {
+        "en": "Sample set",
+        "es": "Lote de muestras"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Projects two localized rows for sample set while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para lote de muestras conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Material samples grouped for the design review.",
+          "language": "en",
+          "image": "product",
+          "size": "A4"
+        },
+        {
+          "copy": "Muestras de material agrupadas para la revisión de diseño.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "labels-archive",
+      "templateId": "labels",
+      "name": {
+        "en": "Archive box",
+        "es": "Caja de archivo"
+      },
+      "suggestedFor": [
+        "labels"
+      ],
+      "help": {
+        "en": "Projects two localized rows for archive box while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para caja de archivo conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Catalogued objects for the permanent collection.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Objetos catalogados para la colección permanente.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-spring",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Spring editorial",
+        "es": "Editorial de primavera"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Projects two localized rows for spring editorial while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para editorial de primavera conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Layered silhouettes and clear natural light.",
+          "language": "en",
+          "image": "objects",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Siluetas superpuestas y luz natural clara.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-material",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Material study",
+        "es": "Estudio de materiales"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Projects two localized rows for material study while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para estudio de materiales conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A close view of weave, surface and proportion.",
+          "language": "en",
+          "image": "product",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Vista cercana de trama, superficie y proporción.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "lookbook-night",
+      "templateId": "lookbook",
+      "name": {
+        "en": "Night study",
+        "es": "Estudio nocturno"
+      },
+      "suggestedFor": [
+        "lookbook"
+      ],
+      "help": {
+        "en": "Projects two localized rows for night study while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para estudio nocturno conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Reflective details for the evening collection.",
+          "language": "en",
+          "image": "workspace",
+          "size": [
+            "297mm",
+            "210mm"
+          ]
+        },
+        {
+          "copy": "Detalles reflectantes para la colección nocturna.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "magazine-city",
+      "templateId": "magazine",
+      "name": {
+        "en": "Architecture issue",
+        "es": "Número de arquitectura"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Projects two localized rows for architecture issue while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para número de arquitectura conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Housing, public space and the shape of the street.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Vivienda, espacio público y forma de la calle.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "magazine-garden",
+      "templateId": "magazine",
+      "name": {
+        "en": "Garden issue",
+        "es": "Número de jardines"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Projects two localized rows for garden issue while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para número de jardines conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Cultivated landscapes for resilient cities.",
+          "language": "en",
+          "image": "people",
+          "size": "A4"
+        },
+        {
+          "copy": "Paisajes cultivados para ciudades resilientes.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "magazine-makers",
+      "templateId": "magazine",
+      "name": {
+        "en": "Makers issue",
+        "es": "Número de creadores"
+      },
+      "suggestedFor": [
+        "magazine"
+      ],
+      "help": {
+        "en": "Projects two localized rows for makers issue while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para número de creadores conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "People and tools behind useful everyday objects.",
+          "language": "en",
+          "image": "workspace",
+          "size": "A4"
+        },
+        {
+          "copy": "Personas y herramientas detrás de objetos cotidianos.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "menu-seasonal",
+      "templateId": "menu",
+      "name": {
+        "en": "Seasonal menu",
+        "es": "Menú de temporada"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Projects two localized rows for seasonal menu while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para menú de temporada conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A six-course menu built from the morning market.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Menú de seis pases preparado con el mercado matutino.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "menu-garden",
+      "templateId": "menu",
+      "name": {
+        "en": "Garden lunch",
+        "es": "Almuerzo del huerto"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Projects two localized rows for garden lunch while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para almuerzo del huerto conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Vegetables, herbs and cultured grains for midday.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Verduras, hierbas y granos fermentados para el mediodía.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "menu-tasting",
+      "templateId": "menu",
+      "name": {
+        "en": "Evening tasting",
+        "es": "Degustación nocturna"
+      },
+      "suggestedFor": [
+        "menu"
+      ],
+      "help": {
+        "en": "Projects two localized rows for evening tasting while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para degustación nocturna conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A short tasting menu with paired non-alcoholic drinks.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Menú corto con bebidas sin alcohol en maridaje.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "mixed-practice",
+      "templateId": "mixed",
+      "name": {
+        "en": "Studio practice",
+        "es": "Práctica de estudio"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Projects two localized rows for studio practice while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para práctica de estudio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A mixed portfolio of research, space and objects.",
+          "language": "en",
+          "image": "architecture",
+          "size": "css"
+        },
+        {
+          "copy": "Portfolio mixto de investigación, espacio y objetos.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "mixed-renewal",
+      "templateId": "mixed",
+      "name": {
+        "en": "Mixed-use renewal",
+        "es": "Rehabilitación de uso mixto"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Projects two localized rows for mixed-use renewal while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para rehabilitación de uso mixto conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Retail, housing and workshop space share one block.",
+          "language": "en",
+          "image": "product",
+          "size": "css"
+        },
+        {
+          "copy": "Comercio, vivienda y taller comparten una manzana.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "mixed-digest",
+      "templateId": "mixed",
+      "name": {
+        "en": "Research digest",
+        "es": "Resumen de investigación"
+      },
+      "suggestedFor": [
+        "mixed"
+      ],
+      "help": {
+        "en": "Projects two localized rows for research digest while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A compact digest of fieldwork and prototypes.",
+          "language": "en",
+          "image": "workspace",
+          "size": "css"
+        },
+        {
+          "copy": "Resumen compacto de trabajo de campo y prototipos.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-civic",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Civic work",
+        "es": "Obra cívica"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Projects two localized rows for civic work while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para obra cívica conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Public rooms and durable neighbourhood infrastructure.",
+          "language": "en",
+          "image": "objects",
+          "size": "A4"
+        },
+        {
+          "copy": "Salas públicas e infraestructura vecinal duradera.",
+          "language": "es",
+          "image": "people"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-interiors",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Interior series",
+        "es": "Serie de interiores"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Projects two localized rows for interior series while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para serie de interiores conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Warm interiors organized for adaptable daily use.",
+          "language": "en",
+          "image": "people",
+          "size": "A4"
+        },
+        {
+          "copy": "Interiores cálidos pensados para un uso diario adaptable.",
+          "language": "es",
+          "image": "product"
+        }
+      ]
+    },
+    {
+      "id": "portfolio-product",
+      "templateId": "portfolio",
+      "name": {
+        "en": "Product direction",
+        "es": "Dirección de producto"
+      },
+      "suggestedFor": [
+        "portfolio"
+      ],
+      "help": {
+        "en": "Projects two localized rows for product direction while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para dirección de producto conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Repairable products with a clear material language.",
+          "language": "en",
+          "image": "product",
+          "size": "A4"
+        },
+        {
+          "copy": "Productos reparables con un lenguaje material claro.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "proposal-community",
+      "templateId": "proposal",
+      "name": {
+        "en": "Community renewal",
+        "es": "Renovación comunitaria"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Projects two localized rows for community renewal while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para renovación comunitaria conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A staged proposal for an active neighbourhood hub.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Propuesta por fases para un centro vecinal activo.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "proposal-research",
+      "templateId": "proposal",
+      "name": {
+        "en": "Research studio",
+        "es": "Estudio de investigación"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Projects two localized rows for research studio while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para estudio de investigación conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Shared facilities for public-interest research teams.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Instalaciones compartidas para equipos de investigación pública.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "proposal-retail",
+      "templateId": "proposal",
+      "name": {
+        "en": "Retail concept",
+        "es": "Concepto comercial"
+      },
+      "suggestedFor": [
+        "proposal"
+      ],
+      "help": {
+        "en": "Projects two localized rows for retail concept while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para concepto comercial conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A flexible retail concept with local production space.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Concepto comercial flexible con espacio de producción local.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "recipe-flatbread",
+      "templateId": "recipe",
+      "name": {
+        "en": "Herb flatbread",
+        "es": "Pan plano con hierbas"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Projects two localized rows for herb flatbread while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para pan plano con hierbas conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Fresh herbs, cultured yoghurt and toasted seeds.",
+          "language": "en",
+          "image": "botanical",
+          "size": "A5"
+        },
+        {
+          "copy": "Hierbas frescas, yogur fermentado y semillas tostadas.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "recipe-garden-bowl",
+      "templateId": "recipe",
+      "name": {
+        "en": "Garden bowl",
+        "es": "Bol del huerto"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Projects two localized rows for garden bowl while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para bol del huerto conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Roasted roots, greens and a bright citrus dressing.",
+          "language": "en",
+          "image": "objects",
+          "size": "A5"
+        },
+        {
+          "copy": "Raíces asadas, hojas verdes y aliño cítrico.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "recipe-citrus-cake",
+      "templateId": "recipe",
+      "name": {
+        "en": "Citrus cake",
+        "es": "Pastel de cítricos"
+      },
+      "suggestedFor": [
+        "recipe"
+      ],
+      "help": {
+        "en": "Projects two localized rows for citrus cake while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para pastel de cítricos conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A small olive-oil cake with orange and lemon.",
+          "language": "en",
+          "image": "botanical",
+          "size": "A5"
+        },
+        {
+          "copy": "Pastel pequeño de aceite de oliva con naranja y limón.",
+          "language": "es",
+          "image": "objects"
+        }
+      ]
+    },
+    {
+      "id": "report-quarter",
+      "templateId": "report",
+      "name": {
+        "en": "Operations quarter",
+        "es": "Trimestre de operaciones"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Projects two localized rows for operations quarter while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para trimestre de operaciones conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Measured delivery, risks and the next operating cycle.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Entrega medida, riesgos y siguiente ciclo operativo.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "report-impact",
+      "templateId": "report",
+      "name": {
+        "en": "Impact review",
+        "es": "Revisión de impacto"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Projects two localized rows for impact review while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para revisión de impacto conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Outcomes, evidence and lessons from the field.",
+          "language": "en",
+          "image": "workspace",
+          "size": "A4"
+        },
+        {
+          "copy": "Resultados, evidencias y aprendizajes de campo.",
+          "language": "es",
+          "image": "architecture"
+        }
+      ]
+    },
+    {
+      "id": "report-research",
+      "templateId": "report",
+      "name": {
+        "en": "Research summary",
+        "es": "Resumen de investigación"
+      },
+      "suggestedFor": [
+        "report"
+      ],
+      "help": {
+        "en": "Projects two localized rows for research summary while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para resumen de investigación conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Key findings and decisions from the current study.",
+          "language": "en",
+          "image": "architecture",
+          "size": "A4"
+        },
+        {
+          "copy": "Hallazgos y decisiones clave del estudio actual.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-priority",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "Priority parcel",
+        "es": "Paquete prioritario"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for priority parcel while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para paquete prioritario conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Tracked morning dispatch for a studio order.",
+          "language": "en",
+          "image": "workspace",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Envío matutino trazado para un pedido de estudio.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-sample",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "Studio sample",
+        "es": "Muestra de estudio"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for studio sample while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para muestra de estudio conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Material sample with return-to-sender handling.",
+          "language": "en",
+          "image": "workspace",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Muestra de material con devolución al remitente.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "shipping-label-international",
+      "templateId": "shipping-label",
+      "name": {
+        "en": "International proof",
+        "es": "Prueba internacional"
+      },
+      "suggestedFor": [
+        "shipping-label"
+      ],
+      "help": {
+        "en": "Projects two localized rows for international proof while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para prueba internacional conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Press proof packed for a cross-border review.",
+          "language": "en",
+          "image": "workspace",
+          "size": [
+            "100mm",
+            "150mm"
+          ]
+        },
+        {
+          "copy": "Prueba de prensa preparada para revisión internacional.",
+          "language": "es",
+          "image": "workspace"
+        }
+      ]
+    },
+    {
+      "id": "unicode-global",
+      "templateId": "unicode",
+      "name": {
+        "en": "Global launch",
+        "es": "Lanzamiento global"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Projects two localized rows for global launch while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para lanzamiento global conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A release announcement for international teams.",
+          "language": "en",
+          "image": "botanical",
+          "size": "A5"
+        },
+        {
+          "copy": "Anuncio de versión para equipos internacionales.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "unicode-type",
+      "templateId": "unicode",
+      "name": {
+        "en": "Multilingual type",
+        "es": "Tipografía multilingüe"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Projects two localized rows for multilingual type while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para tipografía multilingüe conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "Typography and copy remain complete across scripts.",
+          "language": "en",
+          "image": "botanical",
+          "size": "A5"
+        },
+        {
+          "copy": "La tipografía y el contenido conservan los signos de cada idioma.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    },
+    {
+      "id": "unicode-access",
+      "templateId": "unicode",
+      "name": {
+        "en": "Universal access",
+        "es": "Acceso universal"
+      },
+      "suggestedFor": [
+        "unicode"
+      ],
+      "help": {
+        "en": "Projects two localized rows for universal access while preserving the template base document.",
+        "es": "Proyecta dos filas localizadas para acceso universal conservando el documento base de la plantilla."
+      },
+      "schema": [
+        {
+          "field": "copy",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Variant copy",
+            "es": "Texto de variante"
+          },
+          "help": {
+            "en": "Visible localized variant copy.",
+            "es": "Texto localizable visible de la variante."
+          }
+        },
+        {
+          "field": "language",
+          "type": "string",
+          "required": true,
+          "label": {
+            "en": "Language",
+            "es": "Idioma"
+          }
+        },
+        {
+          "field": "image",
+          "type": "image",
+          "label": {
+            "en": "Image",
+            "es": "Imagen"
+          }
+        },
+        {
+          "field": "size",
+          "type": "page-size",
+          "label": {
+            "en": "Page size",
+            "es": "Tamaño de página"
+          },
+          "help": {
+            "en": "Optional per-item override.",
+            "es": "Sustitución opcional por fila."
+          }
+        }
+      ],
+      "data": [
+        {
+          "copy": "A clear document available in English and Spanish.",
+          "language": "en",
+          "image": "botanical",
+          "size": "A5"
+        },
+        {
+          "copy": "Documento claro disponible en inglés y español.",
+          "language": "es",
+          "image": "botanical"
+        }
+      ]
+    }
+  ]
+}

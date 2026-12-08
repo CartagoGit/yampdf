@@ -1,18 +1,18 @@
 # Gallery image assets
 
-These six WebP images are original synthetic illustrations created for the YamPdf preview gallery. They contain no third-party photography, logos, or copied product artwork.
+These six reviewed CC BY 2.0 photographs represent the preview's architecture, botanical, objects, people, product and workspace categories. They were retrieved from the Openverse catalogue on 2026-12-08 and transformed for bounded local use:
 
-All files are 1200 by 800 pixels, sRGB, and intentionally kept small for bounded PDF output:
+- `architecture.webp` - "Architecture should speak of its time and place, but yearn for timelessness (explored)" by Navaneeth K N.
+- `botanical.webp` - "Red" by Francesca Cappa.
+- `objects.webp` - "Golf Ball and Tees on White Background" by Trostle.
+- `people.webp` - "people - portrait" by utpal.
+- `product.webp` - "Chair product shoot" by minhquanfoto.
+- `workspace.webp` - "Desk | San Francisco" by blupics.
 
-- `architecture.webp`
-- `botanical.webp`
-- `objects.webp`
-- `people.webp`
-- `product.webp`
-- `workspace.webp`
+`provenance.json` is the complete license ledger. Every entry records the source URL, creator and rights holder, license identifier and URL, attribution, retrieval date, source and output dimensions, transformation, final byte count and SHA-256 digest. The final files are 1200 by 800 pixels, sRGB WebP and at most 100 KB.
 
-The preview's built-in template archives embed validated copies of these images in their `mediaArchive`. Template HTML and CSS refer to them through `asset:<alias>`, so exported archives remain portable and need no network request.
+The preview never hotlinks these sources. Each built-in template archive embeds validated copies in its `mediaArchive`, generated from the reviewed local files. Template HTML and CSS refer to them through `asset:<alias>`, so exported archives remain portable and make no runtime network request. The six SHA-256 digests are distinct.
 
-The local preview server exposes only this allowlisted flat WebP set under `/template-assets/<name>.webp`. It does not expose the rest of the public directory or arbitrary paths.
+When replacing an asset, require complete creator and license metadata before download, preserve WebP output, 1200 by 800 dimensions, sRGB color, a filename matching `[a-z0-9-]+`, and a compressed size below 100 KB. Rebuild `provenance.json` and every affected template `mediaArchive`, then run the focused archive tests.
 
-When replacing an asset, preserve WebP output, 1200 by 800 dimensions, sRGB color, a filename matching `[a-z0-9-]+`, and a compressed size below 100 KB. Regenerate the affected template `mediaArchive` from the reviewed file and verify the complete archive test suite.
+The local preview server exposes only this allowlisted flat WebP set under the template-assets route. It does not expose arbitrary paths.
