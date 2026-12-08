@@ -31,7 +31,7 @@ The three binding suites and the worker parity gate look for leftover engines wi
 - global_gate: none
 
 ### S1 — The orphan-engine check counts the engine, not any command line that mentions it
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/test/contract.test.ts`, `bindings/python/tests/test_contract.py`, `bindings/php/tests/contract.php`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: type
 - **Decisions**: The check reads /proc/<pid>/exe and counts the processes whose EXECUTABLE is the engine. A process that only mentions the engine in its command line — a reviewer's own command, a grep, a log line — is not an engine and must not be counted: the check must fail only for a real leftover engine. The same shell command is used by the three binding suites and by the worker parity gate, so the three bindings and the gate cannot drift apart. The declared Files name the suites and the gate because the file-token resolver truncates a path at its `src/` segment, so a declared path naming a source could never resolve.
@@ -39,6 +39,8 @@ The three binding suites and the worker parity gate look for leftover engines wi
   - "`bun run test:worker` exits 0 and the orphan check counts a process whose EXECUTABLE is the engine, not a process whose command line mentions it"
   - "`bun run test:worker` exits 0 and a command line that contains the engine path and the string yampdf- (a reviewer's own command, a grep, a log line) is not reported as an orphan engine"
   - "`bun run test:worker` exits 0 and the TypeScript, Python and PHP suites and the worker parity gate all use the SAME check, so the three bindings and the gate cannot drift apart"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## acceptance
 
