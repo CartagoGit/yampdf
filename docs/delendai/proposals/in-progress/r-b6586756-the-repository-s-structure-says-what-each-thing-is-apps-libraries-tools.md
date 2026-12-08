@@ -38,7 +38,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - global_gate: none
 
 ### S1 — The layout is declared
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/delendai/PROJECT-POLICY.md`
 - **Gate**: type
 - **Decisions**: The policy states the three categories in ONE place, next to the tools convention it already carries: an APPLICATION lives under apps/ and has its own manifest whose name starts with @yampdf/ and its own tests; a LIBRARY lives under libs/ and has no command of its own (no *.script.ts inside it); a UTILITY lives under tools/ and is a command you run. core/ and bindings/ are named explicitly as the published libraries that stay at the top, so a reader is never left guessing why they are not under libs/. The rule is short enough to be read in a minute and complete enough that a new app needs no new decision: a folder under apps/, a manifest named @yampdf/<name>, its own tests.
@@ -46,6 +46,8 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`grep -n 'apps/' docs/delendai/PROJECT-POLICY.md` shows the policy stating the three categories (an application under apps/, a library under libs/, a utility under tools/) and says that core/ and bindings/ stay at the top because they are the published libraries"
   - "`grep -n 'libs/' docs/delendai/PROJECT-POLICY.md` shows the policy stating what a library is (it has no command of its own) and where the shared code goes"
   - "`grep -n 'NEW app' docs/delendai/PROJECT-POLICY.md` shows the policy stating what a NEW app has to bring (a folder under apps/, a manifest named @yampdf/<name>, its own tests), so the next app - an extension, a local host - is a copy of the pattern and not a decision"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — The gate enforces the layout
 - **Status**: pending
