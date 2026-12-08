@@ -114,7 +114,14 @@ final class Client
             $env,
         );
         if (!is_resource($proc)) {
-            throw new YamPdfException('IO_ERROR', 'worker', 'cannot start native worker');
+            // A worker that could not be STARTED is an UNAVAILABLE engine:
+            // the core's own rule maps a spawn failure and "No such file"
+            // to ENGINE_UNAVAILABLE, and TypeScript and Python now answer
+            // that way for this very failure. The distinction every
+            // binding shares is the one that matters to a caller: a
+            // failure BEFORE the worker ran is an unavailable engine, a
+            // failure AFTER it ran is a broken transport.
+            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker', 'cannot start native worker');
         }
         // The timeout is REAL: it covers the WHOLE call — the write of the
         // job AND the wait for the answer. A write to a pipe blocks until
