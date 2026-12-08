@@ -3,9 +3,14 @@
 		"delendai.config.json": "jsonc"
 	},
 	"files.watcherExclude": {
-		".cache/**": true
+		".cache/**": true,
+		"**/.git/lfs/**": true,
+		"**/.git/delendai/**": true
 	},
 	"search.exclude": {
+		".cache/**": true
+	},
+	"files.exclude": {
 		".cache/**": true
 	}
 }
