@@ -56,7 +56,8 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 
 ### S2 — The renderer verifies the engine it is about to run
 - **Status**: pending
-- **Files**: `core/src/engine/engine_service.rs`
+- **DependsOn**: [S1, S3]
+- **Files**: `core/src/engine/engine_service.rs`, `core/tests/engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: The MANAGED CACHE is the path that is verified: `ensure_engine` (the path the renderer uses) verifies the activation record and the binary digest before it hands the binary over. The operator overrides YAMPDF_ENGINE / YAMPDF_CHROME stay an explicit approval and are NOT verified — the operator explicitly chose that binary — and the resolution reports which path was chosen, so the truth is visible instead of implied. The packaged layout and the worktree walk-up are the same managed cache in practice; a packaged engine without an activation record is refused with the honest diagnostic instead of being run unchecked.
 - acceptance:
