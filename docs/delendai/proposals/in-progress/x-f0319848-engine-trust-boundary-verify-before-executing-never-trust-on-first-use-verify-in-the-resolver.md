@@ -14,6 +14,7 @@ last-transition-from: ready
 last-transition-at: 2026-12-04T21:17:06.503Z
 shipped-in:
   - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
+  - "fba5d4834b70d11c14818f860ac52e4b029659b4"
 ---
 
 # x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
@@ -55,7 +56,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-log: approved by gpt-6-luna — verified at 45b769107ee0, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused run passed 4/4; tampered marker remains absent after SECURITY_POLICY refusal. (2) The no-digest scenario in the fresh 4/4 run returned SECURITY_POLICY, named the missing binary digest, and left the record unchanged. (3) The revocation test executes through the public ensure path with a valid installed digest and receives SECURITY_POLICY before its marker appears. The env hook … (4) Fresh reviewer passed the concurrency test, then repeated it 3/3. It observes both invalid-cache callers, one purge under the lock, one archive request, and on… — Independent review finds no blocking defect. The refusal-only revocation hook cannot un-revoke a configured pin; Command::output waits for the version script, so marker creation is synchronous; the server request counter increments before responding, so joins prove the count; and the concurrency spec passed 3/3 additional repetitions. Focused S1 4/4 and validate passed; full core passed 176/176.
 
 ### S2 — The renderer verifies the engine it is about to run
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S3]
 - **Files**: `core/src/engine/engine_service.rs`, `core/tests/engine_trust_spec.rs`
 - **Gate**: type
@@ -65,9 +66,11 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves the explicit operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working (an explicit approval stays an approval) while the managed cache is the path that is verified"
   - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` proves an unverifiable managed engine produces the stable ENGINE_UNAVAILABLE / SECURITY_POLICY diagnostic and never a silent render with an unchecked binary"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green: the render parity specs still render with the provisioned engine)"
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: claude-haiku-4.5
 - review-log: resubmitted by Saba — carried for mai-code-2: every commit it brings was made in mai-code-2's unit before Saba's was entered
+- review-log: approved by claude-haiku-4.5 — verified at fba5d4834b70, validate exit 0 and tests 174/174 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused 4/4 passed; the tampered managed-cache marker stays absent and ensure_engine_with_source returns the stable security diagnostic. (2) Fresh test iterates both environment variables, returns the exact approved path, and restores each variable via RAII; managed-cache paths still call digest ver… (3) The no-record/no-digest/tamper scenarios pass with stable codes and no marker, confirming no unchecked binary runs. (4) Implementer full core run passed 174/174; fresh reviewer focused 4/4 and delendai validate exited 0. — Fresh independent review: managed cache remains digest-verified, operator overrides remain explicit, diagnostics stable, and the test safely exercises both YAMPDF_ENGINE and YAMPDF_CHROME with RAII restoration. Focused 4/4 and validate passed; full core passed 174/174.
 
 ### S3 — The worker verifies the engine it runs — the public path has no bypass
 - **Status**: pending
