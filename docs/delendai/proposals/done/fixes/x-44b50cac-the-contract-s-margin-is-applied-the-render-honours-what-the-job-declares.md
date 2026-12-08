@@ -2,19 +2,20 @@
 id: x-44b50cac
 title: "The contract's margin is applied — the render honours what the job declares"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-04
 delendai-version: 0.4.4
 createdAt: 2026-12-04T21:23:51.612Z
-last-transition-id: 5d4cfd2f-4ae7-4c99-a728-09ac8c0dd877
-last-correlation-id: 5d4cfd2f-4ae7-4c99-a728-09ac8c0dd877
-last-transition-from: in-progress
-last-transition-at: 2026-12-07T23:53:03.931Z
+last-transition-id: c7afa5f6-78e5-4df1-99ad-693ef1d12ad9
+last-correlation-id: c7afa5f6-78e5-4df1-99ad-693ef1d12ad9
+last-transition-from: review
+last-transition-at: 2026-12-08T00:05:01.877Z
 shipped-in:
   - "4abbc530f0152a84e61b88825924cf150e7ccc26"
   - "23fb4596ca14d571cd9db44bb78fad08cf708c60"
+  - "8158c3604b380cfde54f40e37ed7f9947921ce05"
 ---
 
 # x-44b50cac — The contract's margin is applied — the render honours what the job declares
@@ -77,7 +78,7 @@ An independent audit of the core read the contract and the render path and found
 - review-log: approved by claude-haiku-4.5 — verified at 23fb4596ca14, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer ran the planner gate successfully (8 planner tests plus qpdf baselines) and full parity exited 0 with 175 Rust tests. (2) The A4 baseline uses qpdf QDF decoding to measure 209.889x297.011 page and 169.672x256.794 content; the gate directly checks content equals measured page minus… (3) Fresh reviewer delendai validate exited 0; docs/quality.md already states the contract margin is measured and last-word on the rendered document. (4) Fresh reviewer fixtures run passed 7/7 native renders against the qpdf oracle with zero orphans. — Fresh reviewer, distinct from gpt-6-luna's request-changes round. The stale baseline/expected-content issue is fixed; read-only review found no blockers. Fresh reviewer reproduced planner parity 8/8 baselines, fixtures 7/7, validate exit 0, and full parity 175/175 plus C ABI/error/orphan checks.
 
 ### S3 — The contract's margin wins over the document's own page margin, and it is measured on the real PDF
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S2]
 - **Files**: `core/src/render/render_service.rs`, `core/src/contract/job_contract.rs`, `core/tests/render_margin_spec.rs`, `docs/quality.md`
 - **Gate**: type
@@ -90,8 +91,10 @@ An independent audit of the core read the contract and the render path and found
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
 - ledger: {"activeMs":305000,"agent":"qwen-4-max","at":"2026-12-05T04:30:35.652Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-44b50cac-all/margin-real","wallMs":1441000}
 - shipped-in: `022b65f7dadf`
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 8158c3604b38, validate exit 0 and tests 175/175 claimed, no recorded run cited; acceptance 5/5: (1) Fresh reviewer 8/8 run passed the real-PDF placement-matrix measurement that verifies the staged document received the declared margin. (2) The fresh 8/8 run passed the zero-document-margin case; content shifts to the job's margin because the injected @page rule uses !important. (3) The fresh focused run passed the size:"css" case and measured the contract margin on the real PDF. (4) The multi-page placement-count and absent-margin assertions passed in the fresh 8/8 run. (5) Fresh S2 full parity on the same product tree passed 175/175 Rust tests plus C ABI/error/orphan checks; this S3 reviewer also passed the focused 8/8 and delend… — Independent metadata-only revalidation confirms all S3 behavior is already shipped and non-vacuously tested. Focused render_margin_spec passed 8/8 in this review worktree, delendai validate passed, and the same product commit carries the fresh 175/175 full-core parity evidence from S2.
 
 ## acceptance
 
