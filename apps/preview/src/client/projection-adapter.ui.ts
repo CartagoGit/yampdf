@@ -95,6 +95,16 @@ function neutralJob(documents: ProjectionDocument[], repeatOrder: RenderBatchJob
 	};
 }
 
+function immutableProjectionBase(baseDocument: ProjectionBaseDocument): ProjectionBaseDocument {
+	const snapshot = structuredClone(baseDocument);
+	const freezeDeep = (value: unknown): unknown => {
+		if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+		for (const nested of Object.values(value)) freezeDeep(nested);
+		return Object.freeze(value);
+	};
+	return freezeDeep(snapshot) as ProjectionBaseDocument;
+}
+
 export function resolveBrowserProjection(
 	runtime: ProjectionRuntime,
 	options: {
@@ -115,7 +125,7 @@ export function resolveBrowserProjection(
 	const asset = options.asset ?? ((reference: string) => reference);
 	const baseSize = projectionBaseSize(options.baseDocument);
 	const documents = options.data.map((item, index) => {
-		const generated = project(item, index, asset, options.baseDocument);
+		const generated = project(item, index, asset, immutableProjectionBase(options.baseDocument));
 		if (!generated || typeof generated !== 'object' || Array.isArray(generated)) {
 			throw new Error(`Projection at item ${index} did not return a document object`);
 		}

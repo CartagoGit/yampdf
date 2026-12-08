@@ -193,7 +193,7 @@ process.stdout.write(JSON.stringify({ job, pdfBase64: pdf ? Buffer.from(pdf).toS
 
 function pythonScript(inputPath: string): string {
 	const bindingPath = join(ROOT, 'bindings/python/src');
-	return `import base64, copy, json, sys
+	return `import base64, json, sys
 sys.path.insert(0, ${JSON.stringify(bindingPath)})
 from yampdf import render_batch
 with open(${JSON.stringify(inputPath)}, 'r', encoding='utf-8') as handle:
@@ -206,9 +206,35 @@ project = namespace['project']
 assets = request.get('assets', {})
 def asset(reference):
     return assets.get(reference, reference)
+class FrozenList(list):
+    def __setitem__(self, key, value): pass
+    def __delitem__(self, key): pass
+    def __iadd__(self, value): return self
+    def __imul__(self, value): return self
+    def append(self, value): pass
+    def clear(self): pass
+    def extend(self, value): pass
+    def insert(self, index, value): pass
+    def pop(self, index=-1): return None
+    def remove(self, value): pass
+    def reverse(self): pass
+    def sort(self, *args, **kwargs): pass
+class FrozenDict(dict):
+    def __setitem__(self, key, value): pass
+    def __delitem__(self, key): pass
+    def __ior__(self, value): return self
+    def clear(self): pass
+    def pop(self, key, default=None): return self.get(key, default)
+    def popitem(self): return None
+    def setdefault(self, key, default=None): return self.get(key, default)
+    def update(self, *args, **kwargs): pass
+def freeze(value):
+    if isinstance(value, dict): return FrozenDict((key, freeze(nested)) for key, nested in value.items())
+    if isinstance(value, list): return FrozenList(freeze(nested) for nested in value)
+    return value
 documents = []
 for index, item in enumerate(request['data']):
-    base = copy.deepcopy(request['baseDocument'])
+    base = freeze(request['baseDocument'])
     generated = project(item, index, asset, base)
     if not isinstance(generated, dict):
         raise TypeError(f'Projection {index} did not return a document object')
@@ -226,6 +252,26 @@ function phpScript(inputPath: string, container: boolean): string {
 	return `<?php
 declare(strict_types=1);
 require ${JSON.stringify(functionsPath)};
+final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, IteratorAggregate, JsonSerializable
+{
+    private function __construct(private array $values) {}
+
+    public static function from(mixed $value): mixed
+    {
+        if (!is_array($value)) return $value;
+        $values = [];
+        foreach ($value as $key => $nested) $values[$key] = self::from($nested);
+        return new self($values);
+    }
+
+    public function offsetExists(mixed $offset): bool { return array_key_exists($offset, $this->values); }
+    public function offsetGet(mixed $offset): mixed { return $this->values[$offset] ?? null; }
+    public function offsetSet(mixed $offset, mixed $value): void {}
+    public function offsetUnset(mixed $offset): void {}
+    public function count(): int { return count($this->values); }
+    public function getIterator(): Traversable { yield from $this->values; }
+    public function jsonSerialize(): array { return $this->values; }
+}
 $request = json_decode(file_get_contents(${JSON.stringify(requestPath)}), true, 512, JSON_THROW_ON_ERROR);
 $assets = is_array($request['assets'] ?? null) ? $request['assets'] : [];
 $asset = static fn (string $reference): string => $assets[$reference] ?? $reference;
@@ -233,7 +279,7 @@ $project = eval('return static function ($item, $index, $asset, $base) {' . $req
 if (!is_callable($project)) throw new RuntimeException('Projection did not compile');
 $documents = [];
 foreach ($request['data'] as $index => $item) {
-    $base = $request['baseDocument'];
+    $base = YamPdfFrozenProjectionArray::from($request['baseDocument']);
     $generated = $project($item, $index, $asset, $base);
     if (!is_array($generated)) throw new TypeError("Projection {$index} did not return an array");
     $document = array_merge($request['baseDocument'], $generated);
