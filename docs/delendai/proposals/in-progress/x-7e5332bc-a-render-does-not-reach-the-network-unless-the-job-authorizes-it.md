@@ -37,7 +37,7 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - global_gate: none
 
 ### S1 — The renderer blocks the network unless the job authorizes it
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/src/contract/job_contract.rs`, `core/src/render/render_service.rs`, `core/contract/job.schema.json`, `new:core/tests/render_network_spec.rs`, `core/tests/render_stage_structural_spec.rs`, `core/tests/render_stage_spec.rs`, `core/tests/render_wait_spec.rs`, `core/tests/engine_orphan_spec.rs`
 - **Gate**: type
 - **Decisions**: The option mirrors the one that already exists for JavaScript, so the contract reads the same way: a 'network' job field, false by default, that authorizes the network. When it is false the renderer enables the DevTools Network domain and blocks the network schemes — http, https, ws, wss and ftp — so a reference to an external URL fails to LOAD instead of being fetched. The local schemes are deliberately NOT blocked: the document itself is written to disk and navigated to as a file, and a data: resource is part of the document rather than of the network; blocking them would break every render. The blocking is applied to the session BEFORE the navigation, so the very first request cannot escape. The schema declares the field, the job contract validates its type and reads it, and the renderer applies it — one field, one meaning, the same path js already takes.
@@ -47,6 +47,8 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`cd core && cargo test --release --test render_network_spec -- --test-threads=1` exits 0 and the spec proves the render still PRODUCES a PDF with the network disabled — the blocking must not break the document"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":830771,"agent":"minimax-m3.1-flash","at":"2026-12-08T16:35:20.771Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-7e5332bc-S1/renderer-blocks-network","wallMs":1885771}
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ### S2 — The contract states that the network is off by default, and the gate proves the schema and the code agree
 - **Status**: pending
