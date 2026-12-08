@@ -114,7 +114,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-implementer: mai-code-2
 
 ### S5 — Apply the product visual system, aligned headers and complete motion states
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S4]
 - **Files**: `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -126,6 +126,8 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario each meaningful state transition proves tab, dropdown/options, panel, page-jump, scale, enabled/disabled, loading, modal, status, media/data-row and template-selection transitions occur and do not resize surrounding geometry."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario `prefers-reduced-motion: reduce` disables or replaces non-essential tab, jump, scale, loading-perimeter and modal motion while state, focus and status remain visible and operable."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario loading at desktop/mobile proves the viewer perimeter is substantially thicker than the idle border, is positioned over the reserved frame without layout shift, and settles to calm idle/success/error states in all three themes."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S6 — Prove generation timing, 2000-page performance and final-session restore
 - **Status**: pending
