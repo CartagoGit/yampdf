@@ -1,0 +1,132 @@
+{
+  "version": 1,
+  "retrievedAt": "2026-12-08",
+  "assets": [
+    {
+      "file": "architecture.webp",
+      "category": "architecture",
+      "title": "Architecture should speak of its time and place, but yearn for timelessness (explored)",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 1024, "height": 683 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 80170,
+      "sha256": "9dd5ecde25ec72b046d69ac0c853685c56249461623f4f582efe487b04ed3177"
+    },
+    {
+      "file": "botanical.webp",
+      "category": "botanical",
+      "title": "Red",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 1024, "height": 683 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 32920,
+      "sha256": "63f3c56ef3cd402fc61d7282783971f436e73f734c49ccd2065953cd19b7103f"
+    },
+    {
+      "file": "objects.webp",
+      "category": "objects",
+      "title": "Golf Ball and Tees on White Background",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 1024, "height": 683 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 9814,
+      "sha256": "181a0eca810cf8091293dcd14cd4faa9251ec9bf3fabccce3dbc18054b7266f5"
+    },
+    {
+      "file": "people.webp",
+      "category": "people",
+      "title": "people - portrait",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 1024, "height": 683 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped at quality 82, then lossily re-encoded at quality 75 to remain below 100 KB.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 87048,
+      "sha256": "977ce0fc56864549ba677c62ef9eb5d47957664b5ee1c96901c24e6353c6375e"
+    },
+    {
+      "file": "product.webp",
+      "category": "product",
+      "title": "Chair product shoot",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 940, "height": 627 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 85240,
+      "sha256": "fb5c55bed625d43285d42411c9f7c0677825caae29a3cefe2f1129a6a2670fb5"
+    },
+    {
+      "file": "workspace.webp",
+      "category": "workspace",
+      "title": "Desk | San Francisco",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "sourceDimensions": { "width": 972, "height": 648 },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
+      "dimensions": { "width": 1200, "height": 800 },
+      "bytes": 78378,
+      "sha256": "babd73bb16665961bc1d887ab23deae4dba4d93ee68d13da47b94292c18c568d"
+    }
+  ]
+}

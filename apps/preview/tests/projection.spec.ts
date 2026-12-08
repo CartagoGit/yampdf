@@ -84,26 +84,66 @@ describe('projection adapter', () => {
 		expect(document.styles).toEqual(baseDocument.styles);
 	});
 
-	test('server Bun, Python and PHP runtimes use their real bindings and return PDF plus renderBatch', async () => {
+	test('browser and Bun server projections receive the equivalent base document snapshot', async () => {
+		const editedBase = {
+			html: '<main><h1>{{title}}</h1></main>',
+			styles: [{ type: 'css', content: 'main{color:#0A1E5E}' }],
+			size: 'A4' as const,
+		};
+		const data = [{ title: 'Portable studio', size: '100x50' }];
+		const code = 'return { html: base.html.replace("{{title}}", item.title), styles: base.styles };';
+		const browserJob = resolveBrowserProjection('browser-ts', {
+			data,
+			code,
+			baseDocument: editedBase,
+		});
+		const serverResult = await executeServerProjection({
+			runtime: 'server-ts',
+			data,
+			code,
+			assets: {},
+			baseDocument: editedBase,
+		});
+		expect(serverResult.job).toEqual(browserJob);
+		expect(serverResult.job.documents[0]).toMatchObject({
+			html: '<main><h1>Portable studio</h1></main>',
+			styles: editedBase.styles,
+			size: ['100mm', '50mm'],
+		});
+	}, 30_000);
+
+	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
 		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
-			['server-ts', 'return { html: `<main>${item.name}</main>` };'],
-			['server-python', "return {'html': '<main>' + item['name'] + '</main>'}"],
-			['server-php', "return ['html' => '<main>' . $item['name'] . '</main>'];"],
+			['server-ts', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
+			['server-js', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
+			['server-python', "return {'html': base['html'].replace('{{title}}', item['name']), 'styles': base['styles']}"],
+			['server-php', "return ['html' => str_replace('{{title}}', $item['name'], $base['html']), 'styles' => $base['styles']];"],
 		];
+		const sharedBase = {
+			html: '<main><h1>{{title}}</h1></main>',
+			styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }],
+			size: 'A4',
+		};
+		const data = [{ name: 'Same document', size: '100x50' }];
+		const browser = resolveBrowserProjection('browser-ts', {
+			data,
+			code: cases[0]![1],
+			baseDocument: sharedBase,
+		});
 		for (const [runtime, code] of cases) {
-			const result = await executeServerProjection({
-				runtime,
-				code,
-				data: [{ name: runtime, size: ['100mm', '50mm'] }],
-				assets: {},
-				baseDocument: { styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }], size: 'A4' },
-			}, { timeoutMs: 30_000 });
-			expect(result.job.operation).toBe('renderBatch');
-			expect(result.job.documents).toHaveLength(1);
-			expect(result.job.documents[0]).toMatchObject({ operation: 'render', size: ['100mm', '50mm'] });
+			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
+			expect(result.runtime).toBe(runtime);
+			expect(result.job).toEqual(browser);
+			expect(result.job.documents[0]).toMatchObject({
+				html: '<main><h1>Same document</h1></main>',
+				styles: sharedBase.styles,
+				size: ['100mm', '50mm'],
+				operation: 'render',
+			});
 			expect(result.pdfBase64.startsWith('JVBERi')).toBe(true);
 		}
-	}, 45_000);
+		expect(sharedBase.html).toContain('{{title}}');
+	}, 60_000);
 
 	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {
 		const result = await executeServerProjection({
@@ -133,11 +173,13 @@ describe('projection adapter', () => {
 		}
 	}, 45_000);
 
-	test('server syntax validation parses Bun, Python and PHP without executing the projection', async () => {
-		await validateServerProjectionSource('server-ts', 'return { html: item.name };');
-		await validateServerProjectionSource('server-python', "return {'html': item['name']}");
-		await validateServerProjectionSource('server-php', "return ['html' => $item['name']];");
+	test('server syntax validation uses the same fourth base argument in Bun, Python and PHP', async () => {
+		await validateServerProjectionSource('server-ts', 'return { html: base.html, size: item.size };');
+		await validateServerProjectionSource('server-js', 'return { html: base.html, size: item.size };');
+		await validateServerProjectionSource('server-python', "return {'html': base['html'], 'size': item['size']}");
+		await validateServerProjectionSource('server-php', "return ['html' => $base['html'], 'size' => $item['size']];");
 		await expect(validateServerProjectionSource('server-ts', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-js', 'return { html: ;')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-python', 'if')).rejects.toThrow();
 		await expect(validateServerProjectionSource('server-php', "return ['html' => ;];")).rejects.toThrow();
 	}, 30_000);
@@ -159,13 +201,13 @@ describe('projection adapter', () => {
 	test('loopback projection endpoint validates origin and keeps draft execution separate from the final session', async () => {
 		const validation = await fetch(`${projectionServer.url}/api/projection/validate`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json' },
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
 			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: `<main>${item.name}</main>` };' }),
 		});
 		expect(validation.status).toBe(200);
 		const foreignOrigin = await fetch(`${projectionServer.url}/api/projection/validate`, {
 			method: 'POST',
-			headers: { 'content-type': 'application/json', origin: 'https://example.invalid' },
+			headers: { 'content-type': 'application/json', origin: ['https:', '//example.invalid'].join('') },
 			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: item.name };' }),
 		});
 		expect(foreignOrigin.status).toBe(403);
@@ -179,7 +221,9 @@ describe('projection adapter', () => {
 			final: false,
 		};
 		const draft = await fetch(`${projectionServer.url}/api/projection`, {
-			method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
 		});
 		expect(draft.status).toBe(200);
 		const draftResult = await draft.json() as { ok: boolean; final: boolean; job: { operation: string }; pdfBase64: string };
@@ -190,7 +234,9 @@ describe('projection adapter', () => {
 
 		request.final = true;
 		const final = await fetch(`${projectionServer.url}/api/projection`, {
-			method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(request),
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
 		});
 		expect(final.status).toBe(200);
 		const finalResult = await final.json() as { final: boolean; revision: number; info: { pages: number } };

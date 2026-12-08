@@ -29,6 +29,10 @@ export interface TemplateRecord {
 	repeatOrder?: TemplateRepeatOrder;
 	repeatCount?: number;
 	mediaArchive?: string;
+	dataVariants?: {
+		registry: string;
+		ids: string[];
+	};
 	builtin?: boolean;
 }
 
@@ -94,6 +98,8 @@ export function templateManagerEntries(
 	};
 	return [
 		{ id: ACTUAL_TEMPLATE_ID, kind: 'actual', record: actualRecord },
-		...saved.map((record) => ({ id: record.id, kind: record.builtin ? 'builtin' as const : 'saved' as const, record })),
+		...saved
+			.filter((record) => !record.builtin)
+			.map((record) => ({ id: record.id, kind: 'saved' as const, record })),
 	];
 }
