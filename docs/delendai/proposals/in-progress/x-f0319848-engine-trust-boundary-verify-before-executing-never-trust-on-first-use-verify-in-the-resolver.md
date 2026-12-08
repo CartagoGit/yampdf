@@ -15,6 +15,7 @@ last-transition-at: 2026-12-04T21:17:06.503Z
 shipped-in:
   - "45b769107ee0ebe862ac6463bf525e031dc03f3d"
   - "fba5d4834b70d11c14818f860ac52e4b029659b4"
+  - "b642eb117d655a80a3a6d1444371c4ec48fc2c84"
 ---
 
 # x-f0319848 — Engine trust boundary — verify before executing, never trust on first use, verify in the resolver
@@ -73,7 +74,7 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 - review-log: approved by claude-haiku-4.5 — verified at fba5d4834b70, validate exit 0 and tests 174/174 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer focused 4/4 passed; the tampered managed-cache marker stays absent and ensure_engine_with_source returns the stable security diagnostic. (2) Fresh test iterates both environment variables, returns the exact approved path, and restores each variable via RAII; managed-cache paths still call digest ver… (3) The no-record/no-digest/tamper scenarios pass with stable codes and no marker, confirming no unchecked binary runs. (4) Implementer full core run passed 174/174; fresh reviewer focused 4/4 and delendai validate exited 0. — Fresh independent review: managed cache remains digest-verified, operator overrides remain explicit, diagnostics stable, and the test safely exercises both YAMPDF_ENGINE and YAMPDF_CHROME with RAII restoration. Focused 4/4 and validate passed; full core passed 174/174.
 
 ### S3 — The worker verifies the engine it runs — the public path has no bypass
-- **Status**: review
+- **Status**: done
 - **DependsOn**: [S1, S4]
 - **Files**: `core/src/engine/engine_service.rs`, `core/src/engine/engine_manager_service.rs`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/src/lib.rs`, `core/src/abi/capi_service.rs`, `core/src/transport/worker_service.rs`, `core/tests/worker_engine_trust_spec.rs`, `tools/scripts/rust/native.helper.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: type
@@ -83,8 +84,10 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
   - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the worker still RUNS a verified managed engine (the happy path is not broken by the stricter rule) and that the engine it runs is the one the activation record attests"
   - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` proves the operator overrides YAMPDF_ENGINE and YAMPDF_CHROME keep working through the worker (an explicit approval stays an approval)"
   - "`cd core && cargo test --release -- --test-threads=1` exits 0 (the whole core suite stays green)"
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at b642eb117d65, validate exit 0 and tests 176/176 claimed, no recorded run cited; acceptance 4/4: (1) Fresh reviewer 4/4 run passed the tampered-marker assertion and SECURITY_POLICY refusal through the public worker path. (2) The verified happy path returned the exact attested binary and EngineSource::VerifiedCache; the focused 4/4 run passed. (3) Fresh tests prove both override variables return EngineSource::OperatorOverride and the exact caller-approved path. (4) Implementer full core passed 176/176; fresh reviewer focused 4/4 and delendai validate also exited 0. — Fresh independent review finds no blockers. Worker path verifies managed engines before wrapping ApprovedEngine, preserves explicit operator overrides, and leaves pure PDF operations independent. Scope paths now point to the current native helper and preview server. Focused 4/4, full core 176/176, and validate passed.
 
 ### S4 — The status reader never executes the binary it describes
 - **Status**: pending
