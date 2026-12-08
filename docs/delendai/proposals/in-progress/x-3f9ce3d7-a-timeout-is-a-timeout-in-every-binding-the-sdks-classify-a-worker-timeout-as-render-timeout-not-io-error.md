@@ -37,7 +37,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - global_gate: none
 
 ### S1 — The TypeScript binding classifies a timeout as RENDER_TIMEOUT, and both worker paths classify the same way
-- **Status**: review
+- **Status**: pending
 - **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `new:bindings/ts/test/errors.spec.ts`
 - **Gate**: type
 - **Decisions**: ONE function classifies a spawn failure, and BOTH worker paths call it: callWorker and callSplit must not disagree about the same failure. It maps the spawnSync error to the code the core uses — ETIMEDOUT (and the timeout wording Node uses) is RENDER_TIMEOUT, ENOENT is ENGINE_UNAVAILABLE, anything else is IO_ERROR — and it keeps the original message, so the diagnostic is not lost. The engine-missing case was already ENGINE_UNAVAILABLE before the call (the worker is resolved first), so the classifier handles the case where the binary disappears between the check and the spawn. The timeout is NOT a silent default: a timeout that reached the caller as IO_ERROR is exactly the bug being fixed, and the test proves the difference by asserting the code, not by asserting that an error happened.
@@ -47,9 +47,11 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
 - ledger: {"activeMs":167868,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":2023487}
+- review-state: changes_requested
+- review-implementer: minimax-m3.1-flash
+- review-reviewer: gpt-6-luna
+- review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S1 product merge 92f1a0819b74fb4b73b4364c1ef274a81d42161b directly; no approvals are inferred from an absent queue row. All declared executable gates pass: `bun test bindings/ts/test/errors.spec.ts` = 6 pass, 0 fail, 18 expectations, exit 0; `bun x tsc --noEmit` = exit 0; `bun run validate` = PASS, exit 0. The required ETIMEDOUT/timeout -> RENDER_TIMEOUT, ENOENT -> ENGINE_UNAVAILABLE, and shared callWorker/callSplit classifier behavior is present and empirically passing. BLOCKING: the delivery violates the proposal non-goal 'No change to the public API of any binding' by importing and re-exporting `classifyFailure` from bindings/ts/src/index.ts. The tests import it directly from the internal client.service.ts, so the public export is unnecessary. To approve: remove the public import/export from index.ts while keeping the internal shared classifier, rerun the declared gates, and resubmit. Also correct the new references to nonexistent `core/src/contract/errors_constant.rs`; the actual file is `core/src/transport/errors_constant.rs`.
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: review
