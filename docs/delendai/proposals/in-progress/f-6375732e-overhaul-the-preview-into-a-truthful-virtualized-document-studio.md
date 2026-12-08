@@ -97,7 +97,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Repair for the requested-changes base mutation: browser, Bun, Python and PHP now receive independent deeply read-only base snapshots; added a cross-runtime mutation and page-size normalization regression. Focused S3 tests, TypeScript and full validation pass.
 
 ### S4 — Integrate the studio workspaces and exact Summary source exports
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2, S3]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: e2e
@@ -110,6 +110,8 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario copy and download proves inline/separate code copy controls and separate downloadable HTML, CSS, data, job and runtime-entrypoint files produce the exact Summary payload shown on screen for the same revision."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario a mixed-dimension protected 205-page PDF shows compact contiguous ranges, total 205 and explicit Protected explanation; generated status shows exact bytes and duration from the final session rather than from draft preview data."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario rapid typing, template selection and render completion proves last-revision-wins behavior: a stale projection/render cannot publish a template, job, canvas, measurement, Summary source or status snapshot."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S5 — Apply the product visual system, aligned headers and complete motion states
 - **Status**: pending
