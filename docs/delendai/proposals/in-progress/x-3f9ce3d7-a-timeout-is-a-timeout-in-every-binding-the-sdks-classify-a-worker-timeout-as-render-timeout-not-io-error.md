@@ -2,12 +2,16 @@
 id: x-3f9ce3d7
 title: "A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T05:02:34.915Z
+last-transition-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
+last-correlation-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
+last-transition-from: ready
+last-transition-at: 2026-12-08T05:27:19.341Z
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR
@@ -43,6 +47,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- ledger: {"activeMs":95513,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":95513}
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: pending
