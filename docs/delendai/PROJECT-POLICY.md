@@ -1,0 +1,145 @@
+# YamPdf binding project policy
+
+Operational source of truth for **every** agent. It complements (does not replace) the product requirements in `docs/planning/` and the rules in `AGENTS.md`. If a document contradicts this policy on branches, releases, environment, language or UX, this policy wins; product requirements change only with the owner's approval.
+
+## 0. Language (ALWAYS)
+
+- **Everything in this repository is written in English**: documentation, planning docs, proposals, policies, agent instruction files, code, identifiers, comments, commit messages, PR titles/descriptions and UI default copy.
+- The only exception is **translations**: locale files (e.g. `es`) and translated document copies kept for i18n (e.g. `docs/planning/es/`). They live in clearly-marked translation locations, never mixed into the canonical English files.
+- This binds every agent even when the owner speaks Spanish in chat. Chat replies may be Spanish; repo artifacts may not.
+
+## 1. Branches and integration flow (ALWAYS)
+
+- **`develop` is the main working and integration branch**, and the repository's default branch on GitHub.
+- The shared checkout **only follows `develop`** by fast-forward. Nobody commits to it, switches it, rebases it or resets it.
+- Every unit of work starts with `delendai work enter --proposal=<id> --slice=<slice> --agent=<model>` and is edited/committed **in the worktree it prints**, passing that path as `checkout` to delendai's tools.
+- WIP refs and PRs **always come from `develop`** (`wip/…` refs are created from its head).
+- Work lands on `develop` **only** via `delendai work publish` (merge certified by the local gate). Never merge/push to `develop` by hand.
+- A unit ends in `publish` or `retire`; commit after each coherent step, never leave loose work until the end.
+
+## 2. Releases (ALWAYS, no exceptions)
+
+1. When `develop` is ready for a release, open a **PR `develop` → `main`**.
+2. The PR must pass **all validations** (local gate + CI once it exists) before merging.
+3. The merge into `main` happens through that PR; **`main` never receives direct commits**.
+4. The **version tag is created only on `main`**, on the PR merge commit.
+5. After tagging, **`develop` is rehydrated from `main`** (merge `main` into `develop` through the delendai flow, or fast-forward when possible) so both branches share history.
+6. No publishing of packages, registries or binaries without the owner's explicit authorization (inherited from AGENTS.md).
+7. The owner has authorized git releases: cut the first **minor** (0.1.0) when S0 evidence lands, then **patches** on `main` as convenient — always through the PR → tag → rehydrate mechanism above.
+
+## 2.1 License (decided by the owner)
+
+The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago). Every package, distribution and notice must carry it; third-party components keep their own licenses (Chromium/CfT, Dart Sass, qpdf, fonts) with the inventory required by `docs/planning/05-runtime-security.md`. Do not change the project license without the owner's authorization.
+
+## 3. Execution environment: one single Docker image
+
+- This development machine is **WSL (Linux)**. Empirical tests run and are recorded here (OS, versions, commands, metrics, failures).
+- Any tool/library missing from the host goes into **one single project Docker toolbox image** (`docker/toolbox/Dockerfile`, created in the sprint that needs it — S0), **reusable and cumulative**: one image with everything, never twenty specialized images nor invasive host installs.
+- The image is versioned in the repo, built with pinned dependencies and reviewed licenses, and documented in the test log.
+- Exception: the toolchain already present and standard for the repo (bun/node, git, gh) is used from the host.
+- **Rendering engine**: ALWAYS a pinned, checksum-verified headless engine (chrome-headless-shell from Chrome for Testing, fetched by `tools/scripts/engine/fetch-engine.script.ts`). NEVER launch the host's desktop Chrome/Chromium under WSL — it pops keyring/password dialogs and breaks the machine. Use `/usr/bin/docker` (native WSL daemon); the Windows Docker Desktop CLI on PATH talks to a different daemon.
+
+## 3.1 Naming convention (owner rule, ALWAYS — every source file)
+
+The top-level folders declare ownership:
+
+- **Application under `apps/`**: a runnable product surface with its own
+  manifest, tests and app-owned source. `apps/preview/` is one application;
+  a future extension or local host is another application.
+- **Library under `libs/`**: importable shared code used by applications,
+  tools or published libraries. A library has no command of its own, so it
+  must not contain `*.script.ts` entrypoints.
+- **Utility under `tools/`**: a repository command that is run by people or
+  automation, such as a validator, release utility or parity harness.
+- **Published libraries at the root**: `core/` is the Rust product library and
+  `bindings/` contains the published per-language SDK adapters. They remain at
+  the top level because these paths are part of the compatibility and package
+  contracts, not shared repository implementation.
+- **NEW app**: copy the application pattern under `apps/<name>/`; its manifest
+  must be named `@yampdf/<name>` and it must bring its own tests. Adding an app
+  therefore changes no ownership rule and needs no new layout decision.
+
+`assets/` contains canonical shared assets. An application must not be placed
+under `tools/`, and a reusable product library must not be placed under `apps/`.
+The preview application uses Preact TSX and Sass source; its `/app.js` and
+`/style.css` responses are generated in memory by the loopback development
+server and are never committed as source artifacts.
+
+Every source file in the repository is named `{name}.{type}.{ext}`: the middle
+segment declares WHAT the file is (its kind), the extension declares the
+language. Example: `pepe.service.ts`. This binds product sources, apps and tools.
+
+- **Kinds (vocabulary, extend when a new kind appears)**: `service` (logic with
+  behavior), `model` (data shape/types), `interface` (pure type contracts),
+  `contract` (versioned neutral schemas/protocols), `constant` (fixed values),
+  `component` (UI unit), `script` (executable entrypoint), `helper` (small pure
+  utilities), `registry` (catalogs), `client` (SDK transport consumer), `ui`
+  (browser-side module bundled into a page).
+- **TypeScript**: double extension `{name}.{type}.ts` (`planner.service.ts`,
+  `errors.constant.ts`, `app.ui.ts`). Exceptions: `index.ts` entrypoints (the
+  package/module barrel keeps the language's resolver convention) and
+  `*.spec.ts` tests (the test runner's discovery convention). Both exceptions
+  are the ONLY allowed single-segment TS names.
+- **Rust** (production core candidate): points are illegal in module names, so
+  the pertinent format is `{name}_{type}.rs` in snake_case
+  (`planner_service.rs`, `job_contract.rs`, `errors_constant.rs`); `mod.rs`,
+  `lib.rs`, `main.rs` keep Rust's resolver convention (same role as `index.ts`).
+- **PHP**: `{Name}{Type}.php` PascalCase per PSR-4 (`ClientService.php` →
+  `ClientService` class already carries the kind; file suffix mirrors it:
+  `client.service.php` for function files, class files keep PSR-4 autoload
+  names with the kind in the class name). Document the choice in the file head.
+- **Python**: `{name}_{type}.py` snake_case (`client_service.py`);
+  `__init__.py` keeps the package convention (same role as `index.ts`).
+- **Tools**: every project tool lives under `tools/`, named `{name}.{type}.{ext}`.
+  - **Language direction (owner rule)**: the product core is Rust, and repo
+    tooling defaults to Rust as well. **Exception by explicit owner request**:
+    the owner is a JS/TS programmer, so developer-facing apps and tools that
+    the owner runs directly are written in **TypeScript** and run with **Bun**.
+    Runnable apps live under `apps/` (for example
+    `apps/preview/src/server/preview.script.ts`); validation gates, parity
+    harnesses and thin CLI wrappers remain under `tools/`, with executable
+    TypeScript entrypoints at `tools/scripts/{purpose}/{name}.script.ts`. This is
+    a sanctioned exception, not a drift: anything not covered by it follows the Rust
+    default. New Rust tools use `{name}_{type}.rs` under `tools/` with a
+    necessity note when they wrap host runtimes.
+  - **Shortcuts**: `package.json` exposes the owner-facing commands
+    (`bun run preview`, `bun run build`, `bun run validate`, `bun run test`,
+    `bun run test:*`, `bun run package`, `bun run smoke`) pointing at the real
+    tool paths — the owner never types long paths.
+  - Other tool kinds get their own folder: `tools/{kind}/{name}.{kind}.{ext}`.
+  - Shell scripts are not acceptable for new tools. Plain `.mjs` is allowed
+    ONLY as a documented necessity: plain-Node smokes prove the transport is
+    version-agnostic without Bun (`{name}.script.mjs` + necessity header,
+    audited by the gate).
+- Non-TypeScript/Rust files are allowed **only by necessity** and must say why
+  in a header comment (e.g. PHP/Python consumption smokes exercise those exact
+  runtimes; Dockerfiles stay Dockerfiles).
+- `package.json` scripts, CI and docs reference the real paths; the gate runs
+  with Bun and audits the double extension on product sources too.
+- Renames are behavior-free: same exports, same entrypoints, imports updated
+  in the same commit; tests stay green through the rename.
+
+## 4. UX/UI of every visual surface
+
+Everything visual in the project (web docs, the PDF playground/preview of `docs/planning/07-preview.md`, future apps) must provide:
+
+- **Multi-language (i18n)** from the design stage: no hardcoded strings; English and Spanish at minimum, architecture ready for more.
+- **Multi-theme**: a token-based theme system; the **primary theme uses the brand palette** derived from `assets/branding/`: navy `#0A1E5E`, turquoise `#3FE0D0`, cream `#F7F0E3`, mid blue `#2E6FD8`, red accent `#E63946`. At least one light and one dark theme must exist besides the brand theme.
+- Good UX/UI: accessible (contrast, focus, keyboard), responsive, explicit loading/error states.
+- **Canonical branding**: `assets/branding/banner.png`, `assets/branding/logo.png`, `assets/branding/favicon.svg` are the only brand assets; reference them, never copy them or generate variants without approval.
+
+## 5. How agents work
+
+- **Source of truth**: `docs/planning/PLAN.md` + roadmap for product; `docs/delendai/proposals/` for work; this policy for the how. One proposal per relevant unit of work, with atomic slices, gates and verifiable acceptance.
+- **Autonomy**: the owner asked for autonomous work without questions except irreversible product/license/publishing decisions.
+- **Token economy**: read indexes and summaries first; delegate multi-file research to subagents; keep the main thread for orchestration (`auto_work` → plan → delegate); the single Docker toolbox avoids re-installs; commit per coherent step.
+- **Evidence**: nothing is declared supported, fast, secure or tested without an executed, recorded test. If a test cannot run, say why.
+- **Clean code**: SOLID where it helps, reuse before duplicating, homogeneous naming and structure, no mass stubs: small prototypes that produce real PDFs.
+- **Identity**: commits and pushes under the owner's name (`Cartago <cartago.relaxingcup@gmail.com>`, already configured in git). `DELENDAI_AGENT_ID` set to the session's real model id.
+- **Inherited prohibitions** (AGENTS.md): no own CSS engine, no template language, no mandatory daemon, no global CLI dependency, no remote document shipping, no publishing/accounts/secrets/license changes without authorization, `.cache/` ignored, synthetic fixtures.
+
+## 6. Validation gates
+
+- Local gate declared in `package.json` → `bun run validate` (today: documents stage; it grows real typecheck/test steps as product code lands).
+- `delendai work publish` runs the gate on the merge candidate; nothing lands uncertified.
+- Release PRs to `main` must pass the same gate and the repo CI once it exists.

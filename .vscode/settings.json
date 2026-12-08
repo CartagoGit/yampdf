@@ -1,0 +1,22 @@
+{
+	"files.associations": {
+		"delendai.config.json": "jsonc"
+	},
+	"files.watcherExclude": {
+		".cache/**": true,
+		"core/target/**": true,
+		"dist/**": true,
+		"**/node_modules/**": true,
+		"**/.git/lfs/**": true,
+		"**/.git/delendai/**": true
+	},
+	"search.exclude": {
+		".cache/**": true,
+		"core/target/**": true,
+		"dist/**": true,
+		"**/node_modules/**": true
+	},
+	"files.exclude": {
+		".cache/**": true
+	}
+}
