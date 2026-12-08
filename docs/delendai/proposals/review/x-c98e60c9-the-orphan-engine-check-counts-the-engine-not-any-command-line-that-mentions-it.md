@@ -2,16 +2,16 @@
 id: x-c98e60c9
 title: "The orphan-engine check counts the engine, not any command line that mentions it"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T01:39:44.064Z
-last-transition-id: d1c0867c-98a6-47b6-9541-53388ffaae07
-last-correlation-id: d1c0867c-98a6-47b6-9541-53388ffaae07
-last-transition-from: ready
-last-transition-at: 2026-12-08T00:22:49.660Z
+last-transition-id: d32071e8-30a0-4fb7-a6c5-803dc11f1366
+last-correlation-id: d32071e8-30a0-4fb7-a6c5-803dc11f1366
+last-transition-from: in-progress
+last-transition-at: 2026-12-08T00:23:07.523Z
 ---
 
 # x-c98e60c9 — The orphan-engine check counts the engine, not any command line that mentions it
@@ -45,6 +45,8 @@ The three binding suites and the worker parity gate look for leftover engines wi
   - "`bun run test:worker` exits 0 and the TypeScript, Python and PHP suites and the worker parity gate all use the SAME check, so the three bindings and the gate cannot drift apart"
 - review-state: in_review
 - review-implementer: mai-code-2
+- ledger: {"activeMs":249325,"agent":"mai-code-2","at":"2026-12-08T00:23:07.325Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-c98e60c9-S1/revalidate-orphan-executable","wallMs":249325}
+- shipped-in: `81bd562ed555`
 
 ## acceptance
 
