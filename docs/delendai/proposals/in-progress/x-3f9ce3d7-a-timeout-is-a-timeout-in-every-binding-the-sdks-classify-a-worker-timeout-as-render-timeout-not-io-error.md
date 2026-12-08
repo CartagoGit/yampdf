@@ -2,12 +2,16 @@
 id: x-3f9ce3d7
 title: "A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T05:02:34.915Z
+last-transition-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
+last-correlation-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
+last-transition-from: ready
+last-transition-at: 2026-12-08T05:27:19.341Z
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR
