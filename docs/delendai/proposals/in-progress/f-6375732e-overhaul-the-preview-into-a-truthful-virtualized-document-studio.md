@@ -2,12 +2,16 @@
 id: f-6375732e
 title: "Overhaul the preview into a truthful virtualized document studio"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T16:05:54.834Z
+last-transition-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
+last-correlation-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
+last-transition-from: ready
+last-transition-at: 2026-12-08T16:28:12.593Z
 ---
 
 # f-6375732e — Overhaul the preview into a truthful virtualized document studio
