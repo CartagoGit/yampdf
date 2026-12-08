@@ -2,12 +2,16 @@
 id: x-b5b0782d
 title: "The preview server refuses every request that is not from the preview itself"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T14:56:06.763Z
+last-transition-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
+last-correlation-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
+last-transition-from: ready
+last-transition-at: 2026-12-08T15:29:48.671Z
 ---
 
 # x-b5b0782d — The preview server refuses every request that is not from the preview itself
