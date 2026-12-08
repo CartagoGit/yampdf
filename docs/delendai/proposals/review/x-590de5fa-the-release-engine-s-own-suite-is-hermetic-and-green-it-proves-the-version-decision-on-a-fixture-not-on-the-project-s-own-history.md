@@ -14,6 +14,7 @@ last-transition-from: in-progress
 last-transition-at: 2026-12-08T04:26:32.181Z
 shipped-in:
   - "f9fdb2bee7a095bf2afc387e8b3f3301a80eb7bb"
+  - "7f22a95589de6f934def97f88a645646f5042d57"
 ---
 
 # x-590de5fa — The Release Engine's own suite is hermetic and green — it proves the version decision on a fixture, not on the project's own history
@@ -53,7 +54,7 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
 - shipped-in: `ce2b5cb30a31`
 
 ### S2 — The suite proves the version decision against a synthetic repository it builds itself
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/release/engine/tests/fixture.helper.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: type
 - **Decisions**: The suite stops resolving this project history. A fixture helper builds a temporary git repository with controlled commits and controlled tags: its own project tag and its own per-component tags. The proofs that needed v0.6.1 become proofs against the fixture tag, and the proofs that needed the project per-component tags become proofs against the fixture ones. The fixture is SYNTHETIC (PROJECT-POLICY inherited prohibitions), it is created under the test own temporary directory and it is removed when the test ends. The properties that must still be proven are the ones the audit and the proposal x-3311ebfa are about, and they are preserved rather than dropped: a first release is not a bump, the bump applies to the baseline and never to the carried version, a version never decreases, preparing twice yields the same version, and each component finds its OWN baseline tag. The suite additionally proves it is hermetic by asserting it does not read the project history: a test that read v0.6.1 would fail on a tagless checkout, and that failure IS the proof.
@@ -63,9 +64,11 @@ An independent audit read the GitHub Actions logs of develop and found the CI RE
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` exits 0 and the test proves each component finds its OWN baseline tag, against the fixture per-component tags"
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` exits 0 and the suite is HERMETIC: it runs green in a checkout with NO history and NO tags — the test proves it by asserting it resolves no tag of this project"
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` exits 0 and the whole suite completes in under 10 seconds, because the fixture is small and the engine no longer walks 534 files of this project per component"
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
 - shipped-in: `5f59f874edc0`
+- review-state: done
+- review-implementer: minimax-m3.1-flash
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 7f22a95589de, validate exit 0 and tests 77/77 claimed, no recorded run cited; acceptance 5/5: (1) Baseline suite passed 15/15 with 62 expectations; the unreleased fixture component resolves from the fixture and returns its carried version, while real projec… (2) Baseline suite passed 15/15; baseline-vs-carried, non-decrease, and three-run repeatability cases all passed. (3) Baseline suite passed 15/15; core and lib each resolved their own fixture-local per-component tag. (4) Baseline suite passed 15/15; explicit attempts to resolve v0.6.1, v0.5.0, core/v0.1.1 and ts/v0.2.1 in the fixture root all throw, while fixture tags resolve. (5) Whole Release Engine suite passed 77/77, 334 expectations, in 4.45 seconds; typecheck and bun run validate also exited 0. — Independent gpt-6-luna review of S2 at the integrated delivery 7f22a95589de6f934def97f88a645646f5042d57. Verified synthetic repository setup/cleanup, first-release carried-version behavior, baseline bump rather than carried bump, non-decrease, repeatability, own per-component baseline tags, explicit refusal of this project's real tags, fingerprint isolation/stability, and the full suite's timing. Reproduced 15/15 baseline, 9/9 fingerprint, 77/77 whole suite in 4.45s, whole-project typecheck, and bun run validate.
 
 ### S3 — The CI jobs that run the Release Engine suite check out the history and the tags it reads
 - **Status**: done
