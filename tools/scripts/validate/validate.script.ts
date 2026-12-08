@@ -400,6 +400,61 @@ function checkWorkflows(): void {
 }
 
 /**
+ * Every state-changing route of the preview server must be GUARDED.
+ *
+ * The preview binds 127.0.0.1 and exposes routes that render a document,
+ * run a projection and write a file. The guard is the only thing that
+ * keeps a page in the user's browser — or a rebound name on the network —
+ * from reaching them, and the origin check used to cover two routes out
+ * of seven.
+ *
+ * A rule that is only written down is a rule that decays: the next route
+ * someone adds would be unguarded and nothing would say so. This check
+ * compares the two declarations the server itself uses — the routes it
+ * handles with a state-changing method, and the set it declares as
+ * guarded — and fails when one is missing from the other.
+ */
+function checkPreviewGuardedRoutes(): void {
+	const serverPath = join(root, 'apps/preview/src/server/preview.script.ts');
+	if (!existsSync(serverPath)) { fail('preview guard', 'the preview server source is missing'); return; }
+	const source = readFileSync(serverPath, 'utf8');
+
+	// The routes the server handles with a state-changing method.
+	const postRoutes = new Set<string>();
+	for (const match of source.matchAll(/url\.pathname === '(\/api\/[^']+)' && req\.method === 'POST'/g)) {
+		postRoutes.add(match[1]!);
+	}
+
+	// The set the server declares as guarded.
+	const guarded = new Set<string>();
+	const declaration = /const STATE_CHANGING_ROUTES = new Map<string, string>\(\[([\s\S]*?)\]\);/.exec(source);
+	if (!declaration) {
+		fail('preview guard', 'the preview server declares no STATE_CHANGING_ROUTES set — the guarded routes are not declared at all');
+		return;
+	}
+	for (const match of declaration[1]!.matchAll(/\['(\/api\/[^']+)',\s*'[^']*'\]/g)) {
+		guarded.add(match[1]!);
+	}
+
+	// A check that finds nothing proves nothing: if the scan finds no
+	// POST route, the server was restructured and this check is blind.
+	if (postRoutes.size === 0) {
+		fail('preview guard', 'no state-changing route was found in the preview server — this check cannot prove anything');
+		return;
+	}
+	if (guarded.size === 0) {
+		fail('preview guard', 'the preview server declares an empty guarded set');
+		return;
+	}
+	const unguarded = [...postRoutes].filter((route) => !guarded.has(route)).sort();
+	if (unguarded.length > 0) {
+		fail('preview guard', `these state-changing routes are not guarded: ${unguarded.join(', ')} — add them to STATE_CHANGING_ROUTES`);
+		return;
+	}
+	ok(`every state-changing route of the preview server is guarded (${postRoutes.size} routes)`);
+}
+
+/**
  * Release Engine consistency (owner rule: versions are NEVER edited by
  * hand). The registry declares every component; the ledger declares what
  * is actually published; the manifests carry the versions. They must agree,
@@ -478,6 +533,7 @@ const steps: Record<string, () => void> = {
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
 	apps: checkPreviewApp,
+	previewGuard: checkPreviewGuardedRoutes,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,
