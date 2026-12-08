@@ -47,9 +47,9 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun test bindings/ts/test/errors.spec.ts` exits 0 and the test proves callWorker and callSplit classify the SAME failure the SAME way, so the two paths cannot drift apart again"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
-- ledger: {"activeMs":95513,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":95513}
 - review-state: in_review
 - review-implementer: minimax-m3.1-flash
+- ledger: {"activeMs":167868,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:27:35.513Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"},{"model":"minimax-m3.1-flash","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-3f9ce3d7-S1/ts-timeout-classification","wallMs":2023487}
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: review
@@ -65,7 +65,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - review-implementer: minimax-m3.1-flash
 
 ### S3 — The three bindings agree on the code of every failure
-- **Status**: pending
+- **Status**: review
 - **Files**: `docs/planning/03-api-contract.md`, `new:bindings/ts/test/contract-codes.spec.ts`, `new:bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`
 - **Gate**: type
 - **Decisions**: The contract document states the shared vocabulary ONCE: the codes a caller may rely on and the failure each one names. The three binding suites then prove the SAME table — a timeout is RENDER_TIMEOUT, a missing engine is ENGINE_UNAVAILABLE, a transport failure is IO_ERROR — so the agreement is checked rather than asserted. The PHP binding is included in the proof because it is a Tier-1 binding with its own timeout path; if its classification already matches, its proof simply records that. The document is the contract's home: a caller reads it and knows what to catch, whichever language they wrote in.
@@ -74,6 +74,8 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`bun test bindings/ts/test/contract-codes.spec.ts` exits 0 and the TypeScript suite proves the whole shared table, not only the timeout"
   - "`python3 bindings/python/tests/test_contract_codes.py` exits 0 and the Python suite proves the same shared table"
   - "`bun run validate` exits 0 and the contract document and the three suites name the same codes, so the document cannot drift from the code"
+- review-state: in_review
+- review-implementer: minimax-m3.1-flash
 
 ## acceptance
 
