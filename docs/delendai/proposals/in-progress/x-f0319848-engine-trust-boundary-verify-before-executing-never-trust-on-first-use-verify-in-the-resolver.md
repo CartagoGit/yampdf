@@ -74,7 +74,8 @@ An independent audit of the engine work landed in x-f3e4980a found the verificat
 
 ### S3 — The worker verifies the engine it runs — the public path has no bypass
 - **Status**: review
-- **Files**: `core/src/engine/engine_service.rs`, `core/src/engine/engine_manager_service.rs`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/src/lib.rs`, `core/src/abi/capi_service.rs`, `core/src/transport/worker_service.rs`, `new:core/tests/worker_engine_trust_spec.rs`, `tools/scripts/preview/native.helper.ts`, `tools/scripts/preview/preview.script.ts`
+- **DependsOn**: [S1, S4]
+- **Files**: `core/src/engine/engine_service.rs`, `core/src/engine/engine_manager_service.rs`, `core/src/render/render_service.rs`, `core/src/render/planner_service.rs`, `core/src/lib.rs`, `core/src/abi/capi_service.rs`, `core/src/transport/worker_service.rs`, `core/tests/worker_engine_trust_spec.rs`, `tools/scripts/rust/native.helper.ts`, `apps/preview/src/server/preview.script.ts`
 - **Gate**: type
 - **Decisions**: The worker is the PUBLIC entry point of the library: the TypeScript, Python and PHP bindings all reach the engine through it. It resolved the engine with `resolve_engine()` — which returns a PATH without checking the digest — and handed that path to the planner as an OVERRIDE, and the renderer treats an override as an explicit approval. The managed cache therefore reached the renderer UNVERIFIED through the worker, even though the resolver verifies it when it is called directly. The fix is one rule: the worker resolves the engine through the SAME resolver the renderer uses (`ensure_engine_with_source`), and it never presents a managed-cache path as an override. An operator override (YAMPDF_ENGINE / YAMPDF_CHROME) stays an explicit approval and is still passed through. A managed engine that fails verification is REFUSED with the stable diagnostic before any process is spawned.
 - acceptance:
