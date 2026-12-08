@@ -12,6 +12,8 @@ last-transition-id: 271d21ed-19d8-4315-b01f-0a95bc967435
 last-correlation-id: 271d21ed-19d8-4315-b01f-0a95bc967435
 last-transition-from: in-progress
 last-transition-at: 2026-12-06T22:53:57.288Z
+shipped-in:
+  - "b33de2c75703875aa68347cba4cfad9b4ee99051"
 ---
 
 # x-6940f381 — develop must be GREEN — every TypeScript error the CI reports is fixed at its root
@@ -36,7 +38,7 @@ An independent audit read the GitHub Actions logs of the current develop and fou
 - global_gate: none
 
 ### S1 — The CI audit's own type errors are fixed
-- **Status**: review
+- **Status**: done
 - **Files**: `tools/scripts/ci/workflows.script.ts`
 - **Gate**: lint
 - **Decisions**: Four unchecked index reads become explicit: the line the loop reads falls back to an empty string, and the indent is read with the optional chain. The string compared with a number is split in two: the INDEX of the filters block is compared with 0 and the TEXT is what carries the paths, so the audit says which path is uncovered. SOURCE FILE: `tools/scripts/ci/workflows.script.ts`. It is declared in Files: it carries no `src/`-like segment, so the file-token resolver keeps it whole.
@@ -44,8 +46,16 @@ An independent audit read the GitHub Actions logs of the current develop and fou
   - "`bunx tsc --noEmit` exits 0 and reports no error in `tools/scripts/ci/workflows.script.ts`"
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the audit still refuses a workflow whose filters do not watch `docker/**` and `releases/**`"
 - shipped-in: `b33de2c75703875aa68347cba4cfad9b4ee99051`
-- review-state: in_review
+- review-state: done
 - review-implementer: qwen-4-max
+- review-reviewer: minimax-m3.1-flash
+- review-log: approved by minimax-m3.1-flash — verified at b33de2c75703, validate exit 0 and tests 78/78 claimed, no recorded run cited; acceptance 2/2: (1) `bun x tsc --noEmit` exits 0 (whole project) and reports no error in that file (2) exits 0 on the real workflows, and the negative proof was RUN: I copied the audit and the three workflows into an isolated tree, deleted the 'docker/**' and 'r… — Reviewed as an independent reviewer (not the implementer, qwen-4-max). Audited the slice's delivering commit b33de2c75703875aa68347cba4cfad9b4ee99051, which touches only tools/scripts/ci/workflows.script.ts, the file the slice declares.
+
+The fix is at the ROOT and not a loosening: the unchecked index reads became explicit fallbacks, the indent is read with the optional chain, and the string that was compared with a number was split into an INDEX comparison against 0 plus the text that carries the paths. The check that names the uncovered path can now actually run — which is why the negative proof below passes where the old code could not have produced it.
+
+Non-goals hold: tsconfig.json is untouched by the delivery and still carries strict:true and noUncheckedIndexedAccess; the delivery adds no `any`, no @ts-ignore and no @ts-expect-error (the only textual matches for 'any' are the words 'no `any`, no hand-written stub' inside the commit's own comment); nothing is published.
+
+No blocking finding on this slice.
 
 ### S2 — The preview's type errors are fixed with the OFFICIAL declarations
 - **Status**: review
