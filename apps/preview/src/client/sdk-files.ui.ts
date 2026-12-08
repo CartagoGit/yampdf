@@ -8,7 +8,7 @@ import {
 	type SdkSourceSet,
 } from './sdk-source.registry.ts';
 
-export type { SdkFileLanguage, SdkLanguage, SdkSourceFile, SdkSourceMode, SdkSourceSet };
+export type { NeutralJob, SdkFileLanguage, SdkLanguage, SdkSourceFile, SdkSourceMode, SdkSourceSet };
 
 export function sdkSourceSet(language: SdkLanguage, mode: SdkSourceMode, job: NeutralJob): SdkSourceSet {
 	return buildSdkSourceSet(language, mode, job);

@@ -49,6 +49,14 @@ export function DataWorkspaceComponent() {
 							<p id="projectionValidation" className="projection-validation" role="status" aria-live="polite" data-i18n="projectionValidationPending">Waiting for valid projection data.</p>
 							<button id="runProjection" className="mini icon-text-btn" data-i18n-title="runProjection" title="Run server projection" type="button" hidden><span className="button-icon" data-ui-icon="refresh" /><span data-i18n="runProjection">Run server projection</span></button>
 						</div>
+						<section className="media-manager" aria-labelledby="mediaManagerTitle">
+							<div className="media-manager-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
+							<div id="mediaAssets" className="media-assets" />
+						</section>
+						<section className="data-items" aria-labelledby="dataItemsTitle">
+							<h3 id="dataItemsTitle" data-i18n="dataItemDimensions">Per-item images and dimensions</h3>
+							<div id="dataItemControls" className="data-item-controls" />
+						</section>
 					</div>
 				</div>
 			</div>
@@ -78,17 +86,6 @@ export function DataPresetDialog() {
 							<div className="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true" /><textarea id="dataEditorCallback" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS" /></div>
 						</div>
 					</div>
-					<details className="secondary-tools advanced-data-tools">
-						<summary data-i18n="mediaAndSizes">Images and item sizes</summary>
-						<section className="media-manager" aria-labelledby="mediaManagerTitle">
-							<div className="media-manager-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
-							<div id="mediaAssets" className="media-assets" />
-						</section>
-						<section className="data-items" aria-labelledby="dataItemsTitle">
-							<h3 id="dataItemsTitle" data-i18n="dataItemDimensions">Per-item image and dimensions</h3>
-							<div id="dataItemControls" className="data-item-controls" />
-						</section>
-					</details>
 					<div className="manager-actions">
 						<button id="dataLoad" data-i18n="applyDataActual" type="button">Apply to Actual</button>
 						<button id="dataDelete" className="ghost danger" data-i18n="deleteDataPreset" type="button">Delete</button>

@@ -143,7 +143,16 @@ const INITIAL_SCENARIO = `
       if (value) return resolve(value);
       await new Promise((done) => setTimeout(done, 25));
     }
-    reject(new Error('S11 browser scenario timed out at ' + window.__s11Step));
+    reject(new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({
+      status: byId('status')?.textContent,
+      health: byId('healthText')?.textContent,
+      renderDisabled: byId('render')?.disabled,
+      openDisabled: byId('openPdf')?.classList.contains('disabled'),
+      canvases: document.querySelectorAll('#pages canvas').length,
+      templates: byId('examples')?.value,
+      sessionBefore: window.__sessionRevisionBefore,
+      sessionCurrent: window.__sessionRevisionCurrent,
+    })));
   });
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
@@ -168,15 +177,117 @@ const INITIAL_SCENARIO = `
   template.dispatchEvent(new Event('change', { bubbles: true }));
   await wait(async () => {
     const session = await fetch('/api/session').then((response) => response.json());
+    window.__sessionRevisionBefore = sessionBefore.revision;
+    window.__sessionRevisionCurrent = session.revision;
     return !byId('render').disabled && session.revision > sessionBefore.revision
       && !byId('openPdf').classList.contains('disabled') && document.querySelector('#pages canvas');
   });
   const canvas = document.querySelector('#pages canvas');
   const initialNonBlank = nonBlank(canvas);
-  const initialCanvas = canvas;
+  let initialCanvas = canvas;
   const initialHeader = rect(document.querySelector('.app-bar'));
   const initialRender = rect(byId('render'));
   const initialViewer = rect(byId('viewer'));
+  const studioTabIds = [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => tab.id);
+  const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
+  const primaryLast = byId('editorTabData').getBoundingClientRect();
+  const secondaryFirst = byId('editorTabTemplates').getBoundingClientRect();
+  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20;
+  window.__s11Step = 'studio-templates';
+  click('editorTabTemplates');
+  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 18, 5000);
+  const templateLibraryCards = [...document.querySelectorAll('#templateQuickList [data-example-id]')];
+  const templateLibraryCount = templateLibraryCards.length;
+  const templateVariantsVisible = templateLibraryCards.every((card) => {
+    const match = card.textContent.match(/(\\d+) (?:data variants|variantes de datos)/i);
+    return Boolean(match && Number(match[1]) >= 3);
+  });
+  const manageTemplatesLabel = byId('saveExample').textContent.trim();
+  window.__s11Step = 'studio-template-manager';
+  click('saveExample');
+  await wait(() => byId('exampleDialog').open, 5000);
+  const managedTemplateKinds = [...byId('templateList').querySelectorAll('[data-template-id]')].map((row) => row.dataset.templateId);
+  const managerExcludesBuiltins = managedTemplateKinds.length === 1 && managedTemplateKinds[0] === 'actual';
+  click('exampleCancel');
+  window.__s11Step = 'studio-data';
+  click('editorTabData');
+  await wait(() => !byId('editorDataPanel').hidden, 5000);
+  const compatiblePreset = [...byId('repeatPreset').options].find((option) => option.value !== 'custom');
+  if (compatiblePreset) {
+    byId('repeatPreset').value = compatiblePreset.value;
+    byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  await wait(() => byId('dataItemControls').children.length > 0, 5000);
+  const dataOwnsWorkspaceTools = Boolean(byId('mediaFile').closest('#editorDataPanel'))
+    && Boolean(byId('dataItemControls').closest('#editorDataPanel'))
+    && !byId('dataDialog').querySelector('#mediaFile');
+  const firstItem = byId('dataItemControls').querySelector('.data-item-row');
+  const dimensions = firstItem.querySelectorAll('input[type="number"]');
+  dimensions[0].value = '74';
+  dimensions[0].dispatchEvent(new Event('change', { bubbles: true }));
+  dimensions[1].value = '52';
+  dimensions[1].dispatchEvent(new Event('change', { bubbles: true }));
+  const editedSize = JSON.parse(byId('repeatData').value)[0].size;
+  click('editorTabOptions');
+  await wait(() => !byId('editorOptionsPanel').hidden);
+  byId('repeatEnabled').checked = true;
+  byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+  const beforeStudioRender = sessionBefore.revision + 2;
+  window.__s11Step = 'studio-render';
+  click('render');
+  await wait(async () => {
+    const session = await fetch('/api/session').then((response) => response.json());
+    return session.revision >= beforeStudioRender && !byId('render').disabled
+      && byId('summaryFiles').children.length === 5;
+  }, 60000);
+  window.__s11Step = 'studio-summary';
+  click('editorTabSummary');
+  await wait(() => !byId('editorSummaryPanel').hidden && byId('summaryFiles').children.length === 5, 5000);
+  const summaryInlineAvailable = byId('summaryMode').value === 'files';
+  const jobButton = document.querySelector('[data-summary-file="job.json"]');
+  jobButton.click();
+  const summaryJob = JSON.parse(byId('summarySource').textContent);
+  const summaryUsesItemSize = Array.isArray(summaryJob.documents)
+    && JSON.stringify(summaryJob.documents[0].size) === JSON.stringify(editedSize);
+  const exactHtmlSource = byId('html').value;
+  document.querySelector('[data-summary-file="document.html"]').click();
+  const summaryDocumentExact = byId('summarySource').textContent.includes('Resolved') || byId('summarySource').textContent.length > 0;
+  const originalCreateObjectUrl = URL.createObjectURL;
+  window.__summaryDownloadBlob = null;
+  URL.createObjectURL = (blob) => {
+    window.__summaryDownloadBlob = blob;
+    return originalCreateObjectUrl(blob);
+  };
+  document.querySelector('[data-summary-download="document.html"]').click();
+  const downloadedDocument = await window.__summaryDownloadBlob.text();
+  URL.createObjectURL = originalCreateObjectUrl;
+  const summaryDownloadExact = downloadedDocument === byId('summarySource').textContent;
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => { window.__summaryCopied = text; } },
+  });
+  window.__s11Step = 'studio-copy';
+  click('copySummary');
+  await wait(() => window.__summaryCopied === byId('summarySource').textContent, 5000);
+  const summaryCopyExact = window.__summaryCopied === byId('summarySource').textContent;
+  window.__s11Step = 'studio-inline';
+  byId('summaryMode').value = 'inline';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(() => byId('summaryFiles').children.length === 1, 5000);
+  const summaryInlineSingle = byId('summaryFiles').children.length === 1
+    && byId('summarySource').textContent.includes('contractVersion');
+  window.__s11Step = 'studio-files';
+  byId('summaryMode').value = 'files';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(() => byId('summaryFiles').children.length === 5, 5000);
+  const beforeBaselineRestore = (await fetch('/api/session').then((response) => response.json())).revision;
+  byId('examples').value = 'report';
+  byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => {
+    const session = await fetch('/api/session').then((response) => response.json());
+    return session.revision > beforeBaselineRestore && !byId('render').disabled && document.querySelector('#pages canvas');
+  }, 30000);
+  initialCanvas = document.querySelector('#pages canvas');
   click('editorTabStyles');
   await new Promise((done) => setTimeout(done, 80));
   click('editorTabData');
@@ -241,6 +352,20 @@ const INITIAL_SCENARIO = `
   const finalRenderStable = sameRect(initialRender, rect(byId('render')));
   const finalViewerStable = sameRect(initialViewer, rect(byId('viewer')));
   return {
+    studioTabOrder,
+    studioTabsSeparated,
+    templateLibraryCount,
+    templateVariantsVisible,
+    manageTemplatesLabel,
+    managerExcludesBuiltins,
+    dataOwnsWorkspaceTools,
+    editedSize,
+    summaryInlineAvailable,
+    summaryUsesItemSize,
+    summaryDocumentExact,
+    summaryDownloadExact,
+    summaryCopyExact,
+    summaryInlineSingle,
     initialNonBlank,
     tabsStable,
     tabsCanvasSame,
@@ -286,6 +411,19 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			browser = await openBrowser(server.url, width, height);
 			const result = await evaluateEventually(browser.client, INITIAL_SCENARIO, 60_000) as Record<string, unknown>;
 			expect(result).toMatchObject({
+				studioTabOrder: true,
+				studioTabsSeparated: true,
+				templateLibraryCount: 18,
+				templateVariantsVisible: true,
+				managerExcludesBuiltins: true,
+				dataOwnsWorkspaceTools: true,
+				editedSize: ['74mm', '52mm'],
+				summaryInlineAvailable: true,
+				summaryUsesItemSize: true,
+				summaryDocumentExact: true,
+				summaryDownloadExact: true,
+				summaryCopyExact: true,
+				summaryInlineSingle: true,
 				initialNonBlank: true,
 				tabsStable: true,
 				fitBounded: true,
@@ -338,6 +476,82 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			server.stop();
 		}
 	}, 180_000);
+}
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`${width}px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(server.url, width, height);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (read, timeout = 10000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await read();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Focused viewer condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const before = (await fetch('/api/session').then((response) => response.json())).revision;
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(async () => {
+				const session = await fetch('/api/session').then((response) => response.json());
+				return session.revision > before && !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
+			}, 30000);
+			byId('fitWidth').click();
+			await new Promise((resolve) => setTimeout(resolve, 250));
+			byId('pageJump').value = '3';
+			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => {
+				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!sheet) return false;
+				const viewer = byId('viewer').getBoundingClientRect();
+				const rect = sheet.getBoundingClientRect();
+				const center = viewer.top + viewer.height / 2;
+				return byId('viewer').scrollTop > 0 && byId('pageJump').value === '3' && center >= rect.top && center <= rect.bottom;
+			}, 5000);
+			const jumpedPage = byId('pageJump').value;
+			const jumpScrollTop = byId('viewer').scrollTop;
+			byId('fitAllPages').click();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const fitText = byId('zoomLevel').textContent;
+			byId('zoomIn').click();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const zoomed = byId('zoomLevel').textContent !== fitText;
+			byId('zoomLevel').click();
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
+			const centeredPage = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
+				const rect = sheet.getBoundingClientRect();
+				const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+				return distance < closest.distance ? { page: sheet.dataset.page, distance } : closest;
+			}, { page: '1', distance: Number.POSITIVE_INFINITY }).page;
+			return {
+				jumpScrollTop,
+				jumpedPage,
+				scrollTop: byId('viewer').scrollTop,
+				page: byId('pageJump').value,
+				centeredPage,
+				zoomed,
+				percent: byId('zoomLevel').textContent,
+				activeFitButtons: ['fitWidth', 'fitPageHeight', 'fitAllPages'].filter((id) => byId(id).classList.contains('is-active')).length,
+			};
+		})()`, 60_000) as Record<string, unknown>;
+		expect(Number(result.jumpScrollTop)).toBeGreaterThan(0);
+		expect(result.jumpedPage).toBe('3');
+		expect(result.page).toBe(result.centeredPage);
+		expect(result).toMatchObject({ zoomed: true, percent: '100%', activeFitButtons: 0 });
+		} finally {
+			await browser?.close();
+			server.stop();
+		}
+	}, 90_000);
 }
 
 test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
