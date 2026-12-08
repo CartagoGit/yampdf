@@ -58,6 +58,11 @@ pub struct RenderOptions {
     /// Page margin in mm (None = no margin).
     pub margin_mm: Option<f64>,
     pub js: bool,
+    /// Whether the document may reach the NETWORK. False by default: the
+    /// threat model says the network is disabled unless authorized, and a
+    /// document that names an external URL must not make the machine
+    /// contact it (an exfiltration channel and an SSRF primitive).
+    pub network: bool,
     pub wait_for_network: bool,
 }
 
@@ -373,6 +378,23 @@ impl RenderSession {
         let (target_id, session_id) = self.reusable_target.clone().unwrap();
         let result = (|| -> Result<Vec<u8>, YamPdfError> {
             self.send("Emulation.setScriptExecutionDisabled", json!({"value": !opts.js}), Some(&session_id))?;
+            // The network is disabled unless the job authorizes it, and the
+            // blocking goes in BEFORE the navigation so the very first
+            // request cannot escape. The local schemes are deliberately not
+            // blocked: the document itself is navigated to as a file, and a
+            // data: resource is part of the document rather than of the
+            // network — blocking them would break every render.
+            //
+            // This is the CDP half of the threat model's promise; the
+            // process/OS isolation it also asks for is separate work.
+            if !opts.network {
+                self.send("Network.enable", json!({}), Some(&session_id))?;
+                self.send(
+                    "Network.setBlockedURLs",
+                    json!({"urls": ["http://*", "https://*", "ws://*", "wss://*", "ftp://*"]}),
+                    Some(&session_id),
+                )?;
+            }
             self.send("Page.navigate", json!({"url": format!("file://{}", html_path.display())}), Some(&session_id))?;
             self.wait_lifecycle(&["load"], &session_id, "load")?;
             if opts.wait_for_network {
@@ -772,6 +794,7 @@ pub fn render_options(job: &RenderJob) -> Result<RenderOptions, YamPdfError> {
         size_mm: mm,
         margin_mm: margin,
         js: job.js,
+        network: job.network,
         wait_for_network: job.wait_for_network,
     })
 }

@@ -80,6 +80,12 @@ fn the_engine_is_found_while_it_renders() {
         "html": html,
         "size": ["100mm", "50mm"],
         "waitForNetwork": true,
+        // This spec needs the render to HANG on the network, so the network
+        // must be reachable: with it blocked the requests never leave and
+        // the render finishes at once — there would be no engine running to
+        // find. The opt-in is the point: a job that wants the network asks
+        // for it.
+        "network": true,
     }))
     .expect("the job must be valid");
     let Job::Render(job) = job else { panic!("expected a render job") };
