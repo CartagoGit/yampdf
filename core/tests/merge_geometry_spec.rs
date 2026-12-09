@@ -8,7 +8,7 @@
 //! cargo test --release --test merge_geometry_spec -- --test-threads=1
 use lopdf::{Dictionary, Document, Object, Stream};
 
-use yampdf::pdf_service::{inspect, merge};
+use yampdf::pdf_service::{inspect, merge, merge_bytes};
 
 /// A one-page PDF whose geometry lives on the PAGE TREE.
 ///
@@ -162,4 +162,66 @@ fn a_plain_page_merges_as_before() {
     let (w, h) = merged_box(&merged);
     assert!((w - 100.0).abs() < 0.5, "the declared width must survive: {w}");
     assert!((h - 50.0).abs() < 0.5, "the declared height must survive: {h}");
+}
+
+#[test]
+fn borrowed_and_owned_merge_keep_the_same_inherited_geometry_and_resources() {
+    let source = page_with_inherited_geometry(
+        Some(90),
+        Some((60.0, 20.0)),
+        None,
+        None,
+    );
+    let mut document = Document::load_mem(&source).expect("load the geometry fixture");
+    let font_id = document.new_object_id();
+    document.objects.insert(
+        font_id,
+        Object::Dictionary(Dictionary::from_iter([
+            ("Type", Object::Name(b"Font".to_vec())),
+            ("Subtype", Object::Name(b"Type1".to_vec())),
+            ("BaseFont", Object::Name(b"Helvetica".to_vec())),
+        ])),
+    );
+    let page_id = *document.get_pages().values().next().expect("one page");
+    let pages_id = document
+        .get_object(page_id)
+        .and_then(Object::as_dict)
+        .and_then(|page| page.get(b"Parent"))
+        .and_then(Object::as_reference)
+        .expect("page parent");
+    let pages = document
+        .get_object_mut(pages_id)
+        .and_then(Object::as_dict_mut)
+        .expect("pages dictionary");
+    pages.set("UserUnit", Object::Real(2.0));
+    pages.set(
+        "Resources",
+        Object::Dictionary(Dictionary::from_iter([(
+            "Font",
+            Object::Dictionary(Dictionary::from_iter([(
+                "F1",
+                Object::Reference(font_id),
+            )])),
+        )])),
+    );
+    let mut source = Vec::new();
+    document.save_to(&mut source).expect("save the enriched fixture");
+
+    let owned = merge(&[source.clone()], "merge").expect("owned merge");
+    let borrowed = merge_bytes(&[source.as_slice()], "merge").expect("borrowed merge");
+    assert_eq!(borrowed, owned);
+    assert_eq!(merged_box(&borrowed), merged_box(&owned));
+
+    let page = merged_page(&borrowed);
+    assert_eq!(page.get(b"Rotate").and_then(Object::as_i64).ok(), Some(90));
+    assert!(page.get(b"CropBox").is_ok());
+    assert!(matches!(
+        page.get(b"UserUnit"),
+        Ok(Object::Real(value)) if (f64::from(*value) - 2.0).abs() < 0.001
+    ));
+    let resources = page
+        .get(b"Resources")
+        .and_then(Object::as_dict)
+        .expect("materialized resources");
+    assert!(resources.get(b"Font").is_ok());
 }

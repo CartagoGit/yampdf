@@ -3,7 +3,7 @@
 //! in-process); the oracle (qpdf via toolbox) runs only in the TS harness.
 //! cargo test --release -- --test-threads=1
 
-use yampdf::pdf_service::{inspect, merge, split};
+use yampdf::pdf_service::{inspect, merge, merge_bytes, split};
 use yampdf::render_json;
 use yampdf::save_service::{save, SaveOptions};
 use serde_json::json;
@@ -31,6 +31,12 @@ fn merge_mixed_sizes_preserves_boxes_and_order() {
     let a = render("<style>@page{size:100mm 50mm;margin:0}</style><h1>label</h1>", json!(["100mm","50mm"]));
     let b = render("<style>@page{size:A4;margin:20mm}</style><h1>doc</h1>", json!("A4"));
     let merged = merge(&[a.clone(), b.clone(), a.clone()], "merge").unwrap();
+    let borrowed = merge_bytes(
+        &[a.as_slice(), b.as_slice(), a.as_slice()],
+        "merge",
+    )
+    .unwrap();
+    assert_eq!(borrowed, merged, "binary merge must retain path/qpdf parity");
     let info = inspect(&merged, "inspect").unwrap();
     assert_eq!(info.pages, 3);
     assert!((info.boxes_mm[0].0 - 100.0).abs() < 0.5);

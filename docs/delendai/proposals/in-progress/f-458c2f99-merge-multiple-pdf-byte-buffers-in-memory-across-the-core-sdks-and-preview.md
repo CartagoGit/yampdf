@@ -2,12 +2,16 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
+last-transition-id: f62b1a72-2057-47e1-9832-563a3dc642d7
+last-correlation-id: f62b1a72-2057-47e1-9832-563a3dc642d7
+last-transition-from: ready
+last-transition-at: 2026-12-09T20:14:50.343Z
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
@@ -78,6 +82,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd core && cargo test --release --test merge_binary_spec -- --test-threads=1` exits 0 and proves truncated, non-PDF and encrypted input fail with PDF_INVALID plus the exact zero-based input index, return no PDF and make no temporary-file syscall."
   - "`cd core && cargo test --release --test merge_geometry_spec --test pdf_parity_spec -- --test-threads=1` exits 0 and proves the binary merge path preserves the existing path merge's page boxes, rotations, UserUnit, CropBox, resources and qpdf-parity behavior."
   - "`cd core && cargo test --release -- --test-threads=1` exits 0."
+- ledger: {"activeMs":524055,"agent":"mai-code-2","at":"2026-12-09T20:15:17.055Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-458c2f99-S1/merge-multiple-pdf-byte-buffers-in-memory-across","wallMs":524055}
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
 - **Status**: pending
