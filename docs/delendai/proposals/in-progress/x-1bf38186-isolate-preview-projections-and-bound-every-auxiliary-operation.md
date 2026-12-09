@@ -63,6 +63,7 @@ Current server projection code copies all of process.env into Bun, Python and PH
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves an unavailable container makes every server projection runtime fail RUNTIME_UNAVAILABLE rather than use a host fallback."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves request, source, decoded output, wall-time, memory, process, CPU and network policies have finite values and reject omitted/over-limit input."
   - "`bun run validate` exits 0 and the threat model explicitly distinguishes container controls from absent OS sandbox claims."
+- ledger: {"activeMs":219316,"agent":"mai-code-2","at":"2026-12-09T21:48:04.316Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-1bf38186-S1/isolate-preview-projections-and-bound-every","wallMs":219316}
 
 ### S2 — Enforce bounded per-run containers, streams and cancellation
 - **Status**: pending
