@@ -58,7 +58,7 @@ export function nativeVersion(opts?: NativeOptions): string {
  * Returns PDF bytes; stable contract errors map to YamPdfBindingError.
  * Memory: the native buffer is copied out and freed exactly once. */
 export function renderNative(
-	job: { html?: string; htmlFile?: string; baseDir?: string; styles?: { type: 'css'; content?: string; file?: string }[]; size?: string | [string, string]; js?: boolean; waitForNetwork?: boolean },
+	job: { html?: string; htmlFile?: string; baseDir?: string; styles?: { type: 'css'; content?: string; file?: string }[]; size?: string | [string, string]; js?: boolean; network?: boolean; waitForNetwork?: boolean },
 	opts?: NativeOptions,
 ): Buffer {
 	const l = lib(opts);

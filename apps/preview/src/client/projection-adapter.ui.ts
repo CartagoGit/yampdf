@@ -24,6 +24,7 @@ export interface ProjectionDocument {
 	size?: string | [string, string];
 	margin?: string;
 	js?: boolean;
+	network?: boolean;
 	waitForNetwork?: boolean;
 }
 

@@ -11,7 +11,7 @@ export { version, type YamPdfVersion } from './version.service.ts';
 type RenderFields = {
 	html?: string; htmlFile?: string; baseDir?: string;
 	styles?: { type: 'css' | 'scss' | 'sass'; content?: string; file?: string }[];
-	size?: string | [string, string]; margin?: string; js?: boolean; waitForNetwork?: boolean;
+	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
 };
 
 /** Render one resolved HTML document to PDF bytes. */
