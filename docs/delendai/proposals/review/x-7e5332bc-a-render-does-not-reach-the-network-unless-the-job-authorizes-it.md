@@ -2,16 +2,16 @@
 id: x-7e5332bc
 title: "A render does not reach the network unless the job authorizes it"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
-last-transition-id: 9b360028-88b7-47a4-90bf-ee2755245f8b
-last-correlation-id: 9b360028-88b7-47a4-90bf-ee2755245f8b
-last-transition-from: review
-last-transition-at: 2026-12-09T08:42:34.434Z
+last-transition-id: a3eb0147-4857-4c59-9023-a1bd4faff848
+last-correlation-id: a3eb0147-4857-4c59-9023-a1bd4faff848
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T08:57:14.701Z
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
@@ -66,7 +66,7 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - shipped-in: `8359817f4d61`
 
 ### S3 — Every public TypeScript job shape exposes the network authorization field
-- **Status**: pending
+- **Status**: review
 - **Files**: `bindings/ts/src/index.ts`, `bindings/ts/src/native.client.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `new:bindings/ts/test/network-contract.spec.ts`
 - **Gate**: type
 - **Decisions**: The neutral contract field is public in every TypeScript shape that can carry a render job: render/renderBatch/repeat, native transport, preview projection documents and generated Summary jobs. The bindings stay forwarding-only and do not reinterpret the boolean. Python and PHP already accept the neutral object/array and preserve unknown declared fields, so they require conformance proof rather than an invented typed wrapper.
@@ -75,6 +75,9 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves the preview projection and generated neutral-job types include the field without adding a default that changes caller intent."
   - "`bun x tsc --noEmit` exits 0 for all public and preview TypeScript consumers."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: claude-haiku-4.5
+- shipped-in: `7c2edf2c364f`
 
 ## acceptance
 
