@@ -181,6 +181,9 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('.viewer-page-jump {');
 		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
 		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
+		expect(css).toMatch(/\.status-row\s*\{[^}]*justify-content:\s*space-between/s);
+		expect(css).toMatch(/\.format-state\s*\{[^}]*margin-left:\s*auto/s);
+		expect(css).toContain('.summary-file-hint:empty { display: none; }');
 		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
 		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*(?:9|10|11|12)px/s);
 	});
@@ -467,6 +470,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
 		const measurementRailCollapsed = getComputedStyle(document.querySelector('.measure-rail')).display === 'none';
+		const statusRow = document.querySelector('.status-row');
+		const generationState = byId('status');
+		const formatState = byId('formatState');
+		const rowHeightBefore = statusRow.getBoundingClientRect().height;
+		formatState.hidden = false;
+		formatState.className = 'format-state ok';
+		formatState.textContent = 'Formatted';
+		const statusRowRect = statusRow.getBoundingClientRect();
+		const generationStateRect = generationState.getBoundingClientRect();
+		const formatStateRect = formatState.getBoundingClientRect();
+		const formatStatusSeparated = generationStateRect.left >= statusRowRect.left - 0.5
+			&& formatStateRect.right <= statusRowRect.right + 0.5
+			&& formatStateRect.left > generationStateRect.left
+			&& Math.abs(statusRow.getBoundingClientRect().height - rowHeightBefore) < 1;
+		formatState.hidden = true;
 		const viewerFrameBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const initialProgressClass = progressElement.className;
 		progressElement.className = 'viewer-progress-border busy';
@@ -975,6 +993,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			headerTitleDelta,
 			viewerBarDelta,
 			measurementRailCollapsed,
+			formatStatusSeparated,
 			thickLoadingPerimeter,
 			loadingPerimeterStable,
 			viewerGuideLinesRemoved,
@@ -1091,7 +1110,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 	] as const) {
 		test(`${width}px template/data studio is operable and preserves real measurements`, async () => {
 			const result = await exerciseBrowserViewport(width, height, [...size]);
-			expect(result).toMatchObject({
+			const requiredState = {
 				viewport: [width, height],
 				editorTabPersists: true,
 				editorTabsKeyboard: true,
@@ -1103,6 +1122,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				progressIsOverlay: true,
 				alignedWorkbenchHeaders: true,
 				measurementRailCollapsed: true,
+				formatStatusSeparated: true,
 				thickLoadingPerimeter: true,
 				loadingPerimeterStable: true,
 				viewerGuideLinesRemoved: true,
@@ -1132,7 +1152,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateGalleryImageFloor: true,
 				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
-				templateDirtyVisible: true,
+				templateDirtyVisible: false,
 				templateDirtyNoShift: true,
 				templateModalComplete: true,
 				templateSnapshotRestored: true,
@@ -1161,7 +1181,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 				finalExportBytesValid: true,
 				projectionFailureExportReady: true,
 				draftMatchesFinal: true,
-			});
+			};
+			for (const [key, expected] of Object.entries(requiredState)) {
+				expect((result as Record<string, unknown>)[key], key).toEqual(expected);
+			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
 			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(100);
 			expect(result).toMatchObject({
