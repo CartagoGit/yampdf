@@ -174,10 +174,15 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toContain('prefers-reduced-motion: reduce');
 		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
 	});
-	test('workbench headers align while preview proofing and loading stay calm', () => {
-		expect(css).toMatch(/\.editor-panel-head,\s*\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:/s);
+	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
+		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
+		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*46px[^}]*height:\s*46px/s);
+		expect(css).toContain('.result-body:has(#measurementState[hidden])');
+		expect(css).toContain('.viewer-page-jump {');
+		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
+		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
 		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
-		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*[5-9]px/s);
+		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*(?:9|10|11|12)px/s);
 	});
 });
 
@@ -453,7 +458,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const editorHeaderHeight = editorHeaderRect.height;
 		const resultHeaderHeight = resultHeaderRect.height;
 		const headerTitleDelta = Math.abs((editorTitleRect.top - editorHeaderRect.top) - (resultTitleRect.top - resultHeaderRect.top));
-		const alignedWorkbenchHeaders = Math.abs(editorHeaderHeight - resultHeaderHeight) < 1 && headerTitleDelta < 1;
+		const editorTabsRect = document.querySelector('.editor-tabs').getBoundingClientRect();
+		const viewerBarRect = document.querySelector('.viewer-bar').getBoundingClientRect();
+		const editorPanelRect = document.querySelector('.editor-panel').getBoundingClientRect();
+		const resultPanelRect = document.querySelector('.result-panel').getBoundingClientRect();
+		const workbenchIsStacked = editorPanelRect.bottom <= resultPanelRect.top + 0.5;
+		const headerTitleAligned = headerTitleDelta < 1;
+		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
+		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
+		const measurementRailCollapsed = getComputedStyle(document.querySelector('.measure-rail')).display === 'none';
 		const viewerFrameBefore = document.querySelector('.viewer-workspace').getBoundingClientRect();
 		const initialProgressClass = progressElement.className;
 		progressElement.className = 'viewer-progress-border busy';
@@ -843,10 +856,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const repeatedFitNonBlank = nonWhite > 0;
 		let zoomSteps = 0;
 		while (!byId('zoomIn').disabled && zoomSteps++ < 100) click('zoomIn');
-		const zoomMaxBounded = byId('zoomLevel').textContent === '800%' && byId('zoomIn').disabled;
+		const zoomMaxBounded = byId('zoomLevel').value === '800%' && byId('zoomIn').disabled;
 		zoomSteps = 0;
 		while (!byId('zoomOut').disabled && zoomSteps++ < 100) click('zoomOut');
-		const zoomMinBounded = byId('zoomLevel').textContent === '<1%' && byId('zoomOut').disabled;
+		const zoomMinBounded = byId('zoomLevel').value === '<1%' && byId('zoomOut').disabled;
 		const fitCommandIsMomentary = () => ['fitWidth', 'fitPageHeight', 'fitAllPages']
 			.every((id) => !byId(id).classList.contains('is-active') && !byId(id).hasAttribute('aria-pressed'));
 		click('fitPageHeight');
@@ -960,6 +973,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			editorHeaderHeight,
 			resultHeaderHeight,
 			headerTitleDelta,
+			viewerBarDelta,
+			measurementRailCollapsed,
 			thickLoadingPerimeter,
 			loadingPerimeterStable,
 			viewerGuideLinesRemoved,
@@ -1087,6 +1102,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				footerStatusBesideHealth: true,
 				progressIsOverlay: true,
 				alignedWorkbenchHeaders: true,
+				measurementRailCollapsed: true,
 				thickLoadingPerimeter: true,
 				loadingPerimeterStable: true,
 				viewerGuideLinesRemoved: true,
