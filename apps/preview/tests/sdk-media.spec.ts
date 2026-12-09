@@ -135,8 +135,11 @@ describe('SDK source sets', () => {
 			expect(inline.files[0]!.path).toBe(inline.entrypoint);
 			expect(inline.files[0]!.content.length).toBeGreaterThan(80);
 			const external = entrypoint(language, 'files');
-			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json']);
-			expect(JSON.parse(external.files[1]!.content)).toEqual(RENDER_JOB);
+			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json', 'document.html', 'styles.css', 'data.json']);
+			expect(JSON.parse(external.files.find((file) => file.path === 'job.json')!.content)).toEqual(RENDER_JOB);
+			expect(external.files.find((file) => file.path === 'document.html')!.content).toBe(RENDER_JOB.html!);
+			expect(external.files.find((file) => file.path === 'styles.css')!.content).toBe((RENDER_JOB.styles?.[0] as { content: string }).content);
+			expect(JSON.parse(external.files.find((file) => file.path === 'data.json')!.content)).toEqual([]);
 			if (language === 'web-ts' || language === 'web-js') {
 				expect(external.files[0]!.content).toContain("fetch('/api/render'");
 				expect(external.setup[0]).toContain('local HTTP preview');

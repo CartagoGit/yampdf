@@ -105,22 +105,35 @@ export interface PreviewServer {
 	stop(): void;
 }
 
+interface SessionGeneration {
+	byteLength: number;
+	renderDurationMs: number;
+	sourceRenderCount: number;
+	finalPageCount: number;
+	publicationId: string;
+}
+
 /** Last rendered PDF, in memory only (explicit save required to persist). */
 interface Session {
 	revision: number;
 	pdf: Buffer | null;
 	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+	job: Record<string, unknown> | null;
+	generation: SessionGeneration | null;
 }
 interface StagedSession {
 	pdf: Buffer;
 	info: NonNullable<Session['info']>;
+	job: Record<string, unknown>;
+	renderDurationMs: number;
 	createdAt: number;
 }
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	ensureNative(); // build the Rust core on demand (single deployable command)
-	const session: Session = { revision: 0, pdf: null, info: null };
+	const session: Session = { revision: 0, pdf: null, info: null, job: null, generation: null };
 	const stagedSessions = new Map<string, StagedSession>();
+	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
 
@@ -201,7 +214,9 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	/** Inspect PDF bytes through the Rust worker (staged under the repo cache so
 	 * the path is stable); measurements never leave the machine. */
 	function inspectPdf(pdf: Buffer): NonNullable<Session['info']> {
-		const dir = mkdtempSync(join(ROOT, '.cache/yampdf/preview-inspect-'));
+		const cache = join(ROOT, '.cache/yampdf');
+		mkdirSync(cache, { recursive: true });
+		const dir = mkdtempSync(join(cache, 'preview-inspect-'));
 		try {
 			const path = join(dir, 'session.pdf');
 			writeFileSync(path, pdf);
@@ -211,10 +226,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	function inspectSession(): Session['info'] {
 		return session.pdf ? inspectPdf(session.pdf) : null;
 	}
-	function stageSession(pdf: Buffer): { token: string; info: NonNullable<Session['info']> } {
+	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
+		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
+	}
+	function sourceRenderCount(job: Record<string, unknown>): number {
+		if (job.operation === 'repeat') return 1;
+		if (job.operation === 'renderBatch' && Array.isArray(job.documents)) return job.documents.length;
+		return 1;
+	}
+	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: NonNullable<Session['info']> } {
 		const token = randomUUID();
 		const info = inspectPdf(pdf);
-		stagedSessions.set(token, { pdf, info, createdAt: Date.now() });
+		stagedSessions.set(token, { pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now() });
+		latestStagedToken = token;
 		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
 		while (stagedSessions.size > 4 && oldest.length > 0) {
 			const expired = oldest.shift();
@@ -226,11 +250,24 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
+		if (token !== latestStagedToken) {
+			stagedSessions.delete(token);
+			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
+		}
 		stagedSessions.delete(token);
+		latestStagedToken = null;
 		session.pdf = staged.pdf;
 		session.info = staged.info;
+		session.job = cloneJob(staged.job);
 		session.revision++;
-		return json({ ok: true, revision: session.revision, info: session.info });
+		session.generation = {
+			byteLength: staged.pdf.byteLength,
+			renderDurationMs: staged.renderDurationMs,
+			sourceRenderCount: sourceRenderCount(staged.job),
+			finalPageCount: staged.info.pages,
+			publicationId: `session-${session.revision}-${token.slice(0, 8)}`,
+		};
+		return json({ ok: true, revision: session.revision, info: session.info, job: session.job, generation: session.generation });
 	}
 
 	const server = Bun.serve({
@@ -338,6 +375,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
+					const generationStartedAt = performance.now();
 					const result = await executeServerProjection({
 						runtime,
 						code: body.code,
@@ -346,20 +384,35 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
 					});
+					const renderDurationMs = Math.max(0, Math.round(performance.now() - generationStartedAt));
+					const pdf = Buffer.from(result.pdfBase64, 'base64');
 					const final = body.final === true;
 					let revision: number | undefined;
 					let stagedToken: string | undefined;
 					let info: Session['info'] = null;
 					if (body.stageFinal === true) {
-						const staged = stageSession(Buffer.from(result.pdfBase64, 'base64'));
+						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs);
 						stagedToken = staged.token;
 						info = staged.info;
 					} else if (final) {
-						session.pdf = Buffer.from(result.pdfBase64, 'base64');
-						session.info = inspectSession();
+						stagedSessions.clear();
+						latestStagedToken = null;
+						session.pdf = pdf;
+						const publishedInfo = inspectPdf(pdf);
+						session.info = publishedInfo;
+						session.job = cloneJob(result.job as unknown as Record<string, unknown>);
 						session.revision++;
+						session.generation = {
+							byteLength: pdf.byteLength,
+							renderDurationMs,
+							sourceRenderCount: sourceRenderCount(session.job),
+							finalPageCount: publishedInfo.pages,
+							publicationId: `session-${session.revision}-direct`,
+						};
 						revision = session.revision;
 						info = session.info;
+					} else {
+						info = inspectPdf(pdf);
 					}
 					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
 				}
@@ -385,37 +438,65 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				}
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;
-					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					const pdf = nativeExecute(canonicalJob);
+					const info = inspectPdf(pdf);
 					return new Response(new Uint8Array(pdf), {
-						headers: { 'content-type': 'application/pdf', 'cache-control': 'no-store', 'x-yampdf-draft': '1' },
+						headers: {
+							'content-type': 'application/pdf',
+							'cache-control': 'no-store',
+							'x-yampdf-draft': '1',
+							'x-yampdf-pages': String(info.pages),
+						},
 					});
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
 					const job = await req.json() as Record<string, unknown>;
-					const pdf = nativeExecute({ ...job, contractVersion: 0, operation: job.operation ?? 'render' });
+					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					const generationStartedAt = performance.now();
+					const pdf = nativeExecute(canonicalJob);
+					const renderDurationMs = Math.max(0, Math.round(performance.now() - generationStartedAt));
 					if (url.searchParams.get('staged') === '1') {
-						const staged = stageSession(pdf);
+						const staged = stageSession(pdf, canonicalJob, renderDurationMs);
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
 							'x-yampdf-pages': String(staged.info.pages),
 							'x-yampdf-staged-token': staged.token,
 						} });
 					}
+					stagedSessions.clear();
+					latestStagedToken = null;
 					session.pdf = pdf;
-					session.info = inspectSession();
+					const publishedInfo = inspectPdf(pdf);
+					session.info = publishedInfo;
+					session.job = cloneJob(canonicalJob);
 					session.revision++;
+					session.generation = {
+						byteLength: pdf.byteLength,
+						renderDurationMs,
+						sourceRenderCount: sourceRenderCount(session.job),
+						finalPageCount: publishedInfo.pages,
+						publicationId: `session-${session.revision}-direct`,
+					};
 					return new Response(new Uint8Array(pdf), { headers: {
 						'content-type': 'application/pdf',
-						'x-yampdf-pages': String(session.info?.pages ?? 0),
+						'x-yampdf-pages': String(publishedInfo.pages),
 						'x-yampdf-revision': String(session.revision),
 					} });
+				}
+				if (url.pathname === '/api/session/stage' && req.method === 'GET') {
+					const token = url.searchParams.get('token');
+					if (!token) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged token is required' }, 400);
+					const staged = stagedSessions.get(token);
+					if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged PDF is no longer available' }, 409);
+					return json({ ok: true, info: staged.info, job: staged.job, renderDurationMs: staged.renderDurationMs });
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
 					const body = await req.json() as { token?: unknown };
 					return commitSession(body.token);
 				}
 				if (url.pathname === '/api/session') {
-					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info });
+					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info, job: session.job, generation: session.generation });
 				}
 				if (url.pathname === '/api/inspect') {
 					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
