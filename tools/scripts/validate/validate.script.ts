@@ -8,6 +8,8 @@
 //  4. Every proposal markdown carries id/status frontmatter.
 //  5. English-only rule stated in policy and agent files.
 //  6. Tools convention: no .sh/.mjs tools outside documented necessity exceptions.
+//  7. Repository layout: apps own manifests, libraries have no commands,
+//     and app imports do not depend on repository tools.
 // When product code lands, this gate grows real typecheck/test steps; until
 // then it must never claim to test code that does not exist.
 import { spawnSync } from 'node:child_process';
@@ -149,6 +151,57 @@ function walkFiles(dir: string, acc: string[] = []): string[] {
 		else acc.push(path);
 	}
 	return acc;
+}
+
+function checkRepositoryLayout(): void {
+	const startFailures = failures.length;
+	const appsDir = join(root, 'apps');
+	if (!existsSync(appsDir)) fail('apps/', 'application directory is missing');
+	else {
+		for (const app of readdirSync(appsDir).filter((name) => !name.startsWith('.'))) {
+			const appRoot = join(appsDir, app);
+			if (!statSync(appRoot).isDirectory()) continue;
+			const label = `apps/${app}`;
+			const manifestPath = join(appRoot, 'package.json');
+			if (!existsSync(manifestPath)) {
+				fail(label, 'missing package.json; every app must declare @yampdf/<name>');
+				continue;
+			}
+			try {
+				const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: unknown };
+				if (typeof manifest.name !== 'string' || !manifest.name.startsWith('@yampdf/')) {
+					fail(label, `package.json name must start with @yampdf/ (found ${JSON.stringify(manifest.name)})`);
+				}
+			} catch (error) {
+				fail(label, `package.json does not parse: ${(error as Error).message}`);
+			}
+			for (const path of walkFiles(appRoot)) {
+				if (!/\.[cm]?[jt]sx?$/u.test(path)) continue;
+				const source = readFileSync(path, 'utf8');
+				const imports = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?|\brequire\(\s*)['"]([^'"]+)['"]/gu;
+				for (const match of source.matchAll(imports)) {
+					const specifier = match[1]!;
+					const absolute = specifier.startsWith('.') ? join(dirname(path), specifier) : join(root, specifier);
+					const target = absolute.slice(root.length + 1).replaceAll('\\', '/');
+					if (!target.startsWith('tools/')) continue;
+					if (target === 'tools/scripts/rust/native.helper.ts') continue;
+					fail(label, `${path.slice(root.length + 1)} imports ${target}; only tools/scripts/rust/native.helper.ts is temporarily allowed`);
+				}
+			}
+		}
+	}
+	const librariesDir = join(root, 'libs');
+	if (existsSync(librariesDir)) {
+		for (const library of readdirSync(librariesDir).filter((name) => !name.startsWith('.'))) {
+			const libraryRoot = join(librariesDir, library);
+			if (!statSync(libraryRoot).isDirectory()) continue;
+			for (const path of walkFiles(libraryRoot)) {
+				if (!path.endsWith('.script.ts')) continue;
+				fail(`libs/${library}`, `${path.slice(root.length + 1)} is a command; libraries cannot contain *.script.ts`);
+			}
+		}
+	}
+	if (failures.length === startFailures) ok('repository layout: apps, libraries and app imports follow the ownership rules');
 }
 
 function checkToolsConvention(): void {
@@ -610,6 +663,7 @@ const steps: Record<string, () => void> = {
 	language: checkEnglishRule,
 	config: checkConfig,
 	proposals: checkProposals,
+	layout: checkRepositoryLayout,
 	tools: checkToolsConvention,
 	bindingPaths: checkCrossLanguagePaths,
 	dependabot: checkDependabot,
