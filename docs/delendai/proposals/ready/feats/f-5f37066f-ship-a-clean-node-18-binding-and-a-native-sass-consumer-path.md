@@ -20,6 +20,23 @@ Make the TypeScript package consumable from clean Node 18 ESM and CommonJS insta
 
 The TypeScript package currently points main and exports at raw src/index.ts, so a consumer without a TypeScript/Bun loader cannot import it cleanly. Its worker resolver walks the repository layout and has no built package module artifact contract. The Rust styles service defaults to running bun tools/scripts/toolbox/sass-docker.script.ts, and the slim package documentation explicitly says Sass requires Docker. A consumer-ready distribution therefore must replace both host assumptions with shipped artifacts or fail honestly.
 
+## why this design
+
+- ESM, CommonJS and declarations are build artifacts from one TypeScript source, so format choice does not fork the public API or worker protocol.
+- A native Sass decision is more honest than carrying a hidden Docker requirement. The consumer receives a pinned executable and checksum; repository development may still use the one cumulative toolbox.
+- Clean external install evidence is the contract. A package that only works from this repository does not become consumer-ready because Bun can execute its source.
+
+## architecture
+
+| Track | Build and runtime contract |
+|---|---|
+| TypeScript build | One build step emits ESM, CJS and declarations, with conditional `exports` and Node >=18 metadata. |
+| Worker resolver | Shared resolver accepts explicit `YAMPDF_WORKER`, then package-local native worker, with repository fallback only during checkout development. |
+| Sass resolver | Explicit compiler, then pinned package-local Dart Sass, then development toolbox; no runtime download. |
+| Slim TAR | Includes TS artifacts, native worker/C ABI and pinned Sass under stable package-local paths. |
+| Integrity and licenses | Checksums and generated third-party inventory record TypeScript output, native worker, Dart Sass version/license/source and no bundled engine. |
+| External smoke | Extracts outside the repo, removes Bun/Docker from PATH, then imports/requires and compiles SCSS/Sass on Node 18. |
+
 ## non-goals
 
 - Do not publish any npm, PyPI, Packagist or GitHub package in this proposal; registry publication remains owner-gated.
@@ -77,6 +94,29 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`bun run smoke` exits 0 outside the repository and proves clean Node 18 import, require, worker resolution and SCSS/Sass render with Bun and Docker absent from PATH."
   - "`bun tools/scripts/release/engine/compatibility.script.ts` exits 0 and the release registry declares the built TS and Sass validation inputs without a registry publication."
   - "`bun run validate` exits 0, `bunx tsc --noEmit` exits 0 and the packaging docs no longer tell consumers that Sass requires the toolbox Docker path."
+
+## dependency graph
+
+```mermaid
+graph LR
+  T1["S1 ESM/CJS + d.ts build"] --> T2["S2 package-local worker + Node 18 smoke"]
+  S3["S3 pinned native Sass resolver"]
+  T2 --> I4["S4 slim package + release/license truth"]
+  S3 --> I4
+```
+
+## risks
+
+- **Dual-module drift:** ESM and CJS could load different behavior. S1/S2 build and execute both from the same package and compare the same worker/error fixtures.
+- **Native binary portability:** the slim TAR remains Linux x64 until native runners prove another platform. The proposal does not claim macOS, Windows or other libc portability.
+- **Third-party redistribution:** Dart Sass is pinned, checksummed and inventoried under its license; Chrome-for-Testing remains outside the package and outside this proposal.
+- **Fallback surprise:** a repo checkout may still use the toolbox, but installed consumers cannot silently inherit that dependency. The external smoke removes Bun and Docker and proves the package-local paths.
+
+## notes
+
+- The Node and Sass implementation tracks are disjoint through S3 and join only where the slim package and release inventory prove the complete install.
+- The one existing Docker toolbox remains cumulative development infrastructure; this proposal neither creates another image nor requires Docker in a clean consumer install.
+- This proposal updates release registry/docs only. It does not publish packages or create an account/tag/release.
 
 ## acceptance
 
