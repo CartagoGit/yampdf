@@ -139,7 +139,9 @@ describe('document studio workspaces', () => {
 		expect(dataDialog).not.toContain('id="dataItemControls"');
 		expect(templates).toContain('TemplateLibraryWorkspace');
 		expect(templates).toContain('Manage templates');
+		expect(summaryPath.endsWith('summary-workspace.component.tsx')).toBe(true);
 		expect(existsSync(summaryPath)).toBe(true);
+		expect(readFileSync(summaryPath, 'utf8')).toContain('id="summaryFileHint"');
 	});
 
 	test('files Summary exports exact job, HTML, CSS, data and runtime entrypoint', () => {
@@ -167,6 +169,17 @@ describe('document studio workspaces', () => {
 		expect(sourceSet.files.find(({ path }) => path === 'document.html')!.content).toBe('<main>Exact</main>');
 		expect(sourceSet.files.find(({ path }) => path === 'styles.css')!.content).toBe('main{color:#0A1E5E}');
 		expect(JSON.parse(sourceSet.files.find(({ path }) => path === 'data.json')!.content)).toEqual(job.documents);
+	});
+
+	test('files Summary omits tabs for empty optional HTML, CSS and data sources', () => {
+		const sourceSet = buildSdkSourceSet('ts', 'files', {
+			contractVersion: 0,
+			operation: 'render',
+			html: '',
+			styles: [],
+			size: 'A4',
+		});
+		expect(sourceSet.files.map(({ path }) => path).sort()).toEqual(['index.ts', 'job.json']);
 	});
 });
 

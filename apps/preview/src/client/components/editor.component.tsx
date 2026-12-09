@@ -63,7 +63,7 @@ export function EditorComponent() {
 					<label className="template-selector-field">
 						<span className="template-selector-label" data-i18n="templateSelectorLabel">Template</span>
 						<span className="template-selector-shell">
-							<select id="examples" data-i18n-aria-label="templateSelectorLabel" aria-label="Template"><option value="" data-i18n="templateUnnamed">Unnamed</option></select>
+							<select id="examples" data-i18n-aria-label="templateSelectorLabel" aria-label="Template"><option value="" data-i18n="templateUnnamed">Empty</option></select>
 							<span id="templateDirtyBadge" className="template-dirty-badge" data-i18n-title="templateDirtyTooltip" data-i18n-aria-label="templateDirtyTooltip" title="This template has been modified" aria-label="This template has been modified" hidden>!</span>
 						</span>
 					</label>
@@ -115,7 +115,10 @@ export function EditorComponent() {
 				<section id="editorSummaryPanel" className="editor-tab-panel summary-tab-panel" role="tabpanel" aria-labelledby="editorTabSummary" hidden={activeTab !== 'summary'}>
 					<SummaryWorkspaceComponent />
 				</section>
-				<p id="status" className="status" role="status" aria-live="polite" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
+				<div className="status-row">
+					<p id="status" className="status" role="status" aria-live="polite" data-i18n="nothingYet">Load an example or write HTML, then Render.</p>
+					<span id="formatState" className="format-state" role="status" aria-live="polite" hidden />
+				</div>
 			</div>
 		</>
 	);

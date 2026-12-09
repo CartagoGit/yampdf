@@ -171,8 +171,8 @@ function stylesheetFile(job: NeutralJob): string {
 }
 
 function dataFile(job: NeutralJob): string {
-	const value = Array.isArray(job.documents) ? job.documents : [];
-	return `${JSON.stringify(value, null, 2)}\n`;
+	if (!Array.isArray(job.documents) || job.documents.length === 0) return '';
+	return `${JSON.stringify(job.documents, null, 2)}\n`;
 }
 
 export function buildSdkSourceSet(language: SdkLanguage, mode: SdkSourceMode, input: NeutralJob): SdkSourceSet {
@@ -187,6 +187,6 @@ export function buildSdkSourceSet(language: SdkLanguage, mode: SdkSourceMode, in
 			{ path: 'document.html', language: 'html' as const, content: htmlFile(job) },
 			{ path: 'styles.css', language: 'css' as const, content: stylesheetFile(job) },
 			{ path: 'data.json', language: 'json' as const, content: dataFile(job) },
-		];
+		].filter((file, index) => index < 2 || file.content.trim().length > 0);
 	return { language, mode, entrypoint: metadata.entrypoint, setup: [...metadata.setup], files, job };
 }

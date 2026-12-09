@@ -40,6 +40,7 @@ export function SummaryWorkspaceComponent() {
 					<span id="summaryFileLabel">index.ts</span>
 					<span id="summaryState" className="summary-state" role="status" aria-live="polite" data-i18n="summaryUnavailable">Render a final PDF to generate source.</span>
 				</div>
+				<p id="summaryFileHint" className="summary-file-hint" />
 				<pre id="summarySource" tabIndex={0} />
 			</div>
 		</section>
