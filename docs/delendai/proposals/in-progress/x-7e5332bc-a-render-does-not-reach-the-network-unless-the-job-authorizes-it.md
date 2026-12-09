@@ -2,16 +2,16 @@
 id: x-7e5332bc
 title: "A render does not reach the network unless the job authorizes it"
 kind: fix
-status: review
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
-last-transition-id: 495b25c3-ac64-4eae-9b4a-8fd699a00e91
-last-correlation-id: 495b25c3-ac64-4eae-9b4a-8fd699a00e91
-last-transition-from: in-progress
-last-transition-at: 2026-12-08T18:26:05.547Z
+last-transition-id: 9b360028-88b7-47a4-90bf-ee2755245f8b
+last-correlation-id: 9b360028-88b7-47a4-90bf-ee2755245f8b
+last-transition-from: review
+last-transition-at: 2026-12-09T08:42:34.434Z
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it
@@ -65,6 +65,17 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - review-implementer: minimax-m3.1-flash
 - shipped-in: `8359817f4d61`
 
+### S3 — Every public TypeScript job shape exposes the network authorization field
+- **Status**: pending
+- **Files**: `bindings/ts/src/index.ts`, `bindings/ts/src/native.client.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `new:bindings/ts/test/network-contract.spec.ts`
+- **Gate**: type
+- **Decisions**: The neutral contract field is public in every TypeScript shape that can carry a render job: render/renderBatch/repeat, native transport, preview projection documents and generated Summary jobs. The bindings stay forwarding-only and do not reinterpret the boolean. Python and PHP already accept the neutral object/array and preserve unknown declared fields, so they require conformance proof rather than an invented typed wrapper.
+- acceptance:
+  - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves TypeScript accepts and forwards network:false and network:true through render, renderBatch, repeat and the native job shape."
+  - "`bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves the preview projection and generated neutral-job types include the field without adding a default that changes caller intent."
+  - "`bun x tsc --noEmit` exits 0 for all public and preview TypeScript consumers."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `cd core && cargo test --release --test render_network_spec -- --test-threads=1` exits 0 and the spec proves NO request leaves the machine: the test starts a local TCP listener, renders HTML that references it, and the listener accepts NO connection — the negative proof: the blocking is removed, the test fails with the connection counted, and restoring it makes the test pass again
@@ -75,6 +86,10 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
 - `bun run validate` exits 0 and the gate reports that the network option is declared in the schema, read by the contract and applied by the renderer
 - `bun run validate` exits 1 when the renderer stops applying the option, and the failure names the layer that dropped it (the negative proof: the application is removed, the gate fails naming it, and it is restored and the gate passes again)
 - `bun x tsc --noEmit` exits 0 (the whole project typechecks)
+- `bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves TypeScript accepts and forwards network:false and network:true through render, renderBatch, repeat and the native job shape.
+- `bun test bindings/ts/test/network-contract.spec.ts` exits 0 and proves the preview projection and generated neutral-job types include the field without adding a default that changes caller intent.
+- `bun x tsc --noEmit` exits 0 for all public and preview TypeScript consumers.
+- `bun run validate` exits 0.
 
 ## Ledger
 
