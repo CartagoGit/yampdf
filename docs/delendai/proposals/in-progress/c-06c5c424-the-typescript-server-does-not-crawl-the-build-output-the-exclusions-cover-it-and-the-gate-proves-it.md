@@ -37,7 +37,7 @@ The owner observed the TypeScript server becoming slow on every change and added
 - global_gate: none
 
 ### S1 — tsconfig.json excludes the build output from the TypeScript project
-- **Status**: pending
+- **Status**: review
 - **Files**: `tsconfig.json`
 - **Gate**: type
 - **Decisions**: The exclude names the build output explicitly: node_modules and **/node_modules, dist, .cache, core/target and **/target. The bare 'node_modules' is kept AND the '**/node_modules' form is added, because the nested one (apps/preview/node_modules is a real directory in this repository) must be covered whatever the editor and the compiler do with their defaults. 'core/target' and '**/target' are added because a Rust crate's target directory is build output by definition and this repository has one that is 799M and rewritten on every build. The include globs are NOT touched: the program is the same 474 files before and after, and the proof says so.
@@ -47,6 +47,8 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`grep -n 'core/target' tsconfig.json` shows the Rust build output excluded from the TypeScript project"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":49442,"agent":"minimax-m3.1-flash","at":"2026-12-08T05:43:52.442Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/c-06c5c424-S1/tsconfig-excludes-build-output","wallMs":49442}
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — The editor does not watch or search the build output
 - **Status**: pending
