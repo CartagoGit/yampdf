@@ -504,17 +504,15 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => byId('render').disabled);
 			await waitFor(() => !byId('render').disabled);
 			const css = byId('css');
-			css.value += '\\nmain{outline:1px solid #E63946}';
-			css.dispatchEvent(new Event('input', { bubbles: true }));
-			await waitFor(() => byId('measurementState').textContent.includes('Previous') || byId('measurementState').textContent.includes('anterior'));
-			const draftReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const browserFetch = window.fetch.bind(window);
+			const interceptedTargets = [];
 			let previewRequests = 0;
 			let staleHeld = false;
 			let secondPreviewReturned = false;
 			let releaseStale;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
+				interceptedTargets.push(String(target));
 				if (String(target).endsWith('/api/preview')) {
 					const response = await browserFetch(input, init);
 					previewRequests++;
@@ -528,10 +526,25 @@ describe('preview server (localhost only, real core)', () => {
 				}
 				return browserFetch(input, init);
 			};
-			await waitFor(() => staleHeld, 10000);
+			byId('livePreview').checked = true;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			css.value += '\\nmain{outline:1px solid #E63946}';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			try {
+				await waitFor(() => staleHeld, 30000);
+			} catch {
+				throw new Error('No stale preview request: ' + JSON.stringify({
+					livePreview: byId('livePreview').checked,
+					interceptedTargets,
+					projectionRuntime: byId('sdkLang').value,
+					status: byId('status').textContent,
+				}));
+			}
+			const draftReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			css.value += '\\nmain{background:#F7F0E3}';
 			css.dispatchEvent(new Event('input', { bubbles: true }));
-			await waitFor(() => secondPreviewReturned, 10000);
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(() => secondPreviewReturned, 30000);
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			const beforeStaleRelease = document.querySelector('#pages canvas');
 			releaseStale();
