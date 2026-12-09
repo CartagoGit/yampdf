@@ -386,12 +386,22 @@ impl RenderSession {
             // network — blocking them would break every render.
             //
             // This is the CDP half of the threat model's promise; the
-            // process/OS isolation it also asks for is separate work.
+            // process/OS isolation it also asks for is separate work. The
+            // target is reused, so write the COMPLETE policy for every
+            // document: an authorized document must clear the previous
+            // blocked list before navigation, and a later blocked document
+            // must restore it.
+            self.send("Network.enable", json!({}), Some(&session_id))?;
             if !opts.network {
-                self.send("Network.enable", json!({}), Some(&session_id))?;
                 self.send(
                     "Network.setBlockedURLs",
                     json!({"urls": ["http://*", "https://*", "ws://*", "wss://*", "ftp://*"]}),
+                    Some(&session_id),
+                )?;
+            } else {
+                self.send(
+                    "Network.setBlockedURLs",
+                    json!({"urls": []}),
                     Some(&session_id),
                 )?;
             }
