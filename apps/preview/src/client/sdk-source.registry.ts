@@ -11,6 +11,7 @@ export interface NeutralJob {
 	baseDir?: string;
 	styles?: readonly unknown[];
 	size?: string | [string, string];
+	network?: boolean;
 	documents?: readonly unknown[];
 	repeat?: Record<string, unknown>;
 	repeatOrder?: 'sequential' | 'interleaved';
