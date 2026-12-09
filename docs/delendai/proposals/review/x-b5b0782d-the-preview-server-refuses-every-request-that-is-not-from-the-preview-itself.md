@@ -2,16 +2,16 @@
 id: x-b5b0782d
 title: "The preview server refuses every request that is not from the preview itself"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T14:56:06.763Z
-last-transition-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
-last-correlation-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
-last-transition-from: ready
-last-transition-at: 2026-12-08T15:29:48.671Z
+last-transition-id: 34e3db30-6717-47aa-b3ca-71298157809d
+last-correlation-id: 34e3db30-6717-47aa-b3ca-71298157809d
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T00:56:33.689Z
 shipped-in:
   - "141ec200b30410006049d2350ffb94925d26f2ed"
 ---
@@ -55,9 +55,10 @@ An independent audit found that the preview's local origin check was applied to 
 - review-implementer: minimax-m3.1-flash
 - review-reviewer: mai-code-2-reviewer-security
 - review-log: approved by mai-code-2-reviewer-security — verified at 141ec200b304, validate exit 0 and tests 63/63 claimed, no recorded run cited; acceptance 6/6: (1) preview-security.spec.ts passes 6/6 and 25 expectations; missing-Origin status and absence of PDF session are asserted. (2) preview-security.spec.ts covers all seven guarded routes; all foreign-Origin cases return 403 INVALID_ORIGIN. (3) The rebound Host assertion passes; the guard compares Host to the server-bound authority. (4) The local positive path passes; preview.spec.ts also passes 42/42 with 1855 expectations. (5) bun x tsc --noEmit exited 0. (6) bun run validate exited 0; repeat.spec.ts also passes 15/15 with 225 expectations. — Independent review of 141ec200b30410006049d2350ffb94925d26f2ed. Origin security, positive local render, TypeScript and validate all pass. The PHP container engine-path issue observed in projection.spec.ts is separate from S1 and is not concealed.
+- shipped-in: `141ec200b304`
 
 ### S2 — The gate proves every state-changing route is guarded
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A rule that is only written down is a rule that decays: the next route someone adds would be unguarded, and nothing would say so. The gate reads the preview server's source, collects the routes it handles with a state-changing method, collects the guarded set, and fails when a route is in the first and not in the second - naming the route. It reads the two declarations rather than guessing: the route table it looks for is the same text the server uses. The check is a structural comparison, not a behavioural one, because the behaviour is already proved by the spec in S1.
@@ -66,6 +67,8 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun run validate` exits 1 when a POST route is added to the preview server without being added to the guarded set, and the failure names the route"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## acceptance
 
