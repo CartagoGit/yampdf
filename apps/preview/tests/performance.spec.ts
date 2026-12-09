@@ -4,6 +4,13 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
+import {
+	MAX_PDF_RASTER_PIXELS_PER_PAGE,
+	MAX_PDF_RASTER_PIXELS_TOTAL,
+	NATIVE_PDF_CSS_SCALE,
+	boundPdfRasterScales,
+	calculatePdfScaleAtZoom,
+} from '../src/client/pdfview.ui.ts';
 
 const app = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 let server: PreviewServer | null = null;
@@ -119,6 +126,16 @@ describe('2000-page preview performance truth', () => {
 		expect(app).toContain('renderPdfPageWindow');
 		expect(app).toContain('visiblePageNumbers');
 		expect(app).not.toContain('renderPdfToCanvases(');
+	});
+
+	test('800 percent zoom keeps CSS scale truthful inside the intrinsic pixel budget', () => {
+		const bounds = Array.from({ length: 9 }, () => ({ width: 612, height: 792 }));
+		const layoutScale = calculatePdfScaleAtZoom(bounds[0]!, 8);
+		const raster = boundPdfRasterScales(bounds, bounds.map(() => layoutScale));
+		const pixels = raster.map((scale, index) => bounds[index]!.width * bounds[index]!.height * scale * scale);
+		expect(layoutScale).toBeCloseTo(NATIVE_PDF_CSS_SCALE * 8, 12);
+		expect(pixels.every((count) => count <= MAX_PDF_RASTER_PIXELS_PER_PAGE)).toBe(true);
+		expect(pixels.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL + 1);
 	});
 
 	test('the committed session stores the exact job and optimized generation metadata', async () => {
@@ -306,7 +323,14 @@ describe('2000-page preview performance truth', () => {
 				const fitRatio = Number(byId('pages').dataset.zoomRatio);
 				byId('zoomIn').click();
 				const zoomRatio = Number(byId('pages').dataset.zoomRatio);
-				byId('zoomLevel').click();
+				byId('zoomLevel').value = '800%';
+				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise((resolve) => setTimeout(resolve, 350));
+				const rasterPixels = [...document.querySelectorAll('#pages canvas')]
+					.reduce((sum, canvas) => sum + canvas.width * canvas.height, 0);
+				const zoom800Ratio = Number(byId('pages').dataset.zoomRatio);
+				byId('zoomLevel').value = '100%';
+				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
 				const session = await fetch('/api/session').then((response) => response.json());
 				const output = {
 					placeholders: document.querySelectorAll('#pages .pdf-sheet').length,
@@ -317,7 +341,9 @@ describe('2000-page preview performance truth', () => {
 					activePage: byId('pageJump').value,
 					fitRatio,
 					zoomRatio,
-					percent: byId('zoomLevel').textContent,
+					zoom800Ratio,
+					rasterPixels,
+					percent: byId('zoomLevel').value,
 					generation: session.generation,
 				};
 				return output;
@@ -335,6 +361,8 @@ describe('2000-page preview performance truth', () => {
 			expect(Number(resolved.finalCanvasCount)).toBeLessThanOrEqual(9);
 			expect((resolved.renderedPages as number[])).toContain(1500);
 			expect(Number(resolved.zoomRatio)).toBeGreaterThan(Number(resolved.fitRatio));
+			expect(Number(resolved.zoom800Ratio)).toBeCloseTo(8, 12);
+			expect(Number(resolved.rasterPixels)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
 			expect(resolved.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
 			await browser.client.evaluate('location.reload(); true');
 			const restored = await waitFor(async () => {
@@ -351,7 +379,7 @@ describe('2000-page preview performance truth', () => {
 				})()`);
 				return state && typeof state === 'object' ? state : null;
 			}, 30_000) as Record<string, unknown>;
-			expect(restored).toMatchObject({ pages: '2000', files: 5 });
+			expect(restored).toMatchObject({ pages: '2000', files: 4 });
 			expect(Number(restored.canvases)).toBeLessThanOrEqual(9);
 			expect(String(restored.status)).toMatch(/\s·\s/);
 			expect(restored.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });

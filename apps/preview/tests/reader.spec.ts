@@ -9,11 +9,17 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BUILTIN_EXAMPLES, allExamples, type StorageAdapter } from '../src/client/examples.ui.ts';
 import {
+	BoundedLruPageCache,
+	MAX_CACHED_PDF_PAGES,
+	MAX_PDF_RASTER_PIXELS_PER_PAGE,
+	MAX_PDF_RASTER_PIXELS_TOTAL,
 	NATIVE_PDF_CSS_SCALE,
+	boundPdfRasterScales,
 	calculateFitZoom,
 	calculatePdfPageScales,
 	calculatePdfScaleAtZoom,
 	pagePlaceholderHeight,
+	pdfDocumentCacheKey,
 	visiblePageNumbers,
 } from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -53,11 +59,49 @@ describe('bounded PDF virtualization', () => {
 	});
 
 	test('PDF loading is lazy and exposes a selective page-window renderer', () => {
-		expect(pdfview).toContain('new Map<number, Promise<PDFPageProxy>>');
+		expect(pdfview).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>');
 		expect(pdfview).not.toMatch(/Promise\.all\(\s*Array\.from\(\{ length: doc\.numPages \}.*?doc\.getPage/s);
 		expect(pdfview).toContain('export async function renderPdfPageWindow');
 		expect(pdfview).toMatch(/pageNumber[,:]/);
 		expect(pdfview).toContain('renderTask.cancel()');
+	});
+
+	test('equal revision and byte length still distinguish different PDF bytes', async () => {
+		const left = new Uint8Array([1, 2, 3, 4]).buffer;
+		const right = new Uint8Array([4, 3, 2, 1]).buffer;
+		const leftKey = await pdfDocumentCacheKey(left, 7, 'session-same');
+		const rightKey = await pdfDocumentCacheKey(right, 7, 'session-same');
+		expect(left.byteLength).toBe(right.byteLength);
+		expect(leftKey).not.toBe(rightKey);
+		expect(await pdfDocumentCacheKey(left.slice(0), 7, 'session-same')).toBe(leftKey);
+	});
+
+	test('page proxy retention is bounded and least-recent access order is real', () => {
+		const cache = new BoundedLruPageCache<string>(3);
+		cache.set(1, 'one');
+		cache.set(2, 'two');
+		cache.set(3, 'three');
+		expect(cache.get(1)).toBe('one');
+		cache.set(4, 'four');
+		expect(cache.keys()).toEqual([3, 1, 4]);
+		expect(cache.has(2)).toBe(false);
+		const production = new BoundedLruPageCache<string>();
+		for (let page = 1; page <= 2000; page++) production.set(page, String(page));
+		expect(production.size).toBe(MAX_CACHED_PDF_PAGES);
+		expect(production.keys()[0]).toBe(2001 - MAX_CACHED_PDF_PAGES);
+		expect(production.has(1)).toBe(false);
+	});
+
+	test('intrinsic raster pixels are bounded without changing the truthful CSS scale', () => {
+		const page = { width: 612, height: 792 };
+		const bounds = Array.from({ length: 9 }, () => page);
+		const layoutScale = calculatePdfScaleAtZoom(page, 8);
+		const raster = boundPdfRasterScales(bounds, bounds.map(() => layoutScale));
+		const pixels = raster.reduce((sum, scale, index) => sum + bounds[index]!.width * bounds[index]!.height * scale * scale, 0);
+		expect(layoutScale).toBeCloseTo(NATIVE_PDF_CSS_SCALE * 8, 12);
+		expect(raster.every((scale) => bounds[0]!.width * bounds[0]!.height * scale * scale <= MAX_PDF_RASTER_PIXELS_PER_PAGE)).toBe(true);
+		expect(pixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL + 1);
+		expect(raster[0]).toBeLessThan(layoutScale);
 	});
 });
 
@@ -103,8 +147,8 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		}
 		const pageJump = pdfViewerComponent.match(/<input(?=[^>]*id="pageJump")(?=[^>]*type="number")(?=[^>]*disabled)[^>]*\/>/)?.[0];
 		expect(pageJump).toBeDefined();
-		const zoomReset = pdfViewerComponent.match(/<button(?=[^>]*id="zoomLevel")(?=[^>]*data-command="zoom-reset")[^>]*>/)?.[0];
-		expect(zoomReset).toContain('disabled');
+		const zoomInput = pdfViewerComponent.match(/<input(?=[^>]*id="zoomLevel")(?=[^>]*data-command="zoom-set")(?=[^>]*type="text")(?=[^>]*inputMode="decimal")(?=[^>]*disabled)[^>]*\/>/)?.[0];
+		expect(zoomInput).toContain('value="100%"');
 		for (const [id, command] of [['fitWidth', 'width'], ['fitPageHeight', 'page-height'], ['fitAllPages', 'document-height']] as const) {
 			const fit = pdfViewerComponent.match(new RegExp(`<button(?=[^>]*id="${id}")(?=[^>]*data-fit-command="${command}")[^>]*>`))?.[0];
 			expect(fit).toBeDefined();
@@ -144,7 +188,7 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		expect(css).toContain('.icon-btn.disabled');
 	});
 	test('reader strings are bilingual (en/es parity for the existing keys)', () => {
-		for (const key of ['zoomOutTitle', 'zoomInTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
+		for (const key of ['zoomOutTitle', 'zoomInTitle', 'zoomLevelTitle', 'fitWidthTitle', 'fitPageHeightTitle', 'fitAllPagesTitle', 'resetViewTitle', 'fullscreenTitle', 'openPdfTitle', 'downloadTitle', 'noPdfYet']) {
 			const m = i18n.match(new RegExp(`${key}: \\{ en: '([^']+)', es: '([^']+)' \\}`));
 			expect(m).not.toBeNull();
 			expect(m![1]!.length).toBeGreaterThan(2);
