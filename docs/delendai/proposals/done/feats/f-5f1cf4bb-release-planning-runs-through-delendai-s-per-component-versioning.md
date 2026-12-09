@@ -2,16 +2,16 @@
 id: f-5f1cf4bb
 title: "Release planning runs through delendai's per-component versioning"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T04:39:54.911Z
-last-transition-id: 1ef5dc1c-c2fd-42d6-b99e-be6ef5dd35b4
-last-correlation-id: 1ef5dc1c-c2fd-42d6-b99e-be6ef5dd35b4
-last-transition-from: in-progress
-last-transition-at: 2026-12-08T04:45:07.059Z
+last-transition-id: 22fc0d62-7fd2-47a4-93f9-2584a238fe70
+last-correlation-id: 22fc0d62-7fd2-47a4-93f9-2584a238fe70
+last-transition-from: review
+last-transition-at: 2026-12-09T06:56:38.124Z
 shipped-in:
   - "c47515aa7be9f675b26bbd23f9a3dc6e2e04e2e4"
 ---
