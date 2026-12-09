@@ -47,9 +47,9 @@ The project's own threat model (docs/planning/05-runtime-security.md) says, in t
   - "`cd core && cargo test --release --test render_network_spec -- --test-threads=1` exits 0 and the spec proves the render still PRODUCES a PDF with the network disabled — the blocking must not break the document"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":830771,"agent":"minimax-m3.1-flash","at":"2026-12-08T16:35:20.771Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-7e5332bc-S1/renderer-blocks-network","wallMs":1885771}
-- review-state: in_review
-- review-implementer: minimax-m3.1-flash
 - shipped-in: `4111b6893010`
+- review-state: in_review
+- review-implementer: claude-haiku-4.5
 
 ### S2 — The contract states that the network is off by default, and the gate proves the schema and the code agree
 - **Status**: review
