@@ -65,13 +65,13 @@
         {
           "copy": "Opening keynote with Ada Navarro.",
           "language": "en",
-          "image": "people",
+          "image": "badge-view-01",
           "size": "A5"
         },
         {
           "copy": "Apertura magistral con Ada Navarro.",
           "language": "es",
-          "image": "people"
+          "image": "badge-view-02"
         }
       ]
     },
@@ -137,13 +137,13 @@
         {
           "copy": "Systems workshop with Luis Martín.",
           "language": "en",
-          "image": "people",
+          "image": "badge-view-03",
           "size": "A5"
         },
         {
           "copy": "Taller de sistemas con Luis Martín.",
           "language": "es",
-          "image": "people"
+          "image": "badge-view-01"
         }
       ]
     },
@@ -209,13 +209,13 @@
         {
           "copy": "Community summit guest pass.",
           "language": "en",
-          "image": "people",
+          "image": "badge-view-02",
           "size": "A5"
         },
         {
           "copy": "Pase de invitado a la cumbre comunitaria.",
           "language": "es",
-          "image": "people"
+          "image": "badge-view-03"
         }
       ]
     },
@@ -281,13 +281,13 @@
         {
           "copy": "A shaded home organized around a garden court.",
           "language": "en",
-          "image": "architecture",
+          "image": "case-study-view-01",
           "size": "A4"
         },
         {
           "copy": "Una vivienda sombreada organizada alrededor de un patio.",
           "language": "es",
-          "image": "workspace"
+          "image": "case-study-view-02"
         }
       ]
     },
@@ -353,13 +353,13 @@
         {
           "copy": "A former workshop becomes a collaborative studio.",
           "language": "en",
-          "image": "workspace",
+          "image": "case-study-view-03",
           "size": "A4"
         },
         {
           "copy": "Un antiguo taller se convierte en estudio colaborativo.",
           "language": "es",
-          "image": "architecture"
+          "image": "case-study-view-01"
         }
       ]
     },
@@ -425,13 +425,13 @@
         {
           "copy": "A lightweight pavilion for public learning.",
           "language": "en",
-          "image": "architecture",
+          "image": "case-study-view-02",
           "size": "A4"
         },
         {
           "copy": "Un pabellón ligero para el aprendizaje público.",
           "language": "es",
-          "image": "workspace"
+          "image": "case-study-view-03"
         }
       ]
     },
@@ -497,13 +497,13 @@
         {
           "copy": "Task lights for quiet, focused work.",
           "language": "en",
-          "image": "objects",
+          "image": "catalog-view-01",
           "size": "A4"
         },
         {
           "copy": "Lámparas de trabajo para concentrarse con calma.",
           "language": "es",
-          "image": "product"
+          "image": "catalog-view-02"
         }
       ]
     },
@@ -569,13 +569,13 @@
         {
           "copy": "Balanced desk objects for daily rituals.",
           "language": "en",
-          "image": "product",
+          "image": "catalog-view-03",
           "size": "A4"
         },
         {
           "copy": "Objetos de escritorio equilibrados para el día a día.",
           "language": "es",
-          "image": "workspace"
+          "image": "catalog-view-04"
         }
       ]
     },
@@ -641,13 +641,13 @@
         {
           "copy": "Portable tools for a changing workspace.",
           "language": "en",
-          "image": "workspace",
+          "image": "catalog-view-01",
           "size": "A4"
         },
         {
           "copy": "Herramientas portátiles para un espacio de trabajo cambiante.",
           "language": "es",
-          "image": "objects"
+          "image": "catalog-view-02"
         }
       ]
     },
@@ -713,7 +713,7 @@
         {
           "copy": "Recognizing practical urban ecology skills.",
           "language": "en",
-          "image": "botanical",
+          "image": "certificate-view-01",
           "size": [
             "297mm",
             "210mm"
@@ -722,7 +722,7 @@
         {
           "copy": "Reconoce competencias prácticas de ecología urbana.",
           "language": "es",
-          "image": "botanical"
+          "image": "certificate-view-02"
         }
       ]
     },
@@ -788,7 +788,7 @@
         {
           "copy": "Awarded for a complete seasonal garden plan.",
           "language": "en",
-          "image": "botanical",
+          "image": "certificate-view-03",
           "size": [
             "297mm",
             "210mm"
@@ -797,7 +797,7 @@
         {
           "copy": "Otorgado por un plan completo de huerto estacional.",
           "language": "es",
-          "image": "botanical"
+          "image": "certificate-view-01"
         }
       ]
     },
@@ -863,7 +863,7 @@
         {
           "copy": "For clear and evidence-based climate communication.",
           "language": "en",
-          "image": "botanical",
+          "image": "certificate-view-02",
           "size": [
             "297mm",
             "210mm"
@@ -872,7 +872,7 @@
         {
           "copy": "Por comunicación climática clara y basada en datos.",
           "language": "es",
-          "image": "botanical"
+          "image": "certificate-view-03"
         }
       ]
     },
@@ -938,7 +938,7 @@
         {
           "copy": "Opening performance with reserved floor access.",
           "language": "en",
-          "image": "people",
+          "image": "event-ticket-view-01",
           "size": [
             "180mm",
             "70mm"
@@ -947,7 +947,7 @@
         {
           "copy": "Actuación de apertura con acceso reservado.",
           "language": "es",
-          "image": "people"
+          "image": "event-ticket-view-02"
         }
       ]
     },
@@ -1013,7 +1013,7 @@
         {
           "copy": "Two-day festival access and evening programme.",
           "language": "en",
-          "image": "people",
+          "image": "event-ticket-view-03",
           "size": [
             "180mm",
             "70mm"
@@ -1022,7 +1022,7 @@
         {
           "copy": "Acceso de dos días al festival y programa nocturno.",
           "language": "es",
-          "image": "people"
+          "image": "event-ticket-view-01"
         }
       ]
     },
@@ -1088,7 +1088,7 @@
         {
           "copy": "A small-group session with the featured makers.",
           "language": "en",
-          "image": "people",
+          "image": "event-ticket-view-02",
           "size": [
             "180mm",
             "70mm"
@@ -1097,7 +1097,7 @@
         {
           "copy": "Sesión reducida con los creadores invitados.",
           "language": "es",
-          "image": "people"
+          "image": "event-ticket-view-03"
         }
       ]
     },
@@ -1163,13 +1163,13 @@
         {
           "copy": "Research and discovery for the spring release.",
           "language": "en",
-          "image": "architecture",
+          "image": "invoice-view-01",
           "size": "A4"
         },
         {
           "copy": "Investigación y descubrimiento para la edición de primavera.",
           "language": "es",
-          "image": "architecture"
+          "image": "invoice-view-02"
         }
       ]
     },
@@ -1235,13 +1235,13 @@
         {
           "copy": "Proofing, finishing and a bounded print run.",
           "language": "en",
-          "image": "architecture",
+          "image": "invoice-view-03",
           "size": "A4"
         },
         {
           "copy": "Pruebas, acabados y tirada de impresión acotada.",
           "language": "es",
-          "image": "architecture"
+          "image": "invoice-view-01"
         }
       ]
     },
@@ -1307,13 +1307,13 @@
         {
           "copy": "Accessibility and content audit for the new site.",
           "language": "en",
-          "image": "architecture",
+          "image": "invoice-view-02",
           "size": "A4"
         },
         {
           "copy": "Auditoría de accesibilidad y contenido del nuevo sitio.",
           "language": "es",
-          "image": "architecture"
+          "image": "invoice-view-03"
         }
       ]
     },
@@ -1379,7 +1379,7 @@
         {
           "copy": "Small-batch botanical oil, batch 021.",
           "language": "en",
-          "image": "product",
+          "image": "label-view-01",
           "size": [
             "100mm",
             "50mm"
@@ -1388,7 +1388,7 @@
         {
           "copy": "Aceite botánico de lote pequeño, partida 021.",
           "language": "es",
-          "image": "product"
+          "image": "label-view-02"
         }
       ]
     },
@@ -1454,7 +1454,7 @@
         {
           "copy": "Roasted coffee selected for slow mornings.",
           "language": "en",
-          "image": "product",
+          "image": "label-view-03",
           "size": [
             "100mm",
             "50mm"
@@ -1463,7 +1463,7 @@
         {
           "copy": "Café tostado para mañanas sin prisa.",
           "language": "es",
-          "image": "product"
+          "image": "label-view-01"
         }
       ]
     },
@@ -1529,7 +1529,7 @@
         {
           "copy": "Numbered workshop edition with natural finish.",
           "language": "en",
-          "image": "product",
+          "image": "label-view-02",
           "size": [
             "100mm",
             "50mm"
@@ -1538,7 +1538,7 @@
         {
           "copy": "Edición numerada del taller con acabado natural.",
           "language": "es",
-          "image": "product"
+          "image": "label-view-03"
         }
       ]
     },
@@ -1604,13 +1604,13 @@
         {
           "copy": "Priority order with tracked local delivery.",
           "language": "en",
-          "image": "objects",
+          "image": "labels-view-01",
           "size": "A4"
         },
         {
           "copy": "Pedido prioritario con entrega local trazada.",
           "language": "es",
-          "image": "product"
+          "image": "labels-view-02"
         }
       ]
     },
@@ -1676,13 +1676,13 @@
         {
           "copy": "Material samples grouped for the design review.",
           "language": "en",
-          "image": "product",
+          "image": "labels-view-03",
           "size": "A4"
         },
         {
           "copy": "Muestras de material agrupadas para la revisión de diseño.",
           "language": "es",
-          "image": "objects"
+          "image": "labels-view-04"
         }
       ]
     },
@@ -1748,13 +1748,13 @@
         {
           "copy": "Catalogued objects for the permanent collection.",
           "language": "en",
-          "image": "objects",
+          "image": "labels-view-05",
           "size": "A4"
         },
         {
           "copy": "Objetos catalogados para la colección permanente.",
           "language": "es",
-          "image": "product"
+          "image": "labels-view-06"
         }
       ]
     },
@@ -1820,7 +1820,7 @@
         {
           "copy": "Layered silhouettes and clear natural light.",
           "language": "en",
-          "image": "objects",
+          "image": "lookbook-view-01",
           "size": [
             "297mm",
             "210mm"
@@ -1829,7 +1829,7 @@
         {
           "copy": "Siluetas superpuestas y luz natural clara.",
           "language": "es",
-          "image": "product"
+          "image": "lookbook-view-02"
         }
       ]
     },
@@ -1895,7 +1895,7 @@
         {
           "copy": "A close view of weave, surface and proportion.",
           "language": "en",
-          "image": "product",
+          "image": "lookbook-view-03",
           "size": [
             "297mm",
             "210mm"
@@ -1904,7 +1904,7 @@
         {
           "copy": "Vista cercana de trama, superficie y proporción.",
           "language": "es",
-          "image": "workspace"
+          "image": "lookbook-view-01"
         }
       ]
     },
@@ -1970,7 +1970,7 @@
         {
           "copy": "Reflective details for the evening collection.",
           "language": "en",
-          "image": "workspace",
+          "image": "lookbook-view-02",
           "size": [
             "297mm",
             "210mm"
@@ -1979,7 +1979,7 @@
         {
           "copy": "Detalles reflectantes para la colección nocturna.",
           "language": "es",
-          "image": "objects"
+          "image": "lookbook-view-03"
         }
       ]
     },
@@ -2045,13 +2045,13 @@
         {
           "copy": "Housing, public space and the shape of the street.",
           "language": "en",
-          "image": "architecture",
+          "image": "magazine-view-01",
           "size": "A4"
         },
         {
           "copy": "Vivienda, espacio público y forma de la calle.",
           "language": "es",
-          "image": "people"
+          "image": "magazine-view-02"
         }
       ]
     },
@@ -2117,13 +2117,13 @@
         {
           "copy": "Cultivated landscapes for resilient cities.",
           "language": "en",
-          "image": "people",
+          "image": "magazine-view-03",
           "size": "A4"
         },
         {
           "copy": "Paisajes cultivados para ciudades resilientes.",
           "language": "es",
-          "image": "workspace"
+          "image": "magazine-view-01"
         }
       ]
     },
@@ -2189,13 +2189,13 @@
         {
           "copy": "People and tools behind useful everyday objects.",
           "language": "en",
-          "image": "workspace",
+          "image": "magazine-view-02",
           "size": "A4"
         },
         {
           "copy": "Personas y herramientas detrás de objetos cotidianos.",
           "language": "es",
-          "image": "architecture"
+          "image": "magazine-view-03"
         }
       ]
     },
@@ -2261,13 +2261,13 @@
         {
           "copy": "A six-course menu built from the morning market.",
           "language": "en",
-          "image": "objects",
+          "image": "menu-view-01",
           "size": "A4"
         },
         {
           "copy": "Menú de seis pases preparado con el mercado matutino.",
           "language": "es",
-          "image": "objects"
+          "image": "menu-view-02"
         }
       ]
     },
@@ -2333,13 +2333,13 @@
         {
           "copy": "Vegetables, herbs and cultured grains for midday.",
           "language": "en",
-          "image": "objects",
+          "image": "menu-view-03",
           "size": "A4"
         },
         {
           "copy": "Verduras, hierbas y granos fermentados para el mediodía.",
           "language": "es",
-          "image": "objects"
+          "image": "menu-view-01"
         }
       ]
     },
@@ -2405,13 +2405,13 @@
         {
           "copy": "A short tasting menu with paired non-alcoholic drinks.",
           "language": "en",
-          "image": "objects",
+          "image": "menu-view-02",
           "size": "A4"
         },
         {
           "copy": "Menú corto con bebidas sin alcohol en maridaje.",
           "language": "es",
-          "image": "objects"
+          "image": "menu-view-03"
         }
       ]
     },
@@ -2477,13 +2477,13 @@
         {
           "copy": "A mixed portfolio of research, space and objects.",
           "language": "en",
-          "image": "architecture",
+          "image": "mixed-view-01",
           "size": "css"
         },
         {
           "copy": "Portfolio mixto de investigación, espacio y objetos.",
           "language": "es",
-          "image": "product"
+          "image": "mixed-view-02"
         }
       ]
     },
@@ -2549,13 +2549,13 @@
         {
           "copy": "Retail, housing and workshop space share one block.",
           "language": "en",
-          "image": "product",
+          "image": "mixed-view-03",
           "size": "css"
         },
         {
           "copy": "Comercio, vivienda y taller comparten una manzana.",
           "language": "es",
-          "image": "workspace"
+          "image": "mixed-view-01"
         }
       ]
     },
@@ -2621,13 +2621,13 @@
         {
           "copy": "A compact digest of fieldwork and prototypes.",
           "language": "en",
-          "image": "workspace",
+          "image": "mixed-view-02",
           "size": "css"
         },
         {
           "copy": "Resumen compacto de trabajo de campo y prototipos.",
           "language": "es",
-          "image": "architecture"
+          "image": "mixed-view-03"
         }
       ]
     },
@@ -2693,13 +2693,13 @@
         {
           "copy": "Public rooms and durable neighbourhood infrastructure.",
           "language": "en",
-          "image": "objects",
+          "image": "portfolio-view-01",
           "size": "A4"
         },
         {
           "copy": "Salas públicas e infraestructura vecinal duradera.",
           "language": "es",
-          "image": "people"
+          "image": "portfolio-view-02"
         }
       ]
     },
@@ -2765,13 +2765,13 @@
         {
           "copy": "Warm interiors organized for adaptable daily use.",
           "language": "en",
-          "image": "people",
+          "image": "portfolio-view-03",
           "size": "A4"
         },
         {
           "copy": "Interiores cálidos pensados para un uso diario adaptable.",
           "language": "es",
-          "image": "product"
+          "image": "portfolio-view-04"
         }
       ]
     },
@@ -2837,13 +2837,13 @@
         {
           "copy": "Repairable products with a clear material language.",
           "language": "en",
-          "image": "product",
+          "image": "portfolio-view-01",
           "size": "A4"
         },
         {
           "copy": "Productos reparables con un lenguaje material claro.",
           "language": "es",
-          "image": "workspace"
+          "image": "portfolio-view-02"
         }
       ]
     },
@@ -2909,13 +2909,13 @@
         {
           "copy": "A staged proposal for an active neighbourhood hub.",
           "language": "en",
-          "image": "architecture",
+          "image": "proposal-view-01",
           "size": "A4"
         },
         {
           "copy": "Propuesta por fases para un centro vecinal activo.",
           "language": "es",
-          "image": "architecture"
+          "image": "proposal-view-02"
         }
       ]
     },
@@ -2981,13 +2981,13 @@
         {
           "copy": "Shared facilities for public-interest research teams.",
           "language": "en",
-          "image": "architecture",
+          "image": "proposal-view-03",
           "size": "A4"
         },
         {
           "copy": "Instalaciones compartidas para equipos de investigación pública.",
           "language": "es",
-          "image": "architecture"
+          "image": "proposal-view-01"
         }
       ]
     },
@@ -3053,13 +3053,13 @@
         {
           "copy": "A flexible retail concept with local production space.",
           "language": "en",
-          "image": "architecture",
+          "image": "proposal-view-02",
           "size": "A4"
         },
         {
           "copy": "Concepto comercial flexible con espacio de producción local.",
           "language": "es",
-          "image": "architecture"
+          "image": "proposal-view-03"
         }
       ]
     },
@@ -3125,13 +3125,13 @@
         {
           "copy": "Fresh herbs, cultured yoghurt and toasted seeds.",
           "language": "en",
-          "image": "botanical",
+          "image": "recipe-view-01",
           "size": "A5"
         },
         {
           "copy": "Hierbas frescas, yogur fermentado y semillas tostadas.",
           "language": "es",
-          "image": "objects"
+          "image": "recipe-view-02"
         }
       ]
     },
@@ -3197,13 +3197,13 @@
         {
           "copy": "Roasted roots, greens and a bright citrus dressing.",
           "language": "en",
-          "image": "objects",
+          "image": "recipe-view-03",
           "size": "A5"
         },
         {
           "copy": "Raíces asadas, hojas verdes y aliño cítrico.",
           "language": "es",
-          "image": "botanical"
+          "image": "recipe-view-01"
         }
       ]
     },
@@ -3269,13 +3269,13 @@
         {
           "copy": "A small olive-oil cake with orange and lemon.",
           "language": "en",
-          "image": "botanical",
+          "image": "recipe-view-02",
           "size": "A5"
         },
         {
           "copy": "Pastel pequeño de aceite de oliva con naranja y limón.",
           "language": "es",
-          "image": "objects"
+          "image": "recipe-view-03"
         }
       ]
     },
@@ -3341,13 +3341,13 @@
         {
           "copy": "Measured delivery, risks and the next operating cycle.",
           "language": "en",
-          "image": "architecture",
+          "image": "report-view-01",
           "size": "A4"
         },
         {
           "copy": "Entrega medida, riesgos y siguiente ciclo operativo.",
           "language": "es",
-          "image": "workspace"
+          "image": "report-view-02"
         }
       ]
     },
@@ -3413,13 +3413,13 @@
         {
           "copy": "Outcomes, evidence and lessons from the field.",
           "language": "en",
-          "image": "workspace",
+          "image": "report-view-03",
           "size": "A4"
         },
         {
           "copy": "Resultados, evidencias y aprendizajes de campo.",
           "language": "es",
-          "image": "architecture"
+          "image": "report-view-01"
         }
       ]
     },
@@ -3485,13 +3485,13 @@
         {
           "copy": "Key findings and decisions from the current study.",
           "language": "en",
-          "image": "architecture",
+          "image": "report-view-02",
           "size": "A4"
         },
         {
           "copy": "Hallazgos y decisiones clave del estudio actual.",
           "language": "es",
-          "image": "workspace"
+          "image": "report-view-03"
         }
       ]
     },
@@ -3557,7 +3557,7 @@
         {
           "copy": "Tracked morning dispatch for a studio order.",
           "language": "en",
-          "image": "workspace",
+          "image": "shipping-label-view-01",
           "size": [
             "100mm",
             "150mm"
@@ -3566,7 +3566,7 @@
         {
           "copy": "Envío matutino trazado para un pedido de estudio.",
           "language": "es",
-          "image": "workspace"
+          "image": "shipping-label-view-02"
         }
       ]
     },
@@ -3632,7 +3632,7 @@
         {
           "copy": "Material sample with return-to-sender handling.",
           "language": "en",
-          "image": "workspace",
+          "image": "shipping-label-view-03",
           "size": [
             "100mm",
             "150mm"
@@ -3641,7 +3641,7 @@
         {
           "copy": "Muestra de material con devolución al remitente.",
           "language": "es",
-          "image": "workspace"
+          "image": "shipping-label-view-01"
         }
       ]
     },
@@ -3707,7 +3707,7 @@
         {
           "copy": "Press proof packed for a cross-border review.",
           "language": "en",
-          "image": "workspace",
+          "image": "shipping-label-view-02",
           "size": [
             "100mm",
             "150mm"
@@ -3716,7 +3716,7 @@
         {
           "copy": "Prueba de prensa preparada para revisión internacional.",
           "language": "es",
-          "image": "workspace"
+          "image": "shipping-label-view-03"
         }
       ]
     },
@@ -3782,13 +3782,13 @@
         {
           "copy": "A release announcement for international teams.",
           "language": "en",
-          "image": "botanical",
+          "image": "unicode-view-01",
           "size": "A5"
         },
         {
           "copy": "Anuncio de versión para equipos internacionales.",
           "language": "es",
-          "image": "botanical"
+          "image": "unicode-view-02"
         }
       ]
     },
@@ -3854,13 +3854,13 @@
         {
           "copy": "Typography and copy remain complete across scripts.",
           "language": "en",
-          "image": "botanical",
+          "image": "unicode-view-03",
           "size": "A5"
         },
         {
           "copy": "La tipografía y el contenido conservan los signos de cada idioma.",
           "language": "es",
-          "image": "botanical"
+          "image": "unicode-view-01"
         }
       ]
     },
@@ -3926,13 +3926,13 @@
         {
           "copy": "A clear document available in English and Spanish.",
           "language": "en",
-          "image": "botanical",
+          "image": "unicode-view-02",
           "size": "A5"
         },
         {
           "copy": "Documento claro disponible en inglés y español.",
           "language": "es",
-          "image": "botanical"
+          "image": "unicode-view-03"
         }
       ]
     }

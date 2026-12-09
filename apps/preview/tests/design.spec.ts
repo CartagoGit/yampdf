@@ -630,6 +630,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		await waitFor(() => templateGalleryItems.length === 18 && templateGalleryImages.length >= 12
 			&& templateGalleryImages.every((image) => image.complete && image.naturalWidth > 0), 5000);
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
+		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
 		const templateGalleryRenderable = templateGalleryItems.every((button) => {
 			const rect = button.getBoundingClientRect();
 			const preview = button.querySelector('.template-quick-preview').getBoundingClientRect();
@@ -1026,6 +1027,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateFits,
 			templateGalleryCount: templateGalleryItems.length,
 			templateGalleryImageFloor,
+			templateGalleryUniqueVisuals,
 			templateGalleryRenderable,
 			templateLibraryVisible,
 			templateDirtyVisible,
@@ -1150,6 +1152,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateFits: true,
 				templateGalleryCount: 18,
 				templateGalleryImageFloor: true,
+				templateGalleryUniqueVisuals: true,
 				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
 				templateDirtyVisible: false,
