@@ -322,6 +322,37 @@ function checkPreviewApp(): void {
 	else ok('apps/preview app workspace has SCSS/TSX sources and no committed generated artifacts');
 }
 
+function checkBuildOutputExclusions(): void {
+	const tsconfigPath = join(root, 'tsconfig.json');
+	const settingsPath = join(root, '.vscode/settings.json');
+	try {
+		const tsconfig = JSON.parse(readFileSync(tsconfigPath, 'utf8')) as { exclude?: unknown };
+		const excluded = new Set(Array.isArray(tsconfig.exclude) ? tsconfig.exclude.filter((path): path is string => typeof path === 'string') : []);
+		for (const path of ['node_modules', '**/node_modules', 'dist', '.cache', 'core/target', '**/target']) {
+			if (!excluded.has(path)) fail('build output exclusions', `tsconfig.json is missing ${path}`);
+		}
+	} catch (error) {
+		fail('build output exclusions', `tsconfig.json does not parse: ${(error as Error).message}`);
+	}
+	try {
+		const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
+			'files.watcherExclude'?: Record<string, unknown>;
+			'search.exclude'?: Record<string, unknown>;
+		};
+		for (const section of ['files.watcherExclude', 'search.exclude'] as const) {
+			const excluded = settings[section] ?? {};
+			for (const path of ['core/target/**', 'dist/**']) {
+				if (excluded[path] !== true) fail('build output exclusions', `.vscode/settings.json ${section} is missing ${path}`);
+			}
+		}
+	} catch (error) {
+		fail('build output exclusions', `.vscode/settings.json does not parse: ${(error as Error).message}`);
+	}
+	if (!failures.some((failure) => failure.startsWith('build output exclusions: '))) {
+		ok('build output is excluded from the TypeScript project and the editor');
+	}
+}
+
 function checkShortcuts(): void {
 	// Owner ergonomics (explicit request): bun run preview and the other
 	// owner-facing commands are package.json shortcuts to real tool paths.
@@ -585,6 +616,7 @@ const steps: Record<string, () => void> = {
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
 	apps: checkPreviewApp,
+	buildExclusions: checkBuildOutputExclusions,
 	previewGuard: checkPreviewGuardedRoutes,
 	networkOption: checkNetworkOption,
 	shortcuts: checkShortcuts,
