@@ -2,7 +2,7 @@
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
-import { highlightHtml, highlightCss, highlightJson, highlightCallback } from './highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightJson, highlightCallback, highlightSdk } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
@@ -88,6 +88,7 @@ const customSizeUnit = $<HTMLSelectElement>('customSizeUnit');
 const renderBtn = $<HTMLButtonElement>('render');
 const renderLabel = $<HTMLSpanElement>('renderLabel');
 const status = $<HTMLParagraphElement>('status');
+const formatState = $<HTMLSpanElement>('formatState');
 const pagesEl = $<HTMLDivElement>('pages');
 const frameEmpty = $<HTMLDivElement>('frameEmpty');
 const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
@@ -143,6 +144,7 @@ const summaryMode = $<HTMLSelectElement>('summaryMode');
 const summarySetup = $<HTMLOListElement>('summarySetup');
 const summaryFiles = $<HTMLDivElement>('summaryFiles');
 const summaryFileLabel = $<HTMLElement>('summaryFileLabel');
+const summaryFileHint = $<HTMLParagraphElement>('summaryFileHint');
 const summaryState = $<HTMLElement>('summaryState');
 const summarySource = $<HTMLPreElement>('summarySource');
 const copySummaryBtn = $<HTMLButtonElement>('copySummary');
@@ -160,6 +162,7 @@ let theme = localStorage.getItem('yampdf-theme') || 'brand';
 if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
 let lastMeasures: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
+let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
 let pdfDocumentRevision = 0;
@@ -282,6 +285,7 @@ function applyI18n(): void {
 	renderMeasures();
 	renderPageSummary();
 	renderStatus();
+	renderFormatState();
 	fillExamples();
 	fillDataPresets();
 	renderSummaryWorkspace();
@@ -311,6 +315,16 @@ function renderStatus(): void {
 function setStatus(key: StringKey, kind: '' | 'ok' | 'error' | 'busy' = '', suffix = ''): void {
 	lastStatus = { key, kind, suffix };
 	renderStatus();
+}
+function renderFormatState(): void {
+	formatState.hidden = lastFormatState === null;
+	if (!lastFormatState) return;
+	formatState.textContent = t(lastFormatState.key, lang);
+	formatState.className = `format-state ${lastFormatState.kind}`;
+}
+function setFormatState(key: StringKey | null, kind: 'ok' | 'error' | 'busy' = 'ok'): void {
+	lastFormatState = key ? { key, kind } : null;
+	renderFormatState();
 }
 /** Human, actionable errors — transport failures do not masquerade as viewer failures. */
 function friendlyError(e: unknown): string {
@@ -472,6 +486,33 @@ function fillExamples(): void {
 	if (exampleDialog.open) renderTemplateManager();
 }
 
+async function loadEmptyTemplate(dirty = true): Promise<void> {
+	cancelPendingFinalRender();
+	templateApplyRevision++;
+	await applyTemplateToActual({
+		name: { en: 'Empty', es: 'Vacío' },
+		html: '<main></main>',
+		css: '',
+		styleType: 'css',
+		size: 'A4',
+		dataJson: '[]',
+		projection: '',
+		projectionRuntime: 'web-ts',
+		operation: 'off',
+		repeatEnabled: false,
+		repeatOrder: 'sequential',
+		repeatCount: 1,
+		mediaArchive: '',
+	}, dirty);
+	examplesSel.value = '';
+	documentState.clearTemplate();
+	documentState.clearDataPreset();
+	fillDataPresets();
+	renderTemplateIdentity();
+	syncDropdowns();
+	setStatus('emptyTemplateLoaded', 'ok');
+}
+
 async function loadExample(id: string, dirty = true): Promise<void> {
 	const example = allExamples(storage).find((candidate) => candidate.id === id);
 	if (!example) return;
@@ -496,11 +537,7 @@ async function loadExample(id: string, dirty = true): Promise<void> {
 }
 examplesSel.addEventListener('change', () => {
 	if (examplesSel.value) void loadExample(examplesSel.value);
-	else {
-		documentState.clearTemplate();
-		fillDataPresets();
-		renderTemplateIdentity();
-	}
+	else void loadEmptyTemplate();
 });
 templateQuickList.addEventListener('click', (event) => {
 	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-example-id]');
@@ -701,14 +738,14 @@ importTemplatesFile.addEventListener('change', async () => {
 
 /* ---------- format (real Prettier) ---------- */
 async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => Promise<string>, hl: (s: string) => string): Promise<void> {
-	setStatus('formatting', 'busy');
+	setFormatState('formatting', 'busy');
 	try {
 		ta.value = await fn(ta.value);
 		syncHighlight(ta, pre, hl);
-		setStatus('formatted', 'ok');
 		markPreviewDirty();
+		setFormatState('formatted', 'ok');
 	} catch {
-		setStatus('formatError', 'error');
+		setFormatState('formatError', 'error');
 	}
 }
 $<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
@@ -1321,7 +1358,20 @@ function sourceMimeType(file: SdkSourceFile): string {
 function renderSummaryFile(file: SdkSourceFile): void {
 	selectedSummaryPath = file.path;
 	summaryFileLabel.textContent = file.path;
-	summarySource.textContent = file.content;
+	let highlighted = file.content;
+	if (file.language === 'html') highlighted = highlightHtml(file.content);
+	else if (file.language === 'css') highlighted = highlightCss(file.content);
+	else if (file.language === 'json') highlighted = highlightJson(file.content);
+	else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language);
+	summarySource.innerHTML = highlighted;
+	const hintKey = file.path === 'job.json'
+		? 'summaryJobHint'
+		: file.path === 'document.html'
+			? 'summaryHtmlHint'
+			: file.path === 'styles.css'
+				? 'summaryCssHint'
+				: file.path === 'data.json' ? 'summaryDataHint' : 'summaryEntryHint';
+	summaryFileHint.textContent = t(hintKey, lang);
 	for (const button of summaryFiles.querySelectorAll<HTMLButtonElement>('[data-summary-file]')) {
 		button.setAttribute('aria-current', String(button.dataset.summaryFile === file.path));
 	}
@@ -1335,6 +1385,7 @@ function renderSummaryWorkspace(): void {
 		summarySetup.replaceChildren();
 		summaryFiles.replaceChildren();
 		summaryFileLabel.textContent = '';
+		summaryFileHint.textContent = '';
 		summarySource.textContent = '';
 		summaryState.textContent = t('summaryUnavailable', lang);
 		copySummaryBtn.disabled = true;
@@ -1795,6 +1846,7 @@ function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: n
 	}
 }
 function markPreviewDirty(): void {
+	setFormatState(null);
 	syncDocumentState();
 	cancelPendingFinalRender();
 	viewerRenderRevision++;
@@ -2350,12 +2402,7 @@ restoreHotReloadSnapshot();
 syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
-// A refresh does not persist editor text, so an empty editor always starts
-// with a real, runnable example instead of a blank dead-end state.
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!html.value.trim() && !css.value.trim()) {
-	loadExample('label', false);
-	examplesSel.value = 'label';
-}
+if (!html.value.trim() && !css.value.trim()) await loadEmptyTemplate(false);
 await bootstrapFinalSession();
 void health();

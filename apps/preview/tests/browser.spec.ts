@@ -587,6 +587,91 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 90_000);
 }
 
+test('format feedback stays separate from generation status and clears when source changes', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			let stage = 'ready';
+			const wait = async (predicate, timeout = 5000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 20));
+				}
+				throw new Error('Format status condition timed out at ' + stage + ': ' + JSON.stringify({
+					text: byId('formatState')?.textContent,
+					className: byId('formatState')?.className,
+					hidden: byId('formatState')?.hidden,
+					status: byId('status')?.textContent,
+				}));
+			};
+			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState'));
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			const defaultEmpty = byId('examples').value === ''
+				&& /empty|vacío/i.test(byId('examples').selectedOptions[0].textContent)
+				&& byId('html').value.trim() === '<main></main>'
+				&& byId('css').value.trim() === ''
+				&& byId('repeatData').value.trim() === '[]'
+				&& byId('repeatTemplate').value.trim() === '';
+			byId('html').value = '<p>dirty</p>';
+			byId('css').value = 'p{color:red}';
+			byId('repeatData').value = '[{"name":"dirty"}]';
+			byId('repeatTemplate').value = 'return { html: item.name };';
+			byId('repeatEnabled').checked = true;
+			byId('repeatCount').value = '9';
+			byId('styleType').value = 'scss';
+			byId('size').value = 'A5';
+			byId('sdkLang').value = 'python';
+			byId('examples').value = '';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('html').value.trim() === '<main></main>' && byId('css').value.trim() === '');
+			const resetToEmpty = byId('examples').value === ''
+				&& byId('repeatData').value.trim() === '[]'
+				&& byId('repeatTemplate').value.trim() === ''
+				&& !byId('repeatEnabled').checked
+				&& byId('repeatCount').value === '1'
+				&& byId('styleType').value === 'css'
+				&& byId('size').value === 'A4'
+				&& byId('sdkLang').value === 'web-ts'
+				&& byId('mediaAssets').children.length === 0;
+			const generationStatus = byId('status').textContent;
+			byId('html').value = '<main><p>Valid source</p></main>';
+			stage = 'success';
+			byId('formatHtml').click();
+			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('ok'));
+			const successIndependent = byId('status').textContent === generationStatus;
+			byId('css').value = 'main { color: "unterminated';
+			stage = 'error';
+			byId('formatCss').click();
+			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('error'));
+			const errorIndependent = byId('status').textContent === generationStatus;
+			byId('css').value = '';
+			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+			return {
+				defaultEmpty,
+				resetToEmpty,
+				successIndependent,
+				errorIndependent,
+				clearedOnEdit: byId('formatState').hidden,
+			};
+		})()`, 20_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			defaultEmpty: true,
+			resetToEmpty: true,
+			successIndependent: true,
+			errorIndependent: true,
+			clearedOnEdit: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
 test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
 	let server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
