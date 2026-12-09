@@ -51,12 +51,43 @@ function aggregatorShell(wf: string): string | null {
 	return body.length ? body.join('\n') : null;
 }
 
+function workflowFilters(wf: string): Map<string, string[]> {
+	const lines = wf.split('\n');
+	const marker = lines.findIndex((line) => /^\s*filters:\s*\|\s*$/.test(line));
+	const filters = new Map<string, string[]>();
+	if (marker < 0) return filters;
+	const indent = lines[marker]?.match(/^\s*/)?.[0].length ?? 0;
+	let current: string | null = null;
+	for (const line of lines.slice(marker + 1)) {
+		const leading = line.match(/^\s*/)?.[0].length ?? 0;
+		if (line.trim() !== '' && leading <= indent) break;
+		const surface = leading === indent + 2 ? /^\s*([a-z-]+):\s*$/.exec(line)?.[1] ?? null : null;
+		if (surface) {
+			current = surface;
+			filters.set(surface, []);
+			continue;
+		}
+		const pattern = leading === indent + 4 ? /^\s*-\s*'([^']+)'\s*$/.exec(line)?.[1] ?? null : null;
+		if (current && pattern) filters.get(current)?.push(pattern);
+	}
+	return filters;
+}
+
+function globMatches(pattern: string, path: string): boolean {
+	const expression = pattern
+		.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
+		.replace(/\*\*/g, '__YAMPDF_DOUBLE_STAR__')
+		.replace(/\*/g, '[^/]*')
+		.replace(/__YAMPDF_DOUBLE_STAR__/g, '.*');
+	return new RegExp(`^${expression}$`).test(path);
+}
+
 // 1. PR level: surface selection + aggregator.
 const pr = read('pr.yml');
 if (pr) {
 	if (!pr.includes('dorny/paths-filter')) fail('pr.yml: no changed-surface filter (docs PRs would compile Rust)');
 	else ok('pr.yml selects jobs by changed surface');
-	for (const surface of ['docs:', 'core:', 'bindings:', 'tools:']) {
+	for (const surface of ['docs:', 'core:', 'bindings:', 'tools:', 'preview:', 'libs:']) {
 		if (!pr.includes(surface)) fail(`pr.yml: missing surface ${surface}`);
 	}
 	if (!/needs\.changes\.outputs\.core/.test(pr)) fail('pr.yml: core-suite not keyed off the core surface');
@@ -100,11 +131,37 @@ if (pr) {
         for (const [path, why] of [
                 ['docker/**', 'the toolbox image the core suite builds'],
                 ['releases/**', 'the manifests the release engine reads'],
+                ['apps/preview/**', 'the executable preview application'],
+                ['assets/preview/**', 'preview-owned runtime assets'],
+                ['assets/branding/**', 'canonical preview branding assets'],
+                ['libs/**', 'shared internal libraries'],
         ] as const) {
                 if (!filters.includes(`'${path}'`)) {
                         fail(`pr.yml: ${path} selects no surface (${why})`);
                 } else {
                         ok(`pr.yml ${path} selects a surface`);
+                }
+        }
+
+        const parsedFilters = workflowFilters(pr);
+        for (const [path, surface] of [
+                ['apps/preview/src/client/app.ui.tsx', 'preview'],
+                ['assets/preview/icons/typescript.svg', 'preview'],
+                ['assets/branding/logo.png', 'preview'],
+                ['libs/document-model/src/job.model.ts', 'libs'],
+        ] as const) {
+                if (!(parsedFilters.get(surface) ?? []).some((pattern) => globMatches(pattern, path))) {
+                        fail(`pr.yml: ${path} is not selected by the ${surface} surface`);
+                } else {
+                        ok(`pr.yml the ${surface} surface selects ${path}`);
+                }
+        }
+        const previewJob = jobsOf(pr).find(([name]) => name === 'preview-suite')?.[1] ?? '';
+        for (const surface of ['preview', 'libs']) {
+                if (!new RegExp(`needs\\.changes\\.outputs\\.${surface}\\s*==\\s*'true'`).test(previewJob)) {
+                        fail(`pr.yml: preview-suite is not selected by the ${surface} surface`);
+                } else {
+                        ok(`pr.yml preview-suite is selected by the ${surface} surface`);
                 }
         }
 
@@ -120,6 +177,7 @@ if (pr) {
                         CHANGES_RESULT: 'success', GATE_RESULT: 'success',
                         CORE_RESULT: 'success', BINDINGS_RESULT: 'success', PREVIEW_RESULT: 'success',
                         SURFACE_CORE: 'true', SURFACE_BINDINGS: 'true', SURFACE_TOOLS: 'true',
+                        SURFACE_PREVIEW: 'true', SURFACE_LIBS: 'true',
                 };
                 const decide = (over: Record<string, string>): number => {
                         const r = spawnSync('sh', ['-c', aggregator], {
@@ -138,9 +196,23 @@ if (pr) {
                 else ok('pr.yml the aggregator rejects a failed changed-surface detector');
                 if (decide({ GATE_RESULT: 'failure' }) === 0) fail('pr.yml: the aggregator accepts a failed gate');
                 else ok('pr.yml the aggregator rejects a failed gate');
+                for (const [surface, env] of [
+                        ['preview', 'SURFACE_PREVIEW'],
+                        ['libs', 'SURFACE_LIBS'],
+                ] as const) {
+                        const selectedOnly = {
+                                SURFACE_CORE: 'false', SURFACE_BINDINGS: 'false', SURFACE_TOOLS: 'false',
+                                SURFACE_PREVIEW: 'false', SURFACE_LIBS: 'false',
+                                CORE_RESULT: 'skipped', BINDINGS_RESULT: 'skipped', PREVIEW_RESULT: 'skipped',
+                                [env]: 'true',
+                        };
+                        if (decide(selectedOnly) === 0) fail(`pr.yml: the aggregator accepts a skipped preview-suite selected only by ${surface}`);
+                        else ok(`pr.yml the aggregator requires preview-suite for a ${surface}-only change`);
+                }
                 // A docs-only PR selects no heavy job: their skips are legal.
                 if (decide({
                         SURFACE_CORE: 'false', SURFACE_BINDINGS: 'false', SURFACE_TOOLS: 'false',
+                        SURFACE_PREVIEW: 'false', SURFACE_LIBS: 'false',
                         CORE_RESULT: 'skipped', BINDINGS_RESULT: 'skipped', PREVIEW_RESULT: 'skipped',
                 }) !== 0) fail('pr.yml: the aggregator rejects a docs-only run where the heavy jobs were skipped');
                 else ok('pr.yml the aggregator accepts a docs-only run where the heavy jobs were skipped');

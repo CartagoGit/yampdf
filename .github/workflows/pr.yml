@@ -23,6 +23,8 @@ jobs:
       core: ${{ steps.filter.outputs.core }}
       bindings: ${{ steps.filter.outputs.bindings }}
       tools: ${{ steps.filter.outputs.tools }}
+      preview: ${{ steps.filter.outputs.preview }}
+      libs: ${{ steps.filter.outputs.libs }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -67,6 +69,12 @@ jobs:
               # The release manifests are the inputs the release engine
               # reads: the component registry, the policy and the ledger.
               - 'releases/**'
+            preview:
+              - 'apps/preview/**'
+              - 'assets/preview/**'
+              - 'assets/branding/**'
+            libs:
+              - 'libs/**'
 
   # Always runs: documents gate + typecheck (cheap, no engine, no Docker).
   gate:
@@ -167,7 +175,7 @@ jobs:
   # Preview surface change → its design/editor/reader/repeat suites.
   preview-suite:
     needs: changes
-    if: needs.changes.outputs.tools == 'true' || needs.changes.outputs.core == 'true'
+    if: needs.changes.outputs.preview == 'true' || needs.changes.outputs.libs == 'true' || needs.changes.outputs.tools == 'true' || needs.changes.outputs.core == 'true' || needs.changes.outputs.bindings == 'true'
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
@@ -210,6 +218,8 @@ jobs:
           SURFACE_CORE: ${{ needs.changes.outputs.core }}
           SURFACE_BINDINGS: ${{ needs.changes.outputs.bindings }}
           SURFACE_TOOLS: ${{ needs.changes.outputs.tools }}
+          SURFACE_PREVIEW: ${{ needs.changes.outputs.preview }}
+          SURFACE_LIBS: ${{ needs.changes.outputs.libs }}
         run: |
           fail=0
           # The detector itself must have run: a detector that failed cannot
@@ -246,7 +256,7 @@ jobs:
           else
             required "bindings-tier1" "$BINDINGS_RESULT" "false"
           fi
-          if [ "$SURFACE_TOOLS" = "true" ] || [ "$SURFACE_CORE" = "true" ]; then
+          if [ "$SURFACE_PREVIEW" = "true" ] || [ "$SURFACE_LIBS" = "true" ] || [ "$SURFACE_TOOLS" = "true" ] || [ "$SURFACE_CORE" = "true" ] || [ "$SURFACE_BINDINGS" = "true" ]; then
             required "preview-suite" "$PREVIEW_RESULT" "true"
           else
             required "preview-suite" "$PREVIEW_RESULT" "false"
