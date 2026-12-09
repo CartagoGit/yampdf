@@ -107,6 +107,7 @@ export interface PreviewServer {
 
 interface SessionGeneration {
 	byteLength: number;
+	sourceByteLength: number;
 	renderDurationMs: number;
 	sourceRenderCount: number;
 	finalPageCount: number;
@@ -229,6 +230,9 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
 	}
+	function sourceJobByteLength(job: Record<string, unknown>): number {
+		return Buffer.byteLength(JSON.stringify(job), 'utf8');
+	}
 	function sourceRenderCount(job: Record<string, unknown>): number {
 		if (job.operation === 'repeat') return 1;
 		if (job.operation === 'renderBatch' && Array.isArray(job.documents)) return job.documents.length;
@@ -262,6 +266,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		session.revision++;
 		session.generation = {
 			byteLength: staged.pdf.byteLength,
+			sourceByteLength: sourceJobByteLength(staged.job),
 			renderDurationMs: staged.renderDurationMs,
 			sourceRenderCount: sourceRenderCount(staged.job),
 			finalPageCount: staged.info.pages,
@@ -404,6 +409,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						session.revision++;
 						session.generation = {
 							byteLength: pdf.byteLength,
+							sourceByteLength: sourceJobByteLength(session.job),
 							renderDurationMs,
 							sourceRenderCount: sourceRenderCount(session.job),
 							finalPageCount: publishedInfo.pages,
@@ -473,6 +479,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					session.revision++;
 					session.generation = {
 						byteLength: pdf.byteLength,
+						sourceByteLength: sourceJobByteLength(session.job),
 						renderDurationMs,
 						sourceRenderCount: sourceRenderCount(session.job),
 						finalPageCount: publishedInfo.pages,

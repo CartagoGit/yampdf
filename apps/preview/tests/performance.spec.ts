@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
+import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import {
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
 	MAX_PDF_RASTER_PIXELS_TOTAL,
@@ -21,6 +22,9 @@ afterEach(() => {
 
 const root = join(import.meta.dir, '../../..');
 const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
+const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
+const MIN_VIEWER_IMAGE_PSNR = 32;
 
 interface CdpReply {
 	id?: number;
@@ -109,7 +113,164 @@ async function openPerformanceBrowser(url: string): Promise<{ client: Performanc
 	return { client, process, profile };
 }
 
+async function measurePdfImageFidelity(
+	url: string,
+	sources: readonly string[],
+): Promise<{ page: number; width: number; height: number; psnr: number }[]> {
+	const browser = await openPerformanceBrowser(url);
+	try {
+		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
+		await browser.client.evaluate(`window.__pdfImageFidelity = { state: 'running' };
+		(async () => {
+			const sources = ${JSON.stringify(sources)};
+			const deadline = Date.now() + 30000;
+			let canvases = [];
+			while (Date.now() < deadline) {
+				canvases = [...document.querySelectorAll('#pages .pdf-sheet canvas')];
+				if (canvases.length === sources.length) break;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			if (canvases.length !== sources.length) {
+				throw new Error('Preview viewer did not render every image page');
+			}
+			const output = [];
+			canvases.sort((left, right) => Number(left.closest('.pdf-sheet')?.dataset.page) - Number(right.closest('.pdf-sheet')?.dataset.page));
+			for (let index = 0; index < canvases.length; index++) {
+				const rendered = canvases[index];
+				const source = new Image();
+				source.src = sources[index];
+				await source.decode();
+				const original = document.createElement('canvas');
+				original.width = rendered.width;
+				original.height = rendered.height;
+				original.getContext('2d').drawImage(source, 0, 0, original.width, original.height);
+				const left = original.getContext('2d').getImageData(0, 0, original.width, original.height).data;
+				const right = rendered.getContext('2d').getImageData(0, 0, rendered.width, rendered.height).data;
+				let squaredError = 0;
+				for (let pixel = 0; pixel < left.length; pixel++) {
+					if (pixel % 4 === 3) continue;
+					const difference = left[pixel] - right[pixel];
+					squaredError += difference * difference;
+				}
+				const sampleCount = rendered.width * rendered.height * 3;
+				const meanSquaredError = squaredError / sampleCount;
+				output.push({
+					page: index + 1,
+					width: rendered.width,
+					height: rendered.height,
+					psnr: meanSquaredError === 0 ? 1000 : 10 * Math.log10(255 * 255 / meanSquaredError),
+				});
+			}
+			return output;
+		})().then(
+			(result) => { window.__pdfImageFidelity = { state: 'done', output: JSON.stringify(result) }; },
+			(error) => { window.__pdfImageFidelity = { state: 'error', message: String(error?.message ?? error) }; },
+		);
+		true;`);
+		const serialized = await waitFor(async () => {
+			const state = await browser.client.evaluate('window.__pdfImageFidelity') as { state?: string; output?: string; message?: string } | undefined;
+			if (state?.state === 'error') throw new Error(state.message ?? 'PDF fidelity scenario failed');
+			return state?.state === 'done' ? state.output ?? null : null;
+		}, 40_000);
+		return JSON.parse(serialized) as { page: number; width: number; height: number; psnr: number }[];
+	} finally {
+		browser.client.close();
+		browser.process.kill();
+		await browser.process.exited.catch(() => undefined);
+		rmSync(browser.profile, { recursive: true, force: true });
+	}
+}
+
 describe('2000-page preview performance truth', () => {
+	test('the report stays visually equivalent below twenty-five percent of its measured baseline', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
+			templates: { id: string; html: string; css: string; styleType: 'css' | 'scss' | 'sass' | 'less'; size: string | string[]; mediaArchive: string }[];
+		};
+		const template = archive.templates.find((candidate) => candidate.id === 'report');
+		expect(template).toBeTruthy();
+		const assets = await parseMediaArchive(template!.mediaArchive);
+		const job = {
+			contractVersion: 0,
+			operation: 'render',
+			html: resolveMediaSourceReferences(template!.html, assets),
+			styles: [{ type: template!.styleType, content: resolveMediaSourceReferences(template!.css, assets) }],
+			size: template!.size,
+		};
+		const headers = { 'content-type': 'application/json', origin: server.url };
+		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(job) });
+		expect(finalResponse.status).toBe(200);
+		const optimized = Buffer.from(await finalResponse.arrayBuffer());
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation?: { byteLength: number; sourceByteLength: number; renderDurationMs: number };
+			info?: { pages: number; boxesMm: { w: number; h: number }[] };
+		};
+		expect(optimized.byteLength).toBeLessThanOrEqual(REPORT_MAX_BYTE_LENGTH);
+		expect(session.info?.pages).toBe(3);
+		expect(session.info?.boxesMm).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+			w: expect.closeTo(210, 0),
+			h: expect.closeTo(297, 0),
+		})));
+		expect(session.generation).toMatchObject({
+			byteLength: optimized.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+		});
+		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
+
+		const fidelityJob = {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: assets.map((asset) => ({
+				html: `<main><img src="${asset.dataUrl}" alt="${asset.alias}"></main>`,
+				styles: [{ type: 'css', content: '@page{size:720pt 480pt;margin:0}html,body,main,img{width:720pt;height:480pt;margin:0;display:block}img{object-fit:fill}' }],
+				size: ['720pt', '480pt'],
+			})),
+			repeatOrder: 'sequential',
+		};
+		const fidelityResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(fidelityJob) });
+		expect(fidelityResponse.status).toBe(200);
+		expect((await fidelityResponse.arrayBuffer()).byteLength).toBeGreaterThan(2_000);
+		const samples = await measurePdfImageFidelity(server.url, assets.map((asset) => asset.dataUrl));
+		expect(samples).toHaveLength(assets.length);
+		for (const sample of samples) {
+			expect(sample.width).toBeGreaterThan(200);
+			expect(sample.height).toBeGreaterThan(100);
+			expect(sample.psnr).toBeGreaterThanOrEqual(MIN_VIEWER_IMAGE_PSNR);
+		}
+	}, 200_000);
+
+	test('a sparse repeated image is interned once and grows by page dictionaries only', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
+			templates: { id: string; mediaArchive: string }[];
+		};
+		const template = archive.templates.find((candidate) => candidate.id === 'report')!;
+		const image = (await parseMediaArchive(template.mediaArchive))[0]!;
+		const render = async (count: number) => {
+			const job = {
+				contractVersion: 0,
+				operation: 'repeat',
+				html: `<main><img src="${image.dataUrl}" alt="shared"></main>`,
+				styles: [{ type: 'css', content: '@page{size:72mm 48mm;margin:0}main,img{width:72mm;height:48mm;margin:0;display:block;object-fit:cover}' }],
+				size: ['72mm', '48mm'],
+				repeat: { count },
+			};
+			expect(job.html.split(image.dataUrl)).toHaveLength(2);
+			const response = await fetch(`${server!.url}/api/render`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: server!.url },
+				body: JSON.stringify(job),
+			});
+			expect(response.status).toBe(200);
+			return Buffer.from(await response.arrayBuffer());
+		};
+		const once = await render(1);
+		const repeated = await render(64);
+		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
+		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
+		expect(dctImageObjects).toHaveLength(1);
+	}, 200_000);
+
 	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
 		const archive = (repeatCount: number) => JSON.stringify({ templates: [{
 			name: { en: 'Large repeat', es: 'Repetición grande' },
@@ -169,6 +330,7 @@ describe('2000-page preview performance truth', () => {
 			job?: unknown;
 			generation?: {
 				byteLength?: number;
+				sourceByteLength?: number;
 				renderDurationMs?: number;
 				sourceRenderCount?: number;
 				finalPageCount?: number;
@@ -180,6 +342,7 @@ describe('2000-page preview performance truth', () => {
 		expect(session.info?.pages).toBe(3);
 		expect(session.generation).toMatchObject({
 			byteLength: pdf.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
 			sourceRenderCount: 1,
 			finalPageCount: 3,
 		});
@@ -252,8 +415,15 @@ describe('2000-page preview performance truth', () => {
 			headers: { 'content-type': 'application/json', origin: server.url },
 			body: JSON.stringify({ token }),
 		});
-		const committed = await commit.json() as { generation?: { sourceRenderCount: number; finalPageCount: number; byteLength: number } };
-		expect(committed.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000, byteLength: rendered.byteLength });
+		const committed = await commit.json() as {
+			generation?: { sourceRenderCount: number; sourceByteLength: number; finalPageCount: number; byteLength: number };
+		};
+		expect(committed.generation).toMatchObject({
+			sourceRenderCount: 1,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+			finalPageCount: 2000,
+			byteLength: rendered.byteLength,
+		});
 		const downloadedBytes = await fetch(`${server.url}/api/pdf?download=1`).then((response) => response.arrayBuffer());
 		const downloaded = Buffer.from(new Uint8Array(downloadedBytes));
 		expect(downloaded.equals(rendered)).toBe(true);

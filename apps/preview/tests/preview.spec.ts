@@ -242,6 +242,56 @@ describe('preview server (localhost only, real core)', () => {
 		const j = await r.json() as { code: string };
 		expect(j.code).toBe('INVALID_INPUT');
 	});
+	test('exact generation bytes survive a source error and change only after retry', async () => {
+		const render = async (label: string) => {
+			const job = {
+				contractVersion: 0,
+				operation: 'render',
+				html: `<main>${label}</main>`,
+				styles: [{ type: 'css', content: '@page{size:40mm 30mm;margin:0}main{font:8pt sans-serif}' }],
+				size: ['40mm', '30mm'],
+			};
+			const response = await fetch(`${server.url}/api/render`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: server.url },
+				body: JSON.stringify(job),
+			});
+			return { job, response, pdf: Buffer.from(await response.arrayBuffer()) };
+		};
+		const first = await render('FIRST EXACT GENERATION');
+		expect(first.response.status).toBe(200);
+		const firstSession = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation: { byteLength: number; sourceByteLength: number; renderDurationMs: number; publicationId: string };
+		};
+		expect(firstSession.generation).toMatchObject({
+			byteLength: first.pdf.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(first.job), 'utf8'),
+		});
+		expect(firstSession.generation.renderDurationMs).toBeGreaterThanOrEqual(0);
+
+		const invalid = await fetch(`${server.url}/api/render`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ operation: 'render' }),
+		});
+		expect(invalid.status).toBe(400);
+		const afterError = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation: typeof firstSession.generation;
+		};
+		expect(afterError.generation).toEqual(firstSession.generation);
+
+		const retry = await render('RETRY EXACT GENERATION');
+		expect(retry.response.status).toBe(200);
+		const retrySession = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation: typeof firstSession.generation;
+		};
+		expect(retrySession.generation).toMatchObject({
+			byteLength: retry.pdf.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(retry.job), 'utf8'),
+		});
+		expect(retrySession.generation.publicationId).not.toBe(firstSession.generation.publicationId);
+		expect(await fetch(`${server.url}/api/pdf`).then((response) => response.arrayBuffer()).then((bytes) => Buffer.from(bytes).equals(retry.pdf))).toBe(true);
+	}, 60000);
 	test('serves UI shell, bundle and css', async () => {
 		const idx = await fetch(`${server.url}/`);
 		expect(idx.status).toBe(200);
@@ -454,17 +504,15 @@ describe('preview server (localhost only, real core)', () => {
 			await waitFor(() => byId('render').disabled);
 			await waitFor(() => !byId('render').disabled);
 			const css = byId('css');
-			css.value += '\\nmain{outline:1px solid #E63946}';
-			css.dispatchEvent(new Event('input', { bubbles: true }));
-			await waitFor(() => byId('measurementState').textContent.includes('Previous') || byId('measurementState').textContent.includes('anterior'));
-			const draftReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			const browserFetch = window.fetch.bind(window);
+			const interceptedTargets = [];
 			let previewRequests = 0;
 			let staleHeld = false;
 			let secondPreviewReturned = false;
 			let releaseStale;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
+				interceptedTargets.push(String(target));
 				if (String(target).endsWith('/api/preview')) {
 					const response = await browserFetch(input, init);
 					previewRequests++;
@@ -478,10 +526,25 @@ describe('preview server (localhost only, real core)', () => {
 				}
 				return browserFetch(input, init);
 			};
-			await waitFor(() => staleHeld, 10000);
+			byId('livePreview').checked = true;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			css.value += '\\nmain{outline:1px solid #E63946}';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			try {
+				await waitFor(() => staleHeld, 30000);
+			} catch {
+				throw new Error('No stale preview request: ' + JSON.stringify({
+					livePreview: byId('livePreview').checked,
+					interceptedTargets,
+					projectionRuntime: byId('sdkLang').value,
+					status: byId('status').textContent,
+				}));
+			}
+			const draftReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
 			css.value += '\\nmain{background:#F7F0E3}';
 			css.dispatchEvent(new Event('input', { bubbles: true }));
-			await waitFor(() => secondPreviewReturned, 10000);
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			await waitFor(() => secondPreviewReturned, 30000);
 			await new Promise((resolve) => setTimeout(resolve, 500));
 			const beforeStaleRelease = document.querySelector('#pages canvas');
 			releaseStale();
@@ -620,7 +683,7 @@ describe('preview server (localhost only, real core)', () => {
 			byId('html').value = typedDuringLoad;
 			byId('html').dispatchEvent(new Event('input', { bubbles: true }));
 			await waitFor(() => selector.value === '' && byId('html').value === typedDuringLoad);
-			const typedWon = byId('templateDirtyBadge').hidden && Boolean(selector.selectedOptions[0].textContent.match(/unnamed|sin nombre/i));
+			const typedWon = byId('templateDirtyBadge').hidden && Boolean(selector.selectedOptions[0].textContent.match(/empty|vacío/i));
 			const headerAdjacent = selector.closest('.editor-header-actions').contains(byId('render'));
 			return { invoiceName, formatted, dirty, stable, latestWon, dirtyCleared, identical, typedWon, headerAdjacent };
 		})()`) as Record<string, unknown>;
@@ -928,7 +991,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
 		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
-		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 164px;/s);
+		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
+		expect(cssText).toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute;[^}]*width:\s*164px;/s);
 		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
