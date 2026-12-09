@@ -1,0 +1,106 @@
+---
+id: x-1bf38186
+title: "Isolate preview projections and bound every auxiliary operation"
+kind: fix
+status: ready
+type: proposal
+track: security
+date: 2026-12-09
+delendai-version: 0.4.14
+createdAt: 2026-12-09T21:11:38.315Z
+---
+
+# x-1bf38186 — Isolate preview projections and bound every auxiliary operation
+
+## goal
+
+Replace inherited-environment, writable-repository and unbounded process behavior for preview server projections with an explicit threat model, an allowlisted per-run environment, temporary filesystem, read-only container mounts, bounded streams/resources/network and cancel-safe deadlines, plus explicit imported-code labeling/consent and matching engine auxiliary time/resource limits.
+
+## why
+
+Current server projection code copies all of process.env into Bun, Python and PHP child processes, stages scripts under .cache/yampdf inside the repository, mounts the repository writable into the PHP toolbox container and reads complete stdout/stderr before returning. Only PHP takes the Docker path today; Bun/Python host fallbacks execute imported code as the same local user. The existing timeout kills a process group, but it does not bound memory, process count, output or host-runtime access and does not label server projection as imported code execution.
+
+## non-goals
+
+- Do not claim an OS sandbox, strong same-UID isolation or kernel escape resistance when a runtime executes directly on the host.
+- Do not change the loopback Origin/Host network boundary already owned by x-b5b0782d.
+- Do not duplicate x-7e5332bc document network authorization; this proposal bounds the projection process and labels imported code.
+- Do not ship browser TypeScript/JavaScript projections as a browser-native YamPdf SDK or claim they execute PHP/Python/C.
+- Do not weaken the user's ability to render local trusted documents; resource limits apply to server-side imported projection and auxiliary operations, not public PDF result types.
+
+## slices
+
+- global_gate: e2e
+
+### S1 — Declare the projection threat model and pure execution-boundary policy
+- **Status**: pending
+- **Files**: `new:apps/preview/src/server/projection-boundary.model.ts`, `new:apps/preview/tests/projection-boundary.spec.ts`, `docs/planning/05-runtime-security.md`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: The exact threat protects inherited secrets, readable/writable repository files outside the approved roots, network exfiltration, process exhaustion and unbounded output for untrusted imported server code. Server TS/JS/Python/PHP projection uses the one Docker toolbox boundary; an unavailable/unsafe container is RUNTIME_UNAVAILABLE, never a silent same-user host fallback. Browser TS/JS remains in the browser and is labeled separately. The pure policy allowlists only executable, locale and YamPdf worker/engine variables needed by the selected runtime, creates a 0700 per-run filesystem outside the repository and sets request/source/output/time/memory/process/CPU ceilings. This is a process/container boundary with honest Linux kernel/container caveats, not an OS sandbox claim.
+- acceptance:
+  - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves the environment allowlist excludes a synthetic secret and includes only the declared YamPdf/locale/runtime keys."
+  - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves an unavailable container makes every server projection runtime fail RUNTIME_UNAVAILABLE rather than use a host fallback."
+  - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves request, source, decoded output, wall-time, memory, process, CPU and network policies have finite values and reject omitted/over-limit input."
+  - "`bun run validate` exits 0 and the threat model explicitly distinguishes container controls from absent OS sandbox claims."
+
+### S2 — Enforce bounded per-run containers, streams and cancellation
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `new:apps/preview/src/server/projection-resource.service.ts`, `apps/preview/tests/projection.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Every server projection writes its input/script to an owned temporary directory outside the repository, closes child stdin after the prepared input and starts the selected runtime in the one toolbox image. The repository, worker and engine are read-only mounts; only the per-run directory is writable; the root filesystem is read-only with bounded tmpfs. Docker uses network=none, a CPU cap, 256 MiB memory, zero swap, a finite process cap and a unique name. stdout and stderr are drained incrementally with independent byte ceilings; overflow terminates the group/container and returns a bounded safe diagnostic. A timeout/cancel kills the complete group, removes the container and temp directory, waits for pipe readers and never leaves a runtime/container behind on success, rejection or validation failure.
+- acceptance:
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves TS/JS/Python/PHP server projection commands use the toolbox boundary with read-only repository/worker/engine mounts, one writable per-run directory, network=none and finite CPU/memory/process/output limits."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a synthetic secret is absent from all child environments while a declared YamPdf variable reaches the child unchanged."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves stdin, stdout and stderr over-limit fixtures are terminated with stable diagnostics and do not freeze or leak unbounded content."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves timeout, rejection and cancellation remove the container/temp directory/process group, including descendants that hold pipes open."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 with the existing cross-runtime immutable base and page-size behavior preserved."
+
+### S3 — Apply deadlines and cancel-safe cleanup to engine auxiliary operations
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `tools/scripts/rust/native.helper.ts`, `core/src/engine/engine_manager_service.rs`, `core/tests/engine_trust_spec.rs`, `core/tests/worker_engine_trust_spec.rs`, `apps/preview/tests/preview.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Worker build/resolve, engine verification/status, digest checks and native auxiliary execution inherit explicit operation budgets rather than only the outer projection deadline. Each long-running auxiliary operation has a monotonic deadline, bounded stdout/stderr, a process-group guard and cancel-safe owned-directory cleanup; verification never reads unbounded output or trusts a process after its deadline. The same trust/digest result is preserved after the deadline wrapper. A cancelled build or verification is classified with the existing stable operation diagnostic and removes temporary/build-helper files owned by the operation without deleting the pinned engine or repository cache wholesale.
+- acceptance:
+  - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact."
+  - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves projection cannot enter its render step until the worker/engine auxiliary checks have passed within their own budgets."
+  - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+### S4 — Require visible bilingual consent for imported-code execution
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: The server projection controls carry a bilingual trust label that names imported TS/JS/Python/PHP source, states which container/resource boundary applies and requires an explicit one-run consent control before validation/execution. No generic run button silently opts the user into imported code. Browser TS/JS is labeled as browser-local, not server-isolated. Brand, light and dark themes, keyboard focus, reduced motion, 1280 by 640 and 390 by 844 preserve reachability. Consent resets on changed code/runtime and never becomes a persistent authorization flag.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves server imported-code execution is disabled until explicit consent, while changing code or runtime revokes consent without changing document state."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves English/Spanish labels accurately distinguish browser-local from toolbox-isolated server execution and expose the finite resource/network facts."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and 390 by 844 in all themes and proves the label, consent control, focus and reduced-motion state do not overlap or hide any existing control."
+  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## acceptance
+
+- `bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves the environment allowlist excludes a synthetic secret and includes only the declared YamPdf/locale/runtime keys.
+- `bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves an unavailable container makes every server projection runtime fail RUNTIME_UNAVAILABLE rather than use a host fallback.
+- `bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves request, source, decoded output, wall-time, memory, process, CPU and network policies have finite values and reject omitted/over-limit input.
+- `bun run validate` exits 0 and the threat model explicitly distinguishes container controls from absent OS sandbox claims.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves TS/JS/Python/PHP server projection commands use the toolbox boundary with read-only repository/worker/engine mounts, one writable per-run directory, network=none and finite CPU/memory/process/output limits.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a synthetic secret is absent from all child environments while a declared YamPdf variable reaches the child unchanged.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves stdin, stdout and stderr over-limit fixtures are terminated with stable diagnostics and do not freeze or leak unbounded content.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves timeout, rejection and cancellation remove the container/temp directory/process group, including descendants that hold pipes open.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 with the existing cross-runtime immutable base and page-size behavior preserved.
+- `cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact.
+- `cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification.
+- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves projection cannot enter its render step until the worker/engine auxiliary checks have passed within their own budgets.
+- `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves server imported-code execution is disabled until explicit consent, while changing code or runtime revokes consent without changing document state.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves English/Spanish labels accurately distinguish browser-local from toolbox-isolated server execution and expose the finite resource/network facts.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and 390 by 844 in all themes and proves the label, consent control, focus and reduced-motion state do not overlap or hide any existing control.
+- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"mai-code-2","at":"2026-12-09T21:11:43.359Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"phase":"create","unit":"wip/create/mai-code-2/x-1bf38186-all/projection-isolation-and-operation-deadlines"}
