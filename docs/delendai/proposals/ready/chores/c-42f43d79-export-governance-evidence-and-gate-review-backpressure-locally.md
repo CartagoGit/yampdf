@@ -20,6 +20,22 @@ Add repository-visible, machine-readable governance scripts that report active i
 
 DelendAI coordinates proposal units and reviews outside this repository's source tree, while this audit asks the project to expose useful backpressure facts locally. Today the repository has WIP refs, proposal folders and CI history but no one command that correlates active units, certified SHA and shipped merge evidence, and no repository-owned claim gate. A policy-only statement would be vague and a server-internal patch would exceed this repository's authority.
 
+## why this design
+
+- The repository owns what it can prove: documented CLI JSON, Git refs/ancestry, proposal Markdown and CI certification records. Private server state is deliberately outside the contract.
+- Reconciliation is evidence generation plus a next tool call, not an invisible lifecycle side effect. Review, transition and close remain separate accountable operations.
+- A local wrapper is enforceable for the documented repository workflow. The proposal names direct CLI bypass honestly instead of pretending a source-controlled script can govern every external process.
+
+## architecture
+
+| Layer | Contract |
+|---|---|
+| Evidence model | Versioned redacted schema for active implement/review units, WIP refs, certified surface SHA, origin/develop and staleness. |
+| Reconciliation engine | Compares proposal status/ledger/shipped evidence to exact Git merge ancestry and emits an advisory transition plan only. |
+| Claim gate | Evaluates configured finite debt limits from the same evidence model and either forwards work-enter arguments once or refuses with the oldest blocking item. |
+| Wrapper | Root `work:enter` script is the documented local entry point and spawns DelendAI only after a passing gate. |
+| Validation/docs | Synthetic fixtures prove failure behavior and policy wiring; real runtime exports remain ignored and secret-free. |
+
 ## non-goals
 
 - Do not patch, publish or depend on private DelendAI server internals; consume only documented CLI/JSON outputs, Git evidence and proposal Markdown in this repository.
@@ -78,6 +94,30 @@ DelendAI coordinates proposal units and reviews outside this repository's source
   - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit 0 through the paths documented in the bootstrap."
   - "`bun run validate` exits 1 after a negative mutation that raises active review debt past the configured limit and names the blocking proposal/slice."
   - "`bunx tsc --noEmit` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 active-unit + certified-SHA export"] --> S2["S2 exact merge-evidence reconciliation"]
+  S1 --> S3["S3 configured claim gate"]
+  S2 --> S3
+  S3 --> S4["S4 validation + repository policy"]
+  CI["x-b9199d6f certification record"] -. single CI source .-> S1
+```
+
+## risks
+
+- **Incomplete external evidence:** unavailable or stale CLI/CI output fails closed, which can block local claims. The scripts distinguish unavailability from zero debt and preserve a human-readable recovery action.
+- **Wrapper bypass:** a caller can invoke DelendAI directly outside the package script. The policy, help and tests name that boundary rather than claim universal enforcement.
+- **Over-aggressive reconciliation:** shared files can produce false status candidates. The engine requires exact proposal/slice file and shipped ancestry evidence and rejects ambiguous commit-message-only matches.
+- **Backpressure lock-in:** finite limits may need revision as the repository scales. Limits live in one versioned policy and any override is visible and time-scoped.
+
+## notes
+
+- This is a repository-visible governance adapter, not a DelendAI server implementation proposal.
+- x-b9199d6f remains the only CI certification authority. This proposal consumes its machine-readable output and never rewrites or stores a second ledger.
+- The proposal does not submit, review or close itself or any resulting work. Reconciliation output is evidence for a separate DelendAI lifecycle call.
 
 ## acceptance
 
