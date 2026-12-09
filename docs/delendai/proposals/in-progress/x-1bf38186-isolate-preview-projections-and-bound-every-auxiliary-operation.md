@@ -2,12 +2,16 @@
 id: x-1bf38186
 title: "Isolate preview projections and bound every auxiliary operation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:11:38.315Z
+last-transition-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
+last-correlation-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
+last-transition-from: ready
+last-transition-at: 2026-12-09T21:47:45.714Z
 ---
 
 # x-1bf38186 — Isolate preview projections and bound every auxiliary operation
