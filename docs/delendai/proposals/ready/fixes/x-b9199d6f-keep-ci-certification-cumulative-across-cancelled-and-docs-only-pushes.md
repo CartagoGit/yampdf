@@ -20,6 +20,22 @@ Make every green PR/push certification for an effective tree prove that all curr
 
 The current workflow classifies only github.event.before..HEAD and the current run's jobs. With cancel-in-progress enabled, a newer docs-only push can cancel the functional run that selected the work and then report green because its own heavy jobs are skipped. No retained per-surface certification SHA exists, so a green current run can describe only the current diff rather than the cumulative untested path from the last fully certified tree.
 
+## why this design
+
+- Certification is an invariant about an effective Git tree and selected surface, not a property of the newest workflow run. The retained base must therefore be a SHA that is both complete for that surface and an ancestor of the candidate.
+- A pure model is the easiest place to prove cancelled, skipped, failed, unrelated and malformed record handling. The workflow adapter then consumes the same model instead of duplicating history semantics in YAML.
+- Conservative fallback is intentional: absent certification history reruns the selected functional surface. It costs work, but it never converts missing evidence into green.
+
+## architecture
+
+| Layer | Responsibility |
+|---|---|
+| Certification model | Purely classifies the Git range from each retained surface SHA, validates the required job names and returns a machine-readable selected/covered result. |
+| Workflow record | Stores the candidate SHA, certified surfaces, source run, covered commits and required successful jobs. Records are immutable; a failed or cancelled run never writes one. |
+| PR workflow | Loads complete ancestor records, runs the cumulative changed-surface selection, executes selected jobs and delegates the final advancement decision to the aggregate. |
+| Synthetic fixtures | Model explicit commit DAGs, changed paths and job-result sequences so cancelled-then-docs, failure inheritance and missing-record fallback are deterministic. |
+| Quality docs | Describe the exact-tree and cumulative-evidence meaning of green without changing release or proposal-review semantics. |
+
 ## non-goals
 
 - Do not replace tiered changed-surface selection with an unconditional full suite on every docs-only push.
@@ -65,6 +81,27 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun run validate` exits 0 and verifies the CI documentation names the retained per-surface SHA, cumulative diff rule, cancelled-run refusal and conservative missing-record behavior."
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 after the documentation update."
   - "`bunx tsc --noEmit` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 certification model + fixtures"] --> S2["S2 workflow retention + aggregate"]
+  S2 --> S3["S3 quality contract documentation"]
+```
+
+## risks
+
+- **History retention loss:** a record may age out or become unavailable. The workflow reruns the complete selected set rather than accepting a gap as certified.
+- **SHA ancestry mismatch:** force-push or unrelated records could make a prior SHA inapplicable. The model rejects non-ancestor evidence and computes a conservative new range.
+- **Selection drift:** YAML job predicates and the TypeScript model could disagree. The workflow audit mutates each predicate and proves selected/cancelled/skipped distinctions against executable fixtures.
+- **False efficiency pressure:** per-surface inheritance must not become an excuse to skip changed dependencies. S1 classifies every commit from the retained SHA through HEAD and S2 refuses incomplete required-job evidence.
+
+## notes
+
+- This P0 proposal owns CI certification only. Integrated preview restoration is separate so `.github/workflows/` and preview application files remain disjoint.
+- The retained record is release-independent and does not replace `docs/delendai` proposal review, `shipped-in`, or release-engine evidence.
+- The exact proof target is the current effective SHA; a docs-only commit can inherit a prior surface result only when that prior SHA is an ancestor and no untested selected change exists in the interval.
 
 ## acceptance
 
