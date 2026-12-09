@@ -11,6 +11,7 @@ import {
 	type ProjectionDocument,
 } from '../src/client/projection-adapter.ui.ts';
 import {
+	containerMountedPath,
 	executeServerProjection,
 	validateServerProjectionSource,
 	type ServerProjectionRequest,
@@ -26,6 +27,13 @@ beforeAll(async () => { projectionServer = await createPreviewServer({ port: 0 }
 afterAll(() => projectionServer?.stop());
 
 describe('projection adapter', () => {
+	test('maps repository paths into the Docker projection mount and refuses paths outside it', () => {
+		const root = join(import.meta.dir, '../../..');
+		const localEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+		expect(containerMountedPath(localEngine)).toBe('/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+		expect(containerMountedPath('/tmp/unmounted-chrome-headless-shell')).toBeNull();
+	});
+
 	test('maps browser, server and C SDK modes to distinct honest runtimes', () => {
 		expect(projectionRuntimeForSdk('web-ts')).toBe('browser-ts');
 		expect(projectionRuntimeForSdk('ts')).toBe('server-ts');

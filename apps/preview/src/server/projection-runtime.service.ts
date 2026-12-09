@@ -88,12 +88,19 @@ function hostExecutable(envName: string, candidates: string[]): string | null {
 	return candidates.find((candidate) => existsSync(candidate)) ?? null;
 }
 
+export function containerMountedPath(path: string): string | null {
+	if (path.startsWith(`${ROOT}/`)) return `/work/${path.slice(ROOT.length + 1)}`;
+	if (TOP !== ROOT && path.startsWith(`${TOP}/`)) return path;
+	return null;
+}
+
 function phpInvocation(scriptPath: string): RuntimeInvocation {
 	const php = hostExecutable('YAMPDF_PHP', ['/usr/bin/php', '/usr/local/bin/php', '/bin/php']);
 	if (php) return { command: SETSID, args: [php, scriptPath] };
 	if (!existsSync(DOCKER)) throw projectionError('RUNTIME_UNAVAILABLE', 'PHP is not installed and Docker is unavailable for the YamPdf toolbox');
 	const containerName = `yampdf-projection-${randomUUID().slice(0, 12)}`;
 	const relative = scriptPath.startsWith(`${ROOT}/`) ? scriptPath.slice(ROOT.length + 1) : null;
+	const containerEngine = containerMountedPath(ENGINE);
 	if (!relative) throw projectionError('IO_ERROR', 'Projection temporary script is outside the mounted repository');
 	return {
 		command: SETSID,
@@ -113,7 +120,7 @@ function phpInvocation(scriptPath: string): RuntimeInvocation {
 			...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []),
 			'-e',
 			'YAMPDF_WORKER=/work/core/target/release/yampdf-worker',
-			...(existsSync(ENGINE) ? ['-e', `YAMPDF_CHROME=${ENGINE}`] : []),
+			...(containerEngine ? ['-e', `YAMPDF_CHROME=${containerEngine}`] : []),
 			'-w',
 			'/work',
 			TOOLBOX_IMAGE,
