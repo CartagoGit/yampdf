@@ -70,6 +70,7 @@ This slim distribution contains NO bundled third-party binaries. It declares:
 | chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
 | qpdf | PDF merge/split/inspect, NOT bundled | Apache-2.0 | host install or the yampdf-toolbox Docker image (qpdf 11.3.0) |
 | pypdf | compose imposition, NOT bundled | BSD-3-Clause | yampdf-toolbox image (pypdf 5.1.0) |
+| jpeg-encoder 0.6.1 | rendered RGB image encoding, statically linked | (MIT OR Apache-2.0) AND IJG | crates.io dependency, locked in core/Cargo.lock |
 | Dart Sass | scss/sass compilation, NOT bundled | MIT | yampdf-toolbox image (1.83.4) |
 | Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 | Prettier (standalone) | preview editor Format button, bundled in UI | MIT | npm devDependency, bundled by Bun.build |
@@ -78,8 +79,9 @@ This slim distribution contains NO bundled third-party binaries. It declares:
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
 lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
-MIT, base64 MIT/Apache-2.0). No GPL components. No Bun runtime embedded. Engine/license review for a FULL
-package (bundled runtime) is tracked in docs/packaging.md.
+MIT, base64 MIT/Apache-2.0, jpeg-encoder (MIT/Apache-2.0 + IJG)). This software is based in part on the
+work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. Engine/license review
+for a FULL package (bundled runtime) is tracked in docs/packaging.md.
 `;
 writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
 const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (pre-alpha, contract v0)

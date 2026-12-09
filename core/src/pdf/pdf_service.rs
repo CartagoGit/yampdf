@@ -11,6 +11,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::BTreeMap;
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
+use crate::pdf::image_dedup_service::{deduplicate_image_xobjects, reencode_rgb_image_xobjects};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
@@ -180,6 +181,19 @@ fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
     }
 }
 
+pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    let mut doc = load(bytes, op)?;
+    if doc.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    deduplicate_image_xobjects(&mut doc);
+    reencode_rgb_image_xobjects(&mut doc);
+    deduplicate_image_xobjects(&mut doc);
+    let mut buffer = Vec::new();
+    doc.save_to(&mut buffer).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+    Ok(buffer)
+}
+
 /// Concatenate PDFs in order; mixed sizes preserve source MediaBoxes.
 /// Pure in-process page-tree merge: objects are renumbered into the output
 /// document, references remapped, page order and boxes untouched. Inherited
@@ -308,6 +322,8 @@ fn merge_pages(inputs: &[Vec<u8>], op: &str, interleaved: bool) -> Result<Vec<u8
     ])));
     out.trailer.set("Root", Object::Reference(catalog_id));
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
+
+    deduplicate_image_xobjects(&mut out);
 
     let mut buf = Vec::new();
     out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("merge save: {e}")))?;
@@ -451,6 +467,8 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     ])));
     out.trailer.set("Root", Object::Reference(catalog_id));
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
+
+    deduplicate_image_xobjects(&mut out);
 
     let mut buf = Vec::new();
     out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("repeat save: {e}")))?;
