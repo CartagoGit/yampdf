@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildWith, resolveToolchain } from './native-toolchain.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -31,13 +32,24 @@ function load(path: string) {
 	});
 }
 
+/**
+ * The library to load: an explicit YAMPDF_NATIVE wins over the repo build
+ * path, so a packaged install never reaches for the sources.
+ */
+function nativeLibraryPath(): string {
+	return process.env.YAMPDF_NATIVE || LIB;
+}
+
 /** Build the native core if missing; returns the loaded library. */
 export function ensureNative(): Lib {
-	if (!existsSync(LIB)) {
-		const r = spawnSync('cargo', ['build', '--release'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-		if (r.status !== 0) throw new Error('native core build failed (cargo). Install Rust or run: bun tools/scripts/rust/build.script.ts');
+	const lib = nativeLibraryPath();
+	if (!existsSync(lib)) {
+		const toolchain = resolveToolchain();
+		const status = buildWith(toolchain, ['build', '--release']);
+		if (status !== 0) throw new Error(`native core build failed (${toolchain.describe()})`);
 	}
-	if (!cached) cached = load(LIB);
+	if (!existsSync(lib)) throw new Error(`native core library missing after the build: ${lib}`);
+	if (!cached) cached = load(lib);
 	return cached;
 }
 
@@ -67,14 +79,20 @@ export function nativeExecute(job: unknown): Buffer {
 /** Inspect is a PDF op: the native worker binary (framed protocol) runs it
  * in-process via lopdf — no qpdf/Docker in the preview. */
 const WORKER = join(CRATE, 'target/release/yampdf-worker');
+/** The worker to run: an explicit YAMPDF_WORKER wins over the repo build path. */
+function nativeWorkerPath(): string {
+	return process.env.YAMPDF_WORKER || WORKER;
+}
 export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
 	ensureNative();
-	if (!existsSync(WORKER)) {
-		const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-worker'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-		if (r.status !== 0) throw new Error('native worker build failed');
+	const worker = nativeWorkerPath();
+	if (!existsSync(worker)) {
+		const toolchain = resolveToolchain();
+		const status = buildWith(toolchain, ['build', '--release', '--bin', 'yampdf-worker']);
+		if (status !== 0) throw new Error(`native worker build failed (${toolchain.describe()})`);
 	}
 	const job = { contractVersion: 0, operation: 'inspect', inputs: [pdfPath] };
-	const r = spawnSync(WORKER, [], { input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
+	const r = spawnSync(worker, [], { input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 64 * 1024 * 1024, timeout: 60000 });
 	if (r.status !== 0) throw new Error(`native inspect exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 200)}`);
 	const buf = r.stdout as Buffer;
 	const hlen = buf.readUInt32BE(0);
@@ -87,8 +105,9 @@ const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
 export function nativeEngineStatus(): { available: boolean; version: string | null; path: string | null; policy: string; state: string } {
         ensureNative();
         if (!existsSync(ENGINE_BIN)) {
-                const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-                if (r.status !== 0) throw new Error('native engine manager build failed');
+                const toolchain = resolveToolchain();
+                const status = buildWith(toolchain, ['build', '--release', '--bin', 'yampdf-engine']);
+                if (status !== 0) throw new Error(`native engine manager build failed (${toolchain.describe()})`);
         }
         const r = spawnSync(ENGINE_BIN, ['status', 'pinned'], { cwd: ROOT, encoding: 'utf8', timeout: 30000 });
         if (r.status !== 0) return { available: false, version: null, path: null, policy: 'pinned', state: 'missing' };

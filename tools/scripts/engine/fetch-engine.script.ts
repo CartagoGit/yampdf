@@ -12,14 +12,16 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { buildWith, resolveToolchain } from '../rust/native-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');
 const BIN = join(CRATE, 'target/release/yampdf-engine');
 
 if (!existsSync(BIN)) {
-	const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-engine'], { cwd: CRATE, stdio: 'inherit', timeout: 600000 });
-	if (r.status !== 0) process.exit(r.status ?? 1);
+	const toolchain = resolveToolchain();
+	const status = buildWith(toolchain, ['build', '--release', '--bin', 'yampdf-engine']);
+	if (status !== 0) process.exit(status);
 }
 const cmd = ['status', 'pin', 'verify'].includes(process.argv[2] ?? '') ? (process.argv[2] as string) : 'ensure';
 const r = spawnSync(BIN, [cmd, 'pinned'], { cwd: ROOT, encoding: 'utf8' });

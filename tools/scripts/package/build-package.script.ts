@@ -11,6 +11,7 @@ import { spawnSync } from 'node:child_process';
 import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { buildWith, resolveToolchain } from '../rust/native-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
@@ -39,9 +40,13 @@ rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 
 // 1. Native Rust core: worker binary + engine manager + C ABI library + header.
-// Nothing is compiled with bun here — the core is Rust.
+// Nothing is compiled with bun here — the core is Rust. The compiler is the
+// one the machine has: the host cargo, or the SAME build inside the ONE
+// toolbox image when the host has none.
 console.log('building native Rust core (cargo --release)…');
-run('cargo', ['build', '--release'], join(ROOT, 'core'));
+const toolchain = resolveToolchain();
+const coreStatus = buildWith(toolchain, ['build', '--release']);
+if (coreStatus !== 0) { console.error('the native Rust core build failed'); process.exit(coreStatus); }
 const REL = join(ROOT, 'core/target/release');
 copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
