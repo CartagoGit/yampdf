@@ -4,6 +4,7 @@
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback, highlightSdk } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
+import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from './code-diagnostics.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
 import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfPageWindow, visiblePageNumbers, type PdfFitMode, type PdfPageBounds, type PdfPageCanvasRender } from './pdfview.ui.ts';
@@ -78,6 +79,10 @@ const html = $<HTMLTextAreaElement>('html');
 const css = $<HTMLTextAreaElement>('css');
 const htmlHl = $<HTMLPreElement>('htmlHl');
 const cssHl = $<HTMLPreElement>('cssHl');
+const htmlErrorMarker = $<HTMLSpanElement>('htmlErrorMarker');
+const cssErrorMarker = $<HTMLSpanElement>('cssErrorMarker');
+const htmlDiagnostic = $<HTMLParagraphElement>('htmlDiagnostic');
+const cssDiagnostic = $<HTMLParagraphElement>('cssDiagnostic');
 const styleType = $<HTMLSelectElement>('styleType');
 const formatStyleBtn = $<HTMLButtonElement>('formatCss');
 const size = $<HTMLSelectElement>('size');
@@ -163,6 +168,8 @@ if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
 let lastMeasures: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
+let lastHtmlDiagnostic: SourceDiagnostic | null = null;
+let lastCssDiagnostic: SourceDiagnostic | null = null;
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
 let pdfPublicationId = '';
@@ -287,6 +294,8 @@ function applyI18n(): void {
 	renderPageSummary();
 	renderStatus();
 	renderFormatState();
+	renderSourceDiagnostics();
+	renderProjectionDiagnostics();
 	fillExamples();
 	fillDataPresets();
 	renderSummaryWorkspace();
@@ -354,6 +363,49 @@ function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: str
 	pre.scrollTop = ta.scrollTop;
 	pre.scrollLeft = ta.scrollLeft;
 }
+type DiagnosticLabelKey = 'htmlDiagnosticLabel' | 'styleDiagnosticLabel' | 'dataDiagnosticLabel' | 'projectionDiagnosticLabel';
+
+function diagnosticText(label: DiagnosticLabelKey, diagnostic: SourceDiagnostic): string {
+	const location = diagnostic.line
+		? ` · ${t('diagnosticLine', lang)} ${diagnostic.line}${diagnostic.column ? `, ${t('diagnosticColumn', lang)} ${diagnostic.column}` : ''}`
+		: '';
+	return `${t(label, lang)}${location}: ${diagnostic.message}`;
+}
+
+function positionEditorMarker(input: HTMLTextAreaElement, marker: HTMLSpanElement, diagnostic: SourceDiagnostic | null): void {
+	if (!diagnostic) { marker.hidden = true; return; }
+	const style = getComputedStyle(input);
+	const lineHeight = Number.parseFloat(style.lineHeight) || 19;
+	const paddingTop = Number.parseFloat(style.paddingTop) || 0;
+	marker.style.setProperty('--diagnostic-top', `${paddingTop + Math.max(0, (diagnostic.line ?? 1) - 1) * lineHeight - input.scrollTop}px`);
+	marker.hidden = false;
+}
+
+function renderEditorDiagnostic(
+	input: HTMLTextAreaElement,
+	marker: HTMLSpanElement,
+	message: HTMLParagraphElement | null,
+	label: DiagnosticLabelKey,
+	diagnostic: SourceDiagnostic | null,
+): void {
+	const invalid = diagnostic !== null;
+	input.setAttribute('aria-invalid', String(invalid));
+	input.closest('.editor')?.classList.toggle('has-error', invalid);
+	positionEditorMarker(input, marker, diagnostic);
+	if (diagnostic) {
+		if (message) {
+			message.hidden = false;
+			message.textContent = diagnosticText(label, diagnostic);
+			input.setAttribute('aria-describedby', message.id);
+		} else {
+			input.removeAttribute('aria-describedby');
+		}
+	} else {
+		if (message) message.hidden = true;
+		input.removeAttribute('aria-describedby');
+	}
+}
+
 function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string, live = true): void {
 	const update = () => syncHighlight(ta, pre, fn);
 	ta.addEventListener('input', () => {
@@ -371,6 +423,39 @@ function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string
 		}
 	});
 	update();
+}
+
+let sourceDiagnosticTimer: ReturnType<typeof setTimeout> | null = null;
+let sourceDiagnosticRevision = 0;
+const SOURCE_DIAGNOSTIC_DELAY_MS = 450;
+
+function renderSourceDiagnostics(): void {
+	renderEditorDiagnostic(html, htmlErrorMarker, htmlDiagnostic, 'htmlDiagnosticLabel', lastHtmlDiagnostic);
+	renderEditorDiagnostic(css, cssErrorMarker, cssDiagnostic, 'styleDiagnosticLabel', lastCssDiagnostic);
+}
+
+async function runSourceDiagnostics(): Promise<void> {
+	const revision = ++sourceDiagnosticRevision;
+	const htmlSource = html.value;
+	const styleSource = css.value;
+	const styleLanguage = styleType.value as StyleLanguage;
+	const [htmlResult, styleResult] = await Promise.all([
+		validateHtmlSource(htmlSource),
+		validateStyleSource(styleSource, styleLanguage),
+	]);
+	if (revision !== sourceDiagnosticRevision) return;
+	lastHtmlDiagnostic = htmlResult;
+	lastCssDiagnostic = styleResult;
+	renderSourceDiagnostics();
+}
+
+function scheduleSourceDiagnostics(): void {
+	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
+	sourceDiagnosticRevision++;
+	sourceDiagnosticTimer = setTimeout(() => {
+		sourceDiagnosticTimer = null;
+		void runSourceDiagnostics();
+	}, SOURCE_DIAGNOSTIC_DELAY_MS);
 }
 
 /* ---------- examples + complete workspace template manager ---------- */
@@ -423,6 +508,7 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	syncRepeatVisibility();
 	syncSizeVisibility();
 	syncDropdowns();
+	scheduleSourceDiagnostics();
 	if ('id' in example && typeof example.id === 'string') documentState.applyTemplate(example.id, documentStatePatch());
 	else syncDocumentState();
 	renderTemplateIdentity();
@@ -754,6 +840,7 @@ $<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat
 styleType.addEventListener('change', () => {
 	formatStyleBtn.disabled = styleType.value === 'sass';
 	syncHighlight(css, cssHl, highlightCss);
+	scheduleSourceDiagnostics();
 	markPreviewDirty();
 });
 
@@ -830,6 +917,8 @@ const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
 const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
 const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
 const repeatTemplateHl = $<HTMLPreElement>('repeatTemplateHl');
+const repeatDataErrorMarker = $<HTMLSpanElement>('repeatDataErrorMarker');
+const repeatTemplateErrorMarker = $<HTMLSpanElement>('repeatTemplateErrorMarker');
 const projectionValidation = $<HTMLParagraphElement>('projectionValidation');
 const runProjectionBtn = $<HTMLButtonElement>('runProjection');
 const dataEditorTa = $<HTMLTextAreaElement>('dataEditorJson');
@@ -940,6 +1029,8 @@ function writeActualData(data: unknown[]): void {
 let projectionValidationTimer: ReturnType<typeof setTimeout> | null = null;
 let projectionValidationController: AbortController | null = null;
 let projectionValidationRevision = 0;
+let lastRepeatDataDiagnostic: SourceDiagnostic | null = null;
+let lastRepeatTemplateDiagnostic: SourceDiagnostic | null = null;
 const PROJECTION_VALIDATION_DELAY_MS = 550;
 
 function cancelProjectionValidation(): void {
@@ -955,6 +1046,19 @@ function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: stri
 	projectionValidation.textContent = text;
 }
 
+function renderProjectionDiagnostics(): void {
+	renderEditorDiagnostic(repeatDataTa, repeatDataErrorMarker, null, 'dataDiagnosticLabel', lastRepeatDataDiagnostic);
+	renderEditorDiagnostic(repeatTemplateTa, repeatTemplateErrorMarker, null, 'projectionDiagnosticLabel', lastRepeatTemplateDiagnostic);
+	if (lastRepeatDataDiagnostic) repeatDataTa.setAttribute('aria-describedby', 'projectionValidation');
+	if (lastRepeatTemplateDiagnostic) repeatTemplateTa.setAttribute('aria-describedby', 'projectionValidation');
+}
+
+function clearProjectionDiagnostics(): void {
+	lastRepeatDataDiagnostic = null;
+	lastRepeatTemplateDiagnostic = null;
+	renderProjectionDiagnostics();
+}
+
 function scheduleProjectionValidation(dirty = true): void {
 	syncDocumentState();
 	renderDataSummary();
@@ -965,13 +1069,21 @@ function scheduleProjectionValidation(dirty = true): void {
 	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
 	cancelAutoPreview();
 	runProjectionBtn.hidden = true;
+	clearProjectionDiagnostics();
 	setCodeState('previewWaiting', 'idle');
 	setProjectionValidation('pending', t('projectionValidationPending', lang));
 	projectionValidationTimer = setTimeout(() => void (async () => {
 		if (revision !== projectionValidationRevision) return;
 		const result = validateProjectionDraft(runtime, repeatDataTa.value, repeatTemplateTa.value);
 		if (!result.ok) {
-			setProjectionValidation('error', result.message);
+			if (result.reason === 'invalid-data') {
+				lastRepeatDataDiagnostic = sourceDiagnosticFromError(repeatDataTa.value, new Error(result.message));
+				setProjectionValidation('error', diagnosticText('dataDiagnosticLabel', lastRepeatDataDiagnostic));
+			} else {
+				lastRepeatTemplateDiagnostic = sourceDiagnosticFromError(repeatTemplateTa.value, new Error(result.message));
+				setProjectionValidation('error', diagnosticText('projectionDiagnosticLabel', lastRepeatTemplateDiagnostic));
+			}
+			renderProjectionDiagnostics();
 			runProjectionBtn.hidden = true;
 			setCodeState('previewBlocked', 'error');
 			return;
@@ -982,7 +1094,9 @@ function scheduleProjectionValidation(dirty = true): void {
 				await validateServerProjection(runtime, repeatTemplateTa.value, projectionValidationController.signal);
 			} catch (error) {
 				if (error instanceof DOMException && error.name === 'AbortError') return;
-				setProjectionValidation('error', String((error as Error).message ?? error));
+				lastRepeatTemplateDiagnostic = sourceDiagnosticFromError(repeatTemplateTa.value, error);
+				setProjectionValidation('error', diagnosticText('projectionDiagnosticLabel', lastRepeatTemplateDiagnostic));
+				renderProjectionDiagnostics();
 				runProjectionBtn.hidden = true;
 				setCodeState('previewBlocked', 'error');
 				return;
@@ -993,6 +1107,7 @@ function scheduleProjectionValidation(dirty = true): void {
 			setCodeState('previewIdle', 'idle');
 			return;
 		}
+		clearProjectionDiagnostics();
 		runProjectionBtn.hidden = true;
 		setProjectionValidation('valid', t('projectionValidationValid', lang));
 		if (dirty && currentRepeatMode() === 'data') markPreviewDirty();
@@ -2379,8 +2494,14 @@ for (const a of [openPdf, downloadPdf]) {
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
 wireEditor(css, cssHl, highlightCss);
+html.addEventListener('input', scheduleSourceDiagnostics);
+css.addEventListener('input', scheduleSourceDiagnostics);
+html.addEventListener('scroll', () => positionEditorMarker(html, htmlErrorMarker, lastHtmlDiagnostic));
+css.addEventListener('scroll', () => positionEditorMarker(css, cssErrorMarker, lastCssDiagnostic));
 wireEditor(repeatDataTa, repeatDataHl, highlightJson, false);
 wireEditor(repeatTemplateTa, repeatTemplateHl, highlightCallback, false);
+repeatDataTa.addEventListener('scroll', () => positionEditorMarker(repeatDataTa, repeatDataErrorMarker, lastRepeatDataDiagnostic));
+repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTemplateTa, repeatTemplateErrorMarker, lastRepeatTemplateDiagnostic));
 wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
 wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
 fillDataPresets();
@@ -2397,6 +2518,7 @@ mountIcons();
 applyI18n();
 applyTheme();
 setViewerEnabled(false);
+scheduleSourceDiagnostics();
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';

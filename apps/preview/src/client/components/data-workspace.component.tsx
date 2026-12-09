@@ -38,11 +38,11 @@ export function DataWorkspaceComponent() {
 						<div className="projection-editors">
 							<div className="editor-block projection-editor">
 								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
-								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /></div>
+								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="repeatDataErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 							<div className="editor-block projection-editor">
 								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label></div>
-								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /></div>
+								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /><span id="repeatTemplateErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 						</div>
 						<div className="projection-run-row">
@@ -79,11 +79,11 @@ export function DataPresetDialog() {
 					<div className="data-editor-grid">
 						<div className="editor-block compact-block">
 							<div className="editor-label-row"><label htmlFor="dataEditorJson" data-i18n="repeatDataLabel">Data (JSON)</label></div>
-							<div className="editor compact"><pre id="dataEditorJsonHl" aria-hidden="true" /><textarea id="dataEditorJson" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /></div>
+							<div className="editor compact"><pre id="dataEditorJsonHl" aria-hidden="true" /><textarea id="dataEditorJson" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="dataEditorJsonErrorMarker" className="editor-error-marker" hidden /></div>
 						</div>
 						<div className="editor-block compact-block">
 							<div className="editor-label-row"><label htmlFor="dataEditorCallback" data-i18n="repeatTemplateLabel">Browser callback (JS)</label></div>
-							<div className="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true" /><textarea id="dataEditorCallback" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS" /></div>
+							<div className="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true" /><textarea id="dataEditorCallback" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS" /><span id="dataEditorCallbackErrorMarker" className="editor-error-marker" hidden /></div>
 						</div>
 					</div>
 					<div className="manager-actions">

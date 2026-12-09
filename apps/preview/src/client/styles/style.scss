@@ -1086,6 +1086,19 @@ button.is-busy .render-spinner { display: inline-block; }
 	outline: none;
 }
 .editor textarea::selection { background: color-mix(in srgb, var(--focus) 30%, transparent); color: transparent; }
+.editor:has(textarea[aria-invalid='true']) { border-color: var(--danger); box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 20%, transparent); }
+.editor-error-marker {
+	position: absolute;
+	z-index: 3;
+	left: 0;
+	right: 0;
+	top: var(--diagnostic-top, -100px);
+	height: 1.55em;
+	pointer-events: none;
+	border-left: 3px solid var(--danger);
+	background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+.editor-diagnostic { min-height: 18px; margin: 5px 0 0; color: var(--danger); font-size: .7rem; line-height: 1.4; overflow-wrap: anywhere; }
 /* syntax tokens */
 .tk-tg { color: var(--tk-tg); }
 .tk-at { color: var(--tk-at); }

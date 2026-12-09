@@ -4,6 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
+import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
@@ -40,6 +41,35 @@ describe('syntax highlighter (pure, escaped)', () => {
 		expect(out).toContain('tk-vl');
 		expect(out).toContain('tk-nm');
 		expect(out).toContain('tk-cm');
+	});
+
+	test('HTML, stylesheet, JSON and JS diagnostics locate real parser errors without mutating source', async () => {
+		const html = '<div></span>';
+		const htmlDiagnostic = await validateHtmlSource(html);
+		expect(htmlDiagnostic?.line).toBe(1);
+		expect(htmlDiagnostic?.column).toBe(6);
+		expect(htmlDiagnostic?.message).toMatch(/closing tag/i);
+		expect(html).toBe('<div></span>');
+		const css = 'main { color: "unterminated';
+		const cssDiagnostic = await validateStyleSource(css, 'css');
+		expect(cssDiagnostic?.line).toBe(1);
+		expect(cssDiagnostic?.message).toMatch(/unclosed string/i);
+		const json = '[\n  {"name": }\n]';
+		const jsonDiagnostic = validateJsonArraySource(json);
+		expect(jsonDiagnostic?.line).toBe(2);
+		expect(jsonDiagnostic?.message.length).toBeGreaterThan(0);
+		const projection = 'return { html: ;';
+		const projectionDiagnostic = validateBrowserProjectionSource(projection);
+		expect(projectionDiagnostic?.message).toMatch(/unexpected/i);
+		expect(projection).toBe('return { html: ;');
+	});
+
+	test('server runtime diagnostic text retains safe line information', () => {
+		const php = sourceDiagnosticFromError('$base = [;', new Error('PHP Parse error: syntax error, unexpected token ";" in projection.php on line 2'));
+		const python = sourceDiagnosticFromError('def project():\n  return', new Error('SyntaxError: invalid syntax (<projection>, line 2)'));
+		expect(php.line).toBe(2);
+		expect(python.line).toBe(2);
+		expect(php.message).not.toContain('\n');
 	});
 	test('SDK examples: TS, PHP, Python and C receive escaped language tokens', () => {
 		const samples = {

@@ -80,7 +80,8 @@ export function EditorComponent() {
 						<div className="editor-view-title"><span className="tech-logo technology-icon" data-technology-icon="html" aria-hidden="true" /><span data-i18n="htmlLabel">HTML</span></div>
 						<button id="formatHtml" className="mini icon-text-btn" data-i18n-title="formatHtmlTitle" title="Indent & format HTML (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button>
 					</div>
-					<div className="editor"><pre id="htmlHl" aria-hidden="true" /><textarea id="html" spellcheck={false} data-i18n-aria-label="htmlLabel" aria-label="HTML" /></div>
+					<div className="editor"><pre id="htmlHl" aria-hidden="true" /><textarea id="html" spellcheck={false} data-i18n-aria-label="htmlLabel" aria-label="HTML" /><span id="htmlErrorMarker" className="editor-error-marker" hidden /></div>
+					<p id="htmlDiagnostic" className="editor-diagnostic" role="status" aria-live="polite" hidden />
 				</section>
 				<section id="editorStylesPanel" className="editor-tab-panel editor-code-panel" role="tabpanel" aria-labelledby="editorTabStyles" hidden={activeTab !== 'styles'}>
 					<div className="editor-view-toolbar">
@@ -90,7 +91,8 @@ export function EditorComponent() {
 							<button id="formatCss" className="mini icon-text-btn" data-i18n-title="formatCssTitle" title="Format stylesheet (Prettier)"><span className="button-icon" data-ui-icon="sparkles" /><span data-i18n="formatBtn">Format</span></button>
 						</div>
 					</div>
-					<div className="editor"><pre id="cssHl" aria-hidden="true" /><textarea id="css" spellcheck={false} data-i18n-aria-label="styleLabel" aria-label="Stylesheet" /></div>
+					<div className="editor"><pre id="cssHl" aria-hidden="true" /><textarea id="css" spellcheck={false} data-i18n-aria-label="styleLabel" aria-label="Stylesheet" /><span id="cssErrorMarker" className="editor-error-marker" hidden /></div>
+					<p id="cssDiagnostic" className="editor-diagnostic" role="status" aria-live="polite" hidden />
 				</section>
 				<section id="editorDataPanel" className="editor-tab-panel data-tab-panel" role="tabpanel" aria-labelledby="editorTabData" hidden={activeTab !== 'data'}>
 					<DataWorkspaceComponent />
