@@ -20,6 +20,22 @@ Restore the integrated preview on current develop by synchronizing all 18 templa
 
 Current browser evidence reproduces a recipe-render publication wait and a 390px studio timeout. The test observes localized status text, generated HTML fragments and session revision changes rather than a stable publication/template identity; that can wait for the wrong state or accept an obsolete alias. The measurement rail is always present and the current geometry has no executable exact-width recovery contract. These regressions leave the preview suite red even though the PDF core and session pipeline can already publish exact bytes.
 
+## why this design
+
+- Template and publication identity is the synchronization boundary. Localized copy, generated HTML and current revision numbers are presentation details and cannot prove that a particular archive reached the viewer.
+- The P0 geometry contract is the minimum needed to stop overlap and width drift. It does not wait for the richer image-fidelity panel owned by f-4f76e795, so the existing regressions can close independently.
+- One five-case corpus keeps the current failures legible. Applying it to all 18 archives and all three requested viewports prevents recipe-specific repair from hiding unrelated template drift.
+
+## architecture
+
+| Layer | Authority |
+|---|---|
+| Canonical template registry | Stable template ID, archive version and explicit compatibility alias normalization for all 18 built-ins. |
+| Publication identity | One model correlates template application, server publication, committed PDF bytes and generation metadata. |
+| Result workspace | CSS grid/stack layout owns the viewer and measurement rail; the rail is never overlaid on a page. |
+| Browser harness | Waits on exposed stable IDs and committed session identity, while measuring rectangles and nonblank canvas pixels. |
+| Integrated corpus | Runs the five regressions across every archive and the 1440, 1280 and 390 viewports, then retains the complete suite as the release gate. |
+
 ## non-goals
 
 - Do not change PDF rendering, repeat, merge, inspect or save semantics to make a browser scenario pass.
@@ -78,6 +94,30 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and publishes all 18 built-in archives at 1440 by 900, 1280 by 640 and 390 by 844 with nonblank PDF pixels, stable IDs and no layout overlap."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no suite timeout, substitution or skipped current failure case."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 canonical template + publication identity"] --> S2["S2 collapse + exact viewer width"]
+  S1 --> S3["S3 semantic browser waits"]
+  S2 --> S3
+  S3 --> S4["S4 five failures + 18-archive integrated suite"]
+  F4S6["f-4f76e795 S6 final panel UX"] -. later refinement .-> S2
+```
+
+## risks
+
+- **Identity drift:** a template may appear correct while the committed publication belongs to an older application. The browser contract couples template application ID, publication ID and byte identity.
+- **Responsive false positives:** a panel can avoid overlap at only one viewport. The same corpus measures 1440 by 900, 1280 by 640 and 390 by 844 plus repeated expand/collapse cycles.
+- **Wait substitution:** replacing one brittle literal with another merely moves the flake. Acceptance forbids localized copy, generated recipe HTML and arbitrary sleeps as completion signals.
+- **Ownership collision with f-4f76e795:** P0 edits the minimum shared layout and publication paths before f-4f76e795 S6. The later slice refines accessibility/evidence content against P0's geometry instead of re-owning the regression.
+
+## notes
+
+- P0 is independently landable. f-4f76e795 S6 may consume its collapse contract for the final fidelity panel, but it is not a prerequisite for restoring current browser coverage.
+- The exact PDF/session preservation requirements deliberately reuse the current `/api/session`, `/api/pdf` and final download paths; this proposal adds synchronization evidence rather than a second session store.
+- Atomic save and binary merge are not part of this proposal because the audit-corrected ownership already exists in worker save coverage and f-458c2f99.
 
 ## acceptance
 
