@@ -17,7 +17,7 @@ export function PdfViewerComponent() {
 							</div>
 							<span className="vsep" aria-hidden="true" />
 							<button id="zoomOut" className="icon-btn" data-command="zoom-out" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span className="button-icon" data-ui-icon="zoom-out" /></button>
-							<button id="zoomLevel" className="zoom-level" data-command="zoom-reset" title="Set zoom to 100 percent" aria-label="Set zoom to 100 percent" aria-live="polite" disabled>100%</button>
+							<input id="zoomLevel" className="zoom-level" data-command="zoom-set" type="text" inputMode="decimal" value="100%" spellcheck={false} data-i18n-title="zoomLevelTitle" data-i18n-aria-label="zoomLevelTitle" title="Set zoom percentage" aria-label="Set zoom percentage" disabled />
 							<button id="zoomIn" className="icon-btn" data-command="zoom-in" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span className="button-icon" data-ui-icon="zoom-in" /></button>
 							<button id="fitWidth" className="icon-btn" data-command="fit" data-fit-command="width" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" disabled><span className="button-icon" data-ui-icon="fit-width" /></button>
 							<button id="fitPageHeight" className="icon-btn" data-command="fit" data-fit-command="page-height" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-page-height" /></button>

@@ -129,7 +129,7 @@ const fitPageHeightBtn = $<HTMLButtonElement>('fitPageHeight');
 const fitAllPagesBtn = $<HTMLButtonElement>('fitAllPages');
 const resetViewBtn = $<HTMLButtonElement>('resetView');
 const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
-const zoomLevel = $<HTMLButtonElement>('zoomLevel');
+const zoomLevel = $<HTMLInputElement>('zoomLevel');
 const pageJump = $<HTMLInputElement>('pageJump');
 const pageJumpTotal = $<HTMLOutputElement>('pageJumpTotal');
 const pageCount = $<HTMLSpanElement>('pageCount');
@@ -2008,7 +2008,7 @@ function renderFitMode(): void {
 		button.removeAttribute('aria-pressed');
 	}
 	pagesEl.dataset.zoomRatio = String(zoom);
-	zoomLevel.textContent = displayedZoom();
+	if (document.activeElement !== zoomLevel) zoomLevel.value = displayedZoom();
 	zoomLevel.setAttribute('aria-label', `${displayedZoom()} ${t('zoomLevelLabel', lang)}`);
 	zoomInBtn.disabled = !lastPdf || zoom >= ZOOM_MAX;
 	zoomOutBtn.disabled = !lastPdf || zoom <= ZOOM_MIN;
@@ -2118,13 +2118,25 @@ function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	for (let index = 0; index < existingSheets.length; index++) {
 		const sheet = existingSheets[index]!;
 		const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
-		const canvas = renderedPages.get(index + 1);
-		const surface = canvas ?? placeholderSurface();
-		if (canvas) {
-			canvas.setAttribute('role', 'img');
-			canvas.setAttribute('aria-label', caption);
+		const rendered = renderedPages.get(index + 1);
+		const current = sheet.querySelector<HTMLElement>('.pdf-page');
+		if (rendered && current instanceof HTMLCanvasElement) {
+			current.width = rendered.width;
+			current.height = rendered.height;
+			const context = current.getContext('2d');
+			if (!context) throw new Error('Canvas 2D rendering is unavailable');
+			context.drawImage(rendered, 0, 0);
+			current.setAttribute('role', 'img');
+			current.setAttribute('aria-label', caption);
+		} else if (rendered) {
+			rendered.setAttribute('role', 'img');
+			rendered.setAttribute('aria-label', caption);
+			current?.replaceWith(rendered);
+			if (!current) sheet.append(rendered);
+		} else if (!current?.classList.contains('pdf-placeholder')) {
+			current?.replaceWith(placeholderSurface());
+			if (!current) sheet.append(placeholderSurface());
 		}
-		sheet.querySelector<HTMLElement>('.pdf-page')?.replaceWith(surface);
 	}
 	displayedPageBounds = prepared.bounds;
 	frameEmpty.classList.add('hidden');
@@ -2139,7 +2151,15 @@ async function renderViewer(): Promise<void> {
 function scheduleViewerCrispRender(): void {
 	cancelViewerCrispRender();
 	viewerRenderRevision++;
+	const anchoredSheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${activePage}"]`);
+	const anchorOffset = anchoredSheet
+		? anchoredSheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top
+		: null;
 	if (!applyViewerGeometry()) return;
+	if (anchoredSheet && anchorOffset !== null) {
+		const shiftedOffset = anchoredSheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
+		viewerEl.scrollTop += shiftedOffset - anchorOffset;
+	}
 	viewerCrispTimer = setTimeout(() => {
 		viewerCrispTimer = null;
 		void renderViewer().catch(reportViewerFailure);
@@ -2206,6 +2226,14 @@ function applyZoom(z: number): void {
 	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(z) ? z : 1));
 	scheduleViewerCrispRender();
 }
+function applyZoomInput(): void {
+	const value = Number(zoomLevel.value.replace('%', '').trim().replace(',', '.'));
+	if (!Number.isFinite(value) || value <= 0) {
+		zoomLevel.value = displayedZoom();
+		return;
+	}
+	applyZoom(value / 100);
+}
 function applyFitMode(mode: PdfFitMode): void {
 	if (displayedPageBounds.length === 0) return;
 	const sizing = viewerSizing();
@@ -2231,7 +2259,15 @@ function focusPage(pageNumber: number, smooth = true): void {
 }
 zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
 zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
-zoomLevel.addEventListener('click', () => applyZoom(1));
+zoomLevel.addEventListener('focus', () => zoomLevel.select());
+zoomLevel.addEventListener('change', applyZoomInput);
+zoomLevel.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter') zoomLevel.blur();
+	if (event.key === 'Escape') {
+		zoomLevel.value = displayedZoom();
+		zoomLevel.blur();
+	}
+});
 fitBtn.addEventListener('click', () => applyFitMode('width'));
 fitPageHeightBtn.addEventListener('click', () => applyFitMode('page-height'));
 fitAllPagesBtn.addEventListener('click', () => applyFitMode('document-height'));

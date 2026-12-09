@@ -518,14 +518,31 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			}, 5000);
 			const jumpedPage = byId('pageJump').value;
 			const jumpScrollTop = byId('viewer').scrollTop;
-			byId('fitAllPages').click();
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			const fitText = byId('zoomLevel').textContent;
+			const stableSheet = document.querySelector('.pdf-sheet[data-page="3"]');
+			const stableCanvas = stableSheet.querySelector('canvas');
 			byId('zoomIn').click();
-			await new Promise((resolve) => setTimeout(resolve, 100));
-			const zoomed = byId('zoomLevel').textContent !== fitText;
-			byId('zoomLevel').click();
-			await new Promise((resolve) => setTimeout(resolve, 100));
+			await new Promise((resolve) => setTimeout(resolve, 350));
+			const sameCanvasAfterButton = stableCanvas === stableSheet.querySelector('canvas');
+			const zoomButtonPage = byId('pageJump').value;
+			byId('zoomLevel').value = '125%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await new Promise((resolve) => setTimeout(resolve, 350));
+			const sameSheetAfterInput = stableSheet === document.querySelector('.pdf-sheet[data-page="3"]');
+			const sameCanvasAfterInput = stableCanvas === stableSheet.querySelector('canvas');
+			const zoomNeverEmpty = byId('frameEmpty').classList.contains('hidden')
+				&& stableCanvas.isConnected
+				&& stableCanvas.width > 0
+				&& stableCanvas.height > 0;
+			const zoomInputPage = byId('pageJump').value;
+			byId('fitAllPages').click();
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			const fitText = byId('zoomLevel').value;
+			byId('zoomIn').click();
+			await new Promise((resolve) => setTimeout(resolve, 150));
+			const zoomed = byId('zoomLevel').value !== fitText;
+			byId('zoomLevel').value = '100%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await new Promise((resolve) => setTimeout(resolve, 150));
 			const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
 			const centeredPage = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
 				const rect = sheet.getBoundingClientRect();
@@ -538,15 +555,31 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				scrollTop: byId('viewer').scrollTop,
 				page: byId('pageJump').value,
 				centeredPage,
+				sameCanvasAfterButton,
+				sameSheetAfterInput,
+				sameCanvasAfterInput,
+				zoomNeverEmpty,
+				zoomButtonPage,
+				zoomInputPage,
 				zoomed,
-				percent: byId('zoomLevel').textContent,
+				percent: byId('zoomLevel').value,
 				activeFitButtons: ['fitWidth', 'fitPageHeight', 'fitAllPages'].filter((id) => byId(id).classList.contains('is-active')).length,
 			};
 		})()`, 60_000) as Record<string, unknown>;
 		expect(Number(result.jumpScrollTop)).toBeGreaterThan(0);
 		expect(result.jumpedPage).toBe('3');
 		expect(result.page).toBe(result.centeredPage);
-		expect(result).toMatchObject({ zoomed: true, percent: '100%', activeFitButtons: 0 });
+		expect(result).toMatchObject({
+			sameCanvasAfterButton: true,
+			sameSheetAfterInput: true,
+			sameCanvasAfterInput: true,
+			zoomNeverEmpty: true,
+			zoomButtonPage: '3',
+			zoomInputPage: '3',
+			zoomed: true,
+			percent: '100%',
+			activeFitButtons: 0,
+		});
 		} finally {
 			await browser?.close();
 			server.stop();
