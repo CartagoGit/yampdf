@@ -34,7 +34,7 @@ The preview compiles the Rust core on demand with `cargo build --release` on the
 
 ### S1 — The ONE toolbox image carries the pinned Rust toolchain and the core builds inside it when the host has none
 - **Status**: pending
-- **Files**: `docker/toolbox/Dockerfile`, `new:rust-toolchain.toml`, `new:tools/scripts/rust/native-toolchain.helper.ts`, `tools/scripts/rust/build.script.ts`
+- **Files**: `docker/toolbox/Dockerfile`, `new:rust-toolchain.toml`, `new:tools/scripts/rust/native-toolchain.helper.ts`, `tools/scripts/rust/build.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: The toolbox image installs the Rust toolchain whose version is pinned by `rust-toolchain.toml`, so the host and the container compile the same crate with the same compiler. The pinned version lives in ONE file at the repository root, read by cargo itself. A new shared helper resolves the toolchain in a fixed order: an explicit override, then the host cargo, then the toolbox image; the helper reports WHICH toolchain produced the artifacts. When the host has no cargo, the identical cargo build runs inside the ONE toolbox image and the artifacts land in `core/target/release` owned by the invoking user, so the host can load them. No Rust is installed on the host and no second image is created. When neither cargo nor Docker is available, the failure names both routes instead of claiming the build failed.
 - acceptance:
