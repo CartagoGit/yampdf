@@ -20,6 +20,23 @@ Extract apps/preview/src/client/app.ui.tsx into domain, application, infrastruct
 
 The preview's composition root still owns state, template/data workflows, rendering, caching, Summary, viewer orchestration and async publication decisions. PDF.js cache identity already hashes bytes in the viewer, but that digest is computed again at viewer use rather than being calculated once at publication ingress/commit and shared with repeat/merge identity. Fixed raster ceilings do not react to device/view/interaction state, and browser tests correlate navigation by readiness and literals rather than CDP target/loader identity.
 
+## why this design
+
+- A behavior-preserving composition refactor needs visible owners, not one more facade around `app.ui.tsx`. Domain models own facts, application services own commands, infrastructure owns effects, and feature services own one workflow each.
+- Publication identity is computed where authority changes from draft to committed bytes. Cache consumers receive that immutable fact; they do not reinterpret content or rehash it.
+- Memory evidence is measured under a declared browser/device scenario. Adaptive raster budgets preserve hard ceilings and truthful CSS scale without claiming a universal heap limit across machines or engines.
+
+## architecture
+
+| Layer | Ownership |
+|---|---|
+| Domain | Immutable publication, document/source fingerprints, final metadata and state-transition invariants with no DOM access. |
+| Application | Studio controller and commands that order template/data/projection/render/publication actions and reject stale intent. |
+| Infrastructure | Server fetch/session, storage and PDF.js/task adapters; all async resources and cleanup live here. |
+| Features | Template, data and Summary services own their workflows and call application commands, not each other. |
+| Preact UI | Components remain presentation/interaction owners; `app.ui.tsx` composes them and wires services. |
+| Browser harness | CDP target/loader correlation is test-only and never becomes a runtime SDK or user-visible API. |
+
 ## non-goals
 
 - Do not replace Preact, TypeScript, Bun.build or Sass, and do not change the visible design language or public UX as part of the decomposition.
@@ -79,6 +96,31 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 immutable publication fingerprints"] --> S2["S2 app + feature service extraction"]
+  S2 --> S3["S3 adaptive raster + PDF.js cleanup"]
+  S3 --> S4["S4 CDP loader/target correlation"]
+  P0["x-f683995c P0 publication IDs + geometry"] -. prerequisite evidence .-> S1
+  F4["f-4f76e795 final evidence publication"] -. semantic consumer .-> S1
+  F458["f-458c2f99 merge UI"] -. future cache consumer .-> S2
+```
+
+## risks
+
+- **Refactor drift:** moving ownership can silently change behavior. S2 is acceptance-complete before any performance work and reuses the existing Preact components and editor/summary regressions.
+- **Hash duplication:** callers could continue hashing inside PDF.js. Reader acceptance instruments the viewer and requires no digest over identical committed bytes.
+- **False memory certainty:** device memory, browser heap and canvas accounting are scenario-specific. Evidence records values and hard bounds; it does not claim an OS-wide or cross-browser memory contract.
+- **CDP overfit:** target/loader correlation must remain confined to the Chromium test harness. Product behavior waits on publication IDs, not CDP implementation details.
+
+## notes
+
+- This proposal does not implement the f-458c2f99 binary merge. It defines the immutable identity contract the merge cache will consume when that proposal lands.
+- x-f683995c closes current publication and responsive regressions first; this refactor then moves the stabilized behavior without changing what the user sees.
+- f-4f76e795 remains the authority for image evidence and final lateral panel content. This proposal only supplies reusable immutable identity and bounded viewer infrastructure.
 
 ## acceptance
 
