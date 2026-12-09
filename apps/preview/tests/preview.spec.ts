@@ -991,7 +991,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
 		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
-		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) 164px;/s);
+		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
+		expect(cssText).toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute;[^}]*width:\s*164px;/s);
 		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
