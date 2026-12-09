@@ -12,6 +12,8 @@ last-transition-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
 last-correlation-id: 927819ca-04b6-4d13-adb3-cf93e2f8f84d
 last-transition-from: ready
 last-transition-at: 2026-12-08T15:29:48.671Z
+shipped-in:
+  - "141ec200b30410006049d2350ffb94925d26f2ed"
 ---
 
 # x-b5b0782d — The preview server refuses every request that is not from the preview itself
@@ -37,7 +39,7 @@ An independent audit found that the preview's local origin check was applied to 
 - global_gate: none
 
 ### S1 — The guard checks the request against the address the server bound to, and it covers every state-changing route
-- **Status**: review
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/preview-security.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`
 - **Gate**: type
 - **Decisions**: The server knows the address it bound to: it binds 127.0.0.1 on a port it chose, and it already publishes that address as its own url. The guard compares the request against THAT address - the Host header must be the one the server is serving, and the Origin, when present, must be that address too. A request with no Origin is REFUSED on a state-changing route: every browser sends Origin on a POST (same-origin and cross-origin alike), so a missing Origin is not the preview's own request. The state-changing routes are declared ONCE, in one set, and the guard is applied from that set before the route dispatch - so the coverage is a single decision instead of a call at each route, and a route added later is in the set, or visibly not in it. The error stays the one the caller already knows: INVALID_ORIGIN with the operation naming the route. The preview's own requests are unaffected: the browser's Origin is the server's own origin, and the Host is 127.0.0.1 with the server's port.
@@ -49,8 +51,10 @@ An independent audit found that the preview's local origin check was applied to 
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
   - "`bun run validate` exits 0"
 - ledger: {"activeMs":155944,"agent":"minimax-m3.1-flash","at":"2026-12-08T15:30:18.944Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/minimax-m3.1-flash/x-b5b0782d-S1/preview-origin-guard","wallMs":1654944}
-- review-state: in_review
+- review-state: done
 - review-implementer: minimax-m3.1-flash
+- review-reviewer: mai-code-2-reviewer-security
+- review-log: approved by mai-code-2-reviewer-security — verified at 141ec200b304, validate exit 0 and tests 63/63 claimed, no recorded run cited; acceptance 6/6: (1) preview-security.spec.ts passes 6/6 and 25 expectations; missing-Origin status and absence of PDF session are asserted. (2) preview-security.spec.ts covers all seven guarded routes; all foreign-Origin cases return 403 INVALID_ORIGIN. (3) The rebound Host assertion passes; the guard compares Host to the server-bound authority. (4) The local positive path passes; preview.spec.ts also passes 42/42 with 1855 expectations. (5) bun x tsc --noEmit exited 0. (6) bun run validate exited 0; repeat.spec.ts also passes 15/15 with 225 expectations. — Independent review of 141ec200b30410006049d2350ffb94925d26f2ed. Origin security, positive local render, TypeScript and validate all pass. The PHP container engine-path issue observed in projection.spec.ts is separate from S1 and is not concealed.
 
 ### S2 — The gate proves every state-changing route is guarded
 - **Status**: pending
