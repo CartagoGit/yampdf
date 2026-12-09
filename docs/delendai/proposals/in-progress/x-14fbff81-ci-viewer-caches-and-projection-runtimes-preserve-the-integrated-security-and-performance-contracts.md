@@ -49,7 +49,7 @@ Inspection of current develop confirms three independent holes. The pull-request
 
 ### S2 — The PDF viewer reuses only the same publication and bounds proxies and raster pixels
 - **Status**: pending
-- **Files**: `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`
+- **Files**: `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Cache identity is a publication/session identity plus content digest, not revision alone. Zoom reuses a document only when that full identity matches. Page proxies use a bounded LRU near the visible window and release least-recent pages without changing placeholder geometry. Raster scale remains truthful in CSS while intrinsic canvas pixels are reduced by an explicit total and per-page budget at extreme zoom. The 2,000-page model keeps all placeholders, at most nine DOM canvases and a measurable pixel ceiling.
 - acceptance:
