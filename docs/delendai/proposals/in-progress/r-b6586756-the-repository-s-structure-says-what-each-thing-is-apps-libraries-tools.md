@@ -54,7 +54,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - review-log: approved by gpt-6-luna — verified at e21ecd613f74, validate exit 0 and tests 34/34 claimed, no recorded run cited; acceptance 3/3: (1) grep exit 0; delivered lines declare apps as runnable with own manifest/tests/source, libs as shared, tools as commands, and core/bindings as top-level publish… (2) grep exit 0; delivered lines 49-52 declare libs as importable shared code with no command of its own and no *.script.ts entrypoints. (3) grep exit 0; delivered lines 58-60 require apps/<name>/, manifest @yampdf/<name>, its own tests, and no new layout decision. — Independent gpt-6-luna review: three exact greps exit 0, tsc exit 0, validate 34/34 checks exit 0, diff-check exit 0; policy at e21 equals the checked file and has no defect.
 
 ### S2 — The gate enforces the layout
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: The gate enforces three rules and nothing else: every folder under apps/ is an application (a manifest whose name starts with @yampdf/), no library under libs/ carries a command (*.script.ts inside it), and no file under apps/ imports a module under tools/ - imports only, because an app that explicitly RUNS a tool (the preview's test provisioning the engine) is not the same thing as an app that depends on a tool's internals. The rule is discovered by convention, so a new app needs no change to the rules. The app-to-tools rule carries ONE named exception, the native helper, because it still lives in tools/scripts/rust/ until the next slice moves it; the exception is a line in the gate, it is named in the failure message, and the slice that moves the helper removes it. That keeps every landing green while the tree is in motion.
@@ -63,6 +63,8 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
   - "`bun run validate` exits 0 and the gate REJECTS a folder under apps/ without a manifest whose name starts with @yampdf/ (the negative proof: the folder is created empty, the gate fails naming it, the folder is removed and the gate passes again)"
   - "`bun run validate` exits 0 and a NEW app needs no change to the rules: a folder under apps/ with a manifest named @yampdf/<name> and its own tests is accepted (the proof: the folder is created, the gate passes, the folder is removed and the tree is clean again)"
   - "`bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S3 — libs/ holds the shared libraries
 - **Status**: pending
