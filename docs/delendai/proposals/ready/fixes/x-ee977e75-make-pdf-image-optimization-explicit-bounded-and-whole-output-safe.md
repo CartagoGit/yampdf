@@ -20,6 +20,23 @@ Expose one optional, source-compatible image optimization policy across render, 
 
 The current planner always calls optimize_rendered_pdf, while the optimizer re-encodes eligible RGB Flate images at a hardcoded quality and deduplicates through recursive hashes with no public policy, no cumulative document budget and no whole-PDF comparison. That makes preview fidelity, binding behavior and resource cost implicit. It also leaves QR/barcodes, real ICC profiles, masks, transparency and color deltas without one reusable corpus.
 
+## why this design
+
+- The library default is `lossless`, not `balanced`: callers that do not opt in keep deterministic, source-compatible behavior without implicit color or quality loss. `none` remains available for exact serialization preservation and debugging.
+- Whole-output comparison is the commit boundary. A smaller image stream is irrelevant when PDF dictionary/xref rewriting, duplicated resources or metadata makes the final file larger or less valid.
+- Cumulative image work is bounded once per document. Per-image limits alone miss pathological documents with many individually small images, and the estimated decoded/transient budget is described honestly instead of presented as an OS RSS guarantee.
+
+## architecture
+
+| Layer | Responsibility |
+|---|---|
+| Neutral policy | Optional `none | lossless | balanced` value, defaulted in Rust for every render surface and forwarded source-compatibly by bindings. |
+| Optimizer session | One invocation owns image identity cache, image/pixel/estimated-byte counters and monotonic deadline for the whole PDF. |
+| Candidate gate | Re-encodes or deduplicates only under the selected policy, then validates page structure, geometry, resources, image roles, dimensions, masks and color requirements. |
+| Commit comparison | Saves and parses the candidate, compares whole input/output bytes and returns the original unless the candidate is strictly smaller and safe. |
+| Shared corpus | One generated/provenanced fixture set supplies QR/barcode, ICC, mask/transparency, color and mixed-version/filter cases to evidence, optimization and merge. |
+| Preview adapter | Explicitly selects `balanced`; it never changes the public binding default. |
+
 ## non-goals
 
 - Do not add a required field or change existing public function signatures, return types or deterministic default behavior.
@@ -80,6 +97,30 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves every accepted preview output is no larger than the original whole PDF, retains page/byte/session identity and meets the corpus fidelity rules consumed from f-4f76e795 evidence."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves all server projection runtimes preserve the policy field in the neutral job and Summary source."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 neutral optional policy"] --> S2["S2 bounded whole-PDF optimizer"]
+  S2 --> S3["S3 shared image/PDF corpus"]
+  S3 --> S4["S4 explicit preview balanced policy"]
+  F4S2["f-4f76e795 S2 render evidence"] -. consumed, not duplicated .-> S4
+  F458S8["f-458c2f99 S8 merge parity"] -. consumes shared corpus .-> S3
+```
+
+## risks
+
+- **Default semantic drift:** lossless is the intended deterministic default, but current callers need executable byte/error compatibility proof. S1 and S4 test omitted jobs through every public surface before changing the optimizer.
+- **Memory estimate mismatch:** decoded/transient estimates bound application allocations but are not an operating-system RSS sandbox. The threat and quality docs must use that exact wording.
+- **Fidelity metric gaming:** aggregate PSNR alone can hide QR module damage or a profile/mask change. S3 uses exact decoded vectors and graph assertions in addition to f-4f76e795 evidence.
+- **Corpus duplication:** a separate corpus proposal would split fixtures and ownership. This proposal is the single corpus owner, with narrow consumer amendments in f-4f76e795 and f-458c2f99 S8.
+
+## notes
+
+- No P3 standalone test-corpus proposal is created. S3 absorbs the corpus decision, f-4f76e795 receives the required fidelity consumers and f-458c2f99 S8 receives the merge consumer.
+- f-4f76e795 S2 remains the only per-image render-evidence authority; this proposal does not create another metadata channel.
+- Atomic/no-overwrite save is deliberately absent. It is implemented in the worker/core and tested across TypeScript, Python, PHP and preview.
 
 ## acceptance
 
