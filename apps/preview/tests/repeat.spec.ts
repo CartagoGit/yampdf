@@ -60,7 +60,7 @@ describe('repeat panel wiring', () => {
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
 		expect(html).toContain('value="interleaved"');
-		expect(html).toContain('min="1" max="1000"');
+		expect(html).toContain('min="1" max="2000"');
 	});
 	test('i18n en/es parity for every new repeat key', () => {
 		for (const key of ['repeatOptionsLabel', 'repeatEnabled', 'repeatOrderLabel', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCountLabel', 'repeatDataLabel', 'repeatTemplateLabel', 'repeatPreset', 'repeatPresetCustom', 'dataPresetPreview', 'dataPresetUndefined', 'dataPresetAllAvailable', 'dataPresetCompatibleOnly', 'presetProductLabel', 'presetInvoiceLine', 'presetCatalogCard', 'presetEventBadge', 'presetDocumentSection', 'repeatDataHint', 'repeatBadData', 'repeatBadTemplate', 'repeatCancelled', 'projectionValidationPending', 'projectionValidationValid', 'projectionServerRunRequired', 'runProjection'] as const) {
@@ -87,7 +87,7 @@ describe('repeat panel wiring', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('currentRepeatMode');
 		expect(app).not.toContain('repeatModeSel');
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel]');
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]');
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
@@ -98,7 +98,8 @@ describe('repeat panel wiring', () => {
 		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
 		expect(manager).toContain("t('dataPresetUndefined', lang)");
 		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
-		expect(app).toContain('writeManagedData(data, false)');
+		expect(app).toContain('writeActualData(data)');
+		expect(app).toContain('currentActualData()');
 		expect(app).toContain('button.dataset.presetId = entry.id');
 		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
 		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');

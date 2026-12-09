@@ -12,6 +12,7 @@ import {
 	type TemplateRecord,
 } from './template-manager.ui.ts';
 import { BUILTIN_TEMPLATE_EXAMPLES } from './template-gallery.registry.ts';
+import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
 
 export type { StorageAdapter, StyleLanguage } from './template-manager.ui.ts';
 export interface Example extends TemplateRecord {}
@@ -54,7 +55,7 @@ function normalizeExample(value: unknown): Example | null {
 		: operation === undefined ? undefined : operation !== 'off';
 	const repeatOrder = raw.repeatOrder && TEMPLATE_REPEAT_ORDERS.has(raw.repeatOrder) ? raw.repeatOrder : undefined;
 	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
-		? Math.min(raw.repeatCount, 1000)
+		? Math.min(raw.repeatCount, MAX_PREVIEW_REPEAT_COUNT)
 		: undefined;
 	return {
 		id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('user'),

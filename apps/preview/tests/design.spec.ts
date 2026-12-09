@@ -82,6 +82,13 @@ let browserProfile = '';
 let browserProcess: ReturnType<typeof Bun.spawn> | null = null;
 let browser: CdpClient | null = null;
 let browserDebuggerUrl = '';
+const SETSID = '/usr/bin/setsid';
+
+function killBrowserProcessGroup(child: ReturnType<typeof Bun.spawn> | null): void {
+	if (!child?.pid) return;
+	try { process.kill(-child.pid, 'SIGKILL'); }
+	catch { child.kill('SIGKILL'); }
+}
 
 async function freshBrowserEvaluate(expression: string): Promise<unknown> {
 	const probe = new CdpClient(browserDebuggerUrl);
@@ -116,7 +123,7 @@ beforeAll(async () => {
 
 afterAll(async () => {
 	browser?.close();
-	browserProcess?.kill();
+	killBrowserProcessGroup(browserProcess);
 	if (browserProcess) await browserProcess.exited.catch(() => undefined);
 	browserServer?.stop();
 	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
@@ -299,12 +306,13 @@ describe('real app logo + owner footer', () => {
 async function navigateBrowser(width: number, height: number): Promise<void> {
 	if (!browserServer) throw new Error('Browser harness unavailable');
 	browser?.close();
-	browserProcess?.kill();
+	killBrowserProcessGroup(browserProcess);
 	if (browserProcess) await browserProcess.exited.catch(() => undefined);
 	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
 	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
 	const debugPort = 39000 + Math.floor(Math.random() * 1000);
 	browserProcess = Bun.spawn([
+		SETSID,
 		ENGINE,
 		'--headless',
 		'--no-sandbox',

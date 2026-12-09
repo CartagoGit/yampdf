@@ -2,16 +2,16 @@
 id: f-6375732e
 title: "Overhaul the preview into a truthful virtualized document studio"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T16:05:54.834Z
-last-transition-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
-last-correlation-id: f2f0922e-61c1-4fe6-8073-7e0d3b8c77cf
-last-transition-from: ready
-last-transition-at: 2026-12-08T16:28:12.593Z
+last-transition-id: 0d9d613b-f41c-4746-a60d-0b44a81f524f
+last-correlation-id: 0d9d613b-f41c-4746-a60d-0b44a81f524f
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T00:20:12.931Z
 shipped-in:
   - "3811afa4d25de1cd2a630e4f3de3f47b9fe81752"
   - "a11e9086a2e2aaedff3d783eb81425aea80e674c"
@@ -57,6 +57,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-log: requested_changes by mai-code-2-reviewer-s1 — Delivery 9351ea3b054c3223b8221ebc6caa58dd1301efa1 does not use the new valid item page-size resolver in the real neutral-job path. Reproduction from the review unit: resolveBrowserProjection('browser-ts', { data: [{ size: 'javascript:' }, { size: ['0mm', '52mm'] }, { size: '100x50' }, {}], code: 'return {};', baseDocument: { size: 'A4' } }).documents.map(({ size }) => size) returns ["javascript:",["0mm","52mm"],"100x50","A4"]. The delivered pageSizeForItem returns ["A4","A4",["100mm","50mm"],"A4"] for the same inputs. The private itemSize helper in apps/preview/src/client/projection-adapter.ui.ts accepts arbitrary strings and string pairs, so unsupported or zero-length sizes enter the rendered neutral job and the UI's 100x50 value is not normalized. This violates S1's mixed-item acceptance criterion. To approve, route every browser/job/server neutral-job item through the strict resolver (or equivalent), preserve inheritance of the current global/default size, carry normalized valid overrides, and add a focused assertion through the real neutral-job builder rather than only testing pageSizeForItem in isolation. The exact focused suite, typecheck, and full validation passed, but they do not cover this integration boundary.
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Repair round: browser and job-only projections now normalize every document through pageSizeForItem, browser callbacks receive the exact base object as argument four and may replace base HTML, and focused TDD, tsc, bun validate, and delendai validate all pass. Proposal ownership moves the adapter from S3 to S1. Delivery head a02d9e518e0e6a5a0079f6b1b3373dfdade99116.
 - review-log: approved by mai-code-2-reviewer-s1-r2 — verified at 3811afa4d25d, validate exit 0 and tests 16/16 claimed, no recorded run cited; acceptance 5/5: (1) Focused suite 16/16 passed. Direct probe returned totalPages 205 and exactly [[1,200,200,210,297,0],[201,202,2,215.9,279.4,0],[203,205,3,210,297,0]]. (2) Focused suite 16/16 passed. Direct probe returned explained protected and unprotected metadata, while range objects contained only page geometry and count fiel… (3) Direct browser and job-only outputs for javascript:, zero-length pair, 100x50 and no override were ['Letter','Letter',['100mm','50mm'],'Letter']; exact base id… (4) Direct probe normalized 0/1/2000/2001 to 1/1/2000/2000, 2000 and 2001 fingerprints were equal, and one item produced one source document; focused suite 16/16 p… (5) Focused suite 16/16 passed, including exact GenerationMetadata publication 12,345 bytes/'12.1 KB'/1234 ms/revision, idempotence and stale-token rejection after… — Fresh independent round-2 review, distinct from implementer mai-code-2 and prior reviewer mai-code-2-reviewer-s1. Reviewed merged develop repair 3811afa4d25de1cd2a630e4f3de3f47b9fe81752 and inspected all five S1 files, including projection-adapter.ui.ts. Focused suite 16/16 passed; bunx tsc --noEmit exited 0; bun run validate passed 37/37 checks with exit 0. Direct runtime reproduction showed both browser and job-only builders reject javascript:/zero-length sizes by inheriting the Letter base, normalize 100x50 to ['100mm','50mm'], pass the exact base object as argument four, and replace base HTML. Metrics reproduced total 205 with ranges 1-200, 201-202, 203-205; protection stays explained metadata outside ranges; 1234 ms formats to 1.23 s; repeat 0/1/2000/2001 normalizes to 1/1/2000/2000 with one source document at 2000 intent. Publication immutability/stale revision behavior is covered by the passing focused spec. Canonical proposal plan returned zero file-disjointness issues. Original and repaired delivery touched only declared S1/proposal paths; no product diff exists in this review unit.
+- shipped-in: `3811afa4d25d`
 
 ### S2 — Build the bounded virtual PDF viewer and truthful fit/zoom engine
 - **Status**: done
@@ -76,6 +77,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-reviewer: mai-code-2-reviewer-s2
 - review-log: resubmitted by mai-code-2 — carried for glm-5.3-flash: every commit it brings was made in glm-5.3-flash's unit before mai-code-2's was entered
 - review-log: approved by mai-code-2-reviewer-s2 — verified at a11e9086a2e2, validate exit 0 and tests 20/20 claimed, no recorded run cited; acceptance 6/6: (1) Exact command exited 0: claimed 20/20, 0 failed, 222 assertions. A separate read-only mixed 2000-page Letter/A4 reproduction produced 2000 finite deterministic… (2) Exact command passed a claimed 20/20. Direct pure reproduction returned exact 9-page windows [1333..1341] around 1337 and [1446..1454] around 1450 while preser… (3) Exact command and scale focus passed (claimed 20/20 and 3/3). Mixed 2000-page probe returned fitWidth zoom 1.0280952381, fitPage 0.5345117845, fitDocument 0.00… (4) Focused scale suite passed a claimed 3/3. Direct mixed fit probe verified out<fit<in for every fit; document fit rendered scales were 0.0001836109183 < 0.00036… (5) Exact reader suite passed a claimed 20/20. calculatePdfScaleAtZoom(...,1) and each post-fit direct reset scale were exactly 1.3333333333333333 = 96/72, corresp… (6) Exact reader suite passed a claimed 20/20 including the stable progress data-state assertion. S2 source uses a stable class with data-state={kind}, checks sign… — Approved independently at delivery merge a11e9086a2e2aaedff3d783eb81425aea80e674c after reviewing only the four declared S2 files. No product edits were made. The exact reader suite passed 20/20 (222 assertions); focused virtualization passed 3/3 (22 assertions); focused scale passed 3/3 (14 assertions); mixed 2000-page Letter/A4 pure/source reproduction exited 0; bunx tsc --noEmit exited 0 with no diagnostics; bun run validate exited 0 with 36/36 checks. No journal runId exists for these ad-hoc review commands, so the test and check counts are claimed from the executed command output. This verdict grades S2's model, bounded renderer, controls, cancellation contract, and progress marker; dependent app.ui integration is owned by S4 and visual perimeter/reduced-motion rendering is owned by S5, so those omissions are not S2 objections. Reviewer mai-code-2-reviewer-s2 is distinct from recorded implementer glm-5.3-flash and carrier mai-code-2. No unrelated x-* work was inspected or touched.
+- shipped-in: `a11e9086a2e2`
 
 ### S3 — Make template data variants, projections and local media portable and truthful
 - **Status**: review
@@ -95,6 +97,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-implementer: mai-code-2
 - review-log: requested_changes by mai-code-2-reviewer-s3 — Delivery merge 778339ae6b7e4df08bd289d62427dd5ea7e556f2 fails S3 acceptance 5: the fourth base argument is neither immutable nor equivalent across runtimes. Reproduction with two rows and JS source `base.html += item.value; return { html: base.html };`: browser input changes from `base` to `base12` and emits [`base1`,`base12`]; server-ts/server-js emit [`base`,`base`]; server-python/server-php emit [`base1`,`base2`]. apps/preview/src/client/projection-adapter.ui.ts passes options.baseDocument by reference, while apps/preview/src/server/projection-runtime.service.ts deep-freezes Bun clones but gives mutable per-row values to Python and PHP. Required to approve: enforce one immutable base-document snapshot contract in browser TS/JS and server TS/JS/PHP/Python (including no mutation of caller state, no row-to-row leakage, and one structurally identical neutral job), then add a cross-runtime regression assertion covering callback writes and normal safe/unsafe item-size handling. Other independent checks passed: 54 unique bilingual variants (exactly 3 for each of 18 templates), all template refs valid and semantically distinct, 33 embedded assets byte-match the six local WebPs, no remote runtime URLs, all six images are 1200x800, <=100 KiB and unique with matching provenance, 2000 copies yield one source document/core render and one repeat job, and gallery/manager split is 18/0 built-ins. Exact commands: sdk-media 11/11 (2551 assertions), repeat 15/15 (224), projection 10/10 (64); bunx tsc --noEmit exit 0; bun run validate 36/36 checks exit 0. No product edits were made in the review unit.
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: Repair for the requested-changes base mutation: browser, Bun, Python and PHP now receive independent deeply read-only base snapshots; added a cross-runtime mutation and page-size normalization regression. Focused S3 tests, TypeScript and full validation pass.
+- shipped-in: `1d2f1dadc2aa`
 
 ### S4 — Integrate the studio workspaces and exact Summary source exports
 - **Status**: review
@@ -112,6 +115,7 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and Scenario rapid typing, template selection and render completion proves last-revision-wins behavior: a stale projection/render cannot publish a template, job, canvas, measurement, Summary source or status snapshot."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `99794ef29baa`
 
 ### S5 — Apply the product visual system, aligned headers and complete motion states
 - **Status**: review
@@ -128,11 +132,12 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and Scenario loading at desktop/mobile proves the viewer perimeter is substantially thicker than the idle border, is positioned over the reserved frame without layout shift, and settles to calm idle/success/error states in all three themes."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `fdd96e4c9daa`
 
 ### S6 — Prove generation timing, 2000-page performance and final-session restore
-- **Status**: pending
-- **DependsOn**: [S2, S4, S5]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/performance.spec.ts`
+- **Status**: review
+- **DependsOn**: [S2, S4, S5, S1, S3]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`, `new:apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: TDD: add failing server/performance proofs before metadata or instrumentation changes. Start a monotonic clock at actual final generation, measure through publication of the final PDF/session, and obtain exact byte length from the published PDF bytes. Store those values and a final-session revision together; GET/session reload and restore display the same exact byte count and duration instead of estimating them again or using draft inspect timing. Instrument the render/replication boundary so the 2000-copy E2E proves one core base render, exactly 2000 final PDF pages, optimized page replication and a bounded viewer canvas budget. The proof server remains optional loopback development infrastructure. The final acceptance run exercises viewer virtualization, range grouping, jump/active tracking, fit-then-zoom, 100%, Summary copy/download, variants/images, per-item page sizes, aligned responsive headers, thick loading perimeter, transitions/reduced motion, no overflow and truthful status as one real end-to-end system. No acceptance substitutes a static substring assertion where a runtime or browser proof is available.
 - acceptance:
@@ -142,6 +147,9 @@ The current preview presents page measurements as a per-page list, keeps templat
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and Scenario a staged older render completing after a newer final job proves stale output cannot replace PDF bytes, session metadata, Summary exports, measurements, canvases or status."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 and the integrated real-browser evidence covers grouped ranges, protection copy, Summary inline/separate copy and five downloads, 54+ variants, licensed local images, per-item/default sizes, equal headers at 1440/390/short heights, loading perimeter, all named transitions, reduced motion and no-overflow scenarios."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0 with the proposal's global e2e gate green."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `89df5089e3b2`
 
 ## acceptance
 

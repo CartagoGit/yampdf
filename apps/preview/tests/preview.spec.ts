@@ -42,8 +42,9 @@ describe('byte size formatting', () => {
 
 	test('formats both generated PDF status paths without replacing localized status copy', () => {
 		const appSource = readFileSync(join(root, 'apps/preview/src/client/app.ui.tsx'), 'utf8');
-		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${formatByteSize(renderedPdf.byteLength)})`);");
-		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${formatByteSize(pdf.byteLength)})`);");
+		expect(appSource).toContain('humanByteLength: formatByteSize(committed.generation.byteLength)');
+		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);");
+		expect(appSource).toContain("` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`");
 	});
 });
 
@@ -849,7 +850,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('.viewer-progress-mount');
 		expect(cssText).toContain('@media (min-width: 961px) and (max-height: 559px)');
 		expect(cssText).not.toContain('.header-identity .code-state-group');
-		expect(htmlText).toMatch(/class(?:Name)?="template-library-section"/);
+		expect(htmlText).toMatch(/class(?:Name)?="template-library-workspace"/);
 		expect(htmlText).toContain('id="templateQuickList"');
 		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
 		expect(htmlText).toContain('id="styleType"');
@@ -865,7 +866,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		}
 		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
 		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
-		expect(htmlText).toContain('data-i18n="saveWorkspaceTemplate"');
+		expect(htmlText).toContain('data-i18n="manageTemplates"');
 		expect(htmlText).toContain('className="field data-runtime-field"');
 		expect(htmlText).toContain('id="sdkLang"');
 		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);

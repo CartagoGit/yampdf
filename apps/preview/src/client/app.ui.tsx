@@ -6,7 +6,7 @@ import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '.
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
-import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfToCanvases, type PdfFitMode, type PdfPageBounds } from './pdfview.ui.ts';
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfPageWindow, visiblePageNumbers, type PdfFitMode, type PdfPageBounds, type PdfPageCanvasRender } from './pdfview.ui.ts';
 import { formatByteSize } from './file-size.ui.ts';
 import { documentProtectionMetadata, formatRenderDuration, groupPageMeasurements } from './document-metrics.ui.ts';
 import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
@@ -166,6 +166,8 @@ let pdfDocumentRevision = 0;
 let viewerRenderRevision = 0;
 let displayedPageBounds: PdfPageBounds[] = [];
 let viewerCrispTimer: ReturnType<typeof setTimeout> | null = null;
+let viewerWindowTimer: ReturnType<typeof setTimeout> | null = null;
+let viewerRasterController: AbortController | null = null;
 let zoom = 1;
 let fitMode: PdfFitMode = 'width';
 let activePage = 1;
@@ -999,12 +1001,6 @@ function fillDataPresets(): void {
 	renderDataSummary();
 }
 
-function writeManagedData(data: unknown[], refreshItems = true): void {
-	dataEditorTa.value = JSON.stringify(data, null, 2);
-	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
-	if (refreshItems) renderDataItemControls();
-}
-
 function syncDataEditors(): void {
 	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
 	syncHighlight(dataCallbackTa, dataCallbackHl, highlightCallback);
@@ -1581,7 +1577,7 @@ async function executeProjectionDraft(): Promise<void> {
 	try {
 		const response = await runServerProjection(payload, controller.signal);
 		if (!documentState.isCurrent(token)) return;
-		setViewerPdf(decodeProjectionPdf(response.pdfBase64));
+		setViewerPdf(decodeProjectionPdf(response.pdfBase64), response.info);
 		await renderViewer();
 		if (!documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
@@ -1778,15 +1774,25 @@ function scheduleLivePreview(): void {
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
 function cancelViewerCrispRender(): void {
-	if (!viewerCrispTimer) return;
-	clearTimeout(viewerCrispTimer);
+	if (viewerCrispTimer) clearTimeout(viewerCrispTimer);
+	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
 	viewerCrispTimer = null;
+	viewerWindowTimer = null;
 }
-function setViewerPdf(pdf: ArrayBuffer): void {
+function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null): void {
 	cancelViewerCrispRender();
+	viewerRasterController?.abort();
+	viewerRasterController = null;
 	lastPdf = pdf;
 	pdfDocumentRevision++;
 	viewerRenderRevision++;
+	lastPageCount = Math.max(0, info?.pages ?? lastPageCount);
+	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
+	if (info?.boxesMm && info.boxesMm.length === lastPageCount) {
+		displayedPageBounds = info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }));
+	} else if (lastPageCount !== displayedPageBounds.length) {
+		displayedPageBounds = [];
+	}
 }
 function markPreviewDirty(): void {
 	syncDocumentState();
@@ -1827,7 +1833,8 @@ async function renderLivePreview(): Promise<void> {
 		}
 		const pdf = await response.arrayBuffer();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
-		setViewerPdf(pdf);
+		const pageCount = Number(response.headers.get('x-yampdf-pages') ?? 0);
+		setViewerPdf(pdf, { pages: pageCount || lastPageCount || 1 });
 		await renderViewer();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
@@ -1842,18 +1849,31 @@ async function renderLivePreview(): Promise<void> {
 	}
 }
 
-async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{ revision: number; info: typeof lastMeasures }> {
+async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{
+	revision: number;
+	info: NonNullable<typeof lastMeasures>;
+	job: Record<string, unknown>;
+	generation: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string };
+}> {
 	const response = await fetch('/api/session/commit', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ token }),
 		signal,
 	});
-	const result = await response.json() as { ok: boolean; code?: string; message?: string; revision?: number; info?: typeof lastMeasures };
-	if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info) {
+	const result = await response.json() as {
+		ok: boolean;
+		code?: string;
+		message?: string;
+		revision?: number;
+		info?: NonNullable<typeof lastMeasures>;
+		job?: Record<string, unknown>;
+		generation?: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string };
+	};
+	if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info || !result.job || !result.generation) {
 		throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
 	}
-	return { revision: result.revision, info: result.info };
+	return { revision: result.revision, info: result.info, job: result.job, generation: result.generation };
 }
 
 async function renderFinalDocument(): Promise<void> {
@@ -1881,11 +1901,11 @@ async function renderFinalDocument(): Promise<void> {
 	renderBtn.classList.add('is-busy');
 	renderLabel.textContent = t('rendering', lang);
 	setStatus('rendering', 'busy');
-	const generationStartedAt = performance.now();
 	try {
 		let renderedPdf: ArrayBuffer;
 		let stagedToken: string | null = null;
 		let finalJob: unknown = job;
+		let finalInfo: NonNullable<typeof lastMeasures> | null = null;
 		if (serverFinal) {
 			const payload = await serverProjectionPayload(true);
 			if (!payload || !documentState.isCurrent(token)) return;
@@ -1894,6 +1914,7 @@ async function renderFinalDocument(): Promise<void> {
 			renderedPdf = decodeProjectionPdf(response.pdfBase64);
 			stagedToken = response.stagedToken ?? null;
 			finalJob = response.job;
+			finalInfo = response.info ?? null;
 		} else {
 			const r = await fetch('/api/render?staged=1', {
 				method: 'POST',
@@ -1911,10 +1932,16 @@ async function renderFinalDocument(): Promise<void> {
 			stagedToken = r.headers.get('x-yampdf-staged-token');
 			renderedPdf = await r.arrayBuffer();
 			if (!documentState.isCurrent(token)) return;
+			if (stagedToken) {
+				const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, { cache: 'no-store', signal: controller.signal });
+				const stagedBody = await staged.json() as { ok?: boolean; info?: NonNullable<typeof lastMeasures> };
+				if (!staged.ok || !stagedBody.ok || !stagedBody.info) throw new Error(t('previewBlocked', lang));
+				finalInfo = stagedBody.info;
+			}
 		}
-		if (!stagedToken) throw new Error(t('previewBlocked', lang));
+		if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', lang));
 		if (!isNeutralJob(finalJob)) throw new Error(t('previewBlocked', lang));
-		setViewerPdf(renderedPdf);
+		setViewerPdf(renderedPdf, finalInfo);
 		const prepared = await prepareViewer();
 		if (!prepared || !documentState.isCurrent(token)) return;
 		const committed = await commitStagedPdf(stagedToken, controller.signal);
@@ -1922,13 +1949,13 @@ async function renderFinalDocument(): Promise<void> {
 		finalPdf = renderedPdf.slice(0);
 		finalPdfReady = true;
 		const publication = documentState.publishFinal(token, {
-			neutralJob: finalJob,
+			neutralJob: committed.job,
 			generation: {
-				byteLength: renderedPdf.byteLength,
-				humanByteLength: formatByteSize(renderedPdf.byteLength),
-				renderDurationMs: Math.max(0, Math.round(performance.now() - generationStartedAt)),
+				byteLength: committed.generation.byteLength,
+				humanByteLength: formatByteSize(committed.generation.byteLength),
+				renderDurationMs: committed.generation.renderDurationMs,
 				revision: token.revision,
-				publicationId: `${committed.revision}:${token.revision}:${Date.now()}`,
+				publicationId: committed.generation.publicationId,
 			},
 		});
 		if (!publication) return;
@@ -2005,13 +2032,14 @@ function renderPageSummary(): void {
 }
 function applyViewerGeometry(): boolean {
 	if (displayedPageBounds.length === 0) return false;
-	const canvases = Array.from(pagesEl.querySelectorAll<HTMLCanvasElement>('.pdf-page'));
-	if (canvases.length !== displayedPageBounds.length) return false;
-	for (let index = 0; index < canvases.length; index++) {
-		const canvas = canvases[index]!;
-		const scale = calculatePdfScaleAtZoom(displayedPageBounds[index]!, zoom);
-		canvas.style.width = `${Math.max(1, Math.round(displayedPageBounds[index]!.width * scale))}px`;
-		canvas.style.height = `${Math.max(1, Math.round(displayedPageBounds[index]!.height * scale))}px`;
+	const surfaces = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-page'));
+	if (surfaces.length !== displayedPageBounds.length) return false;
+	for (let index = 0; index < surfaces.length; index++) {
+		const surface = surfaces[index]!;
+		const bounds = displayedPageBounds[index]!;
+		const scale = calculatePdfScaleAtZoom(bounds, zoom);
+		surface.style.width = `${Math.max(1, Math.round(bounds.width * scale))}px`;
+		surface.style.height = `${Math.max(1, Math.round(bounds.height * scale))}px`;
 	}
 	renderFitMode();
 	return true;
@@ -2022,66 +2050,83 @@ function reportViewerFailure(error: unknown): void {
 	void health();
 }
 interface PreparedViewer {
-	canvases: HTMLCanvasElement[];
+	pages: PdfPageCanvasRender[];
 	bounds: PdfPageBounds[];
 	documentRevision: number;
 	renderRevision: number;
 }
 
 async function prepareViewer(): Promise<PreparedViewer | null> {
-	if (!lastPdf) return null;
+	if (!lastPdf || lastPageCount === 0) return null;
 	const pdf = lastPdf.slice(0);
 	const documentRevision = pdfDocumentRevision;
 	const renderRevision = ++viewerRenderRevision;
-	const sizing = viewerSizing();
-	let rendered: Awaited<ReturnType<typeof renderPdfToCanvases>>;
+	viewerRasterController?.abort();
+	const controller = new AbortController();
+	viewerRasterController = controller;
+	const pageNumbers = visiblePageNumbers(lastPageCount, activePage);
+	let rendered: PdfPageCanvasRender[];
 	try {
-		rendered = await renderPdfToCanvases(pdf, sizing.width, zoom, {
-			maxHeightPx: sizing.height,
-			fitMode,
-			pageGapPx: sizing.gap,
-			pageLabelHeightPx: sizing.labelHeight,
-		}, documentRevision);
+		rendered = await renderPdfPageWindow(pdf, pageNumbers, {
+			zoomRatio: zoom,
+			revision: documentRevision,
+			signal: controller.signal,
+		});
 	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return null;
 		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
 		throw error;
+	} finally {
+		if (viewerRasterController === controller) viewerRasterController = null;
 	}
 	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
-	return { ...rendered, documentRevision, renderRevision };
+	const fallback = rendered[0]?.bounds ?? displayedPageBounds[0] ?? { width: 612, height: 792 };
+	const bounds = displayedPageBounds.length === lastPageCount
+		? [...displayedPageBounds]
+		: Array.from({ length: lastPageCount }, () => ({ ...fallback }));
+	for (const page of rendered) bounds[page.pageNumber - 1] = page.bounds;
+	return { pages: rendered, bounds, documentRevision, renderRevision };
+}
+
+function placeholderSurface(): HTMLDivElement {
+	const placeholder = document.createElement('div');
+	placeholder.className = 'pdf-page pdf-placeholder';
+	placeholder.setAttribute('aria-hidden', 'true');
+	return placeholder;
 }
 
 function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
-	const { canvases, bounds } = prepared;
-	const existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
-	lastPageCount = canvases.length;
+	let existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
 	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
-	if (existingSheets.length === canvases.length) {
-		for (let index = 0; index < canvases.length; index++) {
-			const sheet = existingSheets[index]!;
-			const canvas = canvases[index]!;
-			const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
-			canvas.setAttribute('role', 'img');
-			canvas.setAttribute('aria-label', caption);
-			sheet.querySelector('canvas')?.replaceWith(canvas);
-		}
-	} else {
-		const sheets = canvases.map((canvas, index) => {
+	if (existingSheets.length !== lastPageCount) {
+		const sheets = Array.from({ length: lastPageCount }, (_, index) => {
 			const sheet = document.createElement('figure');
 			sheet.className = 'pdf-sheet';
 			sheet.dataset.page = String(index + 1);
 			const caption = document.createElement('figcaption');
 			caption.className = 'pdf-page-label';
-			caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${canvases.length}`;
-			canvas.setAttribute('role', 'img');
-			canvas.setAttribute('aria-label', caption.textContent);
+			caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${lastPageCount}`;
 			sheet.setAttribute('aria-label', caption.textContent);
-			sheet.append(caption, canvas);
+			sheet.append(caption, placeholderSurface());
 			return sheet;
 		});
 		pagesEl.replaceChildren(...sheets);
+		existingSheets = sheets;
 	}
-	displayedPageBounds = bounds;
+	const renderedPages = new Map(prepared.pages.map((page) => [page.pageNumber, page.canvas]));
+	for (let index = 0; index < existingSheets.length; index++) {
+		const sheet = existingSheets[index]!;
+		const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
+		const canvas = renderedPages.get(index + 1);
+		const surface = canvas ?? placeholderSurface();
+		if (canvas) {
+			canvas.setAttribute('role', 'img');
+			canvas.setAttribute('aria-label', caption);
+		}
+		sheet.querySelector<HTMLElement>('.pdf-page')?.replaceWith(surface);
+	}
+	displayedPageBounds = prepared.bounds;
 	frameEmpty.classList.add('hidden');
 	applyViewerGeometry();
 	renderPageSummary();
@@ -2107,6 +2152,8 @@ async function bootstrapFinalSession(): Promise<void> {
 		const session = await sessionResponse.json() as {
 			hasPdf: boolean;
 			info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+			job?: Record<string, unknown> | null;
+			generation?: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string } | null;
 		};
 		if (!session.hasPdf || !session.info) {
 			scheduleLivePreview();
@@ -2115,7 +2162,7 @@ async function bootstrapFinalSession(): Promise<void> {
 		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
 		if (!pdfResponse.ok) return;
 		const pdf = await pdfResponse.arrayBuffer();
-		setViewerPdf(pdf);
+		setViewerPdf(pdf, session.info);
 		finalPdf = pdf.slice(0);
 		finalPdfReady = true;
 		lastMeasures = session.info;
@@ -2123,8 +2170,24 @@ async function bootstrapFinalSession(): Promise<void> {
 		renderMeasures();
 		setViewerEnabled(true, true);
 		await renderViewer();
+		if (session.job && session.generation) {
+			const restoreToken = documentState.capture();
+			documentState.publishFinal(restoreToken, {
+				neutralJob: session.job,
+				generation: {
+					byteLength: session.generation.byteLength,
+					humanByteLength: formatByteSize(session.generation.byteLength),
+					renderDurationMs: session.generation.renderDurationMs,
+					revision: restoreToken.revision,
+					publicationId: session.generation.publicationId,
+				},
+			});
+			renderSummaryWorkspace();
+		}
 		setCodeState('previewApplied', 'ok');
-		setStatus('rendered', 'ok', ` (${formatByteSize(pdf.byteLength)})`);
+		const byteLength = session.generation?.byteLength ?? pdf.byteLength;
+		const duration = session.generation?.renderDurationMs;
+		setStatus('rendered', 'ok', ` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`);
 	} catch (error) {
 		if (finalPdfReady) reportViewerFailure(error);
 		else {
@@ -2149,6 +2212,13 @@ function applyFitMode(mode: PdfFitMode): void {
 	zoom = calculateFitZoom(displayedPageBounds, mode, { width: sizing.width, height: sizing.height }, activePage);
 	scheduleViewerCrispRender();
 }
+function scheduleViewerWindowRender(): void {
+	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
+	viewerWindowTimer = setTimeout(() => {
+		viewerWindowTimer = null;
+		void renderViewer().catch(reportViewerFailure);
+	}, 50);
+}
 function focusPage(pageNumber: number, smooth = true): void {
 	const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, lastPageCount));
 	activePage = page;
@@ -2157,6 +2227,7 @@ function focusPage(pageNumber: number, smooth = true): void {
 	if (!sheet) return;
 	const target = Math.max(0, sheet.offsetTop - Math.max(0, viewerEl.clientHeight - sheet.offsetHeight) / 2);
 	viewerEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+	scheduleViewerWindowRender();
 }
 zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
 zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
@@ -2187,6 +2258,7 @@ viewerEl.addEventListener('scroll', () => {
 		if (closestPage !== activePage) {
 			activePage = closestPage;
 			renderPageSummary();
+			scheduleViewerWindowRender();
 		}
 	});
 });
