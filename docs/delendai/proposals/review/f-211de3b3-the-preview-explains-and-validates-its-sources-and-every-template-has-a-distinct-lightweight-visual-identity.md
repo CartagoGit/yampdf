@@ -2,16 +2,16 @@
 id: f-211de3b3
 title: "The preview explains and validates its sources, and every template has a distinct lightweight visual identity"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T07:36:47.885Z
-last-transition-id: 88cbccdc-aa24-4d70-9452-3694a73bd4da
-last-correlation-id: 88cbccdc-aa24-4d70-9452-3694a73bd4da
-last-transition-from: ready
-last-transition-at: 2026-12-09T09:41:42.892Z
+last-transition-id: b96c3562-de58-4136-8f57-07831e8b6c0e
+last-correlation-id: b96c3562-de58-4136-8f57-07831e8b6c0e
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T18:37:08.720Z
 ---
 
 # f-211de3b3 — The preview explains and validates its sources, and every template has a distinct lightweight visual identity
@@ -48,6 +48,7 @@ The studio primitives now exist, but direct owner feedback and local measurement
 - ledger: {"activeMs":201557,"agent":"mai-code-2","at":"2026-12-09T09:42:32.557Z","generation":1,"models":[{"model":"claude-haiku-4.5","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-211de3b3-S1/inline-source-diagnostics","wallMs":2034557}
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `2d97b76578d2`
 
 ### S2 — Each canonical template and meaningful section has a distinct optimized local visual identity
 - **Status**: review
@@ -61,9 +62,10 @@ The studio primitives now exist, but direct owner feedback and local measurement
   - "`bun run validate` exits 0."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `156861a4a309`
 
 ### S3 — Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S2]
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`, `core/src/pdf/mod.rs`, `new:core/src/pdf/image_dedup_service.rs`, `core/src/pdf/pdf_service.rs`, `core/src/render/planner_service.rs`, `new:core/tests/render_image_dedup_spec.rs`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`, `tools/scripts/package/build-package.script.ts`
 - **Gate**: e2e
@@ -73,6 +75,9 @@ The studio primitives now exist, but direct owner feedback and local measurement
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and a repeated-image sparse document contains each content digest once in the resolved job resources and does not grow linearly per occurrence."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and generated size and duration stay exact after success, format, source error and retry."
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `59a2178e21a2`
 
 ## acceptance
 
