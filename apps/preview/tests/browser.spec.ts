@@ -587,6 +587,102 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 90_000);
 }
 
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`${width}px inline diagnostics mark the owning source editor and clear independently`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(server.url, width, height);
+			const result = await evaluateEventually(browser.client, `(async () => {
+				const byId = (id) => document.getElementById(id);
+				const wait = async (predicate, timeout = 10000) => {
+					const deadline = Date.now() + timeout;
+					while (Date.now() < deadline) {
+						if (predicate()) return;
+						await new Promise((resolve) => setTimeout(resolve, 25));
+					}
+					throw new Error('Inline diagnostic condition timed out');
+				};
+				await wait(() => document.readyState === 'complete' && byId('htmlDiagnostic'));
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Diagnostic PDF</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				await wait(() => !byId('render').disabled
+					&& !byId('openPdf').classList.contains('disabled')
+					&& byId('summaryFiles').children.length > 0
+					&& /rendered|generado/i.test(byId('status').textContent), 30000);
+				const publishedStatus = byId('status').textContent;
+				const publishedSummary = byId('summarySource').textContent;
+				const publishedFileCount = byId('summaryFiles').children.length;
+				byId('html').value = '<div></span>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('html').getAttribute('aria-invalid') === 'true' && !byId('htmlErrorMarker').hidden && !byId('htmlDiagnostic').hidden);
+				const htmlInvalid = /HTML|html/i.test(byId('htmlDiagnostic').textContent);
+				byId('html').value = '<main></main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('html').getAttribute('aria-invalid') === 'false' && byId('htmlDiagnostic').hidden);
+				byId('editorTabStyles').click();
+				byId('css').value = 'main { color: "unterminated';
+				byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('css').getAttribute('aria-invalid') === 'true' && !byId('cssErrorMarker').hidden && !byId('cssDiagnostic').hidden);
+				const cssInvalid = /style|estilos/i.test(byId('cssDiagnostic').textContent);
+				byId('css').value = 'main{}';
+				byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('css').getAttribute('aria-invalid') === 'false' && byId('cssDiagnostic').hidden);
+				byId('editorTabData').click();
+				byId('repeatData').value = '{';
+				byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('repeatData').getAttribute('aria-invalid') === 'true' && !byId('repeatDataErrorMarker').hidden);
+				const dataInvalid = /JSON|JSON/i.test(byId('projectionValidation').textContent);
+				byId('repeatData').value = '[]';
+				byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => !byId('projectionValidation').classList.contains('error'));
+				const runtimeCases = [
+					['web-ts', 'return { html: ;'],
+					['php', "return ['html' => ;];"],
+					['python', 'if'],
+				];
+				const runtimeErrors = [];
+				for (const [runtime, source] of runtimeCases) {
+					byId('sdkLang').value = runtime;
+					byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+					byId('repeatTemplate').value = source;
+					byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+					await wait(() => byId('repeatTemplate').getAttribute('aria-invalid') === 'true' && !byId('repeatTemplateErrorMarker').hidden, 20000);
+					runtimeErrors.push(runtime);
+				}
+				byId('sdkLang').value = 'web-ts';
+				byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('repeatTemplate').value = 'return { html: item.name };';
+				byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('repeatTemplate').getAttribute('aria-invalid') === 'false' && byId('repeatTemplateErrorMarker').hidden);
+				return {
+					htmlInvalid,
+					cssInvalid,
+					dataInvalid,
+					runtimeErrors,
+					statusPreserved: byId('status').textContent === publishedStatus,
+					summaryPreserved: byId('summarySource').textContent === publishedSummary
+						&& byId('summaryFiles').children.length === publishedFileCount,
+				};
+			})()`, 90_000) as Record<string, unknown>;
+			expect(result).toEqual({
+				htmlInvalid: true,
+				cssInvalid: true,
+				dataInvalid: true,
+				runtimeErrors: ['web-ts', 'php', 'python'],
+				statusPreserved: true,
+				summaryPreserved: true,
+			});
+		} finally {
+			await browser?.close();
+			server.stop();
+		}
+	}, 120_000);
+}
+
 test('format feedback stays separate from generation status and clears when source changes', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
