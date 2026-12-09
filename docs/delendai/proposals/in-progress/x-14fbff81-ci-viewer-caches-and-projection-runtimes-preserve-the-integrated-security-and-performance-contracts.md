@@ -36,7 +36,7 @@ Inspection of current develop confirms three independent holes. The pull-request
 - global_gate: none
 
 ### S1 — The changed-surface detector selects preview and library work and the aggregator refuses a skipped selected suite
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `package.json`
 - **Gate**: type
 - **Decisions**: Add explicit preview and libs surfaces. Preview watches apps/preview, apps preview-owned dependencies, assets/preview and assets/branding. The preview job is selected by preview, core, bindings and tools as appropriate, never by a misleading tools-only proxy. The aggregate consumes the exact selected outputs and refuses skipped or cancelled jobs. The workflow audit has negative mutations proving apps, assets and libs changes cannot disappear into docs-only green runs.
@@ -46,6 +46,8 @@ Inspection of current develop confirms three independent holes. The pull-request
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario missing preview aggregator exits 1 and names the omitted preview surface."
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
 - ledger: {"activeMs":65126,"agent":"mai-code-2","at":"2026-12-09T07:45:11.126Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-14fbff81-S1/select-preview-and-libs-ci-surfaces","wallMs":65126}
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — The PDF viewer reuses only the same publication and bounds proxies and raster pixels
 - **Status**: review
