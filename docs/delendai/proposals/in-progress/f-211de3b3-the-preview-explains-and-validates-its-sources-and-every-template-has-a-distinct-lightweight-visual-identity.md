@@ -2,12 +2,16 @@
 id: f-211de3b3
 title: "The preview explains and validates its sources, and every template has a distinct lightweight visual identity"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T07:36:47.885Z
+last-transition-id: 88cbccdc-aa24-4d70-9452-3694a73bd4da
+last-correlation-id: 88cbccdc-aa24-4d70-9452-3694a73bd4da
+last-transition-from: ready
+last-transition-at: 2026-12-09T09:41:42.892Z
 ---
 
 # f-211de3b3 — The preview explains and validates its sources, and every template has a distinct lightweight visual identity
