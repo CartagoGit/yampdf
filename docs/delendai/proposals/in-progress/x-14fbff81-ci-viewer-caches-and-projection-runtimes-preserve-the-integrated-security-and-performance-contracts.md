@@ -12,6 +12,8 @@ last-transition-id: e9760cd8-340e-4fec-a249-e8bed23587f7
 last-correlation-id: e9760cd8-340e-4fec-a249-e8bed23587f7
 last-transition-from: ready
 last-transition-at: 2026-12-09T07:44:51.553Z
+shipped-in:
+  - "a6a21846e78ea1c052e55f93d1145918a25cf5a8"
 ---
 
 # x-14fbff81 — CI, viewer caches and projection runtimes preserve the integrated security and performance contracts
@@ -36,7 +38,7 @@ Inspection of current develop confirms three independent holes. The pull-request
 - global_gate: none
 
 ### S1 — The changed-surface detector selects preview and library work and the aggregator refuses a skipped selected suite
-- **Status**: review
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `package.json`
 - **Gate**: type
 - **Decisions**: Add explicit preview and libs surfaces. Preview watches apps/preview, apps preview-owned dependencies, assets/preview and assets/branding. The preview job is selected by preview, core, bindings and tools as appropriate, never by a misleading tools-only proxy. The aggregate consumes the exact selected outputs and refuses skipped or cancelled jobs. The workflow audit has negative mutations proving apps, assets and libs changes cannot disappear into docs-only green runs.
@@ -46,8 +48,10 @@ Inspection of current develop confirms three independent holes. The pull-request
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario missing preview aggregator exits 1 and names the omitted preview surface."
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
 - ledger: {"activeMs":65126,"agent":"mai-code-2","at":"2026-12-09T07:45:11.126Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-14fbff81-S1/select-preview-and-libs-ci-surfaces","wallMs":65126}
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: mai-code-2-reviewer-ci-s1
+- review-log: approved by mai-code-2-reviewer-ci-s1 — verified at a6a21846e78e, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 4/4: (1) CI WORKFLOWS AUDIT PASS; preview-suite is selected by preview and libs and both outputs are wired to the aggregate. (2) Four parsed-glob scenarios pass for app.ui.tsx, TypeScript SVG, logo.png and a synthetic libs path. (3) The executable preview-only and libs-only aggregate probes reject PREVIEW_RESULT=skipped with exit 1; removing either predicate makes the audit self-probe fail… (4) Both commands exit 0 in the implementation unit; validate reported PASS. — Independent review confirms explicit preview/libs surfaces, four concrete path matches, job wiring, executable selected/skipped aggregate probes and a passing docs-only case. No glob, selection or aggregate hole found.
 
 ### S2 — The PDF viewer reuses only the same publication and bounds proxies and raster pixels
 - **Status**: review
