@@ -2,16 +2,16 @@
 id: x-14fbff81
 title: "CI, viewer caches and projection runtimes preserve the integrated security and performance contracts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T07:38:43.236Z
-last-transition-id: e9760cd8-340e-4fec-a249-e8bed23587f7
-last-correlation-id: e9760cd8-340e-4fec-a249-e8bed23587f7
-last-transition-from: ready
-last-transition-at: 2026-12-09T07:44:51.553Z
+last-transition-id: 3c7a0467-308a-42ac-8c02-abe05c846cca
+last-correlation-id: 3c7a0467-308a-42ac-8c02-abe05c846cca
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T08:28:03.286Z
 shipped-in:
   - "a6a21846e78ea1c052e55f93d1145918a25cf5a8"
 ---
@@ -52,6 +52,7 @@ Inspection of current develop confirms three independent holes. The pull-request
 - review-implementer: mai-code-2
 - review-reviewer: mai-code-2-reviewer-ci-s1
 - review-log: approved by mai-code-2-reviewer-ci-s1 — verified at a6a21846e78e, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 4/4: (1) CI WORKFLOWS AUDIT PASS; preview-suite is selected by preview and libs and both outputs are wired to the aggregate. (2) Four parsed-glob scenarios pass for app.ui.tsx, TypeScript SVG, logo.png and a synthetic libs path. (3) The executable preview-only and libs-only aggregate probes reject PREVIEW_RESULT=skipped with exit 1; removing either predicate makes the audit self-probe fail… (4) Both commands exit 0 in the implementation unit; validate reported PASS. — Independent review confirms explicit preview/libs surfaces, four concrete path matches, job wiring, executable selected/skipped aggregate probes and a passing docs-only case. No glob, selection or aggregate hole found.
+- shipped-in: `a6a21846e78e`
 
 ### S2 — The PDF viewer reuses only the same publication and bounds proxies and raster pixels
 - **Status**: review
@@ -65,9 +66,10 @@ Inspection of current develop confirms three independent holes. The pull-request
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `47eb13650196`
 
 ### S3 — PHP projections receive a Chrome path that exists inside the execution boundary
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Translate repository-local engine paths to /work paths for the toolbox container and preserve absolute shared paths only when that host directory is mounted at the same absolute location. No path outside the mounted roots crosses the container. The invocation carries the translated path in its own -e argument, and the real PHP binding renders through the native worker rather than a stub.
@@ -76,6 +78,9 @@ Inspection of current develop confirms three independent holes. The pull-request
   - "`bun test apps/preview/tests/projection.spec.ts --bail` Scenario PHP Docker invocation proves YAMPDF_CHROME points at /work/... or an explicitly mounted absolute path, never an unmounted host path."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` Scenario origin rejection and cleanup proves a foreign Origin returns 403 and no temporary projection directory remains after success, timeout or failure."
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
+- review-state: in_review
+- review-implementer: mai-code-2
+- shipped-in: `a77ced4dc9eb`
 
 ## acceptance
 
