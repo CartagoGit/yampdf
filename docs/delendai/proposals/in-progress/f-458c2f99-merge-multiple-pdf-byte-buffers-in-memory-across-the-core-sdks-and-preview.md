@@ -2,12 +2,16 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T19:20:36.795Z
+last-transition-id: f62b1a72-2057-47e1-9832-563a3dc642d7
+last-correlation-id: f62b1a72-2057-47e1-9832-563a3dc642d7
+last-transition-from: ready
+last-transition-at: 2026-12-09T20:14:50.343Z
 ---
 
 # f-458c2f99 — Merge multiple PDF byte buffers in memory across the core, SDKs and preview
