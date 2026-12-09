@@ -1,33 +1,40 @@
-import { spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
 import { nativeExecute } from '../../../../tools/scripts/rust/native.helper.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import type {
 	ProjectionBaseDocument,
-	ProjectionDocument,
-	ProjectionRuntime,
 	RenderBatchJob,
 } from '../client/projection-adapter.ui.ts';
+import {
+	validateProjectionCode,
+	validateProjectionDecodedOutputBytes,
+	validateProjectionInputBytes,
+} from './projection-boundary.model.ts';
+import type { ProjectionServerRuntime } from './projection-boundary.model.ts';
+import {
+	ProjectionRuntimeError,
+	projectionError,
+	runProjectionContainer,
+	withProjectionRunDirectory,
+} from './projection-resource.service.ts';
+
+export { ProjectionRuntimeError } from './projection-resource.service.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../../..');
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
-const WORKER = join(ROOT, 'core/target/release/yampdf-worker');
+const LOCAL_WORKER = join(ROOT, 'core/target/release/yampdf-worker');
+const SHARED_WORKER = join(TOP, 'core/target/release/yampdf-worker');
+const WORKER = existsSync(LOCAL_WORKER) ? LOCAL_WORKER : SHARED_WORKER;
 const LOCAL_ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const SHARED_ENGINE = join(TOP, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const ENGINE = existsSync(LOCAL_ENGINE) ? LOCAL_ENGINE : SHARED_ENGINE;
-const SETSID = '/usr/bin/setsid';
-const DOCKER = '/usr/bin/docker';
-const MAX_CODE_BYTES = 50_000;
-const MAX_INPUT_BYTES = 2_000_000;
-const DEFAULT_TIMEOUT_MS = 15_000;
-const TOOLBOX_IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
+const CONTAINER_INPUT = '/projection/input.json';
 
 export interface ServerProjectionRequest {
-	runtime: Exclude<ProjectionRuntime, 'browser-ts' | 'browser-js' | 'c-job'>;
+	runtime: ProjectionServerRuntime;
 	code: string;
 	data: unknown[];
 	assets?: Record<string, string>;
@@ -41,29 +48,9 @@ export interface ServerProjectionResult {
 	pdfBase64: string;
 }
 
-export class ProjectionRuntimeError extends Error {
-	constructor(
-		readonly diagnostic: { code: string; operation: 'projection'; message: string },
-	) {
-		super(`[${diagnostic.code}] ${diagnostic.operation}: ${diagnostic.message}`);
-	}
-}
-
-function projectionError(code: string, message: string): ProjectionRuntimeError {
-	return new ProjectionRuntimeError({ code, operation: 'projection', message });
-}
-
-function ensureProjectionWorker(): string {
-	if (existsSync(WORKER)) return WORKER;
-	const result = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
-		cwd: join(ROOT, 'core'),
-		encoding: 'utf8',
-		timeout: 600_000,
-	});
-	if (result.status !== 0 || !existsSync(WORKER)) {
-		throw projectionError('ENGINE_UNAVAILABLE', (result.stderr ?? 'native yampdf-worker build failed').slice(-600));
-	}
-	return WORKER;
+export interface ServerProjectionOptions {
+	readonly timeoutMs?: number;
+	readonly signal?: AbortSignal;
 }
 
 function assertRequest(request: ServerProjectionRequest): void {
@@ -71,21 +58,18 @@ function assertRequest(request: ServerProjectionRequest): void {
 	if (request.repeatOrder !== undefined && request.repeatOrder !== 'sequential' && request.repeatOrder !== 'interleaved') {
 		throw projectionError('INVALID_INPUT', 'Projection repeat order must be sequential or interleaved');
 	}
-	if (!request.code.trim()) throw projectionError('INVALID_INPUT', 'Projection source is required');
-	if (Buffer.byteLength(request.code, 'utf8') > MAX_CODE_BYTES) throw projectionError('INVALID_INPUT', 'Projection source exceeds 50 KB');
-	if (Buffer.byteLength(JSON.stringify(request), 'utf8') > MAX_INPUT_BYTES) throw projectionError('INVALID_INPUT', 'Projection input exceeds 2 MB');
+	const validation = validateProjectionCode(request.code);
+	if (!validation.ok) throw projectionError(validation.code, validation.message);
 }
 
-interface RuntimeInvocation {
-	command: string;
-	args: string[];
-	containerName?: string;
+function assertInputBytes(serialized: string): void {
+	const validation = validateProjectionInputBytes(Buffer.byteLength(serialized, 'utf8'));
+	if (!validation.ok) throw projectionError(validation.code, validation.message);
 }
 
-function hostExecutable(envName: string, candidates: string[]): string | null {
-	const explicit = process.env[envName];
-	if (explicit && existsSync(explicit)) return explicit;
-	return candidates.find((candidate) => existsSync(candidate)) ?? null;
+function assertDecodedOutputBytes(bytes: Uint8Array): void {
+	const validation = validateProjectionDecodedOutputBytes(bytes.byteLength);
+	if (!validation.ok) throw projectionError('RUNTIME_OUTPUT_LIMIT', validation.message);
 }
 
 export function containerMountedPath(path: string): string | null {
@@ -94,90 +78,61 @@ export function containerMountedPath(path: string): string | null {
 	return null;
 }
 
-function phpInvocation(scriptPath: string): RuntimeInvocation {
-	const php = hostExecutable('YAMPDF_PHP', ['/usr/bin/php', '/usr/local/bin/php', '/bin/php']);
-	if (php) return { command: SETSID, args: [php, scriptPath] };
-	if (!existsSync(DOCKER)) throw projectionError('RUNTIME_UNAVAILABLE', 'PHP is not installed and Docker is unavailable for the YamPdf toolbox');
-	const containerName = `yampdf-projection-${randomUUID().slice(0, 12)}`;
-	const relative = scriptPath.startsWith(`${ROOT}/`) ? scriptPath.slice(ROOT.length + 1) : null;
-	const containerEngine = containerMountedPath(ENGINE);
-	if (!relative) throw projectionError('IO_ERROR', 'Projection temporary script is outside the mounted repository');
-	return {
-		command: SETSID,
-		containerName,
-		args: [
-			DOCKER,
-			'run',
-			'--rm',
-			'--name',
-			containerName,
-			'--network',
-			'none',
-			'--user',
-			`${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-			'-v',
-			`${ROOT}:/work`,
-			...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : []),
-			'-e',
-			'YAMPDF_WORKER=/work/core/target/release/yampdf-worker',
-			...(containerEngine ? ['-e', `YAMPDF_CHROME=${containerEngine}`] : []),
-			'-w',
-			'/work',
-			TOOLBOX_IMAGE,
-			'php',
-			`/work/${relative}`,
-		],
-	};
+function writeRunFile(path: string, content: string): void {
+	writeFileSync(path, content, { mode: 0o600 });
 }
 
-function runtimeInvocation(runtime: ServerProjectionRequest['runtime'], scriptPath: string): RuntimeInvocation {
-	if (runtime === 'server-php') return phpInvocation(scriptPath);
-	if (runtime === 'server-python') {
-		const python = hostExecutable('YAMPDF_PYTHON', ['/usr/bin/python3', '/usr/local/bin/python3']);
-		if (!python) throw projectionError('RUNTIME_UNAVAILABLE', 'Python 3 is unavailable for projection execution');
-		return { command: SETSID, args: [python, scriptPath] };
+function projectionScriptPath(runtime: ProjectionServerRuntime, runDirectory: string): string {
+	if (runtime === 'server-python') return join(runDirectory, 'projection.py');
+	if (runtime === 'server-php') return join(runDirectory, 'projection.php');
+	return join(runDirectory, 'projection.js');
+}
+
+async function runProjectionRuntime(
+	runtime: ProjectionServerRuntime,
+	runDirectory: string,
+	scriptPath: string,
+	options: ServerProjectionOptions,
+): Promise<{ stdout: string; stderr: string }> {
+	return await runProjectionContainer({
+		runtime,
+		repositoryPath: ROOT,
+		workerPath: WORKER,
+		...(existsSync(ENGINE) ? { enginePath: ENGINE } : {}),
+		runDirectory,
+		scriptPath,
+	}, options);
+}
+
+function assertNeutralJob(value: unknown, documentCount: number): RenderBatchJob {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		throw projectionError('IO_ERROR', 'Projection runtime returned an invalid neutral job');
 	}
-	return { command: SETSID, args: [process.execPath, scriptPath] };
+	const job = value as Record<string, unknown>;
+	if (job.contractVersion !== 0 || job.operation !== 'renderBatch' || !Array.isArray(job.documents)) {
+		throw projectionError('IO_ERROR', 'Projection runtime returned an invalid renderBatch job');
+	}
+	if (job.repeatOrder !== undefined && job.repeatOrder !== 'sequential' && job.repeatOrder !== 'interleaved') {
+		throw projectionError('IO_ERROR', 'Projection runtime returned an invalid repeat order');
+	}
+	if (job.documents.length !== documentCount) {
+		throw projectionError('IO_ERROR', 'Projection runtime returned a mismatched document count');
+	}
+	for (const document of job.documents) {
+		if (!document || typeof document !== 'object' || Array.isArray(document)) {
+			throw projectionError('IO_ERROR', 'Projection runtime returned an invalid document');
+		}
+		const record = document as Record<string, unknown>;
+		if (record.contractVersion !== 0 || record.operation !== 'render') {
+			throw projectionError('IO_ERROR', 'Projection runtime returned an invalid render document');
+		}
+	}
+	return value as RenderBatchJob;
 }
 
-function killGroup(pid: number): void {
-	try { process.kill(-pid, 'SIGKILL'); }
-	catch { try { process.kill(pid, 'SIGKILL'); } catch {} }
-}
-
-async function runIsolated(invocation: RuntimeInvocation, options: { timeoutMs?: number; cwd?: string } = {}): Promise<{ stdout: string; stderr: string }> {
-	if (!existsSync(SETSID)) throw projectionError('RUNTIME_UNAVAILABLE', 'setsid is required to bound projection processes');
-	const child = Bun.spawn([invocation.command, ...invocation.args], {
-		cwd: options.cwd ?? ROOT,
-		stdout: 'pipe',
-		stderr: 'pipe',
-		env: {
-			...process.env,
-			YAMPDF_WORKER: WORKER,
-			...(existsSync(ENGINE) ? { YAMPDF_CHROME: ENGINE } : {}),
-		},
-	});
-	let timedOut = false;
-	const timer = setTimeout(() => {
-		timedOut = true;
-		killGroup(child.pid);
-		if (invocation.containerName) spawnSync(DOCKER, ['rm', '-f', invocation.containerName], { stdio: 'ignore' });
-	}, options.timeoutMs ?? DEFAULT_TIMEOUT_MS);
-	const [stdout, stderr, exitCode] = await Promise.all([
-		new Response(child.stdout).text(),
-		new Response(child.stderr).text(),
-		child.exited,
-	]);
-	clearTimeout(timer);
-	if (timedOut) throw projectionError('RUNTIME_TIMEOUT', `Projection exceeded ${options.timeoutMs ?? DEFAULT_TIMEOUT_MS} ms`);
-	if (exitCode !== 0) throw projectionError('PROJECTION_FAILED', stderr.trim().slice(0, 600) || `Projection runtime exited ${exitCode}`);
-	return { stdout, stderr };
-}
-
-function bunScript(inputPath: string): string {
-	const bindingPath = join(ROOT, 'bindings/ts/src/index.ts');
-	return `import { renderBatch } from ${JSON.stringify(bindingPath)};
-const request = await Bun.file(${JSON.stringify(inputPath)}).json();
+function nodeScript(): string {
+	return `const fs = require('node:fs');
+const request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_INPUT)}, 'utf8'));
 const project = new Function('item', 'index', 'asset', 'base', request.code);
 const asset = (reference) => request.assets?.[reference] ?? reference;
 const freezeDeep = (value) => {
@@ -193,17 +148,13 @@ const documents = request.data.map((item, index) => {
 });
 const repeatOrder = request.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
 const job = { contractVersion: 0, operation: 'renderBatch', repeatOrder, documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })) };
-const pdf = repeatOrder === 'interleaved' ? null : renderBatch(documents);
-process.stdout.write(JSON.stringify({ job, pdfBase64: pdf ? Buffer.from(pdf).toString('base64') : '' }));
+process.stdout.write(JSON.stringify({ job }));
 `;
 }
 
-function pythonScript(inputPath: string): string {
-	const bindingPath = join(ROOT, 'bindings/python/src');
-	return `import base64, json, sys
-sys.path.insert(0, ${JSON.stringify(bindingPath)})
-from yampdf import render_batch
-with open(${JSON.stringify(inputPath)}, 'r', encoding='utf-8') as handle:
+function pythonScript(): string {
+	return `import json
+with open(${JSON.stringify(CONTAINER_INPUT)}, 'r', encoding='utf-8') as handle:
     request = json.load(handle)
 namespace = {}
 body = request['code'].splitlines() or ['return None']
@@ -248,17 +199,13 @@ for index, item in enumerate(request['data']):
     documents.append({**request['baseDocument'], **generated, 'size': request['itemSizes'][index]})
 repeat_order = 'interleaved' if request.get('repeatOrder') == 'interleaved' else 'sequential'
 job = {'contractVersion': 0, 'operation': 'renderBatch', 'repeatOrder': repeat_order, 'documents': [{**document, 'contractVersion': 0, 'operation': 'render'} for document in documents]}
-pdf = None if repeat_order == 'interleaved' else render_batch(documents)
-print(json.dumps({'job': job, 'pdfBase64': '' if pdf is None else base64.b64encode(pdf).decode('ascii')}))
+print(json.dumps({'job': job}))
 `;
 }
 
-function phpScript(inputPath: string, container: boolean): string {
-	const requestPath = container && inputPath.startsWith(`${ROOT}/`) ? `/work/${inputPath.slice(ROOT.length + 1)}` : inputPath;
-	const functionsPath = container ? '/work/bindings/php/src/functions.php' : join(ROOT, 'bindings/php/src/functions.php');
+function phpScript(): string {
 	return `<?php
 declare(strict_types=1);
-require ${JSON.stringify(functionsPath)};
 final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, IteratorAggregate, JsonSerializable
 {
     private function __construct(private array $values) {}
@@ -279,7 +226,7 @@ final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, Itera
     public function getIterator(): Traversable { yield from $this->values; }
     public function jsonSerialize(): array { return $this->values; }
 }
-$request = json_decode(file_get_contents(${JSON.stringify(requestPath)}), true, 512, JSON_THROW_ON_ERROR);
+$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
 $assets = is_array($request['assets'] ?? null) ? $request['assets'] : [];
 $asset = static fn (string $reference): string => $assets[$reference] ?? $reference;
 $project = eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
@@ -296,100 +243,95 @@ foreach ($request['data'] as $index => $item) {
 $jobDocuments = array_map(static fn (array $document): array => array_merge($document, ['contractVersion' => 0, 'operation' => 'render']), $documents);
 $repeatOrder = ($request['repeatOrder'] ?? 'sequential') === 'interleaved' ? 'interleaved' : 'sequential';
 $job = ['contractVersion' => 0, 'operation' => 'renderBatch', 'repeatOrder' => $repeatOrder, 'documents' => $jobDocuments];
-$pdf = $repeatOrder === 'interleaved' ? null : \\YamPdf\\renderBatch($documents);
-echo json_encode(['job' => $job, 'pdfBase64' => $pdf === null ? '' : base64_encode($pdf)], JSON_THROW_ON_ERROR);
+echo json_encode(['job' => $job], JSON_THROW_ON_ERROR);
 `;
 }
 
-function scriptForRuntime(runtime: ServerProjectionRequest['runtime'], inputPath: string, scriptPath: string): string {
-	if (runtime === 'server-python') return pythonScript(inputPath);
-	if (runtime === 'server-php') return phpScript(inputPath, !hostExecutable('YAMPDF_PHP', ['/usr/bin/php', '/usr/local/bin/php', '/bin/php']));
-	return bunScript(inputPath);
-}
-
-function scriptExtension(runtime: ServerProjectionRequest['runtime']): string {
-	if (runtime === 'server-php') return 'php';
-	if (runtime === 'server-python') return 'py';
-	return 'ts';
+function scriptForRuntime(runtime: ServerProjectionRequest['runtime']): string {
+	if (runtime === 'server-python') return pythonScript();
+	if (runtime === 'server-php') return phpScript();
+	return nodeScript();
 }
 
 export async function executeServerProjection(
 	request: ServerProjectionRequest,
-	options: { timeoutMs?: number } = {},
+	options: ServerProjectionOptions = {},
 ): Promise<ServerProjectionResult> {
-	assertRequest(request);
-	ensureProjectionWorker();
-	const baseSize = pageSizeForItem('A4', { size: request.baseDocument.size });
-	const runtimeRequest = {
-		...request,
-		itemSizes: request.data.map((item, index) => pageSizeForItem(baseSize, item, index)),
-	};
-	const cache = join(ROOT, '.cache/yampdf');
-	mkdirSync(cache, { recursive: true });
-	const temp = mkdtempSync(join(cache, 'projection-'));
 	try {
-		const inputPath = join(temp, 'input.json');
-		const scriptPath = join(temp, `projection.${scriptExtension(request.runtime)}`);
-		writeFileSync(inputPath, JSON.stringify(runtimeRequest));
-		writeFileSync(scriptPath, scriptForRuntime(request.runtime, inputPath, scriptPath));
-		const invocation = runtimeInvocation(request.runtime, scriptPath);
-		const { stdout } = await runIsolated(invocation, { timeoutMs: options.timeoutMs });
-		const parsed = JSON.parse(stdout) as Omit<ServerProjectionResult, 'runtime'>;
-		if (!parsed?.job || typeof parsed.pdfBase64 !== 'string' || parsed.job.operation !== 'renderBatch') {
-			throw projectionError('IO_ERROR', 'Projection runtime returned an invalid result');
-		}
-		if (request.repeatOrder === 'interleaved') {
-			parsed.pdfBase64 = nativeExecute(parsed.job).toString('base64');
-		}
-		if (!parsed.pdfBase64) throw projectionError('IO_ERROR', 'Projection runtime returned no PDF bytes');
-		return { ...parsed, runtime: request.runtime };
+		assertRequest(request);
+		const baseSize = pageSizeForItem('A4', { size: request.baseDocument.size });
+		const runtimeRequest = {
+			...request,
+			itemSizes: request.data.map((item, index) => pageSizeForItem(baseSize, item, index)),
+		};
+		const serializedInput = JSON.stringify(runtimeRequest);
+		assertInputBytes(serializedInput);
+		return await withProjectionRunDirectory(ROOT, async (runDirectory) => {
+			const inputPath = join(runDirectory, 'input.json');
+			const scriptPath = projectionScriptPath(request.runtime, runDirectory);
+			writeRunFile(inputPath, serializedInput);
+			writeRunFile(scriptPath, scriptForRuntime(request.runtime));
+			const { stdout } = await runProjectionRuntime(request.runtime, runDirectory, scriptPath, options);
+			const encoded = Buffer.from(stdout, 'utf8');
+			assertDecodedOutputBytes(encoded);
+			const parsed = JSON.parse(stdout) as { job?: unknown };
+			const job = assertNeutralJob(parsed.job, request.data.length);
+			const pdf = nativeExecute(job);
+			assertDecodedOutputBytes(pdf);
+			return { runtime: request.runtime, job, pdfBase64: pdf.toString('base64') };
+		});
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;
 		throw projectionError('PROJECTION_FAILED', String((error as Error).message ?? error));
-	} finally {
-		rmSync(temp, { recursive: true, force: true });
 	}
+}
+
+function validationScript(runtime: ServerProjectionRequest['runtime']): string {
+	if (runtime === 'server-ts' || runtime === 'server-js') {
+		return `const fs = require('node:fs');\nconst request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_INPUT)}, 'utf8'));\nnew Function('item', 'index', 'asset', 'base', request.code);\nprocess.stdout.write('ok');\n`;
+	}
+	if (runtime === 'server-python') {
+		return `import json
+with open(${JSON.stringify(CONTAINER_INPUT)}, 'r', encoding='utf-8') as handle:
+    request = json.load(handle)
+body = request['code'].splitlines() or ['return None']
+source = 'def project(item, index, asset, base):\\n' + '\\n'.join('    ' + line for line in body)
+compile(source, '<projection>', 'exec')
+print('ok')
+`;
+	}
+	return `<?php
+declare(strict_types=1);
+$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
+eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
+echo 'ok';
+`;
 }
 
 export async function validateServerProjectionSource(
 	runtime: ServerProjectionRequest['runtime'],
 	source: string,
-	options: { timeoutMs?: number } = {},
+	options: ServerProjectionOptions = {},
 ): Promise<void> {
-	if (Buffer.byteLength(source, 'utf8') > MAX_CODE_BYTES) throw projectionError('INVALID_INPUT', 'Projection source exceeds 50 KB');
-	if (!source.trim()) throw projectionError('INVALID_INPUT', 'Projection source is required');
-	if (runtime === 'server-ts' || runtime === 'server-js') {
-		try { new Function('item', 'index', 'asset', 'base', source); return; }
-		catch (error) { throw projectionError('INVALID_INPUT', String((error as Error).message ?? error)); }
-	}
-	const cache = join(ROOT, '.cache/yampdf');
-	mkdirSync(cache, { recursive: true });
-	const temp = mkdtempSync(join(cache, 'projection-validate-'));
+	const codeValidation = validateProjectionCode(source);
+	if (!codeValidation.ok) throw projectionError(codeValidation.code, codeValidation.message);
+	const serializedInput = JSON.stringify({ code: source });
+	assertInputBytes(serializedInput);
 	try {
-		const extension = runtime === 'server-php' ? 'php' : 'py';
-		const scriptPath = join(temp, `projection.${extension}`);
-		if (runtime === 'server-php') {
-			const hostPhp = hostExecutable('YAMPDF_PHP', ['/usr/bin/php', '/usr/local/bin/php', '/bin/php']);
-			writeFileSync(scriptPath, `<?php\n$project = static function ($item, $index, $asset, $base) { ${source}\n};\n`);
-			const invocation = hostPhp
-				? { command: SETSID, args: [hostPhp, '-l', scriptPath] }
-				: phpInvocation(`${scriptPath}.lint-placeholder`);
-			if (!hostPhp) {
-				const relative = scriptPath.slice(ROOT.length + 1);
-				invocation.args = [...invocation.args.slice(0, -1), '-l', `/work/${relative}`];
-			}
-			await runIsolated(invocation, { timeoutMs: options.timeoutMs });
-			return;
-		}
-		const body = source.split(/\r?\n/u).map((line) => `    ${line}`).join('\n');
-		writeFileSync(scriptPath, `def project(item, index, asset, base):\n${body}\n`);
-		const python = hostExecutable('YAMPDF_PYTHON', ['/usr/bin/python3', '/usr/local/bin/python3']);
-		if (!python) throw projectionError('RUNTIME_UNAVAILABLE', 'Python 3 is unavailable for projection validation');
-		await runIsolated({ command: SETSID, args: [python, '-m', 'py_compile', scriptPath] }, { timeoutMs: options.timeoutMs });
+		await withProjectionRunDirectory(ROOT, async (runDirectory) => {
+			const inputPath = join(runDirectory, 'input.json');
+			const scriptPath = projectionScriptPath(runtime, runDirectory);
+			writeRunFile(inputPath, serializedInput);
+			writeRunFile(scriptPath, validationScript(runtime));
+			await runProjectionRuntime(runtime, runDirectory, scriptPath, options);
+		});
 	} catch (error) {
-		if (error instanceof ProjectionRuntimeError) throw error;
+		if (error instanceof ProjectionRuntimeError) {
+			if (error.diagnostic.code === 'PROJECTION_FAILED') {
+				throw projectionError('INVALID_INPUT', error.diagnostic.message);
+			}
+			throw error;
+		}
 		throw projectionError('INVALID_INPUT', String((error as Error).message ?? error));
-	} finally {
-		rmSync(temp, { recursive: true, force: true });
 	}
 }
