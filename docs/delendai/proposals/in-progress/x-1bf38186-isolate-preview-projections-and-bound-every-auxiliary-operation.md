@@ -12,6 +12,8 @@ last-transition-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
 last-correlation-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
 last-transition-from: ready
 last-transition-at: 2026-12-09T21:47:45.714Z
+shipped-in:
+  - "27a36965186275e16e9f29376fbe6130358a0f6d"
 ---
 
 # x-1bf38186 — Isolate preview projections and bound every auxiliary operation
@@ -54,7 +56,7 @@ Current server projection code copies all of process.env into Bun, Python and PH
 - global_gate: e2e
 
 ### S1 — Declare the projection threat model and pure execution-boundary policy
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/preview/src/server/projection-boundary.model.ts`, `new:apps/preview/tests/projection-boundary.spec.ts`, `docs/planning/05-runtime-security.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: The exact threat protects inherited secrets, readable/writable repository files outside the approved roots, network exfiltration, process exhaustion and unbounded output for untrusted imported server code. Server TS/JS/Python/PHP projection uses the one Docker toolbox boundary; an unavailable/unsafe container is RUNTIME_UNAVAILABLE, never a silent same-user host fallback. Browser TS/JS remains in the browser and is labeled separately. The pure policy allowlists only executable, locale and YamPdf worker/engine variables needed by the selected runtime, creates a 0700 per-run filesystem outside the repository and sets request/source/output/time/memory/process/CPU ceilings. This is a process/container boundary with honest Linux kernel/container caveats, not an OS sandbox claim.
@@ -64,8 +66,10 @@ Current server projection code copies all of process.env into Bun, Python and PH
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves request, source, decoded output, wall-time, memory, process, CPU and network policies have finite values and reject omitted/over-limit input."
   - "`bun run validate` exits 0 and the threat model explicitly distinguishes container controls from absent OS sandbox claims."
 - ledger: {"activeMs":219316,"agent":"mai-code-2","at":"2026-12-09T21:48:04.316Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-1bf38186-S1/isolate-preview-projections-and-bound-every","wallMs":219316}
-- review-state: in_review
+- review-state: done
 - review-implementer: mai-code-2
+- review-reviewer: claude-opus-5-5
+- review-log: approved by claude-opus-5-5 — verified at 27a369651862, validate exit 0 and tests 6/6 claimed, no recorded run cited; acceptance 4/4: (1) Ran in review worktree: exit 0, 6 pass/0 fail/6 total, 81 expect() calls. Test 1 feeds AWS_SECRET_ACCESS_KEY, GITHUB_TOKEN, ARBITRARY_SECRET and NODE_OPTIONS p… (2) Test 2 loops all PROJECTION_SERVER_RUNTIMES (server-ts/js/python/php): toolboxAvailable:false with sameUserHostAvailable:true and undefined availability both y… (3) Tests 3-6: all 9 numeric limits finite and >0, network {mode:none,maxConnections:0}; input/stdout/stderr/decodedOutput reject undefined and limit+1 and accept … (4) bun run validate exit 0 (38 ok checks, 'validate: PASS'); bunx tsc --noEmit exit 0. docs/planning/05-runtime-security.md new 'Preview server projection boundar… — Independent review by claude-opus-5-5 (implementer mai-code-2). Judged delivery merge 27a36965 vs first parent d6de0357: adds projection-boundary.model.ts and spec, moves the proposal ready->in-progress, extends 05-runtime-security.md and quality.md. No later commit changed these delivery files (changedSince empty). Gates run in the review worktree: bun test projection-boundary.spec.ts --bail exit 0 (6/6, 81 assertions); bunx tsc --noEmit exit 0; bun run validate exit 0. Non-goals: (1) no OS sandbox / same-UID / escape-resistance claim, explicitly disclaimed; (2) no loopback Origin/Host route or server file touched (x-b5b0782d intact); (3) document network authorization paragraph unchanged, the policy only bounds the projection process (no x-7e5332bc duplication); (4) browser TS/JS explicitly excluded and not shipped as SDK, no PHP/Python/C browser claim; (5) pure model is imported only by its spec, so no renderer path or public PDF result type is changed and local trusted rendering is not weakened.
 
 ### S2 — Enforce bounded per-run containers, streams and cancellation
 - **Status**: pending
