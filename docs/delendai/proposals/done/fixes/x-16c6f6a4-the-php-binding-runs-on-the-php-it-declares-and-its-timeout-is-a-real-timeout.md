@@ -2,16 +2,16 @@
 id: x-16c6f6a4
 title: "The PHP binding runs on the PHP it declares, and its timeout is a real timeout"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T10:05:37.181Z
-last-transition-id: ba853f2f-9451-4877-99ae-5438cae524d2
-last-correlation-id: ba853f2f-9451-4877-99ae-5438cae524d2
-last-transition-from: in-progress
-last-transition-at: 2026-12-05T10:15:58.392Z
+last-transition-id: 20a85c1c-a897-4789-aa2f-3ef64cb39cbd
+last-correlation-id: 20a85c1c-a897-4789-aa2f-3ef64cb39cbd
+last-transition-from: review
+last-transition-at: 2026-12-09T06:56:39.771Z
 shipped-in:
   - "d38e227"
 ---
