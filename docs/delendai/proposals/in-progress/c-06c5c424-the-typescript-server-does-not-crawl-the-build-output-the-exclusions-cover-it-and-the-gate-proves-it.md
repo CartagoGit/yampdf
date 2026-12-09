@@ -60,7 +60,7 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`bun run validate` exits 0"
 
 ### S3 — The gate proves the exclusions are there
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
 - **Decisions**: A check in the local gate reads tsconfig.json and .vscode/settings.json and fails when a build-output path is not excluded. It exists so that a future edit which drops one of the exclusions is caught by the gate and not by an editor that has quietly become slow: a rule that is only written down is a rule that decays, and this repository's whole method is that a rule is PROVED. The check names the paths it requires, so the failure says exactly which one is missing. It reads the two files and compares their declared sets against the required ones; it does not measure the editor's behaviour, which cannot be measured from a terminal.
@@ -69,6 +69,8 @@ The owner observed the TypeScript server becoming slow on every change and added
   - "`bun run validate` exits 1 when tsconfig.json no longer excludes core/target, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun run validate` exits 1 when .vscode/settings.json no longer excludes core/target from the watcher, and the failure names the path that is missing (the negative proof: the entry is removed, the gate fails naming it, the entry is restored and the gate passes again)"
   - "`bun x tsc --noEmit` exits 0 (the whole project typechecks)"
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ## acceptance
 
