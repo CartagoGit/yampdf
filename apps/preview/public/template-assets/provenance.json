@@ -17,11 +17,17 @@
       },
       "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 1024, "height": 683 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 80170,
-      "sha256": "9dd5ecde25ec72b046d69ac0c853685c56249461623f4f582efe487b04ed3177"
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 22890,
+      "sha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3"
     },
     {
       "file": "botanical.webp",
@@ -38,11 +44,17 @@
       },
       "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 1024, "height": 683 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 32920,
-      "sha256": "63f3c56ef3cd402fc61d7282783971f436e73f734c49ccd2065953cd19b7103f"
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 12654,
+      "sha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d"
     },
     {
       "file": "objects.webp",
@@ -59,11 +71,17 @@
       },
       "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 1024, "height": 683 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 9814,
-      "sha256": "181a0eca810cf8091293dcd14cd4faa9251ec9bf3fabccce3dbc18054b7266f5"
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3340,
+      "sha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d"
     },
     {
       "file": "people.webp",
@@ -80,11 +98,17 @@
       },
       "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 1024, "height": 683 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped at quality 82, then lossily re-encoded at quality 75 to remain below 100 KB.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 87048,
-      "sha256": "977ce0fc56864549ba677c62ef9eb5d47957664b5ee1c96901c24e6353c6375e"
+      "sourceDimensions": {
+        "width": 1024,
+        "height": 683
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 32406,
+      "sha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538"
     },
     {
       "file": "product.webp",
@@ -101,11 +125,17 @@
       },
       "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 940, "height": 627 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 85240,
-      "sha256": "fb5c55bed625d43285d42411c9f7c0677825caae29a3cefe2f1129a6a2670fb5"
+      "sourceDimensions": {
+        "width": 940,
+        "height": 627
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 23026,
+      "sha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0"
     },
     {
       "file": "workspace.webp",
@@ -122,11 +152,1837 @@
       },
       "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
       "retrievedAt": "2026-12-08",
-      "sourceDimensions": { "width": 972, "height": 648 },
-      "transformation": "Auto-oriented, center cover-cropped and resized to 1200x800, converted to sRGB WebP, metadata stripped, quality 82.",
-      "dimensions": { "width": 1200, "height": 800 },
-      "bytes": 78378,
-      "sha256": "babd73bb16665961bc1d887ab23deae4dba4d93ee68d13da47b94292c18c568d"
+      "sourceDimensions": {
+        "width": 972,
+        "height": 648
+      },
+      "transformation": "Auto-oriented, center cover-cropped and resized to 720x480, converted to sRGB WebP, metadata stripped, quality 68.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 27938,
+      "sha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae"
+    },
+    {
+      "file": "badge-view-01.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "badge",
+      "section": 1,
+      "alias": "badge-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 78% from people.webp at NorthWest, color-modulated 96/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 18030,
+      "sha256": "25f7cd3f071da73a1ab2e7b673255f6c58aeae4e9a6cce287c098aa21bf9076e"
+    },
+    {
+      "file": "badge-view-02.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "badge",
+      "section": 2,
+      "alias": "badge-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 85% from people.webp at North, color-modulated 98/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 21758,
+      "sha256": "30b65ef15a5e5b00b0935661449c289d15bd6824268d955eda3047447a9a9d92"
+    },
+    {
+      "file": "badge-view-03.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "badge",
+      "section": 3,
+      "alias": "badge-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 92% from people.webp at NorthEast, color-modulated 100/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 24016,
+      "sha256": "a7badab04dcf49f1b75f1c4b721dc83b69f449b13b8cd9739d9cb28180a243ba"
+    },
+    {
+      "file": "case-study-view-01.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "case-study",
+      "section": 1,
+      "alias": "case-study-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 78% from architecture.webp at West, color-modulated 102/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 10384,
+      "sha256": "93f744ec532f87f4dbfc891b06334f8f1902cd491dc8599699c8f1266a1e52c7"
+    },
+    {
+      "file": "case-study-view-02.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "case-study",
+      "section": 2,
+      "alias": "case-study-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 85% from workspace.webp at Center, color-modulated 104/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 23354,
+      "sha256": "23646587d553af01e0cfab5b0f68a255d702e5027c53106cff4f800aba850445"
+    },
+    {
+      "file": "case-study-view-03.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "case-study",
+      "section": 3,
+      "alias": "case-study-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 92% from architecture.webp at East, color-modulated 96/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 16252,
+      "sha256": "bde5aafc6402a4680f6475c000009a0611f412c1e6f92ed13e661163d2cf5518"
+    },
+    {
+      "file": "catalog-view-01.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "catalog",
+      "section": 1,
+      "alias": "catalog-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at SouthWest, color-modulated 98/100/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 11148,
+      "sha256": "a01ff38fe5252ca7748c955dbd575550a40120c924d846a6156cdb6923cf6a6c"
+    },
+    {
+      "file": "catalog-view-02.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "catalog",
+      "section": 2,
+      "alias": "catalog-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 85% from objects.webp at South, color-modulated 100/104/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 2046,
+      "sha256": "c86953821df0f1ca93f58945fe6e09954cb1455afb6e384bdc99b521b955590e"
+    },
+    {
+      "file": "catalog-view-03.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "catalog",
+      "section": 3,
+      "alias": "catalog-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 92% from workspace.webp at SouthEast, color-modulated 102/92/102, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 15294,
+      "sha256": "4519d0648477187744b0fa229f5b68beb21573aff5e8f31d622aedc291a896af"
+    },
+    {
+      "file": "catalog-view-04.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "catalog",
+      "section": 4,
+      "alias": "catalog-view-04",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at NorthWest, color-modulated 104/96/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 9952,
+      "sha256": "26eedfcd52069be18fef43d248f2930faf50529ec1e8d6bf6cf40db923fd4f54"
+    },
+    {
+      "file": "certificate-view-01.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "certificate",
+      "section": 1,
+      "alias": "certificate-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 85% from botanical.webp at North, color-modulated 96/100/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 10192,
+      "sha256": "caa5525a6830573f6a4c4edee5687182b44f1e37034c1926bb7d511f7a893057"
+    },
+    {
+      "file": "certificate-view-02.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "certificate",
+      "section": 2,
+      "alias": "certificate-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 92% from botanical.webp at NorthEast, color-modulated 98/104/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 11176,
+      "sha256": "cbf9616fa14fc49ead6b2307100d3e5ad384ba10cb21454e751558c63c84b91a"
+    },
+    {
+      "file": "certificate-view-03.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "certificate",
+      "section": 3,
+      "alias": "certificate-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 78% from botanical.webp at West, color-modulated 100/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 9612,
+      "sha256": "8b45a392ab33161e6499740de7a525ca9bece2bab77f27742e2a283aeba04b40"
+    },
+    {
+      "file": "event-ticket-view-01.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "event-ticket",
+      "section": 1,
+      "alias": "event-ticket-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 85% from people.webp at Center, color-modulated 102/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 22964,
+      "sha256": "27a2d2895d3dc145702122dcc7c07ae43f8b429724d71f5cb8103f5453402986"
+    },
+    {
+      "file": "event-ticket-view-02.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "event-ticket",
+      "section": 2,
+      "alias": "event-ticket-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 92% from people.webp at East, color-modulated 104/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 25534,
+      "sha256": "eccfb8e04c983b19089be3b36111cef2237f2498c8a5998a725013e952226c3b"
+    },
+    {
+      "file": "event-ticket-view-03.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "event-ticket",
+      "section": 3,
+      "alias": "event-ticket-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 78% from people.webp at SouthWest, color-modulated 96/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 18952,
+      "sha256": "5cfb275ba90f42a0f282adc0e16fb19fd4f547366a182daff1f20c2ffd78f149"
+    },
+    {
+      "file": "invoice-view-01.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "invoice",
+      "section": 1,
+      "alias": "invoice-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 98/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 14530,
+      "sha256": "1d162bca55ccbcec94da5d2ac08fd6c34c034d46771fb5e3288cb7ae776d4cbd"
+    },
+    {
+      "file": "invoice-view-02.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "invoice",
+      "section": 2,
+      "alias": "invoice-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 92% from architecture.webp at SouthEast, color-modulated 100/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 16604,
+      "sha256": "d80fa2f78e3e84e0724d03de34ddadc7e0bbb5403e97611ad2963f5d03f9636e"
+    },
+    {
+      "file": "invoice-view-03.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "invoice",
+      "section": 3,
+      "alias": "invoice-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 78% from architecture.webp at NorthWest, color-modulated 102/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 11260,
+      "sha256": "97fa3c4933dc01bb5bcc386f9800d2d0b4f62a956125af39aaffa0b647ddd005"
+    },
+    {
+      "file": "label-view-01.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "label",
+      "section": 1,
+      "alias": "label-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 85% from product.webp at North, color-modulated 104/104/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 15932,
+      "sha256": "3a6ce5c8e212db92a0bbf79f3e8b9809687e98406809a72a03dff814f3d7001b"
+    },
+    {
+      "file": "label-view-02.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "label",
+      "section": 2,
+      "alias": "label-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 92% from product.webp at NorthEast, color-modulated 96/92/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 15500,
+      "sha256": "3209e4599bc8ac3955bf3115b3adccdda3e42f1e073ba822c9314bcd81c69b84"
+    },
+    {
+      "file": "label-view-03.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "label",
+      "section": 3,
+      "alias": "label-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at West, color-modulated 98/96/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 16536,
+      "sha256": "fbf5901d73be10bf3a44d3dbc5b0faee3cb3ff0471113b15db779dd55a47b3cd"
+    },
+    {
+      "file": "labels-view-01.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 1,
+      "alias": "labels-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 85% from product.webp at Center, color-modulated 100/100/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3348,
+      "sha256": "309c8ac54e3eb585d844a33f4f40e3bdf2b50436573e6f711ed2a89f03410f31"
+    },
+    {
+      "file": "labels-view-02.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 2,
+      "alias": "labels-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 92% from objects.webp at East, color-modulated 102/104/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 768,
+      "sha256": "4bbecc8451fb813c20d30893f29570af659f6f304e6863a6dc8e9815b0ca12a4"
+    },
+    {
+      "file": "labels-view-03.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 3,
+      "alias": "labels-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at SouthWest, color-modulated 104/92/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3768,
+      "sha256": "4f9a33c3b3e2bb1270c9aa61d75e714f7a7612d51db394d65734ba4782a05a7c"
+    },
+    {
+      "file": "labels-view-04.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 4,
+      "alias": "labels-view-04",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 85% from objects.webp at South, color-modulated 96/96/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 862,
+      "sha256": "7872dd666ce446e5d540a0d5405c08d08b281f99973e5aed178a4ede66769835"
+    },
+    {
+      "file": "labels-view-05.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 5,
+      "alias": "labels-view-05",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 92% from product.webp at SouthEast, color-modulated 98/100/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3298,
+      "sha256": "1d191f057718a8e80c01bbbfb9cf9b52c954b88d0187fed5e9bb1b775e012304"
+    },
+    {
+      "file": "labels-view-06.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 6,
+      "alias": "labels-view-06",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 78% from objects.webp at NorthWest, color-modulated 100/104/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 890,
+      "sha256": "a2d1a956c43034db6605e74cfc773e902f8330419e9711a3f9265ae01c487fbf"
+    },
+    {
+      "file": "labels-view-07.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 7,
+      "alias": "labels-view-07",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 85% from product.webp at North, color-modulated 102/92/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3196,
+      "sha256": "4fece6494e9e48c78ac500080d16a34c05acae6d937bb80f545641067cf19955"
+    },
+    {
+      "file": "labels-view-08.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 8,
+      "alias": "labels-view-08",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 92% from objects.webp at NorthEast, color-modulated 104/96/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 738,
+      "sha256": "33286f0dcb13d0dcc889fe07a502d45d682ca5774f702465ed1290f05c685799"
+    },
+    {
+      "file": "labels-view-09.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 9,
+      "alias": "labels-view-09",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at West, color-modulated 96/100/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3522,
+      "sha256": "d9195db168e6f4eb4044462a261b0d7fbdac82cd109c43f583caa36e2bafe0aa"
+    },
+    {
+      "file": "labels-view-10.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 10,
+      "alias": "labels-view-10",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 85% from objects.webp at Center, color-modulated 98/104/100, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 870,
+      "sha256": "9ee1d9d83ddc026531db42b06d66f9684b5fc12241dd8317f19c003e56eb9a94"
+    },
+    {
+      "file": "labels-view-11.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "labels",
+      "section": 11,
+      "alias": "labels-view-11",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 92% from product.webp at East, color-modulated 100/92/102, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 3188,
+      "sha256": "a8b1b22d831fed21cff1200d0071fb5fc8b993da25701be0e5ff94c0dfa25904"
+    },
+    {
+      "file": "labels-view-12.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "labels",
+      "section": 12,
+      "alias": "labels-view-12",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 78% from objects.webp at SouthWest, color-modulated 102/96/98, resized to 240x160, metadata stripped, WebP quality 58.",
+      "dimensions": {
+        "width": 240,
+        "height": 160
+      },
+      "bytes": 876,
+      "sha256": "9938927c304af3b502b2e1bf174168553da71b175728f99421d767bdf8c3c348"
+    },
+    {
+      "file": "lookbook-view-01.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "lookbook",
+      "section": 1,
+      "alias": "lookbook-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 85% from product.webp at South, color-modulated 104/100/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 15442,
+      "sha256": "cfe87178812d0fec4a343c8de7eada83e77dc0e693064657eff6df8905b82462"
+    },
+    {
+      "file": "lookbook-view-02.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "lookbook",
+      "section": 2,
+      "alias": "lookbook-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 92% from objects.webp at SouthEast, color-modulated 96/104/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 2750,
+      "sha256": "0916a8d5ef00978a61b50d4e6b697eafcbf6a2846c7e5c55c1531ce465cd8776"
+    },
+    {
+      "file": "lookbook-view-03.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "lookbook",
+      "section": 3,
+      "alias": "lookbook-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 78% from workspace.webp at NorthWest, color-modulated 98/92/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 18062,
+      "sha256": "b8ed6615cfc65e1297eadd1de1e2827dcb0ee704b71d4b5898a05292fa88730e"
+    },
+    {
+      "file": "magazine-view-01.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "magazine",
+      "section": 1,
+      "alias": "magazine-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 85% from people.webp at North, color-modulated 100/96/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 20818,
+      "sha256": "209ba20c5aed077a90790f0d3fdab2931cd4838a87e48d4a9cccd39f76b590bc"
+    },
+    {
+      "file": "magazine-view-02.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "magazine",
+      "section": 2,
+      "alias": "magazine-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 92% from workspace.webp at NorthEast, color-modulated 102/100/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 21022,
+      "sha256": "003bd5e2cfdaa67b7b3d233d4dfa437f32a21e42a40d800466b09f13df6866c6"
+    },
+    {
+      "file": "magazine-view-03.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "magazine",
+      "section": 3,
+      "alias": "magazine-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 78% from architecture.webp at West, color-modulated 104/104/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 8644,
+      "sha256": "f1346691da306969a9df50f0429c47f27ab7c3f269028720a32d80ab853acb0b"
+    },
+    {
+      "file": "menu-view-01.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "menu",
+      "section": 1,
+      "alias": "menu-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 85% from objects.webp at Center, color-modulated 96/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3422,
+      "sha256": "86d53198724b2506ea8505289e593c74eb00dcd0f20a0d7098fbb09eb9b48131"
+    },
+    {
+      "file": "menu-view-02.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "menu",
+      "section": 2,
+      "alias": "menu-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 92% from objects.webp at East, color-modulated 98/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3384,
+      "sha256": "e23438338e5d70cc16fef2488ff407a666a5e4acd39af1a975b19cc21106e04e"
+    },
+    {
+      "file": "menu-view-03.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "menu",
+      "section": 3,
+      "alias": "menu-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 78% from objects.webp at SouthWest, color-modulated 100/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3568,
+      "sha256": "d4b8dee282cb92e24c21dcfefdd9118297dc2219fc195b2f8a560ec4636b0435"
+    },
+    {
+      "file": "mixed-view-01.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "mixed",
+      "section": 1,
+      "alias": "mixed-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 102/104/100, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 13346,
+      "sha256": "c3487e0a8fffc0edf300a310ec33ccb30221eb68215c45120619616f35ab46e6"
+    },
+    {
+      "file": "mixed-view-02.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "mixed",
+      "section": 2,
+      "alias": "mixed-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 92% from workspace.webp at SouthEast, color-modulated 104/92/102, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 20734,
+      "sha256": "74f631974ee8c2836c1ca8b847e8584291b4a87e089b5a8fc5b7c6d6b379a972"
+    },
+    {
+      "file": "mixed-view-03.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "mixed",
+      "section": 3,
+      "alias": "mixed-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 78% from product.webp at NorthWest, color-modulated 96/96/98, resized to 600x400, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 600,
+        "height": 400
+      },
+      "bytes": 11910,
+      "sha256": "0943dde35aeee53f7e984d34fc62736a2d2b039b7564d29fff730898f6e3d2c7"
+    },
+    {
+      "file": "portfolio-view-01.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "portfolio",
+      "section": 1,
+      "alias": "portfolio-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 85% from workspace.webp at North, color-modulated 98/100/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 16120,
+      "sha256": "0bc1117d6c6bee5e3681a2176236caa371a1fdfc26917e328a09c5061ad228c7"
+    },
+    {
+      "file": "portfolio-view-02.webp",
+      "storage": "template-archive",
+      "category": "people",
+      "templateId": "portfolio",
+      "section": 2,
+      "alias": "portfolio-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/9643247@N08/1812606875",
+      "imageUrl": "https://live.staticflickr.com/2045/1812606875_98dbb6ab43_b.jpg",
+      "creator": "utpal.",
+      "rightsHolder": "utpal.",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"people - portrait\" by utpal., licensed under CC BY 2.0, https://www.flickr.com/photos/9643247@N08/1812606875",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "people.webp",
+      "derivedFromSha256": "4115479eb7154baecc29c79e2b193697c3d03526ac4d956e7d23ba9f87ae4538",
+      "transformation": "Cropped 92% from people.webp at NorthEast, color-modulated 100/104/102, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 15002,
+      "sha256": "1b669166da3a465ad8fbfeecc8dfbaebaca5cffcd435784b22251341d22c0339"
+    },
+    {
+      "file": "portfolio-view-03.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "portfolio",
+      "section": 3,
+      "alias": "portfolio-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 78% from objects.webp at West, color-modulated 102/92/98, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 2242,
+      "sha256": "381a41522e2194a9c66f740f2a742091ddbc58f16886eeb711a2333031be09f7"
+    },
+    {
+      "file": "portfolio-view-04.webp",
+      "storage": "template-archive",
+      "category": "product",
+      "templateId": "portfolio",
+      "section": 4,
+      "alias": "portfolio-view-04",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/76983781@N07/35422899194",
+      "imageUrl": "https://live.staticflickr.com/4322/35422899194_6b2d97596d_b.jpg",
+      "creator": "minhquanfoto",
+      "rightsHolder": "minhquanfoto",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Chair product shoot\" by minhquanfoto, licensed under CC BY 2.0, https://www.flickr.com/photos/76983781@N07/35422899194",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "product.webp",
+      "derivedFromSha256": "ef092532133fdc59884bbfe84c0f6736674de52a66b52a4db0b4c296f36512b0",
+      "transformation": "Cropped 85% from product.webp at Center, color-modulated 104/96/100, resized to 480x320, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 480,
+        "height": 320
+      },
+      "bytes": 10870,
+      "sha256": "9d1392a9b823055f26490e9fab843fd37387db00affed79c783ae887447d3dcc"
+    },
+    {
+      "file": "proposal-view-01.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "proposal",
+      "section": 1,
+      "alias": "proposal-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 92% from architecture.webp at East, color-modulated 96/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 16436,
+      "sha256": "578afd45768e11540af1fed3a3468cd675ff386680072d8f000262729d499dd7"
+    },
+    {
+      "file": "proposal-view-02.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "proposal",
+      "section": 2,
+      "alias": "proposal-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 78% from architecture.webp at SouthWest, color-modulated 98/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 11574,
+      "sha256": "2c6d3df2bcaa846d5039d6ba488ceba409b5b1634c6268a68a71a6af32c26ea7"
+    },
+    {
+      "file": "proposal-view-03.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "proposal",
+      "section": 3,
+      "alias": "proposal-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 85% from architecture.webp at South, color-modulated 100/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 14802,
+      "sha256": "5654c471e59e83bb4ada79adfdc5356d445d05e043e0a3729e255a413ce1a1f7"
+    },
+    {
+      "file": "recipe-view-01.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "recipe",
+      "section": 1,
+      "alias": "recipe-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 92% from objects.webp at SouthEast, color-modulated 102/96/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3220,
+      "sha256": "350b20d36f741c97bc01059ff8631a949fdec3a1d65bcde8a900799a04768f7c"
+    },
+    {
+      "file": "recipe-view-02.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "recipe",
+      "section": 2,
+      "alias": "recipe-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 78% from botanical.webp at NorthWest, color-modulated 104/100/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 9596,
+      "sha256": "c7114642ab2158e93adba27fa567e64dcf2a88c3b58e0c1576e4785a86da4e7e"
+    },
+    {
+      "file": "recipe-view-03.webp",
+      "storage": "template-archive",
+      "category": "objects",
+      "templateId": "recipe",
+      "section": 3,
+      "alias": "recipe-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/42183150@N00/6994905691",
+      "imageUrl": "https://live.staticflickr.com/7123/6994905691_7daef7d4ee_b.jpg",
+      "creator": "Trostle",
+      "rightsHolder": "Trostle",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Golf Ball and Tees on White Background\" by Trostle, licensed under CC BY 2.0, https://www.flickr.com/photos/42183150@N00/6994905691",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "objects.webp",
+      "derivedFromSha256": "bc6756d58361f457dad5e0fd807279052aabb77f858b277927953697a8634d2d",
+      "transformation": "Cropped 85% from objects.webp at North, color-modulated 96/104/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 3666,
+      "sha256": "1325573a715b31b24c2a46c448a9970f6770fe383205965c6c49879ad4c69597"
+    },
+    {
+      "file": "report-view-01.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "report",
+      "section": 1,
+      "alias": "report-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 92% from architecture.webp at NorthEast, color-modulated 98/92/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 15988,
+      "sha256": "512704542481161237cad3663c415858786468fbcc3ca4f16c53fe7bc6e4c1cc"
+    },
+    {
+      "file": "report-view-02.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "report",
+      "section": 2,
+      "alias": "report-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 78% from workspace.webp at West, color-modulated 100/96/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 21120,
+      "sha256": "a3cf1b1439267c98b696184dcf681fba8d9142ecaaa68d3f819efbaa7471168f"
+    },
+    {
+      "file": "report-view-03.webp",
+      "storage": "template-archive",
+      "category": "architecture",
+      "templateId": "report",
+      "section": 3,
+      "alias": "report-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/59768604@N03/8306808291",
+      "imageUrl": "https://live.staticflickr.com/8077/8306808291_950713460e_b.jpg",
+      "creator": "Navaneeth K N",
+      "rightsHolder": "Navaneeth K N",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Architecture should speak of its time and place, but yearn for timelessness (explored)\" by Navaneeth K N, licensed under CC BY 2.0, https://www.flickr.com/photos/59768604@N03/8306808291",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "architecture.webp",
+      "derivedFromSha256": "59fed7c3716f7a6040361666dd6205d76ee03e3b6a3855f57931285af737e8a3",
+      "transformation": "Cropped 85% from architecture.webp at Center, color-modulated 102/100/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 14204,
+      "sha256": "155e3b88d6ed9d5a984cae217f9186301c85b6eb52e27b4f0c3509f1a6ff4991"
+    },
+    {
+      "file": "shipping-label-view-01.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "shipping-label",
+      "section": 1,
+      "alias": "shipping-label-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 92% from workspace.webp at East, color-modulated 104/104/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 23572,
+      "sha256": "f050e98884c844ee80a84d8c4afabca0483cccb437da48432334c1f9724e9fde"
+    },
+    {
+      "file": "shipping-label-view-02.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "shipping-label",
+      "section": 2,
+      "alias": "shipping-label-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 78% from workspace.webp at SouthWest, color-modulated 96/92/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 18398,
+      "sha256": "f60ac3a764196dd13062561305cf3ac965cc8cdc9217911308672897f7ae0284"
+    },
+    {
+      "file": "shipping-label-view-03.webp",
+      "storage": "template-archive",
+      "category": "workspace",
+      "templateId": "shipping-label",
+      "section": 3,
+      "alias": "shipping-label-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/43007543@N00/1011455612",
+      "imageUrl": "https://live.staticflickr.com/1093/1011455612_f3e723deda_b.jpg",
+      "creator": "blupics",
+      "rightsHolder": "blupics",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Desk | San Francisco\" by blupics, licensed under CC BY 2.0, https://www.flickr.com/photos/43007543@N00/1011455612",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "workspace.webp",
+      "derivedFromSha256": "2766996cc8e17f0590f701c5aa8665ef198ca4c644fdf9f8fe5d4be6044242ae",
+      "transformation": "Cropped 85% from workspace.webp at South, color-modulated 98/96/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 21918,
+      "sha256": "b7aa38d954b7a401f839f172f0d5767b7d230e312a9078faccfc964174e27137"
+    },
+    {
+      "file": "unicode-view-01.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "unicode",
+      "section": 1,
+      "alias": "unicode-view-01",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 92% from botanical.webp at SouthEast, color-modulated 100/100/102, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 11662,
+      "sha256": "fb798974af5360b4a544c0d1204b59d693faab9f6d824b00e5a9d7c7a8fa0693"
+    },
+    {
+      "file": "unicode-view-02.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "unicode",
+      "section": 2,
+      "alias": "unicode-view-02",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 78% from botanical.webp at NorthWest, color-modulated 102/104/98, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 9506,
+      "sha256": "bd0f42924ff474dc334e038bdb55f3acf9a2ac2603d594010105a63e470e8abd"
+    },
+    {
+      "file": "unicode-view-03.webp",
+      "storage": "template-archive",
+      "category": "botanical",
+      "templateId": "unicode",
+      "section": 3,
+      "alias": "unicode-view-03",
+      "sourceCatalogue": "Openverse",
+      "sourceUrl": "https://www.flickr.com/photos/49460206@N03/5364061519",
+      "imageUrl": "https://live.staticflickr.com/5208/5364061519_c4a0105577_b.jpg",
+      "creator": "Francesca Cappa",
+      "rightsHolder": "Francesca Cappa",
+      "license": {
+        "identifier": "CC BY 2.0",
+        "url": "https://creativecommons.org/licenses/by/2.0/"
+      },
+      "attribution": "\"Red\" by Francesca Cappa, licensed under CC BY 2.0, https://www.flickr.com/photos/49460206@N03/5364061519",
+      "retrievedAt": "2026-12-08",
+      "derivedFrom": "botanical.webp",
+      "derivedFromSha256": "6e25f325d06a449b24f26f6400050397c5f05a501fba9aaa79412b1aef1a1c5d",
+      "transformation": "Cropped 85% from botanical.webp at North, color-modulated 104/92/100, resized to 720x480, metadata stripped, WebP quality 66.",
+      "dimensions": {
+        "width": 720,
+        "height": 480
+      },
+      "bytes": 10562,
+      "sha256": "54ae2a03e20d02283828c53f1f5fabfa38312c830ef7adc573d03bf445354ec9"
     }
   ]
 }

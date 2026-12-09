@@ -135,11 +135,11 @@ describe('SDK source sets', () => {
 			expect(inline.files[0]!.path).toBe(inline.entrypoint);
 			expect(inline.files[0]!.content.length).toBeGreaterThan(80);
 			const external = entrypoint(language, 'files');
-			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json', 'document.html', 'styles.css', 'data.json']);
+			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json', 'document.html', 'styles.css']);
 			expect(JSON.parse(external.files.find((file) => file.path === 'job.json')!.content)).toEqual(RENDER_JOB);
 			expect(external.files.find((file) => file.path === 'document.html')!.content).toBe(RENDER_JOB.html!);
 			expect(external.files.find((file) => file.path === 'styles.css')!.content).toBe((RENDER_JOB.styles?.[0] as { content: string }).content);
-			expect(JSON.parse(external.files.find((file) => file.path === 'data.json')!.content)).toEqual([]);
+			expect(external.files.some((file) => file.path === 'data.json')).toBe(false);
 			if (language === 'web-ts' || language === 'web-js') {
 				expect(external.files[0]!.content).toContain("fetch('/api/render'");
 				expect(external.setup[0]).toContain('local HTTP preview');
@@ -178,6 +178,9 @@ describe('SDK source sets', () => {
 				expect(inline.job).toEqual(job);
 				expect(files.job).toEqual(job);
 				expect(JSON.parse(files.files[1]!.content)).toEqual(job);
+				const dataFile = files.files.find((file) => file.path === 'data.json');
+				if (job.operation === 'renderBatch') expect(JSON.parse(dataFile!.content)).toEqual(job.documents);
+				else expect(dataFile).toBeUndefined();
 				if (language === 'web-ts' || language === 'web-js') {
 					expect(files.files[0]!.content).toContain("fetch(new URL('./job.json', import.meta.url))");
 				} else {
@@ -330,10 +333,29 @@ describe('portable built-in data variants', () => {
 		expect(JSON.stringify(job)).not.toMatch(/https?:\/\//u);
 	});
 
-	test('ships six deduplicated representative local WebPs with complete provenance and matching archives', async () => {
-		const expectedAssets = ['architecture.webp', 'botanical.webp', 'objects.webp', 'people.webp', 'product.webp', 'workspace.webp'];
+	test('every template and every meaningful section uses a distinct visual digest', async () => {
+		const primaryDigests = new Set<string>();
+		for (const templateId of TEMPLATE_IDS) {
+			const template = readTemplate(templateId);
+			const assets = await parseMediaArchive(template.mediaArchive);
+			const byAlias = new Map(assets.map((asset) => [asset.alias, asset]));
+			const references = [...`${template.html}\n${template.css}`.matchAll(/asset:([a-zA-Z0-9_-]+)/gu)].map((match) => match[1]!);
+			const sectionDigests = references.map((alias) => {
+				const asset = byAlias.get(alias);
+				expect(asset, `${templateId} references ${alias}`).toBeDefined();
+				return createHash('sha256').update(dataUrlBytes(asset!.dataUrl)).digest('hex');
+			});
+			expect(sectionDigests.length, `${templateId} needs at least one image`).toBeGreaterThan(0);
+			expect(new Set(sectionDigests).size, `${templateId} repeats a visual within its document`).toBe(sectionDigests.length);
+			primaryDigests.add(sectionDigests[0]!);
+		}
+		expect(primaryDigests.size).toBe(TEMPLATE_IDS.length);
+	});
+
+	test('ships compact licensed sources and distinct archive-only derivatives with complete provenance', async () => {
+		const expectedSources = ['architecture.webp', 'botanical.webp', 'objects.webp', 'people.webp', 'product.webp', 'workspace.webp'];
 		const actualFiles = readdirSync(ASSET_ROOT).filter((name) => name.endsWith('.webp')).sort();
-		expect(actualFiles).toEqual(expectedAssets);
+		expect(actualFiles).toEqual(expectedSources);
 		const provenance = JSON.parse(readFileSync(join(ASSET_ROOT, 'provenance.json'), 'utf8')) as {
 			version: number;
 			retrievedAt: string;
@@ -341,57 +363,66 @@ describe('portable built-in data variants', () => {
 		};
 		expect(provenance.version).toBe(1);
 		expect(provenance.retrievedAt).toBe('2026-12-08');
-		expect(provenance.assets).toHaveLength(expectedAssets.length);
-		const checksums = new Set<string>();
-		const aliases = new Set<string>();
-		const stableAliasIds = new Map<string, string>();
-		for (const filename of expectedAssets) {
+		const physicalChecksums = new Set<string>();
+		for (const filename of expectedSources) {
 			const bytes = readFileSync(join(ASSET_ROOT, filename));
-			expect(bytes.byteLength).toBeLessThanOrEqual(100 * 1024);
-			expect(webpDimensions(bytes)).toEqual({ width: 1200, height: 800 });
+			expect(bytes.byteLength).toBeLessThanOrEqual(48 * 1024);
+			expect(webpDimensions(bytes)).toEqual({ width: 720, height: 480 });
 			const checksum = createHash('sha256').update(bytes).digest('hex');
-			expect(checksums.has(checksum)).toBe(false);
-			checksums.add(checksum);
-			const entry = provenance.assets.find((candidate) => candidate.file === filename)!;
-			expect(entry).toBeDefined();
+			expect(physicalChecksums.has(checksum)).toBe(false);
+			physicalChecksums.add(checksum);
+			const entry = provenance.assets.find((candidate) => candidate.file === filename && !candidate.storage);
 			expect(entry).toMatchObject({
 				file: filename,
 				category: filename.replace('.webp', ''),
-				dimensions: { width: 1200, height: 800 },
+				dimensions: { width: 720, height: 480 },
 				bytes: bytes.byteLength,
 				sha256: checksum,
 			});
-			expect(String(entry.sourceUrl)).toMatch(/^https:\/\//u);
-			expect(String(entry.creator ?? '').trim().length).toBeGreaterThan(1);
-			expect(String(entry.rightsHolder ?? '').trim().length).toBeGreaterThan(1);
-			expect(String((entry.license as { identifier?: string }).identifier ?? '').trim().length).toBeGreaterThan(1);
-			expect(String((entry.license as { url?: string }).url ?? '')).toMatch(/^https:\/\//u);
-			expect(String(entry.attribution ?? '').trim().length).toBeGreaterThan(5);
-			expect(String(entry.transformation ?? '')).toContain('1200x800');
-			aliases.add(filename.replace('.webp', ''));
+			expect(String(entry?.sourceUrl ?? '')).toMatch(/^https:\/\//u);
+			expect(String(entry?.creator ?? '').trim().length).toBeGreaterThan(1);
+			expect(String(entry?.rightsHolder ?? '').trim().length).toBeGreaterThan(1);
+			expect(String((entry?.license as { identifier?: string })?.identifier ?? '').trim().length).toBeGreaterThan(1);
+			expect(String((entry?.license as { url?: string })?.url ?? '')).toMatch(/^https:\/\//u);
+			expect(String(entry?.attribution ?? '').trim().length).toBeGreaterThan(5);
 		}
-		const referencedAliases = new Set<string>();
 		const registry = JSON.parse(readFileSync(join(TEMPLATE_ROOT, 'data-variants.registry.json'), 'utf8')) as DataVariantRegistry;
+		const variantAliases = new Set<string>();
 		for (const variant of registry.variants) {
-			for (const row of variant.data) if (typeof row.image === 'string') referencedAliases.add(row.image);
+			for (const row of variant.data) if (typeof row.image === 'string') variantAliases.add(row.image);
 		}
-		expect([...aliases].every((alias) => referencedAliases.has(alias))).toBe(true);
+		const embeddedAliases = new Set<string>();
+		const embeddedChecksums = new Set<string>();
 		for (const templateId of TEMPLATE_IDS) {
 			const template = readTemplate(templateId);
 			const assets = await parseMediaArchive(template.mediaArchive);
 			for (const asset of assets) {
-				const local = readFileSync(join(ASSET_ROOT, `${asset.alias}.webp`));
-				expect(asset.name).toBe(`${asset.alias}.webp`);
-				expect(asset.mimeType).toBe('image/webp');
-				expect(dataUrlBytes(asset.dataUrl)).toEqual(local);
-				const regenerated = await createMediaAsset(asset.name, asset.mimeType, local, asset.alias);
+				const bytes = dataUrlBytes(asset.dataUrl);
+				expect(bytes.byteLength).toBeLessThanOrEqual(48 * 1024);
+				const dimensions = webpDimensions(bytes);
+				expect(dimensions.width).toBeLessThanOrEqual(720);
+				expect(dimensions.height).toBeLessThanOrEqual(480);
+				const checksum = createHash('sha256').update(bytes).digest('hex');
+				expect(embeddedChecksums.has(checksum), `${templateId}/${asset.alias} duplicates another visual`).toBe(false);
+				embeddedChecksums.add(checksum);
+				const entry = provenance.assets.find((candidate) => candidate.alias === asset.alias && candidate.sha256 === checksum);
+				expect(entry).toMatchObject({
+					file: `${asset.alias}.webp`,
+					storage: 'template-archive',
+					alias: asset.alias,
+					sha256: checksum,
+					bytes: bytes.byteLength,
+					dimensions,
+				});
+				const regenerated = await createMediaAsset(asset.name, asset.mimeType, bytes, asset.alias);
 				expect(asset).toEqual(regenerated);
-				const priorId = stableAliasIds.get(asset.alias);
-				if (priorId) expect(asset.id).toBe(priorId);
-				else stableAliasIds.set(asset.alias, asset.id);
+				embeddedAliases.add(asset.alias);
 			}
 		}
-		expect([...stableAliasIds.keys()].sort()).toEqual([...aliases].sort());
+		expect(embeddedAliases.size).toBeGreaterThanOrEqual(54);
+		expect([...variantAliases].every((alias) => embeddedAliases.has(alias))).toBe(true);
+		expect(provenance.assets).toHaveLength(expectedSources.length + embeddedAliases.size);
+		expect([...embeddedChecksums].every((checksum) => !physicalChecksums.has(checksum))).toBe(true);
 	});
 });
 
