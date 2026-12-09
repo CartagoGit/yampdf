@@ -110,6 +110,39 @@ fn a_job_that_authorizes_the_network_reaches_it() {
 }
 
 #[test]
+fn a_reused_render_session_resets_network_policy_for_every_document() {
+    if yampdf::engine_service::resolve_engine().is_none() {
+        eprintln!("SKIP: no engine provisioned, the render is not exercised");
+        return;
+    }
+    let (port, hits) = a_server_that_counts();
+    let staging = yampdf::render::render_service::staging_dir().expect("the staging dir");
+    let blocked_job = a_render_job(a_document_naming(port), false);
+    let html_path = stage_html(&blocked_job, &staging).expect("the document must stage");
+    let mut session = RenderSession::start(None, 30_000).expect("the session must start");
+    let mut counts = Vec::new();
+    for network in [false, true, false] {
+        let job = a_render_job(a_document_naming(port), network);
+        let opts = render_options(&job).expect("the options must resolve");
+        session
+            .render(&html_path, &opts)
+            .expect("every policy transition must still render a PDF");
+        thread::sleep(Duration::from_millis(800));
+        counts.push(hits.load(Ordering::SeqCst));
+    }
+    session.close();
+    assert_eq!(counts[0], 0, "false must block the first document");
+    assert!(
+        counts[1] > counts[0],
+        "true must clear the previous blocked URL policy: {counts:?}"
+    );
+    assert_eq!(
+        counts[2], counts[1],
+        "false must reapply blocking after the authorized document: {counts:?}"
+    );
+}
+
+#[test]
 fn the_network_option_defaults_to_off() {
     // A job that says nothing about the network must not reach it: the
     // default is the promise, not a convention.
