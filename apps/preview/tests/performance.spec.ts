@@ -267,13 +267,8 @@ describe('2000-page preview performance truth', () => {
 		const once = await render(1);
 		const repeated = await render(64);
 		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
-		const jpegMarker = Buffer.from([0xff, 0xd8, 0xff]);
-		let jpegStreams = 0;
-		for (let offset = 0; offset < repeated.byteLength; offset = repeated.indexOf(jpegMarker, offset + 1)) {
-			if (offset < 0) break;
-			jpegStreams++;
-		}
-		expect(jpegStreams).toBe(1);
+		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
+		expect(dctImageObjects).toHaveLength(1);
 	}, 200_000);
 
 	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
