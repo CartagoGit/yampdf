@@ -2,12 +2,16 @@
 id: x-14fbff81
 title: "CI, viewer caches and projection runtimes preserve the integrated security and performance contracts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T07:38:43.236Z
+last-transition-id: e9760cd8-340e-4fec-a249-e8bed23587f7
+last-correlation-id: e9760cd8-340e-4fec-a249-e8bed23587f7
+last-transition-from: ready
+last-transition-at: 2026-12-09T07:44:51.553Z
 ---
 
 # x-14fbff81 — CI, viewer caches and projection runtimes preserve the integrated security and performance contracts
