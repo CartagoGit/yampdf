@@ -165,6 +165,7 @@ let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: st
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 // Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
 let lastPdf: ArrayBuffer | null = null;
+let pdfPublicationId = '';
 let pdfDocumentRevision = 0;
 let viewerRenderRevision = 0;
 let displayedPageBounds: PdfPageBounds[] = [];
@@ -1628,7 +1629,7 @@ async function executeProjectionDraft(): Promise<void> {
 	try {
 		const response = await runServerProjection(payload, controller.signal);
 		if (!documentState.isCurrent(token)) return;
-		setViewerPdf(decodeProjectionPdf(response.pdfBase64), response.info);
+		setViewerPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
 		await renderViewer();
 		if (!documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
@@ -1830,11 +1831,12 @@ function cancelViewerCrispRender(): void {
 	viewerCrispTimer = null;
 	viewerWindowTimer = null;
 }
-function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null): void {
+function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null, publicationId = ''): void {
 	cancelViewerCrispRender();
 	viewerRasterController?.abort();
 	viewerRasterController = null;
 	lastPdf = pdf;
+	pdfPublicationId = publicationId;
 	pdfDocumentRevision++;
 	viewerRenderRevision++;
 	lastPageCount = Math.max(0, info?.pages ?? lastPageCount);
@@ -1886,7 +1888,7 @@ async function renderLivePreview(): Promise<void> {
 		const pdf = await response.arrayBuffer();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		const pageCount = Number(response.headers.get('x-yampdf-pages') ?? 0);
-		setViewerPdf(pdf, { pages: pageCount || lastPageCount || 1 });
+		setViewerPdf(pdf, { pages: pageCount || lastPageCount || 1 }, `draft:${token.revision}`);
 		await renderViewer();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		setViewerEnabled(true, finalPdfReady);
@@ -1993,7 +1995,7 @@ async function renderFinalDocument(): Promise<void> {
 		}
 		if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', lang));
 		if (!isNeutralJob(finalJob)) throw new Error(t('previewBlocked', lang));
-		setViewerPdf(renderedPdf, finalInfo);
+		setViewerPdf(renderedPdf, finalInfo, stagedToken ? `stage:${stagedToken}` : `draft:${token.revision}`);
 		const prepared = await prepareViewer();
 		if (!prepared || !documentState.isCurrent(token)) return;
 		const committed = await commitStagedPdf(stagedToken, controller.signal);
@@ -2122,6 +2124,7 @@ async function prepareViewer(): Promise<PreparedViewer | null> {
 		rendered = await renderPdfPageWindow(pdf, pageNumbers, {
 			zoomRatio: zoom,
 			revision: documentRevision,
+			publicationId: pdfPublicationId,
 			signal: controller.signal,
 		});
 	} catch (error) {
@@ -2234,7 +2237,7 @@ async function bootstrapFinalSession(): Promise<void> {
 		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
 		if (!pdfResponse.ok) return;
 		const pdf = await pdfResponse.arrayBuffer();
-		setViewerPdf(pdf, session.info);
+		setViewerPdf(pdf, session.info, session.generation?.publicationId ?? 'restore');
 		finalPdf = pdf.slice(0);
 		finalPdfReady = true;
 		lastMeasures = session.info;

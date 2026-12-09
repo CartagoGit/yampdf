@@ -1059,9 +1059,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(totalHeight).toBeLessThanOrEqual(600.01);
 		expect(new Set(documentHeight).size).toBe(1);
 	});
-	test('PDF viewer caches one PDF.js task per revision and cleans it up explicitly', () => {
+	test('PDF viewer caches one PDF.js task per content identity and cleans it up explicitly', () => {
 		const viewerText = readFileSync(join(import.meta.dir, '../src/client/pdfview.ui.ts'), 'utf8');
-		expect(viewerText).toContain("cachedDocument?.revision === revision");
+		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId)');
+		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey');
+		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
+		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds))');
 		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
@@ -1071,9 +1074,12 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	test('session bootstrap and stale viewer replacements are revision-gated', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 		const viewer = appText.slice(appText.indexOf('function applyViewerGeometry'), appText.indexOf('function scheduleViewerCrispRender'));
-		const bootstrapInit = appText.slice(appText.indexOf("applyRepeatPreset('product-label', false)"));
+		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
 		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");
 		expect(appText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
+		expect(appText).toContain('publicationId: pdfPublicationId');
+		expect(appText).toContain('`stage:${stagedToken}`');
+		expect(appText).toContain('session.generation?.publicationId');
 		expect(bootstrapInit.indexOf('await bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
 		expect(viewer).toContain('documentRevision !== pdfDocumentRevision');
 		expect(viewer).toContain('renderRevision !== viewerRenderRevision');
