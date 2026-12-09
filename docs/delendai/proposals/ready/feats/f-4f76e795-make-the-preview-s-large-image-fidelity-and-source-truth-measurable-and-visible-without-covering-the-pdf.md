@@ -20,6 +20,32 @@ Make large images remain sharp in the final PDF and preview while the preview re
 
 Delivered preview work now keeps final PDF bytes, duration and a compact page-measurement model, but direct owner feedback identifies four remaining source-of-truth gaps. A 1200 by 800 image printed at large physical dimensions can look visibly pixelated even when the PDF is otherwise valid. The measurement rail overlays the right edge of the PDF. A stylesheet change can still end as the generic Changes not applied status instead of the real safe compiler or diagnostic reason. Separate-files Summary still emits job.json and flattens every style to styles.css, so selected SCSS, Sass and Less source is not represented and the generated entrypoint reconstructs a transport file rather than the resolved document files. This proposal closes those deltas after f-211de3b3 and f-6375732e without changing the public render API or duplicating the core in the preview.
 
+## why this design
+
+- The render engine is the only authority for natural image decode, print-media layout and the final PDF image graph. S2 observes those values there instead of reparsing CSS or inferring pixels from the editor DOM.
+- Fidelity evidence is auxiliary to the PDF payload. Public render calls keep returning PDF bytes, while the preview consumes optional worker-frame metadata and joins it to the exact staged publication.
+- One immutable publication owns PDF bytes, page geometry, duration, image evidence, selected style source and Summary reconstruction input. That boundary is how an error can report its exact cause without replacing the last successful result.
+- The lateral panel is a layout participant. Keeping the PDF and evidence in separate grid tracks makes non-overlap an executable browser property at desktop and mobile sizes.
+- Separate-file source is generated from a deterministic externalization of the final job. The entrypoint owns the neutral manifest in code and reads the actual document, selected style and optional data files; no transport-only job.json is needed.
+
+## architecture
+
+- **Core fidelity:** `core/src/pdf/image_dedup_service.rs` preserves image dimensions and accepts only quality-gated re-encodings; the render/worker path adds internal evidence without changing public PDF bytes.
+- **Render evidence:** the CDP session records post-layout source and print dimensions plus checksums. The planner correlates those observations with the optimized PDF image graph and emits an internal report beside the worker PDF frame.
+- **Final session:** the preview server stages bytes, inspect geometry, duration, selected source and evidence under one token. Commit publishes the complete snapshot once; every failure leaves the previous snapshot intact.
+- **Client truth model:** one final document publication supplies measurement rows, fidelity rows and Summary generation. Draft preview state may change the canvas, but cannot mutate the last committed publication.
+- **Summary source:** selected source retains CSS/SCSS/Sass/Less identity while the neutral job retains compiled CSS. Separate-file entrypoints read `document.html`, the exact style extension and optional `data.json`, then construct the same neutral job in each supported language.
+- **Panel UX:** a Preact-owned explicit toggle controls a real lateral or stacked evidence region in all three themes. The transition is accessible and respects reduced motion.
+
+## decisions
+
+- The measured budget is `625000` final PDF bytes for the canonical report, matching 25 percent of the recorded 2,500,000-byte baseline.
+- Large-image pixel quality is proved by decoded-pixel PSNR of at least 40 dB and by unchanged embedded dimensions; a byte reduction cannot justify either a density decrease or visible pixelation.
+- Evidence records source dimensions, printed CSS dimensions, PDF/point dimensions, target and effective raster density, stable SHA-256 provenance, embedded dimensions and pixel fidelity for every measured image placement.
+- The prior final PDF and prior Summary remain independently readable until one newer final publication passes generation, evidence staging, viewer preparation and session commit.
+- `job.json` is prohibited from separate-files Summary. The selected style extension and non-empty source are represented exactly.
+- Browser `File`/`Blob` semantics, when relevant to future upload work, remain preview-local; no browser-native SDK input is implied by this proposal.
+
 ## non-goals
 
 - Do not add a browser-native YamPdf SDK, a mandatory preview service, remote document upload, telemetry or automatic file capture.
@@ -112,6 +138,39 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the preview remains nonblank through fit, zoom, panel expansion/collapse and rerasterization at 1440 by 900 and 390 by 844 without exceeding the existing raster budgets."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves a CSS, SCSS, Sass or Less error preserves byte-identical /api/pdf output, exact generation byte/duration values, prior measurements, image evidence and prior Summary files while the exact safe reason is visible."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 PDF image fidelity"] --> S2["S2 render evidence"]
+  S2 --> S3["S3 atomic final publication"]
+  S3 --> S4["S4 exact diagnostics + source snapshot"]
+  S4 --> S5["S5 job-free separate files"]
+  S3 --> S6["S6 lateral evidence panel"]
+  S5 --> S6
+  S1 --> S7["S7 integrated fidelity gate"]
+  S2 --> S7
+  S3 --> S7
+  S4 --> S7
+  S5 --> S7
+  S6 --> S7
+```
+
+## risks
+
+- **Evidence/visual mismatch:** a post-layout image observation can drift from the optimized PDF graph if the render engine changes object ordering. Correlate by source checksum, dimensions, page and placement identity, and fail evidence explicitly instead of substituting estimates.
+- **Fidelity versus byte budget:** stronger image retention can exceed 625000 bytes. Preserve dimensions first, then tune lossless deduplication and measured quality; the integrated gate rejects either a budget regression or a PSNR regression.
+- **Metadata payload growth:** large documents can carry many image placements. Deduplicate immutable source descriptors by checksum while retaining a compact ordered placement list, and cap diagnostic strings.
+- **Responsive panel regression:** a new column can narrow the viewer or push controls offscreen. S6 tests real 1440 by 900 and 390 by 844 geometry in all three themes before approval.
+- **Generated-source drift:** runtime setup can diverge from the public bindings while deep reconstruction still looks plausible. S5 executes or parses every language source and compares its reconstructed value to the exact final neutral job.
+- **Compiler diagnostics leaking paths or sources:** preserve the useful first error while redacting absolute temporary paths, credentials and data URLs at the shared safe-diagnostic boundary.
+
+## notes
+
+- This is a follow-up to f-211de3b3's measured image budget and inline-diagnostic work and f-6375732e's final publication/Summary work; it does not duplicate their completed slices. It captures the remaining owner-requested deltas visible in the current develop tree.
+- `625000` bytes is a decimal 625 KB ceiling, matching the existing 2,500,000-byte baseline multiplied by 0.25.
+- S2 evidence and S3 session metadata are internal implementation details. They do not add a new public browser Blob input or change the return type of the existing SDK APIs.
 
 ## acceptance
 
