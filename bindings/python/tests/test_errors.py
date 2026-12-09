@@ -61,18 +61,14 @@ class SharedErrorTable(unittest.TestCase):
         worker = _worker(os.path.join(self._dir, "sleeping"), "#!/bin/sh\nsleep 30\n")
         self.assertEqual(self._code_of(worker, 0.5), "RENDER_TIMEOUT")
 
-    def test_cannot_be_started_is_engine_unavailable(self) -> None:
-        # The worker is there but cannot be started: the binary is missing
-        # (FileNotFoundError) or it cannot be executed (PermissionError).
-        # The core's own rule maps a spawn failure to ENGINE_UNAVAILABLE,
-        # and TypeScript and PHP already answered that way for this very
-        # failure — so the code must be EXACTLY that one.
+    def test_missing_interpreter_is_engine_unavailable(self) -> None:
         missing = _worker(
             os.path.join(self._dir, "no-interpreter"),
             "#!/nonexistent/interpreter\nexit 0\n",
         )
         self.assertEqual(self._code_of(missing, 5.0), "ENGINE_UNAVAILABLE")
 
+    def test_unexecutable_worker_is_engine_unavailable(self) -> None:
         unexecutable = _worker(
             os.path.join(self._dir, "not-executable"),
             "#!/bin/sh\nexit 0\n",
