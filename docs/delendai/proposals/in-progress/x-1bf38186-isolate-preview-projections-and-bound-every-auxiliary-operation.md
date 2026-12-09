@@ -54,7 +54,7 @@ Current server projection code copies all of process.env into Bun, Python and PH
 - global_gate: e2e
 
 ### S1 — Declare the projection threat model and pure execution-boundary policy
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/server/projection-boundary.model.ts`, `new:apps/preview/tests/projection-boundary.spec.ts`, `docs/planning/05-runtime-security.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: The exact threat protects inherited secrets, readable/writable repository files outside the approved roots, network exfiltration, process exhaustion and unbounded output for untrusted imported server code. Server TS/JS/Python/PHP projection uses the one Docker toolbox boundary; an unavailable/unsafe container is RUNTIME_UNAVAILABLE, never a silent same-user host fallback. Browser TS/JS remains in the browser and is labeled separately. The pure policy allowlists only executable, locale and YamPdf worker/engine variables needed by the selected runtime, creates a 0700 per-run filesystem outside the repository and sets request/source/output/time/memory/process/CPU ceilings. This is a process/container boundary with honest Linux kernel/container caveats, not an OS sandbox claim.
@@ -64,6 +64,8 @@ Current server projection code copies all of process.env into Bun, Python and PH
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and proves request, source, decoded output, wall-time, memory, process, CPU and network policies have finite values and reject omitted/over-limit input."
   - "`bun run validate` exits 0 and the threat model explicitly distinguishes container controls from absent OS sandbox claims."
 - ledger: {"activeMs":219316,"agent":"mai-code-2","at":"2026-12-09T21:48:04.316Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-1bf38186-S1/isolate-preview-projections-and-bound-every","wallMs":219316}
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — Enforce bounded per-run containers, streams and cancellation
 - **Status**: pending
