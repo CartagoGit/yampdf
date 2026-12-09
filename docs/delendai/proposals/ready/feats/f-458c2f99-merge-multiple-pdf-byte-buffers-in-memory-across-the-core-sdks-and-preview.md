@@ -20,6 +20,41 @@ Add a bounded, temp-free binary multi-PDF merge path across the Rust core, worke
 
 The core already owns an in-process byte merge, but every public SDK and worker-facing operation currently requires PDF paths. That forces callers, services and the preview to write temporary files before merging bytes they already hold. It also leaves the loopback preview unable to offer a truthful multi-file merge without mutating the HTML document editor. Owner feedback requires binary values native to each host language, safe base64 transport, strict malformed/encryption diagnostics, a bounded merge graph and an ordered preview upload/drop workflow. The implementation must expose one byte path without changing merge(paths), duplicating PDF parsing in language adapters or inventing a browser SDK.
 
+## why this design
+
+- **One PDF implementation:** Rust/lopdf remains the only parser and object-graph owner. Bindings only normalize native byte values and transport them; the preview uses PDF.js solely for local page-count UX, never as a merge implementation.
+- **One additive API:** `mergeBytes`/`merge_bytes` sits beside `merge(paths)` instead of overloading path semantics. Existing callers keep their source signature and behavior.
+- **Bounded base64 is the explicit boundary:** JSON jobs cannot carry raw bytes safely, so strict base64 is the narrow transport encoding. Limits are checked before decode and again in the worker, with no temporary fallback.
+- **Graph work is measured, not assumed:** S1/S8 prove each decoded PDF and object is processed linearly once, while fixture tests preserve mixed encodings, versions, geometry, resources and source order.
+- **Session merge is separate from editor state:** a successful preview merge publishes one final PDF/session with source kind `merge`; the HTML/styles/data/options/template store remains untouched and can later render a new document normally.
+
+## architecture
+
+| Surface | Binary caller value | Public entry | Transport |
+|---|---|---|---|
+| TypeScript/JavaScript | `Buffer`, `Uint8Array`, `ArrayBuffer` | `mergeBytes(inputs, options)` | strict `inputsBase64` worker job |
+| Python | `bytes`, `bytearray` | `merge_bytes(inputs, ...)` | strict `inputsBase64` worker job |
+| PHP | binary string | `mergeBytes(array $inputs, Client|null)` | strict `inputsBase64` worker job |
+| Preview browser | locally read `File`/`Blob` converted to owned bytes | loopback `POST /api/merge` | browser base64 to TypeScript binding |
+| Core/worker | owned byte slices | in-memory PDF merge primitive | no files, no engine |
+
+- The worker contract accepts exactly one of `inputs` path strings or `inputsBase64`; a request cannot mix transport forms. A bounded `bytesBase64` inspect form exists for preview final inspection without a temporary PDF.
+- The Rust primitive decodes each input once, imports/remaps its object graph once, materializes inherited page state and builds one flat ordered page tree. Deduplication may only share proven-equivalent objects.
+- The bindings copy native mutable views, preflight the same limits and delegate diagnostics/PDF validity to the worker/core. They never parse PDF structure.
+- The preview's ordered model owns File metadata and PDF.js page counts. Merge success swaps only the delivered viewer/session bytes and exact inspect metadata; DocumentState and Summary stay in the document-render domain.
+- Package READMEs document host byte types. API/planning docs explain the transport and preview-only File boundary. Changelogs, compatibility versions and release plans stay under the existing Release Engine.
+
+## decisions
+
+- The public path API remains `merge(paths, options)` in TypeScript, Python and PHP and the existing worker path shape remains valid.
+- The binary APIs are additive and named `mergeBytes` in TypeScript/PHP and `merge_bytes` in Python. No overloaded value decides whether a value is a path or bytes.
+- TypeScript does not accept browser `Blob`, `File`, `SharedArrayBuffer`, generic `ArrayBufferView` or a path/byte union in the binary signature. The preview performs local browser conversion before calling the server binding.
+- Binary transport ceilings are 64 inputs, 32 MiB per decoded PDF, 128 MiB aggregate decoded input and 192 MiB aggregate UTF-8 request. Worker limits are authoritative; bindings fail earlier only when the same refusal can be made deterministically.
+- PDF validity uses the established `PDF_INVALID` code for malformed/truncated/encrypted inputs and `INVALID_INPUT` for shape/base64/resource-limit violations. Diagnostics include a zero-based input index and no source contents.
+- The merge result may normalize serialization, but it may not lower the necessary PDF version, reorder pages, lose geometry/resources, or silently discard unsupported source content.
+- No temporary PDF is written by merge or preview final inspection. Browser `File` reading is in memory and the result is published atomically in the loopback session.
+- Binary API documentation and source/API release evidence are required; generated component changelogs and version compatibility artifacts are not manually edited in this implementation proposal.
+
 ## non-goals
 
 - Do not remove, rename or narrow the existing path-based merge API in the worker, TypeScript, Python or PHP.
@@ -125,6 +160,40 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the shared binary fixture produces the same page count, boxes and source order through TypeScript, Python and PHP; each path merge and byte merge result passes the same PDF structure assertions."
   - "`bun test apps/preview/tests/merge-performance.spec.ts --bail` exits 0 and records end-to-end p50 duration, peak client payload bytes and peak retained PDF bytes for 1, 8 and 32 preview files, proves the final PDF is byte-identical to /api/merge, and keeps the browser responsive enough to show a progress state before first-canvas publication."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 in-memory graph merge"] --> S2["S2 bounded worker bytes"]
+  S2 --> S3["S3 TypeScript mergeBytes"]
+  S2 --> S4["S4 Python merge_bytes"]
+  S2 --> S5["S5 PHP mergeBytes"]
+  S3 --> S6["S6 preview merge session"]
+  S6 --> S7["S7 ordered upload/drop UI"]
+  S1 --> S8["S8 parity + performance + docs"]
+  S3 --> S8
+  S4 --> S8
+  S5 --> S8
+  S7 --> S8
+```
+
+## risks
+
+- **Base64 and graph memory multiplication:** encoded JSON, decoded byte vectors, parsed object graphs and the output PDF can coexist. The hard decoded/request ceilings, bounded worker read, chunked preview encode and measured peak-byte acceptance bound the highest concurrent representations.
+- **Path/binary semantic drift:** two transport forms can diverge on validation or output. One S1 primitive owns both and S2 compares geometry/object validity for identical path and byte fixtures.
+- **Cross-reference and resource corruption:** renumbering PDF objects can preserve page count while breaking fonts, images or inherited geometry. S1 imports/remaps each graph once and existing/new geometry, image-resource and qpdf parity tests inspect the delivered structure.
+- **Malformed/encrypted partial output:** a later invalid input must not expose earlier pages. Merge accumulates into an unpublished result and the worker/bindings return only the stable indexed error until the whole operation succeeds.
+- **Mutable browser/host buffers:** a caller could mutate a byte view while work is running. SDKs copy accepted values before transport and browser File bytes are owned per item.
+- **UI/editor truth confusion:** the viewer can show a merged PDF while the editor contains an unrelated document render. Session source kind and Summary labeling keep the two domains distinct, and the S7 fingerprint acceptance proves editor state is unchanged.
+- **Preview UI blocking:** base64 conversion or PDF.js parsing of large files can freeze the page. S7 chunks conversion/yields progress, and S8 records input counts and first-canvas latency rather than promising an unmeasured speed.
+
+## notes
+
+- `Blob` and `File` appear only in the preview browser conversion path. The TypeScript package's public `mergeBytes` input remains exactly `Buffer | Uint8Array | ArrayBuffer` for this proposal.
+- S1-S5 are independent of preview proposal f-4f76e795. S6-S7 edit preview files also owned there, so those preview slices must be entered only after the corresponding f-4f76e795 panel/source-truth files have landed or through an explicitly coordinated file-lock handoff; do not parallel-edit the same paths.
+- The binary operation remains contract v0 and does not justify a hand-edited compatibility/version bump. Public API and transport changes are documented now and become release-plan input later.
+- No package publication, registry operation, secret, engine download or release tag is part of this proposal.
 
 ## acceptance
 
