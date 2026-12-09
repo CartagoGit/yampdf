@@ -45,6 +45,7 @@ Inspection of current develop confirms three independent holes. The pull-request
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario isolated app/asset/library changes exits 0 and proves apps/preview, assets/preview, assets/branding and libs select the preview or library jobs."
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario missing preview aggregator exits 1 and names the omitted preview surface."
   - "`bun x tsc --noEmit` and `bun run validate` exit 0."
+- ledger: {"activeMs":65126,"agent":"mai-code-2","at":"2026-12-09T07:45:11.126Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-14fbff81-S1/select-preview-and-libs-ci-surfaces","wallMs":65126}
 
 ### S2 — The PDF viewer reuses only the same publication and bounds proxies and raster pixels
 - **Status**: pending
