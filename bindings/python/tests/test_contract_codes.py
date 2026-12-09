@@ -13,13 +13,18 @@ join between the three languages.
 Run: python3 bindings/python/tests/test_contract_codes.py
 """
 import os
+import subprocess
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 
 ROOT = Path(os.path.abspath(__file__)).parents[3]
 sys.path.insert(0, str(ROOT / "bindings" / "python" / "src"))
+import yampdf  # noqa: E402
 from yampdf.client import YamPdfError  # noqa: E402
+
+JOB = {"html": "<p>x</p>", "size": "A5"}
 
 # The codes the contract declares. A binding must not invent one outside it.
 DECLARED_CODES = [
@@ -46,36 +51,59 @@ SHARED_ROWS = [
 ]
 
 
+def _worker(path: Path, body: str, mode: int = 0o755) -> str:
+    path.write_text(body, encoding="utf-8")
+    path.chmod(mode)
+    return str(path)
+
+
 class SharedErrorTable(unittest.TestCase):
-    """The binding maps its failures onto the contract's one table."""
+    """The binding maps real worker failures onto the contract table."""
 
-    def test_every_row_carries_its_exact_code(self) -> None:
-        # The codes a caller may rely on are the ones the contract declares
-        # and the core classifies (core/src/contract/errors_constant.rs).
+    def setUp(self) -> None:
+        self._temp_dir = tempfile.TemporaryDirectory(prefix="yampdf-contract-codes-")
+        self._dir = Path(self._temp_dir.name)
+        self._before = os.environ.get("YAMPDF_WORKER")
+
+    def tearDown(self) -> None:
+        if self._before is None:
+            os.environ.pop("YAMPDF_WORKER", None)
+        else:
+            os.environ["YAMPDF_WORKER"] = self._before
+        self._temp_dir.cleanup()
+
+    def _failure_from(self, worker: str, timeout: float) -> YamPdfError:
+        os.environ["YAMPDF_WORKER"] = worker
+        with self.assertRaises(YamPdfError) as caught:
+            yampdf.render(JOB, timeout=timeout)
+        return caught.exception
+
+    def test_every_declared_row_has_the_exact_code(self) -> None:
         for row, code in SHARED_ROWS:
-            self.assertIn(code, DECLARED_CODES, f"{row} -> {code} must be a code the contract declares")
+            self.assertIn(code, DECLARED_CODES, f"{row} -> {code} must be declared")
 
-    def test_a_timeout_is_never_io_error(self) -> None:
-        # The failure the audit found: the binding caught only
-        # FileNotFoundError, so a TimeoutExpired escaped as a raw
-        # subprocess.TimeoutExpired. A caller that catches YamPdfError to
-        # handle a timeout must see it, and it must carry RENDER_TIMEOUT.
-        err = YamPdfError("RENDER_TIMEOUT", "worker", "worker exceeded 0.5s")
-        self.assertNotEqual(err.code, "IO_ERROR")
-        self.assertEqual(err.code, "RENDER_TIMEOUT")
+    def test_timeout_is_render_timeout(self) -> None:
+        worker = _worker(self._dir / "sleeping", "#!/bin/sh\nsleep 30\n")
+        error = self._failure_from(worker, 0.5)
+        self.assertEqual(error.code, "RENDER_TIMEOUT")
+        self.assertEqual(error.operation, "worker")
+        self.assertIsInstance(error.__cause__, subprocess.TimeoutExpired)
 
-    def test_an_unavailable_engine_is_never_io_error(self) -> None:
-        # The other half of the rule: a worker that could not be STARTED is
-        # ENGINE_UNAVAILABLE, so a caller can tell "the engine is not
-        # installed" from "the transport broke".
-        err = YamPdfError("ENGINE_UNAVAILABLE", "worker", "native worker binary could not be started")
-        self.assertNotEqual(err.code, "IO_ERROR")
-        self.assertEqual(err.code, "ENGINE_UNAVAILABLE")
+    def test_cannot_be_started_is_engine_unavailable(self) -> None:
+        worker = _worker(
+            self._dir / "not-executable",
+            "#!/bin/sh\nexit 0\n",
+            mode=0o644,
+        )
+        error = self._failure_from(worker, 5.0)
+        self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
+        self.assertIsInstance(error.__cause__, PermissionError)
 
-    def test_the_operation_and_the_message_are_never_lost(self) -> None:
-        err = YamPdfError("RENDER_TIMEOUT", "worker", "worker exceeded 0.5s")
-        self.assertEqual(err.operation, "worker")
-        self.assertTrue(err.message)
+    def test_failed_after_start_is_io_error(self) -> None:
+        worker = _worker(self._dir / "failing", "#!/bin/sh\nexit 3\n")
+        error = self._failure_from(worker, 5.0)
+        self.assertEqual(error.code, "IO_ERROR")
+        self.assertIn("worker exit 3", error.message)
 
 
 if __name__ == "__main__":
