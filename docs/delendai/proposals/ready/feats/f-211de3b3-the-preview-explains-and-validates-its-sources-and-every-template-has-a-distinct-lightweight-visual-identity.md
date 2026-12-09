@@ -33,7 +33,7 @@ The studio primitives now exist, but direct owner feedback and local measurement
 
 ### S1 — Inline diagnostics identify malformed HTML, stylesheet, JSON and projection source in the owning editor
 - **Status**: pending
-- **Files**: `new:apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/browser.spec.ts`
+- **Files**: `new:apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: One diagnostics model computes a safe message plus optional one-based line and column from the actual formatter or parser, never from a hand-written string guess. HTML and selected CSS, SCSS, Sass or Less styles validate on input through the existing formatter/compiler path; JSON validates structurally; browser and server projection runtimes use their existing real validators. The owning textarea receives aria-invalid and an anchored marker, while the publication status remains independent. Messages are bilingual and bounded; no source is executed merely to validate it.
 - acceptance:
