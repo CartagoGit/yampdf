@@ -20,6 +20,23 @@ Replace inherited-environment, writable-repository and unbounded process behavio
 
 Current server projection code copies all of process.env into Bun, Python and PHP child processes, stages scripts under .cache/yampdf inside the repository, mounts the repository writable into the PHP toolbox container and reads complete stdout/stderr before returning. Only PHP takes the Docker path today; Bun/Python host fallbacks execute imported code as the same local user. The existing timeout kills a process group, but it does not bound memory, process count, output or host-runtime access and does not label server projection as imported code execution.
 
+## why this design
+
+- The trust boundary is tied to the operation: imported server code gets an explicit toolbox container and read-only inputs, while browser-local code remains labeled as browser execution. Same-user host code is not relabeled as isolation.
+- Denial is safer than silent degradation for an absent container. Projection can remain unavailable without pretending that inherited environment, repository access or network access were harmless.
+- Limits are independently observable: request/source size, output streams, wall time, memory, process count, CPU and network each have a finite policy and a negative fixture. A single timeout cannot substitute for all of them.
+
+## architecture
+
+| Layer | Protection and limitation |
+|---|---|
+| Threat policy | Enumerates secrets, files, network, availability and imported-code assets; defines allowed reads/writes and an explicit honest residual risk. |
+| Per-run filesystem | One 0700 directory outside the repository for input/script/output; removed on every exit/cancel path. |
+| Container boundary | One existing toolbox image, read-only repository/runtime/engine mounts, writable per-run mount only, read-only root, `network=none`, CPU/memory/swap/process limits. |
+| Process controller | Bounded incremental stdout/stderr, closed stdin, unique container/group identity, monotonic deadlines and descendants removed after cancel/failure. |
+| Auxiliary deadline wrapper | Worker build, engine verification/status and digest work use the same bounded operation/cancel semantics before projection render begins. |
+| Consent UI | Bilingual one-run user authorization names the selected server runtime, imported-code nature and applied boundary. |
+
 ## non-goals
 
 - Do not claim an OS sandbox, strong same-UID isolation or kernel escape resistance when a runtime executes directly on the host.
@@ -79,6 +96,30 @@ Current server projection code copies all of process.env into Bun, Python and PH
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves English/Spanish labels accurately distinguish browser-local from toolbox-isolated server execution and expose the finite resource/network facts."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and 390 by 844 in all themes and proves the label, consent control, focus and reduced-motion state do not overlap or hide any existing control."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  S1["S1 threat model + pure boundary policy"] --> S2["S2 container/stream/cancel enforcement"]
+  S2 --> S3["S3 engine auxiliary deadlines + cleanup"]
+  S3 --> S4["S4 bilingual imported-code consent"]
+  XB5["x-b5b0782d loopback origin guard"] -. existing network boundary .-> S1
+  X7["x-7e5332bc render network authorization"] -. existing document policy .-> S2
+```
+
+## risks
+
+- **Container escape or daemon compromise:** Docker kernel/container security remains outside the proposal's proof. The threat model states that residual risk and never calls the boundary a full OS sandbox.
+- **Host dependency for isolation:** server projection becomes unavailable when the approved container cannot run. That is safer than silently falling back to same-user host code and is tested as `RUNTIME_UNAVAILABLE`.
+- **Functionality/resource regression:** lower memory/process/output ceilings may reject legitimate large projections. Finite defaults are measured in the preview and remain explicit enough to revise through a future security proposal rather than hidden retry logic.
+- **Auxiliary verification races:** cancellation wrappers can terminate a valid verifier too early. Stable diagnostic and prior verified-engine state are acceptance requirements, not best-effort cleanup.
+
+## notes
+
+- x-b5b0782d remains authoritative for Host/Origin and DNS-rebinding protection; x-7e5332bc remains authoritative for document network authorization.
+- Atomic save and binary merge do not belong here. They remain implemented/owned independently and are named only to avoid audit duplication.
+- The one toolbox image is reused; no second container image is introduced.
 
 ## acceptance
 
