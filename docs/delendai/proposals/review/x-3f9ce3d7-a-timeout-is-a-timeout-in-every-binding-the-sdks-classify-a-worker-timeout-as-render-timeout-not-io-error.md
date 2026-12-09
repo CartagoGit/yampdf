@@ -2,16 +2,16 @@
 id: x-3f9ce3d7
 title: "A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T05:02:34.915Z
-last-transition-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
-last-correlation-id: 8d7597aa-bc59-49c1-8809-d823d3693b94
-last-transition-from: ready
-last-transition-at: 2026-12-08T05:27:19.341Z
+last-transition-id: ce7444c4-0ac9-4288-a9d9-4556569ac382
+last-correlation-id: ce7444c4-0ac9-4288-a9d9-4556569ac382
+last-transition-from: in-progress
+last-transition-at: 2026-12-09T00:44:12.082Z
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR
@@ -51,6 +51,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - review-state: in_review
 - review-implementer: minimax-m3.1-flash
 - review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S1 product merge 92f1a0819b74fb4b73b4364c1ef274a81d42161b directly; no approvals are inferred from an absent queue row. All declared executable gates pass: `bun test bindings/ts/test/errors.spec.ts` = 6 pass, 0 fail, 18 expectations, exit 0; `bun x tsc --noEmit` = exit 0; `bun run validate` = PASS, exit 0. The required ETIMEDOUT/timeout -> RENDER_TIMEOUT, ENOENT -> ENGINE_UNAVAILABLE, and shared callWorker/callSplit classifier behavior is present and empirically passing. BLOCKING: the delivery violates the proposal non-goal 'No change to the public API of any binding' by importing and re-exporting `classifyFailure` from bindings/ts/src/index.ts. The tests import it directly from the internal client.service.ts, so the public export is unnecessary. To approve: remove the public import/export from index.ts while keeping the internal shared classifier, rerun the declared gates, and resubmit. Also correct the new references to nonexistent `core/src/contract/errors_constant.rs`; the actual file is `core/src/transport/errors_constant.rs`.
+- shipped-in: `fc46182a7c96`
 
 ### S2 — The Python binding raises a YamPdfError with RENDER_TIMEOUT when the worker runs out of time
 - **Status**: review
@@ -67,6 +68,7 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
 - review-implementer: mai-code-2
 - review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S2 product merge a5180e9780cb5e68e7cc3c9eb85f85398d0d9206 directly; no approval is inferred from an absent queue row. The timeout behavior is correct: `python3 bindings/python/tests/test_errors.py` reports 4 tests, OK, exit 0; TimeoutExpired becomes YamPdfError(RENDER_TIMEOUT) from the original exception, with the cause retained. `bun run validate` = PASS, exit 0. BLOCKING: the acceptance criterion that the missing-binary case 'still raises IO_ERROR' is not proved. `test_a_missing_binary_is_still_io_error` only asserts `code != RENDER_TIMEOUT`. A direct reproduction with a nonexistent YAMPDF_WORKER path returns ENGINE_UNAVAILABLE with no cause, while an executable wrapper with a nonexistent interpreter returns IO_ERROR chained from FileNotFoundError. Those are two different observable classifications for missing executable material. To approve: decide the required Python classification consistently with S1/S3, make the test assert the exact required code (for the declared criterion, IO_ERROR), exercise the intended subprocess FileNotFoundError path deterministically, rerun the declared gates, and resubmit. Also correct references to nonexistent `core/src/contract/errors_constant.rs`; the actual file is `core/src/transport/errors_constant.rs`.
 - review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: S2 delivered in 349e39f1b7e3a435f71cc254753ceb06959ec99e. Focused Python errors suite passes 6/6, exact ENGINE_UNAVAILABLE is now independently proven for missing interpreter and permission failure, and bun run validate exits 0.
+- shipped-in: `349e39f1b7e3`
 
 ### S3 — The three bindings agree on the code of every failure
 - **Status**: review
@@ -81,8 +83,10 @@ An independent audit of YamPdf found that the error contracts of the bindings ha
   - "`docker run --rm -v /work -w /work yampdf-toolbox php bindings/php/tests/contract.php` exits 0 and the PHP suite proves EVERY row of the shared table with the EXACT code, for the SAME cases the other two suites use"
   - "`bun run validate` exits 0 and the contract document and the three suites name the same codes for the same failures, so the document cannot drift from the code"
 - review-state: in_review
-- review-implementer: minimax-m3.1-flash
+- review-implementer: mai-code-2
 - review-log: requested_changes by gpt-6-luna — Round 1 review by gpt-6-luna, independent of implementer minimax-m3.1-flash. The review queue could not enumerate this proposal because its frontmatter remains in-progress, so I audited the actual S3 product merge c7f00a8497202dd055632cfbc6fec2ee4747550d directly; no approval is inferred from an absent queue row. Declared commands pass: contract grep finds RENDER_TIMEOUT, exit 0; `bun test bindings/ts/test/contract-codes.spec.ts` = 4 pass, 0 fail, 33 expectations, exit 0; `python3 bindings/python/tests/test_contract_codes.py` = 5 tests, OK, exit 0; `bun run validate` = PASS, exit 0; `git diff --check` = exit 0. BLOCKING: the central parity criterion is not met. The contract table calls a missing worker binary ENGINE_UNAVAILABLE; TypeScript maps spawn ENOENT to ENGINE_UNAVAILABLE; Python explicitly maps FileNotFoundError to IO_ERROR; PHP only asserts the invalid-interpreter case is not IO_ERROR and does not assert the shared code. The suites therefore test three different/incomplete policies. Also, the declared vocabulary has 13 codes, but the TS semantic table proves only RENDER_TIMEOUT/ENGINE_UNAVAILABLE/ENGINE_VERSION_MISMATCH/IO_ERROR, Python proves only RENDER_TIMEOUT/IO_ERROR, and PHP proves only RENDER_TIMEOUT plus membership/not-IO_ERROR for one case; they do not prove the same whole table. To approve: choose one canonical failure-to-code table consistent with the core and S1/S2, encode equivalent exact assertions in TS/Python/PHP, make the contract and every test agree for the same cases, rerun all declared commands (including the PHP contract suite if supported), and resubmit. Correct the nonexistent `core/src/contract/errors_constant.rs` references to `core/src/transport/errors_constant.rs`.
+- review-log: resubmitted by mai-code-2 — resubmitted; answers the request above: S3 delivered in baaca80e8c2eb7c2f1e33995728d55a4a0d954ad. Python now proves the shared rows through real sleeping, unexecutable and non-zero-exit workers. Evidence: TypeScript 5/5, Python 4/4, PHP ALL PASS with real engine and no orphan engines, bun run validate PASS.
+- shipped-in: `baaca80e8c2e`
 
 ## acceptance
 
