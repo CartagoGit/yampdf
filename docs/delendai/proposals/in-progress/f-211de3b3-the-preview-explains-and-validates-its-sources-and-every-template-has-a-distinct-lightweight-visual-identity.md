@@ -50,7 +50,7 @@ The studio primitives now exist, but direct owner feedback and local measurement
 - review-implementer: mai-code-2
 
 ### S2 — Each canonical template and meaningful section has a distinct optimized local visual identity
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/templates/badge.template.json`, `apps/preview/templates/case-study.template.json`, `apps/preview/templates/catalog.template.json`, `apps/preview/templates/certificate.template.json`, `apps/preview/templates/event-ticket.template.json`, `apps/preview/templates/invoice.template.json`, `apps/preview/templates/label.template.json`, `apps/preview/templates/labels.template.json`, `apps/preview/templates/lookbook.template.json`, `apps/preview/templates/magazine.template.json`, `apps/preview/templates/menu.template.json`, `apps/preview/templates/mixed.template.json`, `apps/preview/templates/portfolio.template.json`, `apps/preview/templates/proposal.template.json`, `apps/preview/templates/recipe.template.json`, `apps/preview/templates/report.template.json`, `apps/preview/templates/shipping-label.template.json`, `apps/preview/templates/unicode.template.json`, `apps/preview/public/template-assets/architecture.webp`, `apps/preview/public/template-assets/botanical.webp`, `apps/preview/public/template-assets/objects.webp`, `apps/preview/public/template-assets/people.webp`, `apps/preview/public/template-assets/product.webp`, `apps/preview/public/template-assets/workspace.webp`, `apps/preview/public/template-assets/provenance.json`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the 18-template catalog, but replace the six-image reuse model with a content-hashed local asset set whose distinct references cover every template and every multi-section layout. Variants may reuse category material only when a distinct data row selects a different crop or asset. Every image is WebP, sized to its maximum printed CSS dimensions at a bounded raster density, attribution-complete and at most 48 KiB unless a measured fidelity exception is recorded. Media archives reference stable ids and never duplicate identical bytes inside one neutral job or archive.
@@ -59,6 +59,8 @@ The studio primitives now exist, but direct owner feedback and local measurement
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves all local WebPs meet dimension and byte caps, have no duplicate content hash and carry complete provenance."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at desktop and mobile and proves no thumbnail is broken, repeated, stretched or responsible for horizontal overflow."
   - "`bun run validate` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S3 — Image-heavy jobs and final PDFs obey measured byte budgets with identical visible output
 - **Status**: pending
