@@ -73,7 +73,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - global_gate: e2e
 
 ### S1 — Harden the in-memory PDF object graph merge
-- **Status**: pending
+- **Status**: review
 - **Files**: `core/src/pdf/pdf_service.rs`, `new:core/tests/merge_binary_spec.rs`, `core/tests/merge_geometry_spec.rs`, `core/tests/pdf_parity_spec.rs`
 - **Gate**: e2e
 - **Decisions**: One Rust byte primitive owns merge semantics for path and binary callers. Each PDF is decoded once, every source object is imported once, every indirect reference is remapped once, inherited page geometry/resources are materialized once and source/page order remains exact. Supported input versions and encodings, including mixed Flate and DCT streams, remain valid objects; the output version is never lower than the highest input version it needs. Malformed inputs and encrypted inputs fail as PDF_INVALID with a stable input index, and the function returns no partial PDF. No path, filesystem, rendering engine or temporary directory is consulted by the byte primitive.
@@ -83,6 +83,8 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd core && cargo test --release --test merge_geometry_spec --test pdf_parity_spec -- --test-threads=1` exits 0 and proves the binary merge path preserves the existing path merge's page boxes, rotations, UserUnit, CropBox, resources and qpdf-parity behavior."
   - "`cd core && cargo test --release -- --test-threads=1` exits 0."
 - ledger: {"activeMs":524055,"agent":"mai-code-2","at":"2026-12-09T20:15:17.055Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-458c2f99-S1/merge-multiple-pdf-byte-buffers-in-memory-across","wallMs":524055}
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
 - **Status**: pending
