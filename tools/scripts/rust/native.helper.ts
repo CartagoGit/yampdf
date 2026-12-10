@@ -5,6 +5,7 @@
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -22,6 +23,7 @@ const NATIVE_ENGINE_STATUS_TIMEOUT_MS = 30_000;
 const NATIVE_AUX_TIMEOUT_GRACE_MS = 500;
 const NATIVE_AUX_PROCESS_SWEEP_MS = 5;
 const NATIVE_AUX_CLEANUP_SWEEP_COUNT = 3;
+const NATIVE_AUX_EXIT_SWEEP_COUNT = 10;
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
 export class NativeError extends Error {
@@ -43,6 +45,7 @@ interface NativeAuxiliaryMonitorRequest {
 	readonly inputBase64: string;
 	readonly timeoutMs: number;
 	readonly outputBytes: number;
+	readonly ownerMarker: string;
 }
 
 interface NativeAuxiliaryMonitorResult {
@@ -52,6 +55,7 @@ interface NativeAuxiliaryMonitorResult {
 	readonly signal: string | null;
 	readonly timedOut: boolean;
 	readonly overflow: 'stdout' | 'stderr' | null;
+	readonly cleanupFailed: boolean;
 	readonly startError: string | null;
 	readonly monitorError: string | null;
 }
@@ -66,9 +70,9 @@ interface NativeProcIdentity {
 
 class NativeOwnedProcessTree {
 	private readonly processes = new Map<number, string>();
-	private readonly escapedSessions = new Set<number>();
+	private readonly escapedSessions = new Map<number, string>();
 
-	constructor(private readonly rootPid: number) {
+	constructor(private readonly rootPid: number, private readonly ownerMarker: string) {
 		const root = nativeProcIdentity(rootPid);
 		if (root) this.remember(root);
 	}
@@ -79,15 +83,25 @@ class NativeOwnedProcessTree {
 		for (const [pid, startTicks] of this.processes) {
 			if (table.get(pid)?.startTicks !== startTicks) this.processes.delete(pid);
 		}
+		for (const [session, startTicks] of this.escapedSessions) {
+			const leader = table.get(session);
+			if (leader && leader.startTicks !== startTicks) this.escapedSessions.delete(session);
+		}
+		for (const identity of table.values()) {
+			if (this.processes.get(identity.pid) === identity.startTicks) this.remember(identity);
+		}
 		let added: boolean;
 		do {
 			added = false;
 			for (const identity of table.values()) {
-				if (this.processes.has(identity.pid)) continue;
+				if (this.processes.get(identity.pid) === identity.startTicks) continue;
 				const ownedByParent = this.processes.has(identity.parent);
-				const ownedByGroup = identity.group === this.rootPid;
-				const ownedByEscapedSession = this.escapedSessions.has(identity.session);
-				if (!ownedByParent && !ownedByGroup && !ownedByEscapedSession) continue;
+				const sessionStartTicks = this.escapedSessions.get(identity.session);
+				const sessionLeader = table.get(identity.session);
+				const ownedByEscapedSession = sessionStartTicks !== undefined
+					&& (!sessionLeader || sessionLeader.startTicks === sessionStartTicks);
+				const ownedByMarker = nativeProcHasOwner(identity.pid, this.ownerMarker);
+				if (!ownedByParent && !ownedByEscapedSession && !ownedByMarker) continue;
 				this.remember(identity);
 				added = true;
 			}
@@ -106,21 +120,13 @@ class NativeOwnedProcessTree {
 			return;
 		}
 		if (process.platform !== 'linux') {
-			try { process.kill(-this.rootPid, 'SIGKILL'); } catch {}
 			try { process.kill(this.rootPid, 'SIGKILL'); } catch {}
 			return;
 		}
 		this.refresh();
 		const table = nativeProcTable();
-		const owned = [...this.processes]
-			.map(([pid, startTicks]) => ({ pid, startTicks, identity: table.get(pid) }))
-			.filter((entry): entry is { pid: number; startTicks: string; identity: NativeProcIdentity } => (
-				entry.identity?.startTicks === entry.startTicks
-			));
-		if (owned.some(({ identity }) => identity.group === this.rootPid)) {
-			try { process.kill(-this.rootPid, 'SIGKILL'); } catch {}
-		}
-		for (const { pid } of owned) {
+		for (const [pid, startTicks] of this.processes) {
+			if (table.get(pid)?.startTicks !== startTicks) continue;
 			try { process.kill(pid, 'SIGKILL'); } catch {}
 		}
 	}
@@ -128,7 +134,7 @@ class NativeOwnedProcessTree {
 	private remember(identity: NativeProcIdentity): void {
 		this.processes.set(identity.pid, identity.startTicks);
 		if (identity.pid !== this.rootPid && identity.session === identity.pid) {
-			this.escapedSessions.add(identity.session);
+			this.escapedSessions.set(identity.session, identity.startTicks);
 		}
 	}
 }
@@ -149,6 +155,15 @@ function nativeProcIdentity(pid: number): NativeProcIdentity | null {
 		return { pid, parent, group, session, startTicks };
 	} catch {
 		return null;
+	}
+}
+
+function nativeProcHasOwner(pid: number, ownerMarker: string): boolean {
+	try {
+		const expected = `YAMPDF_AUX_OWNER=${ownerMarker}`;
+		return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(expected);
+	} catch {
+		return false;
 	}
 }
 
@@ -177,6 +192,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 		let stderrBytes = 0;
 		let timedOut = false;
 		let overflow: 'stdout' | 'stderr' | null = null;
+		let cleanupFailed = false;
 		let startError: string | null = null;
 		let exitCode: number | null = null;
 		let signal: string | null = null;
@@ -190,7 +206,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 		try {
 			child = spawn(request.program, request.args, {
 				cwd: request.cwd,
-				env: process.env,
+				env: { ...process.env, YAMPDF_AUX_OWNER: request.ownerMarker },
 				detached: process.platform !== 'win32',
 				stdio: ['pipe', 'pipe', 'pipe'],
 				windowsHide: true,
@@ -203,12 +219,13 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 				signal: null,
 				timedOut: false,
 				overflow: null,
+				cleanupFailed: false,
 				startError: error instanceof Error ? error.message : String(error),
 				monitorError: null,
 			});
 			return;
 		}
-		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid);
+		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid, request.ownerMarker);
 		const destroyPipes = () => {
 			child.stdin.destroy();
 			child.stdout.destroy();
@@ -230,6 +247,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 				signal,
 				timedOut,
 				overflow,
+				cleanupFailed,
 				startError,
 				monitorError: null,
 			});
@@ -281,13 +299,21 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 		child.on('exit', (code, receivedSignal) => {
 			exitCode = code;
 			signal = receivedSignal;
-			ownedTree?.terminate();
-			if (!cancelling) {
-				exitGraceTimer = setTimeout(() => {
+			if (cancelling) return;
+			let sweep = 0;
+			const finishAfterExit = () => {
+				if (settled || cancelling) return;
+				ownedTree?.terminate();
+				sweep += 1;
+				if (sweep >= NATIVE_AUX_EXIT_SWEEP_COUNT) {
+					cleanupFailed = true;
 					destroyPipes();
 					finish();
-				}, 25);
-			}
+					return;
+				}
+				exitGraceTimer = setTimeout(finishAfterExit, NATIVE_AUX_PROCESS_SWEEP_MS);
+			};
+			finishAfterExit();
 		});
 		child.on('close', (code, receivedSignal) => {
 			exitCode = code;
@@ -324,6 +350,7 @@ export function runNativeAuxiliary(
 		inputBase64: Buffer.from(options.input ?? '').toString('base64'),
 		timeoutMs,
 		outputBytes,
+		ownerMarker: randomUUID(),
 	};
 	const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
 		cwd: ROOT,
@@ -363,6 +390,9 @@ export function runNativeAuxiliary(
 	if (monitored.timedOut) {
 		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
 	}
+	if (monitored.cleanupFailed) {
+		throw auxiliaryUnavailable(operation, `${label} left process pipes open after exit`);
+	}
 	if (monitored.startError) {
 		throw auxiliaryUnavailable(operation, `${label} could not start`);
 	}
@@ -384,6 +414,7 @@ if (import.meta.main && process.argv[2] === NATIVE_AUX_MONITOR_FLAG) {
 			signal: null,
 			timedOut: false,
 			overflow: null,
+			cleanupFailed: false,
 			startError: null,
 			monitorError: error instanceof Error ? error.message : String(error),
 		};
