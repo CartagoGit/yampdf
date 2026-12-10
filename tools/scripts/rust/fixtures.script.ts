@@ -8,8 +8,8 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
-import { nativeExecute } from './native.helper.ts';
-import { qpdfInspect } from './qpdf.helper.ts';
+import { nativeExecute } from '../../../libs/native/native.helper.ts';
+import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 function fail(msg: string): never { console.error(`FIXTURES FAIL: ${msg}`); process.exit(1); }

@@ -1,0 +1,632 @@
+// YamPdf native client for the Bun preview server.
+// The preview runs on the Rust core through its C ABI (bun:ffi). One job
+// JSON in, PDF bytes or stable error out.
+// The library is built on demand (cargo) so `bun …preview.script.ts` is the
+// single deployable command. Tools convention §3.1 (TS + Bun).
+import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
+import { spawn, spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
+import { join, dirname } from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+const HERE = dirname(fileURLToPath(import.meta.url));
+const ROOT = join(HERE, '../..');
+const CRATE = join(ROOT, 'core');
+const LIB = join(CRATE, 'target/release/libyampdf.so');
+const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
+export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
+const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
+const NATIVE_BUILD_TIMEOUT_MS = 600_000;
+const NATIVE_WORKER_TIMEOUT_MS = 60_000;
+const NATIVE_ENGINE_STATUS_TIMEOUT_MS = 30_000;
+const NATIVE_AUX_TIMEOUT_GRACE_MS = 500;
+const NATIVE_AUX_PROCESS_SWEEP_MS = 5;
+const NATIVE_AUX_CLEANUP_SWEEP_COUNT = 3;
+const NATIVE_AUX_EXIT_SWEEP_COUNT = 10;
+
+export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
+export class NativeError extends Error {
+	readonly diagnostic: NativeDiagnostic;
+	constructor(d: NativeDiagnostic) { super(`[${d.code}] ${d.operation}: ${d.message}`); this.diagnostic = d; }
+}
+
+export interface NativeAuxiliaryOptions {
+	readonly cwd?: string;
+	readonly input?: string | Buffer;
+	readonly timeoutMs: number;
+	readonly outputBytes?: number;
+}
+
+interface NativeAuxiliaryMonitorRequest {
+	readonly program: string;
+	readonly args: string[];
+	readonly cwd: string;
+	readonly inputBase64: string;
+	readonly timeoutMs: number;
+	readonly outputBytes: number;
+	readonly ownerMarker: string;
+}
+
+interface NativeAuxiliaryMonitorResult {
+	readonly stdoutBase64: string;
+	readonly stderrBase64: string;
+	readonly exitCode: number | null;
+	readonly signal: string | null;
+	readonly timedOut: boolean;
+	readonly overflow: 'stdout' | 'stderr' | null;
+	readonly cleanupFailed: boolean;
+	readonly startError: string | null;
+	readonly monitorError: string | null;
+}
+
+interface NativeProcIdentity {
+	readonly pid: number;
+	readonly parent: number;
+	readonly group: number;
+	readonly session: number;
+	readonly startTicks: string;
+}
+
+class NativeOwnedProcessTree {
+	private readonly processes = new Map<number, string>();
+	private readonly escapedSessions = new Map<number, string>();
+
+	constructor(private readonly rootPid: number, private readonly ownerMarker: string) {
+		const root = nativeProcIdentity(rootPid);
+		if (root) this.remember(root);
+	}
+
+	refresh(): void {
+		if (process.platform !== 'linux') return;
+		const table = nativeProcTable();
+		for (const [pid, startTicks] of this.processes) {
+			if (table.get(pid)?.startTicks !== startTicks) this.processes.delete(pid);
+		}
+		for (const [session, startTicks] of this.escapedSessions) {
+			const leader = table.get(session);
+			if (leader && leader.startTicks !== startTicks) this.escapedSessions.delete(session);
+		}
+		for (const identity of table.values()) {
+			if (this.processes.get(identity.pid) === identity.startTicks) this.remember(identity);
+		}
+		let added: boolean;
+		do {
+			added = false;
+			for (const identity of table.values()) {
+				if (this.processes.get(identity.pid) === identity.startTicks) continue;
+				const ownedByParent = this.processes.has(identity.parent);
+				const sessionStartTicks = this.escapedSessions.get(identity.session);
+				const sessionLeader = table.get(identity.session);
+				const ownedByEscapedSession = sessionStartTicks !== undefined
+					&& (!sessionLeader || sessionLeader.startTicks === sessionStartTicks);
+				const ownedByMarker = nativeProcHasOwner(identity.pid, this.ownerMarker);
+				if (!ownedByParent && !ownedByEscapedSession && !ownedByMarker) continue;
+				this.remember(identity);
+				added = true;
+			}
+		} while (added);
+	}
+
+	terminate(): void {
+		if (process.platform === 'win32') {
+			try {
+				spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(this.rootPid)], {
+					stdio: 'ignore',
+					windowsHide: true,
+					timeout: 100,
+				});
+			} catch {}
+			return;
+		}
+		if (process.platform !== 'linux') {
+			try { process.kill(this.rootPid, 'SIGKILL'); } catch {}
+			return;
+		}
+		this.refresh();
+		const table = nativeProcTable();
+		for (const [pid, startTicks] of this.processes) {
+			if (table.get(pid)?.startTicks !== startTicks) continue;
+			try { process.kill(pid, 'SIGKILL'); } catch {}
+		}
+	}
+
+	private remember(identity: NativeProcIdentity): void {
+		this.processes.set(identity.pid, identity.startTicks);
+		if (identity.pid !== this.rootPid && identity.session === identity.pid) {
+			this.escapedSessions.set(identity.session, identity.startTicks);
+		}
+	}
+}
+
+function nativeProcIdentity(pid: number): NativeProcIdentity | null {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+		const separator = stat.lastIndexOf(') ');
+		if (separator < 0) return null;
+		const fields = stat.slice(separator + 2).trim().split(/\s+/);
+		const parent = Number(fields[1]);
+		const group = Number(fields[2]);
+		const session = Number(fields[3]);
+		const startTicks = fields[19];
+		if (!Number.isSafeInteger(parent) || !Number.isSafeInteger(group) || !Number.isSafeInteger(session) || !startTicks) {
+			return null;
+		}
+		return { pid, parent, group, session, startTicks };
+	} catch {
+		return null;
+	}
+}
+
+function nativeProcHasOwner(pid: number, ownerMarker: string): boolean {
+	try {
+		const expected = `YAMPDF_AUX_OWNER=${ownerMarker}`;
+		return readFileSync(`/proc/${pid}/environ`, 'utf8').split('\0').includes(expected);
+	} catch {
+		return false;
+	}
+}
+
+function nativeProcTable(): Map<number, NativeProcIdentity> {
+	const table = new Map<number, NativeProcIdentity>();
+	try {
+		for (const name of readdirSync('/proc')) {
+			if (!/^\d+$/.test(name)) continue;
+			const pid = Number(name);
+			const identity = nativeProcIdentity(pid);
+			if (identity) table.set(pid, identity);
+		}
+	} catch {}
+	return table;
+}
+
+function auxiliaryUnavailable(operation: string, message: string): NativeError {
+	return new NativeError({ ok: false, code: 'ENGINE_UNAVAILABLE', operation, message });
+}
+
+function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise<NativeAuxiliaryMonitorResult> {
+	return new Promise((resolve) => {
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+		let stdoutBytes = 0;
+		let stderrBytes = 0;
+		let timedOut = false;
+		let overflow: 'stdout' | 'stderr' | null = null;
+		let cleanupFailed = false;
+		let startError: string | null = null;
+		let exitCode: number | null = null;
+		let signal: string | null = null;
+		let settled = false;
+		let cancelling = false;
+		let trackingTimer: ReturnType<typeof setInterval> | undefined;
+		let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+		let exitGraceTimer: ReturnType<typeof setTimeout> | undefined;
+		let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+		let child;
+		try {
+			child = spawn(request.program, request.args, {
+				cwd: request.cwd,
+				env: { ...process.env, YAMPDF_AUX_OWNER: request.ownerMarker },
+				detached: process.platform !== 'win32',
+				stdio: ['pipe', 'pipe', 'pipe'],
+				windowsHide: true,
+			});
+		} catch (error) {
+			resolve({
+				stdoutBase64: '',
+				stderrBase64: '',
+				exitCode: null,
+				signal: null,
+				timedOut: false,
+				overflow: null,
+				cleanupFailed: false,
+				startError: error instanceof Error ? error.message : String(error),
+				monitorError: null,
+			});
+			return;
+		}
+		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid, request.ownerMarker);
+		const destroyPipes = () => {
+			child.stdin.destroy();
+			child.stdout.destroy();
+			child.stderr.destroy();
+		};
+		const finish = () => {
+			if (settled) return;
+			settled = true;
+			if (trackingTimer) clearInterval(trackingTimer);
+			if (deadlineTimer) clearTimeout(deadlineTimer);
+			if (exitGraceTimer) clearTimeout(exitGraceTimer);
+			if (cleanupTimer) clearTimeout(cleanupTimer);
+			process.removeListener('SIGTERM', terminateFromMonitorSignal);
+			process.removeListener('SIGINT', terminateFromMonitorSignal);
+			resolve({
+				stdoutBase64: Buffer.concat(stdoutChunks).toString('base64'),
+				stderrBase64: Buffer.concat(stderrChunks).toString('base64'),
+				exitCode,
+				signal,
+				timedOut,
+				overflow,
+				cleanupFailed,
+				startError,
+				monitorError: null,
+			});
+		};
+		const cancel = (reason: 'timeout' | 'stdout' | 'stderr' | 'start') => {
+			if (cancelling || settled) return;
+			cancelling = true;
+			timedOut = reason === 'timeout';
+			if (reason === 'stdout' || reason === 'stderr') overflow = reason;
+			if (trackingTimer) clearInterval(trackingTimer);
+			if (deadlineTimer) clearTimeout(deadlineTimer);
+			if (exitGraceTimer) clearTimeout(exitGraceTimer);
+			ownedTree?.terminate();
+			try { child.kill('SIGKILL'); } catch {}
+			destroyPipes();
+			child.unref();
+			let sweep = 0;
+			const finishAfterCleanup = () => {
+				ownedTree?.terminate();
+				sweep += 1;
+				if (sweep >= NATIVE_AUX_CLEANUP_SWEEP_COUNT) finish();
+				else cleanupTimer = setTimeout(finishAfterCleanup, NATIVE_AUX_PROCESS_SWEEP_MS);
+			};
+			finishAfterCleanup();
+		};
+		function terminateFromMonitorSignal() {
+			cancel('timeout');
+		}
+		process.once('SIGTERM', terminateFromMonitorSignal);
+		process.once('SIGINT', terminateFromMonitorSignal);
+		child.stdout.on('data', (chunk: Buffer) => {
+			const remaining = request.outputBytes - stdoutBytes;
+			const kept = chunk.subarray(0, Math.max(0, remaining));
+			if (kept.byteLength > 0) stdoutChunks.push(Buffer.from(kept));
+			stdoutBytes += kept.byteLength;
+			if (chunk.byteLength > Math.max(0, remaining)) cancel('stdout');
+		});
+		child.stderr.on('data', (chunk: Buffer) => {
+			const remaining = request.outputBytes - stderrBytes;
+			const kept = chunk.subarray(0, Math.max(0, remaining));
+			if (kept.byteLength > 0) stderrChunks.push(Buffer.from(kept));
+			stderrBytes += kept.byteLength;
+			if (chunk.byteLength > Math.max(0, remaining)) cancel('stderr');
+		});
+		child.on('error', (error) => {
+			startError = error.message;
+			cancel('start');
+		});
+		child.on('exit', (code, receivedSignal) => {
+			exitCode = code;
+			signal = receivedSignal;
+			if (cancelling) return;
+			let sweep = 0;
+			const finishAfterExit = () => {
+				if (settled || cancelling) return;
+				ownedTree?.terminate();
+				sweep += 1;
+				if (sweep >= NATIVE_AUX_EXIT_SWEEP_COUNT) {
+					cleanupFailed = true;
+					destroyPipes();
+					finish();
+					return;
+				}
+				exitGraceTimer = setTimeout(finishAfterExit, NATIVE_AUX_PROCESS_SWEEP_MS);
+			};
+			finishAfterExit();
+		});
+		child.on('close', (code, receivedSignal) => {
+			exitCode = code;
+			signal = receivedSignal;
+			ownedTree?.terminate();
+			if (!cancelling) finish();
+		});
+		child.stdin.on('error', () => {});
+		child.stdin.end(Buffer.from(request.inputBase64, 'base64'));
+		trackingTimer = setInterval(() => ownedTree?.refresh(), NATIVE_AUX_PROCESS_SWEEP_MS);
+		deadlineTimer = setTimeout(() => cancel('timeout'), request.timeoutMs);
+	});
+}
+
+async function runNativeAuxiliaryMonitor(): Promise<void> {
+	const request = JSON.parse(await Bun.stdin.text()) as NativeAuxiliaryMonitorRequest;
+	const result = await monitorNativeAuxiliary(request);
+	process.stdout.write(JSON.stringify(result));
+}
+
+export function runNativeAuxiliary(
+	operation: string,
+	program: string,
+	args: string[],
+	options: NativeAuxiliaryOptions,
+): { stdout: Buffer; stderr: Buffer } {
+	const label = operation.replaceAll('.', ' ');
+	const timeoutMs = Math.max(1, Math.floor(options.timeoutMs));
+	const outputBytes = Math.max(1, Math.floor(options.outputBytes ?? NATIVE_AUX_OUTPUT_BYTES));
+	const request: NativeAuxiliaryMonitorRequest = {
+		program,
+		args,
+		cwd: options.cwd ?? ROOT,
+		inputBase64: Buffer.from(options.input ?? '').toString('base64'),
+		timeoutMs,
+		outputBytes,
+		ownerMarker: randomUUID(),
+	};
+	const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
+		cwd: ROOT,
+		input: JSON.stringify(request),
+		env: process.env,
+		encoding: null,
+		maxBuffer: outputBytes * 4 + 64 * 1024,
+		timeout: timeoutMs + NATIVE_AUX_TIMEOUT_GRACE_MS,
+		killSignal: 'SIGTERM',
+		stdio: ['pipe', 'pipe', 'pipe'],
+	});
+	const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
+	if (errorCode === 'ENOBUFS') {
+		throw auxiliaryUnavailable(operation, `${label} output exceeded ${outputBytes} bytes`);
+	}
+	if (errorCode === 'ETIMEDOUT') {
+		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
+	}
+	if (result.error || result.status !== 0 || !result.stdout) {
+		throw auxiliaryUnavailable(operation, `${label} monitor could not start`);
+	}
+	let monitored: NativeAuxiliaryMonitorResult;
+	try {
+		monitored = JSON.parse(Buffer.from(result.stdout).toString('utf8')) as NativeAuxiliaryMonitorResult;
+	} catch {
+		throw auxiliaryUnavailable(operation, `${label} monitor returned invalid output`);
+	}
+	if (monitored.monitorError) {
+		throw auxiliaryUnavailable(operation, `${label} monitor failed`);
+	}
+	if (monitored.overflow === 'stdout') {
+		throw auxiliaryUnavailable(operation, `${label} stdout exceeded ${outputBytes} bytes`);
+	}
+	if (monitored.overflow === 'stderr') {
+		throw auxiliaryUnavailable(operation, `${label} stderr exceeded ${outputBytes} bytes`);
+	}
+	if (monitored.timedOut) {
+		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
+	}
+	if (monitored.cleanupFailed) {
+		throw auxiliaryUnavailable(operation, `${label} left process pipes open after exit`);
+	}
+	if (monitored.startError) {
+		throw auxiliaryUnavailable(operation, `${label} could not start`);
+	}
+	if (monitored.exitCode !== 0) {
+		throw auxiliaryUnavailable(operation, `${label} exited unsuccessfully`);
+	}
+	return {
+		stdout: Buffer.from(monitored.stdoutBase64, 'base64'),
+		stderr: Buffer.from(monitored.stderrBase64, 'base64'),
+	};
+}
+
+if (import.meta.main && process.argv[2] === NATIVE_AUX_MONITOR_FLAG) {
+	void runNativeAuxiliaryMonitor().catch((error) => {
+		const result: NativeAuxiliaryMonitorResult = {
+			stdoutBase64: '',
+			stderrBase64: '',
+			exitCode: null,
+			signal: null,
+			timedOut: false,
+			overflow: null,
+			cleanupFailed: false,
+			startError: null,
+			monitorError: error instanceof Error ? error.message : String(error),
+		};
+		process.stdout.write(JSON.stringify(result));
+	});
+}
+
+type Lib = ReturnType<typeof load>;
+let cached: Lib | null = null;
+
+function load(path: string) {
+	return dlopen(path, {
+		yampdf_render_json: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
+		yampdf_free: { args: [FFIType.ptr, FFIType.u64], returns: FFIType.void },
+		yampdf_version: { args: [], returns: FFIType.cstring },
+	});
+}
+
+function configuredTimeout(variable: string, fallbackMs: number): number {
+	const configured = Number.parseInt(process.env[variable] ?? '', 10);
+	return Number.isFinite(configured) && configured > 0
+		? Math.min(configured, fallbackMs)
+		: fallbackMs;
+}
+
+/** Build the native core if missing; returns the loaded library. */
+export function ensureNative(): Lib {
+	if (!existsSync(LIB)) {
+		runNativeAuxiliary('native.build', 'cargo', ['build', '--release'], {
+			cwd: CRATE,
+			timeoutMs: configuredTimeout('YAMPDF_NATIVE_BUILD_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
+			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
+		});
+		if (!existsSync(LIB)) {
+			throw auxiliaryUnavailable('native.build', 'native build did not produce the core library');
+		}
+	}
+	if (!cached) cached = load(LIB);
+	return cached;
+}
+
+export function nativeVersion(): string {
+	return String(ensureNative().symbols.yampdf_version());
+}
+
+function operationOf(job: unknown): string | null {
+	if (!job || typeof job !== 'object' || Array.isArray(job)) return null;
+	const operation = (job as Record<string, unknown>).operation;
+	return typeof operation === 'string' ? operation : null;
+}
+
+function assertRenderPrerequisites(job: unknown): void {
+	const operation = operationOf(job);
+	if (operation !== 'render' && operation !== 'renderBatch' && operation !== 'repeat') return;
+	ensureWorker();
+	for (const variable of ['YAMPDF_ENGINE', 'YAMPDF_CHROME']) {
+		const override = process.env[variable];
+		if (override === undefined) continue;
+		if (!existsSync(override)) {
+			throw auxiliaryUnavailable('engine.status', `${variable} points at a path that does not exist`);
+		}
+		return;
+	}
+	const status = nativeEngineStatus();
+	if (!status.available || status.state !== 'verified') {
+		const code = status.state === 'corrupted' || status.state === 'revoked'
+			? 'SECURITY_POLICY'
+			: 'ENGINE_UNAVAILABLE';
+		throw new NativeError({
+			ok: false,
+			code,
+			operation: 'engine.status',
+			message: `engine status is ${status.state}`,
+		});
+	}
+}
+
+/** Execute ANY neutral contract job through the Rust core → PDF bytes. */
+export function nativeExecute(job: unknown): Buffer {
+	const lib = ensureNative();
+	assertRenderPrerequisites(job);
+	const jb = Buffer.from(JSON.stringify(job) + '\0');
+	const op = new BigUint64Array(1), ol = new BigUint64Array(1), oj = new BigUint64Array(1);
+	const rc = lib.symbols.yampdf_render_json(ptr(jb), null, ptr(op), ptr(ol), ptr(oj));
+	if (rc === 0) {
+		const p = Number(op[0]), len = Number(ol[0]);
+		const buf = Buffer.allocUnsafe(len);
+		for (let i = 0; i < len; i++) buf[i] = read.u8(p, i);
+		lib.symbols.yampdf_free(p as unknown as null, len);
+		return buf;
+	}
+	const jp = Number(oj[0]);
+	const d = JSON.parse(new CString(jp).toString()) as NativeDiagnostic;
+	lib.symbols.yampdf_free(jp as unknown as null, 0);
+	throw new NativeError(d);
+}
+
+/** Inspect is a PDF op: the native worker binary (framed protocol) runs it
+ * in-process via lopdf — no qpdf/Docker in the preview. */
+const WORKER = join(CRATE, 'target/release/yampdf-worker');
+let workerReady = false;
+
+interface WorkerFrameHeader {
+	ok: boolean;
+	code?: string;
+	operation?: string;
+	message?: string;
+	payloadLength?: number;
+}
+
+function workerFrame(stdout: Buffer, operation: string): { header: WorkerFrameHeader; payload: Buffer } {
+	if (stdout.byteLength < 4) {
+		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned no frame header`);
+	}
+	const headerLength = stdout.readUInt32BE(0);
+	const headerEnd = 4 + headerLength;
+	if (!Number.isSafeInteger(headerEnd) || headerEnd > stdout.byteLength) {
+		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame header`);
+	}
+	let header: WorkerFrameHeader;
+	try {
+		header = JSON.parse(stdout.subarray(4, headerEnd).toString('utf8')) as WorkerFrameHeader;
+	} catch {
+		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned an invalid frame header`);
+	}
+	const payloadLength = header.payloadLength ?? 0;
+	const frameEnd = headerEnd + payloadLength;
+	if (!Number.isSafeInteger(payloadLength) || payloadLength < 0 || frameEnd !== stdout.byteLength) {
+		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame payload`);
+	}
+	return { header, payload: stdout.subarray(headerEnd, frameEnd) };
+}
+
+function ensureWorker(): void {
+	if (!existsSync(WORKER)) {
+		runNativeAuxiliary('worker.build', 'cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
+			cwd: CRATE,
+			timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
+			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
+		});
+		if (!existsSync(WORKER)) throw auxiliaryUnavailable('worker.build', 'worker build did not produce the worker binary');
+	}
+	if (workerReady) return;
+	const probe = runNativeAuxiliary('worker.resolve', WORKER, [], {
+		cwd: ROOT,
+		input: JSON.stringify({ contractVersion: 0, operation: 'inspect', inputs: [] }),
+		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
+	});
+	const { header } = workerFrame(probe.stdout, 'worker.resolve');
+	if (header.ok !== false || header.code !== 'INVALID_INPUT' || header.operation !== 'inspect') {
+		throw auxiliaryUnavailable('worker.resolve', 'worker resolve returned an invalid response');
+	}
+	workerReady = true;
+}
+
+export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
+	ensureNative();
+	ensureWorker();
+	const job = { contractVersion: 0, operation: 'inspect', inputs: [pdfPath] };
+	const result = runNativeAuxiliary('worker.inspect', WORKER, [], {
+		cwd: ROOT,
+		input: JSON.stringify(job),
+		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
+	});
+	const { header, payload } = workerFrame(result.stdout, 'worker.inspect');
+	if (!header.ok) {
+		throw new NativeError({
+			ok: false,
+			code: header.code ?? 'IO_ERROR',
+			operation: header.operation ?? 'inspect',
+			message: header.message ?? '',
+		});
+	}
+	try {
+		return JSON.parse(payload.toString('utf8'));
+	} catch {
+		throw auxiliaryUnavailable('worker.inspect', 'worker inspect returned invalid payload');
+	}
+}
+/** Engine status from the native Rust manager (yampdf-engine status). */
+const ENGINE_BIN = join(CRATE, 'target/release/yampdf-engine');
+export interface NativeEngineStatus {
+	available: boolean;
+	version: string | null;
+	path: string | null;
+	policy: string;
+	state: 'missing' | 'unverified' | 'verified' | 'revoked' | 'corrupted';
+}
+
+export function nativeEngineStatus(): NativeEngineStatus {
+	ensureNative();
+	if (!existsSync(ENGINE_BIN)) {
+		runNativeAuxiliary('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
+			cwd: CRATE,
+			timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_BUILD_TIMEOUT_MS),
+			outputBytes: NATIVE_BUILD_OUTPUT_BYTES,
+		});
+		if (!existsSync(ENGINE_BIN)) {
+			throw auxiliaryUnavailable('engine.build', 'engine build did not produce the engine manager binary');
+		}
+	}
+	const result = runNativeAuxiliary('engine.status', ENGINE_BIN, ['status', 'pinned'], {
+		cwd: ROOT,
+		timeoutMs: configuredTimeout('YAMPDF_NATIVE_ENGINE_STATUS_TIMEOUT_MS', NATIVE_ENGINE_STATUS_TIMEOUT_MS),
+	});
+	try {
+		const status = JSON.parse(result.stdout.toString('utf8')) as NativeEngineStatus;
+		if (!['missing', 'unverified', 'verified', 'revoked', 'corrupted'].includes(status.state)) {
+			throw new Error('unknown engine state');
+		}
+		return status;
+	} catch {
+		throw auxiliaryUnavailable('engine.status', 'engine status returned invalid JSON');
+	}
+}

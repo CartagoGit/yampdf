@@ -16,7 +16,7 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
-import { qpdfInspect } from './qpdf.helper.ts';
+import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');

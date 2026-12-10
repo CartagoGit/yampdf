@@ -7,8 +7,8 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
-import { qpdfInspect } from './qpdf.helper.ts';
-import { ensureWorker, workerCall } from './worker.helper.ts';
+import { qpdfInspect } from '../../../libs/native/qpdf.helper.ts';
+import { ensureWorker, workerCall } from '../../../libs/native/worker.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');

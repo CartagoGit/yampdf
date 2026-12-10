@@ -3,7 +3,7 @@ import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
+import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../libs/native/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';

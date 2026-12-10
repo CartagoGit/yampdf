@@ -8,8 +8,8 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
-import { qpdfInspect, qpdfMerge } from './qpdf.helper.ts';
-import { ensureWorker, workerCall, workerPdf, workerJson } from './worker.helper.ts';
+import { qpdfInspect, qpdfMerge } from '../../../libs/native/qpdf.helper.ts';
+import { ensureWorker, workerCall, workerPdf, workerJson } from '../../../libs/native/worker.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');

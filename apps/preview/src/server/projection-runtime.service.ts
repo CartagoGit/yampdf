@@ -1,7 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { nativeExecute } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute } from '../../../../libs/native/native.helper.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import type {
 	ProjectionBaseDocument,

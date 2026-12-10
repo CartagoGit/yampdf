@@ -11,9 +11,9 @@ import { fileURLToPath } from 'node:url';
 import { randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
-import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../libs/native/native.helper.ts';
 // Engine status comes from the native engine-manager bin.
-import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeEngineStatus } from '../../../../libs/native/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
