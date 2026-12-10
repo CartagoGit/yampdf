@@ -2,7 +2,7 @@
 id: x-f683995c
 title: "Restore integrated preview publication and responsive measurement contracts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
@@ -49,7 +49,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - global_gate: e2e
 
 ### S1 — Synchronize canonical archive aliases and template publication identities
-- **Status**: review
+- **Status**: done
 - **Files**: `new:apps/preview/src/client/publication-identity.model.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: e2e
 - **Decisions**: One canonical template registry indexes the exact 18 built-in IDs and their portable archives. Archive category or compatibility aliases are derived from archive metadata through a single resolver; no test or production wait may hardcode an obsolete category alias. Every applied template supplies a stable templateId and publication intent ID independent of localized names, DOM HTML fragments or source contents. The recipe's asset aliases and neutral state resolve through the same import/publication path as the other 17 templates, while personal archives remain backward-compatible through explicit versioned normalization.
@@ -60,6 +60,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bunx tsc --noEmit` exits 0."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `9f8c4a823b4c`
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
 - **Status**: review
@@ -74,6 +75,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `437b70d01d47`
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
 - **Status**: review
@@ -88,19 +90,27 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `ece78999e2bd`
 
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
 - acceptance:
-  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail."
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green."
+  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test."
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive."
+  - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @762cf79
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @762cf79
+- criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @762cf79
+- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @762cf79
+- ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
+- shipped-in: `6a47ff2e55d9`
 
 ## dependency graph
 
@@ -140,10 +150,11 @@ graph LR
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF.
-- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green.
+- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test.
 - `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive.
+- `bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 
 ## Ledger

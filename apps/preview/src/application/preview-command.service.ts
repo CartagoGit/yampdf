@@ -4,7 +4,7 @@ import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { destroyPdfRenderCache } from '../client/pdfview.ui.ts';
-import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
+import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import {
 	decodeProjectionPdf,
@@ -18,7 +18,7 @@ import {
 	type ServerProjectionPayload,
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
-import { repeatModeForState, type DocumentStateStore } from '../client/document-state.model.ts';
+import { repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences } from '../client/media.ui.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 
@@ -108,6 +108,11 @@ export class PreviewCommandService {
 		return this.finalReady;
 	}
 
+	canShowDraft(token: DocumentStateToken): boolean {
+		const state = this.dependencies.documentState;
+		return this.finalController === null && state.isCurrent(token) && !state.hasFinalFor(token);
+	}
+
 	cancelPendingProjection(): void {
 		this.projectionController?.abort();
 		this.projectionController = null;
@@ -192,50 +197,35 @@ export class PreviewCommandService {
 			}
 			if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', this.dependencies.language()));
 			if (!this.isNeutralJob(finalJob)) throw new Error(t('previewBlocked', this.dependencies.language()));
-			let prepared = null as Awaited<ReturnType<PdfViewerController['prepare']>>;
-			let lastPreparationError: unknown;
-			for (let attempt = 0; attempt < 3; attempt++) {
-				try {
-					prepared = await this.dependencies.pdfViewer.prepare({
-						pdf: renderedPdf,
-						info: finalInfo,
-						publicationId: `stage:${stagedToken}`,
-					});
-				} catch (error) {
-					lastPreparationError = error;
-					pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
-					const pdfWorker = pdfjs.PDFWorker as typeof pdfjs.PDFWorker & {
-						_setupFakeWorkerGlobal: Promise<unknown>;
-					};
-					const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
-					Object.defineProperty(pdfWorker, '_setupFakeWorkerGlobal', {
-						value: workerModule.then((module) => module.WorkerMessageHandler),
-						configurable: true,
-						writable: false,
-					});
-					await destroyPdfRenderCache();
-				}
-				if (prepared
-					|| !this.dependencies.documentState.isCurrent(token)
-					|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())) break;
-			}
-			if (!this.dependencies.documentState.isCurrent(token)
-				|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())) return;
-			if (!prepared) {
-				throw lastPreparationError instanceof Error
-					? lastPreparationError
-					: new Error(t('previewBlocked', this.dependencies.language()));
-			}
+			const isCurrent = () => this.dependencies.documentState.isCurrent(token)
+				&& this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity());
+			const stagedViewer = await this.prepareFinalViewer({
+				pdf: renderedPdf,
+				info: finalInfo,
+				publicationId: `stage:${stagedToken}`,
+			}, isCurrent);
+			if (!stagedViewer || !isCurrent()) return;
+
 			const committed = await this.commitStagedPdf(stagedToken, publicationIdentity, controller.signal);
 			const committedPdf = await this.verifyCommittedPdf(committed, publicationIdentity, renderedPdf, controller.signal);
-			if (!committedPdf
-				|| !this.dependencies.documentState.isCurrent(token)
-				|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())
-				|| !this.dependencies.pdfViewer.publish({
-					...prepared,
+			if (!isCurrent()) return;
+			if (!committedPdf) throw new Error(t('previewBlocked', this.dependencies.language()));
+			this.dependencies.cancelAutoPreview();
+			this.cancelPendingProjection();
+			const publicationId = committed.generation.publicationId;
+			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId })) {
+				// Resizing can invalidate a raster while the server verifies the
+				// staged bytes. Repaint this same generation at the current size.
+				const refreshed = await this.prepareFinalViewer({
 					pdf: committedPdf,
-					publicationId: committed.generation.publicationId,
-				})) return;
+					info: committed.info,
+					publicationId,
+				}, isCurrent);
+				if (!refreshed || !isCurrent()) return;
+				if (!this.dependencies.pdfViewer.publish(refreshed)) {
+					throw new Error(t('previewBlocked', this.dependencies.language()));
+				}
+			}
 			this.finalPdf = committedPdf.slice(0);
 			this.finalReady = true;
 			const publication = this.dependencies.documentState.publishFinal(token, {
@@ -388,17 +378,17 @@ export class PreviewCommandService {
 		this.projectionController?.abort();
 		const token = this.dependencies.documentState.capture();
 		const payload = await this.serverProjectionPayload(false);
-		if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
+		if (!payload || !this.canShowDraft(token)) return;
 		const controller = new AbortController();
 		this.projectionController = controller;
 		this.runButton.disabled = true;
 		this.dependencies.setCodeState('previewUpdating', 'busy');
 		try {
 			const response = await runServerProjection(payload, controller.signal);
-			if (!this.dependencies.documentState.isCurrent(token)) return;
+			if (this.projectionController !== controller || !this.canShowDraft(token)) return;
 			this.dependencies.pdfViewer.setPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
 			await this.dependencies.pdfViewer.render();
-			if (!this.dependencies.documentState.isCurrent(token)) return;
+			if (this.projectionController !== controller || !this.canShowDraft(token)) return;
 			this.dependencies.pdfViewer.setEnabled(true, this.finalReady);
 			this.dependencies.setCodeState('previewApplied', 'ok');
 			this.dependencies.setStatus('previewApplied', 'ok');
@@ -496,6 +486,31 @@ export class PreviewCommandService {
 			};
 		}
 		return { ...base, contractVersion: 0, operation: 'render' };
+	}
+
+	private async prepareFinalViewer(candidate: ViewerCandidate, isCurrent: () => boolean) {
+		let preparationError: unknown;
+		for (let attempt = 0; attempt < 3 && isCurrent(); attempt++) {
+			try {
+				const prepared = await this.dependencies.pdfViewer.prepare(candidate);
+				if (prepared) return prepared;
+			} catch (error) {
+				if (!isCurrent()) return null;
+				preparationError = error;
+				pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+				const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
+				Object.defineProperty(pdfjs.PDFWorker, '_setupFakeWorkerGlobal', {
+					value: workerModule.then((module) => module.WorkerMessageHandler),
+					configurable: true,
+					writable: false,
+				});
+				await destroyPdfRenderCache();
+			}
+		}
+		if (!isCurrent()) return null;
+		throw preparationError instanceof Error
+			? preparationError
+			: new Error(t('previewBlocked', this.dependencies.language()));
 	}
 
 	private async commitStagedPdf(
