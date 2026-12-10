@@ -48,7 +48,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - global_gate: e2e
 
 ### S1 — Define cumulative surface certification and synthetic history fixtures
-- **Status**: review
+- **Status**: done
 - **Files**: `new:tools/scripts/ci/certification.service.ts`, `new:tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one pure certification model with an append-only per-surface record keyed by source SHA and successful job result. Resolve the base as the nearest ancestor whose required surface entries are complete; classify the full selected diff from that SHA through the candidate HEAD. Missing, malformed, unrelated, cancelled or failed evidence is not inherited. A candidate may advance a surface only when every selected job for that surface succeeded for the exact candidate content; the aggregate record stores the candidate SHA, surface, source run, covered commits and required job names. Synthetic fixtures live beside the model and contain explicit Git DAGs plus workflow-result sequences; production code never infers success from prose or mere job presence.
