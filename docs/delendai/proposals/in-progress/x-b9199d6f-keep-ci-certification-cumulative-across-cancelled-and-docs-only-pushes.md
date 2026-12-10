@@ -63,7 +63,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 ### S2 — Retain certification records and refuse incomplete cumulative green runs
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `new:tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The workflow loads the latest complete certification record per surface before classifying the effective diff, includes all commits from the retained SHA through HEAD, and writes a new append-only record only after the same-run aggregate confirms every selected surface succeeded. Cancellation remains legal, but cancellation cannot advance or erase certification. A retained record may be unavailable only when the workflow reruns the complete selected set; missing record access therefore produces conservative selection, never a green shortcut. The workflow audit uses synthetic job/workflow fixtures and negative mutations to prove selected, cancelled and skipped jobs remain distinguishable. Runtime readiness is part of that same workflow contract: the one `yampdf-toolbox` image is built in `preview-suite` before any preview test command that can execute server projections, including the existing `bun test apps/preview/tests/` suite. The audit proves both step order and a negative mutation that removes the build step; that mutation must fail and name `preview-suite` so a fresh runner cannot report an apparently green preview suite without the required server-projection runtime.
 - acceptance:
