@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { isAbsolute, join, relative, resolve } from 'node:path';
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
 	PROJECTION_BOUNDARY_POLICY,
@@ -109,8 +109,47 @@ function projectionScriptName(scriptPath: string): string {
 }
 
 function pathContains(root: string, candidate: string): boolean {
-	const offset = relative(resolve(root), resolve(candidate));
+	const offset = relative(root, candidate);
 	return offset === '' || (!offset.startsWith('..') && !isAbsolute(offset));
+}
+
+function canonicalDirectory(path: string, message: string): string {
+	try {
+		const canonicalPath = realpathSync(path);
+		if (!statSync(canonicalPath).isDirectory()) throw new Error('not a directory');
+		return canonicalPath;
+	} catch (error) {
+		if (error instanceof ProjectionRuntimeError) throw error;
+		throw projectionError('IO_ERROR', message);
+	}
+}
+
+function canonicalTemporaryRoot(path: string): string {
+	let candidate = resolve(path);
+	while (true) {
+		try {
+			const canonicalPath = realpathSync(candidate);
+			if (!statSync(canonicalPath).isDirectory()) {
+				throw projectionError('IO_ERROR', 'Projection temporary root must be a directory');
+			}
+			return canonicalPath;
+		} catch (error) {
+			if (error instanceof ProjectionRuntimeError) throw error;
+			const code = (error as NodeJS.ErrnoException).code;
+			if (code !== 'ENOENT' && code !== 'ENOTDIR') {
+				throw projectionError('IO_ERROR', 'Projection temporary root is unavailable');
+			}
+			const parent = dirname(candidate);
+			if (parent === candidate) throw projectionError('IO_ERROR', 'Projection temporary root has no existing ancestor');
+			candidate = parent;
+		}
+	}
+}
+
+function assertOutsideRepository(repositoryPath: string, candidatePath: string): void {
+	if (pathContains(repositoryPath, candidatePath)) {
+		throw projectionError('IO_ERROR', 'Projection run directory must be outside the repository');
+	}
 }
 
 function spawnEnvironment(environment: ProjectionContainerPlan['environment']): Record<string, string> {
@@ -145,14 +184,24 @@ export async function withProjectionRunDirectory<T>(
 	repositoryPath: string,
 	callback: (runDirectory: string) => Promise<T>,
 ): Promise<T> {
-	const runDirectory = mkdtempSync(join(tmpdir(), 'yampdf-projection-'));
-	chmodSync(runDirectory, PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
-	if (pathContains(repositoryPath, runDirectory)) {
-		rmSync(runDirectory, { recursive: true, force: true });
-		throw projectionError('IO_ERROR', 'Projection run directory must be outside the repository');
+	const canonicalRepository = canonicalDirectory(repositoryPath, 'Projection repository path is unavailable');
+	const temporaryRoot = canonicalTemporaryRoot(tmpdir());
+	assertOutsideRepository(canonicalRepository, temporaryRoot);
+	let runDirectory: string;
+	try {
+		runDirectory = mkdtempSync(join(temporaryRoot, 'yampdf-projection-'));
+	} catch {
+		throw projectionError('IO_ERROR', 'Projection run directory could not be created');
 	}
 	try {
-		return await callback(runDirectory);
+		try {
+			chmodSync(runDirectory, PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
+		} catch {
+			throw projectionError('IO_ERROR', 'Projection run directory could not be secured');
+		}
+		const canonicalRunDirectory = canonicalDirectory(runDirectory, 'Projection run directory is unavailable');
+		assertOutsideRepository(canonicalRepository, canonicalRunDirectory);
+		return await callback(canonicalRunDirectory);
 	} finally {
 		rmSync(runDirectory, { recursive: true, force: true });
 	}
