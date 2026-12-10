@@ -719,9 +719,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				return session && session.generation.publicationId !== beforePublication
 					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
 			}, 30000);
-			const ratioBeforeFit = byId('pages').dataset.zoomRatio;
+			byId('zoomLevel').value = '800%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('pages').dataset.zoomRatio === '8');
 			byId('fitWidth').click();
-			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeFit);
+			await wait(() => Number(byId('pages').dataset.zoomRatio) < 8);
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
