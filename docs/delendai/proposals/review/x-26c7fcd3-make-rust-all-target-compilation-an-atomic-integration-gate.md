@@ -45,13 +45,15 @@ Running only selected integration tests does not protect dormant test targets fr
 
 ### S2 — Make all-target compilation an enforced PR and local gate
 - **Status**: pending
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`, `delendai.config.json`, `docs/delendai/PROJECT-POLICY.md`, `new:tools/scripts/ci/rust-all-targets.script.ts`, `new:tools/scripts/ci/rust-all-targets.spec.ts`
 - **Gate**: e2e
-- **Decisions**: none
+- **Decisions**: Keep the existing core CI prerequisite. Add a Delendai matrix step that runs Cargo in the exact landing candidate. When a certified-worktree merge and its first parent are available, classify their complete changed-path delta without rename folding; run all targets for Rust, toolchain and gate inputs. Missing or ambiguous context runs all targets conservatively. Reuse an ignored, dedicated Cargo check target directory from the shared Git checkout.
 - acceptance:
-  - "`bun test tools/scripts/ci/workflows.script.ts --bail` proves the core workflow runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before expensive core tests."
-  - "`bun run validate` exits 0 and documents the all-target gate in the relevant quality policy."
-  - "`bunx tsc --noEmit` exits 0 for the workflow audit changes."
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and proves core CI runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before core tests."
+  - "`bun tools/scripts/ci/rust-all-targets.script.ts` exits 0 after compiling every Rust target in the current tree and propagates a failing Cargo verdict."
+  - "`bun test tools/scripts/ci/rust-all-targets.spec.ts --bail` proves Rust, toolchain, fixture and gate changes select Cargo, docs-only changes skip Cargo in a Delendai merge candidate, and missing evidence requires Cargo."
+  - "`delendai validate` exits 0 and records the real Rust compile gate in the declared validation matrix."
+  - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":20062,"agent":"mai-code-2","at":"2026-12-10T21:05:25.062Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S2/rust-all-target-ci-gate","wallMs":20062}
 - shipped-in: `d639f1d8f7e2`
 
@@ -60,9 +62,11 @@ Running only selected integration tests does not protect dormant test targets fr
 - `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
 - `cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural.
 - `cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default.
-- `bun test tools/scripts/ci/workflows.script.ts --bail` proves the core workflow runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before expensive core tests.
-- `bun run validate` exits 0 and documents the all-target gate in the relevant quality policy.
-- `bunx tsc --noEmit` exits 0 for the workflow audit changes.
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and proves core CI runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before core tests.
+- `bun tools/scripts/ci/rust-all-targets.script.ts` exits 0 after compiling every Rust target in the current tree and propagates a failing Cargo verdict.
+- `bun test tools/scripts/ci/rust-all-targets.spec.ts --bail` proves Rust, toolchain, fixture and gate changes select Cargo, docs-only changes skip Cargo in a Delendai merge candidate, and missing evidence requires Cargo.
+- `delendai validate` exits 0 and records the real Rust compile gate in the declared validation matrix.
+- `bunx tsc --noEmit` exits 0.
 
 ## Ledger
 
