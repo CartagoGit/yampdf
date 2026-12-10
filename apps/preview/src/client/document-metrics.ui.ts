@@ -140,3 +140,38 @@ export function formatRenderDuration(elapsedMs: number): string {
 	const seconds = decimalSeconds(remainingMilliseconds);
 	return seconds === '0' ? `${minutes} min` : `${minutes} min ${seconds} s`;
 }
+
+const MEASUREMENT_RAIL_TRANSITION_MS = 300;
+const measurementRailCollapseTimers = new WeakMap<HTMLElement, number>();
+
+export function toggleMeasurementRail(command: HTMLButtonElement): void {
+	const resultBody = command.closest<HTMLElement>('.result-body');
+	const railId = command.getAttribute('aria-controls');
+	const rail = railId ? document.getElementById(railId) : null;
+	if (!resultBody || !rail) return;
+
+	const expanded = command.getAttribute('aria-expanded') !== 'true';
+	const retainedFocus = document.activeElement === command;
+	const pendingCollapse = measurementRailCollapseTimers.get(resultBody);
+	if (pendingCollapse !== undefined) {
+		window.clearTimeout(pendingCollapse);
+		measurementRailCollapseTimers.delete(resultBody);
+	}
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	resultBody.dataset.measurementRail = expanded
+		? 'expanded'
+		: reduceMotion ? 'collapsed' : 'collapsing';
+	command.setAttribute('aria-expanded', String(expanded));
+	rail.setAttribute('aria-hidden', String(!expanded));
+	rail.tabIndex = expanded ? 0 : -1;
+	if (!expanded && !reduceMotion) {
+		const timer = window.setTimeout(() => {
+			measurementRailCollapseTimers.delete(resultBody);
+			if (resultBody.dataset.measurementRail === 'collapsing') {
+				resultBody.dataset.measurementRail = 'collapsed';
+			}
+		}, MEASUREMENT_RAIL_TRANSITION_MS);
+		measurementRailCollapseTimers.set(resultBody, timer);
+	}
+	if (retainedFocus) command.focus({ preventScroll: true });
+}
