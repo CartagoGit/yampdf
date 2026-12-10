@@ -1,0 +1,179 @@
+export interface PageBoxMillimeters {
+	readonly w: number;
+	readonly h: number;
+	readonly rotation?: number;
+}
+
+export type PageMeasurementLabel =
+	| { readonly kind: 'page'; readonly firstPage: number; readonly lastPage: number }
+	| { readonly kind: 'range'; readonly firstPage: number; readonly lastPage: number };
+
+export interface PageMeasurementRange {
+	readonly firstPage: number;
+	readonly lastPage: number;
+	readonly pageCount: number;
+	readonly widthMm: number;
+	readonly heightMm: number;
+	readonly rotationDegrees: number;
+	readonly label: PageMeasurementLabel;
+}
+
+export interface GroupedPageMeasurements {
+	readonly totalPages: number;
+	readonly ranges: readonly PageMeasurementRange[];
+}
+
+export type DocumentProtectionStatus = 'protected' | 'unprotected' | 'unknown';
+
+export interface DocumentProtectionMetadata {
+	readonly status: DocumentProtectionStatus;
+	readonly labelKey: 'documentProtection';
+	readonly explanationKey:
+		| 'documentProtectionProtected'
+		| 'documentProtectionUnprotected'
+		| 'documentProtectionUnknown';
+	readonly hasExplanation: true;
+}
+
+export interface GenerationMetadata {
+	readonly byteLength: number;
+	readonly humanByteLength: string;
+	readonly renderDurationMs: number;
+	readonly revision: number;
+	readonly publicationId: string;
+	readonly pdfSha256?: string;
+	readonly sourceSha256?: string;
+}
+
+function displayedMillimeters(value: number): number {
+	if (!Number.isFinite(value) || value <= 0) throw new TypeError('Page dimensions must be positive finite numbers');
+	return Number(value.toFixed(2));
+}
+
+function displayedRotation(value: number | undefined): number {
+	if (value === undefined) return 0;
+	if (!Number.isFinite(value)) throw new TypeError('Page rotation must be finite');
+	return ((value % 360) + 360) % 360;
+}
+
+function measurementLabel(firstPage: number, lastPage: number): PageMeasurementLabel {
+	return firstPage === lastPage
+		? { kind: 'page', firstPage, lastPage }
+		: { kind: 'range', firstPage, lastPage };
+}
+
+export function groupPageMeasurements(boxesMm: readonly PageBoxMillimeters[]): GroupedPageMeasurements {
+	const ranges: PageMeasurementRange[] = [];
+
+	for (const [index, box] of boxesMm.entries()) {
+		const widthMm = displayedMillimeters(box.w);
+		const heightMm = displayedMillimeters(box.h);
+		const rotationDegrees = displayedRotation(box.rotation);
+		const page = index + 1;
+		const previous = ranges.at(-1);
+
+		if (previous
+			&& previous.widthMm === widthMm
+			&& previous.heightMm === heightMm
+			&& previous.rotationDegrees === rotationDegrees) {
+			ranges[ranges.length - 1] = Object.freeze({
+				...previous,
+				lastPage: page,
+				pageCount: previous.pageCount + 1,
+				label: measurementLabel(previous.firstPage, page),
+			});
+			continue;
+		}
+
+		ranges.push(Object.freeze({
+			firstPage: page,
+			lastPage: page,
+			pageCount: 1,
+			widthMm,
+			heightMm,
+			rotationDegrees,
+			label: measurementLabel(page, page),
+		}));
+	}
+
+	return Object.freeze({
+		totalPages: boxesMm.length,
+		ranges: Object.freeze(ranges),
+	});
+}
+
+export function documentProtectionMetadata(encrypted: unknown): DocumentProtectionMetadata {
+	if (encrypted === true) {
+		return Object.freeze({
+			status: 'protected',
+			labelKey: 'documentProtection',
+			explanationKey: 'documentProtectionProtected',
+			hasExplanation: true,
+		});
+	}
+	if (encrypted === false) {
+		return Object.freeze({
+			status: 'unprotected',
+			labelKey: 'documentProtection',
+			explanationKey: 'documentProtectionUnprotected',
+			hasExplanation: true,
+		});
+	}
+	return Object.freeze({
+		status: 'unknown',
+		labelKey: 'documentProtection',
+		explanationKey: 'documentProtectionUnknown',
+		hasExplanation: true,
+	});
+}
+
+function decimalSeconds(milliseconds: number): string {
+	return (milliseconds / 1000).toFixed(2).replace(/\.0+$|(?<=\.[0-9])0+$/u, '');
+}
+
+export function formatRenderDuration(elapsedMs: number): string {
+	const milliseconds = Number.isFinite(elapsedMs) ? Math.max(0, Math.round(elapsedMs)) : 0;
+	if (milliseconds < 1000) return `${milliseconds} ms`;
+	if (milliseconds < 60_000) return `${decimalSeconds(milliseconds)} s`;
+
+	const minutes = Math.floor(milliseconds / 60_000);
+	const remainingMilliseconds = milliseconds % 60_000;
+	if (remainingMilliseconds === 0) return `${minutes} min`;
+	const seconds = decimalSeconds(remainingMilliseconds);
+	return seconds === '0' ? `${minutes} min` : `${minutes} min ${seconds} s`;
+}
+
+const MEASUREMENT_RAIL_TRANSITION_MS = 300;
+const measurementRailCollapseTimers = new WeakMap<HTMLElement, number>();
+
+export function toggleMeasurementRail(command: HTMLButtonElement): void {
+	const resultBody = command.closest<HTMLElement>('.result-body');
+	const railId = command.getAttribute('aria-controls');
+	const rail = railId ? document.getElementById(railId) : null;
+	if (!resultBody || !rail) return;
+
+	const expanded = command.getAttribute('aria-expanded') !== 'true';
+	const retainedFocus = document.activeElement === command;
+	const pendingCollapse = measurementRailCollapseTimers.get(resultBody);
+	if (pendingCollapse !== undefined) {
+		window.clearTimeout(pendingCollapse);
+		measurementRailCollapseTimers.delete(resultBody);
+	}
+	const reduceMotion = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+	resultBody.dataset.measurementRail = expanded
+		? 'expanded'
+		: reduceMotion ? 'collapsed' : 'collapsing';
+	command.setAttribute('aria-expanded', String(expanded));
+	rail.setAttribute('aria-hidden', String(!expanded));
+	rail.tabIndex = expanded ? 0 : -1;
+	if (!expanded && !reduceMotion) {
+		const timer = window.setTimeout(() => {
+			measurementRailCollapseTimers.delete(resultBody);
+			if (resultBody.dataset.measurementRail === 'collapsing') {
+				resultBody.dataset.measurementRail = 'collapsed';
+			}
+		}, MEASUREMENT_RAIL_TRANSITION_MS);
+		measurementRailCollapseTimers.set(resultBody, timer);
+	}
+	if (retainedFocus) command.focus({ preventScroll: true });
+}
