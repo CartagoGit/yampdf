@@ -1,5 +1,11 @@
 import { t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
+import { formatByteSize } from '../client/file-size.ui.ts';
+import { formatRenderDuration } from '../client/document-metrics.ui.ts';
+import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
+import { destroyPdfRenderCache } from '../client/pdfview.ui.ts';
+import type { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
+import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import {
 	decodeProjectionPdf,
 	isServerProjection,
@@ -24,30 +30,322 @@ export interface PreviewCommandDependencies {
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
 	readonly setCodeState: (key: StringKey, kind: 'idle' | 'busy' | 'ok' | 'error') => void;
 	readonly cancelAutoPreview: () => void;
-	readonly setViewerPdf: (pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null, publicationId?: string) => void;
-	readonly renderViewer: () => Promise<void>;
-	readonly setViewerEnabled: (on: boolean, exportable?: boolean) => void;
-	readonly finalPdfReady: () => boolean;
+	readonly cancelProjectionValidation: () => void;
+	readonly scheduleLivePreview: () => void;
+	readonly currentRepeatMode: () => 'off' | 'count' | 'data';
+	readonly expectedPublicationIdentity: () => PublicationIdentity;
+	readonly pdfViewer: PdfViewerController;
+	readonly renderSummary: () => void;
+	readonly markMeasurementsPrevious: () => void;
+	readonly publishMeasurements: (info: PdfSessionInfo) => void;
 	readonly friendlyError: (error: unknown) => string;
 	readonly health: () => Promise<void>;
+}
+
+export interface PdfSessionInfo {
+	readonly pages: number;
+	readonly boxesMm: { readonly w: number; readonly h: number }[];
+	readonly encrypted: boolean;
+}
+
+interface SessionGeneration {
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly finalPageCount: number;
+	readonly publicationId: string;
+	readonly templateId: string | null;
+	readonly applicationIntentId: string | null;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
+}
+
+interface CommittedPublicationSnapshot {
+	readonly publicationIdentity: PublicationIdentity;
+	readonly publicationId: string;
+	readonly generationRevision: number;
+	readonly pdf: ArrayBuffer;
+	readonly byteLength: number;
+	readonly info: PdfSessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly generation: SessionGeneration;
+}
+
+interface CommittedStagedPdf {
+	readonly revision: number;
+	readonly info: PdfSessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly generation: SessionGeneration;
 }
 
 type RepeatDocument = ProjectionDocument;
 
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
+	private finalController: AbortController | null = null;
+	private finalPdf: ArrayBuffer | null = null;
+	private committedSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
+	private finalReady = false;
 	private readonly runButton: HTMLButtonElement;
+	private readonly renderButton: HTMLButtonElement;
+	private readonly renderLabel: HTMLSpanElement;
 
 	constructor(private readonly dependencies: PreviewCommandDependencies) {
 		const runButton = document.getElementById('runProjection');
-		if (!runButton) throw new Error('Missing Preview command element #runProjection');
+		const renderButton = document.getElementById('render');
+		const renderLabel = document.getElementById('renderLabel');
+		if (!runButton || !renderButton || !renderLabel) throw new Error('Missing Preview command controls');
 		this.runButton = runButton as HTMLButtonElement;
+		this.renderButton = renderButton as HTMLButtonElement;
+		this.renderLabel = renderLabel as HTMLSpanElement;
+		this.runButton.addEventListener('click', () => void this.executeProjectionDraft());
+		this.renderButton.addEventListener('click', () => void this.renderFinalDocument());
+	}
+
+	get isFinalReady(): boolean {
+		return this.finalReady;
 	}
 
 	cancelPendingProjection(): void {
 		this.projectionController?.abort();
 		this.projectionController = null;
 		this.runButton.disabled = false;
+	}
+
+	cancelPending(): void {
+		this.finalController?.abort();
+		this.finalController = null;
+		this.cancelPendingProjection();
+		this.dependencies.pdfViewer.cancelPending();
+		this.renderButton.disabled = false;
+		this.renderButton.classList.remove('is-busy');
+		this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
+	}
+
+	async renderFinalDocument(): Promise<void> {
+		this.dependencies.cancelAutoPreview();
+		this.cancelPending();
+		this.dependencies.cancelProjectionValidation();
+		this.dependencies.syncDocumentState();
+		const token = this.dependencies.documentState.capture();
+		const publicationIdentity = this.dependencies.expectedPublicationIdentity();
+		this.dependencies.setCodeState('previewUpdating', 'busy');
+		const state = this.dependencies.documentState.read();
+		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
+		const serverFinal = this.dependencies.currentRepeatMode() === 'data' && isServerProjection(runtime);
+		const job = serverFinal ? null : await this.buildRepeatJob();
+		if (!this.dependencies.documentState.isCurrent(token)) return;
+		if (!serverFinal && !job) {
+			this.dependencies.setCodeState('previewBlocked', 'error');
+			return;
+		}
+		this.dependencies.markMeasurementsPrevious();
+		this.dependencies.pdfViewer.setEnabled(this.dependencies.pdfViewer.hasPdf, this.finalReady);
+		const controller = new AbortController();
+		this.finalController = controller;
+		this.renderButton.disabled = true;
+		this.renderButton.classList.add('is-busy');
+		this.renderLabel.textContent = t('rendering', this.dependencies.language());
+		this.dependencies.setStatus('rendering', 'busy');
+		try {
+			let renderedPdf: ArrayBuffer;
+			let stagedToken: string | null = null;
+			let finalJob: unknown = job;
+			let finalInfo: PdfSessionInfo | null = null;
+			if (serverFinal) {
+				const payload = await this.serverProjectionPayload(true);
+				if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
+				const response = await runServerProjection(payload, controller.signal);
+				if (!this.dependencies.documentState.isCurrent(token)) return;
+				renderedPdf = decodeProjectionPdf(response.pdfBase64);
+				stagedToken = response.stagedToken ?? null;
+				finalJob = response.job;
+				finalInfo = response.info ?? null;
+			} else {
+				const response = await fetch('/api/render?staged=1', {
+					method: 'POST',
+					headers: { 'content-type': 'application/json' },
+					body: JSON.stringify(job),
+					signal: controller.signal,
+				});
+				if (!response.ok) {
+					const error = await response.json() as { code: string; message: string };
+					if (!this.dependencies.documentState.isCurrent(token)) return;
+					this.dependencies.setCodeState('previewBlocked', 'error');
+					this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
+					return;
+				}
+				stagedToken = response.headers.get('x-yampdf-staged-token');
+				renderedPdf = await response.arrayBuffer();
+				if (!this.dependencies.documentState.isCurrent(token)) return;
+				if (stagedToken) {
+					const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, {
+						cache: 'no-store',
+						signal: controller.signal,
+					});
+					const stagedBody = await staged.json() as { ok?: boolean; info?: PdfSessionInfo };
+					if (!staged.ok || !stagedBody.ok || !stagedBody.info) throw new Error(t('previewBlocked', this.dependencies.language()));
+					finalInfo = stagedBody.info;
+				}
+			}
+			if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', this.dependencies.language()));
+			if (!this.isNeutralJob(finalJob)) throw new Error(t('previewBlocked', this.dependencies.language()));
+			let prepared = null as Awaited<ReturnType<PdfViewerController['prepare']>>;
+			let lastPreparationError: unknown;
+			for (let attempt = 0; attempt < 3; attempt++) {
+				try {
+					prepared = await this.dependencies.pdfViewer.prepare({
+						pdf: renderedPdf,
+						info: finalInfo,
+						publicationId: `stage:${stagedToken}`,
+					});
+				} catch (error) {
+					lastPreparationError = error;
+					pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+					const pdfWorker = pdfjs.PDFWorker as typeof pdfjs.PDFWorker & {
+						_setupFakeWorkerGlobal: Promise<unknown>;
+					};
+					const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
+					Object.defineProperty(pdfWorker, '_setupFakeWorkerGlobal', {
+						value: workerModule.then((module) => module.WorkerMessageHandler),
+						configurable: true,
+						writable: false,
+					});
+					await destroyPdfRenderCache();
+				}
+				if (prepared
+					|| !this.dependencies.documentState.isCurrent(token)
+					|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())) break;
+			}
+			if (!this.dependencies.documentState.isCurrent(token)
+				|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())) return;
+			if (!prepared) {
+				throw lastPreparationError instanceof Error
+					? lastPreparationError
+					: new Error(t('previewBlocked', this.dependencies.language()));
+			}
+			const committed = await this.commitStagedPdf(stagedToken, publicationIdentity, controller.signal);
+			const committedPdf = await this.verifyCommittedPdf(committed, publicationIdentity, renderedPdf, controller.signal);
+			if (!committedPdf
+				|| !this.dependencies.documentState.isCurrent(token)
+				|| !this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity())
+				|| !this.dependencies.pdfViewer.publish({
+					...prepared,
+					pdf: committedPdf,
+					publicationId: committed.generation.publicationId,
+				})) return;
+			this.finalPdf = committedPdf.slice(0);
+			this.finalReady = true;
+			const publication = this.dependencies.documentState.publishFinal(token, {
+				neutralJob: committed.job,
+				generation: {
+					byteLength: committed.generation.byteLength,
+					humanByteLength: formatByteSize(committed.generation.byteLength),
+					renderDurationMs: committed.generation.renderDurationMs,
+					revision: token.revision,
+					publicationId: committed.generation.publicationId,
+				},
+			});
+			if (!publication) return;
+			this.publishCommittedSnapshot(committed, publicationIdentity, committedPdf);
+			this.dependencies.pdfViewer.setEnabled(true, true);
+			this.dependencies.setCodeState('previewApplied', 'ok');
+			this.dependencies.setStatus(
+				'rendered',
+				'ok',
+				` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`,
+			);
+			this.dependencies.publishMeasurements(committed.info);
+			this.dependencies.renderSummary();
+		} catch (error) {
+			if (error instanceof DOMException && error.name === 'AbortError') return;
+			if (!this.dependencies.documentState.isCurrent(token)) return;
+			this.dependencies.setCodeState('previewBlocked', 'error');
+			this.dependencies.setStatus('errorPrefix', 'error', `: ${this.dependencies.friendlyError(error)}`);
+			void this.dependencies.health();
+		} finally {
+			if (this.finalController === controller) {
+				this.finalController = null;
+				this.renderButton.disabled = false;
+				this.renderButton.classList.remove('is-busy');
+				this.renderLabel.textContent = t('renderBtn', this.dependencies.language());
+			}
+		}
+	}
+
+	async bootstrapFinalSession(): Promise<void> {
+		try {
+			const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+			if (!sessionResponse.ok) return;
+			const session = await sessionResponse.json() as {
+				revision: number;
+				hasPdf: boolean;
+				info: PdfSessionInfo | null;
+				job?: Record<string, unknown> | null;
+				generation?: SessionGeneration | null;
+			};
+			if (!session.hasPdf || !session.info || !session.generation) {
+				this.dependencies.scheduleLivePreview();
+				return;
+			}
+			const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+			if (!pdfResponse.ok) return;
+			const pdf = await pdfResponse.arrayBuffer();
+			if (session.generation.generationRevision !== session.revision
+				|| session.generation.byteLength !== pdf.byteLength
+				|| session.generation.finalPageCount !== session.info.pages
+				|| await this.pdfSha256(pdf) !== session.generation.pdfSha256) return;
+			this.dependencies.pdfViewer.setPdf(pdf, session.info, session.generation.publicationId);
+			this.finalPdf = pdf.slice(0);
+			this.finalReady = true;
+			this.dependencies.publishMeasurements(session.info);
+			this.dependencies.pdfViewer.setEnabled(true, true);
+			await this.dependencies.pdfViewer.render();
+			if (session.job) {
+				const publicationIdentity = createPublicationIdentity(
+					session.generation.templateId,
+					session.generation.applicationIntentId,
+					session.generation.publicationIndependentToken,
+				);
+				this.publishCommittedSnapshot({
+					revision: session.revision,
+					info: session.info,
+					job: session.job,
+					generation: session.generation,
+				}, publicationIdentity, pdf);
+				const restoreToken = this.dependencies.documentState.capture();
+				this.dependencies.documentState.publishFinal(restoreToken, {
+					neutralJob: session.job,
+					generation: {
+						byteLength: session.generation.byteLength,
+						humanByteLength: formatByteSize(session.generation.byteLength),
+						renderDurationMs: session.generation.renderDurationMs,
+						revision: restoreToken.revision,
+						publicationId: session.generation.publicationId,
+					},
+				});
+				this.dependencies.renderSummary();
+			}
+			this.dependencies.setCodeState('previewApplied', 'ok');
+			const byteLength = session.generation.byteLength;
+			const duration = session.generation.renderDurationMs;
+			this.dependencies.setStatus(
+				'rendered',
+				'ok',
+				` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`,
+			);
+		} catch (error) {
+			if (this.finalReady) {
+				this.dependencies.setCodeState('previewBlocked', 'error');
+				this.dependencies.setStatus('errorPrefix', 'error', `: ${this.dependencies.friendlyError(error)}`);
+				void this.dependencies.health();
+			} else {
+				this.dependencies.scheduleLivePreview();
+				void this.dependencies.health();
+			}
+		}
 	}
 
 	async serverProjectionPayload(final: boolean, notify = true): Promise<ServerProjectionPayload | null> {
@@ -99,10 +397,10 @@ export class PreviewCommandService {
 		try {
 			const response = await runServerProjection(payload, controller.signal);
 			if (!this.dependencies.documentState.isCurrent(token)) return;
-			this.dependencies.setViewerPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
-			await this.dependencies.renderViewer();
+			this.dependencies.pdfViewer.setPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
+			await this.dependencies.pdfViewer.render();
 			if (!this.dependencies.documentState.isCurrent(token)) return;
-			this.dependencies.setViewerEnabled(true, this.dependencies.finalPdfReady());
+			this.dependencies.pdfViewer.setEnabled(true, this.finalReady);
 			this.dependencies.setCodeState('previewApplied', 'ok');
 			this.dependencies.setStatus('previewApplied', 'ok');
 		} catch (error) {
@@ -199,6 +497,135 @@ export class PreviewCommandService {
 			};
 		}
 		return { ...base, contractVersion: 0, operation: 'render' };
+	}
+
+	private async commitStagedPdf(
+		token: string,
+		publicationIdentity: PublicationIdentity,
+		signal: AbortSignal,
+	): Promise<CommittedStagedPdf> {
+		const response = await fetch('/api/session/commit', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify({ token, publicationIdentity }),
+			signal,
+		});
+		const result = await response.json() as {
+			ok: boolean;
+			code?: string;
+			message?: string;
+			revision?: number;
+			info?: PdfSessionInfo;
+			job?: Record<string, unknown>;
+			generation?: SessionGeneration;
+		};
+		if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info || !result.job || !result.generation) {
+			throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
+		}
+		return {
+			revision: result.revision,
+			info: result.info,
+			job: result.job,
+			generation: result.generation,
+		};
+	}
+
+	private async verifyCommittedPdf(
+		committed: CommittedStagedPdf,
+		publicationIdentity: PublicationIdentity,
+		pdf: ArrayBuffer,
+		signal: AbortSignal,
+	): Promise<ArrayBuffer | null> {
+		const generation = committed.generation;
+		if (generation.generationRevision !== committed.revision
+			|| generation.templateId !== publicationIdentity.templateId
+			|| generation.applicationIntentId !== publicationIdentity.applicationIntentId
+			|| generation.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+			|| generation.byteLength !== pdf.byteLength
+			|| generation.finalPageCount !== committed.info.pages) return null;
+		const [sessionResponse, pdfResponse] = await Promise.all([
+			fetch('/api/session', { cache: 'no-store', signal }),
+			fetch('/api/pdf', { cache: 'no-store', signal }),
+		]);
+		if (!sessionResponse.ok || !pdfResponse.ok) return null;
+		const [session, committedPdf] = await Promise.all([
+			sessionResponse.json() as Promise<{ revision: number; info: PdfSessionInfo; generation: SessionGeneration }>,
+			pdfResponse.arrayBuffer(),
+		]);
+		if (session.revision !== committed.revision
+			|| session.generation?.publicationId !== generation.publicationId
+			|| session.generation?.templateId !== publicationIdentity.templateId
+			|| session.generation?.applicationIntentId !== publicationIdentity.applicationIntentId
+			|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+			|| session.generation?.generationRevision !== committed.revision
+			|| session.info?.pages !== committed.info.pages
+			|| !this.samePdfBytes(committedPdf, pdf)
+			|| await this.pdfSha256(committedPdf) !== generation.pdfSha256) return null;
+		return committedPdf;
+	}
+
+	private samePdfBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
+		if (left.byteLength !== right.byteLength) return false;
+		const leftBytes = new Uint8Array(left);
+		const rightBytes = new Uint8Array(right);
+		for (let index = 0; index < leftBytes.length; index++) {
+			if (leftBytes[index] !== rightBytes[index]) return false;
+		}
+		return true;
+	}
+
+	private async pdfSha256(pdf: ArrayBuffer): Promise<string> {
+		const digest = await crypto.subtle.digest('SHA-256', pdf);
+		return [...new Uint8Array(digest)]
+			.map((byte) => byte.toString(16).padStart(2, '0'))
+			.join('');
+	}
+
+	private freezeSnapshotValue<T>(value: T): T {
+		if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+		for (const child of Object.values(value)) this.freezeSnapshotValue(child);
+		return Object.freeze(value);
+	}
+
+	private publishCommittedSnapshot(
+		committed: CommittedStagedPdf,
+		publicationIdentity: PublicationIdentity,
+		pdf: ArrayBuffer,
+	): Readonly<CommittedPublicationSnapshot> {
+		const snapshot = Object.freeze({
+			publicationIdentity,
+			publicationId: committed.generation.publicationId,
+			generationRevision: committed.generation.generationRevision,
+			pdf: pdf.slice(0),
+			byteLength: committed.generation.byteLength,
+			info: this.freezeSnapshotValue({
+				...committed.info,
+				boxesMm: committed.info.boxesMm.map((box) => ({ ...box })),
+			}),
+			job: this.freezeSnapshotValue(structuredClone(committed.job)),
+			generation: Object.freeze({ ...committed.generation }),
+		});
+		this.committedSnapshot = snapshot;
+		document.documentElement.dataset.committedPublicationId = snapshot.publicationId;
+		document.documentElement.dataset.committedTemplateId = snapshot.publicationIdentity.templateId ?? '';
+		document.documentElement.dataset.committedTemplateApplicationId = snapshot.publicationIdentity.applicationIntentId ?? '';
+		document.documentElement.dataset.committedPublicationToken = snapshot.publicationIdentity.publicationIndependentToken;
+		document.documentElement.dataset.committedGenerationRevision = String(snapshot.generationRevision);
+		document.documentElement.dataset.committedPdfSha256 = snapshot.generation.pdfSha256;
+		document.documentElement.dataset.committedPdfByteLength = String(snapshot.byteLength);
+		document.documentElement.dataset.committedPdfPageCount = String(snapshot.info.pages);
+		return snapshot;
+	}
+
+	private samePublicationIdentity(left: PublicationIdentity, right: PublicationIdentity): boolean {
+		return left.templateId === right.templateId
+			&& left.applicationIntentId === right.applicationIntentId
+			&& left.publicationIndependentToken === right.publicationIndependentToken;
+	}
+
+	private isNeutralJob(value: unknown): value is Record<string, unknown> {
+		if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+		return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
 	}
 
 	private async resolveStyle(type: string, content: string, notify: boolean): Promise<{ type: string; content: string } | null> {

@@ -73,10 +73,10 @@ describe('byte size formatting', () => {
 	});
 
 	test('formats both generated PDF status paths without replacing localized status copy', () => {
-		const appSource = readFileSync(join(root, 'apps/preview/src/application/studio-controller.service.ts'), 'utf8');
-		expect(appSource).toContain('humanByteLength: formatByteSize(committed.generation.byteLength)');
-		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);");
-		expect(appSource).toContain("` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`");
+		const commandSource = readFileSync(join(root, 'apps/preview/src/application/preview-command.service.ts'), 'utf8');
+		expect(commandSource).toContain('humanByteLength: formatByteSize(committed.generation.byteLength)');
+		expect(commandSource).toContain('publication.generation.humanByteLength');
+		expect(commandSource).toContain("` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`");
 	});
 });
 
@@ -706,14 +706,17 @@ describe('preview server (localhost only, real core)', () => {
 		const serverText = readFileSync(join(import.meta.dir, '../src/server/preview.script.ts'), 'utf8');
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		const viewText = readPreviewViewSource();
+		const shellComponent = readFileSync(join(import.meta.dir, '../src/client/components/app-shell.component.tsx'), 'utf8');
 		const appPackage = JSON.parse(readFileSync(join(import.meta.dir, '../package.json'), 'utf8')) as { dependencies: Record<string, string>; devDependencies: Record<string, string> };
 		expect(appPackage.dependencies.preact).toBeTruthy();
 		expect(appPackage.dependencies.sass).toBeTruthy();
 		expect(appPackage.devDependencies.sass).toBeUndefined();
 		expect(appText).toContain("from 'preact'");
-		for (const component of ['EditorComponent', 'PdfViewerComponent', 'TemplateWorkspaceComponent', 'DataPresetDialog']) {
-			expect(appText).toContain(`render(<${component} />`);
-		}
+		expect(appText).toContain('h(AppShellComponent, null)');
+		expect(appText).toContain('h(TemplateWorkspaceComponent, null)');
+		expect(appText).toContain('h(DataPresetDialog, null)');
+		expect(shellComponent).toContain('<EditorComponent />');
+		expect(shellComponent).toContain('<PdfViewerComponent />');
 		for (const component of ['editor.component.tsx', 'template-workspace.component.tsx', 'data-workspace.component.tsx', 'pdf-viewer.component.tsx', 'modal-actions.component.tsx']) {
 			expect(existsSync(join(import.meta.dir, '../src/client/components', component))).toBe(true);
 		}
@@ -1350,68 +1353,66 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('draft edits retain and honestly label the last final measurements', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
+		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
 		const htmlText = readPreviewViewSource();
 		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
-		expect(dirty).toContain('finalPdfReady = finalPdf !== null');
-		expect(dirty).toContain('setViewerEnabled(Boolean(lastPdf), finalPdfReady)');
+		expect(dirty).toContain('previewCommand.cancelPending()');
+		expect(dirty).toContain('previewCommand.isFinalReady');
 		expect(dirty).not.toContain('saveBtn');
 		expect(dirty).toContain('renderMeasures()');
 		expect(dirty).not.toContain('lastMeasures = null');
 		expect(dirty).not.toContain("measures.innerHTML = ''");
 		expect(appText).toContain("measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal'");
-		expect(appText.indexOf('lastMeasures = committed.info')).toBeLessThan(appText.indexOf('measurementsCurrent = true'));
+		expect(commandText).toContain('publishMeasurements(committed.info)');
 		expect(htmlText).toContain('id="measurementState"');
 		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
 	});
 	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
+		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
+		const viewerText = readFileSync(join(import.meta.dir, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
+		const templateText = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
 		expect(appText).toContain('friendlyError');
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
-		expect(appText).toContain("if (mode !== 'data' && !state.html.trim())");
-		expect(appText.indexOf('const job = serverFinal ? null : await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
+		expect(commandText).toContain("if (mode !== 'data' && !state.html.trim())");
+		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
 		expect(appText).toContain("fetch('/api/preview'");
-		const renderHandler = appText.slice(appText.indexOf('async function renderFinalDocument'), appText.indexOf('/* ---------- viewer'));
-		expect(renderHandler).toContain('finalPdf = committedPdf.slice(0)');
-		expect(renderHandler.indexOf('prepareViewer({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
-		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('publishPreparedViewer({ ...prepared'));
-		expect(renderHandler.indexOf('publishPreparedViewer({ ...prepared')).toBeLessThan(renderHandler.indexOf('finalPdfReady = true'));
-		expect(appText).toContain('finalPdfReady = finalPdf !== null');
-		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
-		expect(appText).not.toContain('if (!lastPdf || !finalPdfReady)');
-		expect(appText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
-		expect(appText).toContain('setViewerEnabled(true, true)');
+		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
+		expect(renderHandler).toContain('this.finalPdf = committedPdf.slice(0)');
+		expect(renderHandler.indexOf('pdfViewer.prepare({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
+		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('pdfViewer.publish({'));
+		expect(renderHandler.indexOf('pdfViewer.publish({')).toBeLessThan(renderHandler.indexOf('this.finalReady = true'));
+		expect(commandText).toContain('pdfViewer.setEnabled(true, this.finalReady)');
+		expect(commandText).not.toContain('if (!lastPdf || !finalPdfReady)');
+		expect(commandText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
 		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
 		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
-		expect(appText).toContain("applyFitMode('page-height')");
-		expect(appText).toContain("applyFitMode('document-height')");
-		expect(appText).toContain("applyFitMode('width')");
-		expect(appText).toContain('templateHtmlPreview.innerHTML = highlightHtml(snapshot.html)');
-		expect(appText).toContain('templateStylePreview.innerHTML = highlightCss(snapshot.css)');
-		expect(appText).not.toContain('templateHtmlPreview.textContent = html.value');
-		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
+		expect(viewerText).toContain("this.applyFitMode('page-height')");
+		expect(viewerText).toContain("this.applyFitMode('document-height')");
+		expect(viewerText).toContain("this.applyFitMode('width')");
+		expect(templateText).toContain('this.htmlPreview.innerHTML = highlightHtml(snapshot.html)');
+		expect(templateText).toContain('this.stylePreview.innerHTML = highlightCss(snapshot.css)');
+		expect(templateText).not.toContain('this.htmlPreview.textContent = this.html.value');
+		expect(templateText).not.toContain('this.stylePreview.textContent = this.css.value');
 	});
 	test('template and data managers keep Actual independent and apply imports explicitly', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const loadExample = appText.slice(appText.indexOf('function loadExample'), appText.indexOf('function templateRecordName'));
-		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
-		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
-		expect(loadExample).toContain('applyRepeatPreset(suggested, false)');
-		expect(loadExample).not.toContain('applyRepeatPreset(suggested, true)');
-		// The template library lists the built-in templates with the saved ones.
-		expect(appText).toContain('templateManagerEntries(actualTemplateSnapshot, allExamples(storage))');
-		expect(appText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null)');
-		expect(templateImport).toContain('applyTemplateToActual(actual)');
-		expect(templateImport).toContain('exampleDialog.close()');
-		expect(dataImport).toContain('dataDialog.close()');
-		expect(dataImport).toContain('repeatDataTa.value = JSON.stringify(actual.data');
-		expect(dataImport).toContain('repeatTemplateTa.value = actual.callback');
-		const dataApply = appText.slice(appText.indexOf("dataLoadBtn.addEventListener"), appText.indexOf("dataDeleteBtn.addEventListener"));
-		const dataSave = appText.slice(appText.indexOf("dataConfirmBtn.addEventListener"), appText.indexOf('function downloadArchive'));
-		expect(dataApply).toContain('repeatDataTa.value = dataEditorTa.value');
-		expect(dataApply).toContain('repeatTemplateTa.value = dataCallbackTa.value');
-		expect(dataSave).not.toContain('repeatDataTa.value');
-		expect(dataSave).not.toContain('repeatTemplateTa.value');
+		const templateText = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
+		const dataText = readFileSync(join(import.meta.dir, '../src/features/data/data-feature.service.ts'), 'utf8');
+		expect(templateText).toContain('applyRepeatPreset(suggested, false)');
+		expect(templateText).not.toContain('applyRepeatPreset(suggested, true)');
+		expect(templateText).toContain('templateManagerEntries(this.actualSnapshot, allExamples(this.dependencies.storage))');
+		expect(dataText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null)');
+		expect(templateText).toContain('this.applyTemplateToActual(actual)');
+		expect(templateText).toContain('this.dialog.close()');
+		expect(dataText).toContain('this.dialog.close()');
+		expect(dataText).toContain('this.repeatData.value = JSON.stringify(actual.data');
+		expect(dataText).toContain('this.repeatProjection.value = actual.callback');
+		expect(dataText).toContain('this.repeatData.value = this.editorData.value');
+		expect(dataText).toContain('this.repeatProjection.value = this.editorProjection.value');
+		const dataSave = dataText.slice(dataText.indexOf('private savePreset'), dataText.indexOf('private exportPresets'));
+		expect(dataSave).not.toContain('this.repeatData.value');
+		expect(dataSave).not.toContain('this.repeatProjection.value');
 	});
 	test('SDK source sets remain truthful without mounting an integrations UI', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
@@ -1474,19 +1475,20 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('session bootstrap and stale viewer replacements are revision-gated', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const viewer = appText.slice(appText.indexOf('function applyViewerGeometry'), appText.indexOf('function scheduleViewerCrispRender'));
+		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
+		const viewerText = readFileSync(join(import.meta.dir, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
-		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");
-		expect(appText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
-		expect(appText).toContain('const publicationId = candidate?.publicationId ?? pdfPublicationId');
-		expect(appText).toContain('`stage:${stagedToken}`');
-		expect(appText).toContain('session.generation.publicationId');
-		expect(bootstrapInit.indexOf('await bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
-		expect(viewer).toContain('documentRevision !== pdfDocumentRevision');
-		expect(viewer).toContain('renderRevision !== viewerRenderRevision');
-		expect(viewer.indexOf('renderRevision !== viewerRenderRevision')).toBeLessThan(viewer.indexOf('pagesEl.replaceChildren'));
-		expect(appText).toContain('VIEWER_CRISP_DELAY_MS = 140');
-		expect(appText).toContain('applyViewerGeometry()');
-		expect(appText).not.toContain('zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));\n\t}\n\tvoid renderViewer()');
+		expect(commandText).toContain("fetch('/api/session', { cache: 'no-store' }");
+		expect(commandText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
+		expect(viewerText).toContain('const publicationId = candidate?.publicationId ?? this.publicationId');
+		expect(commandText).toContain('`stage:${stagedToken}`');
+		expect(commandText).toContain('session.generation.publicationId');
+		expect(bootstrapInit.indexOf('await previewCommand.bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
+		expect(viewerText).toContain('documentRevision !== this.documentRevision');
+		expect(viewerText).toContain('renderRevision !== this.renderRevision');
+		expect(viewerText.indexOf('renderRevision !== this.renderRevision')).toBeLessThan(viewerText.indexOf('this.pages.replaceChildren'));
+		expect(viewerText).toContain('VIEWER_CRISP_DELAY_MS = 140');
+		expect(viewerText).toContain('this.applyGeometry()');
+		expect(viewerText).not.toContain('zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, z));\n\t}\n\tvoid this.render()');
 	});
 });
