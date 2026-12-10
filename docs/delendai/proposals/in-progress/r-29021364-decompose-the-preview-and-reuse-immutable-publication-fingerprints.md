@@ -94,9 +94,9 @@ The preview's composition root still owns state, template/data workflows, render
 ### S4 — Correlate CDP targets and loader IDs and reject stale navigation events
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/preview/tests/cdp-navigation.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: The shared browser test infrastructure tracks CDP target ID, loader ID, document URL and publication/template intent for every navigation or hot reload. A readiness event is accepted only when its target and loader correspond to the current navigation generation; older targets, superseded loader IDs, detached pages and late event frames are rejected rather than racing a later scenario. The helper is test infrastructure only, not a public browser API. It also proves short desktop/mobile viewports, publication IDs and viewer cleanup survive repeated reloads and hot reloads.
+- **Decisions**: The shared browser test infrastructure tracks CDP target ID, loader ID, document URL and publication/template intent for every navigation or hot reload. A readiness event is accepted only when its target and loader correspond to the current navigation generation; older targets, superseded loader IDs, detached pages and late event frames are rejected rather than racing a later scenario. The shared helper remains inside the browser test infrastructure and is not a public browser API. It also proves short desktop/mobile viewports, publication IDs and viewer cleanup survive repeated reloads and hot reloads.
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and every browser publication wait is correlated by targetId plus loaderId/navigation generation and rejects a synthetic stale event after a newer navigation."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state."
