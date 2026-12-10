@@ -31,7 +31,7 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 - global_gate: none
 
 ### S1 — Reconcile the tagged baseline and compute one release and changelog plan
-- **Status**: pending
+- **Status**: done
 - **Files**: `releases/policy.json`, `releases/state.json`, `releases/compatibility.json`, `package.json`, `CHANGELOG.md`, `core/Cargo.toml`, `core/Cargo.lock`, `core/CHANGELOG.md`, `bindings/ts/package.json`, `bindings/ts/src/version.constant.ts`, `bindings/ts/CHANGELOG.md`, `bindings/python/pyproject.toml`, `bindings/python/src/yampdf/version_constant.py`, `bindings/python/CHANGELOG.md`, `bindings/php/composer.json`, `bindings/php/src/VersionConstant.php`, `bindings/php/CHANGELOG.md`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/policy.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Verify v0.6.1 and component tags at the last main release, then record that exact baseline without altering registry publication history. Share one policy and baseline across plan, prepare and changelog. Derive a Git patch from certified fixes, a minor from a verified functional milestone or alpha/beta transition, and a shared 1.0 at the certified production transition. Keep component-specific history and changelogs. The current substantial accumulated diff is eligible for a pre-production minor only when certified.
