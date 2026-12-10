@@ -110,7 +110,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @762cf79
 - criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @762cf79
 - ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
-- shipped-in: `6a47ff2e55d9`
+- shipped-in: `18eb48fd36cd`
 
 ## dependency graph
 
