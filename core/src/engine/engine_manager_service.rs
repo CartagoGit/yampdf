@@ -113,6 +113,7 @@ fn lock_path() -> PathBuf { engine_root().join(".lock") }
 fn version_file() -> PathBuf { engine_root().join("engine.lock.json") }
 
 static TEST_LIFECYCLE_SEQUENCE: AtomicU64 = AtomicU64::new(0);
+static AUXILIARY_OWNER_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 /// Private integration-test observer. It can delay an already-refused cache
 /// and record lifecycle evidence, but it cannot select bytes, approve a pin,
@@ -497,19 +498,27 @@ extern "C" {
 struct ProcessIdentity {
     pid: u32,
     parent: u32,
+    session: u32,
     start_ticks: u64,
 }
 
-#[derive(Default)]
 struct OwnedProcessTree {
+    root_pid: u32,
+    owner_marker: String,
     processes: HashMap<u32, u64>,
+    escaped_sessions: HashMap<u32, u64>,
 }
 
 impl OwnedProcessTree {
-    fn new(root_pid: u32) -> Self {
-        let mut tree = Self::default();
+    fn new(root_pid: u32, owner_marker: String) -> Self {
+        let mut tree = Self {
+            root_pid,
+            owner_marker,
+            processes: HashMap::new(),
+            escaped_sessions: HashMap::new(),
+        };
         if let Some(identity) = process_identity(root_pid) {
-            tree.processes.insert(root_pid, identity.start_ticks);
+            tree.remember(identity);
         }
         tree
     }
@@ -521,11 +530,32 @@ impl OwnedProcessTree {
             self.processes.retain(|pid, start_ticks| {
                 table.get(pid).is_some_and(|process| process.start_ticks == *start_ticks)
             });
+            self.escaped_sessions.retain(|session, start_ticks| {
+                table.get(session).map_or(true, |leader| leader.start_ticks == *start_ticks)
+            });
+            for process in table.values() {
+                if self.processes.get(&process.pid) == Some(&process.start_ticks) {
+                    self.remember_session(*process);
+                }
+            }
             loop {
                 let before = self.processes.len();
                 for process in table.values() {
-                    if self.processes.contains_key(&process.parent) {
-                        self.processes.entry(process.pid).or_insert(process.start_ticks);
+                    if self.processes.get(&process.pid) == Some(&process.start_ticks) {
+                        continue;
+                    }
+                    let owned_by_parent = self.processes.contains_key(&process.parent);
+                    let owned_by_session = self
+                        .escaped_sessions
+                        .get(&process.session)
+                        .is_some_and(|start_ticks| {
+                            table
+                                .get(&process.session)
+                                .map_or(true, |leader| leader.start_ticks == *start_ticks)
+                        });
+                    let owned_by_marker = process_has_owner(process.pid, &self.owner_marker);
+                    if owned_by_parent || owned_by_session || owned_by_marker {
+                        self.remember(*process);
                     }
                 }
                 if self.processes.len() == before {
@@ -535,20 +565,26 @@ impl OwnedProcessTree {
         }
     }
 
-    fn terminate(&mut self, root_pid: u32) {
+    fn terminate(&mut self) {
         self.refresh();
         #[cfg(unix)]
-        {
-            unsafe {
-                kill(-(root_pid as i32), 9);
-            }
-            for (pid, start_ticks) in self.processes.clone() {
-                if process_identity(pid).is_some_and(|process| process.start_ticks == start_ticks) {
-                    unsafe {
-                        kill(pid as i32, 9);
-                    }
+        for (pid, start_ticks) in self.processes.clone() {
+            if process_identity(pid).is_some_and(|process| process.start_ticks == start_ticks) {
+                unsafe {
+                    kill(pid as i32, 9);
                 }
             }
+        }
+    }
+
+    fn remember(&mut self, process: ProcessIdentity) {
+        self.processes.insert(process.pid, process.start_ticks);
+        self.remember_session(process);
+    }
+
+    fn remember_session(&mut self, process: ProcessIdentity) {
+        if process.pid != self.root_pid && process.session == process.pid {
+            self.escaped_sessions.insert(process.session, process.start_ticks);
         }
     }
 }
@@ -561,8 +597,20 @@ fn process_identity(pid: u32) -> Option<ProcessIdentity> {
     Some(ProcessIdentity {
         pid,
         parent: fields.get(1)?.parse().ok()?,
+        session: fields.get(3)?.parse().ok()?,
         start_ticks: fields.get(19)?.parse().ok()?,
     })
+}
+
+#[cfg(target_os = "linux")]
+fn process_has_owner(pid: u32, owner_marker: &str) -> bool {
+    let expected = format!("YAMPDF_AUX_OWNER={owner_marker}");
+    fs::read(format!("/proc/{pid}/environ"))
+        .is_ok_and(|environment| {
+            environment
+                .split(|byte| *byte == 0)
+                .any(|entry| entry == expected.as_bytes())
+        })
 }
 
 #[cfg(not(target_os = "linux"))]
@@ -581,10 +629,11 @@ fn process_table() -> HashMap<u32, ProcessIdentity> {
         .collect()
 }
 
-fn start_engine_verifier(bin: &Path) -> std::io::Result<Child> {
+fn start_engine_verifier(bin: &Path, owner_marker: &str) -> std::io::Result<Child> {
     let mut command = Command::new(bin);
     command
         .arg("--version")
+        .env("YAMPDF_AUX_OWNER", owner_marker)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped());
@@ -616,9 +665,18 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS",
         ENGINE_VERIFY_TIMEOUT_MS,
     );
+    let sequence = AUXILIARY_OWNER_SEQUENCE.fetch_add(1, Ordering::Relaxed);
+    let timestamp = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap_or_default()
+        .as_nanos();
+    let owner_marker = format!(
+        "yampdf-{}-{timestamp:x}-{sequence:x}",
+        std::process::id()
+    );
     let started = Instant::now();
     let deadline = started + Duration::from_millis(timeout_ms);
-    let mut child = start_engine_verifier(bin).map_err(|error| {
+    let mut child = start_engine_verifier(bin, &owner_marker).map_err(|error| {
         YamPdfError::new(
             ENGINE_UNAVAILABLE,
             operation,
@@ -626,7 +684,7 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         )
     })?;
     let root_pid = child.id();
-    let mut owned_tree = OwnedProcessTree::new(root_pid);
+    let mut owned_tree = OwnedProcessTree::new(root_pid, owner_marker);
     let output_overflow = Arc::new(AtomicBool::new(false));
     let stdout_reader = capture_stdout(child.stdout.take(), Arc::clone(&output_overflow));
     let stderr_reader = capture_stderr(child.stderr.take(), Arc::clone(&output_overflow));
@@ -634,27 +692,27 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
     let status = loop {
         owned_tree.refresh();
         if output_overflow.load(Ordering::Acquire) {
-            owned_tree.terminate(root_pid);
+            owned_tree.terminate();
             let _ = child.kill();
             reap_verifier_bounded(&mut child, Duration::from_millis(25));
             break None;
         }
         match child.try_wait() {
             Ok(Some(status)) => {
-                owned_tree.terminate(root_pid);
+                owned_tree.terminate();
                 break Some(status);
             }
             Ok(None) => {}
             Err(error) => {
                 wait_error = Some(error);
-                owned_tree.terminate(root_pid);
+                owned_tree.terminate();
                 let _ = child.kill();
                 reap_verifier_bounded(&mut child, Duration::from_millis(25));
                 break None;
             }
         }
         if Instant::now() >= deadline {
-            owned_tree.terminate(root_pid);
+            owned_tree.terminate();
             let _ = child.kill();
             reap_verifier_bounded(&mut child, Duration::from_millis(25));
             break None;
@@ -667,6 +725,7 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
     }
     let stdout = stdout_reader.finish(Duration::from_millis(50));
     let stderr = stderr_reader.finish(Duration::from_millis(50));
+    owned_tree.terminate();
     if stdout.overflow {
         return Err(YamPdfError::new(
             ENGINE_UNAVAILABLE,

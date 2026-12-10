@@ -280,6 +280,65 @@ fn the_worker_deadline_kills_escaped_descendants_and_preserves_verified_state() 
 }
 
 #[test]
+fn the_worker_claims_a_reparented_verifier_descendant_after_root_exit() {
+    let cache = ManagedCache::new("reparented-verifier");
+    let descendant_pid = cache.home.join("verifier-descendant.pid");
+    let inherited_owner = cache.home.join("verifier-owner.txt");
+    fs::write(
+        &cache.bin,
+        format!(
+            "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; echo $$ > \"{}\"; echo \"$YAMPDF_AUX_OWNER\" > \"{}\"; sleep 30') &\necho 'Chrome Headless Shell {}'\nexit 0\n",
+            descendant_pid.display(),
+            inherited_owner.display(),
+            yampdf::engine_manager_service::ENGINE_VERSION,
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&cache.bin, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    cache.write_record(Some(&cache.digest_of()));
+    let binary_before = fs::read(&cache.bin).unwrap();
+    let record_before = fs::read(&cache.lock).unwrap();
+
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state.as_str(), "verified");
+        match worker_engine() {
+            WorkerEngine::Ready(engine) => assert_eq!(engine.path(), cache.bin),
+            other => panic!("a completed verifier must yield a ready worker engine: {other:?}"),
+        }
+    });
+
+    let owner = fs::read_to_string(&inherited_owner)
+        .expect("the detached verifier must observe its ownership marker")
+        .trim()
+        .to_string();
+    assert!(!owner.is_empty(), "the verifier must inherit an owner marker");
+    assert_eq!(fs::read(&cache.bin).unwrap(), binary_before);
+    assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state.as_str(), "verified");
+    });
+    let descendant = fs::read_to_string(&descendant_pid)
+        .expect("the worker verifier must name its reparented descendant")
+        .trim()
+        .parse::<u32>()
+        .expect("the descendant pid must be numeric");
+    let descendant_path = PathBuf::from(format!("/proc/{descendant}"));
+    let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+    while descendant_path.exists() && Instant::now() < cleanup_deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !descendant_path.exists(),
+        "the worker verifier descendant must be terminated (pid {descendant})"
+    );
+    cache.cleanup();
+}
+
+#[test]
 fn the_worker_refuses_a_tampered_managed_engine_and_never_runs_it() {
     // Every scenario of the worker's trust boundary, in one test: the
     // variable that selects the managed cache is process-wide.

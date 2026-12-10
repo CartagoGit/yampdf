@@ -696,6 +696,67 @@ fn a_verifier_deadline_kills_descendants_and_preserves_the_verified_cache() {
 }
 
 #[test]
+fn a_reparented_verifier_descendant_is_claimed_after_root_exit() {
+    let cache = ManagedCache::new(
+        "reparented-verifier",
+        yampdf::engine_manager_service::ENGINE_VERSION,
+    );
+    let descendant_pid = cache.home.join("verifier-descendant.pid");
+    let inherited_owner = cache.home.join("verifier-owner.txt");
+    let script = format!(
+        "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; echo $$ > \"{}\"; echo \"$YAMPDF_AUX_OWNER\" > \"{}\"; sleep 30') &\necho 'Chrome Headless Shell {}'\nexit 0\n",
+        descendant_pid.display(),
+        inherited_owner.display(),
+        yampdf::engine_manager_service::ENGINE_VERSION,
+    );
+    fs::write(&cache.bin, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&cache.bin, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    cache.write_record(
+        Some(&cache.digest_of()),
+        yampdf::engine_manager_service::ENGINE_SHA256,
+    );
+    let binary_before = fs::read(&cache.bin).unwrap();
+    let record_before = fs::read(&cache.lock).unwrap();
+
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+        let path = ensure_engine_managed("offline")
+            .expect("a completed verifier must reclaim a reparented pipe holder");
+        assert_eq!(path, cache.bin);
+    });
+
+    let owner = fs::read_to_string(&inherited_owner)
+        .expect("the detached verifier must observe its ownership marker")
+        .trim()
+        .to_string();
+    assert!(!owner.is_empty(), "the verifier must inherit an owner marker");
+    assert_eq!(fs::read(&cache.bin).unwrap(), binary_before);
+    assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+    });
+    let descendant = fs::read_to_string(&descendant_pid)
+        .expect("the verifier must name its reparented descendant")
+        .trim()
+        .parse::<u32>()
+        .expect("the descendant pid must be numeric");
+    let descendant_path = PathBuf::from(format!("/proc/{descendant}"));
+    let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+    while descendant_path.exists() && Instant::now() < cleanup_deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !descendant_path.exists(),
+        "the reparented verifier descendant must be terminated (pid {descendant})"
+    );
+    cache.cleanup();
+}
+
+#[test]
 fn a_digest_deadline_preserves_the_previous_verified_engine_state() {
     let cache = ManagedCache::new("digest-deadline", yampdf::engine_manager_service::ENGINE_VERSION);
     let file = fs::OpenOptions::new().write(true).open(&cache.bin).unwrap();
