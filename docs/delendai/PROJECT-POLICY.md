@@ -140,6 +140,9 @@ Everything visual in the project (web docs, the PDF playground/preview of `docs/
 
 ## 6. Validation gates
 
-- Local gate declared in `package.json` → `bun run validate` (today: documents stage; it grows real typecheck/test steps as product code lands).
+- The local gate in `delendai.config.json` runs `bun run validate` and the
+  Rust all-target check. A known merge delta containing only unrelated paths
+  can skip Cargo. Rust source, fixtures, toolchain and gate changes require
+  compilation on the merge candidate. Missing merge context runs Cargo.
 - `delendai work publish` runs the gate on the merge candidate; nothing lands uncertified.
 - Release PRs to `main` must pass the same gate and the repo CI once it exists.

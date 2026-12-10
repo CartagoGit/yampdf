@@ -329,8 +329,9 @@ function parseCompleteRecord(
 		return { record: null, reason: 'malformed-record-coverage' };
 	}
 	const recordAncestors = ancestorSet(graph.commits, raw.sha);
-	if (raw.coveredCommits.some((sha) => !recordAncestors.has(sha))) {
-		return { record: null, reason: 'record-coverage-not-ancestral' };
+	if (raw.coveredCommits.length !== recordAncestors.size
+		|| raw.coveredCommits.some((sha) => !recordAncestors.has(sha))) {
+		return { record: null, reason: 'record-coverage-incomplete' };
 	}
 	if (!sameStringSet(raw.requiredJobNames, surface.requiredJobNames)
 		|| raw.requiredJobNames.length !== new Set(raw.requiredJobNames).size) {
@@ -503,24 +504,10 @@ export function evaluateCumulativeCertification(
 		const nearest = nearestCompleteRecord(surface, graph, retainedRecords);
 		const retained = nearest.parsed?.record ?? null;
 		const range = classifyRange(graph, retained?.sha ?? null);
-		const selected = range.paths.some((path) => pathMatchesSurface(path, surface));
+	const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
 		const reasons = [...nearest.reasons];
 		if (!retained) reasons.push('complete-ancestor-record-missing');
-		if (!selected) {
-			if (!retained) {
-				decisions.push({
-					name: surface.name,
-					selected,
-					covered: false,
-					retainedSha: null,
-					changedCommits: range.commits,
-					changedPaths: range.paths,
-					requiredJobNames: [...surface.requiredJobNames],
-					evidence: null,
-					reasons,
-				});
-				continue;
-			}
+	if (retained && !selected) {
 			reasons.push('complete-ancestor-record-inherited');
 			decisions.push({
 				name: surface.name,

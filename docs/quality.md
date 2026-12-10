@@ -67,13 +67,22 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
   zero orphans; direct-CLI cold baseline compared.
 - **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
-  PR (`pr.yml`): changed-surface selection — docs-only PRs run just the
-  documents gate + typecheck + workflow audit; core/tools changes add the
+  PR (`pr.yml`): the documents gate, typecheck and workflow audit always
+  run. Each functional suite examines accumulated changes since its own
+  last fully certified ancestor SHA. Core/tools changes add the
   Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
   core/bindings changes add every Tier-1
   consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
-  worker-parity with PHP in the toolbox) + the preview suite; one aggregator
-  ALWAYS runs for branch protection; obsolete runs cancelled. Nightly
+  worker-parity with PHP in the toolbox) + the preview suite. The preview
+  suite builds the toolbox before its projection tests. A docs-only follow-up
+  inherits coverage only when the surface has stayed unchanged since the
+  retained ancestor. Failed or cancelled runs never advance that base. A
+  missing or expired record selects the functional suite. The always-on
+  aggregator records exact-candidate and inherited evidence in an immutable
+  artifact after the required jobs succeed. Delendai proposal reviews and
+  release validation track their own evidence. The workflow audit runs a
+  cancelled-functional-then-docs fixture to verify that untested changes
+  still require the relevant suites. Nightly
   (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
   on linux-x64 only), full parity battery, slim-TAR package + clean-install
   smoke, comparable bench record retained as artifacts. Release

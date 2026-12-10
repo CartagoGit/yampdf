@@ -12,13 +12,35 @@ Described reference machine (CPU, RAM, OS, engine, font, fixtures, date); p50/p9
 
 ## CI per change — four validation levels (no Cartesian explosion)
 
-**Implemented (S12)**: `.github/workflows/pr.yml` (changed-surface selection
-via paths-filter + always-on aggregator + cancel-in-progress),
+**Implemented (S12)**: `.github/workflows/pr.yml` (cumulative changed-surface
+certification, an always-on aggregator and cancellation of obsolete runs),
 `nightly.yml` (cron, declared Tier-1 runtime matrix, package smoke, bench
 artifacts), `release.yml` (workflow_dispatch only, dry-run artifacts, no
 publication). Structural audit: `bun tools/scripts/ci/workflows.script.ts`.
 The table below is the design contract the workflows implement.
-One declarative support matrix (`docs/planning/support-matrix.json`) drives job generation; workflows select jobs by **changed surface**: docs-only changes never compile Rust or start runtimes; an adapter change tests that adapter + core smoke; a core/ABI change expands to all affected Tier-1 consumers. Never 50 containers per PR — native runners for Windows/macOS/Linux, small Linux containers only for distro/libc checks.
+The support matrix (`docs/planning/support-matrix.json`) records the target
+runtimes and platforms. The PR workflow uses the surface rules in
+`tools/scripts/ci/certification.script.ts`. A core or ABI change selects every
+Tier-1 consumer. A docs-only follow-up can skip a functional suite if the
+suite's coverage has remained continuous since its last fully certified SHA.
+
+Each suite uses a successful ancestor of the candidate tree as its retained
+base. The workflow qualifies that SHA using the same workflow's completed
+successful integration push, its retained certification artifact and the
+required successful jobs from that exact run attempt. The cumulative diff
+includes the paths changed by every intervening commit, including merged
+ancestry. An unchanged surface inherits coverage at the candidate SHA. A
+changed surface advances only after its required jobs succeed at that SHA.
+Missing, expired, failed, cancelled or non-ancestor evidence selects the suite
+conservatively. New runs can cancel obsolete runs, while the accumulated
+coverage requirement carries forward to the next candidate.
+
+The aggregate writes an immutable, attempt-specific artifact recording the
+candidate SHA, covered commits and source per surface after the local gate
+and selected jobs pass. The artifact records CI coverage. Delendai peer
+review and release validation have separate evidence and gates.
+Run `bun tools/scripts/ci/workflows.script.ts cancelled-functional-then-docs`
+to verify that a docs-only follow-up still requires a cancelled functional suite.
 
 | Test level | PR | Merge to main | Nightly | Release |
 |---|---|---|---|---|

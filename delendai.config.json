@@ -453,6 +453,10 @@
 				{
 					"command": "bun run validate",
 					"expect": "exit0"
+				},
+				{
+					"command": "bun tools/scripts/ci/rust-all-targets.script.ts",
+					"expect": "exit0"
 				}
 			]
 		}
