@@ -818,7 +818,7 @@ describe('integrated preview regression corpus', () => {
 					expect(after.byteLength).toBe(before.byteLength);
 					return;
 				}
-				throw new Error(`Unhandled integrated regression: ${regression.id}`);
+				throw new Error(`Unhandled integrated regression: ${JSON.stringify(regression)}`);
 			} finally {
 				if (browser) await closePerformanceBrowser(browser);
 			}
