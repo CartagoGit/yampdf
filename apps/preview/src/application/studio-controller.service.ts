@@ -913,6 +913,7 @@ function scheduleLivePreview(): void {
 		setCodeState('previewPaused', 'idle');
 		return;
 	}
+	if (!previewCommand.canShowDraft(documentState.capture())) return;
 	if (currentRepeatMode() === 'data' && isServerProjection(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage))) {
 		setCodeState('previewIdle', 'idle');
 		return;
@@ -934,8 +935,10 @@ function markPreviewDirty(): void {
 async function renderLivePreview(): Promise<void> {
 	const revision = autoPreviewRevision;
 	const token = documentState.capture();
+	const isCurrentDraft = () => revision === autoPreviewRevision && previewCommand.canShowDraft(token);
+	if (!isCurrentDraft()) return;
 	const job = await previewCommand.buildRepeatJob(false);
-	if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+	if (!isCurrentDraft()) return;
 	if (!job) {
 		setCodeState('previewBlocked', 'error');
 		return;
@@ -950,23 +953,23 @@ async function renderLivePreview(): Promise<void> {
 			signal: autoPreviewController.signal,
 		});
 		if (!response.ok) {
-			if (revision === autoPreviewRevision) {
+			if (isCurrentDraft()) {
 				setCodeState('previewBlocked', 'error');
 				setStatus('previewBlocked', 'error');
 			}
 			return;
 		}
 		const pdf = await response.arrayBuffer();
-		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+		if (!isCurrentDraft()) return;
 		const pageCount = Number(response.headers.get('x-yampdf-pages') ?? 0);
 		pdfViewer.setPdf(pdf, { pages: pageCount || pdfViewer.totalPages || 1 }, `draft:${token.revision}`);
 		await pdfViewer.render();
-		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+		if (!isCurrentDraft()) return;
 		pdfViewer.setEnabled(true, previewCommand.isFinalReady);
 		setCodeState('previewApplied', 'ok');
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') return;
-		if (revision === autoPreviewRevision) {
+		if (isCurrentDraft()) {
 			setCodeState('previewBlocked', 'error');
 			setStatus('previewBlocked', 'error');
 		}

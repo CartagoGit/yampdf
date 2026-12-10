@@ -1102,16 +1102,22 @@ describe('2000-page preview performance truth', () => {
 			expect(cdpProbe).toBe(42);
 			await browser.client.evaluate(`(async () => {
 				const byId = (id) => document.getElementById(id);
-				const wait = async (predicate, timeout = 30000) => {
+				const wait = async (predicate, description, timeout = 30000) => {
 					const deadline = Date.now() + timeout;
 					while (Date.now() < deadline) {
 						const value = await predicate();
 						if (value) return value;
 						await new Promise((resolve) => setTimeout(resolve, 25));
 					}
-					throw new Error('2000-page browser condition timed out');
+					throw new Error('2000-page browser condition timed out: ' + description + ' ' + JSON.stringify({
+						status: byId('status')?.textContent,
+						publication: document.documentElement.dataset.committedPublicationId,
+						page: byId('pageJump')?.value,
+						sheets: document.querySelectorAll('#pages .pdf-sheet').length,
+						canvases: document.querySelectorAll('#pages canvas').length,
+					}));
 				};
-				await wait(() => document.readyState === 'complete' && byId('render'));
+				await wait(() => document.readyState === 'complete' && byId('render'), 'editor ready');
 				byId('livePreview').checked = false;
 				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 				byId('html').value = '<main>2000 copies</main>';
@@ -1135,7 +1141,7 @@ describe('2000-page preview performance truth', () => {
 					return session.revision > before && !byId('render').disabled
 						&& document.querySelectorAll('#pages .pdf-sheet').length === 2000
 						&& document.querySelectorAll('#pages canvas').length > 0;
-				}, 60000);
+				}, 'final PDF and viewer ready', 60000);
 				const initialCanvasCount = document.querySelectorAll('#pages canvas').length;
 				byId('pageJump').value = '1500';
 				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
@@ -1148,7 +1154,7 @@ describe('2000-page preview performance truth', () => {
 					const rect = sheet.getBoundingClientRect();
 					const center = viewer.top + viewer.height / 2;
 					return center >= rect.top && center <= rect.bottom && byId('pageJump').value === '1500';
-				}, 15000);
+				}, 'page 1500 centered and rasterized', 15000);
 				const renderedPages = [...document.querySelectorAll('#pages canvas')]
 					.map((canvas) => Number(canvas.closest('.pdf-sheet')?.dataset.page));
 				const jumpedPage = byId('pageJump').value;

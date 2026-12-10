@@ -150,11 +150,13 @@ export class DocumentStateStore {
 		return this.finalSnapshot === null ? null : copyFinalSnapshot(this.finalSnapshot);
 	}
 
+	hasFinalFor(token: DocumentStateToken): boolean {
+		return this.finalSnapshot?.revision === token.revision && this.finalSnapshot.fingerprint === token.fingerprint;
+	}
+
 	publishFinal(token: DocumentStateToken, publication: FinalDocumentPublication): Readonly<FinalDocumentSnapshot> | null {
 		if (!this.isCurrent(token) || publication.generation.revision !== token.revision) return null;
-		if (this.finalSnapshot !== null
-			&& this.finalSnapshot.revision === token.revision
-			&& this.finalSnapshot.fingerprint === token.fingerprint) {
+		if (this.hasFinalFor(token)) {
 			return this.readFinal();
 		}
 		this.finalSnapshot = copyFinalSnapshot({

@@ -80,7 +80,6 @@ export class PdfViewerController {
 	private zoom = 1;
 	private activePage = 1;
 	private scrollFrame = 0;
-	private focusScrollInFlight = false;
 	private pageCount = 0;
 	private resizeAnchor: ViewerScrollAnchor | null = null;
 	private resizeScheduleRevision = 0;
@@ -394,7 +393,6 @@ export class PdfViewerController {
 	}
 
 	private invalidateResizeAnchor(): void {
-		this.focusScrollInFlight = false;
 		this.resizeAnchor = null;
 		this.resizeScheduleRevision++;
 	}
@@ -467,15 +465,17 @@ export class PdfViewerController {
 		this.scheduleCrispRender();
 	}
 
-	private focusPage(pageNumber: number, smooth = true): void {
+	private focusPage(pageNumber: number): void {
 		const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, this.pageCount));
 		this.activePage = page;
 		this.renderPageSummary();
 		const sheet = this.pages.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
 		if (!sheet) return;
-		const target = Math.max(0, sheet.offsetTop - Math.max(0, this.viewer.clientHeight - sheet.offsetHeight) / 2);
-		this.focusScrollInFlight = smooth;
-		this.viewer.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+		const sheetRect = sheet.getBoundingClientRect();
+		const viewerRect = this.viewer.getBoundingClientRect();
+		const target = this.viewer.scrollTop + sheetRect.top - viewerRect.top
+			+ (sheetRect.height - viewerRect.height) / 2;
+		this.viewer.scrollTo({ top: target, behavior: 'instant' });
 		this.scheduleWindowRender();
 	}
 
@@ -493,7 +493,6 @@ export class PdfViewerController {
 		this.pageJump.addEventListener('keydown', (event) => {
 			if (event.key === 'Enter') this.focusPage(Number(this.pageJump.value));
 		});
-		this.viewer.addEventListener('scrollend', () => { this.focusScrollInFlight = false; });
 		this.viewer.addEventListener('scroll', () => this.handleScroll());
 		this.fullscreen.addEventListener('click', () => {
 			if (document.fullscreenElement) void document.exitFullscreen();
@@ -501,7 +500,6 @@ export class PdfViewerController {
 		});
 		document.addEventListener('fullscreenchange', () => setTimeout(() => this.scheduleCrispRender(), 60));
 		document.getElementById('measurementRailToggle')?.addEventListener('click', () => {
-			this.focusScrollInFlight = false;
 			this.resizeScheduleRevision++;
 			this.resizeAnchor = this.pdf ? this.captureAnchor() : null;
 		}, { capture: true });
@@ -549,7 +547,7 @@ export class PdfViewerController {
 	}
 
 	private handleResize(): void {
-		if (!this.pdf || this.focusScrollInFlight) return;
+		if (!this.pdf) return;
 		const anchor = this.resizeAnchor && this.anchorIsCurrent(this.resizeAnchor)
 			? this.resizeAnchor
 			: this.captureAnchor();

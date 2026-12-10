@@ -18,7 +18,7 @@ import {
 	type ServerProjectionPayload,
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
-import { repeatModeForState, type DocumentStateStore } from '../client/document-state.model.ts';
+import { repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences } from '../client/media.ui.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 
@@ -106,6 +106,11 @@ export class PreviewCommandService {
 
 	get isFinalReady(): boolean {
 		return this.finalReady;
+	}
+
+	canShowDraft(token: DocumentStateToken): boolean {
+		const state = this.dependencies.documentState;
+		return this.finalController === null && state.isCurrent(token) && !state.hasFinalFor(token);
 	}
 
 	cancelPendingProjection(): void {
@@ -205,6 +210,8 @@ export class PreviewCommandService {
 			const committedPdf = await this.verifyCommittedPdf(committed, publicationIdentity, renderedPdf, controller.signal);
 			if (!isCurrent()) return;
 			if (!committedPdf) throw new Error(t('previewBlocked', this.dependencies.language()));
+			this.dependencies.cancelAutoPreview();
+			this.cancelPendingProjection();
 			const publicationId = committed.generation.publicationId;
 			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId })) {
 				// Resizing can invalidate a raster while the server verifies the
@@ -371,17 +378,17 @@ export class PreviewCommandService {
 		this.projectionController?.abort();
 		const token = this.dependencies.documentState.capture();
 		const payload = await this.serverProjectionPayload(false);
-		if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
+		if (!payload || !this.canShowDraft(token)) return;
 		const controller = new AbortController();
 		this.projectionController = controller;
 		this.runButton.disabled = true;
 		this.dependencies.setCodeState('previewUpdating', 'busy');
 		try {
 			const response = await runServerProjection(payload, controller.signal);
-			if (!this.dependencies.documentState.isCurrent(token)) return;
+			if (this.projectionController !== controller || !this.canShowDraft(token)) return;
 			this.dependencies.pdfViewer.setPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
 			await this.dependencies.pdfViewer.render();
-			if (!this.dependencies.documentState.isCurrent(token)) return;
+			if (this.projectionController !== controller || !this.canShowDraft(token)) return;
 			this.dependencies.pdfViewer.setEnabled(true, this.finalReady);
 			this.dependencies.setCodeState('previewApplied', 'ok');
 			this.dependencies.setStatus('previewApplied', 'ok');

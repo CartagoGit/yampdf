@@ -504,8 +504,10 @@ test('zoom during final verification preserves the verified publication', async 
 			const browserFetch = window.fetch.bind(window);
 			let committed = false;
 			let zoomChanged = false;
+			let draftsAfterCommit = 0;
 			window.fetch = async (input, init) => {
 				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				if (committed && target.pathname === '/api/preview') draftsAfterCommit++;
 				const response = await browserFetch(input, init);
 				if (target.pathname === '/api/session/commit' && response.ok) committed = true;
 				if (committed && !zoomChanged && target.pathname === '/api/pdf') {
@@ -519,12 +521,18 @@ test('zoom during final verification preserves the verified publication', async 
 				byId('examples').value = 'recipe';
 				byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 				const session = await wait(() => semanticPublication('recipe'));
-				return { zoomChanged, published: byId('pages').dataset.renderedPublicationId === session.generation.publicationId };
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise((resolve) => setTimeout(resolve, 1250));
+				return {
+					zoomChanged,
+					draftsAfterCommit,
+					published: byId('pages').dataset.renderedPublicationId === session.generation.publicationId,
+				};
 			} finally {
 				window.fetch = browserFetch;
 			}
 		})()`, 45_000);
-		expect(result).toEqual({ zoomChanged: true, published: true });
+		expect(result).toEqual({ zoomChanged: true, draftsAfterCommit: 0, published: true });
 	} finally {
 		await browser?.close();
 		server.stop();
