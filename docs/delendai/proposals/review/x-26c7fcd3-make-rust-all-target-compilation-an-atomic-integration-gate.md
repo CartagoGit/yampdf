@@ -54,9 +54,10 @@ Running only selected integration tests does not protect dormant test targets fr
   - "`bun test tools/scripts/ci/rust-all-targets.spec.ts --bail` proves Rust, toolchain, fixture and gate changes select Cargo, docs-only changes skip Cargo in a Delendai merge candidate, and missing evidence requires Cargo."
   - "`delendai validate` exits 0 and records the real Rust compile gate in the declared validation matrix."
   - "`bunx tsc --noEmit` exits 0."
-- ledger: {"activeMs":20062,"agent":"mai-code-2","at":"2026-12-10T21:05:25.062Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S2/rust-all-target-ci-gate","wallMs":20062}
 - shipped-in: `beb94fc9cba7`
 - criterion-evidence: 3 fail tools/scripts/ci/rust-all-targets.spec.ts @4b2ecea
+- ledger: {"activeMs":258148,"agent":"gpt-6.2-sol","at":"2026-12-10T22:36:22.148Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-26c7fcd3-S2/rust-local-integration-gate","wallMs":258148}
+- ledger: {"activeMs":20062,"agent":"mai-code-2","at":"2026-12-10T21:05:25.062Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S2/rust-all-target-ci-gate","wallMs":20062}
 
 ## acceptance
 
