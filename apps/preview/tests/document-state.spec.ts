@@ -44,6 +44,26 @@ describe('preview document state', () => {
 		expect(sourceFingerprint).toBe(first.sourceSha256);
 	});
 
+	test('invalidates cached fingerprints when owned bytes or source objects mutate', () => {
+		let hashCalls = 0;
+		const service = new DocumentFingerprintService((bytes) => {
+			hashCalls++;
+			return createHash('sha256').update(bytes).digest('hex');
+		});
+		const pdf = new Uint8Array([37, 80, 68, 70]);
+		const source: Record<string, unknown> = { html: '<main>x</main>', styles: [] };
+		const first = service.publication(pdf, source);
+		pdf[0] = 38;
+		source.html = '<main>changed</main>';
+		const second = service.publication(pdf, source);
+		expect(hashCalls).toBe(4);
+		expect(second.pdfSha256).not.toBe(first.pdfSha256);
+		expect(second.sourceSha256).not.toBe(first.sourceSha256);
+		service.publication(pdf, source);
+		expect(hashCalls).toBe(4);
+		expect(() => service.fingerprintSource({ unsupported: undefined })).toThrow(/unsupported value/);
+	});
+
 	test('creates an immutable publication model with exact fingerprints', () => {
 		const model = createDocumentPublicationModel(
 			'session-1-abc',
