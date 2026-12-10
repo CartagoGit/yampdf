@@ -8,10 +8,11 @@
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
+import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 // Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
@@ -106,33 +107,66 @@ export interface PreviewServer {
 }
 
 interface SessionGeneration {
-	byteLength: number;
-	sourceByteLength: number;
-	renderDurationMs: number;
-	sourceRenderCount: number;
-	finalPageCount: number;
-	publicationId: string;
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly finalPageCount: number;
+	readonly publicationId: string;
+	readonly templateId: string | null;
+	readonly applicationIntentId: string | null;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
 }
 
-/** Last rendered PDF, in memory only (explicit save required to persist). */
-interface Session {
-	revision: number;
-	pdf: Buffer | null;
-	info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
-	job: Record<string, unknown> | null;
-	generation: SessionGeneration | null;
+function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
+	if (value === undefined) return createNeutralPublicationIdentity(fallbackToken);
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'session.commit', message: 'publication identity is invalid' });
+	}
+	const candidate = value as Record<string, unknown>;
+	if ((candidate.templateId !== null && typeof candidate.templateId !== 'string')
+		|| (candidate.applicationIntentId !== null && typeof candidate.applicationIntentId !== 'string')
+		|| typeof candidate.publicationIndependentToken !== 'string') {
+		throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'session.commit', message: 'publication identity is invalid' });
+	}
+	try {
+		return createPublicationIdentity(
+			candidate.templateId as string | null,
+			candidate.applicationIntentId as string | null,
+			candidate.publicationIndependentToken,
+		);
+	} catch {
+		throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'session.commit', message: 'publication identity is invalid' });
+	}
+}
+
+interface SessionInfo {
+	readonly pages: number;
+	readonly boxesMm: readonly { readonly w: number; readonly h: number }[];
+	readonly encrypted: boolean;
+}
+
+/** One committed PDF and every identity/measurement field derived from it. */
+interface FinalSessionSnapshot {
+	readonly revision: number;
+	readonly pdf: Buffer;
+	readonly info: SessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly generation: SessionGeneration;
 }
 interface StagedSession {
-	pdf: Buffer;
-	info: NonNullable<Session['info']>;
-	job: Record<string, unknown>;
-	renderDurationMs: number;
-	createdAt: number;
+	readonly pdf: Buffer;
+	readonly info: SessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly renderDurationMs: number;
+	readonly createdAt: number;
 }
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	ensureNative(); // build the Rust core on demand (single deployable command)
-	const session: Session = { revision: 0, pdf: null, info: null, job: null, generation: null };
+	let finalSession: FinalSessionSnapshot | null = null;
 	const stagedSessions = new Map<string, StagedSession>();
 	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
@@ -214,7 +248,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	/** Inspect PDF bytes through the Rust worker (staged under the repo cache so
 	 * the path is stable); measurements never leave the machine. */
-	function inspectPdf(pdf: Buffer): NonNullable<Session['info']> {
+	function inspectPdf(pdf: Buffer): SessionInfo {
 		const cache = join(ROOT, '.cache/yampdf');
 		mkdirSync(cache, { recursive: true });
 		const dir = mkdtempSync(join(cache, 'preview-inspect-'));
@@ -223,9 +257,6 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 			writeFileSync(path, pdf);
 			return nativeInspect(path);
 		} finally { rmSync(dir, { recursive: true, force: true }); }
-	}
-	function inspectSession(): Session['info'] {
-		return session.pdf ? inspectPdf(session.pdf) : null;
 	}
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
@@ -238,7 +269,66 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		if (job.operation === 'renderBatch' && Array.isArray(job.documents)) return job.documents.length;
 		return 1;
 	}
-	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: NonNullable<Session['info']> } {
+	function sessionGeneration(
+		pdf: Buffer,
+		job: Record<string, unknown>,
+		info: SessionInfo,
+		renderDurationMs: number,
+		revision: number,
+		publicationSuffix: string,
+		identity: PublicationIdentity,
+	): SessionGeneration {
+		return Object.freeze({
+			byteLength: pdf.byteLength,
+			sourceByteLength: sourceJobByteLength(job),
+			renderDurationMs,
+			sourceRenderCount: sourceRenderCount(job),
+			finalPageCount: info.pages,
+			publicationId: `session-${revision}-${publicationSuffix}`,
+			templateId: identity.templateId,
+			applicationIntentId: identity.applicationIntentId,
+			publicationIndependentToken: identity.publicationIndependentToken,
+			generationRevision: revision,
+			pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+		});
+	}
+	function deepFreeze<T>(value: T): T {
+		if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+		for (const child of Object.values(value)) deepFreeze(child);
+		return Object.freeze(value);
+	}
+	function createFinalSessionSnapshot(
+		pdf: Buffer,
+		job: Record<string, unknown>,
+		info: SessionInfo,
+		renderDurationMs: number,
+		publicationSuffix: string,
+		identity: PublicationIdentity,
+	): FinalSessionSnapshot {
+		const revision = (finalSession?.revision ?? 0) + 1;
+		const committedPdf = Buffer.from(pdf);
+		const committedInfo = deepFreeze({
+			...info,
+			boxesMm: info.boxesMm.map((box) => ({ ...box })),
+		});
+		const committedJob = deepFreeze(cloneJob(job));
+		return Object.freeze({
+			revision,
+			pdf: committedPdf,
+			info: committedInfo,
+			job: committedJob,
+			generation: sessionGeneration(
+				committedPdf,
+				committedJob,
+				committedInfo,
+				renderDurationMs,
+				revision,
+				publicationSuffix,
+				identity,
+			),
+		});
+	}
+	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: SessionInfo } {
 		const token = randomUUID();
 		const info = inspectPdf(pdf);
 		stagedSessions.set(token, { pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now() });
@@ -250,7 +340,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		}
 		return { token, info };
 	}
-	function commitSession(token: unknown): Response {
+	function commitSession(token: unknown, publicationIdentity: unknown): Response {
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
@@ -258,21 +348,19 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 			stagedSessions.delete(token);
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
+		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
+		const snapshot = createFinalSessionSnapshot(
+			staged.pdf,
+			staged.job,
+			staged.info,
+			staged.renderDurationMs,
+			token.slice(0, 8),
+			identity,
+		);
 		stagedSessions.delete(token);
 		latestStagedToken = null;
-		session.pdf = staged.pdf;
-		session.info = staged.info;
-		session.job = cloneJob(staged.job);
-		session.revision++;
-		session.generation = {
-			byteLength: staged.pdf.byteLength,
-			sourceByteLength: sourceJobByteLength(staged.job),
-			renderDurationMs: staged.renderDurationMs,
-			sourceRenderCount: sourceRenderCount(staged.job),
-			finalPageCount: staged.info.pages,
-			publicationId: `session-${session.revision}-${token.slice(0, 8)}`,
-		};
-		return json({ ok: true, revision: session.revision, info: session.info, job: session.job, generation: session.generation });
+		finalSession = snapshot;
+		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation });
 	}
 
 	const server = Bun.serve({
@@ -394,29 +482,26 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					const final = body.final === true;
 					let revision: number | undefined;
 					let stagedToken: string | undefined;
-					let info: Session['info'] = null;
+					let info: SessionInfo | null = null;
 					if (body.stageFinal === true) {
 						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs);
 						stagedToken = staged.token;
 						info = staged.info;
 					} else if (final) {
+						const publishedInfo = inspectPdf(pdf);
+						const snapshot = createFinalSessionSnapshot(
+							pdf,
+							result.job as unknown as Record<string, unknown>,
+							publishedInfo,
+							renderDurationMs,
+							'direct',
+							publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
+						);
 						stagedSessions.clear();
 						latestStagedToken = null;
-						session.pdf = pdf;
-						const publishedInfo = inspectPdf(pdf);
-						session.info = publishedInfo;
-						session.job = cloneJob(result.job as unknown as Record<string, unknown>);
-						session.revision++;
-						session.generation = {
-							byteLength: pdf.byteLength,
-							sourceByteLength: sourceJobByteLength(session.job),
-							renderDurationMs,
-							sourceRenderCount: sourceRenderCount(session.job),
-							finalPageCount: publishedInfo.pages,
-							publicationId: `session-${session.revision}-direct`,
-						};
-						revision = session.revision;
-						info = session.info;
+						finalSession = snapshot;
+						revision = snapshot.revision;
+						info = snapshot.info;
 					} else {
 						info = inspectPdf(pdf);
 					}
@@ -470,25 +555,22 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 							'x-yampdf-staged-token': staged.token,
 						} });
 					}
+					const publishedInfo = inspectPdf(pdf);
+					const snapshot = createFinalSessionSnapshot(
+						pdf,
+						canonicalJob,
+						publishedInfo,
+						renderDurationMs,
+						'direct',
+						createNeutralPublicationIdentity(`direct:${randomUUID()}`),
+					);
 					stagedSessions.clear();
 					latestStagedToken = null;
-					session.pdf = pdf;
-					const publishedInfo = inspectPdf(pdf);
-					session.info = publishedInfo;
-					session.job = cloneJob(canonicalJob);
-					session.revision++;
-					session.generation = {
-						byteLength: pdf.byteLength,
-						sourceByteLength: sourceJobByteLength(session.job),
-						renderDurationMs,
-						sourceRenderCount: sourceRenderCount(session.job),
-						finalPageCount: publishedInfo.pages,
-						publicationId: `session-${session.revision}-direct`,
-					};
+					finalSession = snapshot;
 					return new Response(new Uint8Array(pdf), { headers: {
 						'content-type': 'application/pdf',
-						'x-yampdf-pages': String(publishedInfo.pages),
-						'x-yampdf-revision': String(session.revision),
+						'x-yampdf-pages': String(snapshot.info.pages),
+						'x-yampdf-revision': String(snapshot.revision),
 					} });
 				}
 				if (url.pathname === '/api/session/stage' && req.method === 'GET') {
@@ -499,38 +581,52 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, info: staged.info, job: staged.job, renderDurationMs: staged.renderDurationMs });
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
-					const body = await req.json() as { token?: unknown };
-					return commitSession(body.token);
+					const body = await req.json() as { token?: unknown; publicationIdentity?: unknown };
+					return commitSession(body.token, body.publicationIdentity);
 				}
 				if (url.pathname === '/api/session') {
-					return json({ ok: true, revision: session.revision, hasPdf: session.pdf !== null, info: session.info, job: session.job, generation: session.generation });
+					return json({
+						ok: true,
+						revision: finalSession?.revision ?? 0,
+						hasPdf: finalSession !== null,
+						info: finalSession?.info ?? null,
+						job: finalSession?.job ?? null,
+						generation: finalSession?.generation ?? null,
+					});
 				}
 				if (url.pathname === '/api/inspect') {
-					if (!session.info) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
-					return json({ ok: true, ...session.info });
+					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'inspect', message: 'nothing rendered yet' }, 400);
+					return json({ ok: true, ...finalSession.info });
 				}
 				if (url.pathname === '/api/pdf') {
 					// The last rendered PDF, served inline so the browser's real PDF
 					// viewer can open it in a tab, or download it for any reader.
-					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
+					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
 					const dl = url.searchParams.get('download') === '1';
-					return new Response(new Uint8Array(session.pdf), {
-						headers: {
-							'content-type': 'application/pdf',
-							'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
-							'cache-control': 'no-store',
-						},
+					const headers = new Headers({
+						'content-type': 'application/pdf',
+						'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+						'cache-control': 'no-store',
+						'x-yampdf-publication-id': finalSession.generation.publicationId,
+						'x-yampdf-template-id': finalSession.generation.templateId ?? '',
+						'x-yampdf-application-intent-id': finalSession.generation.applicationIntentId ?? '',
+						'x-yampdf-generation-revision': String(finalSession.generation.generationRevision),
+						'x-yampdf-byte-length': String(finalSession.generation.byteLength),
+						'x-yampdf-page-count': String(finalSession.generation.finalPageCount),
+						'x-yampdf-render-duration-ms': String(finalSession.generation.renderDurationMs),
+						'x-yampdf-pdf-sha256': finalSession.generation.pdfSha256,
 					});
+					return new Response(new Uint8Array(finalSession.pdf), { headers });
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
-					if (!session.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
+					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
      const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
      // The write happens in the CORE (the worker calls the core's save),
      // so the guarantee is the core's: an exclusive create that never
      // replaces an existing file. The preview keeps no second save
      // implementation that could drift from it.
-     const saved = coreSave(session.pdf, path, { overwrite: overwrite === true });
-     return json({ ok: true, path: saved, bytes: session.pdf.length });
+     const saved = coreSave(finalSession.pdf, path, { overwrite: overwrite === true });
+     return json({ ok: true, path: saved, bytes: finalSession.pdf.length });
 				}
 				return json({ ok: false, code: 'INVALID_INPUT', operation: 'preview', message: 'unknown route' }, 404);
 			} catch (e) { return errJson(e); }

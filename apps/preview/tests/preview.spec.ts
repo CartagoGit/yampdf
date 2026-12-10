@@ -3,6 +3,7 @@ import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
@@ -14,10 +15,39 @@ import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
+import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
+	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+		const root = document.documentElement;
+		const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+		const generation = session.generation;
+		if (!generation
+			|| session.revision !== generation.generationRevision
+			|| generation.publicationId !== root.dataset.committedPublicationId
+			|| generation.templateId !== (root.dataset.committedTemplateId || null)
+			|| generation.applicationIntentId !== (root.dataset.committedTemplateApplicationId || null)
+			|| generation.publicationIndependentToken !== root.dataset.committedPublicationToken
+			|| generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+			|| generation.byteLength !== Number(root.dataset.committedPdfByteLength)
+			|| generation.finalPageCount !== session.info?.pages) return null;
+		if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
+		if (requireExpectedIdentity
+			&& (generation.templateId !== (root.dataset.expectedTemplateId || null)
+				|| generation.applicationIntentId !== (root.dataset.expectedTemplateApplicationId || null)
+				|| generation.publicationIndependentToken !== root.dataset.expectedPublicationToken)) return null;
+		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+		if (!pdfResponse.ok) return null;
+		const pdf = await pdfResponse.arrayBuffer();
+		const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))]
+			.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+		if (pdf.byteLength !== generation.byteLength || digest !== generation.pdfSha256) return null;
+		return session;
+	};
+`;
 let server: PreviewServer;
 let dir: string;
 
@@ -342,6 +372,127 @@ describe('preview server (localhost only, real core)', () => {
 		});
 		expect(replay.status).toBe(409);
 	}, 60_000);
+	test('stale and invalid semantic commits preserve the exact previous final snapshot', async () => {
+		const before = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			revision: number;
+			info: { pages: number };
+			generation: {
+				byteLength: number;
+				finalPageCount: number;
+				publicationId: string;
+				pdfSha256: string;
+			};
+		};
+		const beforeInline = Buffer.from(new Uint8Array(await fetch(`${server.url}/api/pdf`).then((response) => response.arrayBuffer()) as ArrayBuffer));
+		const beforeDownload = Buffer.from(new Uint8Array(await fetch(`${server.url}/api/pdf?download=1`).then((response) => response.arrayBuffer()) as ArrayBuffer));
+		expect(beforeInline.equals(beforeDownload)).toBe(true);
+		const stage = async (label: string) => {
+			const response = await fetch(`${server.url}/api/render?staged=1`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: server.url },
+				body: JSON.stringify({
+					html: `<main>${label}</main>`,
+					styles: [{ type: 'css', content: '@page{size:40mm 30mm;margin:0}main{font:8pt sans-serif}' }],
+					size: ['40mm', '30mm'],
+				}),
+			});
+			return {
+				token: response.headers.get('x-yampdf-staged-token'),
+				pdf: Buffer.from(await response.arrayBuffer()),
+			};
+		};
+		const older = await stage('STALE OLDER TEMPLATE');
+		const newer = await stage('LATEST TEMPLATE');
+		expect(older.token).toBeTruthy();
+		expect(newer.token).toBeTruthy();
+		const olderIdentity = createPublicationIdentity(
+			'catalog',
+			'template-application:older-render:catalog',
+			'older-render',
+		);
+		const staleCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: older.token, publicationIdentity: olderIdentity }),
+		});
+		expect(staleCommit.status).toBe(409);
+		expect(await staleCommit.json()).toMatchObject({ code: 'STALE_RENDER' });
+		const afterStale = await fetch(`${server.url}/api/session`).then((response) => response.json());
+		expect(afterStale).toEqual(before);
+		expect(Buffer.from(new Uint8Array(await fetch(`${server.url}/api/pdf`).then((response) => response.arrayBuffer()) as ArrayBuffer)).equals(beforeInline)).toBe(true);
+
+		const invalidCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({
+				token: newer.token,
+				publicationIdentity: {
+					templateId: 'recipe',
+					applicationIntentId: null,
+					publicationIndependentToken: 'invalid-recipe-intent',
+				},
+			}),
+		});
+		expect(invalidCommit.status).toBe(400);
+		expect(await invalidCommit.json()).toMatchObject({ code: 'INVALID_INPUT' });
+		expect(await fetch(`${server.url}/api/session`).then((response) => response.json())).toEqual(before);
+		expect(Buffer.from(new Uint8Array(await fetch(`${server.url}/api/pdf?download=1`).then((response) => response.arrayBuffer()) as ArrayBuffer)).equals(beforeDownload)).toBe(true);
+
+		const latestIdentity = createPublicationIdentity(
+			'recipe',
+			'template-application:latest-render:recipe',
+			'latest-render',
+		);
+		const latestCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: newer.token, publicationIdentity: latestIdentity }),
+		});
+		expect(latestCommit.status).toBe(200);
+		const committed = await latestCommit.json() as {
+			revision: number;
+			info: { pages: number };
+			generation: {
+				byteLength: number;
+				finalPageCount: number;
+				renderDurationMs: number;
+				publicationId: string;
+				templateId: string;
+				applicationIntentId: string;
+				publicationIndependentToken: string;
+				generationRevision: number;
+				pdfSha256: string;
+			};
+		};
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json());
+		const inlineResponse = await fetch(`${server.url}/api/pdf`);
+		const downloadResponse = await fetch(`${server.url}/api/pdf?download=1`);
+		const inlinePdf = Buffer.from(await inlineResponse.arrayBuffer());
+		const downloadPdf = Buffer.from(await downloadResponse.arrayBuffer());
+		expect(session.revision).toBe(before.revision + 1);
+		expect(session.generation).toEqual(committed.generation);
+		expect(committed.generation).toMatchObject(latestIdentity);
+		expect(committed.generation.generationRevision).toBe(committed.revision);
+		expect(committed.generation.byteLength).toBe(newer.pdf.byteLength);
+		expect(committed.generation.finalPageCount).toBe(committed.info.pages);
+		expect(committed.generation.renderDurationMs).toBeGreaterThanOrEqual(0);
+		expect(committed.generation.pdfSha256).toBe(createHash('sha256').update(newer.pdf).digest('hex'));
+		expect(inlinePdf.equals(newer.pdf)).toBe(true);
+		expect(downloadPdf.equals(inlinePdf)).toBe(true);
+		expect(inlineResponse.headers.get('x-yampdf-publication-id')).toBe(committed.generation.publicationId);
+		expect(inlineResponse.headers.get('x-yampdf-application-intent-id')).toBe(latestIdentity.applicationIntentId);
+		expect(downloadResponse.headers.get('x-yampdf-pdf-sha256')).toBe(committed.generation.pdfSha256);
+		const restored = await fetch(`${server.url}/api/render`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({
+				html: '<main>RESTORED INSPECTION BASELINE</main>',
+				styles: [{ type: 'css', content: '@page{size:100mm 50mm;margin:0}' }],
+				size: ['100mm', '50mm'],
+			}),
+		});
+		expect(restored.status).toBe(200);
+	}, 60_000);
 	test('GET /api/inspect reports qpdf measurements of last render', async () => {
 		const r = await fetch(`${server.url}/api/inspect`);
 		const j = await r.json() as { pages: number; boxesMm: { w: number; h: number }[] };
@@ -595,14 +746,32 @@ describe('preview server (localhost only, real core)', () => {
 			const waitFor = async (predicate, timeout = 30000) => {
 				const deadline = Date.now() + timeout;
 				while (Date.now() < deadline) {
-					if (predicate()) return;
+					if (await predicate()) return;
 					await new Promise((resolve) => setTimeout(resolve, 25));
 				}
 				throw new Error('Preview browser condition timed out');
 			};
 			const byId = (id) => document.getElementById(id);
+			${PREVIEW_SEMANTIC_PUBLICATION_HELPERS}
+			const canvasSignature = async (canvas) => [...new Uint8Array(await crypto.subtle.digest(
+				'SHA-256', canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data,
+			))].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+			const committedUiSignature = async () => {
+				const publication = await semanticPublication(null);
+				return {
+					publication,
+					viewerPublicationId: byId('pages').dataset.pdfPublicationId,
+					summary: byId('summarySource').textContent,
+					measurementState: byId('measurementState').textContent,
+					measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
+					canvasHash: await canvasSignature(document.querySelector('#pages canvas')),
+				};
+			};
 			await waitFor(() => document.readyState === 'complete' && byId('render'));
-			await waitFor(() => !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled') && document.querySelector('#pages canvas'));
+			await waitFor(async () => await semanticPublication(undefined, false)
+				&& !byId('openPdf').classList.contains('disabled')
+				&& !byId('downloadPdf').classList.contains('disabled')
+				&& document.querySelector('#pages canvas'));
 			const revisionAtRestore = (await fetch('/api/session').then((response) => response.json())).revision;
 			const restoredOnLoad = !byId('openPdf').classList.contains('disabled')
 				&& !byId('downloadPdf').classList.contains('disabled')
@@ -625,14 +794,20 @@ describe('preview server (localhost only, real core)', () => {
 				&& Math.abs(frameAfter.top - frameBefore.top) < 0.5
 				&& Math.abs(frameAfter.width - frameBefore.width) < 0.5
 				&& Math.abs(frameAfter.height - frameBefore.height) < 0.5;
+			const publicationBeforeManual = document.documentElement.dataset.committedPublicationId;
 			byId('render').click();
 			await waitFor(() => byId('render').disabled);
-			await waitFor(() => !byId('render').disabled);
+			await waitFor(async () => {
+				const publication = await semanticPublication(null);
+				return !byId('render').disabled
+					&& publication?.generation.publicationId !== publicationBeforeManual;
+			});
 			const css = byId('css');
 			const browserFetch = window.fetch.bind(window);
 			const interceptedTargets = [];
 			let previewRequests = 0;
 			let staleHeld = false;
+			let staleResponseReleased = false;
 			let secondPreviewReturned = false;
 			let releaseStale;
 			window.fetch = async (input, init) => {
@@ -644,6 +819,7 @@ describe('preview server (localhost only, real core)', () => {
 					if (previewRequests === 1) {
 						staleHeld = true;
 						await new Promise((resolve) => { releaseStale = resolve; });
+						staleResponseReleased = true;
 					} else {
 						secondPreviewReturned = true;
 					}
@@ -669,15 +845,25 @@ describe('preview server (localhost only, real core)', () => {
 			css.value += '\\nmain{background:#F7F0E3}';
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
-			await waitFor(() => secondPreviewReturned, 30000);
-			await new Promise((resolve) => setTimeout(resolve, 500));
-			const beforeStaleRelease = document.querySelector('#pages canvas');
+			await waitFor(() => secondPreviewReturned
+				&& byId('pages').dataset.pdfPublicationId?.startsWith('draft:')
+				&& byId('pages').dataset.renderedPublicationId === byId('pages').dataset.pdfPublicationId, 30000);
+			const beforeStaleRelease = await committedUiSignature();
 			releaseStale();
-			await new Promise((resolve) => setTimeout(resolve, 200));
-			const staleStable = document.querySelector('#pages canvas') === beforeStaleRelease
-				&& beforeStaleRelease.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
-			const revisionBeforeCanceledFinal = (await fetch('/api/session').then((response) => response.json())).revision;
+			await waitFor(() => staleResponseReleased);
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterStaleRelease = await committedUiSignature();
+			const staleStable = beforeStaleRelease.viewerPublicationId === afterStaleRelease.viewerPublicationId
+				&& beforeStaleRelease.publication?.generation.publicationId === afterStaleRelease.publication?.generation.publicationId
+				&& beforeStaleRelease.summary === afterStaleRelease.summary
+				&& beforeStaleRelease.measurementState === afterStaleRelease.measurementState
+				&& beforeStaleRelease.measurements === afterStaleRelease.measurements
+				&& beforeStaleRelease.canvasHash === afterStaleRelease.canvasHash;
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			const beforeCanceledFinal = await committedUiSignature();
 			let stagedFinalReady = false;
+			let canceledFinalResponseReleased = false;
 			let releaseCanceledFinal;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
@@ -685,6 +871,7 @@ describe('preview server (localhost only, real core)', () => {
 					const response = await browserFetch(input, init);
 					stagedFinalReady = true;
 					await new Promise((resolve) => { releaseCanceledFinal = resolve; });
+					canceledFinalResponseReleased = true;
 					return response;
 				}
 				return browserFetch(input, init);
@@ -695,25 +882,34 @@ describe('preview server (localhost only, real core)', () => {
 			css.dispatchEvent(new Event('input', { bubbles: true }));
 			await waitFor(() => !byId('render').disabled, 1000);
 			releaseCanceledFinal();
-			await new Promise((resolve) => setTimeout(resolve, 200));
-			const revisionAfterCanceledFinal = (await browserFetch('/api/session').then((response) => response.json())).revision;
-			const canvasAfterCanceledFinal = document.querySelector('#pages canvas');
-			const canceledPixels = canvasAfterCanceledFinal.getContext('2d').getImageData(0, 0, Math.min(64, canvasAfterCanceledFinal.width), Math.min(64, canvasAfterCanceledFinal.height)).data;
-			let canceledCanvasNonBlank = false;
-			for (let index = 0; !canceledCanvasNonBlank && index < canceledPixels.length; index += 40) {
-				canceledCanvasNonBlank = canceledPixels[index] < 248 || canceledPixels[index + 1] < 248 || canceledPixels[index + 2] < 248;
-			}
-			const cancelledFinalStable = revisionAfterCanceledFinal === revisionBeforeCanceledFinal && canceledCanvasNonBlank;
+			await waitFor(() => canceledFinalResponseReleased);
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterCanceledFinal = await committedUiSignature();
+			const cancelledFinalStable = beforeCanceledFinal.publication?.generation.publicationId === afterCanceledFinal.publication?.generation.publicationId
+				&& beforeCanceledFinal.viewerPublicationId === afterCanceledFinal.viewerPublicationId
+				&& beforeCanceledFinal.summary === afterCanceledFinal.summary
+				&& beforeCanceledFinal.measurementState === afterCanceledFinal.measurementState
+				&& beforeCanceledFinal.measurements === afterCanceledFinal.measurements
+				&& beforeCanceledFinal.canvasHash === afterCanceledFinal.canvasHash;
 			window.fetch = async (input, init) => {
 				const target = typeof input === 'string' ? input : input.url;
 				if (String(target).endsWith('/api/session/commit')) return new Response('{}', { status: 500, headers: { 'content-type': 'application/json' } });
 				return browserFetch(input, init);
 			};
+			const beforeCommitFailure = await committedUiSignature();
 			byId('render').click();
 			await waitFor(() => byId('render').disabled);
 			await waitFor(() => !byId('render').disabled);
+			const afterCommitFailure = await committedUiSignature();
 			window.fetch = browserFetch;
-			const commitFailureReady = !byId('openPdf').classList.contains('disabled') && !byId('downloadPdf').classList.contains('disabled');
+			const commitFailureReady = beforeCommitFailure.publication?.generation.publicationId === afterCommitFailure.publication?.generation.publicationId
+				&& beforeCommitFailure.viewerPublicationId === afterCommitFailure.viewerPublicationId
+				&& beforeCommitFailure.summary === afterCommitFailure.summary
+				&& beforeCommitFailure.measurementState === afterCommitFailure.measurementState
+				&& beforeCommitFailure.measurements === afterCommitFailure.measurements
+				&& beforeCommitFailure.canvasHash === afterCommitFailure.canvasHash
+				&& !byId('openPdf').classList.contains('disabled')
+				&& !byId('downloadPdf').classList.contains('disabled');
 			const inline = await fetch('/api/pdf');
 			const download = await fetch('/api/pdf?download=1');
 			const inlineBytes = new Uint8Array(await inline.arrayBuffer());
@@ -759,16 +955,32 @@ describe('preview server (localhost only, real core)', () => {
 					if (await predicate()) return;
 					await new Promise((resolve) => setTimeout(resolve, 25));
 				}
-				throw new Error('Template header browser condition timed out');
+				const session = await fetch('/api/session').then((response) => response.json()).catch(() => null);
+				throw new Error('Template header browser condition timed out: ' + JSON.stringify({
+					selected: document.getElementById('examples')?.value,
+					expectedTemplateId: document.documentElement.dataset.expectedTemplateId,
+					expectedApplicationId: document.documentElement.dataset.expectedTemplateApplicationId,
+					committedPublicationId: document.documentElement.dataset.committedPublicationId,
+					committedTemplateId: document.documentElement.dataset.committedTemplateId,
+					committedApplicationId: document.documentElement.dataset.committedTemplateApplicationId,
+					viewerPublicationId: document.getElementById('pages')?.dataset.pdfPublicationId,
+					renderDisabled: document.getElementById('render')?.disabled,
+					status: document.getElementById('status')?.textContent,
+					session,
+				}));
 			};
 			const byId = (id) => document.getElementById(id);
+			${PREVIEW_SEMANTIC_PUBLICATION_HELPERS}
 			await waitFor(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
 			const selector = byId('examples');
-			const firstRevision = (await fetch('/api/session').then((response) => response.json())).revision;
+			const firstPublication = document.documentElement.dataset.committedPublicationId;
 			selector.value = 'invoice';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
-			await waitFor(() => !byId('render').disabled && selector.value === 'invoice'
-				&& (fetch('/api/session').then((response) => response.json()).then((session) => session.revision > firstRevision)));
+			await waitFor(async () => {
+				const publication = await semanticPublication('invoice');
+				return !byId('render').disabled && selector.value === 'invoice'
+					&& publication?.generation.publicationId !== firstPublication;
+			});
 			await waitFor(() => {
 				const open = byId('openPdf');
 				const download = byId('downloadPdf');
@@ -785,18 +997,18 @@ describe('preview server (localhost only, real core)', () => {
 			const renderRectAfterDirty = byId('render').getBoundingClientRect();
 			const stable = Math.abs(renderRectBeforeDirty.left - renderRectAfterDirty.left) < 0.5
 				&& Math.abs(renderRectBeforeDirty.top - renderRectAfterDirty.top) < 0.5;
-			const rapidRevision = (await fetch('/api/session').then((response) => response.json())).revision;
+			const rapidPublication = document.documentElement.dataset.committedPublicationId;
 			selector.value = 'catalog';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			selector.value = 'badge';
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
-				const session = await fetch('/api/session').then((response) => response.json());
-				return selector.value === 'badge' && byId('html').value.includes('class="credential"')
-					&& !byId('render').disabled && session.revision > rapidRevision;
+				const publication = await semanticPublication('badge');
+				return selector.value === 'badge' && !byId('render').disabled
+					&& publication?.generation.publicationId !== rapidPublication;
 			}, 30000);
 			const latestWon = selector.value === 'badge'
-				&& byId('html').value.includes('class="credential"');
+				&& (await semanticPublication('badge'))?.generation.templateId === 'badge';
 			const dirtyCleared = byId('templateDirtyBadge').hidden;
 			const inline = await fetch('/api/pdf').then(async (response) => new Uint8Array(await response.arrayBuffer()));
 			const download = await fetch('/api/pdf?download=1').then(async (response) => new Uint8Array(await response.arrayBuffer()));
@@ -1116,8 +1328,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
 		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
-		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\);/s);
-		expect(cssText).toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute;[^}]*width:\s*164px;/s);
+		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--measurement-rail-column\);/s);
+		expect(cssText).toMatch(/\.measure-rail\s*\{[^}]*position:\s*relative;[^}]*grid-column:\s*2;[^}]*width:\s*100%;/s);
 		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]
@@ -1160,10 +1372,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText.indexOf('const job = serverFinal ? null : await buildRepeatJob()')).toBeLessThan(appText.indexOf("renderBtn.disabled = true"));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = appText.slice(appText.indexOf('async function renderFinalDocument'), appText.indexOf('/* ---------- viewer'));
-		expect(renderHandler).toContain('finalPdf = renderedPdf.slice(0)');
-		expect(renderHandler.indexOf('prepareViewer()')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
-		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('publishPreparedViewer(prepared)'));
-		expect(renderHandler.indexOf('publishPreparedViewer(prepared)')).toBeLessThan(renderHandler.indexOf('finalPdfReady = true'));
+		expect(renderHandler).toContain('finalPdf = committedPdf.slice(0)');
+		expect(renderHandler.indexOf('prepareViewer({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
+		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('publishPreparedViewer({ ...prepared'));
+		expect(renderHandler.indexOf('publishPreparedViewer({ ...prepared')).toBeLessThan(renderHandler.indexOf('finalPdfReady = true'));
 		expect(appText).toContain('finalPdfReady = finalPdf !== null');
 		expect(appText).toContain('setViewerEnabled(true, finalPdfReady)');
 		expect(appText).not.toContain('if (!lastPdf || !finalPdfReady)');
@@ -1266,9 +1478,9 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
 		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");
 		expect(appText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
-		expect(appText).toContain('publicationId: pdfPublicationId');
+		expect(appText).toContain('const publicationId = candidate?.publicationId ?? pdfPublicationId');
 		expect(appText).toContain('`stage:${stagedToken}`');
-		expect(appText).toContain('session.generation?.publicationId');
+		expect(appText).toContain('session.generation.publicationId');
 		expect(bootstrapInit.indexOf('await bootstrapFinalSession()')).toBeLessThan(bootstrapInit.indexOf('void health();'));
 		expect(viewer).toContain('documentRevision !== pdfDocumentRevision');
 		expect(viewer).toContain('renderRevision !== viewerRenderRevision');
