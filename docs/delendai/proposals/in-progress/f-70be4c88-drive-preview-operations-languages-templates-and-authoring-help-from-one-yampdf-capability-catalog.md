@@ -64,7 +64,7 @@ A versioned capability catalog built from the core contract plus binding package
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
+- **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Operation and language controls are generated at runtime from the compiled catalog. Templates remain presentation examples but declare the capability they demonstrate; render, merge, split, inspect, compose, repeat and save examples are grouped by that stable operation ID.
 - acceptance:
