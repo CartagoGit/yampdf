@@ -4,20 +4,23 @@
 //! symlink-safe extraction, atomic activation + engine.prev recovery, honest
 //! stable error codes. NEVER fakes "latest", NEVER downloads under offline.
 
+use std::collections::HashMap;
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::{ChildStderr, ChildStdout, Command, Stdio};
+use std::process::{Child, ChildStderr, ChildStdout, Command, Stdio};
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::Arc;
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
+#[cfg(unix)]
+use std::os::fd::AsRawFd;
+
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::engine::engine_service::{cache_dir, package_home};
-use crate::io::process_guard::ProcessGuard;
 use crate::contract::errors_constant::{
     YamPdfError, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
 };
@@ -342,31 +345,100 @@ struct CapturedPipe {
     failed: bool,
 }
 
-fn capture_stdout(
-    pipe: Option<ChildStdout>,
-    overflow: Arc<AtomicBool>,
-) -> JoinHandle<CapturedPipe> {
+struct PipeReader {
+    cancelled: Arc<AtomicBool>,
+    handle: Option<JoinHandle<CapturedPipe>>,
+}
+
+impl PipeReader {
+    fn cancel(&self) {
+        self.cancelled.store(true, Ordering::Release);
+    }
+
+    fn finish(mut self, drain_for: Duration) -> CapturedPipe {
+        let drain_deadline = Instant::now() + drain_for;
+        loop {
+            let finished = self.handle.as_ref().is_some_and(JoinHandle::is_finished);
+            if finished {
+                return self.handle.take().unwrap().join().unwrap_or(CapturedPipe {
+                    failed: true,
+                    ..CapturedPipe::default()
+                });
+            }
+            if Instant::now() >= drain_deadline {
+                self.cancel();
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        let cancel_deadline = Instant::now() + Duration::from_millis(25);
+        while Instant::now() < cancel_deadline {
+            if self.handle.as_ref().is_some_and(JoinHandle::is_finished) {
+                return self.handle.take().unwrap().join().unwrap_or(CapturedPipe {
+                    failed: true,
+                    ..CapturedPipe::default()
+                });
+            }
+            std::thread::sleep(Duration::from_millis(1));
+        }
+        CapturedPipe {
+            failed: true,
+            ..CapturedPipe::default()
+        }
+    }
+}
+
+fn capture_stdout(pipe: Option<ChildStdout>, overflow: Arc<AtomicBool>) -> PipeReader {
     capture_pipe(pipe, overflow)
 }
 
-fn capture_stderr(
-    pipe: Option<ChildStderr>,
-    overflow: Arc<AtomicBool>,
-) -> JoinHandle<CapturedPipe> {
+fn capture_stderr(pipe: Option<ChildStderr>, overflow: Arc<AtomicBool>) -> PipeReader {
     capture_pipe(pipe, overflow)
 }
 
+#[cfg(unix)]
+fn capture_pipe<R: Read + AsRawFd + Send + 'static>(
+    pipe: Option<R>,
+    overflow: Arc<AtomicBool>,
+) -> PipeReader {
+    #[cfg(target_os = "linux")]
+    let setup_failed = pipe.as_ref().and_then(|pipe| make_nonblocking(pipe).err()).is_some();
+    #[cfg(not(target_os = "linux"))]
+    let setup_failed = false;
+    capture_pipe_impl(pipe, overflow, setup_failed)
+}
+
+#[cfg(not(unix))]
 fn capture_pipe<R: Read + Send + 'static>(
     pipe: Option<R>,
     overflow: Arc<AtomicBool>,
-) -> JoinHandle<CapturedPipe> {
-    std::thread::spawn(move || {
+) -> PipeReader {
+    capture_pipe_impl(pipe, overflow, false)
+}
+
+fn capture_pipe_impl<R: Read + Send + 'static>(
+    pipe: Option<R>,
+    overflow: Arc<AtomicBool>,
+    setup_failed: bool,
+) -> PipeReader {
+    let cancelled = Arc::new(AtomicBool::new(false));
+    let cancelled_in_reader = Arc::clone(&cancelled);
+    let handle = std::thread::spawn(move || {
         let Some(mut pipe) = pipe else {
             return CapturedPipe::default();
         };
+        if setup_failed {
+            return CapturedPipe {
+                failed: true,
+                ..CapturedPipe::default()
+            };
+        }
         let mut captured = CapturedPipe::default();
         let mut chunk = [0_u8; 8192];
         loop {
+            if cancelled_in_reader.load(Ordering::Acquire) {
+                break;
+            }
             match pipe.read(&mut chunk) {
                 Ok(0) => break,
                 Ok(length) => {
@@ -380,6 +452,10 @@ fn capture_pipe<R: Read + Send + 'static>(
                         overflow.store(true, Ordering::Release);
                     }
                 }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    std::thread::sleep(Duration::from_millis(2));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
                 Err(_) => {
                     captured.failed = true;
                     break;
@@ -387,7 +463,151 @@ fn capture_pipe<R: Read + Send + 'static>(
             }
         }
         captured
+    });
+    PipeReader { cancelled, handle: Some(handle) }
+}
+
+#[cfg(target_os = "linux")]
+fn make_nonblocking<T: AsRawFd>(file: &T) -> std::io::Result<()> {
+    const F_GETFL: i32 = 3;
+    const F_SETFL: i32 = 4;
+    const O_NONBLOCK: i32 = 0x800;
+    let fd = file.as_raw_fd();
+    let flags = unsafe { fcntl(fd, F_GETFL) };
+    if flags < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    if unsafe { fcntl(fd, F_SETFL, flags | O_NONBLOCK) } < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    Ok(())
+}
+
+#[cfg(target_os = "linux")]
+extern "C" {
+    fn fcntl(fd: i32, command: i32, ...) -> i32;
+}
+
+#[cfg(unix)]
+extern "C" {
+    fn kill(pid: i32, signal: i32) -> i32;
+}
+
+#[derive(Clone, Copy)]
+struct ProcessIdentity {
+    pid: u32,
+    parent: u32,
+    start_ticks: u64,
+}
+
+#[derive(Default)]
+struct OwnedProcessTree {
+    processes: HashMap<u32, u64>,
+}
+
+impl OwnedProcessTree {
+    fn new(root_pid: u32) -> Self {
+        let mut tree = Self::default();
+        if let Some(identity) = process_identity(root_pid) {
+            tree.processes.insert(root_pid, identity.start_ticks);
+        }
+        tree
+    }
+
+    fn refresh(&mut self) {
+        #[cfg(target_os = "linux")]
+        {
+            let table = process_table();
+            self.processes.retain(|pid, start_ticks| {
+                table.get(pid).is_some_and(|process| process.start_ticks == *start_ticks)
+            });
+            loop {
+                let before = self.processes.len();
+                for process in table.values() {
+                    if self.processes.contains_key(&process.parent) {
+                        self.processes.entry(process.pid).or_insert(process.start_ticks);
+                    }
+                }
+                if self.processes.len() == before {
+                    break;
+                }
+            }
+        }
+    }
+
+    fn terminate(&mut self, root_pid: u32) {
+        self.refresh();
+        #[cfg(unix)]
+        {
+            unsafe {
+                kill(-(root_pid as i32), 9);
+            }
+            for (pid, start_ticks) in self.processes.clone() {
+                if process_identity(pid).is_some_and(|process| process.start_ticks == start_ticks) {
+                    unsafe {
+                        kill(pid as i32, 9);
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[cfg(target_os = "linux")]
+fn process_identity(pid: u32) -> Option<ProcessIdentity> {
+    let stat = fs::read_to_string(format!("/proc/{pid}/stat")).ok()?;
+    let rest = stat.rsplit_once(") ")?.1;
+    let fields: Vec<&str> = rest.split_whitespace().collect();
+    Some(ProcessIdentity {
+        pid,
+        parent: fields.get(1)?.parse().ok()?,
+        start_ticks: fields.get(19)?.parse().ok()?,
     })
+}
+
+#[cfg(not(target_os = "linux"))]
+fn process_identity(_pid: u32) -> Option<ProcessIdentity> {
+    None
+}
+
+#[cfg(target_os = "linux")]
+fn process_table() -> HashMap<u32, ProcessIdentity> {
+    fs::read_dir("/proc")
+        .into_iter()
+        .flatten()
+        .filter_map(Result::ok)
+        .filter_map(|entry| entry.file_name().to_str()?.parse::<u32>().ok())
+        .filter_map(|pid| process_identity(pid).map(|process| (pid, process)))
+        .collect()
+}
+
+fn start_engine_verifier(bin: &Path) -> std::io::Result<Child> {
+    let mut command = Command::new(bin);
+    command
+        .arg("--version")
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        command.process_group(0);
+    }
+    command.spawn()
+}
+
+fn reap_verifier_bounded(child: &mut Child, max_wait: Duration) {
+    let deadline = Instant::now() + max_wait;
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => return,
+            Ok(None) => {}
+        }
+        if Instant::now() >= deadline {
+            return;
+        }
+        std::thread::sleep(Duration::from_millis(1));
+    }
 }
 
 fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfError> {
@@ -396,61 +616,57 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
         "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS",
         ENGINE_VERIFY_TIMEOUT_MS,
     );
-    let program = bin.to_string_lossy().into_owned();
-    let mut guard = ProcessGuard::start(&program, &["--version".to_string()], Stdio::null())
-        .map_err(|e| {
-            YamPdfError::new(
-                ENGINE_UNAVAILABLE,
-                operation,
-                format!("{diagnostic_label} spawn failed: {e}"),
-            )
-        })?;
+    let started = Instant::now();
+    let deadline = started + Duration::from_millis(timeout_ms);
+    let mut child = start_engine_verifier(bin).map_err(|error| {
+        YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} spawn failed: {error}"),
+        )
+    })?;
+    let root_pid = child.id();
+    let mut owned_tree = OwnedProcessTree::new(root_pid);
     let output_overflow = Arc::new(AtomicBool::new(false));
-    let stdout_reader = capture_stdout(
-        guard.child_mut().stdout.take(),
-        Arc::clone(&output_overflow),
-    );
-    let stderr_reader = capture_stderr(
-        guard.child_mut().stderr.take(),
-        Arc::clone(&output_overflow),
-    );
-    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let stdout_reader = capture_stdout(child.stdout.take(), Arc::clone(&output_overflow));
+    let stderr_reader = capture_stderr(child.stderr.take(), Arc::clone(&output_overflow));
+    let mut wait_error = None;
     let status = loop {
+        owned_tree.refresh();
         if output_overflow.load(Ordering::Acquire) {
-            guard.kill_group();
+            owned_tree.terminate(root_pid);
+            let _ = child.kill();
+            reap_verifier_bounded(&mut child, Duration::from_millis(25));
             break None;
         }
-        match guard.child_mut().try_wait() {
+        match child.try_wait() {
             Ok(Some(status)) => {
-                guard.kill_group();
+                owned_tree.terminate(root_pid);
                 break Some(status);
             }
             Ok(None) => {}
-            Err(e) => {
-                guard.kill_group();
-                let _ = stdout_reader.join();
-                let _ = stderr_reader.join();
-                return Err(YamPdfError::new(
-                    ENGINE_UNAVAILABLE,
-                    operation,
-                    format!("{diagnostic_label} wait failed: {e}"),
-                ));
+            Err(error) => {
+                wait_error = Some(error);
+                owned_tree.terminate(root_pid);
+                let _ = child.kill();
+                reap_verifier_bounded(&mut child, Duration::from_millis(25));
+                break None;
             }
         }
         if Instant::now() >= deadline {
-            guard.kill_group();
+            owned_tree.terminate(root_pid);
+            let _ = child.kill();
+            reap_verifier_bounded(&mut child, Duration::from_millis(25));
             break None;
         }
-        std::thread::sleep(Duration::from_millis(5));
+        std::thread::sleep(Duration::from_millis(2));
     };
-    let stdout = stdout_reader.join().unwrap_or(CapturedPipe {
-        failed: true,
-        ..CapturedPipe::default()
-    });
-    let stderr = stderr_reader.join().unwrap_or(CapturedPipe {
-        failed: true,
-        ..CapturedPipe::default()
-    });
+    if status.is_none() {
+        stdout_reader.cancel();
+        stderr_reader.cancel();
+    }
+    let stdout = stdout_reader.finish(Duration::from_millis(50));
+    let stderr = stderr_reader.finish(Duration::from_millis(50));
     if stdout.overflow {
         return Err(YamPdfError::new(
             ENGINE_UNAVAILABLE,
@@ -463,6 +679,13 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
             ENGINE_UNAVAILABLE,
             operation,
             format!("{diagnostic_label} stderr exceeded {ENGINE_AUX_OUTPUT_BYTES} bytes"),
+        ));
+    }
+    if let Some(error) = wait_error {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} wait failed: {error}"),
         ));
     }
     let Some(status) = status else {

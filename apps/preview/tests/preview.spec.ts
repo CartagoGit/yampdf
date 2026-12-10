@@ -149,20 +149,30 @@ describe('preview server (localhost only, real core)', () => {
 		const cases = [
 			{
 				operation: 'worker.resolve',
-				script: (marker: string) => `sleep 30 & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero; sleep 30`,
+				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero; sleep 5`,
 				timeoutMs: 2_000,
+				elapsedUpperMs: 1_500,
 				message: `worker resolve stdout exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'worker.inspect',
-				script: (marker: string) => `sleep 30 & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero >&2; sleep 30`,
+				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero >&2; sleep 5`,
 				timeoutMs: 2_000,
+				elapsedUpperMs: 1_500,
 				message: `worker inspect stderr exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
 			},
 			{
 				operation: 'engine.status',
-				script: (marker: string) => `sleep 30 & echo $! > ${marker}; sleep 30`,
+				script: (marker: string) => `echo $$ > ${marker}; trap '' TERM; sleep 5`,
 				timeoutMs: 150,
+				elapsedUpperMs: 750,
+				message: 'engine status exceeded 150 ms',
+			},
+			{
+				operation: 'engine.status',
+				script: (marker: string) => `(setsid sh -c 'trap "" TERM; sleep 5') & echo $! > ${marker}; sleep 5`,
+				timeoutMs: 150,
+				elapsedUpperMs: 750,
 				message: 'engine status exceeded 150 ms',
 			},
 		];
@@ -189,7 +199,7 @@ describe('preview server (localhost only, real core)', () => {
 					message: fixture.message,
 				} });
 				expect(existsSync(`/proc/${descendant}`)).toBe(false);
-				expect(performance.now() - started).toBeLessThan(1_500);
+				expect(performance.now() - started).toBeLessThan(fixture.elapsedUpperMs);
 			} finally {
 				if (descendant > 0 && existsSync(`/proc/${descendant}`)) {
 					try { process.kill(descendant, 'SIGKILL'); } catch {}

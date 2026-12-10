@@ -638,7 +638,7 @@ fn a_verifier_deadline_kills_descendants_and_preserves_the_verified_cache() {
     let cache = ManagedCache::new("deadline", yampdf::engine_manager_service::ENGINE_VERSION);
     let descendant_pid = cache.home.join("verifier-descendant.pid");
     let script = format!(
-        "#!/bin/sh\n(sleep 1) &\necho $! > '{}'\nsleep 0.6\ntouch '{}'\necho 'Chrome Headless Shell {}'\n",
+        "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; sleep 5') &\necho $! > '{}'\nsleep 5\ntouch '{}'\necho 'Chrome Headless Shell {}'\n",
         descendant_pid.display(),
         cache.marker().display(),
         yampdf::engine_manager_service::ENGINE_VERSION,
