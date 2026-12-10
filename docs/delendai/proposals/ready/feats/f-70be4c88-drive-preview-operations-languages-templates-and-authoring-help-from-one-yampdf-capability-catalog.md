@@ -1,0 +1,138 @@
+---
+id: f-70be4c88
+title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
+kind: feat
+status: ready
+type: proposal
+track: preview
+date: 2026-12-10
+delendai-version: 0.4.18
+createdAt: 2026-12-10T13:02:26.626Z
+---
+
+# f-70be4c88 — Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog
+
+## goal
+
+Make the core contract and binding manifests the executable source of truth for every operation, language, input shape, generated SDK example, linter/completion descriptor and operation-specific template group exposed by the Preview.
+Add a new language, operation or template category once in the library-owned registry and see it automatically in the Preview without editing a manual Preview switch, array or hardcoded operation list.
+
+## why
+
+The Preview currently duplicates SDK language choices and operation assumptions while its template/data workspaces are render-centered even though the library also supports merge, split, inspect, compose, repeat and save.
+Owner feedback requires examples and callbacks for every library operation, linter and IntelliSense for HTML/styles/JSON/SDK code, operation-grouped templates and automatic discovery when a new language is added. A Preview-local list would drift immediately and cannot satisfy that requirement.
+A versioned capability catalog built from the core contract plus binding package metadata gives the CLI, Preview, generated Summary and tests one machine-readable contract without moving PDF execution into the Preview.
+
+## non-goals
+
+- Do not implement PDF parsing, operation execution or SDK behavior in the Preview; it consumes core/worker/binding behavior.
+- Do not add a second source language list, operation enum or codegen registry inside the Preview.
+- Do not migrate to a new editor framework or claim a browser-native YamPdf SDK.
+- Do not add telemetry, remote uploads, package publication or an implicit API version bump.
+
+## slices
+
+- global_gate: e2e
+
+### S1 — Compile and expose the core operation capability catalog
+- **Status**: pending
+- **Files**: `core/contract/job.schema.json`, `new:core/contract/capabilities.schema.json`, `new:core/contract/capability.registry.json`, `new:core/src/contract/capability_registry.rs`, `core/src/contract/mod.rs`, `core/src/transport/worker_service.rs`, `new:core/tests/capability_catalog_spec.rs`, `new:core/tests/worker_capabilities_spec.rs`
+- **Gate**: e2e
+- **Decisions**: The registry owns library capabilities. It is versioned and compiled from the neutral contract; operation names, field shapes, requiredness, binary/path input kinds, result kinds and example identifiers are validated centrally. Existing worker operations remain unchanged and the capability response is additive.
+- acceptance:
+  - "`cd core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary."
+  - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses."
+  - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
+  - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
+
+### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:bindings/capability.schema.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
+- **Gate**: e2e
+- **Decisions**: Each binding owns its language-specific descriptor beside its implementation. A compiler validates descriptors against package exports and the S1 operation catalog, then emits one deterministic preview-consumable artifact. A new supported language is a binding descriptor plus implementation, never a Preview edit.
+- acceptance:
+  - "`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog."
+  - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a synthetic new binding folder with one valid capability.json appears automatically with its language, entrypoint, setup and export names without editing a central language list."
+  - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a descriptor that names a missing exported SDK function, unsupported operation or undeclared language MIME/text mode fails with the exact binding and field."
+  - "`bun run validate` exits 0 and every checked-in binding is represented exactly once."
+
+### S3 — Render operation, language and template workspaces from the compiled catalog
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Operation and language controls are generated at runtime from the compiled catalog. Templates remain presentation examples but declare the capability they demonstrate; render, merge, split, inspect, compose, repeat and save examples are grouped by that stable operation ID.
+- acceptance:
+  - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and `/api/capabilities` returns the exact compiled catalog while the Preview renders operation groups and supported language choices from it with no hardcoded render/merge/compose operation array."
+  - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit."
+  - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes."
+  - "`bunx tsc --noEmit` exits 0."
+
+### S4 — Generate callback presets, lint rules and IntelliSense from capability metadata
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/tests/authoring-assistance.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Completion is a capability consumer, not a parser replacement. The selected language gets syntax/parser validators from existing project dependencies, while operation names, argument names, field defaults and examples come from the catalog. Suggestions remain keyboard-accessible and bounded; invalid source never executes to validate.
+- acceptance:
+  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples."
+  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic."
+  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source."
+  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable."
+
+### S5 — Make templates and data variants operation-aware and automatically grouped
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/templates/README.md`, `new:apps/preview/tests/operation-templates.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Templates and data variants point at operation IDs and capability-required inputs; the Preview no longer assumes every selection produces HTML/styles. Binary/document operations get focused examples, and selecting an operation loads only compatible presets and authoring controls.
+- acceptance:
+  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven."
+  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor."
+  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable."
+  - "`bun run validate` exits 0."
+
+### S6 — Prove generated Summary and public options follow the capability source of truth
+- **Status**: pending
+- **DependsOn**: [S4, S5]
+- **Files**: `apps/preview/src/client/sdk-source.registry.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `new:apps/preview/tests/capability-summary.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **Gate**: e2e
+- **Decisions**: Summary code generation consumes the same compiled capability catalog and language descriptor as the workspace. Library options, including image optimization, are generated from typed option metadata. The Preview is a consumer of the catalog, never its owner.
+- acceptance:
+  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file."
+  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch."
+  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs."
+  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## acceptance
+
+- `cd core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary.
+- `cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses.
+- `cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check.
+- `bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree.
+- `bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog.
+- `bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a synthetic new binding folder with one valid capability.json appears automatically with its language, entrypoint, setup and export names without editing a central language list.
+- `bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a descriptor that names a missing exported SDK function, unsupported operation or undeclared language MIME/text mode fails with the exact binding and field.
+- `bun run validate` exits 0 and every checked-in binding is represented exactly once.
+- `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and `/api/capabilities` returns the exact compiled catalog while the Preview renders operation groups and supported language choices from it with no hardcoded render/merge/compose operation array.
+- `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit.
+- `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes.
+- `bunx tsc --noEmit` exits 0.
+- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples.
+- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic.
+- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source.
+- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable.
+- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven.
+- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor.
+- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable.
+- `bun run validate` exits 0.
+- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file.
+- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch.
+- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs.
+- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"mai-code-2","at":"2026-12-10T13:02:34.921Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"phase":"create","unit":"wip/create/mai-code-2/f-70be4c88-all/preview-capability-source-of-truth"}
