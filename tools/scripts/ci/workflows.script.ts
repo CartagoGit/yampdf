@@ -277,6 +277,29 @@ function jobsOf(t: string): Array<[string, string]> {
 	return jobs;
 }
 
+const RUST_ALL_TARGETS_COMMAND = 'cargo check --locked --all-targets --manifest-path core/Cargo.toml';
+
+function rustAllTargetsProblems(job: string): string[] {
+	const code = job.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
+	const compileAt = code.indexOf(RUST_ALL_TARGETS_COMMAND);
+	if (compileAt < 0) return [`core-suite never runs ${RUST_ALL_TARGETS_COMMAND}`];
+	const firstCoreTest = code.indexOf('cargo test --release --manifest-path core/Cargo.toml');
+	if (firstCoreTest >= 0 && compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
+	return [];
+}
+
+const prCoreJob = pr ? jobsOf(pr).find(([name]) => name === 'core-suite')?.[1] ?? null : null;
+if (!prCoreJob) {
+	fail('pr.yml is missing core-suite for the all-target compile gate');
+} else {
+	const problems = rustAllTargetsProblems(prCoreJob);
+	for (const problem of problems) fail(`pr.yml ${problem}`);
+	if (problems.length === 0) ok('pr.yml compiles every Rust target before core tests');
+	const mutationProblems = rustAllTargetsProblems(prCoreJob.replaceAll(RUST_ALL_TARGETS_COMMAND, ''));
+	if (mutationProblems.length === 0) fail('workflow audit self-probe: accepted core-suite without all-target compilation');
+	else ok('workflow audit rejects a core-suite missing all-target compilation');
+}
+
 function indentOf(line: string): number {
 	return line.match(/^ */)?.[0].length ?? 0;
 }
