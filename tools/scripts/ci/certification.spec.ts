@@ -201,6 +201,7 @@ const incompleteRecordCases: ReadonlyArray<readonly [string, readonly unknown[]]
 	['malformed', [{ surface: 'core', sha: 'root', sourceRun: 7, coveredCommits: ['root'] }]],
 	['non-ancestor', [record(CORE_SURFACE, 'side')]],
 	['unrelated', [record(PREVIEW_SURFACE, 'root')]],
+	['incomplete coverage', [record(CORE_SURFACE, 'docs')]],
 ];
 
 for (const [caseName, retainedRecords] of incompleteRecordCases) {
@@ -219,7 +220,7 @@ for (const [caseName, retainedRecords] of incompleteRecordCases) {
 		});
 
 		const core = result.surfaces[0];
-		expect(core?.selected).toBeFalse();
+		expect(core?.selected).toBeTrue();
 		expect(core?.covered).toBeFalse();
 		expect(core?.retainedSha).toBeNull();
 		expect(core?.evidence).toBeNull();

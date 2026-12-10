@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // YamPdf tiered-CI workflow audit (S12, docs/planning/06-quality-ci.md).
 // Tools convention §3.1 (TS+Bun). Static structural audit of the workflows:
-//   - pr.yml: changed-surface selection (paths-filter) + always-on aggregator
+//   - pr.yml: cumulative certification + always-on aggregator
 //   - nightly.yml: schedule cron + declared Tier-1 matrix + package smoke
 //   - release.yml: workflow_dispatch ONLY (owner-gated), artifacts + smoke,
 //     and NO registry publication step anywhere
@@ -9,10 +9,12 @@
 //   - the monolithic validate.yml is retired (no duplicate heavy PR suite)
 // YAML validity is checked by the validate gate; this audits the CI design.
 // Usage: bun tools/scripts/ci/workflows.script.ts
-import { readFileSync, existsSync } from 'node:fs';
+import { readFileSync, existsSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { spawnSync } from 'node:child_process';
+import { tmpdir } from 'node:os';
+import { SURFACES } from './certification.script';
+import { evaluateCumulativeCertification } from './certification.service';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const WF = join(ROOT, '.github/workflows');
@@ -26,197 +28,126 @@ function read(name: string): string | null {
 	return readFileSync(p, 'utf8');
 }
 
-/**
- * The aggregator's shell block, extracted from the workflow.
- *
- * The audit must PROVE the aggregator's decision, not read it: a `required()`
- * that is never called, or that accepts a skipped selected job, is a hole in
- * the gate that only running the block can show.
- */
-function aggregatorShell(wf: string): string | null {
-	const lines = wf.split('\n');
-	const job = lines.findIndex((l) => /^\s{2}ci:\s*$/.test(l));
-	if (job < 0) return null;
-	const run = lines.findIndex((l, i) => i > job && /^\s*run:\s*\|\s*$/.test(l));
-	if (run < 0) return null;
-	const indent = (lines[run]?.match(/^\s*/)?.[0].length ?? 0) + 2;
-	const body: string[] = [];
-	for (let i = run + 1; i < lines.length; i++) {
-		const line = lines[i] ?? '';
-		if (line.trim() === '') { body.push(''); continue; }
-		const ind = line.match(/^\s*/)?.[0].length ?? 0;
-		if (ind < indent) break;
-		body.push(line.slice(indent));
+const SCENARIOS = ['cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record'] as const;
+type Scenario = typeof SCENARIOS[number];
+
+function scenario(name: Scenario): { readonly code: number; readonly output: string; readonly exactCandidate: boolean } {
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-certification-'));
+	const report = join(directory, 'certification.json');
+	const adapter = join(ROOT, 'tools/scripts/ci/certification.script.ts');
+	function git(...args: string[]): string {
+		const result = Bun.spawnSync(['git', '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid',
+			'-c', 'core.hooksPath=/dev/null', ...args], { cwd: directory });
+		if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+		return result.stdout.toString().trim();
 	}
-	return body.length ? body.join('\n') : null;
-}
-
-function workflowFilters(wf: string): Map<string, string[]> {
-	const lines = wf.split('\n');
-	const marker = lines.findIndex((line) => /^\s*filters:\s*\|\s*$/.test(line));
-	const filters = new Map<string, string[]>();
-	if (marker < 0) return filters;
-	const indent = lines[marker]?.match(/^\s*/)?.[0].length ?? 0;
-	let current: string | null = null;
-	for (const line of lines.slice(marker + 1)) {
-		const leading = line.match(/^\s*/)?.[0].length ?? 0;
-		if (line.trim() !== '' && leading <= indent) break;
-		const surface = leading === indent + 2 ? /^\s*([a-z-]+):\s*$/.exec(line)?.[1] ?? null : null;
-		if (surface) {
-			current = surface;
-			filters.set(surface, []);
-			continue;
-		}
-		const pattern = leading === indent + 4 ? /^\s*-\s*'([^']+)'\s*$/.exec(line)?.[1] ?? null : null;
-		if (current && pattern) filters.get(current)?.push(pattern);
+	try {
+		git('init', '--quiet');
+		git('commit', '--allow-empty', '-m', 'Base');
+		const base = git('rev-parse', 'HEAD');
+		writeFileSync(join(directory, 'package.json'), '{}');
+		git('add', 'package.json');
+		git('commit', '-m', 'Functional change');
+		const functional = git('rev-parse', 'HEAD');
+		writeFileSync(join(directory, 'README.md'), 'Documentation follow-up');
+		git('add', 'README.md');
+		git('commit', '-m', 'Documentation follow-up');
+		const candidate = git('rev-parse', 'HEAD');
+		const certified = name === 'complete-functional-then-docs' ? functional : base;
+		const bases = name === 'missing-record'
+			? [] : SURFACES.map(({ name: surface }) => ({ name: surface, sha: certified, sourceRun: '1.1' }));
+		const jobs = Object.fromEntries(SURFACES.flatMap(({ requiredJobNames }) => requiredJobNames)
+			.map((job) => [job, { result: name === 'cancelled-functional-then-docs' ? 'cancelled' : 'skipped' }]));
+		const result = Bun.spawnSync([process.execPath, adapter, 'finish'], {
+			cwd: directory,
+			env: {
+				...process.env,
+				GITHUB_SHA: candidate, GITHUB_RUN_ID: '2', GITHUB_RUN_ATTEMPT: '1',
+				YAMPDF_BASES: JSON.stringify(bases), YAMPDF_CERTIFICATION_FILE: report,
+				YAMPDF_JOB_RESULTS: JSON.stringify({ ...jobs, changes: { result: 'success' }, gate: { result: 'success' } }),
+			},
+		});
+		const evidence = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : null;
+		return {
+			code: result.exitCode,
+			output: result.stdout.toString() + result.stderr.toString(),
+			exactCandidate: evidence?.candidateSha === candidate && evidence.surfaces.every(
+				(surface: { evidence?: { candidateSha: string; certifiedSha: string } }) =>
+					surface.evidence?.candidateSha === candidate && surface.evidence.certifiedSha === certified,
+			),
+		};
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
 	}
-	return filters;
 }
 
-function globMatches(pattern: string, path: string): boolean {
-	const expression = pattern
-		.replace(/[.+?^${}()|[\]\\]/g, '\\$&')
-		.replace(/\*\*/g, '__YAMPDF_DOUBLE_STAR__')
-		.replace(/\*/g, '[^/]*')
-		.replace(/__YAMPDF_DOUBLE_STAR__/g, '.*');
-	return new RegExp(`^${expression}$`).test(path);
+const requestedScenario = process.argv[2];
+if (requestedScenario) {
+	if (!SCENARIOS.includes(requestedScenario as Scenario)) {
+		console.error(`Unknown certification scenario: ${requestedScenario}`);
+		process.exit(2);
+	}
+	const result = scenario(requestedScenario as Scenario);
+	console.log(result.output.trim());
+	if (requestedScenario === 'missing-record') process.exit(result.code === 1 ? 1 : 2);
+	const passed = requestedScenario === 'complete-functional-then-docs'
+		? result.code === 0 && result.exactCandidate
+		: result.code === 1 && result.output.includes('candidate-job-not-success:core-suite:cancelled');
+	process.exit(passed ? 0 : 1);
 }
 
-// 1. PR level: surface selection + aggregator.
+// 1. PR level: retained certification and executable aggregate probes.
 const pr = read('pr.yml');
 if (pr) {
-	if (!pr.includes('dorny/paths-filter')) fail('pr.yml: no changed-surface filter (docs PRs would compile Rust)');
-	else ok('pr.yml selects jobs by changed surface');
-	for (const surface of ['docs:', 'core:', 'bindings:', 'tools:', 'preview:', 'libs:']) {
-		if (!pr.includes(surface)) fail(`pr.yml: missing surface ${surface}`);
+	for (const required of [
+		'actions: read', 'fetch-depth: 0', 'if: always()', 'cancel-in-progress: true',
+		'node tools/scripts/bindings/node-smoke.script.mjs',
+		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
+		'yampdf-certification-v1-', 'YAMPDF_BASES:', 'if-no-files-found: error',
+	]) {
+		if (!pr.includes(required)) fail(`pr.yml: missing certification requirement ${required}`);
 	}
-	if (!/needs\.changes\.outputs\.core/.test(pr)) fail('pr.yml: core-suite not keyed off the core surface');
-	if (!/if: always\(\)/.test(pr)) fail('pr.yml: aggregator must always run (branch protection)');
-	else ok('pr.yml has an always-on aggregator');
-	if (!pr.includes('cancel-in-progress: true')) fail('pr.yml: obsolete PR runs not cancelled');
-	if (!/node tools\/scripts\/bindings\/node-smoke\.script\.mjs/.test(pr)) fail('pr.yml: plain-Node agnostic smoke missing from Tier-1');
-
-        // The surface must be detected against WHAT THE RUN CHANGES. The
-        // filter's default base is the default branch, and the default
-        // branch IS the integration branch here: a push to it compared the
-        // branch with itself, saw an empty diff and skipped every heavy
-        // suite over a real change.
-        const baseDecl = /base:\s*\$\{\{\s*github\.event\.pull_request\.base\.sha\s*\|\|\s*github\.event\.before\s*\}\}/.test(pr);
-        if (!baseDecl) fail('pr.yml: the surface filter must name the base it compares against (the PR base or the commit before the push)');
-        else ok('pr.yml detects the changed surface on a push as well as on a PR');
-        if (!/fetch-depth:\s*0/.test(pr)) fail('pr.yml: the surface filter needs the history to compare against');
-        else ok('pr.yml checks out the history the surface is detected against');
-
-        // A selected job must have RUN and PASSED: a skip over a selected
-        // surface is a hole in the gate, not a pass.
-        if (!/required\(\)/.test(pr)) fail('pr.yml: the aggregator must require the selected jobs to have succeeded');
-        else ok('pr.yml requires a selected job to have succeeded');
-        if (!/CHANGES_RESULT[^\n]*!= *"success"/.test(pr) && !/CHANGES_RESULT"\s*!=\s*"success"/.test(pr)) {
-                fail('pr.yml: the aggregator must require the changed-surface detector to have succeeded');
-        } else ok('pr.yml requires the changed-surface detector to have succeeded');
-        // The old rule accepted `skipped` from every heavy job.
-        if (/success\|skipped\)/.test(pr)) fail('pr.yml: the aggregator still accepts a skipped result from a heavy job');
-        else ok('pr.yml no longer accepts a skipped heavy job as a pass');
-
-        // Every path a suite CONSUMES must select a surface. A path that
-        // selects nothing skips the very suite that would prove the change.
-        //
-        // The toolbox image is what the core suite BUILDS before it runs
-        // (the suite needs php, qpdf and the sass toolchain inside it), and
-        // the release manifests are the inputs the release engine reads.
-        // Neither was watched: a change to the image landed with every
-        // heavy job skipped.
-        const filtersAt = pr.indexOf('filters: |');
-        const filters = filtersAt < 0 ? '' : pr.slice(filtersAt);
-        for (const [path, why] of [
-                ['docker/**', 'the toolbox image the core suite builds'],
-                ['releases/**', 'the manifests the release engine reads'],
-                ['apps/preview/**', 'the executable preview application'],
-                ['assets/preview/**', 'preview-owned runtime assets'],
-                ['assets/branding/**', 'canonical preview branding assets'],
-                ['libs/**', 'shared internal libraries'],
-        ] as const) {
-                if (!filters.includes(`'${path}'`)) {
-                        fail(`pr.yml: ${path} selects no surface (${why})`);
-                } else {
-                        ok(`pr.yml ${path} selects a surface`);
-                }
-        }
-
-        const parsedFilters = workflowFilters(pr);
-        for (const [path, surface] of [
-                ['apps/preview/src/client/app.ui.tsx', 'preview'],
-                ['assets/preview/icons/typescript.svg', 'preview'],
-                ['assets/branding/logo.png', 'preview'],
-                ['libs/document-model/src/job.model.ts', 'libs'],
-        ] as const) {
-                if (!(parsedFilters.get(surface) ?? []).some((pattern) => globMatches(pattern, path))) {
-                        fail(`pr.yml: ${path} is not selected by the ${surface} surface`);
-                } else {
-                        ok(`pr.yml the ${surface} surface selects ${path}`);
-                }
-        }
-        const previewJob = jobsOf(pr).find(([name]) => name === 'preview-suite')?.[1] ?? '';
-        for (const surface of ['preview', 'libs']) {
-                if (!new RegExp(`needs\\.changes\\.outputs\\.${surface}\\s*==\\s*'true'`).test(previewJob)) {
-                        fail(`pr.yml: preview-suite is not selected by the ${surface} surface`);
-                } else {
-                        ok(`pr.yml preview-suite is selected by the ${surface} surface`);
-                }
-        }
-
-        // The aggregator's DECISION is proved, not read: the workflow's own
-        // shell block is extracted and RUN with the cases that must fail and
-        // the case that must pass. A `required()` that is never called, or
-        // that lets a skipped selected job through, fails HERE.
-        const aggregator = aggregatorShell(pr);
-        if (!aggregator) {
-                fail('pr.yml: the aggregator job must carry a shell block the audit can run');
-        } else {
-                const every = {
-                        CHANGES_RESULT: 'success', GATE_RESULT: 'success',
-                        CORE_RESULT: 'success', BINDINGS_RESULT: 'success', PREVIEW_RESULT: 'success',
-                        SURFACE_CORE: 'true', SURFACE_BINDINGS: 'true', SURFACE_TOOLS: 'true',
-                        SURFACE_PREVIEW: 'true', SURFACE_LIBS: 'true',
-                };
-                const decide = (over: Record<string, string>): number => {
-                        const r = spawnSync('sh', ['-c', aggregator], {
-                                env: { ...process.env, ...every, ...over },
-                                encoding: 'utf8',
-                        });
-                        return r.status === null ? 1 : r.status;
-                };
-                if (decide({}) !== 0) fail('pr.yml: the aggregator rejects a run where every selected job succeeded');
-                else ok('pr.yml the aggregator accepts a run where every selected job succeeded');
-                if (decide({ CORE_RESULT: 'skipped' }) === 0) fail('pr.yml: the aggregator accepts a SKIPPED selected job as a pass');
-                else ok('pr.yml the aggregator rejects a skipped selected job');
-                if (decide({ CORE_RESULT: 'cancelled' }) === 0) fail('pr.yml: the aggregator accepts a CANCELLED selected job as a pass');
-                else ok('pr.yml the aggregator rejects a cancelled selected job');
-                if (decide({ CHANGES_RESULT: 'failure' }) === 0) fail('pr.yml: the aggregator accepts a failed changed-surface detector');
-                else ok('pr.yml the aggregator rejects a failed changed-surface detector');
-                if (decide({ GATE_RESULT: 'failure' }) === 0) fail('pr.yml: the aggregator accepts a failed gate');
-                else ok('pr.yml the aggregator rejects a failed gate');
-                for (const [surface, env] of [
-                        ['preview', 'SURFACE_PREVIEW'],
-                        ['libs', 'SURFACE_LIBS'],
-                ] as const) {
-                        const selectedOnly = {
-                                SURFACE_CORE: 'false', SURFACE_BINDINGS: 'false', SURFACE_TOOLS: 'false',
-                                SURFACE_PREVIEW: 'false', SURFACE_LIBS: 'false',
-                                CORE_RESULT: 'skipped', BINDINGS_RESULT: 'skipped', PREVIEW_RESULT: 'skipped',
-                                [env]: 'true',
-                        };
-                        if (decide(selectedOnly) === 0) fail(`pr.yml: the aggregator accepts a skipped preview-suite selected only by ${surface}`);
-                        else ok(`pr.yml the aggregator requires preview-suite for a ${surface}-only change`);
-                }
-                // A docs-only PR selects no heavy job: their skips are legal.
-                if (decide({
-                        SURFACE_CORE: 'false', SURFACE_BINDINGS: 'false', SURFACE_TOOLS: 'false',
-                        SURFACE_PREVIEW: 'false', SURFACE_LIBS: 'false',
-                        CORE_RESULT: 'skipped', BINDINGS_RESULT: 'skipped', PREVIEW_RESULT: 'skipped',
-                }) !== 0) fail('pr.yml: the aggregator rejects a docs-only run where the heavy jobs were skipped');
-                else ok('pr.yml the aggregator accepts a docs-only run where the heavy jobs were skipped');
-        }
+	for (const { name, requiredJobNames } of SURFACES) {
+		for (const job of requiredJobNames) {
+			const body = jobsOf(pr).find(([id]) => id === job)?.[1] ?? '';
+			if (!body.includes(`if: needs.changes.outputs.${name} == 'true'`)) {
+				fail(`pr.yml: ${job} must consume the cumulative ${name} selection`);
+			}
+		}
+	}
+	for (const [path, expected] of [
+		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
+		['releases/components.json', ['bindings', 'core', 'preview']],
+		['apps/preview/src/client/app.ui.tsx', ['preview']],
+		['assets/preview/icons/typescript.svg', ['preview']],
+		['assets/branding/logo.png', ['preview']],
+		['libs/document-model/src/job.model.ts', ['preview']],
+		['docs/quality.md', []],
+	] as const) {
+		const candidate = evaluateCumulativeCertification({
+			candidateSha: 'candidate', sourceRun: '2.1', surfaces: SURFACES, jobResults: [],
+			commits: [{ sha: 'base', parents: [], changedPaths: [] },
+				{ sha: 'candidate', parents: ['base'], changedPaths: [path] }],
+			retainedRecords: SURFACES.map(({ name, requiredJobNames }) => ({
+				surface: name, sha: 'base', sourceRun: '1.1', coveredCommits: ['base'], requiredJobNames,
+				jobResults: requiredJobNames.map((job) => ({ name: job, sha: 'base', result: 'success', sourceRun: '1.1' })),
+			})),
+		});
+		const selected = candidate.surfaces.filter((surface) => surface.selected).map((surface) => surface.name);
+		if (selected.join(',') !== expected.join(',')) fail(`pr.yml: ${path} selects ${selected}; expected ${expected}`);
+	}
+	const cancelled = scenario('cancelled-functional-then-docs');
+	const complete = scenario('complete-functional-then-docs');
+	const missing = scenario('missing-record');
+	if (cancelled.code !== 1 || !cancelled.output.includes('candidate-job-not-success:core-suite:cancelled')) {
+		fail('cancelled-functional-then-docs: skipped certification of cancelled functional work');
+	} else ok('cancelled-functional-then-docs requires the cancelled suites');
+	if (complete.code !== 0 || !complete.exactCandidate) {
+		fail('complete-functional-then-docs: missing exact-candidate inherited evidence');
+	} else ok('complete-functional-then-docs records exact-candidate inherited evidence');
+	if (missing.code !== 1 || !missing.output.includes('complete-ancestor-record-missing')) {
+		fail('missing-record: skipped jobs were allowed without ancestor evidence');
+	} else ok('missing-record requires the selected suites');
 }
 
 // 2. Nightly level: schedule + declared matrix + package smoke + bench.
