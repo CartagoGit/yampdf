@@ -14,7 +14,7 @@ createdAt: 2026-12-09T21:04:14.464Z
 
 ## goal
 
-Expose one optional, source-compatible image optimization policy across render, renderBatch and repeat while retaining a deterministic library default, give the preview an explicit balanced choice, bound cumulative optimizer work and memory, and commit an optimized candidate only when the whole valid PDF is smaller and no less safe than the original.
+Expose one optional, source-compatible image optimization policy across render, renderBatch and repeat while retaining a deterministic lossless library default, give the preview explicit no-optimization, lossless and adjustable lossy choices, bound cumulative optimizer work and memory, and commit an optimized candidate only when the whole valid PDF is smaller and no less safe than the original.
 
 ## why
 
@@ -22,7 +22,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 ## why this design
 
-- The library default is `lossless`, not `balanced`: callers that do not opt in keep deterministic, source-compatible behavior without implicit color or quality loss. `none` remains available for exact serialization preservation and debugging.
+- The library default is `lossless`: callers that do not opt in keep deterministic, source-compatible behavior without implicit color or quality loss. `none` remains available for exact serialization preservation and debugging, while `lossy` requires an explicit quality percentage.
 - Whole-output comparison is the commit boundary. A smaller image stream is irrelevant when PDF dictionary/xref rewriting, duplicated resources or metadata makes the final file larger or less valid.
 - Cumulative image work is bounded once per document. Per-image limits alone miss pathological documents with many individually small images, and the estimated decoded/transient budget is described honestly instead of presented as an OS RSS guarantee.
 
@@ -30,12 +30,12 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 | Layer | Responsibility |
 |---|---|
-| Neutral policy | Optional `none | lossless | balanced` value, defaulted in Rust for every render surface and forwarded source-compatibly by bindings. |
+| Neutral policy | Optional `{ mode: none | lossless | lossy; qualityPercent?: 1..100 }`, defaulted to lossless in Rust for every render surface and forwarded source-compatibly by bindings. |
 | Optimizer session | One invocation owns image identity cache, image/pixel/estimated-byte counters and monotonic deadline for the whole PDF. |
 | Candidate gate | Re-encodes or deduplicates only under the selected policy, then validates page structure, geometry, resources, image roles, dimensions, masks and color requirements. |
 | Commit comparison | Saves and parses the candidate, compares whole input/output bytes and returns the original unless the candidate is strictly smaller and safe. |
 | Shared corpus | One generated/provenanced fixture set supplies QR/barcode, ICC, mask/transparency, color and mixed-version/filter cases to evidence, optimization and merge. |
-| Preview adapter | Explicitly selects `balanced`; it never changes the public binding default. |
+| Preview adapter | Explicitly selects one of `none`, `lossless` or `lossy` with `qualityPercent`; it never changes the public binding default. |
 
 ## non-goals
 
@@ -107,7 +107,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 graph LR
   S1["S1 neutral optional policy"] --> S2["S2 bounded whole-PDF optimizer"]
   S2 --> S3["S3 shared image/PDF corpus"]
-  S3 --> S4["S4 explicit preview balanced policy"]
+  S3 --> S4["S4 adjustable preview policy"]
   F4S2["f-4f76e795 S2 render evidence"] -. consumed, not duplicated .-> S4
   F458S8["f-458c2f99 S8 merge parity"] -. consumes shared corpus .-> S3
 ```
