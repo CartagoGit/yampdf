@@ -8,11 +8,13 @@
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createHash, randomUUID } from 'node:crypto';
+import { randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeExecute, nativeInspect, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
+import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
+import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
 // Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
@@ -119,6 +121,7 @@ interface SessionGeneration {
 	readonly publicationIndependentToken: string;
 	readonly generationRevision: number;
 	readonly pdfSha256: string;
+	readonly sourceSha256: string;
 }
 
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
@@ -155,6 +158,7 @@ interface FinalSessionSnapshot {
 	readonly pdf: Buffer;
 	readonly info: SessionInfo;
 	readonly job: Record<string, unknown>;
+	readonly publication: DocumentPublicationModel;
 	readonly generation: SessionGeneration;
 }
 interface StagedSession {
@@ -167,6 +171,7 @@ interface StagedSession {
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StagedSession>();
 	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
@@ -274,9 +279,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		job: Record<string, unknown>,
 		info: SessionInfo,
 		renderDurationMs: number,
-		revision: number,
-		publicationSuffix: string,
-		identity: PublicationIdentity,
+		publication: DocumentPublicationModel,
 	): SessionGeneration {
 		return Object.freeze({
 			byteLength: pdf.byteLength,
@@ -284,12 +287,13 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 			renderDurationMs,
 			sourceRenderCount: sourceRenderCount(job),
 			finalPageCount: info.pages,
-			publicationId: `session-${revision}-${publicationSuffix}`,
-			templateId: identity.templateId,
-			applicationIntentId: identity.applicationIntentId,
-			publicationIndependentToken: identity.publicationIndependentToken,
-			generationRevision: revision,
-			pdfSha256: createHash('sha256').update(pdf).digest('hex'),
+			publicationId: publication.publicationId,
+			templateId: publication.identity.templateId,
+			applicationIntentId: publication.identity.applicationIntentId,
+			publicationIndependentToken: publication.identity.publicationIndependentToken,
+			generationRevision: publication.revision,
+			pdfSha256: publication.pdfSha256,
+			sourceSha256: publication.sourceSha256,
 		});
 	}
 	function deepFreeze<T>(value: T): T {
@@ -312,19 +316,24 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 			boxesMm: info.boxesMm.map((box) => ({ ...box })),
 		});
 		const committedJob = deepFreeze(cloneJob(job));
+		const publication = createDocumentPublicationModel(
+			`session-${revision}-${publicationSuffix}`,
+			revision,
+			identity,
+			fingerprintService.publication(committedPdf, committedJob),
+		);
 		return Object.freeze({
 			revision,
 			pdf: committedPdf,
 			info: committedInfo,
 			job: committedJob,
+			publication,
 			generation: sessionGeneration(
 				committedPdf,
 				committedJob,
 				committedInfo,
 				renderDurationMs,
-				revision,
-				publicationSuffix,
-				identity,
+				publication,
 			),
 		});
 	}
