@@ -279,16 +279,9 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	invoke(runner, 'git', ['fetch', 'origin', '--tags']);
 	const pr = getMergedPromotion(runner, requestedVersion);
 	const candidateSha = pr.headRefOid;
-	verifyHostedCertification(runner, candidateSha);
-	verifyPrChecks(runner, pr);
 	const mainSha = pr.mergeCommit?.oid;
 	if (!mainSha || !SHA.test(mainSha)) throw new Error('Merged release PR has no merge commit');
-	const remoteMain = invoke(runner, 'git', ['rev-parse', 'origin/main']);
-	if (remoteMain !== mainSha) throw new Error(`origin/main ${remoteMain} is not validated PR merge ${mainSha}`);
-	assertMergedPromotion(pr, candidateSha, mainSha);
-	const candidateTree = invoke(runner, 'git', ['rev-parse', `${candidateSha}^{tree}`]);
-	const mergeTree = invoke(runner, 'git', ['rev-parse', `${mainSha}^{tree}`]);
-	assertSameTree(candidateTree, mergeTree);
+	// The tag command is the single entry point for exact final certification.
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
 	console.log(`Tagged v${requestedVersion} on validated main commit ${mainSha}.`);
