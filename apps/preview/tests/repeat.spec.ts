@@ -42,6 +42,7 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dataFeature = readFileSync(join(HERE, '../src/features/data/data-feature.service.ts'), 'utf8');
+const previewCommand = readFileSync(join(HERE, '../src/application/preview-command.service.ts'), 'utf8');
 const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adapter.ui.ts'), 'utf8');
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 
@@ -71,18 +72,18 @@ describe('repeat panel wiring', () => {
 		}
 	});
 	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
-		expect(app).toContain("operation: 'repeat'");
-		expect(app).toContain('repeat: { count }');
-		expect(app).toContain('resolveBrowserProjection(runtime');
-		expect(app).toContain('resolveJobOnlyProjection({');
-		expect(app).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
+		expect(previewCommand).toContain("operation: 'repeat'");
+		expect(previewCommand).toContain('repeat: { count: state.repeatCount }');
+		expect(previewCommand).toContain('resolveBrowserProjection(runtime');
+		expect(previewCommand).toContain('resolveJobOnlyProjection({');
+		expect(previewCommand).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
 		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset', 'base'");
-		expect(app).toContain('resolveMediaReferences(rawData, dataFeature.mediaAssets)');
+		expect(previewCommand).toContain('resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets)');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
-		expect(app).toContain("operation: 'renderBatch'");
+		expect(previewCommand).toContain("operation: 'renderBatch'");
 		// callback errors cancel with a friendly status, never a raw throw
-		expect(app).toContain("setStatus('repeatCancelled', 'error'");
-		expect(app).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
+		expect(previewCommand).toContain("'repeatCancelled',");
+		expect(previewCommand).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
 	});
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
@@ -106,7 +107,7 @@ describe('repeat panel wiring', () => {
 		expect(dataFeature).toContain('this.selectDataPresetRecord(button.dataset.presetId)');
 		expect(dataFeature).not.toContain('button.dataset.dataPresetId');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
-		expect(app).toContain('mediaAssetUrl(dataFeature.mediaAssets, reference) ?? reference');
+		expect(previewCommand).toContain('mediaAssetUrl(this.dependencies.dataFeature.mediaAssets, reference) ?? reference');
 	});
 	test('data/callback presets are executable and follow the loaded example type', () => {
 		expect(REPEAT_PRESETS.length).toBeGreaterThanOrEqual(5);
