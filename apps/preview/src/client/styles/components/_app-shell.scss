@@ -1,104 +1,119 @@
-/* ---------- app bar ---------- */
-.app-bar {
-	position: sticky;
-	top: 0;
-	z-index: 40;
-	display: flex;
-	align-items: center;
-	justify-content: space-between;
-	gap: var(--space-4);
-	min-height: 74px;
-	padding: var(--space-3) 0;
-	margin: 0 0 var(--space-4);
-	background: transparent;
-	backdrop-filter: none;
-	-webkit-backdrop-filter: none;
-	border-bottom: 0;
-	border-radius: 0;
-	box-shadow: none;
-	animation: rise var(--speed-slow) var(--motion-emphasized) both;
-}
-.header-identity {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	min-width: 0;
-}
-.brandline {
-	display: flex;
-	align-items: center;
-	gap: var(--space-3);
-	min-width: 260px;
-}
-.brand-mark {
-	display: block;
-	width: 52px;
-	height: 52px;
-	flex: 0 0 52px;
-}
-.app-logo {
-	width: 52px;
-	height: 52px;
-	display: block;
-	filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--surface-deep) 72%, transparent));
-	transition: transform var(--speed-slow) var(--motion-emphasized), filter var(--speed-theme) var(--motion-standard);
-}
-.brandline:hover .app-logo { transform: translateY(-1px) rotate(-2deg); }
-.brandtext { min-width: 0; }
-.brandtext h1 {
-	display: flex;
-	align-items: center;
-	gap: var(--space-2);
-	font-size: 1.3rem;
-	line-height: 1.15;
-}
-.brand-wordmark { white-space: nowrap; }
-.brand-wordmark strong {
-	font-weight: 700;
-	color: var(--accent);
-}
-.brand-mode {
-	padding-left: var(--space-2);
-	border-left: 1px solid var(--line);
-	font-family: var(--font-ui);
-	font-size: .65rem;
-	font-weight: 600;
-	color: var(--muted);
-	white-space: nowrap;
-}
-.brandtext .sub {
-	margin: 3px 0 0;
-	font-size: .78rem;
-	color: var(--muted);
-	white-space: nowrap;
-}
-.header-tools {
-	display: flex;
-	align-items: flex-end;
-	justify-content: flex-end;
-	gap: var(--space-4);
-	min-width: 0;
-}
-.global-controls {
-	display: grid;
-	width: auto;
-	grid-template-columns: repeat(2, 132px);
-	gap: var(--space-1);
-	align-items: end;
-	padding: var(--space-1);
-	border: 0;
-	border-radius: 0;
-	background: transparent;
-}
-.global-controls .field-label { min-height: 12px; font-size: .58rem; }
-.global-controls .dd-btn,
-.global-controls .dd-btn:hover,
-.global-controls .dd-btn:focus-visible,
-.global-controls .dd.open .dd-btn {
-	min-height: 30px;
-	padding: 5px 8px;
-	background: transparent;
-	border: 0;
+/* ---------- app shell ---------- */
+.app-shell {
+	&__bar {
+		position: sticky;
+		top: 0;
+		z-index: 40;
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-4);
+		min-height: 74px;
+		padding: var(--space-3) 0;
+		margin: 0 0 var(--space-4);
+		background: transparent;
+		backdrop-filter: none;
+		-webkit-backdrop-filter: none;
+		border-bottom: 0;
+		border-radius: 0;
+		box-shadow: none;
+		animation: rise var(--speed-slow) var(--motion-emphasized) both;
+	}
+
+	&__identity {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 0;
+	}
+
+	&__brand {
+		display: flex;
+		align-items: center;
+		gap: var(--space-3);
+		min-width: 260px;
+	}
+
+	&__mark {
+		display: block;
+		width: 52px;
+		height: 52px;
+		flex: 0 0 52px;
+	}
+
+	&__logo {
+		display: block;
+		width: 52px;
+		height: 52px;
+		filter: drop-shadow(0 5px 10px color-mix(in srgb, var(--surface-deep) 72%, transparent));
+		transition: transform var(--speed-slow) var(--motion-emphasized), filter var(--speed-theme) var(--motion-standard);
+	}
+
+	&__brand:hover &__logo { transform: translateY(-1px) rotate(-2deg); }
+
+	&__brand-copy {
+		min-width: 0;
+
+		h1 {
+			display: flex;
+			align-items: center;
+			gap: var(--space-2);
+			font-size: 1.3rem;
+			line-height: 1.15;
+		}
+
+		.brand-wordmark { white-space: nowrap; }
+		.brand-wordmark strong { font-weight: 700; color: var(--accent); }
+
+		.brand-mode {
+			padding-left: var(--space-2);
+			border-left: 1px solid var(--line);
+			font-family: var(--font-ui);
+			font-size: .65rem;
+			font-weight: 600;
+			color: var(--muted);
+			white-space: nowrap;
+		}
+
+		.sub {
+			margin: 3px 0 0;
+			font-size: .78rem;
+			color: var(--muted);
+			white-space: nowrap;
+		}
+	}
+
+	&__tools {
+		display: flex;
+		align-items: flex-end;
+		justify-content: flex-end;
+		gap: var(--space-4);
+		min-width: 0;
+	}
+
+	&__controls {
+		display: grid;
+		width: auto;
+		grid-template-columns: repeat(2, 132px);
+		gap: var(--space-1);
+		align-items: end;
+		padding: var(--space-1);
+		border: 0;
+		border-radius: 0;
+		background: transparent;
+
+		.field-label { min-height: 12px; font-size: .58rem; }
+
+		.dd-btn,
+		.dd-btn:hover,
+		.dd-btn:focus-visible,
+		.dd.open .dd-btn {
+			min-height: 30px;
+			padding: 5px 8px;
+			background: transparent;
+			border: 0;
+		}
+	}
 }
 
 /* health pill */

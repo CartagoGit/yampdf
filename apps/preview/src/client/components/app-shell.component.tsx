@@ -4,13 +4,13 @@ import { PdfViewerComponent } from './pdf-viewer.component.tsx';
 export function AppShellComponent() {
 	return (
 		<>
-			<header className="topbar app-bar">
-				<div className="header-identity">
-					<div className="brandline">
-						<span className="brand-mark" aria-hidden="true">
-							<img className="app-logo" src="/favicon.svg" alt="" width="48" height="48" />
+			<header className="topbar app-bar app-shell__bar">
+				<div className="header-identity app-shell__identity">
+					<div className="brandline app-shell__brand">
+						<span className="brand-mark app-shell__mark" aria-hidden="true">
+							<img className="app-logo app-shell__logo" src="/favicon.svg" alt="" width="48" height="48" />
 						</span>
-						<div className="brandtext">
+						<div className="brandtext app-shell__brand-copy">
 							<h1 data-i18n-aria-label="title" aria-label="YamPdf Preview">
 								<span className="brand-wordmark"><span>Yam</span><strong>Pdf</strong></span>
 								<span className="brand-mode" data-i18n="brandMode">Preview studio</span>
@@ -19,8 +19,8 @@ export function AppShellComponent() {
 						</div>
 					</div>
 				</div>
-				<div className="header-tools">
-					<div className="global-controls">
+				<div className="header-tools app-shell__tools">
+					<div className="global-controls app-shell__controls">
 						<label className="field field-compact">
 							<span className="field-label">
 								<span className="field-icon" data-ui-icon="language" />
@@ -45,7 +45,7 @@ export function AppShellComponent() {
 					</div>
 				</div>
 			</header>
-			<main className="workspace">
+			<main className="workspace app-shell__workspace">
 				<section id="editorPanel" className="panel editor-panel" aria-labelledby="editorTitle">
 					<EditorComponent />
 				</section>
@@ -53,7 +53,7 @@ export function AppShellComponent() {
 					<PdfViewerComponent />
 				</section>
 			</main>
-			<footer className="app-footer" id="appFooter" />
+			<footer className="app-footer app-shell__footer" id="appFooter" />
 		</>
 	);
 }
