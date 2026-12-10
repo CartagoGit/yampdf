@@ -2,7 +2,7 @@
 id: r-29021364
 title: "Decompose the preview and reuse immutable publication fingerprints"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
