@@ -1,0 +1,585 @@
+import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { nativeInspect } from '../../../libs/native/native.helper.ts';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import {
+	projectionRuntimeForSdk,
+	resolveBrowserProjection,
+	resolveJobOnlyProjection,
+	validateProjectionDraft,
+	type ProjectionDocument,
+} from '../src/client/projection-adapter.ui.ts';
+import {
+	PROJECTION_BOUNDARY_POLICY,
+	PROJECTION_ENVIRONMENT_ALLOWLIST,
+	PROJECTION_SERVER_RUNTIMES,
+} from '../src/server/projection-boundary.model.ts';
+import {
+	buildProjectionContainerPlan,
+	runProjectionProcess,
+	withProjectionRunDirectory,
+} from '../src/server/projection-resource.service.ts';
+import {
+	containerMountedPath,
+	executeServerProjection,
+	validateServerProjectionSource,
+	type ServerProjectionRequest,
+} from '../src/server/projection-runtime.service.ts';
+
+const baseDocument = {
+	styles: [{ type: 'css', content: 'pre{font:12pt monospace}' }],
+	size: 'A4',
+};
+
+function projectionRunDirectories(): Set<string> {
+	return new Set(readdirSync(tmpdir(), { withFileTypes: true })
+		.filter((entry) => entry.isDirectory() && entry.name.startsWith('yampdf-projection-'))
+		.map((entry) => entry.name));
+}
+
+async function projectionContainers(): Promise<Set<string>> {
+	const child = Bun.spawn(['/usr/bin/docker', 'ps', '-a', '--filter', 'name=yampdf-projection-', '--format', '{{.Names}}'], {
+		stdin: 'ignore',
+		stdout: 'pipe',
+		stderr: 'ignore',
+	});
+	const reader = child.stdout.getReader();
+	const chunks: Uint8Array[] = [];
+	let byteLength = 0;
+	while (true) {
+		const item = await reader.read();
+		if (item.done) break;
+		byteLength += item.value.byteLength;
+		if (byteLength > PROJECTION_BOUNDARY_POLICY.limits.stderrBytes) throw new Error('Projection container listing exceeded its test bound');
+		chunks.push(item.value);
+	}
+	const exitCode = await child.exited;
+	if (exitCode !== 0) throw new Error(`Docker container listing exited ${exitCode}`);
+	const names = new TextDecoder().decode(Buffer.concat(chunks)).trim();
+	return new Set(names ? names.split(/\s+/u) : []);
+}
+
+function restoreEnvironment(name: string, value: string | undefined): void {
+	if (value === undefined) delete process.env[name];
+	else process.env[name] = value;
+}
+
+let projectionServer: PreviewServer;
+beforeAll(async () => { projectionServer = await createPreviewServer({ port: 0 }); }, 120_000);
+afterAll(() => projectionServer?.stop());
+
+describe('projection adapter', () => {
+	test('maps repository paths into the Docker projection mount and refuses paths outside it', () => {
+		const root = join(import.meta.dir, '../../..');
+		const localEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+		expect(containerMountedPath(localEngine)).toBe('/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+		expect(containerMountedPath('/tmp/unmounted-chrome-headless-shell')).toBeNull();
+	});
+
+	test('rejects a symlinked TMPDIR that resolves inside the repository', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const cache = join(root, '.cache/yampdf');
+		mkdirSync(cache, { recursive: true });
+		const target = mkdtempSync(join(cache, 'projection-tmpdir-target-'));
+		const aliasRoot = mkdtempSync(join(tmpdir(), 'yampdf-projection-tmpdir-alias-'));
+		const alias = join(aliasRoot, 'repository-temp');
+		const originalTmpdir = process.env.TMPDIR;
+		let canonicalRunDirectory: string | undefined;
+		try {
+			symlinkSync(target, alias, 'dir');
+			process.env.TMPDIR = alias;
+			await expect(withProjectionRunDirectory(root, async (runDirectory) => {
+				canonicalRunDirectory = realpathSync(runDirectory);
+			})).rejects.toMatchObject({ diagnostic: { code: 'IO_ERROR' } });
+			expect(canonicalRunDirectory).toBeUndefined();
+			expect(readdirSync(target).filter((name) => name.startsWith('yampdf-projection-'))).toEqual([]);
+		} finally {
+			restoreEnvironment('TMPDIR', originalTmpdir);
+			rmSync(aliasRoot, { recursive: true, force: true });
+			rmSync(target, { recursive: true, force: true });
+		}
+	});
+
+	test('uses the canonical nearest outside TMPDIR ancestor and cleans the secured directory', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const outsideRoot = mkdtempSync(join(tmpdir(), 'yampdf-projection-outside-root-'));
+		const canonicalOutsideRoot = realpathSync(outsideRoot);
+		const originalTmpdir = process.env.TMPDIR;
+		let runDirectory: string | undefined;
+		try {
+			process.env.TMPDIR = join(outsideRoot, 'missing', 'child');
+			await expect(withProjectionRunDirectory(root, async (createdDirectory) => {
+				runDirectory = createdDirectory;
+				expect(realpathSync(createdDirectory)).toBe(createdDirectory);
+				expect(createdDirectory.startsWith(`${canonicalOutsideRoot}/`)).toBe(true);
+				expect(statSync(createdDirectory).mode & 0o777).toBe(PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
+			})).resolves.toBeUndefined();
+			expect(runDirectory).toBeDefined();
+			expect(existsSync(runDirectory!)).toBe(false);
+		} finally {
+			restoreEnvironment('TMPDIR', originalTmpdir);
+			rmSync(outsideRoot, { recursive: true, force: true });
+		}
+	});
+
+	test('plans every server runtime through one bounded toolbox container with a private run mount', async () => {
+		const root = join(import.meta.dir, '../../..');
+		await withProjectionRunDirectory(root, async (runDirectory) => {
+			expect(runDirectory.startsWith(`${root}/`)).toBe(false);
+			expect(statSync(runDirectory).mode & 0o777).toBe(PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
+			for (const runtime of PROJECTION_SERVER_RUNTIMES) {
+				const plan = buildProjectionContainerPlan({
+					runtime,
+					repositoryPath: root,
+					workerPath: join(root, 'core/target/release/yampdf-worker'),
+					enginePath: join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell'),
+					runDirectory,
+					scriptPath: join(runDirectory, runtime === 'server-php' ? 'projection.php' : runtime === 'server-python' ? 'projection.py' : 'projection.js'),
+					containerName: `projection-plan-${runtime}`,
+					environment: {
+						YAMPDF_WORKER: '/untranslated/worker',
+						YAMPDF_CHROME: '/untranslated/engine',
+						YAMPDF_TOOLBOX_IMAGE: 'yampdf-toolbox:policy-test',
+						LANG: 'en_US.UTF-8',
+						LC_ALL: 'C',
+						LC_CTYPE: 'C.UTF-8',
+						TZ: 'UTC',
+						PATH: '/usr/local/bin:/usr/bin:/bin',
+						AWS_SECRET_ACCESS_KEY: 'synthetic-secret',
+					},
+					uid: 1000,
+					gid: 1000,
+				});
+				const args = plan.args.join('\n');
+				const mounts = plan.args.filter((arg) => arg.startsWith('type=bind,'));
+				expect(plan.command).toBe('/usr/bin/docker');
+				expect(plan.args.at(-3)).toBe('yampdf-toolbox:policy-test');
+				expect(args).toContain(`--network\n${PROJECTION_BOUNDARY_POLICY.limits.network.mode}`);
+				expect(args).toContain('--read-only');
+				expect(args).toContain(`--cpus\n${PROJECTION_BOUNDARY_POLICY.limits.cpuCount}`);
+				expect(args).toContain(`--memory\n${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
+				expect(args).toContain(`--memory-swap\n${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
+				expect(args).toContain(`--pids-limit\n${PROJECTION_BOUNDARY_POLICY.limits.processCount}`);
+				expect(args).toContain(`size=${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
+				expect(mounts.filter((mount) => !mount.includes('readonly'))).toHaveLength(1);
+				expect(mounts.find((mount) => mount.includes('target=/projection'))).not.toContain('readonly');
+				expect(mounts.find((mount) => mount.includes('target=/work'))).toContain('readonly');
+				expect(mounts.find((mount) => mount.includes('target=/runtime/yampdf-worker'))).toContain('readonly');
+				expect(mounts.find((mount) => mount.includes('target=/runtime/chrome-headless-shell'))).toContain('readonly');
+				expect(Object.keys(plan.environment)).toEqual([...PROJECTION_ENVIRONMENT_ALLOWLIST]);
+				expect(JSON.stringify(plan.environment)).not.toContain('synthetic-secret');
+				expect(plan.environment.LANG).toBe('en_US.UTF-8');
+				expect(plan.environment.YAMPDF_TOOLBOX_IMAGE).toBe('yampdf-toolbox:policy-test');
+			}
+		});
+	});
+
+	test('maps browser, server and C SDK modes to distinct honest runtimes', () => {
+		expect(projectionRuntimeForSdk('web-ts')).toBe('browser-ts');
+		expect(projectionRuntimeForSdk('ts')).toBe('server-ts');
+		expect(projectionRuntimeForSdk('js')).toBe('server-js');
+		expect(projectionRuntimeForSdk('php')).toBe('server-php');
+		expect(projectionRuntimeForSdk('python')).toBe('server-python');
+		expect(projectionRuntimeForSdk('c')).toBe('c-job');
+	});
+
+	test('debounced draft validation separates bad JSON from bad projection source', () => {
+		const valid = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: `<p>${item.name}</p>` };');
+		expect(valid.ok).toBe(true);
+		if (valid.ok) expect(valid.data).toEqual([{ name: 'Ada' }]);
+
+		const badData = validateProjectionDraft('browser-ts', '{"name":"Ada"}', 'return { html: item.name };');
+		expect(badData).toMatchObject({ ok: false, reason: 'invalid-data' });
+
+		const badSource = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: ;');
+		expect(badSource).toMatchObject({ ok: false, reason: 'invalid-projection' });
+	});
+
+	test('browser projection runs only in browser runtimes and emits one neutral render job', () => {
+		const job = resolveBrowserProjection('browser-ts', {
+			data: [{ name: 'Ada', size: ['100mm', '50mm'] }],
+			code: 'return { html: `<main>${item.name}</main><img src="${asset(\'logo\')}">`, size: item.size };',
+			asset: (reference) => reference === 'logo' ? 'data:image/png;base64,AA==' : reference,
+			baseDocument,
+			repeatOrder: 'interleaved',
+		});
+		expect(job.repeatOrder).toBe('interleaved');
+		expect(job.operation).toBe('renderBatch');
+		expect(job.documents).toHaveLength(1);
+		expect(job.documents[0]).toMatchObject({
+			operation: 'render',
+			html: '<main>Ada</main><img src="data:image/png;base64,AA==">',
+			size: ['100mm', '50mm'],
+			styles: baseDocument.styles,
+		});
+		expect(() => resolveBrowserProjection('server-php', { data: [], code: 'return { html: "x" };', baseDocument })).toThrow(/browser runtime/i);
+	});
+
+	test('C job mode never executes callback source and returns resolved renderBatch documents', () => {
+		const job = resolveJobOnlyProjection({
+			data: [{ name: '<unsafe>' }],
+			code: 'throw new Error("callback must never run")',
+			baseDocument,
+			repeatOrder: 'interleaved',
+		});
+		expect(job.repeatOrder).toBe('interleaved');
+		expect(job.operation).toBe('renderBatch');
+		expect(job.documents).toHaveLength(1);
+		expect(JSON.stringify(job)).not.toContain('callback');
+		expect(JSON.stringify(job)).not.toContain('template');
+		const document = job.documents[0] as ProjectionDocument;
+		expect(document.html).toContain('&lt;unsafe&gt;');
+		expect(document.styles).toEqual(baseDocument.styles);
+	});
+
+	test('browser and Bun server projections receive the equivalent base document snapshot', async () => {
+		const editedBase = {
+			html: '<main><h1>{{title}}</h1></main>',
+			styles: [{ type: 'css', content: 'main{color:#0A1E5E}' }],
+			size: 'A4' as const,
+		};
+		const data = [{ title: 'Portable studio', size: '100x50' }];
+		const code = 'return { html: base.html.replace("{{title}}", item.title), styles: base.styles };';
+		const browserJob = resolveBrowserProjection('browser-ts', {
+			data,
+			code,
+			baseDocument: editedBase,
+		});
+		const serverResult = await executeServerProjection({
+			runtime: 'server-ts',
+			data,
+			code,
+			assets: {},
+			baseDocument: editedBase,
+		});
+		expect(serverResult.job).toEqual(browserJob);
+		expect(serverResult.job.documents[0]).toMatchObject({
+			html: '<main><h1>Portable studio</h1></main>',
+			styles: editedBase.styles,
+			size: ['100mm', '50mm'],
+		});
+	}, 30_000);
+
+	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
+		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-ts', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
+			['server-js', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
+			['server-python', "return {'html': base['html'].replace('{{title}}', item['name']), 'styles': base['styles']}"],
+			['server-php', "return ['html' => str_replace('{{title}}', $item['name'], $base['html']), 'styles' => $base['styles']];"],
+		];
+		const sharedBase = {
+			html: '<main><h1>{{title}}</h1></main>',
+			styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }],
+			size: 'A4',
+		};
+		const data = [{ name: 'Same document', size: '100x50' }];
+		const browser = resolveBrowserProjection('browser-ts', {
+			data,
+			code: cases[0]![1],
+			baseDocument: sharedBase,
+		});
+		for (const [runtime, code] of cases) {
+			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
+			expect(result.runtime).toBe(runtime);
+			expect(result.job).toEqual(browser);
+			expect(result.job.documents[0]).toMatchObject({
+				html: '<main><h1>Same document</h1></main>',
+				styles: sharedBase.styles,
+				size: ['100mm', '50mm'],
+				operation: 'render',
+			});
+			expect(result.pdfBase64.startsWith('JVBERi')).toBe(true);
+		}
+		expect(sharedBase.html).toContain('{{title}}');
+	}, 60_000);
+
+	test('all child runtimes receive only allowlisted variables and closed stdin', async () => {
+		const secretKey = 'YAMPDF_SYNTHETIC_SECRET';
+		const imageKey = 'YAMPDF_TOOLBOX_IMAGE';
+		const localeKey = 'LANG';
+		const original = {
+			secret: process.env[secretKey],
+			image: process.env[imageKey],
+			locale: process.env[localeKey],
+		};
+		process.env[secretKey] = 'synthetic-secret-must-not-cross';
+		process.env[imageKey] = 'yampdf-toolbox';
+		process.env[localeKey] = 'C.UTF-8';
+		const cases: Array<[ServerProjectionRequest['runtime'], string, string]> = [
+			['server-ts', "return { html: [process.env.YAMPDF_SYNTHETIC_SECRET ?? 'absent', process.env.YAMPDF_TOOLBOX_IMAGE, process.env.LANG, process.getBuiltinModule('node:fs').readFileSync(0, 'utf8')].join('|') };", 'absent|yampdf-toolbox|C.UTF-8|'],
+			['server-js', "return { html: [process.env.YAMPDF_SYNTHETIC_SECRET ?? 'absent', process.env.YAMPDF_TOOLBOX_IMAGE, process.env.LANG, process.getBuiltinModule('node:fs').readFileSync(0, 'utf8')].join('|') };", 'absent|yampdf-toolbox|C.UTF-8|'],
+			['server-python', "import os, sys\nreturn {'html': '|'.join([os.environ.get('YAMPDF_SYNTHETIC_SECRET', 'absent'), os.environ.get('YAMPDF_TOOLBOX_IMAGE', 'missing'), os.environ.get('LANG', 'missing'), sys.stdin.read()])}", 'absent|yampdf-toolbox|C.UTF-8|'],
+			['server-php', "$secret = getenv('YAMPDF_SYNTHETIC_SECRET'); return ['html' => implode('|', [$secret === false ? 'absent' : 'present', getenv('YAMPDF_TOOLBOX_IMAGE'), getenv('LANG'), stream_get_contents(STDIN)])];", 'absent|yampdf-toolbox|C.UTF-8|'],
+		];
+		try {
+			for (const [runtime, code, expected] of cases) {
+				const result = await executeServerProjection({ runtime, code, data: [{}], baseDocument });
+				expect(result.job.documents[0]?.html).toBe(expected);
+				expect(result.job.documents[0]?.html).not.toContain('synthetic-secret-must-not-cross');
+			}
+		} finally {
+			restoreEnvironment(secretKey, original.secret);
+			restoreEnvironment(imageKey, original.image);
+			restoreEnvironment(localeKey, original.locale);
+		}
+	}, 60_000);
+
+	test('known over-limit stdin is rejected before the child process starts', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		await withProjectionRunDirectory(root, async (runDirectory) => {
+			const marker = join(runDirectory, 'stdin-child-started');
+			const stdinSecret = 'projection-stdin-must-not-leak';
+			const stdin = Buffer.alloc(PROJECTION_BOUNDARY_POLICY.limits.inputBytes + 1, 120);
+			stdin.set(Buffer.from(stdinSecret));
+			const command = [
+				"const fs = require('node:fs');",
+				`fs.writeFileSync(${JSON.stringify(marker)}, fs.readFileSync(0));`,
+				'process.stdout.write(fs.readFileSync(0));',
+			].join('');
+			const rejection = await runProjectionProcess(process.execPath, ['-e', command, marker], {
+				environment: {},
+				timeoutMs: 1_000,
+				stdin,
+			}).then(
+				() => { throw new Error('Expected known over-limit stdin to be rejected'); },
+				(error: unknown) => error,
+			);
+			expect(rejection).toMatchObject({
+				diagnostic: {
+					code: 'INVALID_INPUT',
+					message: `inputBytes exceeds the projection boundary limit of ${PROJECTION_BOUNDARY_POLICY.limits.inputBytes}`,
+				},
+			});
+			expect(String(rejection)).not.toContain(stdinSecret);
+			expect(existsSync(marker)).toBe(false);
+			const processCheck = Bun.spawn(['/usr/bin/pgrep', '-f', marker], {
+				stdin: 'ignore',
+				stdout: 'ignore',
+				stderr: 'ignore',
+			});
+			expect(await processCheck.exited).toBe(1);
+		});
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+		expect(await projectionContainers()).toEqual(beforeContainers);
+	}, 10_000);
+
+	test('bounded stdin is written in chunks and closed before child exit', async () => {
+		const stdin = Buffer.alloc((3 * 64 * 1024) + 17);
+		for (let index = 0; index < stdin.byteLength; index += 1) stdin[index] = index % 251;
+		const expectedHash = createHash('sha256').update(stdin).digest('hex');
+		const result = await runProjectionProcess(process.execPath, ['-e', [
+			"const fs = require('node:fs');",
+			"const crypto = require('node:crypto');",
+			'const input = fs.readFileSync(0);',
+			"process.stdout.write(`${input.length}:${crypto.createHash('sha256').update(input).digest('hex')}`);",
+		].join('')], {
+			environment: {},
+			timeoutMs: 5_000,
+			stdin,
+		});
+		expect(result).toEqual({ exitCode: 0, stdout: `${stdin.byteLength}:${expectedHash}`, stderr: '' });
+	}, 10_000);
+
+	test('missing toolbox image denies every runtime and validation path without host fallback', async () => {
+		const imageKey = 'YAMPDF_TOOLBOX_IMAGE';
+		const original = process.env[imageKey];
+		const beforeRuns = projectionRunDirectories();
+		process.env[imageKey] = 'yampdf-toolbox:projection-image-missing';
+		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-ts', 'return { html: item.html };'],
+			['server-js', 'return { html: item.html };'],
+			['server-python', "return {'html': item['html']}"],
+			['server-php', "return ['html' => $item['html']];"],
+		];
+		try {
+			for (const [runtime, code] of cases) {
+				await expect(executeServerProjection({ runtime, code, data: [{ html: 'x' }], baseDocument }))
+					.rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_UNAVAILABLE' } });
+				await expect(validateServerProjectionSource(runtime, code))
+					.rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_UNAVAILABLE' } });
+			}
+			expect(projectionRunDirectories()).toEqual(beforeRuns);
+		} finally {
+			restoreEnvironment(imageKey, original);
+		}
+	}, 60_000);
+
+	test('projection base snapshots stay immutable and equivalent across runtimes', async () => {
+		const sharedBase = {
+			html: '<main>base</main>',
+			styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }],
+			size: 'Letter',
+		};
+		const data = [
+			{ value: '1', size: 'javascript:' },
+			{ value: '2', size: ['0mm', '52mm'] },
+			{ value: '3', size: '100x50' },
+			{ value: '4' },
+		];
+		const browser = resolveBrowserProjection('browser-ts', {
+			data,
+			code: 'base.html += item.value; return { html: base.html, size: item.size };',
+			baseDocument: sharedBase,
+		});
+		expect(browser.documents.map(({ html }) => html)).toEqual(data.map(() => sharedBase.html));
+		expect(browser.documents.map(({ size }) => size)).toEqual([
+			'Letter',
+			'Letter',
+			['100mm', '50mm'],
+			'Letter',
+		]);
+		const serverCases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-ts', 'base.html += item.value; return { html: base.html, size: item.size };'],
+			['server-js', 'base.html += item.value; return { html: base.html, size: item.size };'],
+			['server-python', "base['html'] += item['value']\nreturn {'html': base['html'], 'size': item.get('size')}"],
+			['server-php', "$base['html'] .= $item['value']; return ['html' => $base['html'], 'size' => $item['size'] ?? null];"],
+		];
+		for (const [runtime, code] of serverCases) {
+			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
+			expect(result.job).toEqual(browser);
+		}
+		expect(sharedBase.html).toBe('<main>base</main>');
+	}, 90_000);
+
+	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {
+		const result = await executeServerProjection({
+			runtime: 'server-ts',
+			code: 'return { html: `<style>@page{margin:0}.page{break-after:page}.page:last-child{break-after:auto}</style><section class="page">${item.label}1</section><section class="page">${item.label}2</section>`, size: item.size };',
+			data: [
+				{ label: 'A', size: ['100mm', '50mm'] },
+				{ label: 'B', size: ['150mm', '50mm'] },
+			],
+			baseDocument: { styles: [{ type: 'css', content: '*{box-sizing:border-box}' }] },
+			repeatOrder: 'interleaved',
+		}, { timeoutMs: 30_000 });
+		const dir = mkdtempSync(join(import.meta.dir, '../../../.cache/yampdf/interleaved-projection-'));
+		try {
+			const path = join(dir, 'projection.pdf');
+			writeFileSync(path, Buffer.from(result.pdfBase64, 'base64'));
+			const info = nativeInspect(path);
+			expect(info.pages).toBe(4);
+			const widths = info.boxesMm.map((box) => box.w);
+			expect(Math.round(widths[0]!)).toBe(100);
+			expect(Math.round(widths[1]!)).toBe(150);
+			expect(Math.round(widths[2]!)).toBe(100);
+			expect(Math.round(widths[3]!)).toBe(150);
+			expect(result.job.repeatOrder).toBe('interleaved');
+		} finally {
+			rmSync(dir, { recursive: true, force: true });
+		}
+	}, 45_000);
+
+	test('server syntax validation uses the same fourth base argument in Bun, Python and PHP', async () => {
+		await validateServerProjectionSource('server-ts', 'return { html: base.html, size: item.size };');
+		await validateServerProjectionSource('server-js', 'return { html: base.html, size: item.size };');
+		await validateServerProjectionSource('server-python', "return {'html': base['html'], 'size': item['size']}");
+		await validateServerProjectionSource('server-php', "return ['html' => $base['html'], 'size' => $item['size']];");
+		await expect(validateServerProjectionSource('server-ts', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-js', 'return { html: ;')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-python', 'if')).rejects.toThrow();
+		await expect(validateServerProjectionSource('server-php', "return ['html' => ;];")).rejects.toThrow();
+	}, 30_000);
+
+	test('stdout, stderr and decoded job output terminate at their independent limits', async () => {
+		const cases: Array<[string, string]> = [
+			[`process.getBuiltinModule('node:fs').writeSync(1, Buffer.alloc(${PROJECTION_BOUNDARY_POLICY.limits.stdoutBytes + 1}, 115)); while (true) {}`, 'Projection stdout exceeded the finite byte limit'],
+			[`process.getBuiltinModule('node:fs').writeSync(2, Buffer.alloc(${PROJECTION_BOUNDARY_POLICY.limits.stderrBytes + 1}, 101)); while (true) {}`, 'Projection stderr exceeded the finite byte limit'],
+			[`return { html: 'd'.repeat(${PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes + 1}) };`, `decodedOutputBytes exceeds the projection boundary limit of ${PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes}`],
+		];
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		for (const [code, message] of cases) {
+			const promise = executeServerProjection({ runtime: 'server-ts', code, data: [{}], baseDocument }, { timeoutMs: 10_000 });
+			await expect(promise).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_OUTPUT_LIMIT', message } });
+		}
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+		expect(await projectionContainers()).toEqual(beforeContainers);
+	}, 45_000);
+
+	test('server projection deadlines kill the runtime and remove temporary state', async () => {
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		await expect(executeServerProjection({
+			runtime: 'server-python',
+			code: 'while True:\n    pass',
+			data: [{}],
+			assets: {},
+			baseDocument,
+		}, { timeoutMs: 250 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+		expect(await projectionContainers()).toEqual(beforeContainers);
+	});
+
+	test('cancellation kills container descendants that retain inherited pipes', async () => {
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		const controller = new AbortController();
+		const abortTimer = setTimeout(() => controller.abort(), 1_000);
+		try {
+			await expect(executeServerProjection({
+				runtime: 'server-js',
+				code: "process.getBuiltinModule('node:child_process').spawn('/usr/local/bin/node', ['-e', 'setInterval(() => {}, 1000)'], { detached: true, stdio: 'inherit' }); while (true) {}",
+				data: [{}],
+				baseDocument,
+			}, { signal: controller.signal })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_CANCELLED' } });
+		} finally {
+			clearTimeout(abortTimer);
+		}
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+		expect(await projectionContainers()).toEqual(beforeContainers);
+	}, 30_000);
+
+	test('loopback projection endpoint validates origin and keeps draft execution separate from the final session', async () => {
+		const validation = await fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: `<main>${item.name}</main>` };' }),
+		});
+		expect(validation.status).toBe(200);
+		const foreignOrigin = await fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: ['https:', '//example.invalid'].join('') },
+			body: JSON.stringify({ runtime: 'server-ts', code: 'return { html: item.name };' }),
+		});
+		expect(foreignOrigin.status).toBe(403);
+
+		const request: ServerProjectionRequest & { final: boolean } = {
+			runtime: 'server-ts',
+			code: 'return { html: `<main>${item.name}</main>` };',
+			data: [{ name: 'Loopback', size: ['100mm', '50mm'] }],
+			assets: {},
+			baseDocument,
+			final: false,
+		};
+		const draft = await fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
+		});
+		expect(draft.status).toBe(200);
+		const draftResult = await draft.json() as { ok: boolean; final: boolean; job: { operation: string }; pdfBase64: string };
+		expect(draftResult).toMatchObject({ ok: true, final: false, job: { operation: 'renderBatch' } });
+		expect(draftResult.pdfBase64.startsWith('JVBERi')).toBe(true);
+		const afterDraft = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
+		expect(afterDraft.hasPdf).toBe(false);
+
+		request.final = true;
+		const final = await fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
+		});
+		expect(final.status).toBe(200);
+		const finalResult = await final.json() as { final: boolean; revision: number; info: { pages: number } };
+		expect(finalResult.final).toBe(true);
+		expect(finalResult.revision).toBe(1);
+		expect(finalResult.info.pages).toBe(1);
+		const afterFinal = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
+		expect(afterFinal).toMatchObject({ ok: true, revision: 1, hasPdf: true });
+	}, 30_000);
+});
