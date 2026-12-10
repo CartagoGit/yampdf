@@ -25,7 +25,14 @@ const fail = (m: string) => { console.error(`FAIL  ${m}`); failures++; };
 function read(name: string): string | null {
 	const p = join(WF, name);
 	if (!existsSync(p)) { fail(`${name} missing`); return null; }
-	return readFileSync(p, 'utf8');
+	const workflow = readFileSync(p, 'utf8');
+	try {
+		Bun.YAML.parse(workflow);
+	} catch (error) {
+		fail(`${name}: invalid YAML: ${error}`);
+		return null;
+	}
+	return workflow;
 }
 
 const SCENARIOS = ['cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record'] as const;
@@ -107,10 +114,14 @@ if (pr) {
 	]) {
 		if (!pr.includes(required)) fail(`pr.yml: missing certification requirement ${required}`);
 	}
+	const workflow = Bun.YAML.parse(pr) as { jobs: Record<string, { if?: string }> };
 	for (const { name, requiredJobNames } of SURFACES) {
 		for (const job of requiredJobNames) {
-			const body = jobsOf(pr).find(([id]) => id === job)?.[1] ?? '';
-			if (!body.includes(`if: needs.changes.outputs.${name} == 'true'`)) {
+			const selection = `needs.changes.outputs.${name} == 'true'`;
+			const expected = name === 'bindings'
+				? `always() && ${selection} && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')`
+				: selection;
+			if (workflow.jobs[job]?.if !== expected) {
 				fail(`pr.yml: ${job} must consume the cumulative ${name} selection`);
 			}
 		}

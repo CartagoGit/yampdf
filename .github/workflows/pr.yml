@@ -103,10 +103,7 @@ jobs:
   # PHP runs in the small toolbox container (no docker-in-docker).
   bindings-tier1:
     needs: [changes, core-suite]
-    if: needs.changes.outputs.bindings == 'true'
-      always() &&
-      (needs.changes.outputs.core == 'true' || needs.changes.outputs.bindings == 'true' || needs.changes.outputs.tools == 'true') &&
-      (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')
+    if: always() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')
     runs-on: ubuntu-latest
     env:
       YAMPDF_NO_SANDBOX: '1'
