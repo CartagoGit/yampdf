@@ -74,6 +74,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and proves the `preview-suite` runs `bun run toolbox build` before any `bun test apps/preview/tests/` command that may execute server projections."
   - "`bun tools/scripts/ci/workflows.script.ts` exits 1 after a negative mutation removes that build step, and the diagnostic names `preview-suite` and the missing `bun run toolbox build` readiness requirement."
   - "`bun run validate` exits 0."
+- ledger: {"activeMs":322330,"agent":"gpt-6.2-sol","at":"2026-12-10T22:17:55.330Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S2/preview-toolbox-and-certification","wallMs":322330}
 
 ### S3 — Document the cumulative branch-certification contract
 - **Status**: pending
