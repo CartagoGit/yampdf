@@ -179,8 +179,6 @@
 .foldout-inner { min-height: 0; overflow: hidden; }
 .editor-foldout.is-open .foldout-inner { padding: 0 var(--space-3) var(--space-3); }
 .options-body { display: flex; flex: 1; flex-direction: column; gap: var(--space-3); }
-.data-body { padding: 0 var(--space-3) var(--space-3); }
-.data-foldout:not(.is-open) .data-body { padding-bottom: 0; }
 .options-grid {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) minmax(140px, .7fr);
@@ -241,7 +239,6 @@
 .repeat-order-field input:checked + span { border-radius: var(--radius-sm); background: var(--panel-soft); color: var(--ink); }
 .repeat-order-field input:focus-visible + span { box-shadow: 0 0 0 2px var(--focus); }
 .segmented-control { display: inline-flex; align-items: center; flex: 0 0 auto; padding: 2px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel); }
-.data-runtime-field { width: min(260px, 100%); margin-bottom: var(--space-2); }
 
 /* ---------- editors ---------- */
 .editor-block { margin-bottom: var(--space-3); }

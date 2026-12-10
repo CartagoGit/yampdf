@@ -227,7 +227,7 @@ export class DataFeatureService {
 	renderMediaAssets(): void {
 		this.mediaAssetsElement.replaceChildren(...this.assets.map((asset) => {
 			const item = document.createElement('div');
-			item.className = 'media-asset';
+			item.className = 'media-asset data-workspace__asset';
 			const image = document.createElement('img');
 			image.src = asset.dataUrl;
 			image.alt = asset.name;
@@ -495,7 +495,7 @@ export class DataFeatureService {
 		const lang = this.dependencies.language();
 		const rows = data.map((item, index) => {
 			const row = document.createElement('div');
-			row.className = 'data-item-row';
+			row.className = 'data-item-row data-workspace__item';
 			const title = document.createElement('div');
 			title.className = 'field data-item-title';
 			const titleLabel = document.createElement('span');

@@ -710,7 +710,8 @@ function cancelProjectionValidation(): void {
 }
 
 function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: string): void {
-	projectionValidation.className = `projection-validation ${kind === 'pending' ? '' : kind}`.trim();
+	const modifier = kind === 'pending' ? '' : ` data-workspace__validation--${kind}`;
+	projectionValidation.className = `projection-validation ${kind === 'pending' ? '' : kind} data-workspace__validation${modifier}`.trim();
 	projectionValidation.textContent = text;
 }
 
