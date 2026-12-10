@@ -2,7 +2,7 @@
 id: x-26c7fcd3
 title: "Make Rust all-target compilation an atomic integration gate"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-10
