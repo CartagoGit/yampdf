@@ -275,7 +275,9 @@ export class TemplateFeatureService {
 			this.dependencies.documentState.applyTemplate(id, this.dependencies.documentStatePatch());
 		}
 		for (const button of this.quickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
-			button.classList.toggle('is-selected', button.dataset.exampleId === id);
+			const active = button.dataset.exampleId === id;
+			button.classList.toggle('is-selected', active);
+			button.classList.toggle('template-library__item--active', active);
 		}
 		this.dependencies.syncDropdowns();
 		this.dependencies.renderTemplateIdentity();
@@ -337,11 +339,11 @@ export class TemplateFeatureService {
 	private quickItem(example: Example): HTMLButtonElement {
 		const button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'template-quick-item';
+		button.className = 'template-quick-item template-library__item';
 		button.dataset.exampleId = example.id;
 		button.setAttribute('role', 'listitem');
 		const preview = document.createElement('span');
-		preview.className = 'template-quick-preview';
+		preview.className = 'template-quick-preview template-library__preview';
 		const previewUrl = mediaArchivePreviewUrl(example.mediaArchive ?? '', `${example.html}\n${example.css}`);
 		if (previewUrl) {
 			const image = document.createElement('img');
@@ -350,11 +352,11 @@ export class TemplateFeatureService {
 			image.loading = 'lazy';
 			preview.append(image);
 		} else {
-			preview.classList.add('is-text');
+			preview.classList.add('is-text', 'template-library__preview--text');
 			preview.textContent = 'Aa';
 		}
 		const copy = document.createElement('span');
-		copy.className = 'template-quick-copy';
+		copy.className = 'template-quick-copy template-library__copy';
 		const title = document.createElement('strong');
 		title.textContent = example.name[this.dependencies.language()] || example.name.en;
 		const detail = document.createElement('small');
@@ -362,7 +364,9 @@ export class TemplateFeatureService {
 		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', this.dependencies.language())}`;
 		copy.append(title, detail);
 		button.append(preview, copy);
-		button.classList.toggle('is-selected', example.id === this.examples.value);
+		const active = example.id === this.examples.value;
+		button.classList.toggle('is-selected', active);
+		button.classList.toggle('template-library__item--active', active);
 		return button;
 	}
 

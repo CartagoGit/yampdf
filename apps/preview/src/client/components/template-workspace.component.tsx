@@ -2,13 +2,13 @@ import { ModalActionsComponent } from './modal-actions.component.tsx';
 
 export function TemplateLibraryWorkspace() {
 	return (
-		<section className="template-library-workspace" aria-labelledby="templateLibraryHeading">
-			<div className="template-library-head">
+		<section className="template-library-workspace template-library" aria-labelledby="templateLibraryHeading">
+			<div className="template-library-head template-library__head">
 				<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
 				<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="manageTemplates" title="Manage templates" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="manageTemplates">Manage templates</span></button>
 			</div>
 			<div id="templateOperationGroups" className="template-operations" aria-label="Operation groups" />
-			<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
+			<div id="templateQuickList" className="template-quick-list template-library__list" role="list" aria-labelledby="templateLibraryHeading" />
 		</section>
 	);
 }
