@@ -1,3 +1,9 @@
+import {
+	createNeutralPublicationIdentity,
+	createTemplatePublicationIdentity,
+	type PublicationIdentity,
+} from './publication-identity.model.ts';
+
 export type StyleLanguage = 'css' | 'scss' | 'sass' | 'less';
 
 export interface LocalizedName {
@@ -16,6 +22,7 @@ export type TemplateRepeatOrder = 'sequential' | 'interleaved';
 
 export interface TemplateRecord {
 	id: string;
+	templateId?: string;
 	name: LocalizedName;
 	html: string;
 	css: string;
@@ -36,8 +43,9 @@ export interface TemplateRecord {
 	builtin?: boolean;
 }
 
-export interface TemplateManagerEntry<T extends { id: string; name: LocalizedName; builtin?: boolean }> {
+export interface TemplateManagerEntry<T extends { id: string; templateId?: string; name: LocalizedName; builtin?: boolean }> {
 	id: string;
+	templateId: string | null;
 	kind: 'actual' | 'builtin' | 'saved';
 	record: T;
 }
@@ -97,9 +105,32 @@ export function templateManagerEntries(
 		name: { en: 'Actual', es: 'Actual' },
 	};
 	return [
-		{ id: ACTUAL_TEMPLATE_ID, kind: 'actual', record: actualRecord },
+		{ id: ACTUAL_TEMPLATE_ID, templateId: null, kind: 'actual', record: actualRecord },
 		...saved
 			.filter((record) => !record.builtin)
-			.map((record) => ({ id: record.id, kind: 'saved' as const, record })),
+			.map((record) => ({
+				id: record.id,
+				templateId: record.templateId ?? record.id,
+				kind: 'saved' as const,
+				record,
+			})),
 	];
+}
+
+export function selectTemplateRecordIdentity<T extends {
+	id: string;
+	templateId?: string;
+	name: LocalizedName;
+	builtin?: boolean;
+}>(
+	entries: readonly TemplateManagerEntry<T>[],
+	id: string,
+	publicationIndependentToken: string,
+): PublicationIdentity | null {
+	const entry = entries.find((candidate) => candidate.id === id);
+	if (!entry) return null;
+	if (entry.kind === 'actual' || entry.templateId === null) {
+		return createNeutralPublicationIdentity(publicationIndependentToken);
+	}
+	return createTemplatePublicationIdentity(entry.templateId, publicationIndependentToken);
 }
