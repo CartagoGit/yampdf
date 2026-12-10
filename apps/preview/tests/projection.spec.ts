@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -18,6 +19,7 @@ import {
 } from '../src/server/projection-boundary.model.ts';
 import {
 	buildProjectionContainerPlan,
+	runProjectionProcess,
 	withProjectionRunDirectory,
 } from '../src/server/projection-resource.service.ts';
 import {
@@ -324,6 +326,64 @@ describe('projection adapter', () => {
 			restoreEnvironment(localeKey, original.locale);
 		}
 	}, 60_000);
+
+	test('known over-limit stdin is rejected before the child process starts', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		await withProjectionRunDirectory(root, async (runDirectory) => {
+			const marker = join(runDirectory, 'stdin-child-started');
+			const stdinSecret = 'projection-stdin-must-not-leak';
+			const stdin = Buffer.alloc(PROJECTION_BOUNDARY_POLICY.limits.inputBytes + 1, 120);
+			stdin.set(Buffer.from(stdinSecret));
+			const command = [
+				"const fs = require('node:fs');",
+				`fs.writeFileSync(${JSON.stringify(marker)}, fs.readFileSync(0));`,
+				'process.stdout.write(fs.readFileSync(0));',
+			].join('');
+			const rejection = await runProjectionProcess(process.execPath, ['-e', command, marker], {
+				environment: {},
+				timeoutMs: 1_000,
+				stdin,
+			}).then(
+				() => { throw new Error('Expected known over-limit stdin to be rejected'); },
+				(error: unknown) => error,
+			);
+			expect(rejection).toMatchObject({
+				diagnostic: {
+					code: 'INVALID_INPUT',
+					message: `inputBytes exceeds the projection boundary limit of ${PROJECTION_BOUNDARY_POLICY.limits.inputBytes}`,
+				},
+			});
+			expect(String(rejection)).not.toContain(stdinSecret);
+			expect(existsSync(marker)).toBe(false);
+			const processCheck = Bun.spawn(['/usr/bin/pgrep', '-f', marker], {
+				stdin: 'ignore',
+				stdout: 'ignore',
+				stderr: 'ignore',
+			});
+			expect(await processCheck.exited).toBe(1);
+		});
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+		expect(await projectionContainers()).toEqual(beforeContainers);
+	}, 10_000);
+
+	test('bounded stdin is written in chunks and closed before child exit', async () => {
+		const stdin = Buffer.alloc((3 * 64 * 1024) + 17);
+		for (let index = 0; index < stdin.byteLength; index += 1) stdin[index] = index % 251;
+		const expectedHash = createHash('sha256').update(stdin).digest('hex');
+		const result = await runProjectionProcess(process.execPath, ['-e', [
+			"const fs = require('node:fs');",
+			"const crypto = require('node:crypto');",
+			'const input = fs.readFileSync(0);',
+			"process.stdout.write(`${input.length}:${crypto.createHash('sha256').update(input).digest('hex')}`);",
+		].join('')], {
+			environment: {},
+			timeoutMs: 5_000,
+			stdin,
+		});
+		expect(result).toEqual({ exitCode: 0, stdout: `${stdin.byteLength}:${expectedHash}`, stderr: '' });
+	}, 10_000);
 
 	test('missing toolbox image denies every runtime and validation path without host fallback', async () => {
 		const imageKey = 'YAMPDF_TOOLBOX_IMAGE';
