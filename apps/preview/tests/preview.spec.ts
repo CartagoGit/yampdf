@@ -208,6 +208,36 @@ describe('preview server (localhost only, real core)', () => {
 			}
 		}
 	}, 10_000);
+	test('native auxiliary claims a detached pipe holder after the root exits', async () => {
+		const marker = join(tmpdir(), `yampdf-preview-aux-reparented-${process.pid}-${crypto.randomUUID()}`);
+		const owner = `${marker}.owner`;
+		let descendant = 0;
+		try {
+			const started = performance.now();
+			const result = runNativeAuxiliary(
+				'engine.status',
+				'/bin/sh',
+				['-c', `(setsid sh -c 'trap "" TERM; echo $$ > ${marker}; echo "$YAMPDF_AUX_OWNER" > ${owner}; sleep 30') & exit 0`],
+				{ timeoutMs: 1_000 },
+			);
+			const markerDeadline = performance.now() + 1_000;
+			while ((!existsSync(marker) || !existsSync(owner)) && performance.now() < markerDeadline) await Bun.sleep(10);
+			descendant = Number(readFileSync(marker, 'utf8').trim());
+			const cleanupDeadline = performance.now() + 1_000;
+			while (existsSync(`/proc/${descendant}`) && performance.now() < cleanupDeadline) await Bun.sleep(10);
+			expect(readFileSync(owner, 'utf8').trim().length).toBeGreaterThan(0);
+			expect(result.stdout).toEqual(Buffer.alloc(0));
+			expect(result.stderr).toEqual(Buffer.alloc(0));
+			expect(existsSync(`/proc/${descendant}`)).toBe(false);
+			expect(performance.now() - started).toBeLessThan(750);
+		} finally {
+			if (descendant > 0 && existsSync(`/proc/${descendant}`)) {
+				try { process.kill(descendant, 'SIGKILL'); } catch {}
+			}
+			rmSync(marker, { force: true });
+			rmSync(owner, { force: true });
+		}
+	}, 5_000);
 	test('a projection render batch cannot enter FFI before worker and engine checks pass', () => {
 		const previous = process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS;
 		process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS = '1';
