@@ -8,10 +8,6 @@ track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:00:43.059Z
-last-transition-id: 745114ef-9440-4aa7-b8b8-8f80e61437ef
-last-correlation-id: 745114ef-9440-4aa7-b8b8-8f80e61437ef
-last-transition-from: ready
-last-transition-at: 2026-12-10T05:31:05.208Z
 ---
 
 # x-f683995c — Restore integrated preview publication and responsive measurement contracts

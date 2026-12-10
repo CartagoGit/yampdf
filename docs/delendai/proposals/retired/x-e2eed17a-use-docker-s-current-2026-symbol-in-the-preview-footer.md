@@ -8,10 +8,6 @@ track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T13:24:55.304Z
-last-transition-id: b3cd511a-5e1e-4bab-9af1-0d325fab5028
-last-correlation-id: b3cd511a-5e1e-4bab-9af1-0d325fab5028
-last-transition-from: review
-last-transition-at: 2026-12-06T20:07:43.831Z
 ---
 
 # x-e2eed17a — Use Docker's current 2026 symbol in the preview footer

@@ -8,10 +8,6 @@ track: preview
 date: 2026-12-05
 delendai-version: 0.4.4
 createdAt: 2026-12-05T11:59:52.505Z
-last-transition-id: 583e4e7d-3b33-4cd8-a7bf-6db9f2cda167
-last-correlation-id: 583e4e7d-3b33-4cd8-a7bf-6db9f2cda167
-last-transition-from: in-progress
-last-transition-at: 2026-12-08T04:53:26.022Z
 ---
 
 # f-74806a89 — Use a harmonious semantic icon vocabulary in the preview

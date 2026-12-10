@@ -8,10 +8,6 @@ track: general
 date: 2026-12-05
 delendai-version: 0.3.0
 createdAt: 2026-12-05T16:29:03.897Z
-last-transition-id: f7579b57-c9c5-40b4-bad6-dd836cf64988
-last-correlation-id: f7579b57-c9c5-40b4-bad6-dd836cf64988
-last-transition-from: review
-last-transition-at: 2026-12-06T05:07:12.491Z
 shipped-in:
   - "ebd55db0087b"
   - "a826a6bd425b6d675f9c4f1ffd27559977bbf73f"
@@ -50,7 +46,6 @@ The worker parity gate failed on a machine under load with three timeouts, and t
   - "`bun run test:worker` exits 0 and the worker parity gate's own orphan check reads every executable in ONE process, and a real leftover engine still fails the gate"
 - shipped-in: `196e85a892e8`
 - ledger: {"activeMs":458306,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1382054}
-- shipped-in: `a826a6bd425b`
 - ledger: {"activeMs":37000,"agent":"qwen-4-max","at":"2026-12-05T23:05:16.946Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1-G2/orphan-proof","wallMs":1867054}
 - ledger: {"activeMs":600000,"agent":"qwen-4-max","at":"2026-12-05T16:39:43.687Z","generation":1,"models":[{"model":"minimax-m3.1-flash","role":"primary"},{"model":"gpt-5.6-luna","role":"subagent"},{"model":"claude-haiku-4.5","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/qwen-4-max/x-bfb09d23-S1/orphan-cost","wallMs":22391313}
 - review-state: done
