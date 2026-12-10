@@ -2,7 +2,7 @@
 id: f-70be4c88
 title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-10
