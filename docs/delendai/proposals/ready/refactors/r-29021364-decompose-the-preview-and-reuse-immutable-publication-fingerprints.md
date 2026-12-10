@@ -51,7 +51,7 @@ The preview's composition root still owns state, template/data workflows, render
 
 ### S1 — Define the immutable publication model and calculate fingerprints once
 - **Status**: pending
-- **Files**: `new:apps/preview/src/domain/document-publication.model.ts`, `new:apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`
+- **Files**: `new:apps/preview/src/domain/document-publication.model.ts`, `new:apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`
 - **Gate**: e2e
 - **Decisions**: At the final bytes ingress/commit boundary, calculate one canonical SHA-256 document fingerprint and one source/job fingerprint, bind both to the publication ID and immutable session revision, and carry them with exact bytes, page metadata and generation data. Draft state keeps revision intent but cannot mutate a committed publication. The same immutable identity is opaque to UI copy and usable by viewer, repeat and future merge caches; consumers receive it rather than hashing bytes again. Fingerprint failure or mismatch aborts publication without replacing the prior snapshot. S1 depends on the P0 semantic publication IDs and remains compatible with f-4f76e795's final image-evidence publication.
 - acceptance:
