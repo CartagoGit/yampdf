@@ -1,0 +1,584 @@
+<?php
+declare(strict_types=1);
+
+// Contract tests for the PHP binding (run inside the toolbox: php).
+// Real PDFs, common fixtures, host callbacks stay host-side, stable codes.
+// Plain assertions — no phpunit dependency (stdlib-only package).
+
+namespace YamPdf;
+
+require_once __DIR__ . '/../src/functions.php';
+
+$root = dirname(__DIR__, 3);
+$engine = $root . '/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell';
+$client = new Client(file_exists($engine) ? $engine : null);
+
+$failures = 0;
+function check(bool $ok, string $name): void
+{
+    global $failures;
+    if ($ok) { echo "ok   {$name}\n"; } else { $failures++; echo "FAIL {$name}\n"; }
+}
+
+function orphanPids(): array
+{
+    // The processes whose EXECUTABLE is the engine — the leftover engines.
+    // The check reads /proc/<pid>/exe, not the command line: a command that
+    // merely MENTIONS the engine (a reviewer's own command, a grep, a log
+    // line) is not an engine, and counting it would fail a healthy run.
+    // `find -lname` resolves the TARGET of every symlink in ONE process: a
+    // fork per PID costs seconds on a busy machine, and a gate that fails
+    // because the machine is loaded teaches the reader to ignore it. A
+    // process that is already DEAD (a zombie waiting for its parent to reap
+    // it) has no readable executable, so it is not counted either: it holds
+    // no memory and no CPU.
+    // The same processes are found a second way, through the NAME of the
+    // executable (`ps -eo comm`, which the kernel truncates to fifteen
+    // characters), so a leftover engine is still found on a machine where the
+    // exe symlink cannot be resolved. That second way also sees the zombies,
+    // so the state is asked for and a zombie is NOT a leftover engine.
+    // The check REPORTS THE PIDS, one per line: an empty answer means there
+    // is no leftover engine, and the PIDs are what a proof needs — a proof
+    // that only counts can be satisfied by an engine that has nothing to do
+    // with the one it started.
+    $out = trim(shell_exec(
+        "{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null "
+        . "| grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; "
+        . "ps -eo pid=,stat=,comm= 2>/dev/null "
+        . "| awk '\$3 ~ /^chrome-headless/ && \$2 !~ /^Z/ { print \$1 }'; } | sort -u"
+    ) ?? '');
+    if ($out === '') {
+        return [];
+    }
+    $pids = [];
+    foreach (preg_split('/\s+/', $out) ?: [] as $entry) {
+        if ($entry !== '' && ctype_digit($entry)) {
+            $pids[] = (int) $entry;
+        }
+    }
+    return $pids;
+}
+
+$label = [
+    'html' => '<main style="width:100mm;height:50mm">H</main>',
+    'styles' => [['type' => 'css', 'content' => '@page{size:100mm 50mm;margin:0}*{margin:0}']],
+    'size' => ['100mm', '50mm'],
+];
+
+
+// A frame that announces a payload that never arrived: returning the short
+// bytes would hand the caller half a PDF as if it were whole.
+$fixtures = __DIR__ . '/fixtures';
+foreach ([
+    'truncated_payload.bin' => '/truncated frame payload/',
+    'short_header.bin' => '/truncated frame header/',
+    'trailing_bytes.bin' => '/expected 1 results, got 2|truncated|frame header too large/',
+    'two_frames.bin' => '/expected 1 results, got 2/',
+    'header_not_json.bin' => '/frame header is not JSON/',
+    'length_string.bin' => '/invalid payload length/',
+    'length_negative.bin' => '/invalid payload length/',
+    'length_fractional.bin' => '/invalid payload length/',
+    'length_missing.bin' => '/announces no payload length/',
+    'unknown_kind.bin' => '/unknown frame kind/',
+    'header_too_large.bin' => '/frame header too large/',
+] as $file => $pattern) {
+    $raw = file_get_contents($fixtures . '/' . $file);
+    $refused = false;
+    try {
+        $client->parseFrames((string) $raw, 1);
+    } catch (YamPdfException $e) {
+        $refused = $e->errorCode === 'IO_ERROR' && preg_match($pattern, $e->getMessage()) === 1;
+    }
+    check($refused, 'a corrupted frame is refused: ' . $file);
+}
+
+// The bytes are copied, never re-created: a drift here would mean one
+// binding is proven against different corruption than another.
+$sharedDirs = [
+    $fixtures,
+    $root . '/bindings/ts/test/fixtures',
+    $root . '/bindings/python/tests/fixtures',
+];
+$sharedNames = ['short_header.bin', 'truncated_payload.bin', 'trailing_bytes.bin', 'two_frames.bin',
+    'header_not_json.bin', 'length_string.bin', 'length_negative.bin',
+    'length_fractional.bin', 'length_missing.bin', 'unknown_kind.bin', 'header_too_large.bin'];
+$identical = true;
+foreach ($sharedNames as $name) {
+    $copies = [];
+    foreach ($sharedDirs as $dir) {
+        $copies[] = file_get_contents($dir . '/' . $name);
+    }
+    foreach ($copies as $copy) {
+        if ($copy !== $copies[0]) {
+            $identical = false;
+        }
+    }
+}
+check($identical, 'the three bindings read the SAME shared corruption fixtures');
+
+// The check is not vacuous: a REAL leftover engine — a process whose
+// EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
+// counted. The leftover's OWN executable is read back first, so a failure
+// says whether the process never started or the check never saw it.
+$fakeEngine = sys_get_temp_dir() . '/chrome-headless-shell-' . getmypid();
+// The leftover is a COPY OF THE WORKER: a YamPdf binary that waits for a
+// job on its stdin. It is not a system binary, so nothing about it
+// depends on how the machine's `sleep` or `cat` behaves, and it does not
+// end by itself.
+copy($root . '/core/target/release/yampdf-worker', $fakeEngine);
+chmod($fakeEngine, 0755);
+$leftover = proc_open([$fakeEngine], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+$leftoverExe = '';
+$leftoverPid = 0;
+$seenPids = [];
+if (is_resource($leftover)) {
+    $leftoverPid = (int) (proc_get_status($leftover)['pid'] ?? 0);
+    // The child is a FORK of PHP until it execs, and until then its own
+    // /proc/<pid>/exe still points at the PHP binary. The proof waits for
+    // the exec, so it never reads the executable of a process that has not
+    // become the engine yet.
+    $deadline = microtime(true) + 2.0;
+    while (microtime(true) < $deadline) {
+        $read = @readlink('/proc/' . $leftoverPid . '/exe');
+        $leftoverExe = is_string($read) ? $read : '';
+        if (strpos($leftoverExe, 'chrome-headless-shell') !== false) {
+            break;
+        }
+        usleep(20000);
+    }
+    // The leftover must be ALIVE: a process that died is not a leftover
+    // engine, and the proof must say so instead of blaming the check.
+    $state = 'gone';
+    $exitStatus = '?';
+    $stat = @file_get_contents('/proc/' . $leftoverPid . '/stat');
+    if (is_string($stat)) {
+        $fields = preg_split('/\s+/', substr($stat, strrpos($stat, ')') + 2)) ?: [];
+        $state = $fields[0] ?? 'gone';
+        // The exit status of a process that is already dead: the exit code,
+        // or the signal that killed it.
+        $exitStatus = $fields[49] ?? '?';
+    }
+    if (!in_array($state, ['R', 'S', 'D', 'I', 'T', 't', 'W'], true)) {
+        check(false, 'the leftover engine is not running: state=' . $state . ' exit=' . $exitStatus);
+    }
+    // The check runs WHILE the leftover is still alive: a check that ran
+    // after the kill would find nothing and prove nothing.
+    $seenPids = orphanPids();
+    foreach ($pipes as $pipe) {
+        if (is_resource($pipe)) {
+            fclose($pipe);
+        }
+    }
+    proc_terminate($leftover, SIGKILL);
+    @proc_close($leftover);
+}
+check(strpos($leftoverExe, 'chrome-headless-shell') !== false, 'the leftover engine really runs (the proof is not vacuous): exe=' . $leftoverExe);
+// The leftover's OWN pid must be among them: a count would also be
+// satisfied by an engine that has nothing to do with the one this test
+// started.
+if (!in_array($leftoverPid, $seenPids, true) && in_array($state, ['Z', 'gone'], true)) {
+    // A leftover that ENDED is a fact about the machine, not about the
+    // check: the authoritative proof — the check finds the REAL engine
+    // while it renders — lives in the core's engine_orphan_spec.
+    echo "SKIP: the leftover engine ended before the check ran; the check is proved by core/tests/engine_orphan_spec.rs\n";
+} else {
+    check(in_array($leftoverPid, $seenPids, true), 'the orphan check counts a real leftover engine: pid=' . $leftoverPid . ' seen=' . implode(',', $seenPids));
+}
+@unlink($fakeEngine);
+
+check(count(orphanPids()) === 0, 'include is inert (no engine running)');
+
+$dir = $root . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
+mkdir($dir, 0777, true);
+
+$labelPdf = render($label, $client);
+$labelPath = $dir . '/label.pdf';
+save($labelPdf, $labelPath);
+check(substr($labelPdf, 0, 5) === '%PDF-', 'render returns real PDF bytes');
+
+$optimizationPolicies = [
+    null,
+    ['mode' => 'none'],
+    ['mode' => 'lossless'],
+    ['mode' => 'lossy', 'qualityPercent' => 1],
+    ['mode' => 'lossy', 'qualityPercent' => 50],
+    ['mode' => 'lossy', 'qualityPercent' => 100],
+];
+foreach ($optimizationPolicies as $index => $policy) {
+    $source = ['html' => '<p>optimized</p>', 'size' => 'A5'];
+    if ($policy !== null) {
+        $source['imageOptimization'] = $policy;
+    }
+    $results = [
+        'render' => render($source, $client),
+        'renderBatch' => renderBatch([$source], $client),
+        'repeat count' => repeat(['count' => 1, 'source' => $source], $client),
+        'repeat callback' => repeat([
+            'data' => [1],
+            'template' => static fn ($item, $i) => $source,
+        ], $client),
+    ];
+    foreach ($results as $api => $result) {
+        check(substr($result, 0, 5) === '%PDF-', "image optimization policy {$index} crosses {$api}");
+    }
+}
+
+$invalidOptimizationPolicies = [
+    ['mode' => 'unknown'],
+    ['mode' => 7],
+    ['mode' => 'none', 'qualityPercent' => 50],
+    ['mode' => 'lossless', 'qualityPercent' => 50],
+    ['mode' => 'lossy'],
+    ['mode' => 'lossy', 'qualityPercent' => 0],
+    ['mode' => 'lossy', 'qualityPercent' => 101],
+    ['mode' => 'lossy', 'qualityPercent' => 50.5],
+];
+foreach ($invalidOptimizationPolicies as $index => $policy) {
+    $source = [
+        'html' => '<p>invalid</p>',
+        'size' => 'A5',
+        'imageOptimization' => $policy,
+    ];
+    $calls = [
+        'render' => static fn () => render($source, $client),
+        'renderBatch' => static fn () => renderBatch([$source], $client),
+        'repeat count' => static fn () => repeat(['count' => 1, 'source' => $source], $client),
+        'repeat callback' => static fn () => repeat([
+            'data' => [1],
+            'template' => static fn ($item, $i) => $source,
+        ], $client),
+    ];
+    foreach ($calls as $api => $call) {
+        try {
+            $call();
+            check(false, "invalid image optimization policy {$index} is refused by {$api}");
+        } catch (YamPdfException $e) {
+            check($e->errorCode === 'INVALID_INPUT', "invalid image optimization policy {$index} keeps INVALID_INPUT in {$api}");
+        }
+    }
+}
+
+$a5 = render(['html' => '<p>php</p>', 'size' => 'A5'], $client);
+$a5Path = $dir . '/a5.pdf';
+save($a5, $a5Path);
+$info = inspect($a5Path, $client);
+check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
+
+$r30 = repeat(['count' => 30, 'source' => $label], $client);
+$r30Path = $dir . '/r30.pdf';
+save($r30, $r30Path);
+check(inspect($r30Path, $client)['pages'] === 30, 'repeat count=30 -> 30 pages');
+
+$seen = [];
+$cb = repeat(['data' => [4, 5, 6], 'template' => function ($item, $i) use (&$seen) {
+    $seen[] = $item;
+    return ['html' => "<p>{$item}</p>", 'size' => 'A5'];
+}], $client);
+check($seen === [4, 5, 6], 'host callback ran in PHP, in order');
+$cbPath = $dir . '/cb.pdf';
+save($cb, $cbPath);
+check(inspect($cbPath, $client)['pages'] === 3, 'callback repeat -> 3 pages');
+
+try {
+    repeat(['data' => [1], 'template' => function () { throw new \RuntimeException('hostboom'); }], $client);
+    check(false, 'callback error -> CANCELLED');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'CANCELLED', 'callback error -> CANCELLED');
+}
+
+$merged = merge([$labelPath, $labelPath, $labelPath], $client);
+$mergedPath = $dir . '/merged.pdf';
+save($merged, $mergedPath);
+$parts = split($mergedPath, ['1', '2-3'], $client);
+check(count($parts) === 2, 'split returns one PDF per range');
+$p1 = $dir . '/s1.pdf'; $p2 = $dir . '/s2.pdf';
+save($parts[0], $p1); save($parts[1], $p2);
+check(inspect($p1, $client)['pages'] === 1 && inspect($p2, $client)['pages'] === 2, 'split ranges 1 / 2-3');
+
+$composed = compose(array_fill(0, 8, $labelPath), 'A4', '5mm', '2mm', $client);
+check(substr($composed, 0, 5) === '%PDF-', 'compose returns real PDF');
+
+try {
+    render([], $client);
+    check(false, 'invalid job -> INVALID_INPUT');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'INVALID_INPUT', 'invalid job -> INVALID_INPUT');
+}
+
+try {
+    save('x', $labelPath);
+    check(false, 'save refuses overwrite');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'IO_ERROR', 'save refuses overwrite');
+}
+
+// A RELATIVE path must land where the CALLER is, not where the worker runs:
+// the worker is started in the package root, so the binding resolves the path
+// before it hands it over. The file does not exist yet — that is the whole
+// point of a save — so `realpath` cannot be the resolver.
+$relDir = $dir . '/relative';
+mkdir($relDir, 0777, true);
+$callerDir = getcwd();
+chdir($relDir);
+$relativeSaved = save($labelPdf, 'relative.pdf');
+chdir((string) $callerDir);
+check(file_exists($relDir . '/relative.pdf'), 'a relative path lands in the caller directory');
+check(str_starts_with($relativeSaved, DIRECTORY_SEPARATOR), 'the saved path is absolute');
+
+$v = version();
+check($v['binding'] === 'php', 'version(): binding is php');
+check($v['contractVersion'] === 0, 'version(): contract version is 0');
+check($v['workerProtocolVersion'] === 0, 'version(): worker protocol version is 0');
+check($v['abiVersion'] === 0, 'version(): abi version is 0');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['bindingVersion']), 'version(): binding version is semver');
+check((bool)preg_match('/^\d+\.\d+\.\d+$/', $v['coreVersion']), 'version(): core version is semver');
+check($v['coreVersionRange'] !== '', 'version(): declares the core range it requires');
+check((bool)preg_match('/^[a-z]+-[a-z0-9]+$/', $v['platform']), 'version(): platform id');
+
+// The timeout is REAL: a worker that never answers is killed after the
+// declared deadline instead of blocking the caller forever. The fake worker
+// sleeps for a minute and writes nothing, so only the deadline can end the
+// call.
+$fake = $dir . '/fake-worker.sh';
+file_put_contents($fake, "#!/bin/sh\nsleep 60\n");
+chmod($fake, 0755);
+$timedClient = new Client($engine, 1.0);
+$started = microtime(true);
+$timedOut = false;
+$code = '';
+try {
+    // Point the client at the fake worker: the constructor reads
+    // YAMPDF_WORKER, so the fake answers nothing.
+    putenv('YAMPDF_WORKER=' . $fake);
+    $timedClient = new Client($engine, 1.0);
+    $timedClient->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $timedOut = $e->errorCode === 'RENDER_TIMEOUT';
+    $code = $e->errorCode;
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+$elapsed = microtime(true) - $started;
+check($timedOut, 'the timeout is a real deadline: the hung worker is refused (' . $code . ')');
+check($elapsed < 20, 'the hung worker is killed at the deadline, not waited on (' . round($elapsed, 1) . 's)');
+
+// The deadline covers the WRITE too. The fake worker never reads its
+// stdin, and the job below is far bigger than the 64 KB a pipe holds, so
+// the write blocks until the deadline ends it. A small job would fit in
+// the pipe and would prove nothing.
+$bigJob = str_repeat('x', 300000);
+$writeTimedOut = false;
+$writeCode = '';
+$writeStarted = microtime(true);
+try {
+    putenv('YAMPDF_WORKER=' . $fake);
+    $writeClient = new Client($engine, 1.0);
+    $writeClient->call([[
+        'contractVersion' => 0,
+        'operation' => 'render',
+        'html' => '<p>' . $bigJob . '</p>',
+    ]]);
+} catch (YamPdfException $e) {
+    $writeTimedOut = $e->errorCode === 'RENDER_TIMEOUT';
+    $writeCode = $e->errorCode;
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+$writeElapsed = microtime(true) - $writeStarted;
+check($writeTimedOut, 'the deadline covers the write: a job the worker never reads is refused (' . $writeCode . ')');
+check($writeElapsed < 5, 'the blocked write is refused at the deadline, not waited on (' . round($writeElapsed, 1) . 's)');
+
+// The timeout kills the WHOLE TREE, not only the worker. The fixture
+// above sleeps in the shell itself (the shell EXECs the sleep), so the
+// process that was killed WAS the sleep and nothing proved what happens
+// to a process the worker STARTED. This worker starts a long-lived
+// child and waits for it: after the call is refused, that child must be
+// gone — an orphan that outlives the worker is a leak nobody reports.
+$treeFake = $dir . '/fake-worker-with-child.sh';
+file_put_contents(
+    $treeFake,
+    "#!/bin/sh\n"
+        . "sleep 300 &\n"
+        . "echo $! > \"$0.child-pid\"\n"
+        . "wait\n",
+);
+chmod($treeFake, 0755);
+$treeTimedOut = false;
+try {
+    putenv('YAMPDF_WORKER=' . $treeFake);
+    $treeClient = new Client($engine, 1.0);
+    $treeClient->call([['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>x</p>']]);
+} catch (YamPdfException $e) {
+    $treeTimedOut = $e->errorCode === 'RENDER_TIMEOUT';
+} finally {
+    putenv('YAMPDF_WORKER');
+}
+check($treeTimedOut, 'the worker with a child is refused at the deadline');
+$childPid = 0;
+$pidFile = $treeFake . '.child-pid';
+for ($i = 0; $i < 50 && !file_exists($pidFile); $i++) {
+    usleep(20000);
+}
+if (file_exists($pidFile)) {
+    $childPid = (int) trim((string) file_get_contents($pidFile));
+}
+check($childPid > 0, 'the worker really started a child (the fixture says which one)');
+if ($childPid > 0) {
+    // The child must be gone. A zombie is dead: the kernel keeps its
+    // entry until it is reaped, so the STATE is read as well.
+    $gone = !file_exists("/proc/$childPid");
+    if (!$gone) {
+        $stat = @file_get_contents("/proc/$childPid/stat");
+        $state = $stat ? substr($stat, strpos($stat, ')') + 2, 1) : '?';
+        $gone = $state === 'Z';
+    }
+    check(
+        $gone,
+        "the timeout kills the worker's WHOLE TREE: the child $childPid must be gone",
+    );
+}
+
+// A healthy call is unaffected: the timeout does not cut a render short.
+$healthy = new Client($engine, 30.0);
+$healthyPdf = render(['html' => '<p>timeout</p>', 'size' => 'A5'], $healthy);
+check(substr($healthyPdf, 0, 5) === '%PDF-', 'a healthy call is not cut short by the timeout');
+
+// A big job that a REAL worker reads is delivered whole: the write is
+// bounded, not truncated. The bulk is a field the contract ignores, so
+// what is proved is the TRANSPORT (the job crosses the pipe whole) and
+// not the renderer.
+$bigClient = new Client($engine, 60.0);
+$bigPdf = render(['html' => '<p>x</p>', 'size' => 'A5', 'padding' => str_repeat('x', 300000)], $bigClient);
+check(substr($bigPdf, 0, 5) === '%PDF-', 'a big job is delivered whole to a worker that reads it');
+
+$endOrphans = orphanPids();
+$detail = [];
+foreach ($endOrphans as $pid) {
+    $stat = @file_get_contents("/proc/$pid/stat");
+    $state = $stat ? substr($stat, strpos($stat, ')') + 2, 1) : '?';
+    $comm = trim((string) @file_get_contents("/proc/$pid/comm"));
+    $exe = @readlink("/proc/$pid/exe");
+    $detail[] = "{$pid}:{$state}:{$comm}:" . var_export($exe, true);
+}
+check(count($endOrphans) === 0, 'zero orphan engines at end' . (count($endOrphans) ? ' (found ' . implode(' | ', $detail) . ')' : ''));
+
+// The shared error table (docs/planning/03-api-contract.md): the same
+// failure carries the same code in EVERY language. The rows below are the
+// SAME rows, with the SAME names, that bindings/ts/test/errors.spec.ts and
+// bindings/python/tests/test_errors.py prove. The names are the join:
+// 'timeout', 'cannot-be-started' and 'failed-after-start' mean the same
+// failure in all three languages.
+//
+// The codes a caller may rely on are the core's own
+// (core/src/contract/errors_constant.rs, classify_engine_failure).
+$declaredCodes = [
+    'INVALID_INPUT', 'UNSUPPORTED_PLATFORM', 'UNSUPPORTED_CAPABILITY',
+    'ENGINE_UNAVAILABLE', 'ENGINE_VERSION_MISMATCH', 'SECURITY_POLICY',
+    'RESOURCE_MISSING', 'COMPILE_FAILED', 'RENDER_TIMEOUT', 'OVERFLOW',
+    'PDF_INVALID', 'CANCELLED', 'IO_ERROR',
+];
+
+// A worker that sleeps: the timeout is REAL, not simulated. The binding
+// kills the worker and the tree it spawned when the deadline expires.
+//
+// The Client reads YAMPDF_WORKER in its CONSTRUCTOR, so a fresh client is
+// built for every case: reusing one would keep the FIRST worker and every
+// row would prove the same thing.
+$sleepWorker = $dir . '/sleeping-worker';
+file_put_contents($sleepWorker, "#!/bin/sh\nsleep 30\n");
+chmod($sleepWorker, 0755);
+putenv('YAMPDF_WORKER=' . $sleepWorker);
+$timeoutClient = new Client(null, 0.5);
+try {
+    render(['html' => '<p>x</p>', 'size' => 'A5'], $timeoutClient);
+    check(false, 'timeout -> RENDER_TIMEOUT');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'RENDER_TIMEOUT',
+        'timeout -> RENDER_TIMEOUT (got ' . $e->errorCode . ')');
+    check(in_array($e->errorCode, $declaredCodes, true),
+        'RENDER_TIMEOUT is a code the contract declares');
+    check($e->operation === 'worker', 'the operation is never lost');
+}
+
+// A worker that cannot be STARTED. The core's own rule maps a spawn
+// failure to ENGINE_UNAVAILABLE, and TypeScript and Python answer that
+// way for this very failure — so the code must be EXACTLY that one.
+//
+// PHP observes this failure at the RESOLUTION step, not at the spawn:
+// proc_open returns a resource even for a file that cannot be executed
+// (the shell reports it and the child exits 126), so the only way the
+// binding can see "there is no worker to run" is when it resolves none.
+// The proof puts the REAL Client class in a tree that has no worker in it
+// — the Client derives its root from where the file lives — and lets the
+// real constructor decide.
+$probeRoot = $dir . '/no-worker-tree';
+@mkdir($probeRoot . '/bindings/php/src', 0755, true);
+copy(__DIR__ . '/../src/Client.php', $probeRoot . '/bindings/php/src/Client.php');
+file_put_contents($probeRoot . '/probe.php', <<<'PROBE'
+<?php
+declare(strict_types=1);
+require __DIR__ . '/bindings/php/src/Client.php';
+try {
+    new YamPdf\Client(null, 1.0);
+    echo 'NO-CODE';
+} catch (YamPdf\YamPdfException $e) {
+    echo $e->errorCode;
+}
+PROBE
+);
+// The probe must not find a worker through the environment either.
+$workerEnv = getenv('YAMPDF_WORKER');
+putenv('YAMPDF_WORKER=' . $dir . '/no-such-worker');
+$probeProc = @proc_open(['php', $probeRoot . '/probe.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $probePipes);
+$probeCode = 'NO-CODE';
+if (is_resource($probeProc)) {
+    $probeCode = trim((string) stream_get_contents($probePipes[1]));
+    fclose($probePipes[1]);
+    fclose($probePipes[2]);
+    proc_close($probeProc);
+}
+if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
+check($probeCode === 'ENGINE_UNAVAILABLE',
+    'cannot-be-started -> ENGINE_UNAVAILABLE (got ' . $probeCode . ')');
+check(in_array($probeCode, $declaredCodes, true),
+    'ENGINE_UNAVAILABLE is a code the contract declares');
+
+// The probe tree is deeper than the suite's own cleanup reaches, so it is
+// removed here: a test that leaves files behind is a test that makes the
+// NEXT run see the previous one.
+$removeTree = function (string $path) use (&$removeTree): void {
+    if (!is_dir($path)) { if (is_file($path)) { @unlink($path); } return; }
+    foreach (glob($path . '/*') ?: [] as $entry) { $removeTree($entry); }
+    @rmdir($path);
+};
+$removeTree($probeRoot);
+
+// A worker that starts and then refuses: the transport worked and the job
+// failed. That is a broken transport, not an unavailable engine and not a
+// timeout.
+$failingWorker = $dir . '/failing-worker';
+file_put_contents($failingWorker, "#!/bin/sh\nexit 3\n");
+chmod($failingWorker, 0755);
+putenv('YAMPDF_WORKER=' . $failingWorker);
+$failingClient = new Client(null, 5.0);
+try {
+    render(['html' => '<p>x</p>', 'size' => 'A5'], $failingClient);
+    check(false, 'failed-after-start -> IO_ERROR');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'IO_ERROR',
+        'failed-after-start -> IO_ERROR (got ' . $e->errorCode . ')');
+    check(in_array($e->errorCode, $declaredCodes, true),
+        'IO_ERROR is a code the contract declares');
+}
+putenv('YAMPDF_WORKER');
+putenv('YAMPDF_WORKER');
+
+// cleanup
+foreach (glob($dir . '/*') ?: [] as $entry) {
+    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
+    is_dir($entry) ? rmdir($entry) : null;
+}
+rmdir($dir);
+
+echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";
+exit($failures === 0 ? 0 : 1);
