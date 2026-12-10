@@ -32,7 +32,7 @@ Running only selected integration tests does not protect dormant test targets fr
 - global_gate: type
 
 ### S1 — Repair all direct RenderJob test initializers
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/tests/render_stage_spec.rs`, `core/tests/render_stage_structural_spec.rs`
 - **Gate**: type
 - **Decisions**: Use the neutral contract default at direct struct construction sites so future policy defaults remain owned by the contract.
