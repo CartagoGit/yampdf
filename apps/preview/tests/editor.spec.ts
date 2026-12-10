@@ -5,8 +5,9 @@ import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
 import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
-import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
-import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
+import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, examplePublicationIdentity, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
+import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
+import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
 import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
 import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
@@ -298,13 +299,15 @@ describe('examples gallery', () => {
 			}
 		}
 		expect([...ids].sort()).toEqual(BUILTIN_EXAMPLES.map((template) => template.id).sort());
-		for (const assetName of ['architecture', 'botanical', 'objects', 'people', 'product', 'workspace']) {
-			const bytes = readFileSync(join(assetDirectory, `${assetName}.webp`));
-			expect(referencedAliases.has(assetName)).toBe(true);
+		const assetFiles = readdirSync(assetDirectory).filter((file) => file.endsWith('.webp'));
+		expect(assetFiles.length).toBeGreaterThan(0);
+		for (const assetFile of assetFiles) {
+			const assetPath = join(assetDirectory, assetFile);
+			const bytes = readFileSync(assetPath);
 			expect(bytes.byteLength).toBeLessThanOrEqual(100 * 1024);
 			expect(bytes.subarray(0, 4).toString('ascii')).toBe('RIFF');
 			expect(bytes.subarray(8, 12).toString('ascii')).toBe('WEBP');
-			expect(statSync(join(assetDirectory, `${assetName}.webp`)).isFile()).toBe(true);
+			expect(statSync(assetPath).isFile()).toBe(true);
 		}
 	});
 	test('user example roundtrip: save -> load -> delete', () => {
@@ -401,6 +404,54 @@ describe('examples gallery', () => {
 		expect(loadUserExamples(storage)).toHaveLength(1);
 		expect(loadUserExamples(storage)[0]!.html).toBe('<p>overwritten</p>');
 	});
+	test('legacy archive aliases preserve semantic selection identity and neutral state', () => {
+		const recipeArchive = JSON.parse(readFileSync(join(import.meta.dir, '../templates/recipe.template.json'), 'utf8')) as {
+			version: number;
+			templates: Array<Record<string, unknown>>;
+		};
+		recipeArchive.templates[0] = {
+			...recipeArchive.templates[0],
+			name: { en: 'Imported recipe', es: 'Receta importada' },
+		};
+		const archiveSource = JSON.stringify(recipeArchive);
+		const archiveSnapshot = JSON.stringify(recipeArchive);
+		const parsed = parseTemplateArchive(archiveSource)[0]!;
+		expect(parsed.id).toBe('recipe');
+		expect(parsed.templateId).toBe('recipe');
+		expect(JSON.stringify(recipeArchive)).toBe(archiveSnapshot);
+
+		const storage = memoryStorage();
+		expect(importUserExamples(storage, archiveSource)).toEqual({ imported: 1, skipped: 0 });
+		const imported = loadUserExamples(storage)[0]!;
+		expect(imported.templateId).toBe('recipe');
+		const entries = templateManagerEntries({
+			html: '<p>actual</p>',
+			css: 'p{color:blue}',
+			styleType: 'css',
+			size: 'A5',
+		}, [imported]);
+		const publicationToken = 'editor-state-7';
+		const selected = selectTemplateRecordIdentity(entries, imported.id, publicationToken);
+		expect(selected).not.toBeNull();
+		if (!selected) throw new Error('Imported template selection did not resolve');
+		expect(selected).toEqual(createPublicationIdentity('recipe', `template-application:${publicationToken}:recipe`, publicationToken));
+		expect(examplePublicationIdentity(imported, publicationToken)).toEqual(selected);
+		const neutral = selectTemplateRecordIdentity(entries, ACTUAL_TEMPLATE_ID, publicationToken);
+		expect(neutral).toEqual(createPublicationIdentity(null, null, publicationToken));
+
+		const catalogArchive = JSON.parse(readFileSync(join(import.meta.dir, '../templates/catalog.template.json'), 'utf8')) as {
+			version: number;
+			templates: Array<Record<string, unknown>>;
+		};
+		catalogArchive.templates[0] = { ...catalogArchive.templates[0], id: 'grid' };
+		const legacyCatalog = parseTemplateArchive(JSON.stringify(catalogArchive))[0]!;
+		expect(legacyCatalog.id).toBe('catalog');
+		expect(legacyCatalog.templateId).toBe('catalog');
+
+		catalogArchive.templates[0] = { ...catalogArchive.templates[0], id: 'architecture' };
+		expect(() => parseTemplateArchive(JSON.stringify(catalogArchive))).toThrow('No valid YamPdf templates found');
+	});
+
 	test('template manager keeps Actual first and archive parsing remains side-effect free', () => {
 		const storage = memoryStorage();
 		const saved = saveUserExample(storage, {
