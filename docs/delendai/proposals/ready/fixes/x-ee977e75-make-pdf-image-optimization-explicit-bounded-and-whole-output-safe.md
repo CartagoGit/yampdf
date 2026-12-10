@@ -53,12 +53,12 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - **Status**: pending
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/tests/job_contract_spec.rs`, `bindings/ts/src/index.ts`, `bindings/ts/test/contract.test.ts`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/src/functions.php`, `bindings/php/tests/contract.php`
 - **Gate**: e2e
-- **Decisions**: Add one optional neutral job field named imageOptimization with exactly none, lossless or balanced. Omission resolves deterministically to lossless inside the core; none preserves valid input serialization without image rewriting and balanced is always explicit. TypeScript exposes the union in every RenderFields path for render, renderBatch and repeat, while Python and PHP remain forwarding-compatible and prove the field reaches the worker without inventing divergent enums. Existing callers need no migration and receive PDF bytes exactly as before at the transport level.
+- **Decisions**: Add one optional neutral job field named imageOptimization. It accepts none, lossless or lossy. none performs no image candidate rewrite; lossless is the deterministic default for omitted configuration; lossy requires qualityPercent from 1 through 100 and records that fidelity loss is explicitly authorized. A normalized utility type is exported identically by TypeScript, Python and PHP bindings: TypeScript uses { mode: 'none' | 'lossless' | 'lossy'; qualityPercent?: number }, Python uses the same JSON object shape, and PHP forwards the same associative array. 100 means highest quality, not a mathematical no-loss guarantee; no-loss behavior is selected only by lossless. Existing calls need no migration and the worker rejects unknown/mistyped modes, an out-of-range percentage and a qualityPercent on a mode where it has no effect.
 - acceptance:
-  - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and balanced policy values validate consistently for render, renderBatch and repeat while unknown/mistyped values fail INVALID_INPUT."
-  - "`bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript forwards the optional field through render, renderBatch and callback/count repeat without changing existing calls."
-  - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default and explicit policy jobs preserve the existing byte/error API."
-  - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwarding is source-compatible and rejects no previously valid neutral job solely because imageOptimization is absent."
+  - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT."
+  - "`bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls."
+  - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API."
+  - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
   - "`bunx tsc --noEmit` exits 0."
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
@@ -124,10 +124,10 @@ graph LR
 
 ## acceptance
 
-- `cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and balanced policy values validate consistently for render, renderBatch and repeat while unknown/mistyped values fail INVALID_INPUT.
-- `bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript forwards the optional field through render, renderBatch and callback/count repeat without changing existing calls.
-- `python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default and explicit policy jobs preserve the existing byte/error API.
-- `php bindings/php/tests/contract.php` exits 0 and proves PHP forwarding is source-compatible and rejects no previously valid neutral job solely because imageOptimization is absent.
+- `cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT.
+- `bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls.
+- `python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API.
+- `php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs.
 - `bunx tsc --noEmit` exits 0.
 - `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves an accepted candidate is returned only when the whole valid PDF is smaller and a candidate with smaller streams but equal/larger whole output returns byte-identical input.
 - `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves none, lossless and balanced are deterministic for render, renderBatch and repeat while unsupported/malformed graphs retain the original PDF safely.
