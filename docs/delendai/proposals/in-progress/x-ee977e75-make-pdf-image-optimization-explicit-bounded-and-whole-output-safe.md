@@ -60,6 +60,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API."
   - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
   - "`bunx tsc --noEmit` exits 0."
+- ledger: {"activeMs":62652,"agent":"mai-code-2","at":"2026-12-10T13:48:43.652Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and","wallMs":892652}
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
 - **Status**: pending
