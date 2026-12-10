@@ -31,7 +31,7 @@ jobs:
           # The whole history: the surface is detected against a commit that
           # may be far back.
           fetch-depth: 0
-      - uses: dorny/paths-filter@v3
+      - uses: dorny/paths-filter@v4
         id: filter
         with:
           # The surface is the diff against WHAT THIS RUN CHANGES: the pull
