@@ -1,0 +1,76 @@
+---
+id: c-222078ef
+title: "Apply the current Rust security fix and validate the Dependabot backlog"
+kind: chore
+status: ready
+type: proposal
+track: security
+date: 2026-12-10
+delendai-version: 0.4.19
+createdAt: 2026-12-10T22:44:44.760Z
+---
+
+# c-222078ef — Apply the current Rust security fix and validate the Dependabot backlog
+
+## goal
+
+Install the patched serde_json, align artifact uploads, and make the pinned toolbox build tolerate transient provisioning failures.
+
+## why
+
+RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, so the 1.0.156 update in #20 is insufficient. PR #22 upgrades artifact upload on nightly and release. Hosted run 48664855555 failed before testing when both toolbox builds received HTTP 504 fetching Dart Sass.
+
+## non-goals
+
+- No vulnerability reproduction, credentials, account changes, registry publication or deployment.
+- The lopdf and jpeg-encoder updates require their own compatibility proposals.
+- No direct push or merge into the integration checkout.
+
+## slices
+
+- global_gate: none
+
+### S1 — Upgrade serde_json to the RustSec patched release
+- **Status**: pending
+- **Files**: `core/Cargo.toml`, `core/Cargo.lock`
+- **Gate**: e2e
+- **Decisions**: Raise the minimum serde_json version to 1.0.157 and update only that package in the lockfile. Continue using the same Rust parser APIs and worker contract.
+- acceptance:
+  - "`cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157."
+  - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0."
+  - "`bun run test:worker` exits 0 with the existing neutral/framing tests and outputs unchanged."
+
+### S2 — Align nightly and release artifact uploads with v7
+- **Status**: pending
+- **Files**: `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `.github/dependabot.yml`
+- **Gate**: type
+- **Decisions**: Adopt the v7 action already used in PR certification. Keep workflow inputs, artifact names, paths, and retention. Use only declared Dependabot labels.
+- acceptance:
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the changed workflows retain their audited responsibilities."
+  - "`rg -n 'actions/upload-artifact@v7' .github/workflows` reports all four upload actions on v7."
+
+### S3 — Retry and verify the single toolbox's pinned toolchain downloads
+- **Status**: pending
+- **Files**: `docker/toolbox/Dockerfile`, `docs/planning/05-runtime-security.md`
+- **Gate**: e2e
+- **Decisions**: Keep one toolbox image. Pin Dart Sass 1.108.2, matching Preview, with the SHA-256 published in its upstream release metadata. Keep the existing Node 22.13.0 pin and verify its published SHA-256. Retry transient HTTP failures with a small bound. A checksum mismatch always stops the build before unpacking.
+- acceptance:
+  - "`bun run toolbox build` exits 0 and extracts the official verified Dart Sass and Node archives."
+  - "`bun run toolbox run sass --version` prints 1.108.2."
+  - "`bun run test:fixtures` exits 0 with the rebuilt toolbox."
+
+## acceptance
+
+- `cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
+- `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
+- `bun run test:worker` exits 0 with the existing neutral/framing tests and outputs unchanged.
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and the changed workflows retain their audited responsibilities.
+- `rg -n 'actions/upload-artifact@v7' .github/workflows` reports all four upload actions on v7.
+- `bun run toolbox build` exits 0 and extracts the official verified Dart Sass and Node archives.
+- `bun run toolbox run sass --version` prints 1.108.2.
+- `bun run test:fixtures` exits 0 with the rebuilt toolbox.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-10T22:44:48.170Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh"}
