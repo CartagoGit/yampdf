@@ -7,14 +7,17 @@
 use std::fs;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
-use std::process::Command;
-use std::sync::atomic::{AtomicU64, Ordering};
+use std::process::{ChildStderr, ChildStdout, Command, Stdio};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::Arc;
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
 use crate::engine::engine_service::{cache_dir, package_home};
+use crate::io::process_guard::ProcessGuard;
 use crate::contract::errors_constant::{
     YamPdfError, ENGINE_UNAVAILABLE, ENGINE_VERSION_MISMATCH, IO_ERROR, SECURITY_POLICY,
 };
@@ -24,6 +27,9 @@ pub const ENGINE_VERSION: &str = "158.0.8127.107";
 pub const ENGINE_SHA256: &str = "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af";
 pub const ENGINE_URL: &str = "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-headless-shell-linux64.zip";
 pub const ENGINE_MAX_BYTES: u64 = 512 * 1024 * 1024;
+const ENGINE_VERIFY_TIMEOUT_MS: u64 = 30_000;
+const ENGINE_DIGEST_TIMEOUT_MS: u64 = 30_000;
+const ENGINE_AUX_OUTPUT_BYTES: usize = 64 * 1024;
 /// Revoked pins are NEVER activated.
 pub const ENGINE_REVOKED: &[&str] = &[];
 
@@ -320,18 +326,209 @@ fn hex(digest: &[u8]) -> String {
     out
 }
 
+fn operation_timeout_ms(variable: &str, default_ms: u64) -> u64 {
+    std::env::var(variable)
+        .ok()
+        .and_then(|value| value.parse::<u64>().ok())
+        .filter(|value| *value > 0)
+        .map(|value| value.min(default_ms))
+        .unwrap_or(default_ms)
+}
+
+#[derive(Default)]
+struct CapturedPipe {
+    bytes: Vec<u8>,
+    overflow: bool,
+    failed: bool,
+}
+
+fn capture_stdout(
+    pipe: Option<ChildStdout>,
+    overflow: Arc<AtomicBool>,
+) -> JoinHandle<CapturedPipe> {
+    capture_pipe(pipe, overflow)
+}
+
+fn capture_stderr(
+    pipe: Option<ChildStderr>,
+    overflow: Arc<AtomicBool>,
+) -> JoinHandle<CapturedPipe> {
+    capture_pipe(pipe, overflow)
+}
+
+fn capture_pipe<R: Read + Send + 'static>(
+    pipe: Option<R>,
+    overflow: Arc<AtomicBool>,
+) -> JoinHandle<CapturedPipe> {
+    std::thread::spawn(move || {
+        let Some(mut pipe) = pipe else {
+            return CapturedPipe::default();
+        };
+        let mut captured = CapturedPipe::default();
+        let mut chunk = [0_u8; 8192];
+        loop {
+            match pipe.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(length) => {
+                    let remaining = ENGINE_AUX_OUTPUT_BYTES.saturating_sub(captured.bytes.len());
+                    let kept = remaining.min(length);
+                    if kept > 0 {
+                        captured.bytes.extend_from_slice(&chunk[..kept]);
+                    }
+                    if kept < length {
+                        captured.overflow = true;
+                        overflow.store(true, Ordering::Release);
+                    }
+                }
+                Err(_) => {
+                    captured.failed = true;
+                    break;
+                }
+            }
+        }
+        captured
+    })
+}
+
+fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfError> {
+    let diagnostic_label = operation.replace('.', " ");
+    let timeout_ms = operation_timeout_ms(
+        "YAMPDF_ENGINE_VERIFY_TIMEOUT_MS",
+        ENGINE_VERIFY_TIMEOUT_MS,
+    );
+    let program = bin.to_string_lossy().into_owned();
+    let mut guard = ProcessGuard::start(&program, &["--version".to_string()], Stdio::null())
+        .map_err(|e| {
+            YamPdfError::new(
+                ENGINE_UNAVAILABLE,
+                operation,
+                format!("{diagnostic_label} spawn failed: {e}"),
+            )
+        })?;
+    let output_overflow = Arc::new(AtomicBool::new(false));
+    let stdout_reader = capture_stdout(
+        guard.child_mut().stdout.take(),
+        Arc::clone(&output_overflow),
+    );
+    let stderr_reader = capture_stderr(
+        guard.child_mut().stderr.take(),
+        Arc::clone(&output_overflow),
+    );
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let status = loop {
+        if output_overflow.load(Ordering::Acquire) {
+            guard.kill_group();
+            break None;
+        }
+        match guard.child_mut().try_wait() {
+            Ok(Some(status)) => {
+                guard.kill_group();
+                break Some(status);
+            }
+            Ok(None) => {}
+            Err(e) => {
+                guard.kill_group();
+                let _ = stdout_reader.join();
+                let _ = stderr_reader.join();
+                return Err(YamPdfError::new(
+                    ENGINE_UNAVAILABLE,
+                    operation,
+                    format!("{diagnostic_label} wait failed: {e}"),
+                ));
+            }
+        }
+        if Instant::now() >= deadline {
+            guard.kill_group();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(5));
+    };
+    let stdout = stdout_reader.join().unwrap_or(CapturedPipe {
+        failed: true,
+        ..CapturedPipe::default()
+    });
+    let stderr = stderr_reader.join().unwrap_or(CapturedPipe {
+        failed: true,
+        ..CapturedPipe::default()
+    });
+    if stdout.overflow {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} stdout exceeded {ENGINE_AUX_OUTPUT_BYTES} bytes"),
+        ));
+    }
+    if stderr.overflow {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} stderr exceeded {ENGINE_AUX_OUTPUT_BYTES} bytes"),
+        ));
+    }
+    let Some(status) = status else {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} exceeded {timeout_ms} ms"),
+        ));
+    };
+    if stdout.failed || stderr.failed {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} output read failed"),
+        ));
+    }
+    if !status.success() {
+        return Err(YamPdfError::new(
+            ENGINE_UNAVAILABLE,
+            operation,
+            format!("{diagnostic_label} exited unsuccessfully"),
+        ));
+    }
+    Ok(stdout.bytes)
+}
+
 /// SHA-256 of a file on disk, hex-encoded.
 fn file_digest(path: &Path) -> Result<String, YamPdfError> {
+    let timeout_ms = operation_timeout_ms(
+        "YAMPDF_ENGINE_DIGEST_TIMEOUT_MS",
+        ENGINE_DIGEST_TIMEOUT_MS,
+    );
+    let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+    let metadata = fs::metadata(path)
+        .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest open: {e}")))?;
+    if !metadata.is_file() {
+        return Err(YamPdfError::new(
+            IO_ERROR,
+            "engine.digest",
+            "engine digest requires a regular file",
+        ));
+    }
     let mut file = fs::File::open(path)
-        .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("digest open: {e}")))?;
+        .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest open: {e}")))?;
     let mut hasher = Sha256::new();
     let mut buf = vec![0u8; 65536];
     loop {
+        if Instant::now() >= deadline {
+            return Err(YamPdfError::new(
+                ENGINE_UNAVAILABLE,
+                "engine.digest",
+                format!("engine digest exceeded {timeout_ms} ms"),
+            ));
+        }
         let n = file
             .read(&mut buf)
-            .map_err(|e| YamPdfError::new(IO_ERROR, "engine", format!("digest read: {e}")))?;
+            .map_err(|e| YamPdfError::new(IO_ERROR, "engine.digest", format!("engine digest read: {e}")))?;
         if n == 0 {
             break;
+        }
+        if Instant::now() >= deadline {
+            return Err(YamPdfError::new(
+                ENGINE_UNAVAILABLE,
+                "engine.digest",
+                format!("engine digest exceeded {timeout_ms} ms"),
+            ));
         }
         hasher.update(&buf[..n]);
     }
@@ -432,18 +629,8 @@ fn verify_installed_at(bin: &Path, lock_path: &Path) -> Result<(), YamPdfError> 
         ));
     }
     // Only a binary whose digest matches the recorded one is executed.
-    let out = Command::new(bin)
-        .arg("--version")
-        .output()
-        .map_err(|e| YamPdfError::new(ENGINE_UNAVAILABLE, "engine", format!("installed engine does not run: {e}")))?;
-    if !out.status.success() {
-        return Err(YamPdfError::new(
-            ENGINE_UNAVAILABLE,
-            "engine",
-            "installed engine does not run",
-        ));
-    }
-    let reported = String::from_utf8_lossy(&out.stdout);
+    let stdout = run_engine_version(bin, "engine.verify")?;
+    let reported = String::from_utf8_lossy(&stdout);
     if !reported.contains(ENGINE_VERSION) {
         return Err(YamPdfError::new(
             ENGINE_VERSION_MISMATCH,
