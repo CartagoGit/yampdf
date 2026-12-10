@@ -22,7 +22,7 @@ use std::thread;
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
-use yampdf::engine_manager_service::ensure_engine_managed;
+use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, EngineState};
 use yampdf::engine_service::ensure_engine;
 use zip::write::SimpleFileOptions;
 use zip::ZipWriter;
@@ -630,6 +630,107 @@ fn a_tampered_engine_is_refused_even_when_its_size_and_time_are_unchanged() {
             "the tampered engine must not be executed"
         );
     });
+    cache.cleanup();
+}
+
+#[test]
+fn a_verifier_deadline_kills_descendants_and_preserves_the_verified_cache() {
+    let cache = ManagedCache::new("deadline", yampdf::engine_manager_service::ENGINE_VERSION);
+    let descendant_pid = cache.home.join("verifier-descendant.pid");
+    let script = format!(
+        "#!/bin/sh\n(sleep 1) &\necho $! > '{}'\nsleep 0.6\ntouch '{}'\necho 'Chrome Headless Shell {}'\n",
+        descendant_pid.display(),
+        cache.marker().display(),
+        yampdf::engine_manager_service::ENGINE_VERSION,
+    );
+    fs::write(&cache.bin, script).unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&cache.bin, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    cache.write_record(
+        Some(&cache.digest_of()),
+        yampdf::engine_manager_service::ENGINE_SHA256,
+    );
+    let binary_before = fs::read(&cache.bin).unwrap();
+    let record_before = fs::read(&cache.lock).unwrap();
+
+    with_home(&cache, || {
+        let _timeout = EnvironmentGuard::set("YAMPDF_ENGINE_VERIFY_TIMEOUT_MS", "150");
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+        let started = Instant::now();
+        let error = ensure_engine_managed("offline")
+            .expect_err("a verifier over its own deadline must be refused");
+        assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+        assert_eq!(error.operation, "engine.verify");
+        assert_eq!(error.message, "engine verify exceeded 150 ms");
+        assert!(
+            started.elapsed() < Duration::from_millis(750),
+            "the verifier deadline must not inherit a pipe-holder's lifetime: {:?}",
+            started.elapsed(),
+        );
+    });
+
+    assert_eq!(fs::read(&cache.bin).unwrap(), binary_before);
+    assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+    });
+    assert!(!cache.marker().exists(), "the timed-out verifier must not continue");
+    let descendant = fs::read_to_string(&descendant_pid)
+        .expect("the verifier must name its descendant")
+        .trim()
+        .parse::<u32>()
+        .expect("the descendant pid must be numeric");
+    let descendant_path = PathBuf::from(format!("/proc/{descendant}"));
+    let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+    while descendant_path.exists() && Instant::now() < cleanup_deadline {
+        thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !descendant_path.exists(),
+        "the verifier descendant must be terminated (pid {descendant})"
+    );
+    cache.cleanup();
+}
+
+#[test]
+fn a_digest_deadline_preserves_the_previous_verified_engine_state() {
+    let cache = ManagedCache::new("digest-deadline", yampdf::engine_manager_service::ENGINE_VERSION);
+    let file = fs::OpenOptions::new().write(true).open(&cache.bin).unwrap();
+    file.set_len(64 * 1024 * 1024).unwrap();
+    drop(file);
+    let binary_digest = cache.digest_of();
+    cache.write_record(
+        Some(&binary_digest),
+        yampdf::engine_manager_service::ENGINE_SHA256,
+    );
+    let record_before = fs::read(&cache.lock).unwrap();
+
+    with_home(&cache, || {
+        let _default_budget = EnvironmentGuard::remove("YAMPDF_ENGINE_DIGEST_TIMEOUT_MS");
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+        {
+            let _timeout = EnvironmentGuard::set("YAMPDF_ENGINE_DIGEST_TIMEOUT_MS", "1");
+            let started = Instant::now();
+            let error = ensure_engine_managed("offline")
+                .expect_err("a digest over its own deadline must be refused");
+            assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+            assert_eq!(error.operation, "engine.digest");
+            assert_eq!(error.message, "engine digest exceeded 1 ms");
+            assert!(
+                started.elapsed() < Duration::from_millis(750),
+                "the digest deadline must not read the complete engine: {:?}",
+                started.elapsed(),
+            );
+        }
+        assert_eq!(engine_status("pinned").state, EngineState::Verified);
+    });
+
+    assert_eq!(cache.digest_of(), binary_digest);
+    assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+    assert!(!cache.marker().exists(), "the timed-out digest must not run the verifier");
     cache.cleanup();
 }
 

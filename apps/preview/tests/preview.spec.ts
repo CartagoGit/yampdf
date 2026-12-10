@@ -1,7 +1,9 @@
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { NATIVE_AUX_OUTPUT_BYTES, NativeError, nativeExecute, runNativeAuxiliary } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
@@ -143,6 +145,89 @@ describe('preview server (localhost only, real core)', () => {
 		expect(j.ok).toBe(true);
 		expect(j.engine.available).toBe(true);
 	});
+	test('native auxiliary output and deadlines stay bounded and kill descendants', async () => {
+		const cases = [
+			{
+				operation: 'worker.resolve',
+				script: (marker: string) => `sleep 30 & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero; sleep 30`,
+				timeoutMs: 2_000,
+				message: `worker resolve stdout exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
+			},
+			{
+				operation: 'worker.inspect',
+				script: (marker: string) => `sleep 30 & echo $! > ${marker}; head -c ${NATIVE_AUX_OUTPUT_BYTES + 1} /dev/zero >&2; sleep 30`,
+				timeoutMs: 2_000,
+				message: `worker inspect stderr exceeded ${NATIVE_AUX_OUTPUT_BYTES} bytes`,
+			},
+			{
+				operation: 'engine.status',
+				script: (marker: string) => `sleep 30 & echo $! > ${marker}; sleep 30`,
+				timeoutMs: 150,
+				message: 'engine status exceeded 150 ms',
+			},
+		];
+		for (const fixture of cases) {
+			const marker = join(tmpdir(), `yampdf-preview-aux-${process.pid}-${crypto.randomUUID()}`);
+			let descendant = 0;
+			try {
+				const started = performance.now();
+				let failure: unknown;
+				try {
+					runNativeAuxiliary(fixture.operation, '/bin/sh', ['-c', fixture.script(marker)], { timeoutMs: fixture.timeoutMs });
+				} catch (error) {
+					failure = error;
+				}
+				descendant = Number(readFileSync(marker, 'utf8').trim());
+				const cleanupDeadline = performance.now() + 1_000;
+				while (existsSync(`/proc/${descendant}`) && performance.now() < cleanupDeadline) {
+					await Bun.sleep(10);
+				}
+				expect(failure).toBeInstanceOf(NativeError);
+				expect(failure).toMatchObject({ diagnostic: {
+					code: 'ENGINE_UNAVAILABLE',
+					operation: fixture.operation,
+					message: fixture.message,
+				} });
+				expect(existsSync(`/proc/${descendant}`)).toBe(false);
+				expect(performance.now() - started).toBeLessThan(1_500);
+			} finally {
+				if (descendant > 0 && existsSync(`/proc/${descendant}`)) {
+					try { process.kill(descendant, 'SIGKILL'); } catch {}
+				}
+				rmSync(marker, { force: true });
+			}
+		}
+	}, 10_000);
+	test('a projection render batch cannot enter FFI before worker and engine checks pass', () => {
+		const previous = process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS;
+		process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS = '1';
+		try {
+			let failure: unknown;
+			try {
+				nativeExecute({
+					contractVersion: 0,
+					operation: 'renderBatch',
+					documents: [{
+						contractVersion: 0,
+						operation: 'render',
+						html: '<main>must not render</main>',
+						size: ['100mm', '50mm'],
+					}],
+				});
+			} catch (error) {
+				failure = error;
+			}
+			expect(failure).toBeInstanceOf(NativeError);
+			expect(failure).toMatchObject({ diagnostic: {
+				code: 'ENGINE_UNAVAILABLE',
+				operation: 'engine.status',
+				message: 'engine status is unverified',
+			} });
+		} finally {
+			if (previous === undefined) delete process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS;
+			else process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS = previous;
+		}
+	}, 30_000);
 	test('POST /api/templates/export returns a JSON attachment without persisting templates', async () => {
 		const archive = JSON.stringify({ format: 'yampdf-templates', version: 1, templates: [{ id: 'u1', name: { en: 'Card', es: 'Tarjeta' }, html: '<main>Card</main>', css: 'main{}', styleType: 'css', size: 'A5' }] });
 		const body = new URLSearchParams({ archive });

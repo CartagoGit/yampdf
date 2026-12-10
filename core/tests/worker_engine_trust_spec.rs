@@ -15,8 +15,10 @@
 //! cargo test --release --test worker_engine_trust_spec -- --test-threads=1
 use std::fs;
 use std::path::PathBuf;
+use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
+use yampdf::engine_manager_service::engine_status;
 use yampdf::engine_service::{worker_engine, WorkerEngine};
 
 /// A managed cache in a temporary home: `home/core` (so YAMPDF_HOME is
@@ -121,6 +123,72 @@ fn worker_decision() -> Result<bool, String> {
         WorkerEngine::Ready(engine) => Ok(engine.path() == engine.path()),
         WorkerEngine::Missing => Err("no engine is installed".to_string()),
         WorkerEngine::Unproven(e) => Err(format!("{}: {}", e.code, e.message)),
+    }
+}
+
+#[test]
+fn the_worker_bounds_verifier_output_and_kills_descendants() {
+    for (stream, redirection) in [("stdout", ""), ("stderr", " >&2")] {
+        let cache = ManagedCache::new(&format!("bounded-{stream}"));
+        let descendant_pid = cache.home.join("verifier-descendant.pid");
+        fs::write(
+            &cache.bin,
+            format!(
+                "#!/bin/sh\n(sleep 30) &\necho $! > '{}'\nhead -c 65537 /dev/zero{}\nsleep 30\n",
+                descendant_pid.display(),
+                redirection,
+            ),
+        )
+        .unwrap();
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            fs::set_permissions(&cache.bin, fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        cache.write_record(Some(&cache.digest_of()));
+        let binary_before = fs::read(&cache.bin).unwrap();
+        let record_before = fs::read(&cache.lock).unwrap();
+
+        with_home(&cache, || {
+            assert_eq!(engine_status("pinned").state.as_str(), "verified");
+            let started = Instant::now();
+            let error = match worker_engine() {
+                WorkerEngine::Unproven(error) => error,
+                other => panic!("bounded verifier {stream} must be refused: {other:?}"),
+            };
+            assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+            assert_eq!(error.operation, "render");
+            assert_eq!(
+                error.message,
+                format!("engine not verified: engine verify {stream} exceeded 65536 bytes")
+            );
+            assert!(
+                started.elapsed() < Duration::from_millis(1_000),
+                "{stream} overflow must terminate promptly: {:?}",
+                started.elapsed(),
+            );
+        });
+
+        assert_eq!(fs::read(&cache.bin).unwrap(), binary_before);
+        assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+        with_home(&cache, || {
+            assert_eq!(engine_status("pinned").state.as_str(), "verified");
+        });
+        let descendant = fs::read_to_string(&descendant_pid)
+            .expect("the verifier must name its descendant")
+            .trim()
+            .parse::<u32>()
+            .expect("the descendant pid must be numeric");
+        let descendant_path = PathBuf::from(format!("/proc/{descendant}"));
+        let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+        while descendant_path.exists() && Instant::now() < cleanup_deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(
+            !descendant_path.exists(),
+            "the verifier {stream} descendant must be terminated (pid {descendant})"
+        );
+        cache.cleanup();
     }
 }
 
