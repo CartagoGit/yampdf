@@ -92,13 +92,14 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/tests/performance.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
+- **Files**: `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: The final integration corpus names five regressions without hiding them behind one timeout: canonical archive alias portability, recipe publication synchronization, 1280 by 640 rail geometry, 390 by 844 template/data studio progress, and exact viewer-width recovery. It applies the contract to all 18 built-in templates through real publication at 1440 by 900, 1280 by 640 and 390 by 844, records nonblank pixels and exact session identity, and ends with the complete preview suite. Existing fidelity/performance assertions remain authoritative and are not loosened; the recipe test is not treated as a surrogate for the other archives.
+- **Decisions**: The final integration corpus names five regressions without hiding them behind one timeout: canonical archive alias portability, recipe publication synchronization, 1280 by 640 rail geometry, 390 by 844 template/data studio progress, and exact viewer-width recovery. It applies the contract to all 18 built-in templates through real publication at 1440 by 900, 1280 by 640 and 390 by 844, records nonblank pixels and exact session identity, and ends with the complete preview suite. Existing fidelity/performance assertions remain authoritative and are not loosened; the recipe test is not treated as a surrogate for the other archives. The static reader test verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through S3's immutable publication model rather than relying on a historical variable literal.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions are independently reported and recovered, including the stale archive alias and recipe publication failure."
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and publishes all 18 built-in archives at 1440 by 900, 1280 by 640 and 390 by 844 with nonblank PDF pixels, stable IDs and no layout overlap."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no suite timeout, substitution or skipped current failure case."
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and proves the static reader contract verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through the immutable publication model rather than a historical variable literal."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 
 ## dependency graph
@@ -142,6 +143,7 @@ graph LR
 - `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions are independently reported and recovered, including the stale archive alias and recipe publication failure.
 - `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and publishes all 18 built-in archives at 1440 by 900, 1280 by 640 and 390 by 844 with nonblank PDF pixels, stable IDs and no layout overlap.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no suite timeout, substitution or skipped current failure case.
+- `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and proves the static reader contract verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through the immutable publication model rather than a historical variable literal.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 
 ## Ledger
