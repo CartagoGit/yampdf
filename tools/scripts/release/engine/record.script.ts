@@ -17,7 +17,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { manifestVersion } from './planner.service.ts';
+import { manifestVersion, readManifestVersion } from './planner.service.ts';
 import { git } from './git.helper.ts';
 
 const args = process.argv.slice(2);
@@ -27,10 +27,18 @@ const flag = (name: string): string | undefined => {
 };
 const revision = flag('revision');
 const tag = flag('tag');
-if (!revision || !tag) {
+if (!revision || !tag || !/^v\d+\.\d+\.\d+$/.test(tag)) {
 	console.error('usage: record.script.ts --revision=<sha> --tag=v0.6.1');
 	process.exit(1);
 }
+
+const releaseRevision = git(['rev-parse', '--verify', '--end-of-options', `${tag}^{commit}`]).trim();
+const requestedRevision = git(['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`]).trim();
+if (releaseRevision !== requestedRevision) {
+	console.error(`${tag} points at ${releaseRevision}; refusing to record ${requestedRevision}`);
+	process.exit(1);
+}
+git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
 
 const registry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
@@ -42,20 +50,17 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 	publishedAt?: string;
 	publishedBy?: string;
 };
+if (ledger.lastRelease?.revision) {
+	git(['merge-base', '--is-ancestor', ledger.lastRelease.revision, releaseRevision]);
+}
 
 // The version each component carried at the tagged revision.
 const versions: Record<string, string> = {};
+const carriedVersions: Record<string, string> = {};
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable || !def.manifest || !def.versionField) continue;
-	versions[id] = manifestVersion(revision, def);
-}
-
-// The core version the bindings were certified against at that revision.
-let coreVersion = '';
-try {
-	coreVersion = manifestVersion(revision, registry.components.core!);
-} catch {
-	coreVersion = '';
+	versions[id] = manifestVersion(releaseRevision, def);
+	carriedVersions[id] = readManifestVersion(readFileSync(join(ROOT, def.manifest), 'utf8'), def);
 }
 
 // Per-component history: what shipped, where, and what it was built on.
@@ -63,29 +68,28 @@ const components: Record<string, unknown> = { ...(ledger.components ?? {}) };
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable) continue;
 	const previous = (ledger.components?.[id] ?? {}) as Record<string, unknown>;
-	const releasedCommit = (() => {
-		try {
-			return git(['rev-list', '-n', '1', `${def.tagPrefix}${versions[id]}`]);
-		} catch {
-			return revision;
-		}
-	})();
+	const componentTag = `${def.tagPrefix}${versions[id]}`;
+	const existing = git(['tag', '--list', componentTag]).trim();
+	const releasedCommit = existing ? git(['rev-list', '-n', '1', componentTag]).trim() : releaseRevision;
+	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
+	const core = registry.components.core;
+	const adoptedCoreVersion = core && def.dependsOn.includes('core') ? manifestVersion(releasedCommit, core) : null;
 	components[id] = {
 		releasedVersion: versions[id],
 		releasedCommit,
 		publishedVersion: (ledger.published?.[id] as string | undefined) ?? null,
-		...(def.dependsOn.includes('core') ? { adoptedCoreVersion: coreVersion } : {}),
+		...(adoptedCoreVersion ? { adoptedCoreVersion } : {}),
 		...(previous.publishedVersion ? { lastPublishedVersion: previous.publishedVersion } : {}),
 	};
 }
 
-ledger.versions = { ...ledger.versions, ...versions };
+ledger.versions = { ...ledger.versions, ...carriedVersions };
 ledger.published = ledger.published ?? {};
 ledger.components = components;
-ledger.lastRelease = { tag, revision, versions };
+ledger.lastRelease = { tag, revision: releaseRevision, versions };
 ledger.publishedAt = ledger.publishedAt ?? '';
 ledger.publishedBy = ledger.publishedBy ?? '';
 
 writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
-console.log(`recorded ${tag} (${revision.slice(0, 7)}) in releases/state.json:`);
+console.log(`recorded ${tag} (${releaseRevision.slice(0, 7)}) in releases/state.json:`);
 for (const [id, v] of Object.entries(versions)) console.log(`  ${id}: ${v}`);

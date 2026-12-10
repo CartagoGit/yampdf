@@ -1,6 +1,6 @@
 [package]
 name = "yampdf"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "BSD-3-Clause"
 description = "YamPdf core — neutral contract v0, CDP render over the pinned headless engine, lopdf PDF ops, imposition, C ABI + worker transport."

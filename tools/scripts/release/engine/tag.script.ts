@@ -1,96 +1,148 @@
 #!/usr/bin/env bun
-// Release Engine — per-component tags. The registry declares a tag prefix
-// per component (core/v, ts/v, python/v, php/v): with them a component can
-// be released on its own, without tagging the others.
-//
-// The policy still holds: tags are created ONLY on a commit that is on
-// `main` (PROJECT-POLICY §2.4). The script refuses to tag anything else,
-// and refuses to tag a component whose version is not the one the ledger
-// records — a tag must mean exactly what the ledger says.
-//
-// Usage:
-//   bun tools/scripts/release/engine/tag.script.ts [--dry-run] [--revision=<sha>]
-// Tools convention §3.1 (TS+Bun).
+// Release Engine tag writer. It accepts only the exact main merge commit of
+// the certified develop-to-main PR and atomically pushes all release tags.
+// Registry and binary publication are deliberately absent.
 import { spawnSync } from 'node:child_process';
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
-import { loadRegistry, ROOT } from './registry.helper.ts';
-import { loadPublishedState } from './planner.service.ts';
+import { loadRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { manifestVersion } from './planner.service.ts';
+import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release.script.ts';
+import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
+const SHA = /^[a-f0-9]{40}$/u;
 const args = process.argv.slice(2);
-const dryRun = args.includes('--dry-run');
-const flag = (name: string): string | undefined => {
-	const hit = args.find((a) => a.startsWith(`--${name}=`));
-	return hit?.slice(name.length + 3);
+const flag = (name: string): string | undefined => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+
+const runner: CommandRunner = (command, argv, cwd = ROOT): CommandResult => {
+	const result = spawnSync(command, [...argv], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+	return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
 };
 
-function git(args: string[]): string {
-	const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8' });
-	if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${(r.stderr ?? '').slice(0, 300)}`);
-	return (r.stdout ?? '').trim();
+function execute(command: string, argv: readonly string[]): string {
+	const result = runner(command, argv);
+	if (result.status !== 0) throw new Error(`${command} ${argv.join(' ')} failed: ${result.stderr.trim()}`);
+	return result.stdout.trim();
 }
 
-const registry = loadRegistry(ROOT);
-const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string>; lastRelease?: { versions?: Record<string, string> } };
-const published = loadPublishedState(ROOT);
-const target = flag('revision') ?? 'origin/main';
-
-// Policy §2.4: a tag is only created on main. The revision must be
-// reachable from origin/main — never on a branch commit.
-let onMain = false;
-try {
-	git(['merge-base', '--is-ancestor', target, 'origin/main']);
-	onMain = true;
-} catch {
-	onMain = false;
-}
-if (!onMain) {
-	console.error(`REFUSED: ${target} is not on origin/main — tags are created on main only (PROJECT-POLICY §2.4).`);
-	process.exit(1);
+function readJson<T>(raw: string, label: string): T {
+	try { return JSON.parse(raw) as T; }
+	catch { throw new Error(`${label} is invalid JSON`); }
 }
 
-// Which components have a version to tag? The ledger's versions, and only
-// those whose manifest agrees with it (the version-honesty gate guarantees
-// it, but the tag script must not rely on a gate having run).
-//
-// Only the components RELEASED since the last release are tagged: a
-// component whose version did not change gets no new tag (its previous tag
-// still describes it). The versions of the last release are the baseline.
-const lastRelease = ledger.lastRelease?.versions ?? {};
-const toTag: Array<{ component: string; version: string; tag: string }> = [];
-for (const [id, def] of Object.entries(registry.components)) {
-	if (!def.publishable || !def.tagPrefix) continue;
-	const version = ledger.versions[id];
-	if (!version) continue;
-	const previous = lastRelease[id];
-	// Not released since the last release → its existing tag still holds.
-	if (previous && previous === version) continue;
-	toTag.push({ component: id, version, tag: `${def.tagPrefix}${version}` });
+export function resolveTag(existingSha: string | null, remoteSha: string | null, targetSha: string): 'create' | 'push' | 'skip' {
+	if (existingSha !== null && existingSha !== targetSha) throw new Error(`Local tag points at ${existingSha}; expected ${targetSha}`);
+	if (remoteSha !== null && remoteSha !== targetSha) throw new Error(`Remote tag points at ${remoteSha}; expected ${targetSha}`);
+	if (remoteSha === targetSha) return 'skip';
+	return existingSha === targetSha ? 'push' : 'create';
 }
 
-// Dependencies first: a dependent is tagged after what it depends on.
-const order = toTag.sort((a, b) => {
-	const ia = registry.components[a.component]!.dependsOn.length;
-	const ib = registry.components[b.component]!.dependsOn.length;
-	return ia - ib;
-});
+function verifyReleasePr(prNumber: number, candidateSha: string, targetSha: string): Promotion {
+	const pr = readJson<Promotion>(execute('gh', ['pr', 'view', String(prNumber), '--json',
+		'number,state,baseRefName,headRefName,headRefOid,mergeCommit']), `PR #${prNumber}`);
+	assertMergedPromotion(pr, candidateSha, targetSha);
+	verifyPrChecks(runner, pr);
+	return pr;
+}
 
-const existing = new Set(git(['tag', '--list']).split('\n').filter(Boolean));
+function validateTarget(target: string, candidate: string, prNumber: number): void {
+	if (!SHA.test(target) || !SHA.test(candidate) || !Number.isSafeInteger(prNumber)) throw new Error('Invalid release certification inputs');
+	const main = execute('git', ['rev-parse', 'origin/main']);
+	if (main !== target) throw new Error(`Release target ${target} is not exact origin/main ${main}`);
+	verifyReleasePr(prNumber, candidate, target);
+	const candidateTree = execute('git', ['rev-parse', `${candidate}^{tree}`]);
+	const targetTree = execute('git', ['rev-parse', `${target}^{tree}`]);
+	assertSameTree(candidateTree, targetTree);
+	verifyHostedCertification(runner, candidate);
+}
 
-console.log(`per-component tags at ${target}`);
-let created = 0;
-for (const t of order) {
-	if (existing.has(t.tag)) {
-		console.log(`  skip   ${t.tag} (already exists)`);
-		continue;
+function remoteTag(tag: string): string | null {
+	const raw = execute('git', ['ls-remote', '--tags', 'origin', `refs/tags/${tag}`, `refs/tags/${tag}^{}`]);
+	const refs = raw.split('\n').filter(Boolean).map((line) => {
+		const [sha, ref] = line.split('\t');
+		return { sha, ref };
+	});
+	const peeled = refs.find((ref) => ref.ref === `refs/tags/${tag}^{}`)?.sha;
+	return peeled ?? refs.find((ref) => ref.ref === `refs/tags/${tag}`)?.sha ?? null;
+}
+
+function localTag(tag: string): string | null {
+	const exists = runner('git', ['show-ref', '--verify', '--quiet', `refs/tags/${tag}`]);
+	if (exists.status === 1) return null;
+	if (exists.status !== 0) throw new Error(`Could not inspect local tag ${tag}: ${exists.stderr}`);
+	return execute('git', ['rev-parse', '--verify', `${tag}^{commit}`]);
+}
+
+export interface PlannedTag { readonly tag: string; readonly message: string }
+
+export function planTags(
+	projectVersion: string,
+	componentVersions: Readonly<Record<string, string>>,
+	previousVersions: Readonly<Record<string, string>>,
+	registry: ReturnType<typeof loadRegistry>,
+): PlannedTag[] {
+	if (!/^\d+\.\d+\.\d+$/u.test(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
+	const components = topoOrder(registry).flatMap((id) => {
+		const definition = registry.components[id]!;
+		const version = componentVersions[id];
+		if (!definition.publishable || !definition.tagPrefix || !version || version === previousVersions[id]) return [];
+		if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Invalid ${id} version ${version}`);
+		return [{ tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` }];
+	});
+	return [{ tag: `v${projectVersion}`, message: `YamPdf v${projectVersion} (BSD-3-Clause)` }, ...components];
+}
+
+function run(): void {
+	const revision = flag('revision');
+	const candidate = flag('candidate');
+	const prNumber = Number(flag('pr'));
+	const expectedVersion = flag('version');
+	if (!revision || !candidate || !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !/^\d+\.\d+\.\d+$/u.test(expectedVersion)) {
+		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run]');
 	}
-	if (dryRun) {
-		console.log(`  would tag ${t.tag} (${t.component} ${t.version})`);
-		continue;
+	execute('git', ['fetch', 'origin', '--tags']);
+	validateTarget(revision, candidate, prNumber);
+
+	const registry = loadRegistry(ROOT);
+	const ledger = readJson<{
+		versions: Record<string, string>;
+		lastRelease?: { versions?: Record<string, string> };
+	}>(execute('git', ['show', `${revision}:releases/state.json`]), 'Release ledger at main merge');
+	const projectManifest = readJson<{ version?: string }>(execute('git', ['show', `${revision}:package.json`]), 'Project manifest at main merge');
+	const componentVersions: Record<string, string> = {};
+	for (const [id, definition] of Object.entries(registry.components)) {
+		if (!definition.publishable) continue;
+		const version = manifestVersion(revision, definition, ROOT);
+		if (ledger.versions[id] !== version) throw new Error(`${id} manifest (${version}) disagrees with tagged ledger (${ledger.versions[id]})`);
+		componentVersions[id] = version;
 	}
-	git(['tag', '-a', t.tag, target, '-m', `YamPdf ${t.component} ${t.version} (BSD-3-Clause)`]);
-	git(['push', 'origin', t.tag]);
-	console.log(`  tagged ${t.tag} (${t.component} ${t.version})`);
-	created++;
+	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');
+	if (projectManifest.version !== expectedVersion) throw new Error(`Main merge carries v${projectManifest.version}, expected validated v${expectedVersion}`);
+	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry);
+	const actions = tags.map(({ tag, message }) => {
+		const local = localTag(tag);
+		const remote = remoteTag(tag);
+		return { tag, message, action: resolveTag(local, remote, revision) };
+	});
+
+	if (args.includes('--dry-run')) {
+		for (const { tag, action } of actions) console.log(`would ${action} ${tag} at ${revision}`);
+		return;
+	}
+
+	// Validate every existing local and remote ref before creating or pushing
+	// anything. A conflicting component tag cannot leave the project tag half-cut.
+	for (const item of actions) {
+		if (item.action === 'create') execute('git', ['tag', '-a', item.tag, revision, '-m', item.message]);
+		console.log(`${item.action} ${item.tag} at ${revision}`);
+	}
+	const refs = actions.filter((item) => item.action !== 'skip').map((item) => `refs/tags/${item.tag}`);
+	if (refs.length > 0) execute('git', ['push', '--atomic', 'origin', ...refs]);
+	console.log(refs.length === 0 ? 'All release tags already point at the validated main merge.' : `Atomically pushed ${refs.length} release tag(s).`);
 }
-console.log(dryRun ? 'DRY RUN — nothing tagged' : `${created} tag(s) created`);
+
+if (import.meta.main) {
+	try { run(); }
+	catch (error) {
+		console.error(`TAG REFUSED: ${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	}
+}

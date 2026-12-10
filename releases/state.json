@@ -2,22 +2,47 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.1.1",
-    "ts": "0.2.1",
-    "python": "0.2.1",
-    "php": "0.1.1"
+    "core": "0.2.0",
+    "ts": "0.3.0",
+    "python": "0.3.0",
+    "php": "0.2.0"
   },
   "published": {},
   "lastRelease": {
-    "tag": "v0.6.0",
-    "revision": "20c338748384ddd7f7e64d8a92bee7b03a358df1",
+    "tag": "v0.6.1",
+    "revision": "da1a602d748dfb3e15118150c816e2cfb578d429",
     "versions": {
-      "core": "0.1.0",
-      "ts": "0.2.0",
-      "python": "0.2.0",
-      "php": "0.1.0"
+      "core": "0.1.1",
+      "ts": "0.2.1",
+      "python": "0.2.1",
+      "php": "0.1.1"
     }
   },
   "publishedAt": "",
-  "publishedBy": ""
+  "publishedBy": "",
+  "components": {
+    "core": {
+      "releasedVersion": "0.1.1",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
+      "publishedVersion": null
+    },
+    "ts": {
+      "releasedVersion": "0.2.1",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.1.1"
+    },
+    "python": {
+      "releasedVersion": "0.2.1",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.1.1"
+    },
+    "php": {
+      "releasedVersion": "0.1.1",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.1.1"
+    }
+  }
 }
