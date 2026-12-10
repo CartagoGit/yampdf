@@ -1,3 +1,5 @@
+@use 'components/editor';
+
 /* YamPdf preview — design system.
  * Aesthetic follows the tanit style guide: everything is a token, themes only
  * redefine variables, calm surfaces, soft borders, gentle motion
@@ -650,13 +652,6 @@ select.dd-native { display: none; }
 .panel-actions #render { width: 32px; min-width: 32px; padding: 0; }
 .panel-actions .mini { min-height: 32px; }
 .editor-header-actions { gap: var(--space-1); min-width: 0; }
-.operation-selector-field { display: grid; min-width: 148px; max-width: 200px; gap: 1px; }
-.operation-selector-field .field-label { font-size: .62rem; }
-.operation-selector-field select { min-height: 32px; }
-.operation-capability-summary { overflow: hidden; color: var(--muted); font: .58rem var(--font-ui); line-height: 1.2; text-overflow: ellipsis; white-space: nowrap; }
-.template-operation-groups { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-bottom: var(--space-2); }
-.operation-chip { min-height: 26px; padding: 4px 8px; border: 1px solid var(--line-soft); background: var(--panel-soft); color: var(--muted); font-size: .66rem; }
-.operation-chip.is-active { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 14%, var(--panel)); color: var(--ink); }
 .template-selector-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .template-selector-label { flex: 0 0 auto; color: var(--muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; }
 .template-selector-shell { position: relative; width: clamp(150px, 18vw, 230px); min-width: 150px; }

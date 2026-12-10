@@ -341,11 +341,13 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	const operation = installedCapabilityCatalog.operations.find((candidate) => candidate.id === operationId);
 	if (!operation) return;
 	operationType.value = operation.id;
-	operationCapabilitySummary.textContent = operationFieldText(operation);
+	const capabilitySummary = operationFieldText(operation);
+	operationCapabilitySummary.textContent = capabilitySummary;
+	operationType.title = capabilitySummary;
 	document.documentElement.dataset.selectedOperation = operation.id;
 	if (persist) localStorage.setItem('yampdf-operation', operation.id);
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
-		button.classList.toggle('is-active', button.dataset.operationId === operation.id);
+		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
 	}
 }
 
@@ -353,6 +355,18 @@ function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][nu
 	if (transport === 'local-http') return t('sdkBrowserGroup', lang);
 	if (transport === 'c-abi') return t('sdkAbiGroup', lang);
 	return t('sdkBackendGroup', lang);
+}
+
+function capabilityLanguageIcon(languageId: string): string | null {
+	const base = languageId.replace(/^web-/u, '');
+	const icons: Record<string, string> = {
+		ts: '/assets/preview/icons/typescript.svg',
+		js: '/assets/preview/icons/javascript.svg',
+		php: '/assets/preview/icons/php.svg',
+		python: '/assets/preview/icons/python.svg',
+		c: '/assets/preview/icons/c.svg',
+	};
+	return icons[base] ?? null;
 }
 
 function populateCapabilityLanguages(
@@ -374,6 +388,8 @@ function populateCapabilityLanguages(
 		const option = document.createElement('option');
 		option.value = language.id;
 		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
+		const iconSrc = capabilityLanguageIcon(language.id);
+		if (iconSrc) option.dataset.iconSrc = iconSrc;
 		if (language.transport === 'local-http') browser.append(option);
 		else if (language.transport === 'c-abi') abi.append(option);
 		else backend.append(option);
@@ -402,7 +418,7 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 		group.append(option);
 		const button = document.createElement('button');
 		button.type = 'button';
-		button.className = 'operation-chip';
+		button.className = 'template-operations__chip';
 		button.dataset.operationId = record.operation.id;
 		button.textContent = record.operation.title;
 		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));

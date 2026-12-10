@@ -7,7 +7,7 @@ export function TemplateLibraryWorkspace() {
 				<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
 				<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="manageTemplates" title="Manage templates" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="manageTemplates">Manage templates</span></button>
 			</div>
-			<div id="templateOperationGroups" className="template-operation-groups" aria-label="Operation groups" />
+			<div id="templateOperationGroups" className="template-operations" aria-label="Operation groups" />
 			<div id="templateQuickList" className="template-quick-list" role="list" aria-labelledby="templateLibraryHeading" />
 		</section>
 	);

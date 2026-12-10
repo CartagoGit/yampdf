@@ -7,11 +7,11 @@ export interface OperationWorkspaceState {
 }
 
 export function OperationWorkspaceComponent() {
-	return h('label', { className: 'field operation-selector-field' },
-		h('span', { className: 'field-label', 'data-i18n': 'operationLabel' }, 'Operation'),
-		h('select', { id: 'operationType', disabled: true, 'data-i18n-aria-label': 'operationLabel', 'aria-label': 'Operation' },
+	return h('label', { className: 'operation-workspace' },
+		h('span', { className: 'operation-workspace__label', 'data-i18n': 'operationLabel' }, 'Operation'),
+		h('select', { id: 'operationType', className: 'operation-workspace__select', disabled: true, 'data-i18n-aria-label': 'operationLabel', 'aria-label': 'Operation' },
 			h('option', { value: '' }, 'Loading capabilities...'),
 		),
-		h('small', { id: 'operationCapabilitySummary', className: 'operation-capability-summary', 'data-i18n': 'operationLoading' }, 'Loading operations from YamPdf...'),
+		h('small', { id: 'operationCapabilitySummary', className: 'operation-workspace__summary', 'data-i18n': 'operationLoading' }, 'Loading operations from YamPdf...'),
 	);
 }

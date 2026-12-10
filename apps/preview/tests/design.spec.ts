@@ -216,8 +216,9 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]');
-		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
+		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryLanguage, summaryMode]');
+		expect(app).toContain('languageOptionRecords(catalog)');
+		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
 		expect(html).toContain('data-swatch="#7FD6CC"');
@@ -231,7 +232,8 @@ describe('custom animated dropdowns', () => {
 		expect(css).not.toContain('filter: var(--tech-icon-filter)');
 		expect(css).not.toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
 		expect(css).toContain('.dd-option-swatch {');
-		for (const language of ['ts', 'js', 'web-ts', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(app).toContain('populateCapabilityLanguages');
+		expect(app).toContain('option.value = language.id');
 		expect(html).toContain('id="sdkBackendGroup"');
 		expect(html).toContain('id="sdkBrowserGroup"');
 		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
@@ -638,6 +640,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const headerTitleAligned = headerTitleDelta < 1;
 		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
+		const workbenchHeaderGeometry = {
+			headerTitleDelta,
+			viewerBarDelta,
+			editorTabsTop: editorTabsRect.top,
+			viewerBarTop: viewerBarRect.top,
+			editorHeaderHeight,
+			resultHeaderHeight,
+		};
 		const measurementResultBody = document.querySelector('.result-body');
 		const measurementRail = byId('measurementRail');
 		const measurementRailToggle = byId('measurementRailToggle');
@@ -1386,6 +1396,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			footerStatusBesideHealth,
 			progressIsOverlay,
 			alignedWorkbenchHeaders,
+			workbenchHeaderGeometry,
 			editorHeaderHeight,
 			resultHeaderHeight,
 			headerTitleDelta,
@@ -1606,7 +1617,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 			for (const [key, expected] of Object.entries(requiredState)) {
 				const message = key.startsWith('measurementRail')
 					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
-					: key;
+					: key === 'alignedWorkbenchHeaders'
+						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
+						: key;
 				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
@@ -1628,7 +1641,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');
 			expect((result as { editorPanelAnimation: string }).editorPanelAnimation).toContain('editor-view-in');
 			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-quick-item', '.viewer-progress-border'].every((selector) => {
+			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-operations__chip', '.viewer-progress-border'].every((selector) => {
 				const style = getComputedStyle(document.querySelector(selector));
 				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001;
 			}))()`);
