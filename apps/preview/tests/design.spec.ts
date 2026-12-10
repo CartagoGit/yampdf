@@ -18,6 +18,8 @@ const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
 const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
+const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
+const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
@@ -177,7 +179,16 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
 		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
 		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*46px[^}]*height:\s*46px/s);
-		expect(css).toContain('.result-body:has(#measurementState[hidden])');
+		expect(viewer).toContain('data-measurement-rail="collapsed"');
+		expect(viewer).toContain('aria-controls="measurementRail"');
+		expect(viewer).toContain('aria-expanded="false"');
+		expect(viewer).toContain('data-i18n-title="measurements"');
+		expect(metrics).toContain('resultBody.dataset.measurementRail');
+		expect(css).toContain('--measurement-rail-column: 0px');
+		expect(css).toContain(".result-body[data-measurement-rail='expanded']");
+		expect(css).toContain('grid-template-columns: minmax(0, 1fr) var(--measurement-rail-column)');
+		expect(css).not.toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute/s);
+		expect(css).not.toContain('.result-body:has(#measurementState[hidden])');
 		expect(css).toContain('.viewer-page-jump {');
 		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
 		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
@@ -469,7 +480,19 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const headerTitleAligned = headerTitleDelta < 1;
 		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
-		const measurementRailCollapsed = getComputedStyle(document.querySelector('.measure-rail')).display === 'none';
+		const measurementResultBody = document.querySelector('.result-body');
+		const measurementRail = byId('measurementRail');
+		const measurementRailToggle = byId('measurementRailToggle');
+		const initialMeasurementRailRect = measurementRail.getBoundingClientRect();
+		const measurementRailCollapsed = measurementResultBody.dataset.measurementRail === 'collapsed'
+			&& measurementRailToggle.getAttribute('aria-expanded') === 'false'
+			&& measurementRail.getAttribute('aria-hidden') === 'true'
+			&& measurementRail.tabIndex === -1
+			&& getComputedStyle(measurementRail).visibility === 'hidden'
+			&& (innerWidth > 640 ? initialMeasurementRailRect.width <= 0.5 : initialMeasurementRailRect.height <= 0.5);
+		const measurementControlAccessible = Boolean(measurementRailToggle.title)
+			&& measurementRailToggle.getAttribute('aria-label') === measurementRailToggle.title
+			&& measurementRailToggle.getAttribute('aria-controls') === measurementRail.id;
 		const statusRow = document.querySelector('.status-row');
 		const generationState = byId('status');
 		const formatState = byId('formatState');
@@ -889,6 +912,93 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const widthMode = fitCommandIsMomentary();
 		const boundCanvas = document.querySelector('#pages canvas');
 		const zoomBoundsNonBlank = boundCanvas && boundCanvas.getContext('2d').getImageData(0, 0, 1, 1).data[3] === 255;
+		const documentRect = (element) => {
+			const rect = element.getBoundingClientRect();
+			return {
+				left: rect.left + scrollX,
+				top: rect.top + scrollY,
+				right: rect.right + scrollX,
+				bottom: rect.bottom + scrollY,
+				width: rect.width,
+				height: rect.height,
+			};
+		};
+		const measurementViewer = document.querySelector('.viewer-workspace');
+		const baselineViewerRect = documentRect(measurementViewer);
+		const baselinePageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
+		const transitionDurations = getComputedStyle(measurementResultBody).transitionDuration.split(',');
+		const measurementRailTransition = transitionDurations.some((duration) => Number.parseFloat(duration) > 0);
+		let measurementRailNoOverlap = true;
+		let measurementRailReachable = true;
+		let measurementRailScrollable = true;
+		let measurementRailFocusRetained = true;
+		let measurementRailWidthRestored = true;
+		let measurementRailRepeatedStable = true;
+		const measurementRailGeometry = [];
+		for (let cycle = 0; cycle < 3; cycle++) {
+			measurementRailToggle.focus({ preventScroll: true });
+			measurementRailToggle.click();
+			await wait(340);
+			measurementRail.scrollIntoView({ block: 'center' });
+			const railRect = measurementRail.getBoundingClientRect();
+			const viewerRect = measurementViewer.getBoundingClientRect();
+			const frameRect = byId('viewer').getBoundingClientRect();
+			const pageRects = [...document.querySelectorAll('#pages canvas')].map((page) => page.getBoundingClientRect());
+			const visiblePageRects = pageRects.map((pageRect) => ({
+				left: Math.max(pageRect.left, frameRect.left),
+				top: Math.max(pageRect.top, frameRect.top),
+				right: Math.min(pageRect.right, frameRect.right),
+				bottom: Math.min(pageRect.bottom, frameRect.bottom),
+			})).filter((rect) => rect.right > rect.left && rect.bottom > rect.top);
+			const serialRect = (rect) => ({ left: rect.left, top: rect.top, right: rect.right, bottom: rect.bottom, width: rect.width, height: rect.height });
+			const railRectInViewport = railRect.left >= -0.5 && railRect.right <= innerWidth + 0.5
+				&& railRect.top < innerHeight && railRect.bottom > 0;
+			const railDisjoint = innerWidth > 640
+				? viewerRect.right <= railRect.left + 0.5
+				: viewerRect.bottom <= railRect.top + 0.5;
+			const canvasesDisjoint = visiblePageRects.every((pageRect) => innerWidth > 640
+				? pageRect.right <= railRect.left + 0.5
+				: pageRect.bottom <= railRect.top + 0.5);
+			measurementRailGeometry.push({
+				cycle,
+				viewport: [innerWidth, innerHeight],
+				viewer: serialRect(viewerRect),
+				rail: serialRect(railRect),
+				pages: pageRects.map(serialRect),
+				visiblePages: visiblePageRects,
+				railDisjoint,
+				canvasesDisjoint,
+			});
+			measurementRailNoOverlap &&= railDisjoint && canvasesDisjoint;
+			measurementRailReachable &&= railRectInViewport && railRect.width > 0.5 && railRect.height > 0.5;
+			measurementRailScrollable &&= ['auto', 'scroll'].includes(getComputedStyle(measurementRail).overflowY);
+			measurementRailFocusRetained &&= document.activeElement === measurementRailToggle
+				&& measurementRailToggle.getAttribute('aria-expanded') === 'true'
+				&& measurementRail.getAttribute('aria-hidden') === 'false'
+				&& measurementRail.tabIndex === 0;
+			measurementRailToggle.click();
+			await wait(340);
+			const restoredViewerRect = documentRect(measurementViewer);
+			const restoredPageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
+			const viewerRestored = Math.abs(restoredViewerRect.width - baselineViewerRect.width) <= 1
+				&& Math.abs(restoredViewerRect.left - baselineViewerRect.left) <= 1
+				&& Math.abs(restoredViewerRect.top - baselineViewerRect.top) <= 1;
+			const pagesRestored = restoredPageRects.length === baselinePageRects.length
+				&& restoredPageRects.every((rect, index) => {
+					const baseline = baselinePageRects[index];
+					return Math.abs(rect.left - baseline.left) <= 1
+						&& Math.abs(rect.top - baseline.top) <= 1
+						&& Math.abs(rect.width - baseline.width) <= 1
+						&& Math.abs(rect.height - baseline.height) <= 1;
+				});
+			measurementRailWidthRestored &&= viewerRestored;
+			measurementRailRepeatedStable &&= viewerRestored && pagesRestored
+				&& measurementResultBody.dataset.measurementRail === 'collapsed'
+				&& measurementRailToggle.getAttribute('aria-expanded') === 'false'
+				&& measurementRail.getAttribute('aria-hidden') === 'true'
+				&& measurementRail.tabIndex === -1;
+			measurementRailFocusRetained &&= document.activeElement === measurementRailToggle;
+		}
 		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
 		setValue('css', 'main{color:#2E6FD8}');
 		await wait(1300);
@@ -994,6 +1104,15 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			headerTitleDelta,
 			viewerBarDelta,
 			measurementRailCollapsed,
+			measurementControlAccessible,
+			measurementRailTransition,
+			measurementRailNoOverlap,
+			measurementRailReachable,
+			measurementRailScrollable,
+			measurementRailFocusRetained,
+			measurementRailWidthRestored,
+			measurementRailRepeatedStable,
+			measurementRailGeometry,
 			formatStatusSeparated,
 			thickLoadingPerimeter,
 			loadingPerimeterStable,
@@ -1124,6 +1243,14 @@ describe('browser acceptance at 1440px and 390px', () => {
 				progressIsOverlay: true,
 				alignedWorkbenchHeaders: true,
 				measurementRailCollapsed: true,
+				measurementControlAccessible: true,
+				measurementRailTransition: true,
+				measurementRailNoOverlap: true,
+				measurementRailReachable: true,
+				measurementRailScrollable: true,
+				measurementRailFocusRetained: true,
+				measurementRailWidthRestored: true,
+				measurementRailRepeatedStable: true,
 				formatStatusSeparated: true,
 				thickLoadingPerimeter: true,
 				loadingPerimeterStable: true,
@@ -1186,7 +1313,10 @@ describe('browser acceptance at 1440px and 390px', () => {
 				draftMatchesFinal: true,
 			};
 			for (const [key, expected] of Object.entries(requiredState)) {
-				expect((result as Record<string, unknown>)[key], key).toEqual(expected);
+				const message = key.startsWith('measurementRail')
+					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
+					: key;
+				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
 			expect((result as { zoomResponseMs: number }).zoomResponseMs).toBeLessThan(100);
@@ -1211,8 +1341,60 @@ describe('browser acceptance at 1440px and 390px', () => {
 				const style = getComputedStyle(document.querySelector(selector));
 				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001;
 			}))()`);
+			const reducedMotionMeasurement = await browser!.evaluate(`(async () => {
+				const body = document.querySelector('.result-body');
+				const rail = document.getElementById('measurementRail');
+				const command = document.getElementById('measurementRailToggle');
+				const viewer = document.querySelector('.viewer-workspace');
+				const baselineWidth = viewer.getBoundingClientRect().width;
+				const commitLayout = () => new Promise((resolve) => setTimeout(resolve, 80));
+				command.focus({ preventScroll: true });
+				command.click();
+				await commitLayout();
+				const expandedFocus = document.activeElement === command;
+				const expandedWidth = viewer.getBoundingClientRect().width;
+				command.click();
+				await commitLayout();
+				const restoredWidth = viewer.getBoundingClientRect().width;
+				return {
+					transitionSafe: [body, rail, command].every((element) =>
+						getComputedStyle(element).transitionDuration.split(',').every((duration) => Number.parseFloat(duration) <= .001)),
+					focusRetained: expandedFocus && document.activeElement === command,
+					stateRestored: body.dataset.measurementRail === 'collapsed'
+						&& command.getAttribute('aria-expanded') === 'false'
+						&& rail.getAttribute('aria-hidden') === 'true',
+					widthRestored: Math.abs(restoredWidth - baselineWidth) <= 1,
+					baselineWidth,
+					expandedWidth,
+					restoredWidth,
+				};
+			})()`);
 			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'no-preference' }] });
 			expect(reducedMotionSafe).toBe(true);
+			expect(reducedMotionMeasurement).toMatchObject({
+				transitionSafe: true,
+				focusRetained: true,
+				stateRestored: true,
+				widthRestored: true,
+			});
+			const measurementThemeFocus = await browser!.evaluate(`(() => {
+				const root = document.documentElement;
+				const originalTheme = root.dataset.theme;
+				const command = document.getElementById('measurementRailToggle');
+				const results = {};
+				for (const theme of ['brand', 'light', 'dark']) {
+					root.dataset.theme = theme;
+					command.focus({ preventScroll: true });
+					command.click();
+					const expandedFocus = document.activeElement === command;
+					command.click();
+					results[theme] = expandedFocus && document.activeElement === command
+						&& command.getAttribute('aria-expanded') === 'false';
+				}
+				root.dataset.theme = originalTheme;
+				return results;
+			})()`);
+			expect(measurementThemeFocus).toEqual({ brand: true, light: true, dark: true });
 			const themeStateStyles = (result as { themeStateStyles: Record<string, Record<string, { badgeColor: string; progressOpacity: string; progressAnimation: string }>> }).themeStateStyles;
 			const technologyThemeColors = (result as { technologyThemeColors: Record<string, { color: string; backgroundColor: string; maskImage: string; opacity: string }[]> }).technologyThemeColors;
 			for (const theme of ['brand', 'light', 'dark']) {

@@ -1,10 +1,12 @@
+import { toggleMeasurementRail } from '../document-metrics.ui.ts';
+
 export function PdfViewerComponent() {
 	return (
 		<>
 			<div className="panel-head">
 				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
 			</div>
-			<div className="result-body">
+			<div className="result-body" data-measurement-rail="collapsed">
 				<div className="viewer-workspace">
 					<div className="viewer-bar">
 						<div className="viewer-caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
@@ -24,6 +26,7 @@ export function PdfViewerComponent() {
 							<button id="fitAllPages" className="icon-btn" data-command="fit" data-fit-command="document-height" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-all-pages" /></button>
 							<button id="resetView" className="icon-btn" data-command="view-reset" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
 							<span className="vsep" aria-hidden="true" />
+							<button id="measurementRailToggle" className="icon-btn measurement-rail-toggle" type="button" data-i18n-title="measurements" data-i18n-aria-label="measurements" title="Measurements" aria-label="Measurements" aria-controls="measurementRail" aria-expanded="false" onClick={(event) => toggleMeasurementRail(event.currentTarget)}><span className="button-icon" data-ui-icon="eye" /></button>
 							<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
 							<a id="openPdf" className="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
 							<a id="downloadPdf" className="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
@@ -37,7 +40,7 @@ export function PdfViewerComponent() {
 						</div>
 					</div>
 				</div>
-				<aside className="measure-rail" aria-labelledby="measurementsTitle">
+				<aside id="measurementRail" className="measure-rail" aria-labelledby="measurementsTitle" aria-hidden="true" tabIndex={-1}>
 					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
 					<p id="measurementState" className="measurement-state" hidden />
 					<table id="measures"><tbody /></table>
