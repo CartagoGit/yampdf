@@ -114,6 +114,8 @@ jobs:
         with:
           workspaces: core
       - run: bun install --frozen-lockfile
+      - name: Compile every Rust target
+        run: cargo check --locked --all-targets --manifest-path core/Cargo.toml
       - name: Cache pinned engine
         uses: actions/cache@v6
         with:
