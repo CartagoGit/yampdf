@@ -1,0 +1,66 @@
+---
+id: x-26c7fcd3
+title: "Make Rust all-target compilation an atomic integration gate"
+kind: fix
+status: ready
+type: proposal
+track: ci
+date: 2026-12-10
+delendai-version: 0.4.19
+createdAt: 2026-12-10T20:53:18.506Z
+---
+
+# x-26c7fcd3 — Make Rust all-target compilation an atomic integration gate
+
+## goal
+
+Every neutral contract field change updates every direct Rust initializer in the same slice.
+CI compiles all Rust targets before running expensive core and preview jobs.
+
+## why
+
+A production-breaking RenderJob initializer error currently reaches all-target compilation as E0063.
+Running only selected integration tests does not protect dormant test targets from contract drift.
+
+## non-goals
+
+- Changing the render contract or image optimization semantics.
+- Replacing the existing nightly/e2e core suites.
+
+## slices
+
+- global_gate: type
+
+### S1 — Repair all direct RenderJob test initializers
+- **Status**: pending
+- **Files**: `core/tests/render_stage_spec.rs`, `core/tests/render_stage_structural_spec.rs`
+- **Gate**: type
+- **Decisions**: Use the neutral contract default at direct struct construction sites so future policy defaults remain owned by the contract.
+- acceptance:
+  - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0."
+  - "`cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural."
+  - "`cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default."
+
+### S2 — Make all-target compilation an enforced PR and local gate
+- **Status**: pending
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `tools/scripts/validate/validate.script.ts`
+- **Gate**: e2e
+- **Decisions**: none
+- acceptance:
+  - "`bun test tools/scripts/ci/workflows.script.ts --bail` proves the core workflow runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before expensive core tests."
+  - "`bun run validate` exits 0 and documents the all-target gate in the relevant quality policy."
+  - "`bunx tsc --noEmit` exits 0 for the workflow audit changes."
+
+## acceptance
+
+- `cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0.
+- `cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural.
+- `cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default.
+- `bun test tools/scripts/ci/workflows.script.ts --bail` proves the core workflow runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before expensive core tests.
+- `bun run validate` exits 0 and documents the all-target gate in the relevant quality policy.
+- `bunx tsc --noEmit` exits 0 for the workflow audit changes.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"mai-code-2","at":"2026-12-10T20:53:21.762Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"phase":"create","unit":"wip/create/mai-code-2/x-26c7fcd3-all/external-audit-hardening"}
