@@ -2,7 +2,7 @@
 // i18n en/es · 3 token themes · transitions · editor highlight + Prettier
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
-import { highlightHtml, highlightCss, highlightJson, highlightCallback, highlightSdk } from './highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightJson, highlightCallback } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from './code-diagnostics.ui.ts';
 import { allExamples, examplePublicationIdentity, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
@@ -15,8 +15,9 @@ import { enhanceDropdown, type Dropdown } from './dropdown.ui.ts';
 import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
-import { sdkSourceSet, type NeutralJob, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from './sdk-files.ui.ts';
+import type { NeutralJob } from './sdk-files.ui.ts';
 import { languageOptionRecords, operationOptionRecords, parseCapabilityCatalog } from './capability-catalog.model.ts';
+import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
@@ -148,20 +149,9 @@ const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
 const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
-const summaryLanguage = $<HTMLSelectElement>('summaryLanguage');
-const summaryMode = $<HTMLSelectElement>('summaryMode');
 const operationType = $<HTMLSelectElement>('operationType');
 const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
-const summarySetup = $<HTMLOListElement>('summarySetup');
-const summaryFiles = $<HTMLDivElement>('summaryFiles');
-const summaryFileLabel = $<HTMLElement>('summaryFileLabel');
-const summaryFileHint = $<HTMLParagraphElement>('summaryFileHint');
-const summaryState = $<HTMLElement>('summaryState');
-const summarySource = $<HTMLPreElement>('summarySource');
-const copySummaryBtn = $<HTMLButtonElement>('copySummary');
-let currentSummarySet: SdkSourceSet | null = null;
-let selectedSummaryPath = '';
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 
 const storage: StorageAdapter = {
@@ -435,7 +425,7 @@ async function installPreviewCapabilities(): Promise<void> {
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
-		populateCapabilityLanguages(summaryLanguage, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
 	} catch (error) {
 		console.error('[preview capabilities]', error);
@@ -471,7 +461,7 @@ function applyI18n(): void {
 	renderProjectionDiagnostics();
 	fillExamples();
 	fillDataPresets();
-	renderSummaryWorkspace();
+	summaryFeature.render();
 	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
 	if (exampleDialog.open) renderTemplateManager();
 	if (dataDialog.open) renderDataPresetManager();
@@ -1150,6 +1140,11 @@ function documentStatePatch(): DocumentStatePatch {
 }
 
 const documentState = new DocumentStateStore(documentStatePatch());
+const summaryFeature = new SummaryFeatureService({
+	documentState,
+	language: () => lang,
+	downloadSource,
+});
 
 function currentDataProjectionEnabled(): boolean {
 	return repeatDataTa.value.trim().length > 0 && repeatTemplateTa.value.trim().length > 0;
@@ -1642,116 +1637,6 @@ function isNeutralJob(value: unknown): value is NeutralJob {
 	return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
 }
 
-function sourceMimeType(file: SdkSourceFile): string {
-	if (file.language === 'html') return 'text/html;charset=utf-8';
-	if (file.language === 'css') return 'text/css;charset=utf-8';
-	if (file.language === 'json') return 'application/json';
-	return 'text/plain;charset=utf-8';
-}
-
-function renderSummaryFile(file: SdkSourceFile): void {
-	selectedSummaryPath = file.path;
-	summaryFileLabel.textContent = file.path;
-	let highlighted = file.content;
-	if (file.language === 'html') highlighted = highlightHtml(file.content);
-	else if (file.language === 'css') highlighted = highlightCss(file.content);
-	else if (file.language === 'json') highlighted = highlightJson(file.content);
-	else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language);
-	summarySource.innerHTML = highlighted;
-	const hintKey = file.path === 'job.json'
-		? 'summaryJobHint'
-		: file.path === 'document.html'
-			? 'summaryHtmlHint'
-			: file.path === 'styles.css'
-				? 'summaryCssHint'
-				: file.path === 'data.json' ? 'summaryDataHint' : 'summaryEntryHint';
-	summaryFileHint.textContent = t(hintKey, lang);
-	for (const button of summaryFiles.querySelectorAll<HTMLButtonElement>('[data-summary-file]')) {
-		button.setAttribute('aria-current', String(button.dataset.summaryFile === file.path));
-	}
-}
-
-function renderSummaryWorkspace(): void {
-	const publication = documentState.readFinal();
-	if (!publication || !isNeutralJob(publication.neutralJob)) {
-		currentSummarySet = null;
-		selectedSummaryPath = '';
-		summarySetup.replaceChildren();
-		summaryFiles.replaceChildren();
-		summaryFileLabel.textContent = '';
-		summaryFileHint.textContent = '';
-		summarySource.textContent = '';
-		summaryState.textContent = t('summaryUnavailable', lang);
-		copySummaryBtn.disabled = true;
-		return;
-	}
-	const language = summaryLanguage.value as SdkLanguage;
-	const mode = summaryMode.value as SdkSourceMode;
-	const sourceSet = sdkSourceSet(language, mode, publication.neutralJob);
-	currentSummarySet = sourceSet;
-	summarySetup.replaceChildren(...sourceSet.setup.map((step) => {
-		const item = document.createElement('li');
-		item.textContent = step;
-		return item;
-	}));
-	summaryFiles.replaceChildren(...sourceSet.files.map((file) => {
-		const item = document.createElement('div');
-		item.className = 'summary-file';
-		item.setAttribute('role', 'listitem');
-		const selectButton = document.createElement('button');
-		selectButton.type = 'button';
-		selectButton.className = 'summary-file-select';
-		selectButton.dataset.summaryFile = file.path;
-		selectButton.textContent = file.path;
-		const downloadButton = document.createElement('button');
-		downloadButton.type = 'button';
-		downloadButton.className = 'summary-file-download icon-btn';
-		downloadButton.dataset.summaryDownload = file.path;
-		downloadButton.title = t('downloadFile', lang);
-		downloadButton.setAttribute('aria-label', `${t('downloadFile', lang)}: ${file.path}`);
-		downloadButton.innerHTML = `<span class="button-icon">${uiIcon('download')}</span>`;
-		item.append(selectButton, downloadButton);
-		return item;
-	}));
-	const selected = sourceSet.files.find((file) => file.path === selectedSummaryPath)
-		?? sourceSet.files.find((file) => file.path === sourceSet.entrypoint)
-		?? sourceSet.files[0];
-	if (selected) renderSummaryFile(selected);
-	summaryState.textContent = t(publication.revision === documentState.version ? 'summaryCurrent' : 'summaryPrevious', lang);
-	copySummaryBtn.disabled = false;
-}
-
-async function copyText(source: string): Promise<void> {
-	if (navigator.clipboard?.writeText) {
-		await navigator.clipboard.writeText(source);
-		return;
-	}
-	const field = document.createElement('textarea');
-	field.value = source;
-	field.style.position = 'fixed';
-	field.style.opacity = '0';
-	document.body.append(field);
-	field.select();
-	if (!document.execCommand('copy')) throw new Error(t('summaryCopyFailed', lang));
-	field.remove();
-}
-
-summaryLanguage.addEventListener('change', renderSummaryWorkspace);
-summaryMode.addEventListener('change', renderSummaryWorkspace);
-summaryFiles.addEventListener('click', (event) => {
-	const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-summary-file], [data-summary-download]');
-	const path = target?.dataset.summaryFile ?? target?.dataset.summaryDownload;
-	const file = currentSummarySet?.files.find((candidate) => candidate.path === path);
-	if (!file || !target) return;
-	if (target.dataset.summaryDownload) downloadSource(file.content, file.path, sourceMimeType(file));
-	else renderSummaryFile(file);
-});
-copySummaryBtn.addEventListener('click', () => {
-	void copyText(summarySource.textContent ?? '')
-		.then(() => { summaryState.textContent = t('summaryCopied', lang); })
-		.catch(() => { summaryState.textContent = t('summaryCopyFailed', lang); });
-});
-
 exportDataPresetsBtn.addEventListener('click', () => {
 	const archive = JSON.parse(exportUserDataPresets(storage)) as { presets: { data: unknown[] }[] } & Record<string, unknown>;
 	archive.presets = archive.presets.map((preset) => ({ ...preset, data: resolveMediaReferences(preset.data, mediaAssets) as unknown[] }));
@@ -2156,7 +2041,7 @@ function markPreviewDirty(): void {
 	measurementsCurrent = false;
 	finalPdfReady = finalPdf !== null;
 	renderMeasures();
-	renderSummaryWorkspace();
+	summaryFeature.render();
 	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
 	scheduleLivePreview();
 }
@@ -2432,7 +2317,7 @@ async function renderFinalDocument(): Promise<void> {
 		lastMeasures = committed.info;
 		measurementsCurrent = true;
 		renderMeasures();
-		renderSummaryWorkspace();
+		summaryFeature.render();
 	} catch (e) {
 		if (e instanceof DOMException && e.name === 'AbortError') return;
 		if (!documentState.isCurrent(token)) return;
@@ -2777,7 +2662,7 @@ async function bootstrapFinalSession(): Promise<void> {
 					publicationId: session.generation.publicationId,
 				},
 			});
-			renderSummaryWorkspace();
+			summaryFeature.render();
 		}
 		setCodeState('previewApplied', 'ok');
 		const byteLength = session.generation.byteLength;
@@ -2929,9 +2814,9 @@ if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAss
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 await installPreviewCapabilities();
-summaryLanguage.value = sdkLangSel.value;
-summaryMode.value = 'files';
-for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryLanguage, summaryMode]) {
+summaryFeature.languageSelect.value = sdkLangSel.value;
+summaryFeature.modeSelect.value = 'files';
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {
 	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();
