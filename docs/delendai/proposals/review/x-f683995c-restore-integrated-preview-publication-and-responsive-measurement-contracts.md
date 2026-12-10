@@ -2,7 +2,7 @@
 id: x-f683995c
 title: "Restore integrated preview publication and responsive measurement contracts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
@@ -60,6 +60,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bunx tsc --noEmit` exits 0."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `9f8c4a823b4c`
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
 - **Status**: review
@@ -74,6 +75,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `437b70d01d47`
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
 - **Status**: review
@@ -88,6 +90,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `ece78999e2bd`
 
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
@@ -106,6 +109,8 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @762cf79
 - criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @762cf79
 - criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @762cf79
+- ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
+- shipped-in: `6a47ff2e55d9`
 
 ## dependency graph
 
