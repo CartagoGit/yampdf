@@ -8,10 +8,6 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.9
 createdAt: 2026-12-08T05:02:34.915Z
-last-transition-id: ce7444c4-0ac9-4288-a9d9-4556569ac382
-last-correlation-id: ce7444c4-0ac9-4288-a9d9-4556569ac382
-last-transition-from: in-progress
-last-transition-at: 2026-12-09T00:44:12.082Z
 ---
 
 # x-3f9ce3d7 — A timeout is a timeout in every binding — the SDKs classify a worker timeout as RENDER_TIMEOUT, not IO_ERROR

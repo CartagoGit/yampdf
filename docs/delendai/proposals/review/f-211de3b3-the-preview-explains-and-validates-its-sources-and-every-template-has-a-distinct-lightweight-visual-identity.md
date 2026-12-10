@@ -8,10 +8,6 @@ track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T07:36:47.885Z
-last-transition-id: b96c3562-de58-4136-8f57-07831e8b6c0e
-last-correlation-id: b96c3562-de58-4136-8f57-07831e8b6c0e
-last-transition-from: in-progress
-last-transition-at: 2026-12-09T18:37:08.720Z
 ---
 
 # f-211de3b3 — The preview explains and validates its sources, and every template has a distinct lightweight visual identity

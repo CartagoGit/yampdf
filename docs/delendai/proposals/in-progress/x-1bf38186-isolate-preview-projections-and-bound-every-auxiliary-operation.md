@@ -8,10 +8,6 @@ track: security
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:11:38.315Z
-last-transition-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
-last-correlation-id: 1b44f733-5db8-457e-aebc-6b8632e3792d
-last-transition-from: ready
-last-transition-at: 2026-12-09T21:47:45.714Z
 shipped-in:
   - "27a36965186275e16e9f29376fbe6130358a0f6d"
   - "00f91dbd863f094ae34e43cf24d2535bb2c923a2"

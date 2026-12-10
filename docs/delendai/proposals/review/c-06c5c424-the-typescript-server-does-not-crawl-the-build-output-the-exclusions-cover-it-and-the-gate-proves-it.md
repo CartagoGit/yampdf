@@ -8,10 +8,6 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.10
 createdAt: 2026-12-08T05:40:23.643Z
-last-transition-id: 8984e3b9-84c0-4052-ae39-6c0935cb0ab4
-last-correlation-id: 8984e3b9-84c0-4052-ae39-6c0935cb0ab4
-last-transition-from: in-progress
-last-transition-at: 2026-12-09T08:59:53.642Z
 ---
 
 # c-06c5c424 — The TypeScript server does not crawl the build output — the exclusions cover it and the gate proves it

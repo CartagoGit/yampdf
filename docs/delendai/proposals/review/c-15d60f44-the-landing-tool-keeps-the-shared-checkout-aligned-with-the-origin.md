@@ -8,10 +8,6 @@ track: general
 date: 2026-12-06
 delendai-version: 0.4.6
 createdAt: 2026-12-06T22:01:51.041Z
-last-transition-id: 6161b807-3e96-4ee8-82b4-b20051f26fdd
-last-correlation-id: 6161b807-3e96-4ee8-82b4-b20051f26fdd
-last-transition-from: in-progress
-last-transition-at: 2026-12-08T04:43:08.688Z
 ---
 
 # c-15d60f44 — The landing tool keeps the shared checkout aligned with the origin
