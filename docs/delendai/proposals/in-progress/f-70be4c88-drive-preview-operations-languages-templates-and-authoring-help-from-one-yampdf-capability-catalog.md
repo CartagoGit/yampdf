@@ -64,7 +64,7 @@ A versioned capability catalog built from the core contract plus binding package
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
+- **Files**: `new:apps/preview/src/server/capabilities.service.ts`, `apps/preview/src/server/preview.script.ts`, `new:apps/preview/src/client/capability-catalog.model.ts`, `new:apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `new:apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Operation and language controls are generated at runtime from the compiled catalog. Templates remain presentation examples but declare the capability they demonstrate; render, merge, split, inspect, compose, repeat and save examples are grouped by that stable operation ID.
 - acceptance:
@@ -72,6 +72,10 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit."
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
+- criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
+- ledger: {"activeMs":69487,"agent":"mai-code-2","at":"2026-12-10T14:46:50.487Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces","wallMs":1532487}
 
 ### S4 — Generate callback presets, lint rules and IntelliSense from capability metadata
 - **Status**: pending
