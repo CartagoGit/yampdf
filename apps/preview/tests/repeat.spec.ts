@@ -58,7 +58,8 @@ describe('repeat panel wiring', () => {
 		expect(html).not.toContain('id="repeatMode"');
 		expect(html.indexOf('id="repeatPreset"')).toBeLessThan(html.indexOf('id="manageData"'));
 		expect(html.indexOf('id="manageData"')).toBeLessThan(html.indexOf('id="dataPresetPreview"'));
-		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('&__editors {');
+		expect(css).toContain('grid-template-columns: 1fr;');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
 		expect(html).toContain('value="interleaved"');

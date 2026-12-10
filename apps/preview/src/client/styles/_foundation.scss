@@ -186,7 +186,11 @@
 }
 
 /* ---------- base ---------- */
-* { box-sizing: border-box; }
+* {
+	box-sizing: border-box;
+	scrollbar-width: thin;
+	scrollbar-color: var(--thumb) transparent;
+}
 [hidden] { display: none !important; }
 html, body { margin: 0; padding: 0; }
 html { min-width: 320px; }
@@ -222,10 +226,6 @@ button, a, summary { -webkit-tap-highlight-color: transparent; }
 ::selection { background: color-mix(in srgb, var(--accent) 28%, transparent); color: var(--ink); }
 
 /* themed scrollbars — every scroll surface carries the theme */
-* {
-	scrollbar-width: thin;
-	scrollbar-color: var(--thumb) transparent;
-}
 ::-webkit-scrollbar { width: 10px; height: 10px; }
 ::-webkit-scrollbar-track { background: transparent; }
 ::-webkit-scrollbar-thumb {
