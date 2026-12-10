@@ -26,6 +26,31 @@ function text(value: unknown, label: string): string {
 	return value;
 }
 
+function integer(value: unknown, label: string, minimum: number): number {
+	if (typeof value !== 'number' || !Number.isInteger(value) || value < minimum) {
+		throw new Error(`${label} must be an integer greater than or equal to ${minimum}`);
+	}
+	return value;
+}
+
+function choice<T extends string>(value: unknown, label: string, choices: readonly T[]): T {
+	const parsed = text(value, label);
+	if (!choices.includes(parsed as T)) throw new Error(`${label} must be one of ${choices.join('/')}`);
+	return parsed as T;
+}
+
+function ownFields(value: Record<string, unknown>, allowed: readonly string[], label: string): void {
+	for (const field of Object.keys(value)) {
+		if (!allowed.includes(field)) throw new Error(`${label} has unknown field ${field}`);
+	}
+}
+
+function identifier(value: unknown, label: string, pattern = /^[a-z0-9][a-z0-9-]*$/u): string {
+	const parsed = text(value, label);
+	if (!pattern.test(parsed)) throw new Error(`${label} has an invalid identifier: ${parsed}`);
+	return parsed;
+}
+
 function array(value: unknown, label: string): unknown[] {
 	if (!Array.isArray(value)) throw new Error(`${label} must be an array`);
 	return value;
@@ -37,23 +62,30 @@ function parseStringArray(value: unknown, label: string): string[] {
 
 function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	const input = record(value, 'core capability catalog');
+	ownFields(input, ['format', 'catalogVersion', 'contractVersion', 'sourceSchema', 'operations'], 'core capability catalog');
 	if (input.format !== 'yampdf-capabilities') throw new Error('core capability catalog has an invalid format');
+	const operationIds = new Set<string>();
 	const operations = array(input.operations, 'core operations').map((operation, index) => {
 		const item = record(operation, `core operation ${index}`);
+		ownFields(item, ['id', 'source', 'group', 'title', 'description', 'resultKind', 'bindingExport', 'requiredFields', 'optionalFields', 'examples'], `core operation ${index}`);
+		const id = identifier(item.id, `core operation ${index}.id`, /^[A-Za-z][A-Za-z0-9]*$/u);
+		if (operationIds.has(id)) throw new Error(`duplicate core operation id: ${id}`);
+		operationIds.add(id);
 		return {
-			id: text(item.id, `core operation ${index}.id`),
-			source: text(item.source, `core operation ${index}.source`) as 'job' | 'transport',
+			id,
+			source: choice(item.source, `core operation ${index}.source`, ['job', 'transport'] as const),
 			group: text(item.group, `core operation ${index}.group`),
 			title: text(item.title, `core operation ${index}.title`),
 			description: text(item.description, `core operation ${index}.description`),
-			resultKind: text(item.resultKind, `core operation ${index}.resultKind`) as 'pdf' | 'pdf-list' | 'json',
+			resultKind: choice(item.resultKind, `core operation ${index}.resultKind`, ['pdf', 'pdf-list', 'json'] as const),
 			bindingExport: text(item.bindingExport, `core operation ${index}.bindingExport`),
 			requiredFields: parseStringArray(item.requiredFields, `core operation ${index}.requiredFields`),
 			optionalFields: parseStringArray(item.optionalFields, `core operation ${index}.optionalFields`),
 			examples: array(item.examples, `core operation ${index}.examples`).map((example, exampleIndex) => {
 				const source = record(example, `core operation ${index}.examples[${exampleIndex}]`);
+				ownFields(source, ['id', 'title'], `core operation ${index}.examples[${exampleIndex}]`);
 				return {
-					id: text(source.id, `core operation ${index}.examples[${exampleIndex}].id`),
+					id: identifier(source.id, `core operation ${index}.examples[${exampleIndex}].id`),
 					title: text(source.title, `core operation ${index}.examples[${exampleIndex}].title`),
 				};
 			}),
@@ -61,29 +93,32 @@ function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	});
 	return {
 		format: 'yampdf-capabilities',
-		catalogVersion: Number(input.catalogVersion),
-		contractVersion: Number(input.contractVersion),
+		catalogVersion: integer(input.catalogVersion, 'catalogVersion', 1),
+		contractVersion: integer(input.contractVersion, 'contractVersion', 0),
 		sourceSchema: text(input.sourceSchema, 'sourceSchema'),
 		operations,
 	};
 }
 
 function parseLanguage(value: unknown, bindingId: string, index: number): BindingLanguageCapability {
-	const language = record(value, `${bindingId}.languages[${index}]`);
+	const label = `${bindingId}.languages[${index}]`;
+	const language = record(value, label);
+	ownFields(language, ['id', 'title', 'entrypoint', 'fileExtension', 'transport', 'setup'], label);
 	return {
-		id: text(language.id, `${bindingId}.languages[${index}].id`),
-		title: text(language.title, `${bindingId}.languages[${index}].title`),
-		entrypoint: text(language.entrypoint, `${bindingId}.languages[${index}].entrypoint`),
-		fileExtension: text(language.fileExtension, `${bindingId}.languages[${index}].fileExtension`),
-		transport: text(language.transport, `${bindingId}.languages[${index}].transport`) as BindingLanguageCapability['transport'],
-		setup: parseStringArray(language.setup, `${bindingId}.languages[${index}].setup`),
+		id: identifier(language.id, `${label}.id`),
+		title: text(language.title, `${label}.title`),
+		entrypoint: text(language.entrypoint, `${label}.entrypoint`),
+		fileExtension: identifier(language.fileExtension, `${label}.fileExtension`, /^[a-z0-9]+$/u),
+		transport: choice(language.transport, `${label}.transport`, ['server', 'local-http', 'c-abi'] as const),
+		setup: parseStringArray(language.setup, `${label}.setup`),
 	};
 }
 
 function parseDescriptor(value: unknown, path: string): BindingCapabilityDescriptor {
 	const descriptor = record(value, path);
+	ownFields(descriptor, ['format', 'bindingVersion', 'bindingId', 'exportSyntax', 'exportPattern', 'exportSource', 'languages', 'operations'], path);
 	if (descriptor.format !== 'yampdf-binding-capabilities') throw new Error(`${path} has an invalid format`);
-	const bindingId = text(descriptor.bindingId, `${path}.bindingId`);
+	const bindingId = identifier(descriptor.bindingId, `${path}.bindingId`);
 	const operationRecord = record(descriptor.operations, `${path}.operations`);
 	const operations = Object.fromEntries(Object.entries(operationRecord).map(([operation, exportName]) => [
 		operation,
@@ -92,7 +127,7 @@ function parseDescriptor(value: unknown, path: string): BindingCapabilityDescrip
 	const languages = array(descriptor.languages, `${path}.languages`).map((language, index) => parseLanguage(language, bindingId, index));
 	return {
 		format: 'yampdf-binding-capabilities',
-		bindingVersion: Number(descriptor.bindingVersion),
+		bindingVersion: integer(descriptor.bindingVersion, `${path}.bindingVersion`, 1),
 		bindingId,
 		exportSyntax: text(descriptor.exportSyntax, `${path}.exportSyntax`),
 		exportPattern: text(descriptor.exportPattern, `${path}.exportPattern`),
@@ -144,7 +179,8 @@ export async function compileCapabilityCatalog(
 
 	for (const loaded of descriptors.sort((left, right) => left.value.bindingId.localeCompare(right.value.bindingId))) {
 		const descriptor = loaded.value;
-		if (!bindingIds.add(descriptor.bindingId)) throw new Error(`duplicate binding id: ${descriptor.bindingId}`);
+		if (bindingIds.has(descriptor.bindingId)) throw new Error(`duplicate binding id: ${descriptor.bindingId}`);
+		bindingIds.add(descriptor.bindingId);
 		if (!descriptor.exportPattern.includes('{{export}}')) throw new Error(`${descriptor.bindingId}.exportPattern must contain {{export}}`);
 		const sourcePath = resolve(loaded.directory, descriptor.exportSource);
 		assertRepositoryPath(rootPath, sourcePath, `${descriptor.bindingId}.exportSource`);
@@ -161,7 +197,8 @@ export async function compileCapabilityCatalog(
 		);
 		if (Object.keys(operations).length === 0) throw new Error(`${descriptor.bindingId} must expose at least one operation`);
 		for (const language of descriptor.languages) {
-			if (!languageIds.add(language.id)) throw new Error(`duplicate language id: ${language.id}`);
+			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
+			languageIds.add(language.id);
 			languages.push({ ...language, bindingId: descriptor.bindingId, operations });
 		}
 	}
