@@ -8,10 +8,6 @@ track: general
 date: 2026-12-08
 delendai-version: 0.4.13
 createdAt: 2026-12-08T15:50:15.742Z
-last-transition-id: a3eb0147-4857-4c59-9023-a1bd4faff848
-last-correlation-id: a3eb0147-4857-4c59-9023-a1bd4faff848
-last-transition-from: in-progress
-last-transition-at: 2026-12-09T08:57:14.701Z
 ---
 
 # x-7e5332bc — A render does not reach the network unless the job authorizes it

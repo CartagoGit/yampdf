@@ -8,10 +8,6 @@ track: general
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T06:35:12.548Z
-last-transition-id: 98d9762a-9893-4115-9960-4023cc073c03
-last-correlation-id: 98d9762a-9893-4115-9960-4023cc073c03
-last-transition-from: review
-last-transition-at: 2026-12-03T07:11:48.127Z
 shipped-in:
   - "120f770dad09"
 ---
