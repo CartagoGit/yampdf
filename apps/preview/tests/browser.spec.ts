@@ -7,6 +7,7 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const STYLE_PATH = join(import.meta.dir, '../src/client/styles/style.scss');
+const OWN_BROWSER_PROFILES = new Set<string>();
 
 interface CdpReply {
 	id?: number;
@@ -98,6 +99,7 @@ async function evaluateEventually(client: CdpClient, expression: string, timeout
 
 async function openBrowser(url: string, width: number, height: number): Promise<BrowserHarness> {
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
+	OWN_BROWSER_PROFILES.add(profile);
 	const debugPort = 42000 + Math.floor(Math.random() * 1000);
 	const process = Bun.spawn([
 		ENGINE,
@@ -466,8 +468,9 @@ beforeAll(async () => {
 
 afterAll(() => {
 	const processList = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
-	const ownRoot = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell');
-	const ownProcesses = (processList.stdout ?? '').split('\n').filter((line) => line.includes(ownRoot));
+	const ownProcesses = (processList.stdout ?? '')
+		.split('\n')
+		.filter((line) => [...OWN_BROWSER_PROFILES].some((profile) => line.includes(profile)));
 	expect(ownProcesses).toEqual([]);
 });
 

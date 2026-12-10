@@ -25,6 +25,16 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   host can stop and restart on the same origin without a hard page reload,
   while the active draft and final export state remain honest. Every scenario
   terminates its own browser and asserts that no S11 engine process remains.
+- **Preview integrated publication and performance gate**:
+  `bun test apps/preview/tests/performance.spec.ts --bail` reports five named
+  regressions independently, then publishes all 18 canonical templates at
+  1440x900, 1280x640 and 390x844. Each publication must correlate the expected
+  template, application intent, committed PDF bytes, generation metadata,
+  viewer state and nonblank canvas pixels without horizontal overflow or
+  viewer/measurement overlap. Collapse recovery requires literal zero width,
+  page, viewer-scroll and document-scroll drift while the publication and PDF
+  digest stay identical. The same file retains the 2000-page byte, canvas,
+  raster-budget, stale-render and reload assertions.
 - **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
   engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
   + independent qpdf oracle; never another yampdf path as judge.
