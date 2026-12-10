@@ -2,7 +2,7 @@
 id: x-b9199d6f
 title: "Keep CI certification cumulative across cancelled and docs-only pushes"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: ci
 date: 2026-12-09
@@ -59,6 +59,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bunx tsc --noEmit` exits 0."
 - review-state: in_review
 - review-implementer: mai-code-2
+- shipped-in: `09ffe2bb3fbc`
 
 ### S2 — Retain certification records and refuse incomplete cumulative green runs
 - **Status**: pending
@@ -75,6 +76,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun tools/scripts/ci/workflows.script.ts` exits 1 after a negative mutation removes that build step, and the diagnostic names `preview-suite` and the missing `bun run toolbox build` readiness requirement."
   - "`bun run validate` exits 0."
 - ledger: {"activeMs":322330,"agent":"gpt-6.2-sol","at":"2026-12-10T22:17:55.330Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S2/preview-toolbox-and-certification","wallMs":322330}
+- shipped-in: `789622c56a42`
 
 ### S3 — Document the cumulative branch-certification contract
 - **Status**: pending
@@ -86,6 +88,8 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun run validate` exits 0 and verifies the CI documentation names the retained per-surface SHA, cumulative diff rule, cancelled-run refusal and conservative missing-record behavior."
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 after the documentation update."
   - "`bunx tsc --noEmit` exits 0."
+- ledger: {"activeMs":12524,"agent":"gpt-6.2-sol","at":"2026-12-10T22:37:36.524Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S3/certification-quality-contract","wallMs":1125524}
+- shipped-in: `d3466baa2e58`
 
 ## dependency graph
 
