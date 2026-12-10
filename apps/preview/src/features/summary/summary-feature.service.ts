@@ -93,16 +93,16 @@ export class SummaryFeatureService {
 
 	private fileItem(file: SdkSourceFile): HTMLDivElement {
 		const item = document.createElement('div');
-		item.className = 'summary-file';
+		item.className = 'summary-file summary-workspace__file';
 		item.setAttribute('role', 'listitem');
 		const selectButton = document.createElement('button');
 		selectButton.type = 'button';
-		selectButton.className = 'summary-file-select';
+		selectButton.className = 'summary-file-select summary-workspace__file-select';
 		selectButton.dataset.summaryFile = file.path;
 		selectButton.textContent = file.path;
 		const downloadButton = document.createElement('button');
 		downloadButton.type = 'button';
-		downloadButton.className = 'summary-file-download icon-btn';
+		downloadButton.className = 'summary-file-download summary-workspace__file-download icon-btn';
 		downloadButton.dataset.summaryDownload = file.path;
 		downloadButton.title = t('downloadFile', this.dependencies.language());
 		downloadButton.setAttribute('aria-label', `${t('downloadFile', this.dependencies.language())}: ${file.path}`);
