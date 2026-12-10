@@ -74,7 +74,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 
 ### S3 — Resolve a pinned native Dart Sass executable without Bun or Docker
 - **Status**: pending
-- **Files**: `core/src/styles/styles_service.rs`, `tools/scripts/toolbox/sass-docker.script.ts`, `docker/toolbox/Dockerfile`, `new:core/tests/styles_package_spec.rs`
+- **Files**: `core/src/styles/styles_service.rs`, `tools/scripts/toolbox/sass-docker.script.ts`, `docker/toolbox/Dockerfile`, `new:core/toolchain/dart-sass-linux-x64.json`, `new:core/tests/styles_package_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The styles service resolves Sass in this order: explicit YAMPDF_SASS_COMPILER, the pinned package-local native Dart Sass executable, then the repository development-only toolbox wrapper. A clean installed package therefore compiles SCSS/Sass without Bun, Node or Docker. The one toolbox image retains a pinned Dart Sass development path for repository checks and Node 18 packaging evidence, but is never a consumer dependency. Missing/invalid packaged Sass remains a stable COMPILE_FAILED diagnostic; the service does not silently pass SCSS/Sass through or fetch at runtime.
 - acceptance:
