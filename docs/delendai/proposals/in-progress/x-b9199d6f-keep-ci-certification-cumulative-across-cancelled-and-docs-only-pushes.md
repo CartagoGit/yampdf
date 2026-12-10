@@ -2,12 +2,16 @@
 id: x-b9199d6f
 title: "Keep CI certification cumulative across cancelled and docs-only pushes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T20:56:26.889Z
+last-transition-id: 11d8d322-3c5b-4625-a81e-761edc062f69
+last-correlation-id: 11d8d322-3c5b-4625-a81e-761edc062f69
+last-transition-from: ready
+last-transition-at: 2026-12-10T05:04:33.498Z
 ---
 
 # x-b9199d6f — Keep CI certification cumulative across cancelled and docs-only pushes
