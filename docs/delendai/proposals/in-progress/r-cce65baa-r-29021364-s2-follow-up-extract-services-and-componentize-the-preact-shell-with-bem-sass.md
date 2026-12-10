@@ -37,6 +37,7 @@ The review of r-29021364 S2 delegated these criteria here (follow-up), so the re
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/capabilities.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @a7bc782
 
 ## acceptance
 
