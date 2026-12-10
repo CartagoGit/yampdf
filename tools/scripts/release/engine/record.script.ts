@@ -17,7 +17,7 @@
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { manifestVersion } from './planner.service.ts';
+import { manifestVersion, readManifestVersion } from './planner.service.ts';
 import { git } from './git.helper.ts';
 
 const args = process.argv.slice(2);
@@ -56,17 +56,11 @@ if (ledger.lastRelease?.revision) {
 
 // The version each component carried at the tagged revision.
 const versions: Record<string, string> = {};
+const carriedVersions: Record<string, string> = {};
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable || !def.manifest || !def.versionField) continue;
 	versions[id] = manifestVersion(releaseRevision, def);
-}
-
-// The core version the bindings were certified against at that revision.
-let coreVersion = '';
-try {
-	coreVersion = manifestVersion(releaseRevision, registry.components.core!);
-} catch {
-	coreVersion = '';
+	carriedVersions[id] = readManifestVersion(readFileSync(join(ROOT, def.manifest), 'utf8'), def);
 }
 
 // Per-component history: what shipped, where, and what it was built on.
@@ -74,23 +68,22 @@ const components: Record<string, unknown> = { ...(ledger.components ?? {}) };
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable) continue;
 	const previous = (ledger.components?.[id] ?? {}) as Record<string, unknown>;
-	const releasedCommit = (() => {
-		try {
-			return git(['rev-list', '-n', '1', `${def.tagPrefix}${versions[id]}`]).trim();
-		} catch {
-			return releaseRevision;
-		}
-	})();
+	const componentTag = `${def.tagPrefix}${versions[id]}`;
+	const existing = git(['tag', '--list', componentTag]).trim();
+	const releasedCommit = existing ? git(['rev-list', '-n', '1', componentTag]).trim() : releaseRevision;
+	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
+	const core = registry.components.core;
+	const adoptedCoreVersion = core && def.dependsOn.includes('core') ? manifestVersion(releasedCommit, core) : null;
 	components[id] = {
 		releasedVersion: versions[id],
 		releasedCommit,
 		publishedVersion: (ledger.published?.[id] as string | undefined) ?? null,
-		...(def.dependsOn.includes('core') ? { adoptedCoreVersion: coreVersion } : {}),
+		...(adoptedCoreVersion ? { adoptedCoreVersion } : {}),
 		...(previous.publishedVersion ? { lastPublishedVersion: previous.publishedVersion } : {}),
 	};
 }
 
-ledger.versions = { ...versions, ...ledger.versions };
+ledger.versions = { ...ledger.versions, ...carriedVersions };
 ledger.published = ledger.published ?? {};
 ledger.components = components;
 ledger.lastRelease = { tag, revision: releaseRevision, versions };

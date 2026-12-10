@@ -110,16 +110,17 @@ export function manifestVersion(revision: string, def: ComponentDef, root?: Root
 	if (!def.manifest || !def.versionField) throw new Error(`${def.title}: no manifest/versionField`);
 	const raw = readFile(revision, def.manifest, root);
 	if (raw === null) throw new Error(`${def.title}: manifest not found at ${def.manifest}`);
+	return readManifestVersion(raw, def);
+}
+
+/** Parse the same version field in release objects and in prepared manifests. */
+export function readManifestVersion(raw: string, def: ComponentDef): string {
 	const field = def.versionField;
-	if (field.startsWith('package.')) {
-		const m = /^version\s*=\s*"([^"]+)"/m.exec(raw);
-		if (!m) throw new Error(`${def.manifest}: no package.version`);
-		return m[1]!;
-	}
-	if (field.startsWith('project.')) {
-		const m = /^version\s*=\s*"([^"]+)"/m.exec(raw);
-		if (!m) throw new Error(`${def.manifest}: no project.version`);
-		return m[1]!;
+	if (!field) throw new Error(`${def.title}: no versionField`);
+	if (field === 'package.version' || field === 'project.version') {
+		const match = /^version\s*=\s*"([^"]+)"/m.exec(raw);
+		if (!match) throw new Error(`${def.manifest}: no ${field}`);
+		return match[1]!;
 	}
 	const m = new RegExp(`"${field}"\\s*:\\s*"([^"]+)"`).exec(raw);
 	if (!m) throw new Error(`${def.manifest}: no "${field}"`);

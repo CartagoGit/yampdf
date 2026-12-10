@@ -23,24 +23,24 @@
   "components": {
     "core": {
       "releasedVersion": "0.1.1",
-      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429\n",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
       "publishedVersion": null
     },
     "ts": {
       "releasedVersion": "0.2.1",
-      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429\n",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.1.1"
     },
     "python": {
       "releasedVersion": "0.2.1",
-      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429\n",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.1.1"
     },
     "php": {
       "releasedVersion": "0.1.1",
-      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429\n",
+      "releasedCommit": "da1a602d748dfb3e15118150c816e2cfb578d429",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.1.1"
     }
