@@ -233,6 +233,7 @@ let zoom = 1;
 let fitMode: PdfFitMode = 'width';
 let activePage = 1;
 let viewerScrollFrame = 0;
+let viewerFocusScrollInFlight = false;
 let finalPdf: ArrayBuffer | null = null;
 let committedPublicationSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -271,6 +272,7 @@ const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
 const ZOOM_MIN = PDF_ZOOM_MIN, ZOOM_MAX = PDF_ZOOM_MAX;
 const LIVE_PREVIEW_DELAY_MS = 1000;
 const VIEWER_CRISP_DELAY_MS = 140;
+const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
@@ -1980,6 +1982,7 @@ function cancelPendingFinalRender(): void {
 	viewerRasterController?.abort();
 	viewerRasterController = null;
 	viewerRenderRevision++;
+	invalidateViewerResizeAnchor();
 	cancelViewerCrispRender();
 	runProjectionBtn.disabled = false;
 	renderBtn.disabled = false;
@@ -2006,6 +2009,7 @@ function cancelViewerCrispRender(): void {
 	viewerWindowTimer = null;
 }
 function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null, publicationId = ''): void {
+	invalidateViewerResizeAnchor();
 	cancelViewerCrispRender();
 	viewerRasterController?.abort();
 	viewerRasterController = null;
@@ -2386,6 +2390,51 @@ function applyViewerGeometry(): boolean {
 	renderFitMode();
 	return true;
 }
+interface ViewerScrollAnchor {
+	readonly page: number;
+	readonly offset: number;
+	readonly documentRevision: number;
+	readonly publicationId: string;
+}
+function captureViewerScrollAnchor(): ViewerScrollAnchor | null {
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${activePage}"]`);
+	if (!sheet) return null;
+	return {
+		page: activePage,
+		offset: sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top,
+		documentRevision: pdfDocumentRevision,
+		publicationId: pdfPublicationId,
+	};
+}
+function viewerScrollAnchorIsCurrent(anchor: ViewerScrollAnchor): boolean {
+	return lastPdf !== null
+		&& anchor.documentRevision === pdfDocumentRevision
+		&& anchor.publicationId === pdfPublicationId;
+}
+function restoreViewerScrollAnchor(anchor: ViewerScrollAnchor): boolean {
+	if (!viewerScrollAnchorIsCurrent(anchor) || anchor.page !== activePage) return false;
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${anchor.page}"]`);
+	if (!sheet) return false;
+	const shiftedOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
+	const adjustment = shiftedOffset - anchor.offset;
+	const restoredScrollTop = viewerEl.scrollTop + adjustment;
+	if (!Number.isFinite(restoredScrollTop)) return false;
+	viewerEl.scrollTo({ top: restoredScrollTop, behavior: 'auto' });
+	const restoredOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
+	return Math.abs(restoredOffset - anchor.offset) <= VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX;
+}
+function applyViewerGeometryWithScrollAnchor(anchor: ViewerScrollAnchor | null = captureViewerScrollAnchor()): ViewerScrollAnchor | null {
+	if (!applyViewerGeometry() || !anchor || !viewerScrollAnchorIsCurrent(anchor)) return null;
+	restoreViewerScrollAnchor(anchor);
+	return anchor;
+}
+let viewerResizeAnchor: ViewerScrollAnchor | null = null;
+let viewerResizeScheduleRevision = 0;
+function invalidateViewerResizeAnchor(): void {
+	viewerFocusScrollInFlight = false;
+	viewerResizeAnchor = null;
+	viewerResizeScheduleRevision++;
+}
 function reportViewerFailure(error: unknown): void {
 	setCodeState('previewBlocked', 'error');
 	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
@@ -2522,25 +2571,36 @@ function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	pagesEl.dataset.renderedPublicationId = prepared.publicationId;
 	return true;
 }
-async function renderViewer(): Promise<void> {
+async function renderViewer(anchor: ViewerScrollAnchor | null = null): Promise<void> {
 	const prepared = await prepareViewer();
-	if (prepared) publishPreparedViewer(prepared);
+	if (!prepared) return;
+	if (anchor && !viewerScrollAnchorIsCurrent(anchor)) return;
+	const completionAnchor = anchor ? captureViewerScrollAnchor() : null;
+	if (!publishPreparedViewer(prepared)) return;
+	if (completionAnchor) restoreViewerScrollAnchor(completionAnchor);
 }
-function scheduleViewerCrispRender(): void {
+function scheduleViewerCrispRender(
+	anchor: ViewerScrollAnchor | null = null,
+	onComplete?: () => void,
+	invalidateCurrentRender = true,
+): void {
+	if (!anchor) invalidateViewerResizeAnchor();
 	cancelViewerCrispRender();
-	viewerRenderRevision++;
-	const anchoredSheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${activePage}"]`);
-	const anchorOffset = anchoredSheet
-		? anchoredSheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top
-		: null;
-	if (!applyViewerGeometry()) return;
-	if (anchoredSheet && anchorOffset !== null) {
-		const shiftedOffset = anchoredSheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
-		viewerEl.scrollTop += shiftedOffset - anchorOffset;
+	if (invalidateCurrentRender) viewerRenderRevision++;
+	const geometryAnchor = applyViewerGeometryWithScrollAnchor(anchor ?? captureViewerScrollAnchor());
+	if (!geometryAnchor) {
+		onComplete?.();
+		return;
 	}
 	viewerCrispTimer = setTimeout(() => {
 		viewerCrispTimer = null;
-		void renderViewer().catch(reportViewerFailure);
+		if (!viewerScrollAnchorIsCurrent(geometryAnchor)) {
+			onComplete?.();
+			return;
+		}
+		void renderViewer(geometryAnchor)
+			.catch(reportViewerFailure)
+			.finally(() => onComplete?.());
 	}, VIEWER_CRISP_DELAY_MS);
 }
 async function bootstrapFinalSession(): Promise<void> {
@@ -2648,6 +2708,7 @@ function focusPage(pageNumber: number, smooth = true): void {
 	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
 	if (!sheet) return;
 	const target = Math.max(0, sheet.offsetTop - Math.max(0, viewerEl.clientHeight - sheet.offsetHeight) / 2);
+	viewerFocusScrollInFlight = smooth;
 	viewerEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
 	scheduleViewerWindowRender();
 }
@@ -2670,6 +2731,7 @@ pageJump.addEventListener('change', () => focusPage(Number(pageJump.value)));
 pageJump.addEventListener('keydown', (event) => {
 	if (event.key === 'Enter') focusPage(Number(pageJump.value));
 });
+viewerEl.addEventListener('scrollend', () => { viewerFocusScrollInFlight = false; });
 viewerEl.addEventListener('scroll', () => {
 	if (viewerScrollFrame) cancelAnimationFrame(viewerScrollFrame);
 	viewerScrollFrame = requestAnimationFrame(() => {
@@ -2700,12 +2762,24 @@ document.addEventListener('fullscreenchange', () => {
 	// Re-fit the visible pages immediately, then refresh their pixels.
 	setTimeout(scheduleViewerCrispRender, 60);
 });
-let viewerResizeTimer: ReturnType<typeof setTimeout> | null = null;
+document.getElementById('measurementRailToggle')?.addEventListener('click', () => {
+	viewerFocusScrollInFlight = false;
+	viewerResizeScheduleRevision++;
+	viewerResizeAnchor = lastPdf ? captureViewerScrollAnchor() : null;
+}, { capture: true });
 new ResizeObserver(() => {
-	if (!lastPdf) return;
-	applyViewerGeometry();
-	if (viewerResizeTimer) clearTimeout(viewerResizeTimer);
-	viewerResizeTimer = setTimeout(() => void renderViewer().catch(reportViewerFailure), 120);
+	if (!lastPdf || viewerFocusScrollInFlight) return;
+	const anchor = viewerResizeAnchor && viewerScrollAnchorIsCurrent(viewerResizeAnchor)
+		? viewerResizeAnchor
+		: captureViewerScrollAnchor();
+	if (!anchor) return;
+	viewerResizeAnchor = anchor;
+	const scheduleRevision = ++viewerResizeScheduleRevision;
+	scheduleViewerCrispRender(anchor, () => {
+		if (scheduleRevision === viewerResizeScheduleRevision && anchor === viewerResizeAnchor) {
+			viewerResizeAnchor = null;
+		}
+	}, false);
 }).observe(viewerEl);
 window.addEventListener('pagehide', () => void destroyPdfRenderCache());
 for (const a of [openPdf, downloadPdf]) {
