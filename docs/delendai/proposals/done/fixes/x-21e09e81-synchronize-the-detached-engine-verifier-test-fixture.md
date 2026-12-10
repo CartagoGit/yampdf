@@ -2,7 +2,7 @@
 id: x-21e09e81
 title: "Synchronize the detached engine verifier test fixture"
 kind: fix
-status: review
+status: done
 type: proposal
 track: ci
 date: 2026-12-10
@@ -29,7 +29,7 @@ On the security integration run 48667169287, the verifier parent completed befor
 - global_gate: none
 
 ### S1 — Wait for both child probe files before the test verifier exits
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/tests/engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: The detached child records PID and ownership then publishes a readiness directory before remaining alive as a pipe holder. The parent waits under the existing bounded production verification deadline, prints the approved version, and exits. Existing ownership, cache integrity and proc disappearance assertions remain.
