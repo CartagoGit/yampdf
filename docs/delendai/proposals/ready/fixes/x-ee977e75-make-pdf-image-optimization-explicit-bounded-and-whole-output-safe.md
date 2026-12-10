@@ -14,7 +14,7 @@ createdAt: 2026-12-09T21:04:14.464Z
 
 ## goal
 
-Expose one optional, source-compatible image optimization policy across render, renderBatch and repeat while retaining a deterministic library default, give the preview an explicit balanced choice, bound cumulative optimizer work and memory, and commit an optimized candidate only when the whole valid PDF is smaller and no less safe than the original.
+Expose one optional, source-compatible image optimization policy across render, renderBatch and repeat while retaining a deterministic lossless library default, give the preview explicit no-optimization, lossless and adjustable lossy choices, bound cumulative optimizer work and memory, and commit an optimized candidate only when the whole valid PDF is smaller and no less safe than the original.
 
 ## why
 
@@ -22,7 +22,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 ## why this design
 
-- The library default is `lossless`, not `balanced`: callers that do not opt in keep deterministic, source-compatible behavior without implicit color or quality loss. `none` remains available for exact serialization preservation and debugging.
+- The library default is `lossless`: callers that do not opt in keep deterministic, source-compatible behavior without implicit color or quality loss. `none` remains available for exact serialization preservation and debugging, while `lossy` requires an explicit quality percentage.
 - Whole-output comparison is the commit boundary. A smaller image stream is irrelevant when PDF dictionary/xref rewriting, duplicated resources or metadata makes the final file larger or less valid.
 - Cumulative image work is bounded once per document. Per-image limits alone miss pathological documents with many individually small images, and the estimated decoded/transient budget is described honestly instead of presented as an OS RSS guarantee.
 
@@ -30,12 +30,12 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 | Layer | Responsibility |
 |---|---|
-| Neutral policy | Optional `none | lossless | balanced` value, defaulted in Rust for every render surface and forwarded source-compatibly by bindings. |
+| Neutral policy | Optional `{ mode: none | lossless | lossy; qualityPercent?: 1..100 }`, defaulted to lossless in Rust for every render surface and forwarded source-compatibly by bindings. |
 | Optimizer session | One invocation owns image identity cache, image/pixel/estimated-byte counters and monotonic deadline for the whole PDF. |
 | Candidate gate | Re-encodes or deduplicates only under the selected policy, then validates page structure, geometry, resources, image roles, dimensions, masks and color requirements. |
 | Commit comparison | Saves and parses the candidate, compares whole input/output bytes and returns the original unless the candidate is strictly smaller and safe. |
 | Shared corpus | One generated/provenanced fixture set supplies QR/barcode, ICC, mask/transparency, color and mixed-version/filter cases to evidence, optimization and merge. |
-| Preview adapter | Explicitly selects `balanced`; it never changes the public binding default. |
+| Preview adapter | Explicitly selects one of `none`, `lossless` or `lossy` with `qualityPercent`; it never changes the public binding default. |
 
 ## non-goals
 
@@ -53,12 +53,12 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - **Status**: pending
 - **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/tests/job_contract_spec.rs`, `bindings/ts/src/index.ts`, `bindings/ts/test/contract.test.ts`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/src/functions.php`, `bindings/php/tests/contract.php`
 - **Gate**: e2e
-- **Decisions**: Add one optional neutral job field named imageOptimization with exactly none, lossless or balanced. Omission resolves deterministically to lossless inside the core; none preserves valid input serialization without image rewriting and balanced is always explicit. TypeScript exposes the union in every RenderFields path for render, renderBatch and repeat, while Python and PHP remain forwarding-compatible and prove the field reaches the worker without inventing divergent enums. Existing callers need no migration and receive PDF bytes exactly as before at the transport level.
+- **Decisions**: Add one optional neutral job field named imageOptimization. It accepts none, lossless or lossy. none performs no image candidate rewrite; lossless is the deterministic default for omitted configuration; lossy requires qualityPercent from 1 through 100 and records that fidelity loss is explicitly authorized. A normalized utility type is exported identically by TypeScript, Python and PHP bindings: TypeScript uses { mode: 'none' | 'lossless' | 'lossy'; qualityPercent?: number }, Python uses the same JSON object shape, and PHP forwards the same associative array. 100 means highest quality, not a mathematical no-loss guarantee; no-loss behavior is selected only by lossless. Existing calls need no migration and the worker rejects unknown/mistyped modes, an out-of-range percentage and a qualityPercent on a mode where it has no effect.
 - acceptance:
-  - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and balanced policy values validate consistently for render, renderBatch and repeat while unknown/mistyped values fail INVALID_INPUT."
-  - "`bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript forwards the optional field through render, renderBatch and callback/count repeat without changing existing calls."
-  - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default and explicit policy jobs preserve the existing byte/error API."
-  - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwarding is source-compatible and rejects no previously valid neutral job solely because imageOptimization is absent."
+  - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT."
+  - "`bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls."
+  - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API."
+  - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
   - "`bunx tsc --noEmit` exits 0."
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
@@ -66,13 +66,14 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 - **DependsOn**: [S1]
 - **Files**: `core/src/pdf/pdf_service.rs`, `core/src/pdf/image_dedup_service.rs`, `core/src/render/planner_service.rs`, `core/tests/render_image_dedup_spec.rs`, `new:core/tests/render_image_policy_spec.rs`
 - **Gate**: e2e
-- **Decisions**: The optimizer owns a budget shared by one rendered PDF: at most 256 image XObjects, 64 million cumulative decoded pixels and 256 MiB of estimated decoded/transient image bytes, with a 10-second monotonic wall deadline checked between candidates. Exceeding a budget skips the remaining candidate work deterministically and never fabricates partial evidence; it is an in-process operation budget, not an OS RSS sandbox. Each image identity graph is hashed once per optimizer invocation and cached by object identity. none performs no candidate rewrite; lossless permits only proven byte/image-equivalent transforms; balanced permits measured re-encoding only after explicit color, mask, transparency and fidelity gates. Every candidate is saved, parsed, inspected and compared to the original whole PDF: the output is returned only when it is strictly smaller and preserves page count/boxes, versions, resources, image roles, embedded dimensions, masks and required color semantics; otherwise the original bytes are returned. No repeated optimization of one PDF may escape the cumulative budget.
+- **Decisions**: The optimizer owns one cumulative budget and a normalized ImageOptimization policy. none performs no candidate rewrite; lossless permits only proven byte/image-equivalent transforms; lossy authorizes a measured re-encode at the caller's qualityPercent (1-100). Quality is mapped once at the optimizer boundary and never reinterpreted by a binding or Preview. Lossy candidates additionally carry a per-image fidelity result and must satisfy the declared minimum safety policy from the shared corpus before whole-PDF comparison. Each saved candidate is parsed and inspected; output is committed only when the whole PDF is strictly smaller and preserves page count/boxes, version, resources, image dimensions/roles, masks and required color semantics; otherwise original bytes are returned. The in-process budget remains at most 256 image XObjects, 64 million cumulative decoded pixels, 256 MiB estimated decoded/transient bytes and a 10-second monotonic deadline.
 - acceptance:
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves an accepted candidate is returned only when the whole valid PDF is smaller and a candidate with smaller streams but equal/larger whole output returns byte-identical input."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves none, lossless and balanced are deterministic for render, renderBatch and repeat while unsupported/malformed graphs retain the original PDF safely."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and monotonic deadline refusals stop work without changing output or leaking a partial document."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when deduplication runs before and after re-encoding."
-  - "`cd core && cargo test --release -- --test-threads=1` exits 0 with all existing PDF and render suites green."
+  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels."
+  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode."
+  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged."
+  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence."
+  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted."
+  - "`cd core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green."
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
@@ -86,16 +87,18 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
 
-### S4 — Make preview balanced policy explicit and preserve library defaults
+### S4 — Expose adjustable image optimization in Preview and preserve library defaults
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/03-api-contract.md`, `docs/quality.md`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `docs/planning/03-api-contract.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: The preview's generated neutral jobs explicitly set imageOptimization: balanced; omitted library calls remain lossless, and inline/separate Summary faithfully shows the chosen value without changing any required API argument. This slice consumes f-4f76e795 S2 evidence rather than creating a parallel evidence channel. It verifies viewer images, QR/barcodes, ICC/mask/transparency cases and whole-PDF byte ceilings with the shared corpus, while worker/public binding tests continue to prove the original deterministic default. Documentation states that balanced is a caller decision and never an implicit library default.
+- **Decisions**: The Preview's generated neutral jobs explicitly carry the selected ImageOptimization object while omitted library calls remain lossless. The options panel uses a translated segmented control for none, lossless and lossy; lossy alone reveals a 1-100 qualityPercent slider/number control with exact percentage, while none and lossless display their no-reencode/no-loss meaning. Changing the selection updates source state, reset/restore, session snapshot and all inline/separate Summary code from the same value. The Preview consumes f-4f76e795 image-evidence and the shared corpus, but never changes the public binding default. The UI must clearly say that quality 100 in lossy is highest JPEG quality, not a lossless promise; lossless is the only no-loss choice.
 - acceptance:
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves preview render, renderBatch and repeat jobs explicitly carry balanced while public library calls still omit the field and resolve to lossless."
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves every accepted preview output is no larger than the original whole PDF, retains page/byte/session identity and meets the corpus fidelity rules consumed from f-4f76e795 evidence."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves all server projection runtimes preserve the policy field in the neutral job and Summary source."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand/light/dark at 1280 by 640 and 390 by 844 and proves optimization controls, labels and percentage values fit without overlap, with reduced-motion and focus preserved."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves Preview render, renderBatch and repeat jobs carry the selected none/lossless/lossy object while omitted public library calls resolve to lossless."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 
 ## dependency graph
@@ -104,7 +107,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 graph LR
   S1["S1 neutral optional policy"] --> S2["S2 bounded whole-PDF optimizer"]
   S2 --> S3["S3 shared image/PDF corpus"]
-  S3 --> S4["S4 explicit preview balanced policy"]
+  S3 --> S4["S4 adjustable preview policy"]
   F4S2["f-4f76e795 S2 render evidence"] -. consumed, not duplicated .-> S4
   F458S8["f-458c2f99 S8 merge parity"] -. consumes shared corpus .-> S3
 ```
@@ -124,23 +127,26 @@ graph LR
 
 ## acceptance
 
-- `cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and balanced policy values validate consistently for render, renderBatch and repeat while unknown/mistyped values fail INVALID_INPUT.
-- `bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript forwards the optional field through render, renderBatch and callback/count repeat without changing existing calls.
-- `python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default and explicit policy jobs preserve the existing byte/error API.
-- `php bindings/php/tests/contract.php` exits 0 and proves PHP forwarding is source-compatible and rejects no previously valid neutral job solely because imageOptimization is absent.
+- `cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT.
+- `bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls.
+- `python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API.
+- `php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs.
 - `bunx tsc --noEmit` exits 0.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves an accepted candidate is returned only when the whole valid PDF is smaller and a candidate with smaller streams but equal/larger whole output returns byte-identical input.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves none, lossless and balanced are deterministic for render, renderBatch and repeat while unsupported/malformed graphs retain the original PDF safely.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and monotonic deadline refusals stop work without changing output or leaking a partial document.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when deduplication runs before and after re-encoding.
-- `cd core && cargo test --release -- --test-threads=1` exits 0 with all existing PDF and render suites green.
+- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels.
+- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode.
+- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged.
+- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence.
+- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted.
+- `cd core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green.
 - `bun tools/scripts/fixtures/image-corpus.script.ts --verify` exits 0 and proves every manifest fixture is reproducible, hash-stable, licensed/provenanced and generated inside the owned cache without network access.
 - `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions.
 - `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color.
 - `bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves preview render, renderBatch and repeat jobs explicitly carry balanced while public library calls still omit the field and resolve to lossless.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves every accepted preview output is no larger than the original whole PDF, retains page/byte/session identity and meets the corpus fidelity rules consumed from f-4f76e795 evidence.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves all server projection runtimes preserve the policy field in the neutral job and Summary source.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand/light/dark at 1280 by 640 and 390 by 844 and proves optimization controls, labels and percentage values fit without overlap, with reduced-motion and focus preserved.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves Preview render, renderBatch and repeat jobs carry the selected none/lossless/lossy object while omitted public library calls resolve to lossless.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 
 ## Ledger
