@@ -2,7 +2,7 @@
 id: x-21e09e81
 title: "Synchronize the detached engine verifier test fixture"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-10
