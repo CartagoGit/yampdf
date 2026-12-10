@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { DataWorkspaceComponent } from './data-workspace.component.tsx';
 import { SummaryWorkspaceComponent } from './summary-workspace.component.tsx';
 import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
+import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
 
 type EditorTab = 'html' | 'styles' | 'data' | 'templates' | 'options' | 'summary';
 const EDITOR_TABS: EditorTab[] = ['html', 'styles', 'data', 'templates', 'options', 'summary'];
@@ -60,6 +61,7 @@ export function EditorComponent() {
 					</div>
 				</div>
 				<div className="panel-actions editor-header-actions">
+					<OperationWorkspaceComponent />
 					<label className="template-selector-field">
 						<span className="template-selector-label" data-i18n="templateSelectorLabel">Template</span>
 						<span className="template-selector-shell">

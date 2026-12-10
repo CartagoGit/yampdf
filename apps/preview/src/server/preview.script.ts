@@ -11,13 +11,14 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
-import { nativeExecute, nativeInspect, NativeError, ensureNative } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute, nativeInspect, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 // Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
+import { previewCapabilityCatalog } from './capabilities.service.ts';
 import {
 	executeServerProjection,
 	ProjectionRuntimeError,
@@ -165,7 +166,6 @@ interface StagedSession {
 }
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
-	ensureNative(); // build the Rust core on demand (single deployable command)
 	let finalSession: FinalSessionSnapshot | null = null;
 	const stagedSessions = new Map<string, StagedSession>();
 	let latestStagedToken: string | null = null;
@@ -445,6 +445,10 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						: rel.endsWith('.icc') ? 'application/vnd.iccprofile'
 						: 'application/octet-stream';
 					return new Response(file, { headers: { 'content-type': type } });
+				}
+				if (url.pathname === '/api/capabilities') {
+					const catalog = await previewCapabilityCatalog(ROOT);
+					return json(catalog);
 				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();

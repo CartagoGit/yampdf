@@ -30,9 +30,9 @@ export function DataWorkspaceComponent() {
 						</div>
 						<label className="field data-runtime-field">
 							<span className="field-label" data-i18n="sdkLanguageLabel">Projection runtime</span>
-							<select id="sdkLang">
-								<optgroup id="sdkBackendGroup" label="Server SDKs"><option value="ts" data-icon-src="/assets/preview/icons/typescript.svg" data-i18n="sdkTypeScriptServer">TypeScript · Server</option><option value="js" data-icon-src="/assets/preview/icons/javascript.svg" data-i18n="sdkJavaScriptServer">JavaScript · Server</option><option value="php" data-icon-src="/assets/preview/icons/php.svg" data-i18n="sdkPhpServer">PHP · Server</option><option value="python" data-icon-src="/assets/preview/icons/python.svg" data-i18n="sdkPythonServer">Python · Server</option><option value="c" data-icon-src="/assets/preview/icons/c.svg" data-i18n="sdkCJob">C · Job/ABI</option></optgroup>
-								<optgroup id="sdkBrowserGroup" label="Client / local HTTP preview"><option value="web-ts" data-icon-src="/assets/preview/icons/typescript.svg" data-i18n="sdkTypeScriptClient">TypeScript · Client</option><option value="web-js" data-icon-src="/assets/preview/icons/javascript.svg" data-i18n="sdkJavaScriptClient">JavaScript · Client</option></optgroup>
+							<select id="sdkLang" disabled>
+								<optgroup id="sdkBackendGroup" label="Server SDKs" />
+								<optgroup id="sdkBrowserGroup" label="Client / local HTTP preview" />
 							</select>
 						</label>
 						<div className="projection-editors">
