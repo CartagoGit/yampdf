@@ -350,6 +350,14 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	const navigator = new CdpClient(target);
 	await navigator.ready();
 	navigator.fire('Runtime.enable');
+	await navigator.send('Emulation.setDeviceMetricsOverride', {
+		width,
+		height,
+		deviceScaleFactor: 1,
+		mobile: width <= 640,
+		screenWidth: width,
+		screenHeight: height,
+	});
 	navigator.fire('Runtime.evaluate', {
 		expression: `location.replace(${JSON.stringify(browserServer.url)}); true`,
 		returnByValue: true,
@@ -380,15 +388,165 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const checkpoint = (name) => { window.__browserStep = name; };
 		checkpoint('start');
 		const wait = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-		const waitFor = async (predicate, timeout = 15000) => {
+		const diagnosticCanvasState = () => [...document.querySelectorAll('#pages canvas')].map((canvas) => {
+			const sample = document.createElement('canvas');
+			sample.width = 24;
+			sample.height = 24;
+			const sampleContext = sample.getContext('2d');
+			sampleContext?.drawImage(canvas, 0, 0, sample.width, sample.height);
+			const pixels = sampleContext?.getImageData(0, 0, sample.width, sample.height).data;
+			let nonBlank = false;
+			if (pixels) {
+				for (let index = 0; index < pixels.length; index += 4) {
+					if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) {
+						nonBlank = true;
+						break;
+					}
+				}
+			}
+			return { width: canvas.width, height: canvas.height, nonBlank };
+		});
+		const scenarioDiagnostic = async (checkpointName) => {
+			let session = null;
+			let sessionError = null;
+			try {
+				const response = await fetch('/api/session', { cache: 'no-store' });
+				session = await response.json();
+			} catch (error) {
+				sessionError = String(error?.message ?? error);
+			}
+			const root = document.documentElement;
+			const pages = document.getElementById('pages');
+			const render = document.getElementById('render');
+			const rail = document.getElementById('measurementRail');
+			const railRect = rail?.getBoundingClientRect();
+			return {
+				checkpoint: checkpointName,
+				step: window.__browserStep,
+				publication: {
+					expectedTemplateId: root.dataset.expectedTemplateId || null,
+					expectedApplicationId: root.dataset.expectedTemplateApplicationId || null,
+					expectedPublicationToken: root.dataset.expectedPublicationToken || null,
+					committedPublicationId: root.dataset.committedPublicationId || null,
+					committedTemplateId: root.dataset.committedTemplateId || null,
+					committedApplicationId: root.dataset.committedTemplateApplicationId || null,
+					viewerPublicationId: pages?.dataset.pdfPublicationId || null,
+					renderedPublicationId: pages?.dataset.renderedPublicationId || null,
+					verification: window.__designPublicationVerification ?? null,
+				},
+				controls: {
+					templateId: document.getElementById('examples')?.value || null,
+					dataPresetOptions: [...(document.getElementById('repeatPreset')?.options ?? [])].map((option) => option.value),
+				},
+				measurements: {
+					state: document.getElementById('measurementState')?.textContent || null,
+					rows: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent?.trim() ?? ''),
+					final: window.__designFinalMeasurements ?? null,
+					draft: window.__designDraftMeasurements ?? null,
+				},
+				projection: {
+					runtime: document.getElementById('sdkLang')?.value || null,
+					state: document.getElementById('projectionValidation')?.className || null,
+					text: document.getElementById('projectionValidation')?.textContent || null,
+					runHidden: document.getElementById('runProjection')?.hidden ?? null,
+					runDisabled: document.getElementById('runProjection')?.disabled ?? null,
+					data: document.getElementById('repeatData')?.value || null,
+					template: document.getElementById('repeatTemplate')?.value || null,
+				},
+				render: {
+					disabled: render?.disabled,
+					busy: render?.classList.contains('is-busy') ?? null,
+					status: document.getElementById('status')?.textContent || null,
+					progressState: document.querySelector('.viewer-progress-border')?.dataset.state || null,
+				},
+				canvases: diagnosticCanvasState(),
+				session: {
+					revision: session?.revision ?? null,
+					generation: session?.generation ?? null,
+					error: sessionError,
+				},
+				rail: {
+					state: document.querySelector('.result-body')?.dataset.measurementRail || null,
+					ariaHidden: rail?.getAttribute('aria-hidden') || null,
+					ariaExpanded: document.getElementById('measurementRailToggle')?.getAttribute('aria-expanded') || null,
+					rect: railRect ? { left: railRect.left, top: railRect.top, right: railRect.right, bottom: railRect.bottom, width: railRect.width, height: railRect.height } : null,
+				},
+			};
+		};
+		const waitFor = async (predicate, timeout = 15000, checkpointName = 'predicate') => {
 			const deadline = Date.now() + timeout;
+			let value = null;
+			let lastError = null;
 			while (Date.now() < deadline) {
-				if (predicate()) return;
+				try {
+					value = await predicate();
+					if (value !== null && value !== false) return value;
+				} catch (error) {
+					lastError = String(error?.message ?? error);
+				}
 				await wait(25);
 			}
-			throw new Error('Page condition timed out');
+			const diagnostic = await scenarioDiagnostic(checkpointName);
+			throw new Error('Page condition timed out: ' + JSON.stringify({ diagnostic, lastError }, null, 2));
 		};
 		const byId = (id) => document.getElementById(id);
+		const readMeasurementRows = () => [...byId('measures').querySelectorAll('tr')]
+			.map((row) => row.textContent?.replace(/\s+/g, ' ').trim() ?? '');
+		const readCommittedPublication = async (expectedTemplateId, previousPublicationId = '') => {
+			const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+			if (!sessionResponse.ok) {
+				window.__designPublicationVerification = { failedChecks: ['session-http-' + sessionResponse.status] };
+				return null;
+			}
+			const session = await sessionResponse.json();
+			const generation = session.generation;
+			const root = document.documentElement;
+			const pages = byId('pages');
+			const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+			const expectedPublicationToken = root.dataset.expectedPublicationToken || '';
+			const checks = {
+				hasPdf: session.hasPdf === true,
+				hasGeneration: Boolean(generation),
+				hasPages: Boolean(pages),
+				hasExpectedTemplate: Boolean(expectedTemplateId),
+				hasExpectedApplication: Boolean(expectedApplicationId),
+				hasExpectedToken: Boolean(expectedPublicationToken),
+				publicationChanged: Boolean(generation) && generation.publicationId !== previousPublicationId,
+				revision: Boolean(generation) && session.revision === generation.generationRevision,
+				expectedTemplate: Boolean(generation) && generation.templateId === expectedTemplateId && root.dataset.expectedTemplateId === expectedTemplateId,
+				committedTemplate: Boolean(generation) && generation.templateId === root.dataset.committedTemplateId,
+				applicationIntent: Boolean(generation) && generation.applicationIntentId === expectedApplicationId
+					&& generation.applicationIntentId === root.dataset.committedTemplateApplicationId,
+				publicationToken: Boolean(generation) && generation.publicationIndependentToken === expectedPublicationToken
+					&& generation.publicationIndependentToken === root.dataset.committedPublicationToken,
+				publicationId: Boolean(generation) && generation.publicationId === root.dataset.committedPublicationId
+					&& generation.publicationId === pages?.dataset.pdfPublicationId
+					&& generation.publicationId === pages?.dataset.renderedPublicationId,
+				byteLength: Boolean(generation) && generation.byteLength === Number(root.dataset.committedPdfByteLength),
+				pageCount: Boolean(generation) && generation.finalPageCount === Number(root.dataset.committedPdfPageCount)
+					&& generation.finalPageCount === session.info?.pages,
+			};
+			const failedChecks = Object.entries(checks).filter(([, passed]) => !passed).map(([name]) => name);
+			window.__designPublicationVerification = { checks, failedChecks };
+			if (failedChecks.length) return null;
+			const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+			const pdf = pdfResponse.ok ? await pdfResponse.arrayBuffer() : null;
+			const pdfPublicationId = pdfResponse.headers.get('x-yampdf-publication-id');
+			const pdfSha256 = pdfResponse.headers.get('x-yampdf-pdf-sha256');
+			const digest = pdf ? [...new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))]
+				.map((byte) => byte.toString(16).padStart(2, '0')).join('') : null;
+			const pdfChecks = {
+				httpOk: pdfResponse.ok,
+				byteLength: pdf?.byteLength === generation.byteLength,
+				publicationHeader: pdfPublicationId === generation.publicationId,
+				digestHeader: pdfSha256 === generation.pdfSha256,
+				digest: digest === generation.pdfSha256,
+			};
+			const pdfFailedChecks = Object.entries(pdfChecks).filter(([, passed]) => !passed).map(([name]) => 'pdf-' + name);
+			window.__designPublicationVerification = { checks, failedChecks: pdfFailedChecks, pdfChecks, pdfPublicationId, pdfSha256, digest };
+			if (pdfFailedChecks.length || !pdf) return null;
+			return { session, generation, pdfBytes: pdf.byteLength };
+		};
 		const click = (id) => byId(id).click();
 		const setValue = (id, value) => {
 			const input = byId(id);
@@ -626,20 +784,40 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const validDataJson = '[{"name":"Viewport"}]';
 		const validProjectionSource = "return { html: '<main>Viewport projected</main>' };";
 		setValue('repeatData', '{');
-		await wait(750);
+		await waitFor(() => byId('projectionValidation').classList.contains('error'), 5000, 'invalid-projection-blocked');
 		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
 			&& byId('projectionValidation').classList.contains('error');
+		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
 		setValue('repeatData', validDataJson);
+		setValue('repeatTemplate', validProjectionSource);
 		setSelect('sdkLang', 'web-ts');
-		await wait(650);
-		await waitFor(() => draftProjectionCalls > 0, 5000);
+		await waitFor(() => {
+			const pages = byId('pages');
+			const publicationId = pages.dataset.pdfPublicationId || '';
+			return draftProjectionCalls > 0
+				&& byId('projectionValidation').classList.contains('valid')
+				&& publicationId.startsWith('draft:')
+				&& publicationId !== browserDraftBefore
+				&& pages.dataset.renderedPublicationId === publicationId
+				&& Boolean(pages.querySelector('canvas'));
+		}, 15000, 'browser-draft-publication');
 		const browserProjectionAutoRuns = draftProjectionCalls > 0;
 		setSelect('sdkLang', 'ts');
 		setValue('repeatTemplate', validProjectionSource);
-		await waitFor(() => !byId('runProjection').hidden && byId('projectionValidation').classList.contains('valid'), 5000);
+		await waitFor(() => !byId('runProjection').hidden && byId('projectionValidation').classList.contains('valid'), 15000, 'server-projection-validation');
 		const serverCallsBefore = serverProjectionCalls;
+		const serverDraftBefore = byId('pages').dataset.pdfPublicationId || '';
 		click('runProjection');
-		await waitFor(() => serverProjectionCalls > serverCallsBefore && !byId('runProjection').disabled, 10000);
+		await waitFor(() => {
+			const pages = byId('pages');
+			const publicationId = pages.dataset.pdfPublicationId || '';
+			return serverProjectionCalls > serverCallsBefore
+				&& !byId('runProjection').disabled
+				&& publicationId.startsWith('draft:')
+				&& publicationId !== serverDraftBefore
+				&& pages.dataset.renderedPublicationId === publicationId
+				&& Boolean(pages.querySelector('canvas'));
+		}, 15000, 'server-draft-publication');
 		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
 
 		checkpoint('template');
@@ -702,8 +880,17 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& Number(templateModalSnapshot.count) > 0
 			&& templateModalSnapshot.runtime.includes(templateSnapshot.runtime);
 		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
+		const publicationBeforeTemplateLoad = document.documentElement.dataset.committedPublicationId || '';
+		const tokenBeforeTemplateLoad = document.documentElement.dataset.expectedPublicationToken || '';
 		click('templateLoad');
-		await wait(60);
+		await waitFor(async () => {
+			const root = document.documentElement;
+			const expectedTemplateId = root.dataset.expectedTemplateId || '';
+			const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+			const expectedToken = root.dataset.expectedPublicationToken || '';
+			if (!expectedTemplateId || !expectedApplicationId || expectedToken === tokenBeforeTemplateLoad) return null;
+			return readCommittedPublication(expectedTemplateId, publicationBeforeTemplateLoad);
+		}, 60000, 'template-load-publication');
 		const templateRestoredSnapshot = {
 			data: byId('repeatData').value,
 			projection: byId('repeatTemplate').value,
@@ -749,11 +936,35 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('editorTabData');
 		await wait(30);
 		const activeTemplateId = byId('examples').value;
+		const publicationTokenBeforeNeutralTemplate = document.documentElement.dataset.expectedPublicationToken || '';
 		setSelect('examples', '');
-		await waitFor(() => byId('repeatPreset').options.length >= 6, 5000);
+		await waitFor(() => {
+			const root = document.documentElement;
+			return byId('examples').value === ''
+				&& byId('repeatPreset').options.length >= 6
+				&& root.dataset.expectedTemplateId === ''
+				&& root.dataset.expectedTemplateApplicationId === ''
+				&& Boolean(root.dataset.expectedPublicationToken)
+				&& root.dataset.expectedPublicationToken !== publicationTokenBeforeNeutralTemplate;
+		}, 15000, 'neutral-template-application');
 		const dataAllForUndefined = byId('repeatPreset').options.length >= 6;
+		const templatePublicationBefore = document.documentElement.dataset.committedPublicationId || '';
+		const templateApplicationTokenBefore = document.documentElement.dataset.expectedPublicationToken || '';
 		setSelect('examples', activeTemplateId);
-		await waitFor(() => !byId('render').disabled && byId('repeatPreset').options.length === 1, 10000);
+		const appliedTemplatePublication = await waitFor(async () => {
+			const root = document.documentElement;
+			const expectedTemplateId = root.dataset.expectedTemplateId || '';
+			const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+			const expectedToken = root.dataset.expectedPublicationToken || '';
+			if (!expectedTemplateId || !expectedApplicationId || expectedToken === templateApplicationTokenBefore) return null;
+			const publication = await readCommittedPublication(expectedTemplateId, templatePublicationBefore);
+			return publication && byId('repeatPreset').options.length === 1
+				&& !byId('render').classList.contains('is-busy')
+				&& !byId('openPdf').classList.contains('disabled')
+				&& !byId('downloadPdf').classList.contains('disabled')
+				? publication
+				: null;
+		}, 60000, 'template-application-publication');
 
 		setChecked('repeatEnabled', true);
 		const dataSelectorRect = byId('repeatPreset').closest('.dd').getBoundingClientRect();
@@ -864,14 +1075,20 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		click('dataCancel');
 		checkpoint('render');
 
-		const finalRenderCallsBefore = finalRenderCalls;
+		const publicationBeforeFinalRender = document.documentElement.dataset.committedPublicationId || '';
+		const finalExpectedTemplateId = document.documentElement.dataset.expectedTemplateId || '';
 		click('render');
-		await waitFor(() => finalRenderCalls > finalRenderCallsBefore
-			&& !byId('render').classList.contains('is-busy')
-			&& !byId('openPdf').classList.contains('disabled')
-			&& !byId('downloadPdf').classList.contains('disabled')
-			&& !byId('measurementState').hidden
-			&& document.querySelector('#pages canvas'));
+		const finalPublication = await waitFor(async () => {
+			const publication = await readCommittedPublication(finalExpectedTemplateId, publicationBeforeFinalRender);
+			return publication
+				&& !byId('render').classList.contains('is-busy')
+				&& !byId('openPdf').classList.contains('disabled')
+				&& !byId('downloadPdf').classList.contains('disabled')
+				&& !byId('measurementState').hidden
+				&& Boolean(byId('pages').querySelector('canvas'))
+				? publication
+				: null;
+		}, 60000, 'final-render-publication');
 		const inspect = await fetch('/api/inspect').then((response) => response.json());
 		const canvas = document.querySelector('#pages canvas');
 		const frameBefore = byId('viewer').getBoundingClientRect();
@@ -999,22 +1216,81 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& measurementRail.tabIndex === -1;
 			measurementRailFocusRetained &&= document.activeElement === measurementRailToggle;
 		}
-		const finalRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		const finalRows = readMeasurementRows();
+		const finalGenerationSnapshot = structuredClone(finalPublication.generation);
+		const finalSessionInfoSnapshot = structuredClone(finalPublication.session.info);
+		const finalCss = byId('css').value;
+		const finalMeasurementSnapshot = {
+			state: byId('measurementState').textContent,
+			rows: finalRows,
+			publicationId: finalGenerationSnapshot.publicationId,
+			templateId: finalGenerationSnapshot.templateId,
+			applicationIntentId: finalGenerationSnapshot.applicationIntentId,
+			generationRevision: finalGenerationSnapshot.generationRevision,
+			byteLength: finalGenerationSnapshot.byteLength,
+			boxesMm: structuredClone(finalSessionInfoSnapshot.boxesMm),
+		};
+		window.__designFinalMeasurements = finalMeasurementSnapshot;
 		setValue('css', 'main{color:#2E6FD8}');
-		await wait(1300);
-		const draftLabel = byId('measurementState').textContent;
-		const draftRows = [...byId('measures').querySelectorAll('tr')].map((row) => row.innerText);
+		const draftMeasurementSnapshot = await waitFor(async () => {
+			const publication = await readCommittedPublication(finalExpectedTemplateId);
+			if (!publication || byId('css').value === finalCss) return null;
+			const rows = readMeasurementRows();
+			const snapshot = {
+				state: byId('measurementState').textContent,
+				rows,
+				css: byId('css').value,
+				viewerPublicationId: byId('pages').dataset.pdfPublicationId || null,
+				renderedPublicationId: byId('pages').dataset.renderedPublicationId || null,
+				publicationId: publication.generation.publicationId,
+				templateId: publication.generation.templateId,
+				applicationIntentId: publication.generation.applicationIntentId,
+				generationRevision: publication.generation.generationRevision,
+				byteLength: publication.generation.byteLength,
+				boxesMm: structuredClone(publication.session.info.boxesMm),
+			};
+			window.__designDraftMeasurements = snapshot;
+			if (JSON.stringify(rows) !== JSON.stringify(finalRows)
+				|| JSON.stringify(publication.generation) !== JSON.stringify(finalGenerationSnapshot)
+				|| JSON.stringify(publication.session.info) !== JSON.stringify(finalSessionInfoSnapshot)
+				|| publication.generation.publicationId !== finalMeasurementSnapshot.publicationId
+				|| publication.generation.applicationIntentId !== finalMeasurementSnapshot.applicationIntentId) return null;
+			return snapshot;
+		}, 15000, 'draft-measurement-previous-final');
+		const draftLabel = draftMeasurementSnapshot.state;
+		const draftRows = draftMeasurementSnapshot.rows;
+		const draftMatchesFinal = JSON.stringify(draftRows) === JSON.stringify(finalRows)
+			&& JSON.stringify(draftMeasurementSnapshot.boxesMm) === JSON.stringify(finalMeasurementSnapshot.boxesMm)
+			&& draftMeasurementSnapshot.publicationId === finalMeasurementSnapshot.publicationId
+			&& draftMeasurementSnapshot.applicationIntentId === finalMeasurementSnapshot.applicationIntentId
+			&& draftMeasurementSnapshot.generationRevision === finalMeasurementSnapshot.generationRevision
+			&& draftMeasurementSnapshot.byteLength === finalMeasurementSnapshot.byteLength;
 		const finalExportReady = !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
 		const exportControlsMirrorSession = finalExportReady;
-		const inlinePdf = await fetch('/api/pdf');
-		const downloadPdf = await fetch('/api/pdf?download=1');
-		const inlineBytes = new Uint8Array(await inlinePdf.arrayBuffer());
-		const downloadBytes = new Uint8Array(await downloadPdf.arrayBuffer());
+		const [inlinePdf, downloadPdf] = await Promise.all([
+			fetch('/api/pdf', { cache: 'no-store' }),
+			fetch('/api/pdf?download=1', { cache: 'no-store' }),
+		]);
+		const [inlineBuffer, downloadBuffer] = await Promise.all([inlinePdf.arrayBuffer(), downloadPdf.arrayBuffer()]);
+		const inlineBytes = new Uint8Array(inlineBuffer);
+		const downloadBytes = new Uint8Array(downloadBuffer);
+		let exportBytesIdentical = inlineBytes.length === downloadBytes.length;
+		for (let index = 0; exportBytesIdentical && index < inlineBytes.length; index++) {
+			exportBytesIdentical = inlineBytes[index] === downloadBytes[index];
+		}
+		const inlineDigest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', inlineBuffer))]
+			.map((byte) => byte.toString(16).padStart(2, '0')).join('');
 		const finalExportBytesValid = inlinePdf.status === 200 && downloadPdf.status === 200
 			&& inlineBytes.length > 4 && downloadBytes.length > 4
 			&& String.fromCharCode(...inlineBytes.slice(0, 4)) === '%PDF'
 			&& String.fromCharCode(...downloadBytes.slice(0, 4)) === '%PDF'
+			&& inlineBytes.length === finalPublication.pdfBytes
+			&& downloadBytes.length === finalPublication.pdfBytes
+			&& inlinePdf.headers.get('x-yampdf-publication-id') === finalMeasurementSnapshot.publicationId
+			&& downloadPdf.headers.get('x-yampdf-publication-id') === finalMeasurementSnapshot.publicationId
+			&& inlineDigest === finalGenerationSnapshot.pdfSha256
+			&& exportBytesIdentical
 			&& downloadPdf.headers.get('content-disposition')?.includes('attachment') === true;
 		const browserFetch = window.fetch.bind(window);
 		let simulatedProjectionCalls = 0;
@@ -1030,10 +1306,21 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			return browserFetch(input, init);
 		};
 		click('render');
-		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 10000);
+		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 15000, 'projection-failure-complete');
 		window.fetch = browserFetch;
+		const previousFinalAfterProjectionFailure = await waitFor(async () => {
+			const publication = await readCommittedPublication(finalExpectedTemplateId);
+			if (!publication) return null;
+			return JSON.stringify(publication.generation) === JSON.stringify(finalGenerationSnapshot)
+				&& JSON.stringify(publication.session.info) === JSON.stringify(finalSessionInfoSnapshot)
+				&& JSON.stringify(readMeasurementRows()) === JSON.stringify(finalRows)
+				? publication
+				: null;
+		}, 15000, 'projection-failure-previous-final');
 		const projectionFailureExportReady = !byId('openPdf').classList.contains('disabled')
 			&& !byId('downloadPdf').classList.contains('disabled');
+		const projectionFailurePreservesFinal = previousFinalAfterProjectionFailure.generation.publicationId === finalMeasurementSnapshot.publicationId
+			&& previousFinalAfterProjectionFailure.pdfBytes === finalPublication.pdfBytes;
 		captureStates();
 		await wait(30);
 		captureStates();
@@ -1203,10 +1490,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			finalRows,
 			draftLabel,
 			draftRows,
+			finalMeasurementSnapshot,
+			draftMeasurementSnapshot,
 			finalExportReady,
 			finalExportBytesValid,
 			projectionFailureExportReady,
-			draftMatchesFinal: JSON.stringify(finalRows) === JSON.stringify(draftRows),
+			projectionFailurePreservesFinal,
+			draftMatchesFinal,
 		};
 	})()).then(
 		(result) => { window.__browserScenario = { state: 'done', result }; },
@@ -1310,6 +1600,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				finalExportReady: true,
 				finalExportBytesValid: true,
 				projectionFailureExportReady: true,
+				projectionFailurePreservesFinal: true,
 				draftMatchesFinal: true,
 			};
 			for (const [key, expected] of Object.entries(requiredState)) {
@@ -1347,15 +1638,31 @@ describe('browser acceptance at 1440px and 390px', () => {
 				const command = document.getElementById('measurementRailToggle');
 				const viewer = document.querySelector('.viewer-workspace');
 				const baselineWidth = viewer.getBoundingClientRect().width;
-				const commitLayout = () => new Promise((resolve) => setTimeout(resolve, 80));
+				const settleLayout = async (predicate) => {
+					let previousWidth = null;
+					let stableFrames = 0;
+					for (let frame = 0; frame < 60; frame++) {
+						await new Promise((resolve) => requestAnimationFrame(resolve));
+						const width = viewer.getBoundingClientRect().width;
+						if (predicate(width) && previousWidth !== null && Math.abs(width - previousWidth) < 0.1) stableFrames++;
+						else stableFrames = 0;
+						previousWidth = width;
+						if (stableFrames >= 2) return width;
+					}
+					return viewer.getBoundingClientRect().width;
+				};
 				command.focus({ preventScroll: true });
 				command.click();
-				await commitLayout();
+				const expandedWidth = await settleLayout((width) => body.dataset.measurementRail === 'expanded'
+					&& command.getAttribute('aria-expanded') === 'true'
+					&& rail.getAttribute('aria-hidden') === 'false'
+					&& (innerWidth <= 640 || width < baselineWidth + 0.1));
 				const expandedFocus = document.activeElement === command;
-				const expandedWidth = viewer.getBoundingClientRect().width;
 				command.click();
-				await commitLayout();
-				const restoredWidth = viewer.getBoundingClientRect().width;
+				const restoredWidth = await settleLayout((width) => body.dataset.measurementRail === 'collapsed'
+					&& command.getAttribute('aria-expanded') === 'false'
+					&& rail.getAttribute('aria-hidden') === 'true'
+					&& Math.abs(width - baselineWidth) <= 1);
 				return {
 					transitionSafe: [body, rail, command].every((element) =>
 						getComputedStyle(element).transitionDuration.split(',').every((duration) => Number.parseFloat(duration) <= .001)),

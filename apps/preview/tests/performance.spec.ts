@@ -197,10 +197,27 @@ const SEMANTIC_BROWSER_HELPERS = `
     const generation = session.generation;
     const expectedToken = root.dataset.expectedPublicationToken || '';
     const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+    const jobDocuments = Array.isArray(session.job?.documents) ? session.job.documents : [];
     const state = {
       expectedTemplateId,
       expectedApplicationId,
       committedPublicationId: root.dataset.committedPublicationId || '',
+      job: {
+        operation: session.job?.operation || null,
+        size: session.job?.size ?? null,
+        htmlLength: typeof session.job?.html === 'string' ? session.job.html.length : null,
+        htmlStart: typeof session.job?.html === 'string' ? session.job.html.slice(0, 120) : null,
+        styleLengths: Array.isArray(session.job?.styles)
+          ? session.job.styles.map((style) => typeof style?.content === 'string' ? style.content.length : null)
+          : [],
+        documentCount: jobDocuments.length,
+        documents: jobDocuments.map((document) => ({
+          operation: document?.operation || null,
+          size: document?.size ?? null,
+          htmlLength: typeof document?.html === 'string' ? document.html.length : null,
+          htmlStart: typeof document?.html === 'string' ? document.html.slice(0, 120) : null,
+        })),
+      },
       committedTemplateId: root.dataset.committedTemplateId || '',
       committedApplicationId: root.dataset.committedTemplateApplicationId || '',
       viewerPublicationId: pages?.dataset.pdfPublicationId || '',
