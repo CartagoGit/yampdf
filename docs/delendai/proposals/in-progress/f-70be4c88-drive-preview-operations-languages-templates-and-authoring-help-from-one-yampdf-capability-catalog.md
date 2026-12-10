@@ -49,14 +49,17 @@ A versioned capability catalog built from the core contract plus binding package
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:bindings/capability.schema.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
+- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:bindings/capability.schema.json`, `new:bindings/c/capability.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
 - **Gate**: e2e
-- **Decisions**: Each binding owns its language-specific descriptor beside its implementation. A compiler validates descriptors against package exports and the S1 operation catalog, then emits one deterministic preview-consumable artifact. A new supported language is a binding descriptor plus implementation, never a Preview edit.
+- **Decisions**: Each binding owns its language-specific descriptor beside its implementation. The reusable compiler lives under libs/capabilities and validates descriptors against package exports and the S1 operation catalog, then emits one deterministic catalog. The tools script is only a CLI wrapper for check/output commands; apps/preview imports the libs compiler/service later and never imports tools. A new supported language is a binding descriptor plus implementation, never a Preview edit.
 - acceptance:
   - "`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a synthetic new binding folder with one valid capability.json appears automatically with its language, entrypoint, setup and export names without editing a central language list."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a descriptor that names a missing exported SDK function, unsupported operation or undeclared language MIME/text mode fails with the exact binding and field."
   - "`bun run validate` exits 0 and every checked-in binding is represented exactly once."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
+- criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
+- ledger: {"activeMs":470626,"agent":"mai-code-2","at":"2026-12-10T14:12:12.626Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation","wallMs":470626}
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
