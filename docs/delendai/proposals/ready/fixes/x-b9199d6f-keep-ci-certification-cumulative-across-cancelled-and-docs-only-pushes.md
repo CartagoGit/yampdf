@@ -63,12 +63,14 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
-- **Decisions**: The workflow loads the latest complete certification record per surface before classifying the effective diff, includes all commits from the retained SHA through HEAD, and writes a new append-only record only after the same-run aggregate confirms every selected surface succeeded. Cancellation remains legal, but cancellation cannot advance or erase certification. A retained record may be unavailable only when the workflow reruns the complete selected set; missing record access therefore produces conservative selection, never a green shortcut. The workflow audit uses synthetic job/workflow fixtures and negative mutations to prove selected, cancelled and skipped jobs remain distinguishable.
+- **Decisions**: The workflow loads the latest complete certification record per surface before classifying the effective diff, includes all commits from the retained SHA through HEAD, and writes a new append-only record only after the same-run aggregate confirms every selected surface succeeded. Cancellation remains legal, but cancellation cannot advance or erase certification. A retained record may be unavailable only when the workflow reruns the complete selected set; missing record access therefore produces conservative selection, never a green shortcut. The workflow audit uses synthetic job/workflow fixtures and negative mutations to prove selected, cancelled and skipped jobs remain distinguishable. Runtime readiness is part of that same workflow contract: the one `yampdf-toolbox` image is built in `preview-suite` before any preview test command that can execute server projections, including the existing `bun test apps/preview/tests/` suite. The audit proves both step order and a negative mutation that removes the build step; that mutation must fail and name `preview-suite` so a fresh runner cannot report an apparently green preview suite without the required server-projection runtime.
 - acceptance:
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and reports cumulative certification inputs, selected-surface coverage and exact-SHA retention for `.github/workflows/pr.yml`."
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario cancelled-functional-then-docs exits 0 and proves the docs-only HEAD refuses green until the earlier functional diff's selected jobs have passed for the effective tree."
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario complete-functional-then-docs exits 0 and proves the docs-only HEAD may reuse only an ancestor-complete certification for the unchanged selected surface and records its own SHA as cumulative evidence."
   - "`bun tools/scripts/ci/workflows.script.ts` Scenario missing-record exits 1 with a named conservative-selection diagnostic instead of accepting skipped functional jobs."
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and proves the `preview-suite` runs `bun run toolbox build` before any `bun test apps/preview/tests/` command that may execute server projections."
+  - "`bun tools/scripts/ci/workflows.script.ts` exits 1 after a negative mutation removes that build step, and the diagnostic names `preview-suite` and the missing `bun run toolbox build` readiness requirement."
   - "`bun run validate` exits 0."
 
 ### S3 — Document the cumulative branch-certification contract
@@ -113,6 +115,8 @@ graph LR
 - `bun tools/scripts/ci/workflows.script.ts` Scenario cancelled-functional-then-docs exits 0 and proves the docs-only HEAD refuses green until the earlier functional diff's selected jobs have passed for the effective tree.
 - `bun tools/scripts/ci/workflows.script.ts` Scenario complete-functional-then-docs exits 0 and proves the docs-only HEAD may reuse only an ancestor-complete certification for the unchanged selected surface and records its own SHA as cumulative evidence.
 - `bun tools/scripts/ci/workflows.script.ts` Scenario missing-record exits 1 with a named conservative-selection diagnostic instead of accepting skipped functional jobs.
+- `bun tools/scripts/ci/workflows.script.ts` exits 0 and proves the `preview-suite` runs `bun run toolbox build` before any `bun test apps/preview/tests/` command that may execute server projections.
+- `bun tools/scripts/ci/workflows.script.ts` exits 1 after a negative mutation removes that build step, and the diagnostic names `preview-suite` and the missing `bun run toolbox build` readiness requirement.
 - `bun run validate` exits 0.
 - `bun run validate` exits 0 and verifies the CI documentation names the retained per-surface SHA, cumulative diff rule, cancelled-run refusal and conservative missing-record behavior.
 - `bun tools/scripts/ci/workflows.script.ts` exits 0 after the documentation update.
