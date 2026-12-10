@@ -171,7 +171,9 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('zoom and render state retain preserved PDF bytes and explicit revision gates', () => {
 		expect(app).toContain('ZOOM_MIN');
 		expect(app).toContain('ZOOM_MAX');
-		expect(app).toContain('lastPdf.slice(0)');
+		expect(app).toContain('sourcePdf.slice(0)');
+		expect(app).toContain('pdf: pdf.slice(0)');
+		expect(app).toContain('prepared.pdf.slice(0)');
 		expect(app).toContain('documentRevision !== pdfDocumentRevision');
 		expect(app).toContain('renderRevision !== viewerRenderRevision');
 	});
