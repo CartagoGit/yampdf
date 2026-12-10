@@ -13,6 +13,13 @@ pure PDF operations never launch the HTML engine.
 
 Both foreign-language suites: `bun tools/scripts/bindings/test-bindings.script.ts`.
 
+Every binding capability is declared beside its implementation in `capability.json`.
+`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` discovers
+those descriptors, validates operation exports against their real source and emits
+one deterministic catalog for consumers such as the Preview. Add a new language
+through a binding descriptor and implementation; do not add it to Preview-local
+operation or language arrays.
+
 Shared rules (all bindings):
 - Host callbacks (`repeat` data+template) run in the CALLER's runtime and are
   expanded to `renderBatch` before the transport — functions never cross it.

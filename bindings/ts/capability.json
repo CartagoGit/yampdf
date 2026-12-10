@@ -1,0 +1,24 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "ts",
+  "exportSyntax": "typescript",
+  "exportPattern": "export\\s+(?:async\\s+)?function\\s+{{export}}\\b",
+  "exportSource": "src/index.ts",
+  "languages": [
+    { "id": "ts", "title": "TypeScript", "entrypoint": "index.ts", "fileExtension": "ts", "transport": "server", "setup": ["npm install yampdf"] },
+    { "id": "js", "title": "JavaScript", "entrypoint": "index.mjs", "fileExtension": "mjs", "transport": "server", "setup": ["npm install yampdf"] },
+    { "id": "web-ts", "title": "TypeScript preview client", "entrypoint": "browser.ts", "fileExtension": "ts", "transport": "local-http", "setup": ["Run bun run preview; this is the local HTTP client, not a browser SDK."] },
+    { "id": "web-js", "title": "JavaScript preview client", "entrypoint": "browser.mjs", "fileExtension": "mjs", "transport": "local-http", "setup": ["Run bun run preview; this is the local HTTP client, not a browser SDK."] }
+  ],
+  "operations": {
+    "render": "render",
+    "renderBatch": "renderBatch",
+    "repeat": "repeat",
+    "merge": "merge",
+    "split": "split",
+    "inspect": "inspect",
+    "compose": "compose",
+    "save": "save"
+  }
+}
