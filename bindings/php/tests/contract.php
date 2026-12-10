@@ -196,6 +196,68 @@ $labelPath = $dir . '/label.pdf';
 save($labelPdf, $labelPath);
 check(substr($labelPdf, 0, 5) === '%PDF-', 'render returns real PDF bytes');
 
+$optimizationPolicies = [
+    null,
+    ['mode' => 'none'],
+    ['mode' => 'lossless'],
+    ['mode' => 'lossy', 'qualityPercent' => 1],
+    ['mode' => 'lossy', 'qualityPercent' => 50],
+    ['mode' => 'lossy', 'qualityPercent' => 100],
+];
+foreach ($optimizationPolicies as $index => $policy) {
+    $source = ['html' => '<p>optimized</p>', 'size' => 'A5'];
+    if ($policy !== null) {
+        $source['imageOptimization'] = $policy;
+    }
+    $results = [
+        'render' => render($source, $client),
+        'renderBatch' => renderBatch([$source], $client),
+        'repeat count' => repeat(['count' => 1, 'source' => $source], $client),
+        'repeat callback' => repeat([
+            'data' => [1],
+            'template' => static fn ($item, $i) => $source,
+        ], $client),
+    ];
+    foreach ($results as $api => $result) {
+        check(substr($result, 0, 5) === '%PDF-', "image optimization policy {$index} crosses {$api}");
+    }
+}
+
+$invalidOptimizationPolicies = [
+    ['mode' => 'unknown'],
+    ['mode' => 7],
+    ['mode' => 'none', 'qualityPercent' => 50],
+    ['mode' => 'lossless', 'qualityPercent' => 50],
+    ['mode' => 'lossy'],
+    ['mode' => 'lossy', 'qualityPercent' => 0],
+    ['mode' => 'lossy', 'qualityPercent' => 101],
+    ['mode' => 'lossy', 'qualityPercent' => 50.5],
+];
+foreach ($invalidOptimizationPolicies as $index => $policy) {
+    $source = [
+        'html' => '<p>invalid</p>',
+        'size' => 'A5',
+        'imageOptimization' => $policy,
+    ];
+    $calls = [
+        'render' => static fn () => render($source, $client),
+        'renderBatch' => static fn () => renderBatch([$source], $client),
+        'repeat count' => static fn () => repeat(['count' => 1, 'source' => $source], $client),
+        'repeat callback' => static fn () => repeat([
+            'data' => [1],
+            'template' => static fn ($item, $i) => $source,
+        ], $client),
+    ];
+    foreach ($calls as $api => $call) {
+        try {
+            $call();
+            check(false, "invalid image optimization policy {$index} is refused by {$api}");
+        } catch (YamPdfException $e) {
+            check($e->errorCode === 'INVALID_INPUT', "invalid image optimization policy {$index} keeps INVALID_INPUT in {$api}");
+        }
+    }
+}
+
 $a5 = render(['html' => '<p>php</p>', 'size' => 'A5'], $client);
 $a5Path = $dir . '/a5.pdf';
 save($a5, $a5Path);

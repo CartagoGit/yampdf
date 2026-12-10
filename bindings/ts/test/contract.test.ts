@@ -272,6 +272,47 @@ describe('TS binding: contract operations over the worker', () => {
 		yampdf.save(pdf, p);
 		expect(yampdf.inspect(p, opts).pages).toBe(3);
 	}, 60000);
+	test('image optimization policies cross every render API unchanged', async () => {
+		const policies: yampdf.ImageOptimization[] = [
+			{ mode: 'none' },
+			{ mode: 'lossless' },
+			{ mode: 'lossy', qualityPercent: 50 },
+		];
+		for (const imageOptimization of policies) {
+			const source = { html: '<p>optimized</p>', size: 'A5', imageOptimization };
+			expect(yampdf.render(source, opts).subarray(0, 5).toString()).toBe('%PDF-');
+			expect(yampdf.renderBatch([source], opts).subarray(0, 5).toString()).toBe('%PDF-');
+			const counted = yampdf.repeat({ repeat: { count: 1, ...source } }, opts) as Buffer;
+			expect(counted.subarray(0, 5).toString()).toBe('%PDF-');
+			const callback = await yampdf.repeat({
+				repeat: { data: [1], template: () => source },
+			}, opts);
+			expect(callback.subarray(0, 5).toString()).toBe('%PDF-');
+		}
+	}, 120000);
+	test('image optimization invalid combinations keep INVALID_INPUT', async () => {
+		const invalid = [
+			{ mode: 'none', qualityPercent: 50 },
+			{ mode: 'lossless', qualityPercent: 50 },
+			{ mode: 'lossy' },
+			{ mode: 'lossy', qualityPercent: 0 },
+			{ mode: 'lossy', qualityPercent: 101 },
+			{ mode: 'lossy', qualityPercent: 50.5 },
+		];
+		for (const imageOptimization of invalid) {
+			const source = {
+				html: '<p>invalid</p>',
+				size: 'A5',
+				imageOptimization,
+			} as unknown as Parameters<typeof yampdf.render>[0];
+			expect(refusalCode(() => yampdf.render(source, opts))).toBe('INVALID_INPUT');
+			expect(refusalCode(() => yampdf.renderBatch([source], opts))).toBe('INVALID_INPUT');
+			expect(refusalCode(() => yampdf.repeat({ repeat: { count: 1, ...source } }, opts))).toBe('INVALID_INPUT');
+			await expect(yampdf.repeat({
+				repeat: { data: [1], template: () => source },
+			}, opts)).rejects.toMatchObject({ diagnostic: { code: 'INVALID_INPUT' } });
+		}
+	}, 120000);
 	test('callback error -> CANCELLED', async () => {
 		await expect(yampdf.repeat({
 			repeat: { data: [1], template: () => { throw new Error('hostboom'); } },

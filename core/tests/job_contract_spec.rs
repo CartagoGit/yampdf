@@ -8,7 +8,7 @@
 //!
 //! cargo test --release --test job_contract_spec -- --test-threads=1
 use serde_json::json;
-use yampdf::contract::job_contract::validate_job;
+use yampdf::contract::job_contract::{validate_job, ImageOptimization, Job};
 use yampdf::planner_service::{execute, PlannerOptions};
 
 /// A batch whose documents array holds `entry` where a job belongs.
@@ -96,6 +96,88 @@ fn job_with(field: &str, value: serde_json::Value) -> serde_json::Value {
     });
     job[field] = value;
     job
+}
+
+fn jobs_with_image_optimization(policy: Option<serde_json::Value>) -> Vec<serde_json::Value> {
+    let source = {
+        let mut source = json!({"html": "<p>x</p>", "size": "A5"});
+        if let Some(policy) = policy {
+            source["imageOptimization"] = policy;
+        }
+        source
+    };
+    let mut render = source.clone();
+    render["contractVersion"] = json!(0);
+    render["operation"] = json!("render");
+    let batch = json!({
+        "contractVersion": 0,
+        "operation": "renderBatch",
+        "documents": [source.clone()]
+    });
+    let mut repeat = source;
+    repeat["contractVersion"] = json!(0);
+    repeat["operation"] = json!("repeat");
+    repeat["repeat"] = json!({"count": 1});
+    vec![render, batch, repeat]
+}
+
+fn normalized_image_optimization(job: &serde_json::Value) -> ImageOptimization {
+    match validate_job(job).expect("the image optimization policy must be valid") {
+        Job::Render(source) => source.image_optimization,
+        Job::Batch(mut sources) => sources.remove(0).image_optimization,
+        Job::RepeatCount { source, count: 1 } => source.image_optimization,
+        other => panic!("expected a render surface, got {other:?}"),
+    }
+}
+
+#[test]
+fn image_optimization_defaults_and_valid_policies_normalize_on_every_render_surface() {
+    for job in jobs_with_image_optimization(None) {
+        assert_eq!(normalized_image_optimization(&job), ImageOptimization::Lossless);
+    }
+
+    for (policy, expected) in [
+        (json!({"mode": "none"}), ImageOptimization::None),
+        (json!({"mode": "lossless"}), ImageOptimization::Lossless),
+    ] {
+        for job in jobs_with_image_optimization(Some(policy.clone())) {
+            assert_eq!(normalized_image_optimization(&job), expected);
+        }
+    }
+
+    for quality_percent in [1, 50, 100] {
+        let expected = ImageOptimization::Lossy { quality_percent };
+        for job in jobs_with_image_optimization(Some(json!({
+            "mode": "lossy",
+            "qualityPercent": quality_percent
+        }))) {
+            assert_eq!(normalized_image_optimization(&job), expected);
+        }
+    }
+}
+
+#[test]
+fn invalid_image_optimization_combinations_are_refused_on_every_render_surface() {
+    for policy in [
+        json!("lossless"),
+        json!(null),
+        json!({}),
+        json!({"mode": 7}),
+        json!({"mode": "unknown"}),
+        json!({"mode": "none", "qualityPercent": 50}),
+        json!({"mode": "lossless", "qualityPercent": 50}),
+        json!({"mode": "lossy"}),
+        json!({"mode": "lossy", "qualityPercent": 0}),
+        json!({"mode": "lossy", "qualityPercent": 101}),
+        json!({"mode": "lossy", "qualityPercent": -1}),
+        json!({"mode": "lossy", "qualityPercent": 50.5}),
+        json!({"mode": "lossy", "qualityPercent": "50"}),
+    ] {
+        for job in jobs_with_image_optimization(Some(policy.clone())) {
+            let (code, message) = refusal(&job);
+            assert_eq!(code, "INVALID_INPUT", "{policy} must be refused: {message}");
+        }
+    }
 }
 
 #[test]
