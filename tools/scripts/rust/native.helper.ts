@@ -4,8 +4,8 @@
 // The library is built on demand (cargo) so `bun …preview.script.ts` is the
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
-import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { spawn, spawnSync } from 'node:child_process';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -13,13 +13,15 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
 const CRATE = join(ROOT, 'core');
 const LIB = join(CRATE, 'target/release/libyampdf.so');
-const AUX_TIMEOUT = '/usr/bin/timeout';
+const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;
 const NATIVE_BUILD_OUTPUT_BYTES = 1024 * 1024;
 const NATIVE_BUILD_TIMEOUT_MS = 600_000;
 const NATIVE_WORKER_TIMEOUT_MS = 60_000;
 const NATIVE_ENGINE_STATUS_TIMEOUT_MS = 30_000;
-const NATIVE_AUX_TIMEOUT_GRACE_MS = 5_000;
+const NATIVE_AUX_TIMEOUT_GRACE_MS = 500;
+const NATIVE_AUX_PROCESS_SWEEP_MS = 5;
+const NATIVE_AUX_CLEANUP_SWEEP_COUNT = 3;
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
 export class NativeError extends Error {
@@ -34,12 +36,276 @@ export interface NativeAuxiliaryOptions {
 	readonly outputBytes?: number;
 }
 
+interface NativeAuxiliaryMonitorRequest {
+	readonly program: string;
+	readonly args: string[];
+	readonly cwd: string;
+	readonly inputBase64: string;
+	readonly timeoutMs: number;
+	readonly outputBytes: number;
+}
+
+interface NativeAuxiliaryMonitorResult {
+	readonly stdoutBase64: string;
+	readonly stderrBase64: string;
+	readonly exitCode: number | null;
+	readonly signal: string | null;
+	readonly timedOut: boolean;
+	readonly overflow: 'stdout' | 'stderr' | null;
+	readonly startError: string | null;
+	readonly monitorError: string | null;
+}
+
+interface NativeProcIdentity {
+	readonly pid: number;
+	readonly parent: number;
+	readonly group: number;
+	readonly session: number;
+	readonly startTicks: string;
+}
+
+class NativeOwnedProcessTree {
+	private readonly processes = new Map<number, string>();
+	private readonly escapedSessions = new Set<number>();
+
+	constructor(private readonly rootPid: number) {
+		const root = nativeProcIdentity(rootPid);
+		if (root) this.remember(root);
+	}
+
+	refresh(): void {
+		if (process.platform !== 'linux') return;
+		const table = nativeProcTable();
+		for (const [pid, startTicks] of this.processes) {
+			if (table.get(pid)?.startTicks !== startTicks) this.processes.delete(pid);
+		}
+		let added: boolean;
+		do {
+			added = false;
+			for (const identity of table.values()) {
+				if (this.processes.has(identity.pid)) continue;
+				const ownedByParent = this.processes.has(identity.parent);
+				const ownedByGroup = identity.group === this.rootPid;
+				const ownedByEscapedSession = this.escapedSessions.has(identity.session);
+				if (!ownedByParent && !ownedByGroup && !ownedByEscapedSession) continue;
+				this.remember(identity);
+				added = true;
+			}
+		} while (added);
+	}
+
+	terminate(): void {
+		if (process.platform === 'win32') {
+			try {
+				spawnSync('taskkill.exe', ['/T', '/F', '/PID', String(this.rootPid)], {
+					stdio: 'ignore',
+					windowsHide: true,
+					timeout: 100,
+				});
+			} catch {}
+			return;
+		}
+		if (process.platform !== 'linux') {
+			try { process.kill(-this.rootPid, 'SIGKILL'); } catch {}
+			try { process.kill(this.rootPid, 'SIGKILL'); } catch {}
+			return;
+		}
+		this.refresh();
+		const table = nativeProcTable();
+		const owned = [...this.processes]
+			.map(([pid, startTicks]) => ({ pid, startTicks, identity: table.get(pid) }))
+			.filter((entry): entry is { pid: number; startTicks: string; identity: NativeProcIdentity } => (
+				entry.identity?.startTicks === entry.startTicks
+			));
+		if (owned.some(({ identity }) => identity.group === this.rootPid)) {
+			try { process.kill(-this.rootPid, 'SIGKILL'); } catch {}
+		}
+		for (const { pid } of owned) {
+			try { process.kill(pid, 'SIGKILL'); } catch {}
+		}
+	}
+
+	private remember(identity: NativeProcIdentity): void {
+		this.processes.set(identity.pid, identity.startTicks);
+		if (identity.pid !== this.rootPid && identity.session === identity.pid) {
+			this.escapedSessions.add(identity.session);
+		}
+	}
+}
+
+function nativeProcIdentity(pid: number): NativeProcIdentity | null {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+		const separator = stat.lastIndexOf(') ');
+		if (separator < 0) return null;
+		const fields = stat.slice(separator + 2).trim().split(/\s+/);
+		const parent = Number(fields[1]);
+		const group = Number(fields[2]);
+		const session = Number(fields[3]);
+		const startTicks = fields[19];
+		if (!Number.isSafeInteger(parent) || !Number.isSafeInteger(group) || !Number.isSafeInteger(session) || !startTicks) {
+			return null;
+		}
+		return { pid, parent, group, session, startTicks };
+	} catch {
+		return null;
+	}
+}
+
+function nativeProcTable(): Map<number, NativeProcIdentity> {
+	const table = new Map<number, NativeProcIdentity>();
+	try {
+		for (const name of readdirSync('/proc')) {
+			if (!/^\d+$/.test(name)) continue;
+			const pid = Number(name);
+			const identity = nativeProcIdentity(pid);
+			if (identity) table.set(pid, identity);
+		}
+	} catch {}
+	return table;
+}
+
 function auxiliaryUnavailable(operation: string, message: string): NativeError {
 	return new NativeError({ ok: false, code: 'ENGINE_UNAVAILABLE', operation, message });
 }
 
-function auxiliaryBuffer(value: Buffer | null): Buffer {
-	return value ? Buffer.from(value) : Buffer.alloc(0);
+function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise<NativeAuxiliaryMonitorResult> {
+	return new Promise((resolve) => {
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+		let stdoutBytes = 0;
+		let stderrBytes = 0;
+		let timedOut = false;
+		let overflow: 'stdout' | 'stderr' | null = null;
+		let startError: string | null = null;
+		let exitCode: number | null = null;
+		let signal: string | null = null;
+		let settled = false;
+		let cancelling = false;
+		let trackingTimer: ReturnType<typeof setInterval> | undefined;
+		let deadlineTimer: ReturnType<typeof setTimeout> | undefined;
+		let exitGraceTimer: ReturnType<typeof setTimeout> | undefined;
+		let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+		let child;
+		try {
+			child = spawn(request.program, request.args, {
+				cwd: request.cwd,
+				env: process.env,
+				detached: process.platform !== 'win32',
+				stdio: ['pipe', 'pipe', 'pipe'],
+				windowsHide: true,
+			});
+		} catch (error) {
+			resolve({
+				stdoutBase64: '',
+				stderrBase64: '',
+				exitCode: null,
+				signal: null,
+				timedOut: false,
+				overflow: null,
+				startError: error instanceof Error ? error.message : String(error),
+				monitorError: null,
+			});
+			return;
+		}
+		const ownedTree = child.pid === undefined ? null : new NativeOwnedProcessTree(child.pid);
+		const destroyPipes = () => {
+			child.stdin.destroy();
+			child.stdout.destroy();
+			child.stderr.destroy();
+		};
+		const finish = () => {
+			if (settled) return;
+			settled = true;
+			if (trackingTimer) clearInterval(trackingTimer);
+			if (deadlineTimer) clearTimeout(deadlineTimer);
+			if (exitGraceTimer) clearTimeout(exitGraceTimer);
+			if (cleanupTimer) clearTimeout(cleanupTimer);
+			process.removeListener('SIGTERM', terminateFromMonitorSignal);
+			process.removeListener('SIGINT', terminateFromMonitorSignal);
+			resolve({
+				stdoutBase64: Buffer.concat(stdoutChunks).toString('base64'),
+				stderrBase64: Buffer.concat(stderrChunks).toString('base64'),
+				exitCode,
+				signal,
+				timedOut,
+				overflow,
+				startError,
+				monitorError: null,
+			});
+		};
+		const cancel = (reason: 'timeout' | 'stdout' | 'stderr' | 'start') => {
+			if (cancelling || settled) return;
+			cancelling = true;
+			timedOut = reason === 'timeout';
+			if (reason === 'stdout' || reason === 'stderr') overflow = reason;
+			if (trackingTimer) clearInterval(trackingTimer);
+			if (deadlineTimer) clearTimeout(deadlineTimer);
+			if (exitGraceTimer) clearTimeout(exitGraceTimer);
+			ownedTree?.terminate();
+			try { child.kill('SIGKILL'); } catch {}
+			destroyPipes();
+			child.unref();
+			let sweep = 0;
+			const finishAfterCleanup = () => {
+				ownedTree?.terminate();
+				sweep += 1;
+				if (sweep >= NATIVE_AUX_CLEANUP_SWEEP_COUNT) finish();
+				else cleanupTimer = setTimeout(finishAfterCleanup, NATIVE_AUX_PROCESS_SWEEP_MS);
+			};
+			finishAfterCleanup();
+		};
+		function terminateFromMonitorSignal() {
+			cancel('timeout');
+		}
+		process.once('SIGTERM', terminateFromMonitorSignal);
+		process.once('SIGINT', terminateFromMonitorSignal);
+		child.stdout.on('data', (chunk: Buffer) => {
+			const remaining = request.outputBytes - stdoutBytes;
+			const kept = chunk.subarray(0, Math.max(0, remaining));
+			if (kept.byteLength > 0) stdoutChunks.push(Buffer.from(kept));
+			stdoutBytes += kept.byteLength;
+			if (chunk.byteLength > Math.max(0, remaining)) cancel('stdout');
+		});
+		child.stderr.on('data', (chunk: Buffer) => {
+			const remaining = request.outputBytes - stderrBytes;
+			const kept = chunk.subarray(0, Math.max(0, remaining));
+			if (kept.byteLength > 0) stderrChunks.push(Buffer.from(kept));
+			stderrBytes += kept.byteLength;
+			if (chunk.byteLength > Math.max(0, remaining)) cancel('stderr');
+		});
+		child.on('error', (error) => {
+			startError = error.message;
+			cancel('start');
+		});
+		child.on('exit', (code, receivedSignal) => {
+			exitCode = code;
+			signal = receivedSignal;
+			ownedTree?.terminate();
+			if (!cancelling) {
+				exitGraceTimer = setTimeout(() => {
+					destroyPipes();
+					finish();
+				}, 25);
+			}
+		});
+		child.on('close', (code, receivedSignal) => {
+			exitCode = code;
+			signal = receivedSignal;
+			ownedTree?.terminate();
+			if (!cancelling) finish();
+		});
+		child.stdin.on('error', () => {});
+		child.stdin.end(Buffer.from(request.inputBase64, 'base64'));
+		trackingTimer = setInterval(() => ownedTree?.refresh(), NATIVE_AUX_PROCESS_SWEEP_MS);
+		deadlineTimer = setTimeout(() => cancel('timeout'), request.timeoutMs);
+	});
+}
+
+async function runNativeAuxiliaryMonitor(): Promise<void> {
+	const request = JSON.parse(await Bun.stdin.text()) as NativeAuxiliaryMonitorRequest;
+	const result = await monitorNativeAuxiliary(request);
+	process.stdout.write(JSON.stringify(result));
 }
 
 export function runNativeAuxiliary(
@@ -51,44 +317,78 @@ export function runNativeAuxiliary(
 	const label = operation.replaceAll('.', ' ');
 	const timeoutMs = Math.max(1, Math.floor(options.timeoutMs));
 	const outputBytes = Math.max(1, Math.floor(options.outputBytes ?? NATIVE_AUX_OUTPUT_BYTES));
-	const result = spawnSync(AUX_TIMEOUT, [
-		'--signal=TERM',
-		'--kill-after=1s',
-		`${timeoutMs / 1000}s`,
+	const request: NativeAuxiliaryMonitorRequest = {
 		program,
-		...args,
-	], {
+		args,
 		cwd: options.cwd ?? ROOT,
-		input: options.input,
+		inputBase64: Buffer.from(options.input ?? '').toString('base64'),
+		timeoutMs,
+		outputBytes,
+	};
+	const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
+		cwd: ROOT,
+		input: JSON.stringify(request),
 		env: process.env,
 		encoding: null,
-		maxBuffer: outputBytes,
+		maxBuffer: outputBytes * 4 + 64 * 1024,
 		timeout: timeoutMs + NATIVE_AUX_TIMEOUT_GRACE_MS,
 		killSignal: 'SIGTERM',
 		stdio: ['pipe', 'pipe', 'pipe'],
 	});
-	const stdout = auxiliaryBuffer(result.stdout);
-	const stderr = auxiliaryBuffer(result.stderr);
-	if (stdout.byteLength > outputBytes) {
-		throw auxiliaryUnavailable(operation, `${label} stdout exceeded ${outputBytes} bytes`);
-	}
-	if (stderr.byteLength > outputBytes) {
-		throw auxiliaryUnavailable(operation, `${label} stderr exceeded ${outputBytes} bytes`);
-	}
 	const errorCode = (result.error as NodeJS.ErrnoException | undefined)?.code;
 	if (errorCode === 'ENOBUFS') {
 		throw auxiliaryUnavailable(operation, `${label} output exceeded ${outputBytes} bytes`);
 	}
-	if (errorCode === 'ETIMEDOUT' || result.status === 124) {
+	if (errorCode === 'ETIMEDOUT') {
 		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
 	}
-	if (result.error) {
+	if (result.error || result.status !== 0 || !result.stdout) {
+		throw auxiliaryUnavailable(operation, `${label} monitor could not start`);
+	}
+	let monitored: NativeAuxiliaryMonitorResult;
+	try {
+		monitored = JSON.parse(Buffer.from(result.stdout).toString('utf8')) as NativeAuxiliaryMonitorResult;
+	} catch {
+		throw auxiliaryUnavailable(operation, `${label} monitor returned invalid output`);
+	}
+	if (monitored.monitorError) {
+		throw auxiliaryUnavailable(operation, `${label} monitor failed`);
+	}
+	if (monitored.overflow === 'stdout') {
+		throw auxiliaryUnavailable(operation, `${label} stdout exceeded ${outputBytes} bytes`);
+	}
+	if (monitored.overflow === 'stderr') {
+		throw auxiliaryUnavailable(operation, `${label} stderr exceeded ${outputBytes} bytes`);
+	}
+	if (monitored.timedOut) {
+		throw auxiliaryUnavailable(operation, `${label} exceeded ${timeoutMs} ms`);
+	}
+	if (monitored.startError) {
 		throw auxiliaryUnavailable(operation, `${label} could not start`);
 	}
-	if (result.status !== 0) {
+	if (monitored.exitCode !== 0) {
 		throw auxiliaryUnavailable(operation, `${label} exited unsuccessfully`);
 	}
-	return { stdout, stderr };
+	return {
+		stdout: Buffer.from(monitored.stdoutBase64, 'base64'),
+		stderr: Buffer.from(monitored.stderrBase64, 'base64'),
+	};
+}
+
+if (import.meta.main && process.argv[2] === NATIVE_AUX_MONITOR_FLAG) {
+	void runNativeAuxiliaryMonitor().catch((error) => {
+		const result: NativeAuxiliaryMonitorResult = {
+			stdoutBase64: '',
+			stderrBase64: '',
+			exitCode: null,
+			signal: null,
+			timedOut: false,
+			overflow: null,
+			startError: null,
+			monitorError: error instanceof Error ? error.message : String(error),
+		};
+		process.stdout.write(JSON.stringify(result));
+	});
 }
 
 type Lib = ReturnType<typeof load>;

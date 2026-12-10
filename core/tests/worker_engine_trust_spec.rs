@@ -13,6 +13,7 @@
 //! RUN, not about an internal helper a test alone can reach.
 //!
 //! cargo test --release --test worker_engine_trust_spec -- --test-threads=1
+use std::ffi::OsString;
 use std::fs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
@@ -20,6 +21,28 @@ use std::time::{Duration, Instant};
 use sha2::{Digest, Sha256};
 use yampdf::engine_manager_service::engine_status;
 use yampdf::engine_service::{worker_engine, WorkerEngine};
+
+struct EnvironmentGuard {
+    name: &'static str,
+    previous: Option<OsString>,
+}
+
+impl EnvironmentGuard {
+    fn set(name: &'static str, value: impl AsRef<std::ffi::OsStr>) -> Self {
+        let previous = std::env::var_os(name);
+        std::env::set_var(name, value);
+        Self { name, previous }
+    }
+}
+
+impl Drop for EnvironmentGuard {
+    fn drop(&mut self) {
+        match self.previous.take() {
+            Some(value) => std::env::set_var(self.name, value),
+            None => std::env::remove_var(self.name),
+        }
+    }
+}
 
 /// A managed cache in a temporary home: `home/core` (so YAMPDF_HOME is
 /// accepted), `home/.cache/yampdf/engine/<binary>` and its activation
@@ -134,7 +157,7 @@ fn the_worker_bounds_verifier_output_and_kills_descendants() {
         fs::write(
             &cache.bin,
             format!(
-                "#!/bin/sh\n(sleep 30) &\necho $! > '{}'\nhead -c 65537 /dev/zero{}\nsleep 30\n",
+                "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; sleep 5') &\necho $! > '{}'\nhead -c 65537 /dev/zero{}\nsleep 5\n",
                 descendant_pid.display(),
                 redirection,
             ),
@@ -190,6 +213,70 @@ fn the_worker_bounds_verifier_output_and_kills_descendants() {
         );
         cache.cleanup();
     }
+}
+
+#[test]
+fn the_worker_deadline_kills_escaped_descendants_and_preserves_verified_state() {
+    let cache = ManagedCache::new("escaped-deadline");
+    let descendant_pid = cache.home.join("verifier-descendant.pid");
+    fs::write(
+        &cache.bin,
+        format!(
+            "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; sleep 5') &\necho $! > '{}'\nsleep 5\ntouch '{}'\necho 'Chrome Headless Shell {}'\n",
+            descendant_pid.display(),
+            cache.marker().display(),
+            yampdf::engine_manager_service::ENGINE_VERSION,
+        ),
+    )
+    .unwrap();
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        fs::set_permissions(&cache.bin, fs::Permissions::from_mode(0o755)).unwrap();
+    }
+    cache.write_record(Some(&cache.digest_of()));
+    let binary_before = fs::read(&cache.bin).unwrap();
+    let record_before = fs::read(&cache.lock).unwrap();
+
+    with_home(&cache, || {
+        let _timeout = EnvironmentGuard::set("YAMPDF_ENGINE_VERIFY_TIMEOUT_MS", "150");
+        assert_eq!(engine_status("pinned").state.as_str(), "verified");
+        let started = Instant::now();
+        let error = match worker_engine() {
+            WorkerEngine::Unproven(error) => error,
+            other => panic!("an over-deadline verifier must be refused: {other:?}"),
+        };
+        assert_eq!(error.code, "ENGINE_UNAVAILABLE");
+        assert_eq!(error.operation, "render");
+        assert_eq!(error.message, "engine not verified: engine verify exceeded 150 ms");
+        assert!(
+            started.elapsed() < Duration::from_millis(750),
+            "the worker verifier must not wait for an escaped pipe holder: {:?}",
+            started.elapsed(),
+        );
+    });
+
+    assert_eq!(fs::read(&cache.bin).unwrap(), binary_before);
+    assert_eq!(fs::read(&cache.lock).unwrap(), record_before);
+    with_home(&cache, || {
+        assert_eq!(engine_status("pinned").state.as_str(), "verified");
+    });
+    assert!(!cache.marker().exists(), "the timed-out verifier must not continue");
+    let descendant = fs::read_to_string(&descendant_pid)
+        .expect("the verifier must name its escaped descendant")
+        .trim()
+        .parse::<u32>()
+        .expect("the descendant pid must be numeric");
+    let descendant_path = PathBuf::from(format!("/proc/{descendant}"));
+    let cleanup_deadline = Instant::now() + Duration::from_secs(2);
+    while descendant_path.exists() && Instant::now() < cleanup_deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    assert!(
+        !descendant_path.exists(),
+        "the escaped verifier descendant must be terminated (pid {descendant})"
+    );
+    cache.cleanup();
 }
 
 #[test]
