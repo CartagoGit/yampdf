@@ -2,7 +2,7 @@
 id: x-21e09e81
 title: "Synchronize the detached engine verifier test fixture"
 kind: fix
-status: ready
+status: done
 type: proposal
 track: ci
 date: 2026-12-10
@@ -29,13 +29,15 @@ On the security integration run 48667169287, the verifier parent completed befor
 - global_gate: none
 
 ### S1 — Wait for both child probe files before the test verifier exits
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/tests/engine_trust_spec.rs`
 - **Gate**: type
 - **Decisions**: The detached child records PID and ownership then publishes a readiness directory before remaining alive as a pipe holder. The parent waits under the existing bounded production verification deadline, prints the approved version, and exits. Existing ownership, cache integrity and proc disappearance assertions remain.
 - acceptance:
   - "`cargo test --manifest-path core/Cargo.toml --locked --release --test engine_trust_spec -- --test-threads=1` passes all seven scenarios including the ownership and cleanup assertions."
   - "`cargo test --manifest-path core/Cargo.toml --locked --release --test engine_trust_spec -- a_reparented_verifier_descendant_is_claimed_after_root_exit --exact` passes repeatedly without leaving a running descendant."
+- ledger: {"activeMs":28523,"agent":"gpt-6.2-sol","at":"2026-12-10T23:08:47.523Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21e09e81-S1/verifier-test-readiness","wallMs":28523}
+- shipped-in: `980c9ad0fde1`
 
 ## acceptance
 
