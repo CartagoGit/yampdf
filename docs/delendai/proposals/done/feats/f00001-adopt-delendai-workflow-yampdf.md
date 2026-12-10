@@ -20,10 +20,6 @@ acceptance:
     - { command: bun run typecheck, expect: exit0 }
     - { command: bun run test, expect: exit0 }
     - { command: bun run validate, expect: exit0 }
-last-transition-id: d0c27c4e-c036-4e99-b91f-2d8e88158589
-last-correlation-id: d0c27c4e-c036-4e99-b91f-2d8e88158589
-last-transition-from: review
-last-transition-at: 2026-12-03T01:34:01.649Z
 ---
 
 # f00001 — Adopt delendai (yampdf)

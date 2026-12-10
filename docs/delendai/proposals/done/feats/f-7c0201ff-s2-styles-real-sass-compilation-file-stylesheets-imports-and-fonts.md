@@ -8,10 +8,6 @@ track: s2
 date: 2026-12-03
 delendai-version: 0.4.4
 createdAt: 2026-12-03T03:54:39.863Z
-last-transition-id: 102a2113-476a-41f2-85d3-845048d86bcd
-last-correlation-id: 102a2113-476a-41f2-85d3-845048d86bcd
-last-transition-from: review
-last-transition-at: 2026-12-03T04:09:59.595Z
 shipped-in:
   - "60cbc93245b0"
 ---
