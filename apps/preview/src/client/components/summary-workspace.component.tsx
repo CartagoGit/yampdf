@@ -10,18 +10,9 @@ export function SummaryWorkspaceComponent() {
 			<div className="summary-toolbar">
 				<label className="field summary-language-field">
 					<span className="field-label" data-i18n="sdkLanguageLabel">Runtime</span>
-					<select id="summaryLanguage">
-						<optgroup id="summaryBackendGroup" label="Server SDKs">
-							<option value="ts" data-icon-src="/assets/preview/icons/typescript.svg">TypeScript · Server</option>
-							<option value="js" data-icon-src="/assets/preview/icons/javascript.svg">JavaScript · Server</option>
-							<option value="php" data-icon-src="/assets/preview/icons/php.svg">PHP · Server</option>
-							<option value="python" data-icon-src="/assets/preview/icons/python.svg">Python · Server</option>
-							<option value="c" data-icon-src="/assets/preview/icons/c.svg">C · Job/ABI</option>
-						</optgroup>
-						<optgroup id="summaryBrowserGroup" label="Client / local HTTP preview">
-							<option value="web-ts" data-icon-src="/assets/preview/icons/typescript.svg">TypeScript · Client</option>
-							<option value="web-js" data-icon-src="/assets/preview/icons/javascript.svg">JavaScript · Client</option>
-						</optgroup>
+					<select id="summaryLanguage" disabled>
+						<optgroup id="summaryBackendGroup" label="Server SDKs" />
+						<optgroup id="summaryBrowserGroup" label="Client / local HTTP preview" />
 					</select>
 				</label>
 				<label className="field summary-mode-field">
