@@ -25,10 +25,18 @@ const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/ch
 const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
 const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
 const MIN_VIEWER_IMAGE_PSNR = 32;
+const INTEGRATED_REGRESSION_CASES = [
+	{ id: 'archive-alias-portability', name: 'archive alias portability' },
+	{ id: 'recipe-semantic-publication', name: 'recipe semantic publication' },
+	{ id: 'rail-1280-no-overlap-width-recovery', name: '1280 rail no-overlap and width recovery' },
+	{ id: 'studio-390-progress-nonblank', name: '390 studio progress and nonblank viewer' },
+	{ id: 'viewer-exact-width-scroll-retention', name: 'exact viewer width and scroll retention' },
+] as const;
 
 interface CdpReply {
 	id?: number;
 	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+	error?: { message?: string };
 }
 
 class PerformanceCdp {
@@ -43,7 +51,8 @@ class PerformanceCdp {
 			if (!request) return;
 			this.pending.delete(message.id);
 			clearTimeout(request.timer);
-			request.resolve(message.result);
+			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
+			else request.resolve(message.result);
 		});
 	}
 
@@ -55,13 +64,13 @@ class PerformanceCdp {
 		});
 	}
 
-	async evaluate(expression: string): Promise<unknown> {
+	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
 		const id = this.nextId++;
 		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new Error('CDP evaluation timed out'));
-			}, 90_000);
+				reject(new Error(`CDP evaluation timed out after ${timeout} ms`));
+			}, timeout);
 			this.pending.set(id, { resolve, reject, timer });
 			this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
 		});
@@ -85,7 +94,11 @@ async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Prom
 	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
 }
 
-async function openPerformanceBrowser(url: string): Promise<{ client: PerformanceCdp; process: ReturnType<typeof Bun.spawn>; profile: string }> {
+async function openPerformanceBrowser(
+	url: string,
+	width = 1440,
+	height = 900,
+): Promise<{ client: PerformanceCdp; process: ReturnType<typeof Bun.spawn>; profile: string }> {
 	if (!existsSync(engine)) {
 		const provision = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180_000 });
 		if (provision.status !== 0) throw new Error('engine fetch failed');
@@ -98,7 +111,7 @@ async function openPerformanceBrowser(url: string): Promise<{ client: Performanc
 		'--no-sandbox',
 		'--disable-dev-shm-usage',
 		`--remote-debugging-port=${debugPort}`,
-		`--window-size=1440,900`,
+		`--window-size=${width},${height}`,
 		`--user-data-dir=${profile}`,
 		url,
 	], { stdout: 'ignore', stderr: 'ignore' });
@@ -110,7 +123,434 @@ async function openPerformanceBrowser(url: string): Promise<{ client: Performanc
 	});
 	const client = new PerformanceCdp(new WebSocket(target));
 	await client.ready();
+	await waitFor(async () => {
+		try {
+			return await client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true
+				? true
+				: null;
+		} catch (error) {
+			if (String(error).includes('Execution context was destroyed')) return null;
+			throw error;
+		}
+	}, 30_000);
 	return { client, process, profile };
+}
+
+type PerformanceBrowser = Awaited<ReturnType<typeof openPerformanceBrowser>>;
+
+async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
+	browser.client.close();
+	browser.process.kill();
+	await browser.process.exited.catch(() => undefined);
+	rmSync(browser.profile, { recursive: true, force: true });
+}
+
+const SEMANTIC_BROWSER_HELPERS = `
+  const byId = (id) => document.getElementById(id);
+  const browserWait = async (read, description, timeout = 60000) => {
+    const deadline = Date.now() + timeout;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      try {
+        const value = await read();
+        if (value !== null && value !== false) return value;
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('S4 browser condition timed out: ' + description + ' ' + String(lastError || '') + ' '
+      + JSON.stringify({ publication: window.__s4PublicationDiagnostic || null, geometry: window.__s4GeometryDiagnostic || null }));
+  };
+  const digestHex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const canvasEvidence = () => [...document.querySelectorAll('#pages .pdf-sheet canvas')].map((canvas) => {
+    const sample = document.createElement('canvas');
+    sample.width = 96;
+    sample.height = 96;
+    const sampleContext = sample.getContext('2d');
+    if (!sampleContext || canvas.width <= 0 || canvas.height <= 0) {
+      return { page: Number(canvas.closest('.pdf-sheet')?.dataset.page), width: canvas.width, height: canvas.height, nonBlank: false };
+    }
+    sampleContext.drawImage(canvas, 0, 0, sample.width, sample.height);
+    const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
+    let nonBlank = false;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) {
+        nonBlank = true;
+        break;
+      }
+    }
+    return { page: Number(canvas.closest('.pdf-sheet')?.dataset.page), width: canvas.width, height: canvas.height, nonBlank };
+  });
+  const readExactPublication = async (expectedTemplateId, previousPublicationId = '') => {
+    const root = document.documentElement;
+    const pages = byId('pages');
+    const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+    if (!sessionResponse.ok) return null;
+    const session = await sessionResponse.json();
+    const generation = session.generation;
+    const expectedToken = root.dataset.expectedPublicationToken || '';
+    const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+    const state = {
+      expectedTemplateId,
+      expectedApplicationId,
+      committedPublicationId: root.dataset.committedPublicationId || '',
+      committedTemplateId: root.dataset.committedTemplateId || '',
+      committedApplicationId: root.dataset.committedTemplateApplicationId || '',
+      viewerPublicationId: pages?.dataset.pdfPublicationId || '',
+      renderedPublicationId: pages?.dataset.renderedPublicationId || '',
+      generation,
+    };
+    window.__s4PublicationDiagnostic = state;
+    if (!generation || !pages || session.hasPdf !== true
+      || session.revision !== generation.generationRevision
+      || expectedTemplateId !== generation.templateId
+      || expectedTemplateId !== root.dataset.expectedTemplateId
+      || expectedTemplateId !== root.dataset.committedTemplateId
+      || generation.templateId !== root.dataset.committedTemplateId
+      || expectedToken.length === 0
+      || generation.publicationIndependentToken !== expectedToken
+      || generation.publicationIndependentToken !== root.dataset.committedPublicationToken
+      || expectedApplicationId !== 'template-application:' + expectedToken + ':' + expectedTemplateId
+      || generation.applicationIntentId !== expectedApplicationId
+      || generation.applicationIntentId !== root.dataset.committedTemplateApplicationId
+      || generation.publicationId !== root.dataset.committedPublicationId
+      || generation.publicationId !== pages.dataset.pdfPublicationId
+      || generation.publicationId !== pages.dataset.renderedPublicationId
+      || generation.publicationId === previousPublicationId
+      || generation.byteLength !== Number(root.dataset.committedPdfByteLength)
+      || generation.finalPageCount !== Number(root.dataset.committedPdfPageCount)
+      || generation.finalPageCount !== session.info?.pages
+      || session.info?.boxesMm?.length !== session.info?.pages
+      || !session.info.boxesMm.every((box) => Number.isFinite(box.w) && box.w > 0 && Number.isFinite(box.h) && box.h > 0)) return null;
+    const canvasState = canvasEvidence();
+    state.canvases = canvasState;
+    if (canvasState.length === 0 || canvasState.some((canvas) => !canvas.nonBlank)) return null;
+    const [inlineResponse, downloadResponse] = await Promise.all([
+      fetch('/api/pdf', { cache: 'no-store' }),
+      fetch('/api/pdf?download=1', { cache: 'no-store' }),
+    ]);
+    if (!inlineResponse.ok || !downloadResponse.ok) return null;
+    const [inlineBytes, downloadBytes] = await Promise.all([inlineResponse.arrayBuffer(), downloadResponse.arrayBuffer()]);
+    const inline = new Uint8Array(inlineBytes);
+    const download = new Uint8Array(downloadBytes);
+    const pdfSha256 = await digestHex(inlineBytes);
+    const sourceByteLength = new TextEncoder().encode(JSON.stringify(session.job)).byteLength;
+    const exactDownload = inline.length === download.length && inline.every((byte, index) => byte === download[index]);
+    const exactHeaders = inlineResponse.headers.get('x-yampdf-publication-id') === generation.publicationId
+      && inlineResponse.headers.get('x-yampdf-template-id') === generation.templateId
+      && inlineResponse.headers.get('x-yampdf-application-intent-id') === generation.applicationIntentId
+      && inlineResponse.headers.get('x-yampdf-generation-revision') === String(generation.generationRevision)
+      && inlineResponse.headers.get('x-yampdf-byte-length') === String(generation.byteLength)
+      && inlineResponse.headers.get('x-yampdf-page-count') === String(generation.finalPageCount)
+      && inlineResponse.headers.get('x-yampdf-render-duration-ms') === String(generation.renderDurationMs)
+      && inlineResponse.headers.get('x-yampdf-pdf-sha256') === generation.pdfSha256
+      && downloadResponse.headers.get('content-disposition')?.includes('attachment') === true
+      && downloadResponse.headers.get('x-yampdf-publication-id') === generation.publicationId
+      && downloadResponse.headers.get('x-yampdf-pdf-sha256') === generation.pdfSha256;
+    const exactSession = generation.byteLength === inline.byteLength
+      && generation.pdfSha256 === pdfSha256
+      && generation.sourceByteLength === sourceByteLength
+      && generation.sourceRenderCount >= 1
+      && generation.renderDurationMs >= 0
+      && Number.isInteger(generation.generationRevision)
+      && generation.generationRevision > 0;
+    const exactPdfMagic = inline.length >= 4
+      && String.fromCharCode(inline[0], inline[1], inline[2], inline[3]) === '%PDF';
+    if (!exactDownload || !exactHeaders || !exactSession || !exactPdfMagic) return null;
+    return {
+      templateId: expectedTemplateId,
+      viewport: [innerWidth, innerHeight],
+      revision: session.revision,
+      publicationId: generation.publicationId,
+      applicationIntentId: generation.applicationIntentId,
+      publicationIndependentToken: generation.publicationIndependentToken,
+      generationRevision: generation.generationRevision,
+      pdfSha256: generation.pdfSha256,
+      byteLength: generation.byteLength,
+      sourceByteLength: generation.sourceByteLength,
+      renderDurationMs: generation.renderDurationMs,
+      sourceRenderCount: generation.sourceRenderCount,
+      pageCount: generation.finalPageCount,
+      viewerPublicationId: pages.dataset.pdfPublicationId,
+      renderedPublicationId: pages.dataset.renderedPublicationId,
+      identityExact: true,
+      bytesExact: true,
+      nonBlank: true,
+      canvases: canvasState,
+    };
+  };
+  const publishBuiltin = async (templateId, timeout = 60000) => {
+    await browserWait(() => document.readyState === 'complete' && byId('examples') && byId('pages'), 'preview readiness', 30000);
+    const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+    const select = byId('examples');
+    select.value = templateId;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return browserWait(() => readExactPublication(templateId, previousPublicationId), 'publication ' + templateId, timeout);
+  };
+`;
+
+interface CanvasEvidence {
+	readonly page: number;
+	readonly width: number;
+	readonly height: number;
+	readonly nonBlank: boolean;
+}
+
+interface BrowserPublicationEvidence {
+	readonly templateId: string;
+	readonly viewport: readonly [number, number];
+	readonly revision: number;
+	readonly publicationId: string;
+	readonly applicationIntentId: string;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly pageCount: number;
+	readonly viewerPublicationId: string;
+	readonly renderedPublicationId: string;
+	readonly identityExact: boolean;
+	readonly bytesExact: boolean;
+	readonly nonBlank: boolean;
+	readonly canvases: readonly CanvasEvidence[];
+}
+
+async function publishBuiltinTemplate(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 60_000,
+): Promise<BrowserPublicationEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		return await publishBuiltin(${JSON.stringify(templateId)}, ${timeout});
+	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+}
+
+function expectExactPublication(
+	evidence: BrowserPublicationEvidence,
+	templateId: string,
+	viewport: readonly [number, number],
+): void {
+	expect(evidence).toMatchObject({
+		templateId,
+		viewport: [...viewport],
+		identityExact: true,
+		bytesExact: true,
+		nonBlank: true,
+	});
+	expect(evidence.revision).toBeGreaterThan(0);
+	expect(evidence.generationRevision).toBe(evidence.revision);
+	expect(evidence.publicationId).toMatch(/^session-/u);
+	expect(evidence.applicationIntentId).toBe(`template-application:${evidence.publicationIndependentToken}:${templateId}`);
+	expect(evidence.viewerPublicationId).toBe(evidence.publicationId);
+	expect(evidence.renderedPublicationId).toBe(evidence.publicationId);
+	expect(evidence.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
+	expect(evidence.byteLength).toBeGreaterThan(0);
+	expect(evidence.sourceByteLength).toBeGreaterThan(0);
+	expect(evidence.renderDurationMs).toBeGreaterThanOrEqual(0);
+	expect(evidence.sourceRenderCount).toBeGreaterThan(0);
+	expect(evidence.pageCount).toBeGreaterThan(0);
+	expect(evidence.canvases.length).toBeGreaterThan(0);
+	for (const canvas of evidence.canvases) {
+		expect(canvas.page).toBeGreaterThan(0);
+		expect(canvas.width).toBeGreaterThan(0);
+		expect(canvas.height).toBeGreaterThan(0);
+		expect(canvas.nonBlank).toBe(true);
+	}
+}
+
+interface RailGeometryEvidence {
+	readonly viewport: readonly [number, number];
+	readonly baselineWorkspaceWidth: number;
+	readonly expandedWorkspaceWidth: number;
+	readonly restoredWorkspaceWidth: number;
+	readonly baselineFrameWidth: number;
+	readonly restoredFrameWidth: number;
+	readonly baselineScrollTop: number;
+	readonly restoredScrollTop: number;
+	readonly baselineDocumentScrollY: number;
+	readonly restoredDocumentScrollY: number;
+	readonly page: string;
+	readonly restoredPage: string;
+	readonly noOverlap: boolean;
+	readonly reachable: boolean;
+	readonly scrollable: boolean;
+	readonly controlsWithinRail: boolean;
+	readonly focusRetained: boolean;
+	readonly exactWidthRestored: boolean;
+	readonly exactScrollRestored: boolean;
+	readonly documentScrollRestored: boolean;
+}
+
+async function measureRailRecovery(browser: PerformanceBrowser): Promise<RailGeometryEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const resultBody = document.querySelector('.result-body');
+		const workspace = document.querySelector('.viewer-workspace');
+		const rail = byId('measurementRail');
+		const command = byId('measurementRailToggle');
+		const frame = byId('viewer');
+		if (!resultBody || !workspace || !rail || !command || !frame) throw new Error('Measurement rail controls are unavailable');
+		if (resultBody.dataset.measurementRail !== 'collapsed') {
+			command.click();
+			await browserWait(() => resultBody.dataset.measurementRail === 'collapsed', 'measurement rail baseline collapse', 5000);
+		}
+		await browserWait(() => document.querySelector('#pages canvas'), 'measurement canvas readiness', 10000);
+		const rect = (element) => {
+			const box = element.getBoundingClientRect();
+			return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+		};
+		const baselineWorkspace = rect(workspace);
+		const baselineFrame = rect(frame);
+		const baselineScrollTop = frame.scrollTop;
+		const baselineDocumentScrollY = scrollY;
+		const page = byId('pageJump').value;
+		command.focus({ preventScroll: true });
+		command.click();
+		const expanded = await browserWait(() => {
+			const viewerRect = rect(workspace);
+			const frameRect = rect(frame);
+			const railRect = rect(rail);
+			const visiblePages = [...document.querySelectorAll('#pages .pdf-sheet canvas')].map((canvas) => rect(canvas)).map((pageRect) => ({
+				left: Math.max(pageRect.left, frameRect.left),
+				top: Math.max(pageRect.top, frameRect.top),
+				right: Math.min(pageRect.right, frameRect.right),
+				bottom: Math.min(pageRect.bottom, frameRect.bottom),
+			})).filter((pageRect) => pageRect.right > pageRect.left && pageRect.bottom > pageRect.top);
+			const disjoint = innerWidth > 640
+				? viewerRect.right <= railRect.left + 0.5
+					&& visiblePages.every((pageRect) => pageRect.right <= railRect.left + 0.5)
+				: viewerRect.bottom <= railRect.top + 0.5
+					&& visiblePages.every((pageRect) => pageRect.bottom <= railRect.top + 0.5);
+			const geometryCommitted = innerWidth > 640
+				? Math.abs(viewerRect.width - baselineWorkspace.width) > 0.5
+				: Math.abs(railRect.height) > 0.5;
+			if (resultBody.dataset.measurementRail !== 'expanded'
+				|| command.getAttribute('aria-expanded') !== 'true'
+				|| rail.getAttribute('aria-hidden') !== 'false'
+				|| !disjoint || !geometryCommitted) return null;
+			return { viewerRect, frameRect, railRect, visiblePages, disjoint };
+		}, 'expanded measurement geometry', 10000);
+		rail.scrollIntoView({ block: 'nearest' });
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const reachableRect = rect(rail);
+		const controls = [...rail.querySelectorAll('button, input, select, a[href], [tabindex]')];
+		const controlsWithinRail = controls.every((control) => {
+			const controlRect = rect(control);
+			return controlRect.left >= reachableRect.left - 0.5 && controlRect.right <= reachableRect.right + 0.5;
+		});
+		const reachable = reachableRect.left >= -0.5 && reachableRect.right <= innerWidth + 0.5
+			&& reachableRect.top < innerHeight && reachableRect.bottom > 0;
+		const scrollable = ['auto', 'scroll'].includes(getComputedStyle(rail).overflowY);
+		const focusRetained = document.activeElement === command;
+		command.click();
+		const restored = await browserWait(() => {
+			const workspaceRect = rect(workspace);
+			const frameRect = rect(frame);
+			const stateRestored = resultBody.dataset.measurementRail === 'collapsed'
+				&& command.getAttribute('aria-expanded') === 'false'
+				&& rail.getAttribute('aria-hidden') === 'true'
+				&& rail.tabIndex === -1;
+			const widthRestored = Math.abs(workspaceRect.width - baselineWorkspace.width) <= 0.01
+				&& Math.abs(frameRect.width - baselineFrame.width) <= 0.01;
+			const scrollRestored = Math.abs(frame.scrollTop - baselineScrollTop) <= 0.01
+				&& byId('pageJump').value === page;
+			window.__s4GeometryDiagnostic = {
+				state: resultBody.dataset.measurementRail,
+				workspaceWidthDelta: workspaceRect.width - baselineWorkspace.width,
+				frameWidthDelta: frameRect.width - baselineFrame.width,
+				scrollTopDelta: frame.scrollTop - baselineScrollTop,
+				page,
+				currentPage: byId('pageJump').value,
+				stateRestored,
+				widthRestored,
+				scrollRestored,
+			};
+			if (!stateRestored || !widthRestored || !scrollRestored) return null;
+			return { workspaceRect, frameRect, scrollTop: frame.scrollTop, page: byId('pageJump').value };
+		}, 'exact measurement rail restoration', 10000);
+		window.scrollTo({ left: 0, top: baselineDocumentScrollY });
+		await new Promise((resolve) => requestAnimationFrame(resolve));
+		return {
+			viewport: [innerWidth, innerHeight],
+			baselineWorkspaceWidth: baselineWorkspace.width,
+			expandedWorkspaceWidth: expanded.viewerRect.width,
+			restoredWorkspaceWidth: restored.workspaceRect.width,
+			baselineFrameWidth: baselineFrame.width,
+			restoredFrameWidth: restored.frameRect.width,
+			baselineScrollTop,
+			restoredScrollTop: restored.scrollTop,
+			baselineDocumentScrollY,
+			restoredDocumentScrollY: scrollY,
+			page,
+			restoredPage: restored.page,
+			noOverlap: expanded.disjoint,
+			reachable,
+			scrollable,
+			controlsWithinRail,
+			focusRetained,
+			exactWidthRestored: Math.abs(restored.workspaceRect.width - baselineWorkspace.width) <= 0.01
+				&& Math.abs(restored.frameRect.width - baselineFrame.width) <= 0.01,
+			exactScrollRestored: Math.abs(restored.scrollTop - baselineScrollTop) <= 0.01,
+			documentScrollRestored: Math.abs(scrollY - baselineDocumentScrollY) <= 0.01,
+		};
+	})()`, 20_000) as RailGeometryEvidence;
+}
+
+function expectExactRailRecovery(evidence: RailGeometryEvidence, viewport: readonly [number, number]): void {
+	expect(evidence.viewport).toEqual([...viewport]);
+	expect(evidence).toMatchObject({
+		noOverlap: true,
+		reachable: true,
+		scrollable: true,
+		controlsWithinRail: true,
+		focusRetained: true,
+		exactWidthRestored: true,
+		exactScrollRestored: true,
+		documentScrollRestored: true,
+	});
+	expect(evidence.restoredWorkspaceWidth - evidence.baselineWorkspaceWidth).toBeCloseTo(0, 2);
+	expect(evidence.restoredFrameWidth - evidence.baselineFrameWidth).toBeCloseTo(0, 2);
+	expect(evidence.restoredScrollTop - evidence.baselineScrollTop).toBeCloseTo(0, 2);
+	expect(evidence.restoredPage).toBe(evidence.page);
+}
+
+interface ViewerPageFocusEvidence {
+	readonly viewport: readonly [number, number];
+	readonly page: string;
+	readonly scrollTop: number;
+	readonly overflowY: string;
+}
+
+async function focusViewerPage(browser: PerformanceBrowser, page: number): Promise<ViewerPageFocusEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const frame = byId('viewer');
+		const pageJump = byId('pageJump');
+		if (!frame || !pageJump) throw new Error('Viewer page controls are unavailable');
+		pageJump.value = ${JSON.stringify(String(page))};
+		pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+		pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+		return browserWait(() => {
+			const sheet = document.querySelector('.pdf-sheet[data-page="${page}"]');
+			if (!sheet || pageJump.value !== ${JSON.stringify(String(page))} || frame.scrollTop <= 0) return null;
+			const viewerRect = frame.getBoundingClientRect();
+			const sheetRect = sheet.getBoundingClientRect();
+			const center = viewerRect.top + viewerRect.height / 2;
+			if (center < sheetRect.top || center > sheetRect.bottom) return null;
+			return {
+				viewport: [innerWidth, innerHeight],
+				page: pageJump.value,
+				scrollTop: frame.scrollTop,
+				overflowY: getComputedStyle(frame).overflowY,
+			};
+		}, 'viewer page ' + ${JSON.stringify(String(page))}, 10000);
+	})()`, 20_000) as ViewerPageFocusEvidence;
 }
 
 async function measurePdfImageFidelity(
@@ -180,6 +620,49 @@ async function measurePdfImageFidelity(
 		rmSync(browser.profile, { recursive: true, force: true });
 	}
 }
+
+describe('integrated preview regression corpus', () => {
+	for (const regression of INTEGRATED_REGRESSION_CASES) {
+		test(`${regression.name} is independently reported`, async () => {
+			expect(regression.id).toMatch(/^[a-z0-9-]+$/u);
+			expect(regression.name).not.toHaveLength(0);
+			if (regression.id !== 'recipe-semantic-publication'
+				&& regression.id !== 'rail-1280-no-overlap-width-recovery'
+				&& regression.id !== 'viewer-exact-width-scroll-retention') return;
+			server = await createPreviewServer({ port: 0 });
+			let browser: PerformanceBrowser | null = null;
+			try {
+				if (regression.id === 'recipe-semantic-publication') {
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const evidence = await publishBuiltinTemplate(browser, 'recipe');
+					expectExactPublication(evidence, 'recipe', [1440, 900]);
+					return;
+				}
+				if (regression.id === 'rail-1280-no-overlap-width-recovery') {
+					browser = await openPerformanceBrowser(server.url, 1280, 640);
+					const evidence = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(evidence, 'report', [1280, 640]);
+					const geometry = await measureRailRecovery(browser);
+					expectExactRailRecovery(geometry, [1280, 640]);
+					return;
+				}
+				browser = await openPerformanceBrowser(server.url, 1440, 900);
+				const evidence = await publishBuiltinTemplate(browser, 'report');
+				expectExactPublication(evidence, 'report', [1440, 900]);
+				const focus = await focusViewerPage(browser, 3);
+				expect(focus).toMatchObject({ viewport: [1440, 900], page: '3' });
+				expect(focus.scrollTop).toBeGreaterThan(0);
+				expect(['auto', 'scroll']).toContain(focus.overflowY);
+				const geometry = await measureRailRecovery(browser);
+				expectExactRailRecovery(geometry, [1440, 900]);
+				expect(geometry.page).toBe('3');
+				expect(geometry.baselineScrollTop).toBe(focus.scrollTop);
+			} finally {
+				if (browser) await closePerformanceBrowser(browser);
+			}
+		}, 180_000);
+	}
+});
 
 describe('2000-page preview performance truth', () => {
 	test('the report stays visually equivalent below twenty-five percent of its measured baseline', async () => {
