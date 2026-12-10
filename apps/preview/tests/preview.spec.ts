@@ -16,7 +16,7 @@ import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -1058,7 +1058,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const k of keys) expect(k in STRINGS, `missing key ${k}`).toBe(true);
 	});
 	test('CSS: brand PRIMARY theme preserves all 5 canonical tokens + uses softened derivatives (policy §4)', () => {
-		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+		const cssText = readPreviewStyleSource();
 		expect(cssText).toContain("[data-theme='brand']");
 		expect(cssText).toContain("[data-theme='light']");
 		expect(cssText).toContain("[data-theme='dark']");
@@ -1083,7 +1083,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
                 // keeps every theme's ink and muted legible on every surface
                 // they can land on, so a future palette tweak cannot
                 // silently regress legibility.
-                const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+                const cssText = readPreviewStyleSource();
                 const lum = (hex: string): number => {
                         const v = hex.replace('#', '');
                         const ch = [0, 2, 4]
@@ -1128,7 +1128,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 				// the accent family (accent -> a darker accent), and the ink
 				// must be the theme's own --accent-ink token. This gate proves
 				// both, per theme, at both stops.
-				const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+				const cssText = readPreviewStyleSource();
 				const lum = (hex: string): number => {
 						const v = hex.replace('#', '');
 						const ch = [0, 2, 4]
@@ -1182,7 +1182,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 				}
 		});
 	test('CSS: transitions on interactive elements + reduced-motion respected', () => {
-		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+		const cssText = readPreviewStyleSource();
 		expect(cssText).toMatch(/button\s*\{[^}]*transition:/);
 		expect(cssText).toContain('button:hover');
 		expect(cssText).toContain('button:active');
@@ -1210,7 +1210,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	test('visual shell uses the branded S7 workspace and reusable local SVG controls', () => {
 		const htmlText = readPreviewViewSource();
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+		const cssText = readPreviewStyleSource();
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		expect(htmlText).toContain('class="app-shell"');
 		expect(htmlText).toContain('brand-wordmark');
@@ -1222,7 +1222,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).not.toContain('id="codeStateGroup"');
 		expect(htmlText).not.toMatch(/>0[12]<\/span>/);
 		expect((htmlText.match(/data-foldout-toggle/g) ?? []).length).toBe(0);
-		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel is-open"');
+		expect(htmlText).toContain('className="foldout data-foldout data-projections-panel data-workspace is-open"');
 		for (const id of ['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabOptions', 'editorHtmlPanel', 'editorStylesPanel', 'editorDataPanel', 'editorOptionsPanel']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
@@ -1253,7 +1253,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('.viewer-progress-mount');
 		expect(cssText).toContain('@media (min-width: 961px) and (max-height: 559px)');
 		expect(cssText).not.toContain('.header-identity .code-state-group');
-		expect(htmlText).toMatch(/class(?:Name)?="template-library-workspace"/);
+		expect(htmlText).toMatch(/class(?:Name)?="[^"]*template-library-workspace[^"]*"/);
 		expect(htmlText).toContain('id="templateQuickList"');
 		expect(htmlText).toMatch(/id="renderLabel" class(?:Name)?="sr-only"/);
 		expect(htmlText).toContain('id="styleType"');
@@ -1270,19 +1270,19 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
 		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
 		expect(htmlText).toContain('data-i18n="manageTemplates"');
-		expect(htmlText).toContain('className="field data-runtime-field"');
+		expect(htmlText).toContain('className="field data-runtime-field data-workspace__runtime"');
 		expect(htmlText).toContain('id="sdkLang"');
 		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
 		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
-		expect(htmlText).toMatch(/class(?:Name)?="result-body"/);
-		expect(htmlText).toMatch(/class(?:Name)?="measure-rail"/);
+		expect(htmlText).toMatch(/class(?:Name)?="[^"]*result-body[^"]*"/);
+		expect(htmlText).toMatch(/class(?:Name)?="[^"]*measure-rail[^"]*"/);
 		for (const id of ['zoomOut', 'zoomIn', 'fitWidth', 'fitPageHeight', 'fitAllPages', 'resetView', 'fullscreen', 'openPdf', 'downloadPdf']) {
 			expect(htmlText, `${id} lost its local icon slot`).toMatch(new RegExp(`id="${id}"[^>]*>[\\s\\S]*?data-ui-icon=`));
 		}
 		expect(htmlText).toContain('data-ui-icon="zoom-out"');
 		expect(htmlText).toContain('data-ui-icon="external-link"');
 		expect(htmlText).toContain('data-i18n-aria-label="viewerToolsLabel"');
-		const brandMark = /\.brand-mark\s*\{([^}]*)\}/.exec(cssText);
+		const brandMark = /&__mark\s*\{([^}]*)\}/.exec(cssText);
 		expect(brandMark, 'brand mark rule missing').not.toBeNull();
 		expect(brandMark![1]).not.toContain('border:');
 		expect(brandMark![1]).not.toContain('background:');
@@ -1316,7 +1316,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(portfolio).not.toContain('<svg');
 	});
 	test('CSS exposes reusable responsive and theme-transition primitives without text tracking drift', () => {
-		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
+		const cssText = readPreviewStyleSource();
 		expect(cssText).toContain("data-theme-transition='1'");
 		expect(cssText).toContain('@media (max-width: 640px)');
 		expect(cssText).toContain('.viewer-workspace');
@@ -1326,13 +1326,13 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
-		expect(cssText).toMatch(/\.global-controls\s*\{[^}]*grid-template-columns:\s*repeat\(2, 132px\);/s);
+		expect(cssText).toMatch(/&__controls[\s\S]*&--compact\s*\{\s*grid-template-columns:\s*repeat\(2, 132px\);/);
 		expect(cssText).toMatch(/\.workspace\s*\{[^}]*align-items:\s*stretch;/s);
-		expect(cssText).toMatch(/\.app-logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
+		expect(cssText).toMatch(/&__logo\s*\{[^}]*width:\s*52px;[^}]*height:\s*52px;/s);
 		expect(cssText).toMatch(/\.foldout-content\s*\{[^}]*grid-template-rows:\s*0fr;[^}]*transition:/s);
 		expect(cssText).toMatch(/\.foldout\.is-open \.foldout-content\s*\{[^}]*grid-template-rows:\s*1fr;/s);
-		expect(cssText).toMatch(/\.result-body\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--measurement-rail-column\);/s);
-		expect(cssText).toMatch(/\.measure-rail\s*\{[^}]*position:\s*relative;[^}]*grid-column:\s*2;[^}]*width:\s*100%;/s);
+		expect(cssText).toMatch(/\.result-viewer\s*\{[^}]*grid-template-columns:\s*minmax\(0, 1fr\) var\(--measurement-rail-column\);/s);
+		expect(cssText).toMatch(/&__measurements\s*\{[^}]*position:\s*relative;[^}]*grid-column:\s*2;[^}]*width:\s*100%;/s);
 		expect(cssText).toMatch(/\.editor-panel-body\s*\{[^}]*overflow-y:\s*auto;/s);
 		expect(cssText).not.toContain('radial-gradient');
 		const nonZeroTracking = [...cssText.matchAll(/letter-spacing:\s*([^;]+);/g)]

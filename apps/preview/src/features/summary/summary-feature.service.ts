@@ -129,7 +129,9 @@ export class SummaryFeatureService {
 					: file.path === 'data.json' ? 'summaryDataHint' : 'summaryEntryHint';
 		this.fileHint.textContent = t(hintKey, this.dependencies.language());
 		for (const button of this.files.querySelectorAll<HTMLButtonElement>('[data-summary-file]')) {
-			button.setAttribute('aria-current', String(button.dataset.summaryFile === file.path));
+			const active = button.dataset.summaryFile === file.path;
+			button.setAttribute('aria-current', String(active));
+			button.classList.toggle('summary-workspace__file-select--active', active);
 		}
 	}
 

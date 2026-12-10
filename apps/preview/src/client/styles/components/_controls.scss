@@ -64,7 +64,7 @@ select.dd-native { display: none; }
 .dd-option-icon[data-icon-kind="flag"] { border-radius: 2px; }
 .dd-option-icon.technology-icon, .dd-btn .technology-icon { color: var(--icon-idle); }
 .dd-option.active .technology-icon, .dd-option.selected .technology-icon, .dd.open .dd-btn .technology-icon { color: var(--icon-active); }
-.dd-option-swatch { display: block; border: 1px solid color-mix(in srgb, var(--ink) 28%, transparent); }
+.dd-option-swatch { display: block; border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
 .dd-placeholder .dd-value { color: var(--muted); }
 .dd-caret {
 	display: inline-flex;

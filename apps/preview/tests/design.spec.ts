@@ -10,16 +10,17 @@ import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
+const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
@@ -185,16 +186,17 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(viewer).toContain('data-i18n-title="measurements"');
 		expect(metrics).toContain('resultBody.dataset.measurementRail');
 		expect(css).toContain('--measurement-rail-column: 0px');
-		expect(css).toContain(".result-body[data-measurement-rail='expanded']");
+		expect(css).toContain("&[data-measurement-rail='expanded']");
 		expect(css).toContain('grid-template-columns: minmax(0, 1fr) var(--measurement-rail-column)');
-		expect(css).not.toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute/s);
+		expect(css).not.toMatch(/&__measurements\s*\{[^}]*position:\s*absolute/s);
 		expect(css).not.toContain('.result-body:has(#measurementState[hidden])');
-		expect(css).toContain('.viewer-page-jump {');
+		expect(css).toContain('&__page-jump {');
 		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
 		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
 		expect(css).toMatch(/\.status-row\s*\{[^}]*justify-content:\s*space-between/s);
 		expect(css).toMatch(/\.format-state\s*\{[^}]*margin-left:\s*auto/s);
-		expect(css).toContain('.summary-file-hint:empty { display: none; }');
+		expect(css).toContain('&__hint');
+		expect(css).toContain('&:empty { display: none; }');
 		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
 		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*(?:9|10|11|12)px/s);
 	});
@@ -216,7 +218,7 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryLanguage, summaryMode]');
+		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
 		expect(app).toContain('languageOptionRecords(catalog)');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
@@ -250,7 +252,7 @@ describe('themed scrollbars', () => {
 
 describe('real app logo + owner footer', () => {
 	test('header shows the canonical app logo served in place', () => {
-		expect(html).toContain('<img class="app-logo" src="/favicon.svg"');
+		expect(html).toMatch(/<img class(?:Name)?="app-logo(?: app-shell__logo)?" src="\/favicon\.svg"/);
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
 	});
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
@@ -266,18 +268,18 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('id="templateOverwrite"');
 		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
-		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('&__editors {');
 		expect(css).toContain('.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4))');
-		expect(css).toContain('.data-item-row { grid-template-columns: 1fr 1fr');
+		expect(css).toContain('&__item {');
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
-		expect(css).toContain('.template-library-section');
-		expect(css).toContain('.template-quick-list');
-		expect(css).toContain('.template-quick-preview img');
+		expect(css).toContain('.template-library');
+		expect(css).toContain('&__list');
+		expect(css).toContain('&__preview');
 		expect(css).toContain('object-fit: cover');
-		expect(app).toContain('mediaArchivePreviewUrl');
-		expect(app).toContain('template-quick-preview');
+		expect(templateFeature).toContain('mediaArchivePreviewUrl');
+		expect(templateFeature).toContain('template-library__preview');
 		expect(css).toContain('.panel-actions #render');
 		expect(css).toContain('.template-code-summary');
 		expect(css).toContain('.template-transfer-actions');

@@ -1,5 +1,4 @@
 /* ---------- editor tabs and direct workspace views ---------- */
-.editor-panel-head { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-2); }
 .editor-tabs {
 	display: flex;
 	grid-column: 1 / -1;
@@ -54,7 +53,6 @@
 }
 .editor-tabs button[aria-selected='true']::after { transform: scaleX(1); }
 .editor-tabs button:hover:not(:disabled) { transform: none; color: var(--ink); }
-.editor-panel-head .panel-actions { grid-column: 2; grid-row: 1; width: auto; margin-left: 0; }
 .editor-panel-body {
 	display: flex;
 	flex: 1;
@@ -113,7 +111,6 @@
 .tech-logo { width: 17px; height: 17px; flex: 0 0 17px; }
 .dd-option-copy { overflow: hidden; text-overflow: ellipsis; }
 .dd-option-detail { margin-top: 1px; font-size: .68rem; color: var(--muted); white-space: normal; }
-.dd-option-swatch { border: 1px solid color-mix(in srgb, var(--ink) 24%, transparent); }
 .foldout-toggle {
 	display: inline-flex;
 	align-items: center;

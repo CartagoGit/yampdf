@@ -4,7 +4,7 @@ import { PdfViewerComponent } from './pdf-viewer.component.tsx';
 export function AppShellComponent() {
 	return (
 		<>
-			<header className="topbar app-bar app-shell__bar">
+			<header className="topbar app-bar app-shell__bar app-shell__bar--sticky">
 				<div className="header-identity app-shell__identity">
 					<div className="brandline app-shell__brand">
 						<span className="brand-mark app-shell__mark" aria-hidden="true">
@@ -20,7 +20,7 @@ export function AppShellComponent() {
 					</div>
 				</div>
 				<div className="header-tools app-shell__tools">
-					<div className="global-controls app-shell__controls">
+					<div className="global-controls app-shell__controls app-shell__controls--compact">
 						<label className="field field-compact">
 							<span className="field-label">
 								<span className="field-icon" data-ui-icon="language" />

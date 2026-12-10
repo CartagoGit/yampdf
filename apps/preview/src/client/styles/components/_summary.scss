@@ -76,7 +76,8 @@
 		background: transparent;
 		color: var(--muted);
 
-		&[aria-current='true'] {
+		&[aria-current='true'],
+		&--active {
 			background: color-mix(in srgb, var(--accent) 12%, transparent);
 			color: var(--ink);
 		}

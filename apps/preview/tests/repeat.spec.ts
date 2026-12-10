@@ -31,7 +31,7 @@ import {
 	updateUserDataPreset,
 } from '../src/client/data-presets.ui.ts';
 import { DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const memory = new Map<string, string>();
@@ -44,7 +44,7 @@ const app = readFileSync(join(HERE, '../src/application/studio-controller.servic
 const dataFeature = readFileSync(join(HERE, '../src/features/data/data-feature.service.ts'), 'utf8');
 const previewCommand = readFileSync(join(HERE, '../src/application/preview-command.service.ts'), 'utf8');
 const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adapter.ui.ts'), 'utf8');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const css = readPreviewStyleSource();
 
 describe('repeat panel wiring', () => {
 	test('markup: explicit repeat controls, count input, data + template editors', () => {

@@ -51,6 +51,7 @@ const VIEWER_CRISP_DELAY_MS = 140;
 const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
 
 export class PdfViewerController {
+	private readonly root: HTMLElement;
 	private readonly viewer: HTMLDivElement;
 	private readonly pages: HTMLDivElement;
 	private readonly frameEmpty: HTMLDivElement;
@@ -90,8 +91,10 @@ export class PdfViewerController {
 		this.pages = this.element('pages');
 		this.frameEmpty = this.element('frameEmpty');
 		const resultPanel = document.querySelector<HTMLElement>('.result-panel');
-		if (!resultPanel) throw new Error('Missing PDF viewer .result-panel');
+		const root = resultPanel?.querySelector<HTMLElement>('.result-viewer');
+		if (!resultPanel || !root) throw new Error('Missing PDF viewer .result-panel');
 		this.resultPanel = resultPanel;
+		this.root = root;
 		this.zoomOut = this.element('zoomOut');
 		this.zoomIn = this.element('zoomIn');
 		this.fitWidth = this.element('fitWidth');
@@ -149,6 +152,8 @@ export class PdfViewerController {
 
 	setEnabled(on: boolean, exportable = false): void {
 		this.exportable = exportable;
+		this.root.classList.toggle('result-viewer--ready', on);
+		this.root.classList.toggle('result-viewer--exportable', exportable);
 		for (const control of [
 			this.zoomOut,
 			this.zoomIn,

@@ -23,12 +23,12 @@ import {
 	visiblePageNumbers,
 } from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
 const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const css = readPreviewStyleSource();
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
 const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const pdfViewerController = readFileSync(join(HERE, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
