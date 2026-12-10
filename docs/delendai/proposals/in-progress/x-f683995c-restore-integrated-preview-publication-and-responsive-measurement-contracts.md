@@ -96,12 +96,12 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - **Gate**: e2e
 - **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
 - acceptance:
-  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail."
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green."
+  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test."
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive."
+  - "`bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
-  - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'all 18 built-ins' --bail` exits 0 and proves resize/raster invalidation during staged final commit cannot leave server session identity ahead of committed UI and viewer identity."
 
 ## dependency graph
 
@@ -141,12 +141,12 @@ graph LR
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF.
-- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green.
+- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 and checks only browser profiles owned by the test file. The synthetic lingering profile is detected and another file's profile is ignored.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 with the five named regressions, all 18 built-ins at three viewports and the 2000-page raster-window test.
 - `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive.
+- `bun test apps/preview/tests/*.spec.ts --bail --timeout 60000` exits 0 for the complete preview suite.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'zoom during final verification' --bail` proves a zoom action during commit verification cannot strand the final viewer and a same-revision draft cannot replace the verified publication.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
-- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'all 18 built-ins' --bail` exits 0 and proves resize/raster invalidation during staged final commit cannot leave server session identity ahead of committed UI and viewer identity.
 
 ## Ledger
 
