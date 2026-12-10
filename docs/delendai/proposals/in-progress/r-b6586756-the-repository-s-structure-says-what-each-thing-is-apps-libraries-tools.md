@@ -55,14 +55,16 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 
 ### S2 — The gate enforces the layout
 - **Status**: pending
+- **DependsOn**: [S3]
 - **Files**: `tools/scripts/validate/validate.script.ts`
 - **Gate**: type
-- **Decisions**: The gate enforces three rules and nothing else: every folder under apps/ is an application (a manifest whose name starts with @yampdf/), no library under libs/ carries a command (*.script.ts inside it), and no file under apps/ imports a module under tools/ - imports only, because an app that explicitly RUNS a tool (the preview's test provisioning the engine) is not the same thing as an app that depends on a tool's internals. The rule is discovered by convention, so a new app needs no change to the rules. The app-to-tools rule carries ONE named exception, the native helper, because it still lives in tools/scripts/rust/ until the next slice moves it; the exception is a line in the gate, it is named in the failure message, and the slice that moves the helper removes it. That keeps every landing green while the tree is in motion.
+- **Decisions**: The gate enforces three rules and nothing else: every folder under apps/ is an application (a manifest whose name starts with @yampdf/), no library under libs/ carries a command (*.script.ts inside it), and no file under apps/ imports a module under tools/. Imports are checked rather than executable invocations, because an app that explicitly RUNS a tool (the preview's test provisioning the engine) is not the same thing as an app that depends on a tool's internals. The rule is discovered by convention, so a new app needs no change to the rules. The temporary native-helper exception may keep the rule-test work green while the helper still lives in tools/scripts/rust/. Final S2 landing, removal of that exception from this slice's validate.script.ts, and the absolute synthetic app-to-tools rejection happen only after S3 moves the helper and updates its consumers. Earlier S2 rule tests may land first, but S2 is not complete until the exception text is absent after S3.
 - acceptance:
   - "`bun run validate` exits 0 and the gate REJECTS a library under libs/ that carries a *.script.ts command (the negative proof: the file is added, the gate fails with the library named, the file is removed and the gate passes again)"
   - "`bun run validate` exits 0 and the gate REJECTS a folder under apps/ without a manifest whose name starts with @yampdf/ (the negative proof: the folder is created empty, the gate fails naming it, the folder is removed and the gate passes again)"
   - "`bun run validate` exits 0 and a NEW app needs no change to the rules: a folder under apps/ with a manifest named @yampdf/<name> and its own tests is accepted (the proof: the folder is created, the gate passes, the folder is removed and the tree is clean again)"
   - "`bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)"
+  - "`bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)"
 
 ### S3 — libs/ holds the shared libraries
 - **Status**: pending
@@ -111,6 +113,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - `bun run validate` exits 0 and the gate REJECTS a folder under apps/ without a manifest whose name starts with @yampdf/ (the negative proof: the folder is created empty, the gate fails naming it, the folder is removed and the gate passes again)
 - `bun run validate` exits 0 and a NEW app needs no change to the rules: a folder under apps/ with a manifest named @yampdf/<name> and its own tests is accepted (the proof: the folder is created, the gate passes, the folder is removed and the tree is clean again)
 - `bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)
+- `bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)
 - `git grep -nE "from '[^']*tools/scripts" -- apps/` finds nothing: no file under apps/ imports a module under tools/ (the preview's test that RUNS the engine fetch by path is a tool invocation, not an import)
 - `bun run validate` exits 0 and the gate's named exception for the app-to-tools rule is gone, so the rule is absolute from now on (the negative proof: a new import of a module under tools/ from a file under apps/ is rejected)
 - `cd core && cargo test --release -- --test-threads=1` exits 0 and `bun run validate` exits 0: the core suite and the gate are untouched by the move
