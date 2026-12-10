@@ -15,10 +15,10 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { join } from 'node:path';
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
-import { planRelease, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
-import { componentBaseline, versionFromTag, resolveRevision } from '../git.helper.ts';
+import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
+import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
@@ -261,4 +261,57 @@ test('the suite is HERMETIC: it reads the fixture, not this project', () => {
 	}
 	// And the fixture's own tag is the one the plan used.
 	expect(resolveRevision(FIXTURE_PROJECT_TAG, fx.root)).toBe(fx.baseline);
+});
+
+
+test('the project tag takes precedence over a stale ledger and component tags', () => {
+	const baseline = resolveBaseline({ versions: {}, adopted: {}, revision: fx.target }, fx.target, fx.root);
+	expect(baseline).toEqual({ revision: fx.baseline, source: `tag ${FIXTURE_PROJECT_TAG}` });
+});
+
+test('project feature commits and lifecycle transitions advance the minor without retagging unchanged components', () => {
+	const state = { versions: {}, adopted: {}, revision: '' };
+	git(['checkout', '--detach', fx.baseline], fx.root);
+	git(['commit', '--allow-empty', '-m', 'feat(preview): add accessible controls'], fx.root);
+	const featureTarget = resolveRevision('HEAD', fx.root);
+	const feature = planRelease(fx.registry, state, fx.baseline, featureTarget, {
+		...policy, projectMinorForFeatures: true,
+	}, fx.root);
+	expect(feature.project.nextVersion).toBe('0.1.0');
+
+	const alpha = planRelease(fx.registry, state, fx.baseline, fx.baseline, {
+		...policy, lifecycleStage: 'alpha',
+	}, fx.root);
+	expect(alpha.project).toEqual({ currentVersion: '0.0.1', nextVersion: '0.1.0', stage: 'alpha' });
+	expect(alpha.publishOrder).toEqual([]);
+	const prematurelyProduction = planRelease(fx.registry, state, fx.baseline, fx.baseline, {
+		...policy, lifecycleStage: 'production',
+	}, fx.root);
+	expect(prematurelyProduction.blockers).toContain('Invalid release progression from pre-alpha to production');
+});
+
+test('a tagged beta plans the shared first production major even if the ledger has not caught up', () => {
+	const state = { versions: {}, adopted: {}, revision: '' };
+	const untagged = resolveRevision('HEAD', fx.root);
+	git(['checkout', '--detach', fx.baseline], fx.root);
+	try {
+		const dir = join(fx.root, 'releases');
+		mkdirSync(dir, { recursive: true });
+		writeFileSync(join(dir, 'policy.json'), JSON.stringify({ versioning: { lifecycleStage: 'beta' } }));
+		git(['add', 'releases/policy.json'], fx.root);
+		git(['commit', '-m', 'test: publish a beta baseline'], fx.root);
+		git(['tag', 'v0.2.0'], fx.root);
+		const production = planRelease(fx.registry, state, 'HEAD', 'HEAD', {
+			...policy, lifecycleStage: 'production',
+		}, fx.root);
+		expect(production.blockers).toEqual([]);
+		expect(production.project.nextVersion).toBe('1.0.0');
+		const releases = production.components.filter((component) => component.publish);
+		expect(releases.map((component) => component.component)).toEqual(production.publishOrder);
+		expect(releases.length).toBeGreaterThan(1);
+		expect(releases.every((component) => component.nextVersion === '1.0.0')).toBe(true);
+	} finally {
+		git(['checkout', '--detach', untagged], fx.root);
+		git(['tag', '-d', 'v0.2.0'], fx.root);
+	}
 });

@@ -6,9 +6,6 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
-Work landed after v0.6.1, each piece independently peer-reviewed with
-reproduced evidence. Nothing here is published to any registry yet.
-
 ### Added
 - **Component independence** — every component (Rust core, TypeScript,
   Python, PHP) can now be released on its own:
@@ -33,6 +30,11 @@ reproduced evidence. Nothing here is published to any registry yet.
   published a false breaking release).
 
 ### Fixed
+- The preview keeps the current final render visible during zoom and refresh, and
+  centers distant pages reliably in large documents.
+- CI certifies the exact integration commit and rebuilds the preview toolbox when
+  required. Toolbox downloads are retried and checked against pinned digests.
+- The Rust core requires `serde_json` 1.0.157 or later.
 - The per-component changelog no longer duplicates its preamble on a
   second release.
 

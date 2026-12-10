@@ -14,7 +14,10 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, manifestVersion, type PolicyOptions } from './planner.service.ts';
+import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
+import type { ComponentDef } from './registry.helper.ts';
+import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
+import { applyBump, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 
 const args = process.argv.slice(2);
@@ -22,15 +25,7 @@ const dryRun = args.includes('--dry-run');
 const asJson = args.includes('--json');
 
 const registry = loadRegistry(ROOT);
-const policyRaw = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8')) as {
-	versioning: { preReleaseBumpAsMinor: boolean };
-	propagation: { adoptDependencyAs: 'patch' | 'minor' | 'breaking'; propagateBreakingToDependents: boolean };
-};
-const policy: PolicyOptions = {
-	preReleaseBumpAsMinor: policyRaw.versioning.preReleaseBumpAsMinor,
-	adoptDependencyAs: policyRaw.propagation.adoptDependencyAs,
-	propagateBreakingToDependents: policyRaw.propagation.propagateBreakingToDependents,
-};
+const policy = loadReleasePolicy(ROOT);
 
 const ledgerPath = join(ROOT, 'releases/state.json');
 const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
@@ -41,7 +36,7 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 
 const published = loadPublishedState(ROOT);
 const target = 'HEAD';
-const baseline = published.revision && published.revision.length ? published.revision : `${target}~1`;
+const { revision: baseline } = resolveBaseline(published, target);
 const plan = planRelease(registry, published, baseline, target, policy);
 
 if (plan.blockers.length) {
@@ -54,21 +49,11 @@ if (plan.blockers.length) {
 function writeManifestVersion(def: { manifest: string | null; versionField: string | null }, version: string): string {
 	const path = join(ROOT, def.manifest!);
 	const before = readFileSync(path, 'utf8');
-	let after = before;
-	if (def.versionField!.startsWith('package.') || def.versionField!.startsWith('project.')) {
-		after = before.replace(/^version\s*=\s*"[^"]+"/m, `version = "${version}"`);
-	} else {
-		after = before.replace(/("version"\s*:\s*")[^"]+(")/, `$1${version}$2`);
-	}
-	// A manifest that already carries the version is NOT an error: it is
-	// the normal state of a second run before the change is committed.
-	if (after === before) {
-		if (!before.includes(version)) {
-			throw new Error(`${def.manifest}: could not write the version ${version}`);
-		}
-		return before;
-	}
-	return after;
+	const field = def.versionField!.includes('.')
+		? /^(version\s*=\s*")[^"]+(")/m
+		: /("version"\s*:\s*")[^"]+(")/;
+	if (!field.test(before)) throw new Error(`${def.manifest}: no version field`);
+	return before.replace(field, (_, start: string, end: string) => `${start}${version}${end}`);
 }
 
 /**
@@ -84,45 +69,59 @@ function syncRustLockfile(def: { manifest: string | null; path: string }): void 
 	const r = spawnSync('cargo', ['update', '-p', name, '--offline'], {
 		cwd: crateDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
 	});
-	if (r.status !== 0) {
-		// The offline update needs a registry index; fall back to a full
-		// lockfile generation (which needs the network).
-		const g = spawnSync('cargo', ['generate-lockfile'], {
-			cwd: crateDir, encoding: 'utf8', maxBuffer: 16 * 1024 * 1024,
-		});
-		if (g.status !== 0) {
-			console.error(`WARNING: could not regenerate ${def.path}/Cargo.lock — the release would carry a stale lockfile`);
-			console.error((g.stderr ?? '').slice(-400));
-		}
+	if (r.status !== 0) throw new Error(`Could not update ${def.path}/Cargo.lock: ${r.stderr || r.error}`);
+}
+
+function adoptCore(def: ComponentDef, id: string, manifest: string, version: string): string {
+	const { range, source } = readCoreRequirement(ROOT, id, def.kind, def.manifest);
+	if (!range) throw new Error(`${source} has no declared core range`);
+	if (satisfiesRange(version, range)) return manifest;
+	const current = parseVersion(version);
+	const upper = formatVersion(applyBump(current, current.major === 0 ? 'minor' : 'breaking', false));
+	const next = `>=${version}${def.kind === 'python' ? ',' : ' '}<${upper}`;
+	const quoted = `"${range}"`;
+	if (manifest.split(quoted).length !== 2) throw new Error(`${source} has an ambiguous core range`);
+	return manifest.replace(quoted, `"${next}"`);
+}
+
+function prepareProject(): void {
+	const { currentVersion, nextVersion, stage } = plan.project;
+	if (currentVersion === nextVersion) return;
+	const path = join(ROOT, 'package.json');
+	const raw = readFileSync(path, 'utf8');
+	const manifest = JSON.parse(raw) as { version: string };
+	if (manifest.version !== currentVersion && manifest.version !== nextVersion) {
+		throw new Error(`package.json carries ${manifest.version}; expected ${currentVersion} or ${nextVersion}`);
 	}
+	const changelogPath = join(ROOT, 'CHANGELOG.md');
+	const changelog = readFileSync(changelogPath, 'utf8');
+	const release = `## [${nextVersion}]`;
+	if (!changelog.includes(`\n${release} - `)) {
+		const heading = '## [Unreleased]';
+		if (!changelog.includes(`\n${heading}\n`)) throw new Error('CHANGELOG.md has no Unreleased heading');
+		const date = new Date().toISOString().slice(0, 10);
+		const summary = [
+			`Lifecycle stage: ${stage}.`,
+			...plan.components.filter((c) => c.publish).map((c) => `- ${c.title} ${c.nextVersion}. See [component changelog](${registry.components[c.component]!.path}/CHANGELOG.md).`),
+		].join('\n');
+		writeFileSync(changelogPath, changelog.replace(heading, () => `${heading}\n\n${release} - ${date}\n\n${summary}\n\n`));
+	}
+	writeFileSync(path, raw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${nextVersion}$2`));
 }
 
-/** The version a manifest carries ON DISK (not in a git revision). */
-function manifestVersionOnDisk(def: { manifest: string | null; versionField: string | null }): string {
-	const raw = readFileSync(join(ROOT, def.manifest!), 'utf8');
-	const key = def.versionField!.split('.').pop() ?? 'version';
-	const m = key === 'version'
-		? /^version\s*=\s*"([^"]+)"/m.exec(raw) ?? /"version"\s*:\s*"([^"]+)"/.exec(raw)
-		: new RegExp(`"${key}"\\s*:\\s*"([^"]+)"`).exec(raw);
-	if (!m) throw new Error(`${def.manifest}: no version field`);
-	return m[1]!;
-}
-
+const coreVersion = plan.components.find((c) => c.component === 'core')?.nextVersion;
 const changes: Array<{ component: string; from: string; to: string; registry: string | null }> = [];
 for (const c of plan.components) {
 	if (!c.publish) continue;
 	const def = registry.components[c.component]!;
-	// The manifest ON DISK is what matters: a previous run that was not
-	// committed yet already wrote the version there. Reading the target
-	// revision instead would make every re-run try to write the same
-	// version again.
-	const onDisk = def.manifest && def.versionField
-		? manifestVersionOnDisk(def)
-		: c.currentVersion;
-	if (onDisk === c.nextVersion && ledger.versions[c.component] === c.nextVersion) continue;
+	const path = join(ROOT, def.manifest!);
+	const before = readFileSync(path, 'utf8');
+	const versioned = writeManifestVersion(def, c.nextVersion);
+	const after = coreVersion && def.dependsOn.includes('core') ? adoptCore(def, c.component, versioned, coreVersion) : versioned;
+	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
-		writeFileSync(join(ROOT, def.manifest!), writeManifestVersion(def, c.nextVersion));
+		writeFileSync(path, after);
 		ledger.versions[c.component] = c.nextVersion;
 		// A Rust crate's lockfile pins the crate's OWN version: a manifest
 		// bump without regenerating it leaves `cargo check --locked`
@@ -133,20 +132,23 @@ for (const c of plan.components) {
 }
 
 if (!dryRun) {
-		writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
-		// Every publishable component keeps its own changelog, written from
-		// this very plan: the entries describe what a consumer of THAT
-		// component sees.
-		const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT);
-		for (const p of written) console.log(`wrote ${p}`);
-	}
+	prepareProject();
+	writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
+	const written = writeComponentChangelogs(plan, registry, ledger.versions, ledger.versions.core ?? null, ROOT);
+	if (!asJson) for (const path of written) console.log(`wrote ${path}`);
+	const compatibility = spawnSync(process.execPath, [join(import.meta.dir, 'compatibility.script.ts')], {
+		cwd: ROOT, encoding: 'utf8',
+	});
+	if (compatibility.status !== 0) throw new Error(compatibility.stderr || 'Could not generate release compatibility');
+	if (!asJson) process.stdout.write(compatibility.stdout);
+}
 
 if (asJson) {
-	console.log(JSON.stringify({ changes, dryRun }, null, 2));
-} else if (changes.length === 0) {
+	console.log(JSON.stringify({ project: plan.project, changes, dryRun }, null, 2));
+} else if (changes.length === 0 && plan.project.currentVersion === plan.project.nextVersion) {
 	console.log('PREPARE: nothing to apply — every component already carries its computed version.');
 } else {
-	console.log(`PREPARE${dryRun ? ' (dry run)' : ''}: ${changes.length} component(s) updated`);
+	console.log(`PREPARE${dryRun ? ' (dry run)' : ''}: YamPdf ${plan.project.currentVersion} → ${plan.project.nextVersion}; ${changes.length} component changes`);
 	for (const ch of changes) console.log(`  ${ch.component}: ${ch.from} → ${ch.to} (${ch.registry ?? 'no registry'})`);
 	if (!dryRun) console.log('  manifests + releases/state.json updated');
 }

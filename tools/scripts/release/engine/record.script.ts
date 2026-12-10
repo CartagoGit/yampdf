@@ -76,7 +76,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 	const previous = (ledger.components?.[id] ?? {}) as Record<string, unknown>;
 	const releasedCommit = (() => {
 		try {
-			return git(['rev-list', '-n', '1', `${def.tagPrefix}${versions[id]}`]);
+			return git(['rev-list', '-n', '1', `${def.tagPrefix}${versions[id]}`]).trim();
 		} catch {
 			return releaseRevision;
 		}

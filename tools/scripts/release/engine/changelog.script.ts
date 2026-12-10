@@ -7,10 +7,8 @@
 // Usage:
 //   bun tools/scripts/release/engine/changelog.script.ts [--component=<id>] [--json]
 // Tools convention §3.1 (TS+Bun).
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, resolveBaseline, type PolicyOptions } from './planner.service.ts';
+import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
 
 const args = process.argv.slice(2);
@@ -23,20 +21,17 @@ const asJson = args.includes('--json');
 const only = flag('component');
 
 const registry = loadRegistry(ROOT);
-const policyRaw = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8')) as {
-	versioning: { preReleaseBumpAsMinor: boolean };
-	propagation: { adoptDependencyAs: 'patch' | 'minor' | 'breaking'; propagateBreakingToDependents: boolean };
-};
-const policy: PolicyOptions = {
-	preReleaseBumpAsMinor: policyRaw.versioning.preReleaseBumpAsMinor,
-	adoptDependencyAs: policyRaw.propagation.adoptDependencyAs,
-	propagateBreakingToDependents: policyRaw.propagation.propagateBreakingToDependents,
-};
+const policy = loadReleasePolicy(ROOT);
 
 const published = loadPublishedState(ROOT);
 const target = 'HEAD';
 const resolved = resolveBaseline(published, target);
 const plan = planRelease(registry, published, resolved.revision, target, policy);
+
+if (plan.blockers.length) {
+	for (const blocker of plan.blockers) console.error(blocker);
+	process.exit(1);
+}
 
 const entries = plan.components
 	.filter((c) => c.publish && (!only || c.component === only))

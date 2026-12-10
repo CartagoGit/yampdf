@@ -7,20 +7,12 @@
 // Usage:
 //   bun tools/scripts/release/engine/plan.script.ts [--baseline=<rev>] [--target=<rev>] [--json]
 //
-// Defaults: baseline = releases/state.json `revision` (the last publication),
+// Defaults: baseline = the latest reachable project release tag,
 // target = HEAD. With no published state yet, the baseline is the commit
 // before HEAD, so the first plan reports everything that shipped.
 // Tools convention §3.1 (TS+Bun).
-import { readFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, resolveBaseline, type PolicyOptions } from './planner.service.ts';
-import { resolveRevision } from './git.helper.ts';
-
-interface PolicyFile {
-	versioning: { preReleaseBumpAsMinor: boolean };
-	propagation: { adoptDependencyAs: 'patch' | 'minor' | 'breaking'; propagateBreakingToDependents: boolean };
-}
+import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 
 const args = process.argv.slice(2);
 const flag = (name: string): string | undefined => {
@@ -30,12 +22,7 @@ const flag = (name: string): string | undefined => {
 const asJson = args.includes('--json');
 
 const registry = loadRegistry(ROOT);
-const policyRaw = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8')) as PolicyFile;
-const policy: PolicyOptions = {
-	preReleaseBumpAsMinor: policyRaw.versioning.preReleaseBumpAsMinor,
-	adoptDependencyAs: policyRaw.propagation.adoptDependencyAs,
-	propagateBreakingToDependents: policyRaw.propagation.propagateBreakingToDependents,
-};
+const policy = loadReleasePolicy(ROOT);
 
 const published = loadPublishedState(ROOT);
 
@@ -55,6 +42,7 @@ if (asJson) {
 
 console.log('YamPdf Release Engine — deterministic plan');
 console.log(`  baseline ${plan.baseline.slice(0, 12)} (${resolved.source}) → target ${plan.target.slice(0, 12)}`);
+console.log(`  YamPdf ${plan.project.currentVersion} → ${plan.project.nextVersion} (${plan.project.stage})`);
 console.log('');
 for (const c of plan.components) {
 	const mark = c.publish ? 'PUBLISH' : c.bump === 'none' ? 'skip   ' : 'held   ';

@@ -2,7 +2,9 @@
   "$comment": "Release policy \u2014 deterministic rules the Release Engine applies. The owner approves the resulting PLAN; the engine never asks for a version, a component or a registry. Changing this file requires an owner-reviewed PR (it is the only place where release semantics live).",
   "schemaVersion": 1,
   "versioning": {
-    "$comment": "SemVer 2.0.0. While a component is pre-1.0 (major 0), an incompatible public-API change is published as the next MINOR and recorded as breaking (0.x semantics). A component reaches 1.0.0 independently of the others.",
+    "$comment": "SemVer 2.0.0. While a component is pre-1.0 (major 0), an incompatible public-API change is published as the next MINOR and recorded as breaking (0.x semantics). Lifecycle advances in order from pre-alpha to alpha, beta, and production. Alpha and beta advances require at least a project minor release. Production aligns all publishable components at 1.0.0.",
+    "lifecycleStage": "pre-alpha",
+    "projectMinorForFeatures": true,
     "preReleaseBumpAsMinor": true
   },
   "classification": {

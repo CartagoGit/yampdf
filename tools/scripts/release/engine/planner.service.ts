@@ -7,8 +7,9 @@
 // The plan is the ONLY thing the owner reviews. The engine never asks for a
 // version, a component or a registry.
 // Tools convention §3.1 (TS+Bun).
-import { resolveRevision, listFiles, readFile, lastReleaseTag, lastMergedTag, tagRevision, componentBaseline, type Root } from './git.helper.ts';
+import { git, resolveRevision, listFiles, readFile, tagRevision, componentBaseline, ROOT, type Root } from './git.helper.ts';
 import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { hashFiles } from './hash.helper.ts';
 import { extractSurface } from './surface.analyzer.ts';
 import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
@@ -17,6 +18,9 @@ import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './ve
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
 import { dependentsOf, loadRegistry, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 
+const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
+export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
+
 export interface PublishedState {
 	/** Published version per component. */
 	versions: Record<string, string>;
@@ -24,6 +28,7 @@ export interface PublishedState {
 	adopted: Record<string, string>;
 	/** Git revision of the last publication (the baseline for comparison). */
 	revision: string;
+	stage?: LifecycleStage;
 }
 
 export interface ComponentPlan {
@@ -56,6 +61,7 @@ export interface ComponentPlan {
 
 export interface ReleasePlan {
 	baseline: string;
+	project: { currentVersion: string; nextVersion: string; stage: LifecycleStage };
 	/** Each component's own baseline revision (its release tag). */
 	componentBaselines?: Record<string, string>;
 	target: string;
@@ -70,6 +76,33 @@ export interface PolicyOptions {
 	preReleaseBumpAsMinor: boolean;
 	adoptDependencyAs: Bump;
 	propagateBreakingToDependents: boolean;
+	lifecycleStage?: LifecycleStage;
+	projectMinorForFeatures?: boolean;
+}
+
+function stageFrom(value: unknown): LifecycleStage {
+	if (value === undefined) return 'pre-alpha';
+	if (!LIFECYCLE_STAGES.includes(value as LifecycleStage)) throw new Error(`Invalid release stage: ${value}`);
+	return value as LifecycleStage;
+}
+
+export function loadReleasePolicy(root: Root = ROOT): PolicyOptions {
+	const policy = JSON.parse(readFileSync(join(root, 'releases/policy.json'), 'utf8')) as {
+		versioning: { preReleaseBumpAsMinor: boolean; lifecycleStage?: unknown; projectMinorForFeatures?: boolean };
+		propagation: { adoptDependencyAs: Bump; propagateBreakingToDependents: boolean };
+	};
+	return {
+		preReleaseBumpAsMinor: policy.versioning.preReleaseBumpAsMinor,
+		lifecycleStage: stageFrom(policy.versioning.lifecycleStage),
+		projectMinorForFeatures: policy.versioning.projectMinorForFeatures,
+		adoptDependencyAs: policy.propagation.adoptDependencyAs,
+		propagateBreakingToDependents: policy.propagation.propagateBreakingToDependents,
+	};
+}
+
+function projectTag(args: string[], root?: Root): string {
+	return git(['tag', ...args, '--list', 'v[0-9]*', '--sort=-version:refname'], root)
+		.split('\n').find((tag) => /^v\d+\.\d+\.\d+$/.test(tag)) ?? '';
 }
 
 /** Read the current version of a component from its manifest. */
@@ -107,6 +140,15 @@ export function planRelease(
 	const baseline = fallbackBaseline;
 	const target = resolveRevision(targetRevision, root);
 	const plans: ComponentPlan[] = [];
+	const baselineTag = projectTag(['--points-at', baseline], root);
+	const baselinePolicy = baselineTag ? readFile(baseline, 'releases/policy.json', root) : null;
+	const previousStage = baselineTag
+		? stageFrom(baselinePolicy ? JSON.parse(baselinePolicy).versioning?.lifecycleStage : undefined)
+		: published.stage ?? 'pre-alpha';
+	const stage = policy.lifecycleStage ?? previousStage;
+	const stageStep = LIFECYCLE_STAGES.indexOf(stage) - LIFECYCLE_STAGES.indexOf(previousStage);
+	if (stageStep < 0 || stageStep > 1) blockers.push(`Invalid release progression from ${previousStage} to ${stage}`);
+	const firstProduction = stageStep === 1 && stage === 'production';
 
 	// 1. Per-component analysis against EACH COMPONENT'S OWN baseline.
 	for (const id of topoOrder(registry)) {
@@ -148,7 +190,11 @@ export function planRelease(
 			dependenciesChanged: depsNow !== depsBefore,
 			packageChanged: pkgNow !== pkgBefore,
 		};
-		const { bump, rule } = classify({ delta, api: apiChange });
+		const classification = classify({ delta, api: apiChange });
+		const joinsProduction = firstProduction && def.publishable;
+		const { bump, rule } = joinsProduction
+			? { bump: 'breaking', rule: 'production-milestone' } as const
+			: classification;
 
 		// A non-publishable component (a developer tool) has no version: it
 		// is reported but never released.
@@ -164,6 +210,10 @@ export function planRelease(
 		if (def.manifest && def.versionField) {
                         nextVersion = nextPublishedVersion(componentBase.version, carriedVersion, bump, policy.preReleaseBumpAsMinor);
 		}
+		if (joinsProduction) {
+			if (compareVersions(carriedVersion, '1.0.0') > 0) blockers.push(`${id} already exceeds the shared 1.0.0 baseline`);
+			nextVersion = '1.0.0';
+		}
 		const currentVersion = carriedVersion;
 
 		plans.push({
@@ -176,7 +226,7 @@ export function planRelease(
 			baselineVersion: referenceVersion,
 			bump,
 			rule,
-			reason: describe(delta, apiChange, rule),
+			reason: joinsProduction ? 'first shared production version' : describe(delta, apiChange, rule),
 			publish: def.publishable && bump !== 'none',
 			validations: def.validations,
 			fingerprints: {
@@ -205,7 +255,7 @@ export function planRelease(
 					? nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
 					: plan.currentVersion;
 				plan.publish = def.publishable;
-			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking') {
+			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking' && plan.rule !== 'production-milestone') {
 				plan.bump = maxBump(plan.bump, 'patch');
 				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
 				plan.reason += `; dependency ${dep} has a breaking change`;
@@ -229,7 +279,17 @@ export function planRelease(
 
 	const componentBaselines: Record<string, string> = {};
 	for (const p of plans) componentBaselines[p.component] = p.baselineTag || fallbackBaseline;
-	return { baseline, target, components: plans, publishOrder, blockers, componentBaselines };
+	const projectVersion = baselineTag.slice(1)
+		|| (JSON.parse(readFile(baseline, 'package.json', root) ?? '{}') as { version?: string }).version
+		|| '0.0.0';
+	const highestBump = plans.reduce<Bump>((bump, plan) => maxBump(bump, plan.bump), 'none');
+	const feature = policy.projectMinorForFeatures && git(['log', '--format=%s', `${baseline}..${target}`], root)
+		.split('\n').some((subject) => /^feat(?:\([^)]+\))?!?: /.test(subject));
+	const projectBump = stageStep === 1 || feature ? maxBump(highestBump, 'minor') : highestBump;
+	if (firstProduction && compareVersions(projectVersion, '1.0.0') >= 0) blockers.push('The first production release requires a pre-1.0 project baseline');
+	const nextVersion = firstProduction ? '1.0.0' : formatVersion(applyBump(parseVersion(projectVersion), projectBump, policy.preReleaseBumpAsMinor));
+	const project = { currentVersion: projectVersion, nextVersion, stage };
+	return { baseline, target, project, components: plans, publishOrder, blockers, componentBaselines };
 }
 
 function describe(delta: FingerprintDelta, api: ApiChange, rule: string): string {
@@ -263,37 +323,38 @@ export function loadPublishedState(root?: string): PublishedState {
 		const parsed = JSON.parse(raw) as {
 			versions?: Record<string, string>;
 			published?: Record<string, string>;
-			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string> };
+			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
 		};
 		return {
 			versions: parsed.versions ?? {},
 			adopted: parsed.published ?? {},
 			revision: parsed.lastRelease?.revision ?? '',
+			stage: stageFrom(parsed.lastRelease?.stage),
 		};
-	} catch {
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
 		return { versions: {}, adopted: {}, revision: '' };
 	}
 }
 
 /**
  * Resolve the baseline the engine compares against:
- *   1. the recorded last release revision (releases/state.json),
- *   2. the last git release tag,
- *   3. the parent of the target (only when the repository has no release
- *      yet — the engine says so, because that diff sees only one commit).
+ * The newest repository release tag reachable from the target is the
+ * baseline. The ledger can lag after the tags have been published.
  */
-export function resolveBaseline(state: PublishedState, target: string): { revision: string; source: string } {
-	const recorded = state.revision && state.revision.length ? state.revision : '';
-	if (recorded) return { revision: recorded, source: 'recorded release' };
-	const merged = lastMergedTag(target);
+export function resolveBaseline(state: PublishedState, target: string, root?: Root): { revision: string; source: string } {
+	const merged = projectTag(['--merged', target], root);
 	if (merged) {
-		const rev = tagRevision(merged);
+		const rev = tagRevision(merged, root);
 		if (rev) return { revision: rev, source: `tag ${merged}` };
 	}
-	const tag = lastReleaseTag();
-	if (tag) {
-		const rev = tagRevision(tag);
-		if (rev) return { revision: rev, source: `tag ${tag}` };
+	if (state.revision) {
+		try {
+			git(['merge-base', '--is-ancestor', state.revision, target], root);
+			return { revision: state.revision, source: 'recorded release' };
+		} catch {
+			// An unrelated release cannot certify the target history.
+		}
 	}
 	return { revision: `${target}~1`, source: 'no release yet — diffing against the parent commit only' };
 }
