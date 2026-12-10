@@ -2,7 +2,7 @@
 id: r-cce65baa
 title: "r-29021364 S2 follow-up: Extract services and componentize the Preact shell with BEM Sass"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-10
@@ -31,7 +31,7 @@ The review of r-29021364 S2 delegated these criteria here (follow-up), so the re
 - global_gate: none
 
 ### S1 — Extract services and componentize the Preact shell with BEM Sass
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `new:apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/application/preview-command.service.ts`, `new:apps/preview/src/features/templates/template-feature.service.ts`, `new:apps/preview/src/features/data/data-feature.service.ts`, `new:apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/components/app-shell.component.tsx`, `new:apps/preview/src/client/styles/components/_app-shell.scss`, `new:apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/styles/components/_data.scss`, `new:apps/preview/src/client/styles/components/_summary.scss`, `new:apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
