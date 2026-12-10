@@ -716,7 +716,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(async () => {
 				const session = await semanticPublication('report');
-				return session?.generation.publicationId !== beforePublication
+				return session && session.generation.publicationId !== beforePublication
 					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
 			}, 30000);
 			const ratioBeforeFit = byId('pages').dataset.zoomRatio;
