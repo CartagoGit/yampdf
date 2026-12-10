@@ -2,7 +2,7 @@
 id: x-a247e669
 title: "Harden capability, publication, and template metadata trust boundaries"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: metadata
 date: 2026-12-10
