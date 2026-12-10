@@ -2,7 +2,7 @@
 id: r-29021364
 title: "Decompose the preview and reuse immutable publication fingerprints"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
@@ -63,6 +63,7 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - ledger: {"activeMs":315512,"agent":"mai-code-2","at":"2026-12-10T15:02:03.512Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model","wallMs":315512}
+- shipped-in: `6170453c13b2`
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: pending
@@ -81,6 +82,8 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
 - criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- ledger: {"activeMs":4665839,"agent":"mai-code-2","at":"2026-12-10T18:20:43.839Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl","wallMs":11700839}
+- shipped-in: `384bdb712b9f`
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
 - **Status**: pending
@@ -94,6 +97,7 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and a 100-publication long session returns to bounded canvas/proxy/loading-task counts, with destroyed superseded PDF.js tasks and no retained stale PDF byte buffers beyond the current publication."
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and records peak/current heap, canvas count, proxy count and retained PDF bytes in a machine-specific evidence object without turning them into API promises."
   - "`bunx tsc --noEmit` exits 0."
+- shipped-in: `384bdb712b9f`
 
 ### S4 — Correlate CDP targets and loader IDs and reject stale navigation events
 - **Status**: pending
@@ -106,6 +110,7 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- shipped-in: `384bdb712b9f`
 
 ## dependency graph
 
