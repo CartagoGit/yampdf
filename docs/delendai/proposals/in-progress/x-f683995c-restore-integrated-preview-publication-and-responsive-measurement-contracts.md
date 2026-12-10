@@ -92,7 +92,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/application/preview-command.service.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
 - acceptance:
@@ -101,6 +101,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+  - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'all 18 built-ins' --bail` exits 0 and proves resize/raster invalidation during staged final commit cannot leave server session identity ahead of committed UI and viewer identity."
 
 ## dependency graph
 
@@ -145,6 +146,7 @@ graph LR
 - `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'all 18 built-ins' --bail` exits 0 and proves resize/raster invalidation during staged final commit cannot leave server session identity ahead of committed UI and viewer identity.
 
 ## Ledger
 
