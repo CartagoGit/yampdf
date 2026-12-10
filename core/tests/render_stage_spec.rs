@@ -25,6 +25,7 @@ fn job(html: &str, css: &str) -> RenderJob {
         js: false,
         network: false,
         wait_for_network: false,
+        image_optimization: Default::default(),
         engine_policy: "pinned".into(),
         recycle_every: None,
     }
