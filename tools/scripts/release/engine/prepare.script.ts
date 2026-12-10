@@ -98,13 +98,13 @@ function prepareProject(): void {
 	const release = `## [${nextVersion}]`;
 	if (!changelog.includes(`\n${release} - `)) {
 		const heading = '## [Unreleased]';
-		if (!changelog.includes(`\n${heading}\n`)) throw new Error('CHANGELOG.md has no Unreleased heading');
+		const boundary = /^## \[Unreleased\][ \t]*\n(?:[ \t]*\n)*/m;
+		if (!boundary.test(changelog)) throw new Error('CHANGELOG.md has no Unreleased heading');
 		const date = new Date().toISOString().slice(0, 10);
-		const summary = [
-			`Lifecycle stage: ${stage}.`,
-			...plan.components.filter((c) => c.publish).map((c) => `- ${c.title} ${c.nextVersion}. See [component changelog](${registry.components[c.component]!.path}/CHANGELOG.md).`),
-		].join('\n');
-		writeFileSync(changelogPath, changelog.replace(heading, () => `${heading}\n\n${release} - ${date}\n\n${summary}\n\n`));
+		const components = plan.components.filter((component) => component.publish)
+			.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
+		const summary = [`Lifecycle stage: ${stage}.`, components.join('\n')].filter(Boolean).join('\n\n');
+		writeFileSync(changelogPath, changelog.replace(boundary, () => `${heading}\n\n${release} - ${date}\n\n${summary}\n\n`));
 	}
 	writeFileSync(path, raw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${nextVersion}$2`));
 }
