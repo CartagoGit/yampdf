@@ -1,13 +1,13 @@
 export function SummaryWorkspaceComponent() {
 	return (
 		<section className="summary-workspace" aria-labelledby="summaryHeading">
-			<div className="summary-heading">
+			<div className="summary-heading summary-workspace__heading">
 				<div>
 					<h3 id="summaryHeading" data-i18n="summaryTitle">Project summary</h3>
 					<p data-i18n="summaryHint">Copy or download the exact source for the current final PDF.</p>
 				</div>
 			</div>
-			<div className="summary-toolbar">
+			<div className="summary-toolbar summary-workspace__toolbar">
 				<label className="field summary-language-field">
 					<span className="field-label" data-i18n="sdkLanguageLabel">Runtime</span>
 					<select id="summaryLanguage" disabled>
@@ -24,15 +24,15 @@ export function SummaryWorkspaceComponent() {
 				</label>
 				<button id="copySummary" className="icon-text-btn" type="button" data-i18n-title="copySummary" title="Copy visible source"><span className="button-icon" data-ui-icon="code" /><span data-i18n="copy">Copy</span></button>
 			</div>
-			<ol id="summarySetup" className="summary-setup" data-i18n-aria-label="summarySetup" aria-label="Setup steps" />
-			<div id="summaryFiles" className="summary-files" role="list" data-i18n-aria-label="summaryFiles" aria-label="Generated files" />
-			<div className="summary-editor">
-				<div className="summary-editor-head">
+			<ol id="summarySetup" className="summary-setup summary-workspace__setup" data-i18n-aria-label="summarySetup" aria-label="Setup steps" />
+			<div id="summaryFiles" className="summary-files summary-workspace__files" role="list" data-i18n-aria-label="summaryFiles" aria-label="Generated files" />
+			<div className="summary-editor summary-workspace__editor">
+				<div className="summary-editor-head summary-workspace__editor-head">
 					<span id="summaryFileLabel">index.ts</span>
-					<span id="summaryState" className="summary-state" role="status" aria-live="polite" data-i18n="summaryUnavailable">Render a final PDF to generate source.</span>
+					<span id="summaryState" className="summary-state summary-workspace__state" role="status" aria-live="polite" data-i18n="summaryUnavailable">Render a final PDF to generate source.</span>
 				</div>
-				<p id="summaryFileHint" className="summary-file-hint" />
-				<pre id="summarySource" tabIndex={0} />
+				<p id="summaryFileHint" className="summary-file-hint summary-workspace__hint" />
+				<pre id="summarySource" className="summary-workspace__source" tabIndex={0} />
 			</div>
 		</section>
 	);

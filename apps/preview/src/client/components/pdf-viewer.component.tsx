@@ -6,12 +6,12 @@ export function PdfViewerComponent() {
 			<div className="panel-head">
 				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
 			</div>
-			<div className="result-body" data-measurement-rail="collapsed">
-				<div className="viewer-workspace">
-					<div className="viewer-bar">
-						<div className="viewer-caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
-						<div className="viewer-tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
-							<div className="viewer-page-jump" role="group" aria-label="Page navigation">
+			<div className="result-body result-viewer" data-measurement-rail="collapsed">
+				<div className="viewer-workspace result-viewer__workspace">
+					<div className="viewer-bar result-viewer__bar">
+						<div className="viewer-caption result-viewer__caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
+						<div className="viewer-tools result-viewer__tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
+							<div className="viewer-page-jump result-viewer__page-jump" role="group" aria-label="Page navigation">
 								<label htmlFor="pageJump" className="page-jump-label" data-i18n="pageSingular">Page</label>
 								<input id="pageJump" className="page-jump-input" type="number" min="1" max="1" value="1" inputMode="numeric" data-command="page-jump" aria-describedby="pageJumpTotal" disabled />
 								<span className="page-jump-divider" aria-hidden="true">/</span>
@@ -32,15 +32,15 @@ export function PdfViewerComponent() {
 							<a id="downloadPdf" className="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
 						</div>
 					</div>
-					<div id="viewer" className="frame-wrap" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
-						<div id="pages" className="pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview" />
-						<div id="frameEmpty" className="frame-empty">
+					<div id="viewer" className="frame-wrap result-viewer__surface" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
+						<div id="pages" className="pages result-viewer__pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview" />
+						<div id="frameEmpty" className="frame-empty result-viewer__empty">
 							<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" /><path d="M14 2v6h6" /><path d="M9 13h6M9 17h6" /></svg>
 							<span data-i18n="emptyPreview">The rendered PDF will appear here</span>
 						</div>
 					</div>
 				</div>
-				<aside id="measurementRail" className="measure-rail" aria-labelledby="measurementsTitle" aria-hidden="true" tabIndex={-1}>
+				<aside id="measurementRail" className="measure-rail result-viewer__measurements" aria-labelledby="measurementsTitle" aria-hidden="true" tabIndex={-1}>
 					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
 					<p id="measurementState" className="measurement-state" hidden />
 					<table id="measures"><tbody /></table>

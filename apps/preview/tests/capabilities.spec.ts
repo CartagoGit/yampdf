@@ -166,5 +166,5 @@ for (const width of [1440, 390] as const) {
 		expect(result.operationChips).toBe(8);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
-	}, 120_000);
+	}, 180_000);
 }

@@ -2,7 +2,7 @@
 id: r-29021364
 title: "Decompose the preview and reuse immutable publication fingerprints"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
@@ -50,7 +50,7 @@ The preview's composition root still owns state, template/data workflows, render
 - global_gate: e2e
 
 ### S1 — Define the immutable publication model and calculate fingerprints once
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:apps/preview/src/domain/document-publication.model.ts`, `new:apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`
 - **Gate**: e2e
 - **Decisions**: At the final bytes ingress/commit boundary, calculate one canonical SHA-256 document fingerprint and one source/job fingerprint, bind both to the publication ID and immutable session revision, and carry them with exact bytes, page metadata and generation data. Draft state keeps revision intent but cannot mutate a committed publication. The same immutable identity is opaque to UI copy and usable by viewer, repeat and future merge caches; consumers receive it rather than hashing bytes again. Fingerprint failure or mismatch aborts publication without replacing the prior snapshot. S1 depends on the P0 semantic publication IDs and remains compatible with f-4f76e795's final image-evidence publication.
@@ -63,11 +63,12 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - ledger: {"activeMs":315512,"agent":"mai-code-2","at":"2026-12-10T15:02:03.512Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model","wallMs":315512}
+- shipped-in: `6170453c13b2`
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/application/preview-command.service.ts`, `new:apps/preview/src/features/templates/template-feature.service.ts`, `new:apps/preview/src/features/data/data-feature.service.ts`, `new:apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/components/app-shell.component.tsx`, `new:apps/preview/src/client/styles/components/_app-shell.scss`, `new:apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/styles/components/_data.scss`, `new:apps/preview/src/client/styles/components/_summary.scss`, `new:apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `new:apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/application/preview-command.service.ts`, `new:apps/preview/src/features/templates/template-feature.service.ts`, `new:apps/preview/src/features/data/data-feature.service.ts`, `new:apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `new:apps/preview/src/client/components/app-shell.component.tsx`, `new:apps/preview/src/client/styles/components/_app-shell.scss`, `new:apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/styles/components/_data.scss`, `new:apps/preview/src/client/styles/components/_summary.scss`, `new:apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: app.ui.tsx becomes a thin bootstrap/composition root: it mounts an AppShell Preact component and wires application services, but owns no feature markup, DOM mutation, domain transition, fetch decision or large section of JSX. Existing editor, data, template, summary and viewer components own their own markup and state boundaries; new app-shell/component-level files carry any shared chrome. HTML is never assembled as one monolithic section and no component owns more than one visible feature. SCSS becomes a small entrypoint that imports component partials; each partial owns one BEM block and expresses descendants/modifiers with nested &__ and &-- syntax. Shared tokens, breakpoints and utilities remain separate, and no page-specific style is duplicated between component partials. The refactor is behavior-preserving before adaptive raster or later feature additions.
 - acceptance:
@@ -77,6 +78,12 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun run validate` exits 0 and verifies style.scss is an import-only composition file under 150 lines, every component partial uses BEM block syntax with nested &__ and &-- selectors, and no class block is duplicated across partials."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- ledger: {"activeMs":4665839,"agent":"mai-code-2","at":"2026-12-10T18:20:43.839Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl","wallMs":11700839}
+- shipped-in: `384bdb712b9f`
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
 - **Status**: pending
@@ -90,18 +97,20 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and a 100-publication long session returns to bounded canvas/proxy/loading-task counts, with destroyed superseded PDF.js tasks and no retained stale PDF byte buffers beyond the current publication."
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and records peak/current heap, canvas count, proxy count and retained PDF bytes in a machine-specific evidence object without turning them into API promises."
   - "`bunx tsc --noEmit` exits 0."
+- shipped-in: `384bdb712b9f`
 
 ### S4 — Correlate CDP targets and loader IDs and reject stale navigation events
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/preview/tests/cdp-navigation.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: The shared browser test infrastructure tracks CDP target ID, loader ID, document URL and publication/template intent for every navigation or hot reload. A readiness event is accepted only when its target and loader correspond to the current navigation generation; older targets, superseded loader IDs, detached pages and late event frames are rejected rather than racing a later scenario. The helper is test infrastructure only, not a public browser API. It also proves short desktop/mobile viewports, publication IDs and viewer cleanup survive repeated reloads and hot reloads.
+- **Decisions**: The shared browser test infrastructure tracks CDP target ID, loader ID, document URL and publication/template intent for every navigation or hot reload. A readiness event is accepted only when its target and loader correspond to the current navigation generation; older targets, superseded loader IDs, detached pages and late event frames are rejected rather than racing a later scenario. The shared helper remains inside the browser test infrastructure and is not a public browser API. It also proves short desktop/mobile viewports, publication IDs and viewer cleanup survive repeated reloads and hot reloads.
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and every browser publication wait is correlated by targetId plus loaderId/navigation generation and rejects a synthetic stale event after a newer navigation."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- shipped-in: `384bdb712b9f`
 
 ## dependency graph
 

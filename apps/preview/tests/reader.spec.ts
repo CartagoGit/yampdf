@@ -23,14 +23,15 @@ import {
 	visiblePageNumbers,
 } from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
-const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
+const css = readPreviewStyleSource();
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
 const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
+const pdfViewerController = readFileSync(join(HERE, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 const viewerProgressComponent = readFileSync(join(HERE, '../src/client/components/viewer-progress.component.tsx'), 'utf8');
 const i18n = readFileSync(join(HERE, '../src/client/i18n.ui.ts'), 'utf8');
 
@@ -169,24 +170,23 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 	});
 
 	test('zoom and render state retain preserved PDF bytes and explicit revision gates', () => {
-		expect(app).toContain('ZOOM_MIN');
-		expect(app).toContain('ZOOM_MAX');
-		expect(app).toContain('sourcePdf.slice(0)');
-		expect(app).toContain('pdf: pdf.slice(0)');
-		expect(app).toContain('prepared.pdf.slice(0)');
-		expect(app).toContain('documentRevision !== pdfDocumentRevision');
-		expect(app).toContain('renderRevision !== viewerRenderRevision');
+		expect(pdfViewerController).toContain('PDF_ZOOM_MIN');
+		expect(pdfViewerController).toContain('PDF_ZOOM_MAX');
+		expect(pdfViewerController).toContain('sourcePdf.slice(0)');
+		expect(pdfViewerController).toContain('this.pdf = prepared.pdf.slice(0)');
+		expect(pdfViewerController).toContain('documentRevision !== this.documentRevision');
+		expect(pdfViewerController).toContain('renderRevision !== this.renderRevision');
 	});
 
 	test('fullscreen uses the Fullscreen API on the result panel and re-fits pages', () => {
-		expect(app).toContain('requestFullscreen');
-		expect(app).toContain('exitFullscreen');
-		expect(app).toContain("fullscreenchange");
+		expect(pdfViewerController).toContain('requestFullscreen');
+		expect(pdfViewerController).toContain('exitFullscreen');
+		expect(pdfViewerController).toContain("fullscreenchange");
 		expect(css).toContain('.result-panel:fullscreen');
 	});
 	test('toolbar buttons stay disabled until a PDF exists', () => {
-		expect(app).toContain('setViewerEnabled(false)');
-		expect(app).toContain('setViewerEnabled(true,');
+		expect(app).toContain('pdfViewer.setEnabled(false)');
+		expect(app).toContain('pdfViewer.setEnabled(true,');
 		expect(css).toContain('.icon-btn.disabled');
 	});
 	test('reader strings are bilingual (en/es parity for the existing keys)', () => {
