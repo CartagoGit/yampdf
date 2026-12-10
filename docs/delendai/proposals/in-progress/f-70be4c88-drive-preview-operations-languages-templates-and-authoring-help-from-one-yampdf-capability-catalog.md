@@ -49,7 +49,7 @@ A versioned capability catalog built from the core contract plus binding package
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:bindings/capability.schema.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
+- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:bindings/capability.schema.json`, `new:bindings/c/capability.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
 - **Gate**: e2e
 - **Decisions**: Each binding owns its language-specific descriptor beside its implementation. The reusable compiler lives under libs/capabilities and validates descriptors against package exports and the S1 operation catalog, then emits one deterministic catalog. The tools script is only a CLI wrapper for check/output commands; apps/preview imports the libs compiler/service later and never imports tools. A new supported language is a binding descriptor plus implementation, never a Preview edit.
 - acceptance:
