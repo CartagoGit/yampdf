@@ -2,7 +2,7 @@
 id: x-26c7fcd3
 title: "Make Rust all-target compilation an atomic integration gate"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: ci
 date: 2026-12-10
@@ -32,7 +32,7 @@ Running only selected integration tests does not protect dormant test targets fr
 - global_gate: type
 
 ### S1 — Repair all direct RenderJob test initializers
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/tests/render_stage_spec.rs`, `core/tests/render_stage_structural_spec.rs`
 - **Gate**: type
 - **Decisions**: Use the neutral contract default at direct struct construction sites so future policy defaults remain owned by the contract.
@@ -41,6 +41,7 @@ Running only selected integration tests does not protect dormant test targets fr
   - "`cargo test --release --test render_stage_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 and proves head staging remains structural."
   - "`cargo test --release --test render_stage_structural_spec --manifest-path core/Cargo.toml -- --test-threads=1` exits 0 after the initializer adopts the contract-owned default."
 - ledger: {"activeMs":36187,"agent":"mai-code-2","at":"2026-12-10T21:01:08.187Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S1/rust-all-target-initializers","wallMs":36187}
+- shipped-in: `4527a43ba2e2`
 
 ### S2 — Make all-target compilation an enforced PR and local gate
 - **Status**: pending
@@ -51,6 +52,8 @@ Running only selected integration tests does not protect dormant test targets fr
   - "`bun test tools/scripts/ci/workflows.script.ts --bail` proves the core workflow runs `cargo check --locked --all-targets --manifest-path core/Cargo.toml` before expensive core tests."
   - "`bun run validate` exits 0 and documents the all-target gate in the relevant quality policy."
   - "`bunx tsc --noEmit` exits 0 for the workflow audit changes."
+- ledger: {"activeMs":20062,"agent":"mai-code-2","at":"2026-12-10T21:05:25.062Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S2/rust-all-target-ci-gate","wallMs":20062}
+- shipped-in: `d639f1d8f7e2`
 
 ## acceptance
 

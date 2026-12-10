@@ -480,7 +480,11 @@ function checkWorkflows(): void {
 		if (!/^jobs:/mu.test(text)) fail(n, 'workflow missing jobs:');
 		if (/\t/u.test(text)) fail(n, 'YAML must not contain tabs');
 	}
-	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs`);
+	const prWorkflow = readFileSync(join(wfDir, 'pr.yml'), 'utf8');
+	if (!prWorkflow.includes('cargo check --locked --all-targets --manifest-path core/Cargo.toml')) {
+		fail('.github/workflows/pr.yml', 'core-suite missing all-target Rust compilation');
+	}
+	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs and all-target Rust compilation`);
 }
 
 /**
