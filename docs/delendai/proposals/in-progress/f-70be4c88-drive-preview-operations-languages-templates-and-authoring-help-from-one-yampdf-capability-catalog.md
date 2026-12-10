@@ -57,6 +57,8 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a synthetic new binding folder with one valid capability.json appears automatically with its language, entrypoint, setup and export names without editing a central language list."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a descriptor that names a missing exported SDK function, unsupported operation or undeclared language MIME/text mode fails with the exact binding and field."
   - "`bun run validate` exits 0 and every checked-in binding is represented exactly once."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
+- criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
