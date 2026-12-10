@@ -55,7 +55,7 @@ Running only selected integration tests does not protect dormant test targets fr
   - "`delendai validate` exits 0 and records the real Rust compile gate in the declared validation matrix."
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":20062,"agent":"mai-code-2","at":"2026-12-10T21:05:25.062Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-26c7fcd3-S2/rust-all-target-ci-gate","wallMs":20062}
-- shipped-in: `d639f1d8f7e2`
+- shipped-in: `beb94fc9cba7`
 
 ## acceptance
 
