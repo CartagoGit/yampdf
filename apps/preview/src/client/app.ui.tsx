@@ -17,34 +17,16 @@ import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName }
 import type { SdkLanguage } from './sdk-examples.ui.ts';
 import type { NeutralJob } from './sdk-files.ui.ts';
 import { languageOptionRecords, operationOptionRecords, parseCapabilityCatalog } from './capability-catalog.model.ts';
+import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
+import { allDataPresets, compatibleDataPresets, suggestDataPreset } from './data-presets.ui.ts';
 import {
-	ACTUAL_DATA_PRESET_ID,
-	allDataPresets,
-	compatibleDataPresets,
-	dataPresetManagerEntries,
-	deleteUserDataPreset,
-	exportUserDataPresets,
-	findDataPreset,
-	importUserDataPresets,
-	loadUserDataPresets,
-	parseDataPresetArchive,
-	saveUserDataPreset,
-	suggestDataPreset,
-	updateUserDataPreset,
-	type DataPreset,
-} from './data-presets.ui.ts';
-import {
-	assignMediaAsset,
-	exportMediaArchive,
-	importLocalImage,
 	mediaArchivePreviewUrl,
 	mediaAssetUrl,
 	parseMediaArchive,
 	resolveMediaReferences,
 	resolveMediaSourceReferences,
-	type MediaAsset,
 } from './media.ui.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from './page-size.ui.ts';
 import {
@@ -258,11 +240,6 @@ let actualTemplateSnapshot: Omit<Example, 'id' | 'builtin' | 'name'> = {
 	mediaArchive: '',
 };
 let selectedTemplateSnapshot = actualTemplateSnapshot;
-let selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
-let editingDataPresetId: string | null = null;
-let actualDataSnapshot = { dataJson: '[]', callback: '' };
-let selectedDataSnapshot = actualDataSnapshot;
-let mediaAssets: MediaAsset[] = [];
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
 const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
 const ZOOM_MIN = PDF_ZOOM_MIN, ZOOM_MAX = PDF_ZOOM_MAX;
@@ -460,11 +437,11 @@ function applyI18n(): void {
 	renderSourceDiagnostics();
 	renderProjectionDiagnostics();
 	fillExamples();
-	fillDataPresets();
+	dataFeature.fillDataPresets();
 	summaryFeature.render();
 	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
 	if (exampleDialog.open) renderTemplateManager();
-	if (dataDialog.open) renderDataPresetManager();
+	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();
 	renderAppFooter();
 	void health();
@@ -636,8 +613,8 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 		formatHtml(example.html).catch(() => example.html),
 		formatStyle(example.css, styleLanguage).catch(() => example.css),
 		typeof example.mediaArchive === 'string' && example.mediaArchive
-			? parseMediaArchive(example.mediaArchive).catch(() => mediaAssets)
-			: Promise.resolve(typeof example.mediaArchive === 'string' ? [] : mediaAssets),
+			? parseMediaArchive(example.mediaArchive).catch(() => dataFeature.mediaAssets)
+			: Promise.resolve(typeof example.mediaArchive === 'string' ? [] : dataFeature.mediaAssets),
 	]);
 	if (applyRevision !== templateApplyRevision) return false;
 	if (!documentState.isCurrent(inputToken)) {
@@ -663,15 +640,15 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
 	repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
 	repeatCountInput.value = String(migratedRepeat.repeatCount);
-	mediaAssets = loadedMedia;
+	dataFeature.setMediaAssets(loadedMedia);
 	if (example.dataJson !== undefined || example.projection !== undefined) repeatPresetSel.value = 'custom';
-	persistMediaArchive();
+	dataFeature.persistMediaArchive();
 	syncHighlight(html, htmlHl, highlightHtml);
 	syncHighlight(css, cssHl, highlightCss);
 	syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
 	syncHighlight(repeatTemplateTa, repeatTemplateHl, highlightCallback);
-	renderMediaAssets();
-	renderDataSummary();
+	dataFeature.renderMediaAssets();
+	dataFeature.renderDataSummary();
 	syncRepeatVisibility();
 	syncSizeVisibility();
 	syncDropdowns();
@@ -762,7 +739,7 @@ async function loadEmptyTemplate(dirty = true): Promise<void> {
 	examplesSel.value = '';
 	documentState.clearTemplate();
 	documentState.clearDataPreset();
-	fillDataPresets();
+	dataFeature.fillDataPresets();
 	renderTemplateIdentity();
 	syncDropdowns();
 	setStatus('emptyTemplateLoaded', 'ok');
@@ -774,12 +751,12 @@ async function loadExample(id: string, dirty = true): Promise<void> {
 	const applied = await applyTemplateToActual(example, dirty);
 	if (!applied) return;
 	examplesSel.value = id;
-	fillDataPresets();
+	dataFeature.fillDataPresets();
 	if (example.dataJson === undefined && example.projection === undefined) {
 		const currentIsCompatible = compatibleDataPresets(allDataPresets(storage), id)
 			.some((preset) => preset.id === repeatPresetSel.value);
 		const suggested = suggestDataPreset(id);
-		if (!currentIsCompatible && suggested) applyRepeatPreset(suggested, false);
+		if (!currentIsCompatible && suggested) dataFeature.applyRepeatPreset(suggested, false);
 		documentState.applyTemplate(id, documentStatePatch());
 	}
 	for (const button of templateQuickList.querySelectorAll<HTMLButtonElement>('[data-example-id]')) {
@@ -886,7 +863,7 @@ $<HTMLButtonElement>('saveExample').addEventListener('click', () => {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 		repeatCount: Math.max(1, Math.floor(Number(repeatCountInput.value) || 1)),
-		mediaArchive: exportMediaArchive(mediaAssets),
+		mediaArchive: dataFeature.mediaArchive,
 	};
 	selectedTemplateId = ACTUAL_TEMPLATE_ID;
 	templateTransferStatus.textContent = '';
@@ -1096,24 +1073,7 @@ const dataCallbackHl = $<HTMLPreElement>('dataEditorCallbackHl');
 const repeatPresetSel = $<HTMLSelectElement>('repeatPreset');
 const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
-const manageDataBtn = $<HTMLButtonElement>('manageData');
-const dataPresetSummary = $<HTMLParagraphElement>('dataPresetSummary');
-const dataPresetPreview = $<HTMLPreElement>('dataPresetPreview');
-const dataDialog = $<HTMLDialogElement>('dataDialog');
-const dataPresetList = $<HTMLDivElement>('dataPresetList');
-const dataPresetListEmpty = $<HTMLParagraphElement>('dataPresetListEmpty');
-const dataPresetName = $<HTMLInputElement>('dataPresetName');
-const dataLoadBtn = $<HTMLButtonElement>('dataLoad');
-const dataDeleteBtn = $<HTMLButtonElement>('dataDelete');
-const dataOverwrite = $<HTMLInputElement>('dataOverwrite');
-const dataConfirmBtn = $<HTMLButtonElement>('dataConfirm');
-const dataTransferStatus = $<HTMLParagraphElement>('dataTransferStatus');
-const exportDataPresetsBtn = $<HTMLButtonElement>('exportDataPresets');
-const importDataPresetsBtn = $<HTMLButtonElement>('importDataPresets');
-const importDataPresetsFile = $<HTMLInputElement>('importDataPresetsFile');
-const mediaFile = $<HTMLInputElement>('mediaFile');
-const mediaAssetsEl = $<HTMLDivElement>('mediaAssets');
-const dataItemControls = $<HTMLDivElement>('dataItemControls');
+let dataFeature: DataFeatureService;
 
 function documentStatePatch(): DocumentStatePatch {
 	const resolvedSize = sizeValue();
@@ -1133,13 +1093,25 @@ function documentStatePatch(): DocumentStatePatch {
 		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
 		templateId: examplesSel.value || null,
 		dataPresetId: repeatPresetSel.value !== 'custom' ? repeatPresetSel.value : null,
-		mediaArchive: exportMediaArchive(mediaAssets),
+		mediaArchive: dataFeature?.mediaArchive ?? '',
 		...repeat,
 		livePreview: livePreview.checked,
 	};
 }
 
 const documentState = new DocumentStateStore(documentStatePatch());
+dataFeature = new DataFeatureService({
+	documentState,
+	storage,
+	language: () => lang,
+	documentStatePatch,
+	syncDropdowns,
+	syncHighlight,
+	scheduleProjectionValidation,
+	markPreviewDirty,
+	setStatus,
+	downloadSource,
+});
 const summaryFeature = new SummaryFeatureService({
 	documentState,
 	language: () => lang,
@@ -1166,37 +1138,6 @@ function renderTemplateIdentity(): void {
 function syncDocumentState(): void {
 	documentState.update(documentStatePatch());
 	renderTemplateIdentity();
-}
-
-function currentRepeatData(): unknown[] | null {
-	try {
-		const parsed = JSON.parse(repeatDataTa.value);
-		return Array.isArray(parsed) ? parsed : null;
-	} catch {
-		return null;
-	}
-}
-
-function currentManagedData(): unknown[] | null {
-	try {
-		const parsed = JSON.parse(dataEditorTa.value);
-		return Array.isArray(parsed) ? parsed : null;
-	} catch {
-		return null;
-	}
-}
-
-function currentActualData(): unknown[] | null {
-	return currentRepeatData();
-}
-
-function writeActualData(data: unknown[]): void {
-	repeatDataTa.value = JSON.stringify(data, null, 2);
-	syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
-	repeatPresetSel.value = 'custom';
-	documentState.clearDataPreset();
-	renderDataSummary();
-	scheduleProjectionValidation();
 }
 
 let projectionValidationTimer: ReturnType<typeof setTimeout> | null = null;
@@ -1234,7 +1175,7 @@ function clearProjectionDiagnostics(): void {
 
 function scheduleProjectionValidation(dirty = true): void {
 	syncDocumentState();
-	renderDataSummary();
+	dataFeature.renderDataSummary();
 	cancelPendingFinalRender();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
 	projectionValidationController?.abort();
@@ -1287,340 +1228,11 @@ function scheduleProjectionValidation(dirty = true): void {
 	})(), PROJECTION_VALIDATION_DELAY_MS);
 }
 
-function renderDataSummary(): void {
-	const selected = repeatPresetSel.selectedOptions[0];
-	const data = currentRepeatData();
-	const count = data?.length ?? 0;
-	const compatibility = examplesSel.value ? t('dataPresetCompatibleOnly', lang) : t('dataPresetAllAvailable', lang);
-	dataPresetSummary.textContent = `${selected?.textContent ?? t('dataPresetUndefined', lang)} · ${count} ${t('dataItemsCount', lang)} · ${compatibility}`;
-	const sample = data?.[0];
-	const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
-	dataPresetPreview.textContent = `${sampleText}\n\n${repeatTemplateTa.value.trim().slice(0, 1600)}`;
-	renderDataItemControls();
-}
-
-function fillDataPresets(): void {
-	const current = repeatPresetSel.value;
-	const compatible = compatibleDataPresets(allDataPresets(storage), examplesSel.value || null);
-	const custom = document.createElement('option');
-	custom.value = 'custom';
-	custom.textContent = t('repeatPresetCustom', lang);
-	repeatPresetSel.replaceChildren(custom);
-	for (const [label, list] of [
-		['builtinGroup', compatible.filter((preset) => preset.builtin)],
-		['userGroup', compatible.filter((preset) => !preset.builtin)],
-	] as const) {
-		if (list.length === 0) continue;
-		const group = document.createElement('optgroup');
-		group.label = t(label, lang);
-		for (const preset of list) {
-			const option = document.createElement('option');
-			option.value = preset.id;
-			option.textContent = preset.name[lang] || preset.name.en;
-			group.append(option);
-		}
-		repeatPresetSel.append(group);
-	}
-	if (Array.from(repeatPresetSel.options).some((option) => option.value === current)) repeatPresetSel.value = current;
-	else repeatPresetSel.value = 'custom';
-	syncDropdowns();
-	renderDataSummary();
-}
-
-function syncDataEditors(): void {
-	syncHighlight(dataEditorTa, dataEditorHl, highlightJson);
-	syncHighlight(dataCallbackTa, dataCallbackHl, highlightCallback);
-}
-
-function applyRepeatPreset(id: string, dirty = true): void {
-	const preset = findDataPreset(storage, id);
-	if (!preset) return;
-	repeatPresetSel.value = id;
-	repeatDataTa.value = JSON.stringify(preset.data, null, 2);
-	repeatTemplateTa.value = preset.callback;
-	if (dataDialog.open && selectedDataPresetId === ACTUAL_DATA_PRESET_ID) {
-		actualDataSnapshot = { dataJson: repeatDataTa.value, callback: repeatTemplateTa.value };
-		selectDataPresetRecord(ACTUAL_DATA_PRESET_ID);
-	}
-	renderDataSummary();
-	documentState.applyDataPreset(id, documentStatePatch());
-	if (dirty) scheduleProjectionValidation();
-	syncDropdowns();
-}
-
-function dataPresetRecordName(preset: DataPreset): string {
-	return preset.name[lang] || preset.name.en;
-}
-
-function selectDataPresetRecord(id: string): void {
-	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
-	const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null).find((candidate) => candidate.id === id);
-	if (!entry) return;
-	selectedDataPresetId = id;
-	editingDataPresetId = entry.kind === 'saved' ? id : null;
-	selectedDataSnapshot = entry.kind === 'actual'
-		? { ...actualDataSnapshot }
-		: { dataJson: JSON.stringify(entry.record.data, null, 2), callback: entry.record.callback };
-	dataEditorTa.value = selectedDataSnapshot.dataJson;
-	dataCallbackTa.value = selectedDataSnapshot.callback;
-	dataPresetName.value = entry.kind === 'saved' ? dataPresetRecordName(entry.record) : '';
-	dataPresetName.placeholder = t('dataPresetUndefined', lang);
-	dataLoadBtn.disabled = false;
-	dataDeleteBtn.disabled = entry.kind !== 'saved';
-	dataOverwrite.checked = false;
-	(dataOverwrite.closest('label') as HTMLElement).hidden = true;
-	dataConfirmBtn.textContent = t(entry.kind === 'saved' ? 'updateDataPreset' : 'saveDataPreset', lang);
-	dataConfirmBtn.classList.toggle('ghost', true);
-	for (const button of Array.from(dataPresetList.querySelectorAll<HTMLButtonElement>('button'))) {
-		const selected = button.dataset.presetId === id;
-		button.classList.toggle('is-selected', selected);
-		button.setAttribute('aria-selected', String(selected));
-	}
-	syncDataEditors();
-}
-
-function renderDataPresetManager(): void {
-	const actualData = currentRepeatDataFromSnapshot(actualDataSnapshot);
-	const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(storage), examplesSel.value || null);
-	dataPresetList.replaceChildren(...entries.map((entry) => {
-		const button = document.createElement('button');
-		button.type = 'button';
-		button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
-		button.dataset.presetId = entry.id;
-		button.setAttribute('role', 'option');
-		button.textContent = entry.kind === 'actual' ? t('dataPresetUndefined', lang) : dataPresetRecordName(entry.record);
-		return button;
-	}));
-	dataPresetListEmpty.hidden = entries.length > 1;
-	if (!entries.some((entry) => entry.id === selectedDataPresetId)) selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
-	selectDataPresetRecord(selectedDataPresetId);
-}
-
-function currentRepeatDataFromSnapshot(snapshot: { dataJson: string; callback: string }): Omit<DataPreset, 'id' | 'builtin' | 'name'> {
-	let data: unknown[] = [];
-	try {
-		const parsed = JSON.parse(snapshot.dataJson);
-		if (Array.isArray(parsed)) data = parsed;
-	} catch {}
-	return { data, callback: snapshot.callback };
-}
-
-function persistMediaArchive(): void {
-	try { localStorage.setItem('yampdf-media', exportMediaArchive(mediaAssets)); }
-	catch { dataTransferStatus.textContent = t('mediaStorageFailed', lang); }
-}
-
-function renderMediaAssets(): void {
-	mediaAssetsEl.replaceChildren(...mediaAssets.map((asset) => {
-		const item = document.createElement('div');
-		item.className = 'media-asset';
-		const image = document.createElement('img');
-		image.src = asset.dataUrl;
-		image.alt = asset.name;
-		const name = document.createElement('span');
-		name.textContent = asset.alias;
-		name.title = asset.name;
-		item.append(image, name);
-		return item;
-	}));
-	renderDataItemControls();
-}
-
-function dimensionParts(size: unknown): { value: string; unit: string }[] {
-	const values = Array.isArray(size) ? size.slice(0, 2) : [];
-	return [0, 1].map((index) => {
-		const match = typeof values[index] === 'string' ? /^([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt)$/.exec(values[index] as string) : null;
-		return match ? { value: match[1]!, unit: match[2]! } : { value: '', unit: 'mm' };
-	});
-}
-
-function updateDataItem(index: number, update: (record: Record<string, unknown>) => void): void {
-	const data = currentActualData();
-	if (!data) return;
-	const current = data[index];
-	if (!current || typeof current !== 'object' || Array.isArray(current)) return;
-	const record = { ...(current as Record<string, unknown>) };
-	update(record);
-	data[index] = record;
-	writeActualData(data);
-}
-
-function renderDataItemControls(): void {
-	const data = currentActualData();
-	if (!data) {
-		dataItemControls.replaceChildren();
-		return;
-	}
-	const rows = data.map((item, index) => {
-		const row = document.createElement('div');
-		row.className = 'data-item-row';
-		const title = document.createElement('div');
-		title.className = 'field data-item-title';
-		const titleLabel = document.createElement('span');
-		titleLabel.className = 'field-label';
-		titleLabel.textContent = `${t('dataItem', lang)} ${index + 1}`;
-		const titleValue = document.createElement('strong');
-		titleValue.textContent = item && typeof item === 'object' && 'name' in item
-			? String((item as { name?: unknown }).name ?? index + 1)
-			: String(item ?? index + 1);
-		title.append(titleLabel, titleValue);
-		row.append(title);
-		if (!item || typeof item !== 'object' || Array.isArray(item)) {
-			const note = document.createElement('p');
-			note.className = 'dialog-copy';
-			note.textContent = t('primitiveDataItem', lang);
-			row.append(note);
-			return row;
-		}
-		const record = item as Record<string, unknown>;
-		const imageField = document.createElement('label');
-		imageField.className = 'field';
-		const imageLabel = document.createElement('span');
-		imageLabel.className = 'field-label';
-		imageLabel.textContent = t('dataImage', lang);
-		const imageSelect = document.createElement('select');
-		const none = document.createElement('option');
-		none.value = '';
-		none.textContent = t('noImage', lang);
-		imageSelect.append(none);
-		for (const asset of mediaAssets) {
-			const option = document.createElement('option');
-			option.value = asset.id;
-			option.textContent = asset.alias;
-			imageSelect.append(option);
-		}
-		imageSelect.value = typeof record.image === 'string' ? record.image : '';
-		imageSelect.addEventListener('change', () => {
-			const asset = mediaAssets.find((candidate) => candidate.id === imageSelect.value);
-			if (asset) {
-				const updated = currentActualData();
-				if (updated) writeActualData(assignMediaAsset(updated, index, 'image', asset));
-			} else {
-				updateDataItem(index, (target) => { delete target.image; });
-			}
-		});
-		imageField.append(imageLabel, imageSelect);
-		row.append(imageField);
-		const dimensions = dimensionParts(record.size);
-		const unit = dimensions[0]!.unit === dimensions[1]!.unit ? dimensions[0]!.unit : 'mm';
-		const width = document.createElement('input');
-		width.type = 'number';
-		width.min = '0.1';
-		width.step = '0.1';
-		width.value = dimensions[0]!.value;
-		const height = document.createElement('input');
-		height.type = 'number';
-		height.min = '0.1';
-		height.step = '0.1';
-		height.value = dimensions[1]!.value;
-		const unitSelect = document.createElement('select');
-		for (const value of ['mm', 'cm', 'in', 'pt']) {
-			const option = document.createElement('option');
-			option.value = value;
-			option.textContent = value;
-			unitSelect.append(option);
-		}
-		unitSelect.value = unit;
-		const dimensionChange = () => updateDataItem(index, (target) => {
-			const widthValue = Number(width.value);
-			const heightValue = Number(height.value);
-			if (widthValue > 0 && heightValue > 0) target.size = [`${width.value}${unitSelect.value}`, `${height.value}${unitSelect.value}`];
-			else delete target.size;
-		});
-		width.addEventListener('change', dimensionChange);
-		height.addEventListener('change', dimensionChange);
-		unitSelect.addEventListener('change', dimensionChange);
-		for (const [labelText, control] of [[t('itemWidth', lang), width], [t('itemHeight', lang), height], [t('itemUnit', lang), unitSelect]] as const) {
-			const field = document.createElement('label');
-			field.className = 'field';
-			const label = document.createElement('span');
-			label.className = 'field-label';
-			label.textContent = labelText;
-			field.append(label, control);
-			row.append(field);
-		}
-		return row;
-	});
-	dataItemControls.replaceChildren(...rows);
-}
-
 function syncRepeatVisibility(): void {
 	syncDocumentState();
 	countField.hidden = !repeatEnabledInput.checked || currentDataProjectionEnabled();
 	dataFields.hidden = false;
-	renderDataSummary();
-}
-
-manageDataBtn.addEventListener('click', () => {
-	actualDataSnapshot = { dataJson: repeatDataTa.value, callback: repeatTemplateTa.value };
-	selectedDataPresetId = repeatPresetSel.value !== 'custom' && allDataPresets(storage).some((preset) => preset.id === repeatPresetSel.value)
-		? repeatPresetSel.value
-		: ACTUAL_DATA_PRESET_ID;
-	dataTransferStatus.textContent = '';
-	renderDataPresetManager();
-	dataDialog.showModal();
-	if (selectedDataPresetId === ACTUAL_DATA_PRESET_ID) dataPresetName.focus();
-});
-$<HTMLButtonElement>('dataCancel').addEventListener('click', () => dataDialog.close());
-dataPresetList.addEventListener('click', (event) => {
-	const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset-id]');
-	if (button?.dataset.presetId) selectDataPresetRecord(button.dataset.presetId);
-});
-dataLoadBtn.addEventListener('click', () => {
-	const data = currentManagedData();
-	if (!data) { dataTransferStatus.textContent = t('repeatBadData', lang); return; }
-	repeatDataTa.value = dataEditorTa.value;
-	repeatTemplateTa.value = dataCallbackTa.value;
-	repeatPresetSel.value = 'custom';
-	documentState.clearDataPreset();
-	renderDataSummary();
-	scheduleProjectionValidation();
-	dataDialog.close();
-});
-dataDeleteBtn.addEventListener('click', () => {
-	if (!editingDataPresetId) return;
-	deleteUserDataPreset(storage, editingDataPresetId);
-	selectedDataPresetId = ACTUAL_DATA_PRESET_ID;
-	fillDataPresets();
-	renderDataPresetManager();
-	dataTransferStatus.textContent = t('dataDeleted', lang);
-});
-dataConfirmBtn.addEventListener('click', () => {
-	const name = dataPresetName.value.trim();
-	if (!name) { dataPresetName.focus(); return; }
-	if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))
-		|| normalizeRecordName(name) === normalizeRecordName(t('dataPresetUndefined', lang))) {
-		dataTransferStatus.textContent = t('templateNameActual', lang);
-		return;
-	}
-	const data = currentManagedData();
-	if (!data) { dataTransferStatus.textContent = t('repeatBadData', lang); return; }
-	const fields = {
-		name: { en: name, es: name },
-		data,
-		callback: dataCallbackTa.value,
-		suggestedFor: examplesSel.value ? [examplesSel.value] : undefined,
-	};
-	try {
-		const saved = editingDataPresetId
-			? updateUserDataPreset(storage, editingDataPresetId, fields)
-			: saveUserDataPreset(storage, fields, { overwrite: dataOverwrite.checked });
-		if (!saved) throw new Error('Data preset is no longer available');
-		fillDataPresets();
-		dataDialog.close();
-		setStatus('dataPresetSaved', 'ok', `: ${name}`);
-	} catch (error) {
-		if (error instanceof DuplicateRecordNameError) {
-			dataTransferStatus.textContent = t('dataNameExists', lang);
-			(dataOverwrite.closest('label') as HTMLElement).hidden = false;
-		} else {
-			dataTransferStatus.textContent = String((error as Error).message ?? error);
-		}
-	}
-});
-
-function downloadArchive(source: string, filename: string): void {
-	downloadSource(source, filename, 'application/json');
+	dataFeature.renderDataSummary();
 }
 
 function downloadSource(source: string, filename: string, mimeType: string): void {
@@ -1636,54 +1248,6 @@ function isNeutralJob(value: unknown): value is NeutralJob {
 	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
 	return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
 }
-
-exportDataPresetsBtn.addEventListener('click', () => {
-	const archive = JSON.parse(exportUserDataPresets(storage)) as { presets: { data: unknown[] }[] } & Record<string, unknown>;
-	archive.presets = archive.presets.map((preset) => ({ ...preset, data: resolveMediaReferences(preset.data, mediaAssets) as unknown[] }));
-	archive.media = JSON.parse(exportMediaArchive(mediaAssets));
-	downloadArchive(JSON.stringify(archive, null, 2), 'yampdf-data-presets.json');
-	dataTransferStatus.textContent = t('dataPresetsExported', lang);
-});
-importDataPresetsBtn.addEventListener('click', () => importDataPresetsFile.click());
-importDataPresetsFile.addEventListener('change', async () => {
-	const file = importDataPresetsFile.files?.[0];
-	if (!file) return;
-	try {
-		const source = await file.text();
-		const records = parseDataPresetArchive(source);
-		const actual = records[0];
-		if (!actual) throw new Error('No valid YamPdf data presets found');
-		const result = importUserDataPresets(storage, source, { overwrite: dataOverwrite.checked });
-		repeatDataTa.value = JSON.stringify(actual.data, null, 2);
-		repeatTemplateTa.value = actual.callback;
-		repeatPresetSel.value = 'custom';
-		documentState.clearDataPreset();
-		fillDataPresets();
-		renderDataSummary();
-		dataDialog.close();
-		scheduleProjectionValidation();
-		setStatus('dataImported', 'ok', `: ${result.imported}`);
-	} catch {
-		dataTransferStatus.textContent = t('dataImportInvalid', lang);
-	}
-	importDataPresetsFile.value = '';
-});
-
-mediaFile.addEventListener('change', async () => {
-	const files = Array.from(mediaFile.files ?? []);
-	for (const file of files) {
-		try {
-			const asset = await importLocalImage(file);
-			mediaAssets = [...mediaAssets.filter((candidate) => candidate.id !== asset.id), asset];
-		} catch (error) {
-			dataTransferStatus.textContent = String((error as Error).message ?? error);
-		}
-	}
-	persistMediaArchive();
-	renderMediaAssets();
-	mediaFile.value = '';
-	markPreviewDirty();
-});
 
 repeatEnabledInput.addEventListener('change', () => {
 	syncRepeatVisibility();
@@ -1703,13 +1267,6 @@ customSizeWidth.addEventListener('input', markPreviewDirty);
 customSizeHeight.addEventListener('input', markPreviewDirty);
 customSizeUnit.addEventListener('change', markPreviewDirty);
 repeatCountInput.addEventListener('input', markPreviewDirty);
-repeatPresetSel.addEventListener('change', () => {
-	if (repeatPresetSel.value !== 'custom') applyRepeatPreset(repeatPresetSel.value);
-	else {
-		documentState.clearDataPreset();
-		renderDataSummary();
-	}
-});
 sdkLangSel.addEventListener('change', () => {
 	syncDocumentState();
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
@@ -1729,7 +1286,7 @@ async function resolveStyle(type: string, content: string, notify: boolean): Pro
 			const resolved = await compilePreviewStyle(type, content);
 			return resolved.content === undefined
 				? resolved
-				: { ...resolved, content: resolveMediaSourceReferences(resolved.content, mediaAssets) };
+				: { ...resolved, content: resolveMediaSourceReferences(resolved.content, dataFeature.mediaAssets) };
 		}
 		return { type, content };
 	} catch (error) {
@@ -1740,7 +1297,7 @@ async function resolveStyle(type: string, content: string, notify: boolean): Pro
 async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Promise<RepeatDoc | null> {
 	const withHtml = document.html === undefined
 		? document
-		: { ...document, html: resolveMediaSourceReferences(document.html, mediaAssets) };
+		: { ...document, html: resolveMediaSourceReferences(document.html, dataFeature.mediaAssets) };
 	if (!document.styles) return withHtml;
 	const styles: { type: string; content?: string; file?: string }[] = [];
 	for (const style of document.styles) {
@@ -1760,7 +1317,7 @@ async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Prom
 }
 
 function projectionAssetMap(): Record<string, string> {
-	return Object.fromEntries(mediaAssets.flatMap((asset) => [
+	return Object.fromEntries(dataFeature.mediaAssets.flatMap((asset) => [
 		[asset.id, asset.dataUrl],
 		[asset.alias, asset.dataUrl],
 	]));
@@ -1785,9 +1342,9 @@ async function serverProjectionPayload(final: boolean, notify = true): Promise<S
 	return {
 		runtime,
 		code: state.projection,
-		data: resolveMediaReferences(validation.data, mediaAssets) as unknown[],
+		data: resolveMediaReferences(validation.data, dataFeature.mediaAssets) as unknown[],
 		assets: projectionAssetMap(),
-		baseDocument: { html: resolveMediaSourceReferences(state.html, mediaAssets), styles: [baseStyle], size: state.size },
+		baseDocument: { html: resolveMediaSourceReferences(state.html, dataFeature.mediaAssets), styles: [baseStyle], size: state.size },
 		repeatOrder: state.repeatOrder,
 		final,
 		stageFinal: final,
@@ -1840,7 +1397,7 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 	}
 	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
 	if (!baseStyle) return null;
-	const base = { html: resolveMediaSourceReferences(state.html, mediaAssets), styles: [baseStyle], size: state.size };
+	const base = { html: resolveMediaSourceReferences(state.html, dataFeature.mediaAssets), styles: [baseStyle], size: state.size };
 	if (mode === 'count') {
 		const count = state.repeatCount;
 		return {
@@ -1863,7 +1420,7 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 			return null;
 		}
 		const rawData = validation.data;
-		const data = resolveMediaReferences(rawData, mediaAssets) as unknown[];
+		const data = resolveMediaReferences(rawData, dataFeature.mediaAssets) as unknown[];
 		let projectionJob;
 		try {
 			projectionJob = runtime === 'c-job'
@@ -1876,7 +1433,7 @@ async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | 
 				: resolveBrowserProjection(runtime, {
 					data,
 					code: state.projection,
-					asset: (reference) => mediaAssetUrl(mediaAssets, reference) ?? reference,
+					asset: (reference) => mediaAssetUrl(dataFeature.mediaAssets, reference) ?? reference,
 					baseDocument: base,
 					repeatOrder: state.repeatOrder,
 				});
@@ -2808,9 +2365,8 @@ repeatDataTa.addEventListener('scroll', () => positionEditorMarker(repeatDataTa,
 repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTemplateTa, repeatTemplateErrorMarker, lastRepeatTemplateDiagnostic));
 wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
 wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
-fillDataPresets();
-const storedMedia = localStorage.getItem('yampdf-media');
-if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
+dataFeature.fillDataPresets();
+void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 await installPreviewCapabilities();
@@ -2828,7 +2384,7 @@ scheduleSourceDiagnostics();
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
-applyRepeatPreset('product-label', false);
+dataFeature.applyRepeatPreset('product-label', false);
 restoreHotReloadSnapshot();
 syncDocumentState();
 wirePreviewHotReload();

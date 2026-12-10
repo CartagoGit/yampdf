@@ -1,0 +1,588 @@
+import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
+import { highlightCallback, highlightJson } from '../../client/highlight.ui.ts';
+import {
+	ACTUAL_DATA_PRESET_ID,
+	allDataPresets,
+	compatibleDataPresets,
+	dataPresetManagerEntries,
+	deleteUserDataPreset,
+	exportUserDataPresets,
+	findDataPreset,
+	importUserDataPresets,
+	loadUserDataPresets,
+	parseDataPresetArchive,
+	saveUserDataPreset,
+	updateUserDataPreset,
+	type DataPreset,
+} from '../../client/data-presets.ui.ts';
+import type { StorageAdapter } from '../../client/examples.ui.ts';
+import type { DocumentStatePatch, DocumentStateStore } from '../../client/document-state.model.ts';
+import {
+	assignMediaAsset,
+	exportMediaArchive,
+	importLocalImage,
+	parseMediaArchive,
+	resolveMediaReferences,
+	type MediaAsset,
+} from '../../client/media.ui.ts';
+import { DuplicateRecordNameError, normalizeRecordName } from '../../client/template-manager.ui.ts';
+
+export interface DataFeatureDependencies {
+	readonly documentState: DocumentStateStore;
+	readonly storage: StorageAdapter;
+	readonly language: () => Lang;
+	readonly documentStatePatch: () => DocumentStatePatch;
+	readonly syncDropdowns: () => void;
+	readonly scheduleProjectionValidation: (dirty?: boolean) => void;
+	readonly markPreviewDirty: () => void;
+	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
+	readonly downloadSource: (source: string, filename: string, mimeType: string) => void;
+	readonly syncHighlight: (input: HTMLTextAreaElement, output: HTMLPreElement, highlighter: (source: string) => string) => void;
+}
+
+type DataSnapshot = { dataJson: string; callback: string };
+
+export class DataFeatureService {
+	private readonly repeatData: HTMLTextAreaElement;
+	private readonly repeatDataHighlight: HTMLPreElement;
+	private readonly repeatProjection: HTMLTextAreaElement;
+	private readonly presetSelect: HTMLSelectElement;
+	private readonly examplesSelect: HTMLSelectElement;
+	private readonly editorData: HTMLTextAreaElement;
+	private readonly editorDataHighlight: HTMLPreElement;
+	private readonly editorProjection: HTMLTextAreaElement;
+	private readonly editorProjectionHighlight: HTMLPreElement;
+	private readonly manageButton: HTMLButtonElement;
+	private readonly presetSummary: HTMLParagraphElement;
+	private readonly presetPreview: HTMLPreElement;
+	private readonly dialog: HTMLDialogElement;
+	private readonly presetList: HTMLDivElement;
+	private readonly presetListEmpty: HTMLParagraphElement;
+	private readonly presetName: HTMLInputElement;
+	private readonly loadButton: HTMLButtonElement;
+	private readonly deleteButton: HTMLButtonElement;
+	private readonly overwrite: HTMLInputElement;
+	private readonly confirmButton: HTMLButtonElement;
+	private readonly transferStatus: HTMLParagraphElement;
+	private readonly exportButton: HTMLButtonElement;
+	private readonly importButton: HTMLButtonElement;
+	private readonly importFile: HTMLInputElement;
+	private readonly mediaFile: HTMLInputElement;
+	private readonly mediaAssetsElement: HTMLDivElement;
+	private readonly itemControls: HTMLDivElement;
+	private selectedPresetId = ACTUAL_DATA_PRESET_ID;
+	private editingPresetId: string | null = null;
+	private actualSnapshot: DataSnapshot = { dataJson: '[]', callback: '' };
+	private selectedSnapshot: DataSnapshot = this.actualSnapshot;
+	private assets: MediaAsset[] = [];
+
+	constructor(private readonly dependencies: DataFeatureDependencies) {
+		this.repeatData = this.element('repeatData');
+		this.repeatDataHighlight = this.element('repeatDataHl');
+		this.repeatProjection = this.element('repeatTemplate');
+		this.presetSelect = this.element('repeatPreset');
+		this.examplesSelect = this.element('examples');
+		this.editorData = this.element('dataEditorJson');
+		this.editorDataHighlight = this.element('dataEditorJsonHl');
+		this.editorProjection = this.element('dataEditorCallback');
+		this.editorProjectionHighlight = this.element('dataEditorCallbackHl');
+		this.manageButton = this.element('manageData');
+		this.presetSummary = this.element('dataPresetSummary');
+		this.presetPreview = this.element('dataPresetPreview');
+		this.dialog = this.element('dataDialog');
+		this.presetList = this.element('dataPresetList');
+		this.presetListEmpty = this.element('dataPresetListEmpty');
+		this.presetName = this.element('dataPresetName');
+		this.loadButton = this.element('dataLoad');
+		this.deleteButton = this.element('dataDelete');
+		this.overwrite = this.element('dataOverwrite');
+		this.confirmButton = this.element('dataConfirm');
+		this.transferStatus = this.element('dataTransferStatus');
+		this.exportButton = this.element('exportDataPresets');
+		this.importButton = this.element('importDataPresets');
+		this.importFile = this.element('importDataPresetsFile');
+		this.mediaFile = this.element('mediaFile');
+		this.mediaAssetsElement = this.element('mediaAssets');
+		this.itemControls = this.element('dataItemControls');
+		this.wireEvents();
+	}
+
+	get mediaAssets(): MediaAsset[] {
+		return this.assets;
+	}
+
+	get mediaArchive(): string {
+		return exportMediaArchive(this.assets);
+	}
+
+	get isDialogOpen(): boolean {
+		return this.dialog.open;
+	}
+
+	fillDataPresets(): void {
+		const current = this.presetSelect.value;
+		const compatible = compatibleDataPresets(allDataPresets(this.dependencies.storage), this.examplesSelect.value || null);
+		const custom = document.createElement('option');
+		custom.value = 'custom';
+		custom.textContent = t('repeatPresetCustom', this.dependencies.language());
+		this.presetSelect.replaceChildren(custom);
+		for (const [label, list] of [
+			['builtinGroup', compatible.filter((preset) => preset.builtin)],
+			['userGroup', compatible.filter((preset) => !preset.builtin)],
+		] as const) {
+			if (list.length === 0) continue;
+			const group = document.createElement('optgroup');
+			group.label = t(label, this.dependencies.language());
+			for (const preset of list) {
+				const option = document.createElement('option');
+				option.value = preset.id;
+				option.textContent = preset.name[this.dependencies.language()] || preset.name.en;
+				group.append(option);
+			}
+			this.presetSelect.append(group);
+		}
+		if (Array.from(this.presetSelect.options).some((option) => option.value === current)) this.presetSelect.value = current;
+		else this.presetSelect.value = 'custom';
+		this.dependencies.syncDropdowns();
+		this.renderDataSummary();
+	}
+
+	applyRepeatPreset(id: string, dirty = true): void {
+		const preset = findDataPreset(this.dependencies.storage, id);
+		if (!preset) return;
+		this.presetSelect.value = id;
+		this.repeatData.value = JSON.stringify(preset.data, null, 2);
+		this.repeatProjection.value = preset.callback;
+		if (this.dialog.open && this.selectedPresetId === ACTUAL_DATA_PRESET_ID) {
+			this.actualSnapshot = { dataJson: this.repeatData.value, callback: this.repeatProjection.value };
+			this.selectDataPresetRecord(ACTUAL_DATA_PRESET_ID);
+		}
+		this.renderDataSummary();
+		this.dependencies.documentState.applyDataPreset(id, this.dependencies.documentStatePatch());
+		if (dirty) this.dependencies.scheduleProjectionValidation();
+		this.dependencies.syncDropdowns();
+	}
+
+	currentRepeatData(): unknown[] | null {
+		return this.parseArray(this.repeatData.value);
+	}
+
+	currentManagedData(): unknown[] | null {
+		return this.parseArray(this.editorData.value);
+	}
+
+	currentActualData(): unknown[] | null {
+		return this.currentRepeatData();
+	}
+
+	writeActualData(data: unknown[]): void {
+		this.repeatData.value = JSON.stringify(data, null, 2);
+		this.dependencies.syncHighlight(this.repeatData, this.repeatDataHighlight, highlightJson);
+		this.presetSelect.value = 'custom';
+		this.dependencies.documentState.clearDataPreset();
+		this.renderDataSummary();
+		this.dependencies.scheduleProjectionValidation();
+	}
+
+	renderDataSummary(): void {
+		const selected = this.presetSelect.selectedOptions[0];
+		const data = this.currentRepeatData();
+		const count = data?.length ?? 0;
+		const lang = this.dependencies.language();
+		const compatibility = this.examplesSelect.value ? t('dataPresetCompatibleOnly', lang) : t('dataPresetAllAvailable', lang);
+		this.presetSummary.textContent = `${selected?.textContent ?? t('dataPresetUndefined', lang)} · ${count} ${t('dataItemsCount', lang)} · ${compatibility}`;
+		const sample = data?.[0];
+		const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
+		this.presetPreview.textContent = `${sampleText}\n\n${this.repeatProjection.value.trim().slice(0, 1600)}`;
+		this.renderDataItemControls();
+	}
+
+	renderDataPresetManager(): void {
+		const actualData = this.currentRepeatDataFromSnapshot(this.actualSnapshot);
+		const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null);
+		const lang = this.dependencies.language();
+		this.presetList.replaceChildren(...entries.map((entry) => {
+			const button = document.createElement('button');
+			button.type = 'button';
+			button.className = `record-list-item${entry.kind === 'actual' ? ' is-actual' : ''}`;
+			button.dataset.presetId = entry.id;
+			button.setAttribute('role', 'option');
+			button.textContent = entry.kind === 'actual' ? t('dataPresetUndefined', lang) : this.dataPresetRecordName(entry.record);
+			return button;
+		}));
+		this.presetListEmpty.hidden = entries.length > 1;
+		if (!entries.some((entry) => entry.id === this.selectedPresetId)) this.selectedPresetId = ACTUAL_DATA_PRESET_ID;
+		this.selectDataPresetRecord(this.selectedPresetId);
+	}
+
+	persistMediaArchive(): void {
+		try { localStorage.setItem('yampdf-media', this.mediaArchive); }
+		catch { this.transferStatus.textContent = t('mediaStorageFailed', this.dependencies.language()); }
+	}
+
+	setMediaAssets(assets: MediaAsset[]): void {
+		this.assets = assets;
+	}
+
+	renderMediaAssets(): void {
+		this.mediaAssetsElement.replaceChildren(...this.assets.map((asset) => {
+			const item = document.createElement('div');
+			item.className = 'media-asset';
+			const image = document.createElement('img');
+			image.src = asset.dataUrl;
+			image.alt = asset.name;
+			const name = document.createElement('span');
+			name.textContent = asset.alias;
+			name.title = asset.name;
+			item.append(image, name);
+			return item;
+		}));
+		this.renderDataItemControls();
+	}
+
+	async restoreStoredMedia(): Promise<void> {
+		const stored = localStorage.getItem('yampdf-media');
+		if (!stored) return;
+		try {
+			this.assets = await parseMediaArchive(stored);
+			this.renderMediaAssets();
+		} catch {}
+	}
+
+	private element<T extends HTMLElement>(id: string): T {
+		const element = document.getElementById(id);
+		if (!element) throw new Error(`Missing Data element #${id}`);
+		return element as T;
+	}
+
+	private parseArray(source: string): unknown[] | null {
+		try {
+			const parsed = JSON.parse(source);
+			return Array.isArray(parsed) ? parsed : null;
+		} catch {
+			return null;
+		}
+	}
+
+	private wireEvents(): void {
+		this.manageButton.addEventListener('click', () => this.openManager());
+		this.element<HTMLButtonElement>('dataCancel').addEventListener('click', () => this.dialog.close());
+		this.presetList.addEventListener('click', (event) => this.selectPresetFromEvent(event));
+		this.loadButton.addEventListener('click', () => this.loadManagedData());
+		this.deleteButton.addEventListener('click', () => this.deletePreset());
+		this.confirmButton.addEventListener('click', () => this.savePreset());
+		this.exportButton.addEventListener('click', () => this.exportPresets());
+		this.importButton.addEventListener('click', () => this.importFile.click());
+		this.importFile.addEventListener('change', () => void this.importPresets());
+		this.mediaFile.addEventListener('change', () => void this.importMedia());
+		this.presetSelect.addEventListener('change', () => this.handlePresetChange());
+	}
+
+	private openManager(): void {
+		this.actualSnapshot = { dataJson: this.repeatData.value, callback: this.repeatProjection.value };
+		this.selectedPresetId = this.presetSelect.value !== 'custom'
+			&& allDataPresets(this.dependencies.storage).some((preset) => preset.id === this.presetSelect.value)
+			? this.presetSelect.value
+			: ACTUAL_DATA_PRESET_ID;
+		this.transferStatus.textContent = '';
+		this.renderDataPresetManager();
+		this.dialog.showModal();
+		if (this.selectedPresetId === ACTUAL_DATA_PRESET_ID) this.presetName.focus();
+	}
+
+	private selectPresetFromEvent(event: Event): void {
+		const button = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-preset-id]');
+		if (button?.dataset.presetId) this.selectDataPresetRecord(button.dataset.presetId);
+	}
+
+	private selectDataPresetRecord(id: string): void {
+		const actualData = this.currentRepeatDataFromSnapshot(this.actualSnapshot);
+		const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null)
+			.find((candidate) => candidate.id === id);
+		if (!entry) return;
+		this.selectedPresetId = id;
+		this.editingPresetId = entry.kind === 'saved' ? id : null;
+		this.selectedSnapshot = entry.kind === 'actual'
+			? { ...this.actualSnapshot }
+			: { dataJson: JSON.stringify(entry.record.data, null, 2), callback: entry.record.callback };
+		this.editorData.value = this.selectedSnapshot.dataJson;
+		this.editorProjection.value = this.selectedSnapshot.callback;
+		this.presetName.value = entry.kind === 'saved' ? this.dataPresetRecordName(entry.record) : '';
+		this.presetName.placeholder = t('dataPresetUndefined', this.dependencies.language());
+		this.loadButton.disabled = false;
+		this.deleteButton.disabled = entry.kind !== 'saved';
+		this.overwrite.checked = false;
+		(this.overwrite.closest('label') as HTMLElement).hidden = true;
+		this.confirmButton.textContent = t(entry.kind === 'saved' ? 'updateDataPreset' : 'saveDataPreset', this.dependencies.language());
+		this.confirmButton.classList.toggle('ghost', true);
+		for (const button of Array.from(this.presetList.querySelectorAll<HTMLButtonElement>('button'))) {
+			const selected = button.dataset.presetId === id;
+			button.classList.toggle('is-selected', selected);
+			button.setAttribute('aria-selected', String(selected));
+		}
+		this.syncDataEditors();
+	}
+
+	private syncDataEditors(): void {
+		this.dependencies.syncHighlight(this.editorData, this.editorDataHighlight, highlightJson);
+		this.dependencies.syncHighlight(this.editorProjection, this.editorProjectionHighlight, highlightCallback);
+	}
+
+	private dataPresetRecordName(preset: DataPreset): string {
+		return preset.name[this.dependencies.language()] || preset.name.en;
+	}
+
+	private currentRepeatDataFromSnapshot(snapshot: DataSnapshot): Omit<DataPreset, 'id' | 'builtin' | 'name'> {
+		let data: unknown[] = [];
+		try {
+			const parsed = JSON.parse(snapshot.dataJson);
+			if (Array.isArray(parsed)) data = parsed;
+		} catch {}
+		return { data, callback: snapshot.callback };
+	}
+
+	private loadManagedData(): void {
+		const data = this.currentManagedData();
+		if (!data) {
+			this.transferStatus.textContent = t('repeatBadData', this.dependencies.language());
+			return;
+		}
+		this.repeatData.value = this.editorData.value;
+		this.repeatProjection.value = this.editorProjection.value;
+		this.presetSelect.value = 'custom';
+		this.dependencies.documentState.clearDataPreset();
+		this.renderDataSummary();
+		this.dependencies.scheduleProjectionValidation();
+		this.dialog.close();
+	}
+
+	private deletePreset(): void {
+		if (!this.editingPresetId) return;
+		deleteUserDataPreset(this.dependencies.storage, this.editingPresetId);
+		this.selectedPresetId = ACTUAL_DATA_PRESET_ID;
+		this.fillDataPresets();
+		this.renderDataPresetManager();
+		this.transferStatus.textContent = t('dataDeleted', this.dependencies.language());
+	}
+
+	private savePreset(): void {
+		const name = this.presetName.value.trim();
+		if (!name) {
+			this.presetName.focus();
+			return;
+		}
+		const lang = this.dependencies.language();
+		if (normalizeRecordName(name) === normalizeRecordName(t('actualEntry', lang))
+			|| normalizeRecordName(name) === normalizeRecordName(t('dataPresetUndefined', lang))) {
+			this.transferStatus.textContent = t('templateNameActual', lang);
+			return;
+		}
+		const data = this.currentManagedData();
+		if (!data) {
+			this.transferStatus.textContent = t('repeatBadData', lang);
+			return;
+		}
+		const fields = {
+			name: { en: name, es: name },
+			data,
+			callback: this.editorProjection.value,
+			suggestedFor: this.examplesSelect.value ? [this.examplesSelect.value] : undefined,
+		};
+		try {
+			const saved = this.editingPresetId
+				? updateUserDataPreset(this.dependencies.storage, this.editingPresetId, fields)
+				: saveUserDataPreset(this.dependencies.storage, fields, { overwrite: this.overwrite.checked });
+			if (!saved) throw new Error('Data preset is no longer available');
+			this.fillDataPresets();
+			this.dialog.close();
+			this.dependencies.setStatus('dataPresetSaved', 'ok', `: ${name}`);
+		} catch (error) {
+			if (error instanceof DuplicateRecordNameError) {
+				this.transferStatus.textContent = t('dataNameExists', lang);
+				(this.overwrite.closest('label') as HTMLElement).hidden = false;
+			} else {
+				this.transferStatus.textContent = String((error as Error).message ?? error);
+			}
+		}
+	}
+
+	private exportPresets(): void {
+		const archive = JSON.parse(exportUserDataPresets(this.dependencies.storage)) as { presets: { data: unknown[] }[] } & Record<string, unknown>;
+		archive.presets = archive.presets.map((preset) => ({
+			...preset,
+			data: resolveMediaReferences(preset.data, this.assets) as unknown[],
+		}));
+		archive.media = JSON.parse(this.mediaArchive);
+		this.dependencies.downloadSource(JSON.stringify(archive, null, 2), 'yampdf-data-presets.json', 'application/json');
+		this.transferStatus.textContent = t('dataPresetsExported', this.dependencies.language());
+	}
+
+	private async importPresets(): Promise<void> {
+		const file = this.importFile.files?.[0];
+		if (!file) return;
+		try {
+			const source = await file.text();
+			const records = parseDataPresetArchive(source);
+			const actual = records[0];
+			if (!actual) throw new Error('No valid YamPdf data presets found');
+			const result = importUserDataPresets(this.dependencies.storage, source, { overwrite: this.overwrite.checked });
+			this.repeatData.value = JSON.stringify(actual.data, null, 2);
+			this.repeatProjection.value = actual.callback;
+			this.presetSelect.value = 'custom';
+			this.dependencies.documentState.clearDataPreset();
+			this.fillDataPresets();
+			this.renderDataSummary();
+			this.dialog.close();
+			this.dependencies.scheduleProjectionValidation();
+			this.dependencies.setStatus('dataImported', 'ok', `: ${result.imported}`);
+		} catch {
+			this.transferStatus.textContent = t('dataImportInvalid', this.dependencies.language());
+		}
+		this.importFile.value = '';
+	}
+
+	private async importMedia(): Promise<void> {
+		const files = Array.from(this.mediaFile.files ?? []);
+		for (const file of files) {
+			try {
+				const asset = await importLocalImage(file);
+				this.assets = [...this.assets.filter((candidate) => candidate.id !== asset.id), asset];
+			} catch (error) {
+				this.transferStatus.textContent = String((error as Error).message ?? error);
+			}
+		}
+		this.persistMediaArchive();
+		this.renderMediaAssets();
+		this.mediaFile.value = '';
+		this.dependencies.markPreviewDirty();
+	}
+
+	private handlePresetChange(): void {
+		if (this.presetSelect.value !== 'custom') this.applyRepeatPreset(this.presetSelect.value);
+		else {
+			this.dependencies.documentState.clearDataPreset();
+			this.renderDataSummary();
+		}
+	}
+
+	private dimensionParts(size: unknown): { value: string; unit: string }[] {
+		const values = Array.isArray(size) ? size.slice(0, 2) : [];
+		return [0, 1].map((index) => {
+			const match = typeof values[index] === 'string'
+				? /^([0-9]+(?:\.[0-9]+)?)(mm|cm|in|pt)$/.exec(values[index] as string)
+				: null;
+			return match ? { value: match[1]!, unit: match[2]! } : { value: '', unit: 'mm' };
+		});
+	}
+
+	private updateDataItem(index: number, update: (record: Record<string, unknown>) => void): void {
+		const data = this.currentActualData();
+		if (!data) return;
+		const current = data[index];
+		if (!current || typeof current !== 'object' || Array.isArray(current)) return;
+		const record = { ...(current as Record<string, unknown>) };
+		update(record);
+		data[index] = record;
+		this.writeActualData(data);
+	}
+
+	private renderDataItemControls(): void {
+		const data = this.currentActualData();
+		if (!data) {
+			this.itemControls.replaceChildren();
+			return;
+		}
+		const lang = this.dependencies.language();
+		const rows = data.map((item, index) => {
+			const row = document.createElement('div');
+			row.className = 'data-item-row';
+			const title = document.createElement('div');
+			title.className = 'field data-item-title';
+			const titleLabel = document.createElement('span');
+			titleLabel.className = 'field-label';
+			titleLabel.textContent = `${t('dataItem', lang)} ${index + 1}`;
+			const titleValue = document.createElement('strong');
+			titleValue.textContent = item && typeof item === 'object' && 'name' in item
+				? String((item as { name?: unknown }).name ?? index + 1)
+				: String(item ?? index + 1);
+			title.append(titleLabel, titleValue);
+			row.append(title);
+			if (!item || typeof item !== 'object' || Array.isArray(item)) {
+				const note = document.createElement('p');
+				note.className = 'dialog-copy';
+				note.textContent = t('primitiveDataItem', lang);
+				row.append(note);
+				return row;
+			}
+			const record = item as Record<string, unknown>;
+			const imageField = document.createElement('label');
+			imageField.className = 'field';
+			const imageLabel = document.createElement('span');
+			imageLabel.className = 'field-label';
+			imageLabel.textContent = t('dataImage', lang);
+			const imageSelect = document.createElement('select');
+			const none = document.createElement('option');
+			none.value = '';
+			none.textContent = t('noImage', lang);
+			imageSelect.append(none);
+			for (const asset of this.assets) {
+				const option = document.createElement('option');
+				option.value = asset.id;
+				option.textContent = asset.alias;
+				imageSelect.append(option);
+			}
+			imageSelect.value = typeof record.image === 'string' ? record.image : '';
+			imageSelect.addEventListener('change', () => {
+				const asset = this.assets.find((candidate) => candidate.id === imageSelect.value);
+				if (asset) {
+					const updated = this.currentActualData();
+					if (updated) this.writeActualData(assignMediaAsset(updated, index, 'image', asset));
+				} else {
+					this.updateDataItem(index, (target) => { delete target.image; });
+				}
+			});
+			imageField.append(imageLabel, imageSelect);
+			row.append(imageField);
+			const dimensions = this.dimensionParts(record.size);
+			const unit = dimensions[0]!.unit === dimensions[1]!.unit ? dimensions[0]!.unit : 'mm';
+			const width = document.createElement('input');
+			width.type = 'number';
+			width.min = '0.1';
+			width.step = '0.1';
+			width.value = dimensions[0]!.value;
+			const height = document.createElement('input');
+			height.type = 'number';
+			height.min = '0.1';
+			height.step = '0.1';
+			height.value = dimensions[1]!.value;
+			const unitSelect = document.createElement('select');
+			for (const value of ['mm', 'cm', 'in', 'pt']) {
+				const option = document.createElement('option');
+				option.value = value;
+				option.textContent = value;
+				unitSelect.append(option);
+			}
+			unitSelect.value = unit;
+			const dimensionChange = () => this.updateDataItem(index, (target) => {
+				const widthValue = Number(width.value);
+				const heightValue = Number(height.value);
+				if (widthValue > 0 && heightValue > 0) target.size = [`${width.value}${unitSelect.value}`, `${height.value}${unitSelect.value}`];
+				else delete target.size;
+			});
+			width.addEventListener('change', dimensionChange);
+			height.addEventListener('change', dimensionChange);
+			unitSelect.addEventListener('change', dimensionChange);
+			for (const [labelText, control] of [[t('itemWidth', lang), width], [t('itemHeight', lang), height], [t('itemUnit', lang), unitSelect]] as const) {
+				const field = document.createElement('label');
+				field.className = 'field';
+				const label = document.createElement('span');
+				label.className = 'field-label';
+				label.textContent = labelText;
+				field.append(label, control);
+				row.append(field);
+			}
+			return row;
+		});
+		this.itemControls.replaceChildren(...rows);
+	}
+}
