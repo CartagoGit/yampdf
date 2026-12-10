@@ -2,7 +2,7 @@
 id: r-cce65baa
 title: "r-29021364 S2 follow-up: Extract services and componentize the Preact shell with BEM Sass"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-10
@@ -38,6 +38,8 @@ The review of r-29021364 S2 delegated these criteria here (follow-up), so the re
 - acceptance:
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/design.spec.ts, apps/preview/tests/capabilities.spec.ts"
 - criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @a7bc782
+- ledger: {"activeMs":124979,"agent":"claude-haiku-4.5","at":"2026-12-10T19:45:42.979Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/claude-haiku-4.5/r-cce65baa-S1/remove-duplicate-pdf-digest","wallMs":124979}
+- shipped-in: `4058c07cf4e8`
 
 ## acceptance
 
