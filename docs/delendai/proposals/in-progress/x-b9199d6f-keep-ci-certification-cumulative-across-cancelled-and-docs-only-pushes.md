@@ -52,7 +52,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - global_gate: e2e
 
 ### S1 — Define cumulative surface certification and synthetic history fixtures
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:tools/scripts/ci/certification.service.ts`, `new:tools/scripts/ci/certification.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one pure certification model with an append-only per-surface record keyed by source SHA and successful job result. Resolve the base as the nearest ancestor whose required surface entries are complete; classify the full selected diff from that SHA through the candidate HEAD. Missing, malformed, unrelated, cancelled or failed evidence is not inherited. A candidate may advance a surface only when every selected job for that surface succeeded for the exact candidate content; the aggregate record stores the candidate SHA, surface, source run, covered commits and required job names. Synthetic fixtures live beside the model and contain explicit Git DAGs plus workflow-result sequences; production code never infers success from prose or mere job presence.
@@ -61,6 +61,8 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` exits 0 and proves a successful selected core run advances only the core surface while a failed preview run leaves that preview surface at its older certified SHA."
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` exits 0 and proves missing, malformed, non-ancestor and cancelled records fail closed, while a synthetic docs-only descendant inherits only complete successful evidence."
   - "`bunx tsc --noEmit` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — Retain certification records and refuse incomplete cumulative green runs
 - **Status**: pending
