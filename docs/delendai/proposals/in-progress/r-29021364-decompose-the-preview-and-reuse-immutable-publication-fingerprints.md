@@ -77,6 +77,10 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun run validate` exits 0 and verifies style.scss is an import-only composition file under 150 lines, every component partial uses BEM block syntax with nested &__ and &-- selectors, and no class block is duplicated across partials."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
 - **Status**: pending
