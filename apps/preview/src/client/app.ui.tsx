@@ -16,6 +16,8 @@ import { footerHtml } from './footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from './icons.ui.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
 import { sdkSourceSet, type NeutralJob, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from './sdk-files.ui.ts';
+import { languageOptionRecords, operationOptionRecords, parseCapabilityCatalog } from './capability-catalog.model.ts';
+import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -148,6 +150,9 @@ const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
 const summaryLanguage = $<HTMLSelectElement>('summaryLanguage');
 const summaryMode = $<HTMLSelectElement>('summaryMode');
+const operationType = $<HTMLSelectElement>('operationType');
+const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
+const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 const summarySetup = $<HTMLOListElement>('summarySetup');
 const summaryFiles = $<HTMLDivElement>('summaryFiles');
 const summaryFileLabel = $<HTMLElement>('summaryFileLabel');
@@ -157,6 +162,7 @@ const summarySource = $<HTMLPreElement>('summarySource');
 const copySummaryBtn = $<HTMLButtonElement>('copySummary');
 let currentSummarySet: SdkSourceSet | null = null;
 let selectedSummaryPath = '';
+let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -323,6 +329,104 @@ function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
 	lastCodeState = { key, kind };
 	renderCodeState();
 }
+
+function operationFieldText(operation: CompiledCapabilityCatalog['operations'][number]): string {
+	const required = operation.requiredFields.filter((field) => field !== 'contractVersion' && field !== 'operation');
+	const optional = operation.optionalFields;
+	return `${t('operationRequiredFields', lang)}: ${required.join(', ') || '—'} · ${t('operationOptionalFields', lang)}: ${optional.join(', ') || '—'}`;
+}
+
+function selectCapabilityOperation(operationId: string, persist = true): void {
+	if (!installedCapabilityCatalog) return;
+	const operation = installedCapabilityCatalog.operations.find((candidate) => candidate.id === operationId);
+	if (!operation) return;
+	operationType.value = operation.id;
+	operationCapabilitySummary.textContent = operationFieldText(operation);
+	document.documentElement.dataset.selectedOperation = operation.id;
+	if (persist) localStorage.setItem('yampdf-operation', operation.id);
+	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
+		button.classList.toggle('is-active', button.dataset.operationId === operation.id);
+	}
+}
+
+function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
+	if (transport === 'local-http') return t('sdkBrowserGroup', lang);
+	if (transport === 'c-abi') return t('sdkAbiGroup', lang);
+	return t('sdkBackendGroup', lang);
+}
+
+function populateCapabilityLanguages(
+	select: HTMLSelectElement,
+	catalog: CompiledCapabilityCatalog,
+	backendGroupId: string,
+	browserGroupId: string,
+): void {
+	const selected = select.value;
+	const backend = document.createElement('optgroup');
+	backend.id = backendGroupId;
+	backend.label = t('sdkBackendGroup', lang);
+	const browser = document.createElement('optgroup');
+	browser.id = browserGroupId;
+	browser.label = t('sdkBrowserGroup', lang);
+	const abi = document.createElement('optgroup');
+	abi.label = t('sdkAbiGroup', lang);
+	for (const language of languageOptionRecords(catalog)) {
+		const option = document.createElement('option');
+		option.value = language.id;
+		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
+		if (language.transport === 'local-http') browser.append(option);
+		else if (language.transport === 'c-abi') abi.append(option);
+		else backend.append(option);
+	}
+	select.replaceChildren(backend, abi, browser);
+	select.disabled = catalog.languages.length === 0;
+	select.value = catalog.languages.some((language) => language.id === selected) ? selected : catalog.languages[0]?.id ?? '';
+}
+
+function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
+	operationType.replaceChildren();
+	templateOperationGroups.replaceChildren();
+	const groups = new Map<string, HTMLOptGroupElement>();
+	for (const record of operationOptionRecords(catalog)) {
+		let group = groups.get(record.operation.group);
+		if (!group) {
+			group = document.createElement('optgroup');
+			group.label = record.operation.group;
+			groups.set(record.operation.group, group);
+			operationType.append(group);
+		}
+		const option = document.createElement('option');
+		option.value = record.operation.id;
+		option.textContent = record.operation.title;
+		option.dataset.group = record.operation.group;
+		group.append(option);
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'operation-chip';
+		button.dataset.operationId = record.operation.id;
+		button.textContent = record.operation.title;
+		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));
+		templateOperationGroups.append(button);
+	}
+	operationType.disabled = catalog.operations.length === 0;
+	const stored = localStorage.getItem('yampdf-operation');
+	selectCapabilityOperation(catalog.operations.some((operation) => operation.id === stored) ? stored! : 'render', false);
+}
+
+async function installPreviewCapabilities(): Promise<void> {
+	try {
+		const response = await fetch('/api/capabilities', { cache: 'no-store' });
+		if (!response.ok) throw new Error(`capabilities ${response.status}`);
+		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
+		populateCapabilityLanguages(summaryLanguage, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+		populateCapabilityOperations(installedCapabilityCatalog);
+	} catch (error) {
+		console.error('[preview capabilities]', error);
+		operationType.disabled = true;
+		operationCapabilitySummary.textContent = t('operationUnavailable', lang);
+	}
+}
 /* ---------- i18n / theme ---------- */
 function applyI18n(): void {
 	document.documentElement.lang = lang;
@@ -352,6 +456,7 @@ function applyI18n(): void {
 	fillExamples();
 	fillDataPresets();
 	renderSummaryWorkspace();
+	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
 	if (exampleDialog.open) renderTemplateManager();
 	if (dataDialog.open) renderDataPresetManager();
 	syncDropdowns();
@@ -2806,9 +2911,11 @@ fillDataPresets();
 const storedMedia = localStorage.getItem('yampdf-media');
 if (storedMedia) void parseMediaArchive(storedMedia).then((assets) => { mediaAssets = assets; renderMediaAssets(); }).catch(() => {});
 preloadTechnologyIcons();
+operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
+await installPreviewCapabilities();
 summaryLanguage.value = sdkLangSel.value;
 summaryMode.value = 'files';
-for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]) {
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryLanguage, summaryMode]) {
 	dds.push(enhanceDropdown(sel));
 }
 wireFoldouts();
