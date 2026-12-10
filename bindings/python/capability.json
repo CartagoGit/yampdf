@@ -1,0 +1,21 @@
+{
+  "format": "yampdf-binding-capabilities",
+  "bindingVersion": 1,
+  "bindingId": "python",
+  "exportSyntax": "python",
+  "exportPattern": "\\b{{export}}\\b",
+  "exportSource": "src/yampdf/__init__.py",
+  "languages": [
+    { "id": "python", "title": "Python", "entrypoint": "main.py", "fileExtension": "py", "transport": "server", "setup": ["pip install yampdf"] }
+  ],
+  "operations": {
+    "render": "render",
+    "renderBatch": "render_batch",
+    "repeat": "repeat",
+    "merge": "merge",
+    "split": "split",
+    "inspect": "inspect",
+    "compose": "compose",
+    "save": "save"
+  }
+}
