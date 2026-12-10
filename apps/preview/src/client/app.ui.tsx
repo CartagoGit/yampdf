@@ -62,19 +62,19 @@ import { compilePreviewStyle } from './style-compiler.ui.ts';
 import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from './document-state.model.ts';
 import { render } from 'preact';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
+import { AppShellComponent } from './components/app-shell.component.tsx';
 import { DataPresetDialog } from './components/data-workspace.component.tsx';
-import { EditorComponent } from './components/editor.component.tsx';
 import { FooterStatusComponent } from './components/footer-status.component.tsx';
-import { PdfViewerComponent } from './components/pdf-viewer.component.tsx';
 import { TemplateWorkspaceComponent } from './components/template-workspace.component.tsx';
 import { ViewerProgressComponent } from './components/viewer-progress.component.tsx';
 
-const editorPanelMount = document.getElementById('editorPanel');
-const pdfPanelMount = document.getElementById('pdfPanel');
+const appShellMount = document.querySelector<HTMLElement>('.app-shell');
 const exampleDialogMount = document.getElementById('exampleDialog');
 const dataDialogMount = document.getElementById('dataDialog');
-if (editorPanelMount) render(<EditorComponent />, editorPanelMount);
-if (pdfPanelMount) render(<PdfViewerComponent />, pdfPanelMount);
+if (appShellMount) {
+	appShellMount.replaceChildren();
+	render(<AppShellComponent />, appShellMount);
+}
 if (exampleDialogMount) render(<TemplateWorkspaceComponent />, exampleDialogMount);
 if (dataDialogMount) render(<DataPresetDialog />, dataDialogMount);
 
