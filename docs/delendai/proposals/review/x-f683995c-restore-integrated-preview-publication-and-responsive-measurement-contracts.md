@@ -93,7 +93,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - shipped-in: `ece78999e2bd`
 
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
@@ -111,6 +111,12 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @762cf79
 - ledger: {"activeMs":1511607,"agent":"gpt-6.2-sol","at":"2026-12-10T22:40:28.607Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-f683995c-S4/restore-integrated-preview-publication-and","wallMs":1511607}
 - shipped-in: `6a47ff2e55d9`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @762cf79
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @762cf79
+- criterion-evidence: 3 fail apps/preview/tests/reader.spec.ts @762cf79
+- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @762cf79
 
 ## dependency graph
 
