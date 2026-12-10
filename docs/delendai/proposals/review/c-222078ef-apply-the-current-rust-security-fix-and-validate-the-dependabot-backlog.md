@@ -2,7 +2,7 @@
 id: c-222078ef
 title: "Apply the current Rust security fix and validate the Dependabot backlog"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-10
@@ -39,6 +39,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157."
   - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0."
   - "`bun run test:worker` exits 0 with the existing neutral/framing tests and outputs unchanged."
+- shipped-in: `887db4f64c4f`
 
 ### S2 — Align nightly and release artifact uploads with v7
 - **Status**: pending
@@ -48,6 +49,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 - acceptance:
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and the changed workflows retain their audited responsibilities."
   - "`rg -n 'actions/upload-artifact@v7' .github/workflows` reports all four upload actions on v7."
+- shipped-in: `a7b5e337a9ca`
 
 ### S3 — Retry and verify the single toolbox's pinned toolchain downloads
 - **Status**: pending
@@ -58,6 +60,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`bun run toolbox build` exits 0 and extracts the official verified Dart Sass and Node archives."
   - "`bun run toolbox run sass --version` prints 1.108.2."
   - "`bun run test:fixtures` exits 0 with the rebuilt toolbox."
+- shipped-in: `57f63bcc04f1`
 
 ## acceptance
 
@@ -73,4 +76,4 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-10T22:44:48.170Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh"}
+- ledger: {"activeMs":564824,"agent":"gpt-6.2-sol","at":"2026-12-10T22:44:48.170Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/c-222078ef-all/dependabot-refresh","wallMs":564824}
