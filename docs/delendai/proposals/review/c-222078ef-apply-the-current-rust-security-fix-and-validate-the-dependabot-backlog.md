@@ -31,7 +31,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 - global_gate: none
 
 ### S1 — Upgrade serde_json to the RustSec patched release
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`
 - **Gate**: e2e
 - **Decisions**: Raise the minimum serde_json version to 1.0.157 and update only that package in the lockfile. Continue using the same Rust parser APIs and worker contract.
