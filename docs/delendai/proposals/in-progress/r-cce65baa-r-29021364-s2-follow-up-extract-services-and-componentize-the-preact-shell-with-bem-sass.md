@@ -2,7 +2,7 @@
 id: r-cce65baa
 title: "r-29021364 S2 follow-up: Extract services and componentize the Preact shell with BEM Sass"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-10
