@@ -92,14 +92,14 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/reader.spec.ts`, `apps/preview/templates/README.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: The final integration corpus owns deterministic integrated browser waits, diagnostics and cross-viewport synchronization and remains the full-suite restoration gate. It names five regressions without hiding them behind one timeout: canonical archive alias portability, recipe publication synchronization, 1280 by 640 rail geometry, 390 by 844 template/data studio progress, and exact viewer-width recovery. The design behavior remains accepted by the existing layout criteria, while S2 retains product ownership of the layout component and style implementation and S4 owns execution of apps/preview/tests/design.spec.ts within the integrated suite. Browser waits use stable template/publication IDs and committed session identity; each failure reports its archive, viewport and synchronization point, and setup/teardown keeps one archive or viewport from contaminating another. The corpus applies the contract to all 18 built-in templates through real publication at 1440 by 900, 1280 by 640 and 390 by 844, records nonblank pixels and exact session identity, and ends with the complete preview suite. Existing fidelity/performance assertions remain authoritative and are not loosened; the recipe test is not treated as a surrogate for the other archives. The static reader test verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through S3's immutable publication model rather than relying on a historical variable literal.
+- **Decisions**: The full-suite harness owns process-lifecycle isolation: every browser file checks only the Chrome profiles it created, never the worktree-wide engine path. Cross-file parallel suites may own their own Chrome processes and must not create false leak failures in another afterAll. S4's semantic checks and diagnostics remain authoritative, and any surviving process tied to a profile created by the current file is still a hard failure.
 - acceptance:
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions are independently reported and recovered, including the stale archive alias and recipe publication failure."
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and publishes all 18 built-in archives at 1440 by 900, 1280 by 640 and 390 by 844 with nonblank PDF pixels, stable IDs and no layout overlap."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no suite timeout, substitution or skipped current failure case."
-  - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and proves the static reader contract verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through the immutable publication model rather than a historical variable literal."
+  - "`bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green."
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates."
+  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 
 ## dependency graph
@@ -140,10 +140,10 @@ graph LR
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions are independently reported and recovered, including the stale archive alias and recipe publication failure.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and publishes all 18 built-in archives at 1440 by 900, 1280 by 640 and 390 by 844 with nonblank PDF pixels, stable IDs and no layout overlap.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no suite timeout, substitution or skipped current failure case.
-- `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and proves the static reader contract verifies explicit source, snapshot and prepared PDF byte copies plus document/render revision gates through the immutable publication model rather than a historical variable literal.
+- `bun test apps/preview/tests/browser.spec.ts apps/preview/tests/design.spec.ts --bail` exits 0 in parallel and proves each afterAll leak check is scoped to its own profiles while a synthetic lingering owned profile would still fail.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves the five named regressions and all 18 built-ins at the three viewports remain green.
+- `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and preserves immutable byte-copy and revision gates.
+- `bun test apps/preview/tests/*.spec.ts --bail` exits 0 with the complete preview suite green and no cross-file orphan false positive.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 
 ## Ledger
