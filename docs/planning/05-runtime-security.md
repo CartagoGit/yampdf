@@ -1,6 +1,11 @@
 # 05 — Runtime, cache, privacy and updates
 
 ## Engine policy
+
+The toolbox verifies its pinned Dart Sass and Node archives against the
+publishers' SHA-256 values before extraction. It retries transient HTTP
+failures within a bounded window. The pins and hashes live in
+`docker/toolbox/Dockerfile` and must be updated together.
 The CSS specification is not executable. The engine implements the real capabilities. Updates must select the latest compatible and validated version, never download and run the latest arbitrary version without control. Core/wrapper versions are not self-replaced behind the dependency manager's back.
 
 Modes: `auto` (proposed default, latest approved, check at render start if TTL expired); strict `latest-compatible` (check before the job, download and validate if applicable); `pinned` (exact version + lock and pinned resources); `offline` (no queries/downloads). Explicit configuration, respect corporate policies and proxies. Proposed TTL 24h, configurable; do not make a network call per label. Short timeout for metadata. A job pins its version at start. No resident update processes. The first download may be slow and is not part of the warm benchmark. Allow pre-provisioning via a library function or optional tool.

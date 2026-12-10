@@ -20,18 +20,22 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
       procps jq \
     && rm -rf /var/lib/apt/lists/*
 
-# Dart Sass — real SCSS compiler (embedded protocol candidate), pinned.
-ARG SASS_VERSION=1.83.4
-RUN curl -fsSL "https://github.com/sass/dart-sass/releases/download/${SASS_VERSION}/dart-sass-${SASS_VERSION}-linux-x64.tar.gz" \
+# Dart Sass — verify the release asset before extracting it.
+ARG SASS_VERSION=1.108.2
+RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 \
+      "https://github.com/sass/dart-sass/releases/download/${SASS_VERSION}/dart-sass-${SASS_VERSION}-linux-x64.tar.gz" \
       -o /tmp/sass.tar.gz \
+    && echo '32d2eb5b83cbc180fce9657ff3c57401a9006c59eccfe0bfdde0aa755a66d42f  /tmp/sass.tar.gz' | sha256sum --check - \
     && tar -xzf /tmp/sass.tar.gz -C /opt \
     && ln -s /opt/dart-sass/sass /usr/local/bin/sass \
     && rm /tmp/sass.tar.gz
 
 # Node 22 LTS (prototype runner inside the toolbox; host bun/node also exist).
 ARG NODE_VERSION=22.13.0
-RUN curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
+RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 \
+      "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
       -o /tmp/node.tar.xz \
+    && echo '3ff0d57063c33313d73d0bdcebc4c778ad6be948234584694a042c6fe57164f6  /tmp/node.tar.xz' | sha256sum --check - \
     && tar -xJf /tmp/node.tar.xz -C /opt \
     && ln -s /opt/node-v${NODE_VERSION}-linux-x64/bin/node /usr/local/bin/node \
     && ln -s /opt/node-v${NODE_VERSION}-linux-x64/bin/npm /usr/local/bin/npm \
