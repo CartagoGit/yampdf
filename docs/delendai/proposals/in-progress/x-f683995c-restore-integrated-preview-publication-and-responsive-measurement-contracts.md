@@ -66,7 +66,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - review-implementer: mai-code-2
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -76,6 +76,8 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390 by 844 and proves the measurement region is a non-overlapping independently scrollable second row with no clipped controls or horizontal overflow."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves normal transition, reduced-motion transition and repeated expand/collapse cycles preserve viewer/page geometry without accumulating width drift."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes with keyboard focus retained on the collapse command."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
 - **Status**: pending
