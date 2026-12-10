@@ -6,6 +6,11 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { parseTemplateArchive } from '../src/client/examples.ui.ts';
 import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
 import {
+	BUILTIN_TEMPLATE_IDS,
+	BUILTIN_TEMPLATE_REGISTRY,
+	resolveBuiltinTemplateId,
+} from '../src/client/template-gallery.registry.ts';
+import {
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
 	MAX_PDF_RASTER_PIXELS_TOTAL,
 	NATIVE_PDF_CSS_SCALE,
@@ -227,6 +232,26 @@ const SEMANTIC_BROWSER_HELPERS = `
     const canvasState = canvasEvidence();
     state.canvases = canvasState;
     if (canvasState.length === 0 || canvasState.some((canvas) => !canvas.nonBlank)) return null;
+    const viewer = byId('viewer');
+    const rail = byId('measurementRail');
+    const viewerRect = viewer?.getBoundingClientRect();
+    const railRect = rail?.getBoundingClientRect();
+    const railVisible = rail?.getAttribute('aria-hidden') === 'false';
+    const railDisjoint = !railVisible || !viewerRect || !railRect
+      || (innerWidth > 640 ? viewerRect.right <= railRect.left + 0.5 : viewerRect.bottom <= railRect.top + 0.5);
+    const canvasDisjoint = !railVisible || !railRect || [...document.querySelectorAll('#pages .pdf-sheet canvas')].every((canvas) => {
+      const canvasRect = canvas.getBoundingClientRect();
+      return canvasRect.right <= railRect.left + 0.5
+        || canvasRect.left >= railRect.right - 0.5
+        || canvasRect.bottom <= railRect.top + 0.5
+        || canvasRect.top >= railRect.bottom - 0.5;
+    });
+    const horizontalOverflowPx = Math.max(0,
+      document.documentElement.scrollWidth - innerWidth,
+      document.body.scrollWidth - innerWidth);
+    const layoutNoOverlap = railDisjoint && canvasDisjoint && horizontalOverflowPx <= 0.5;
+    state.layout = { layoutNoOverlap, horizontalOverflowPx, railVisible };
+    if (!layoutNoOverlap) return null;
     const [inlineResponse, downloadResponse] = await Promise.all([
       fetch('/api/pdf', { cache: 'no-store' }),
       fetch('/api/pdf?download=1', { cache: 'no-store' }),
@@ -278,6 +303,9 @@ const SEMANTIC_BROWSER_HELPERS = `
       identityExact: true,
       bytesExact: true,
       nonBlank: true,
+      layoutNoOverlap: true,
+      horizontalOverflowPx,
+      railVisible,
       canvases: canvasState,
     };
   };
@@ -317,6 +345,9 @@ interface BrowserPublicationEvidence {
 	readonly identityExact: boolean;
 	readonly bytesExact: boolean;
 	readonly nonBlank: boolean;
+	readonly layoutNoOverlap: boolean;
+	readonly horizontalOverflowPx: number;
+	readonly railVisible: boolean;
 	readonly canvases: readonly CanvasEvidence[];
 }
 
@@ -342,7 +373,10 @@ function expectExactPublication(
 		identityExact: true,
 		bytesExact: true,
 		nonBlank: true,
+		layoutNoOverlap: true,
+		railVisible: false,
 	});
+	expect(evidence.horizontalOverflowPx).toBeLessThanOrEqual(0.5);
 	expect(evidence.revision).toBeGreaterThan(0);
 	expect(evidence.generationRevision).toBe(evidence.revision);
 	expect(evidence.publicationId).toMatch(/^session-/u);
@@ -362,6 +396,67 @@ function expectExactPublication(
 		expect(canvas.height).toBeGreaterThan(0);
 		expect(canvas.nonBlank).toBe(true);
 	}
+}
+
+async function readCurrentPublication(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 60_000,
+): Promise<BrowserPublicationEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		return await browserWait(() => readExactPublication(${JSON.stringify(templateId)}), 'current publication ${templateId}', ${timeout});
+	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+}
+
+interface StudioProgressEvidence {
+	readonly templateLibraryCount: number;
+	readonly templatesPanelSelected: boolean;
+	readonly dataPanelSelected: boolean;
+	readonly dataControlCount: number;
+	readonly repeatEnabled: boolean;
+	readonly publication: BrowserPublicationEvidence;
+}
+
+async function exerciseStudioProgress(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 90_000,
+): Promise<StudioProgressEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+		byId('editorTabTemplates').click();
+		await browserWait(() => {
+			const count = document.querySelectorAll('#templateQuickList [data-example-id]').length;
+			return !byId('editorTemplatesPanel').hidden && count === 18 ? count : null;
+		}, 'template studio progress', 10000);
+		const templateLibraryCount = document.querySelectorAll('#templateQuickList [data-example-id]').length;
+		const templatesPanelSelected = byId('editorTabTemplates').getAttribute('aria-selected') === 'true';
+		byId('editorTabData').click();
+		await browserWait(() => !byId('editorDataPanel').hidden
+			&& byId('editorTabData').getAttribute('aria-selected') === 'true', 'data studio progress', 10000);
+		const preset = [...byId('repeatPreset').options].find((option) => option.value !== 'custom');
+		if (!preset) throw new Error('Compatible studio data preset unavailable');
+		byId('repeatPreset').value = preset.value;
+		byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
+		await browserWait(() => byId('dataItemControls').children.length > 0, 'studio data controls', 10000);
+		byId('repeatEnabled').checked = true;
+		byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('render').click();
+		const publication = await browserWait(async () => {
+			const evidence = await readExactPublication(${JSON.stringify(templateId)}, previousPublicationId);
+			return evidence && !byId('render').disabled ? evidence : null;
+		}, 'studio publication ' + ${JSON.stringify(templateId)}, ${timeout});
+		return {
+			templateLibraryCount,
+			templatesPanelSelected,
+			dataPanelSelected: byId('editorTabData').getAttribute('aria-selected') === 'true',
+			dataControlCount: byId('dataItemControls').children.length,
+			repeatEnabled: byId('repeatEnabled').checked,
+			publication,
+		};
+	})()`, timeout + 15_000) as StudioProgressEvidence;
 }
 
 interface RailGeometryEvidence {
@@ -456,9 +551,9 @@ async function measureRailRecovery(browser: PerformanceBrowser): Promise<RailGeo
 				&& command.getAttribute('aria-expanded') === 'false'
 				&& rail.getAttribute('aria-hidden') === 'true'
 				&& rail.tabIndex === -1;
-			const widthRestored = Math.abs(workspaceRect.width - baselineWorkspace.width) <= 0.01
-				&& Math.abs(frameRect.width - baselineFrame.width) <= 0.01;
-			const scrollRestored = Math.abs(frame.scrollTop - baselineScrollTop) <= 0.01
+			const widthRestored = workspaceRect.width === baselineWorkspace.width
+				&& frameRect.width === baselineFrame.width;
+			const scrollRestored = frame.scrollTop === baselineScrollTop
 				&& byId('pageJump').value === page;
 			window.__s4GeometryDiagnostic = {
 				state: resultBody.dataset.measurementRail,
@@ -474,8 +569,7 @@ async function measureRailRecovery(browser: PerformanceBrowser): Promise<RailGeo
 			if (!stateRestored || !widthRestored || !scrollRestored) return null;
 			return { workspaceRect, frameRect, scrollTop: frame.scrollTop, page: byId('pageJump').value };
 		}, 'exact measurement rail restoration', 10000);
-		window.scrollTo({ left: 0, top: baselineDocumentScrollY });
-		await new Promise((resolve) => requestAnimationFrame(resolve));
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
 		return {
 			viewport: [innerWidth, innerHeight],
 			baselineWorkspaceWidth: baselineWorkspace.width,
@@ -494,10 +588,10 @@ async function measureRailRecovery(browser: PerformanceBrowser): Promise<RailGeo
 			scrollable,
 			controlsWithinRail,
 			focusRetained,
-			exactWidthRestored: Math.abs(restored.workspaceRect.width - baselineWorkspace.width) <= 0.01
-				&& Math.abs(restored.frameRect.width - baselineFrame.width) <= 0.01,
-			exactScrollRestored: Math.abs(restored.scrollTop - baselineScrollTop) <= 0.01,
-			documentScrollRestored: Math.abs(scrollY - baselineDocumentScrollY) <= 0.01,
+			exactWidthRestored: restored.workspaceRect.width === baselineWorkspace.width
+				&& restored.frameRect.width === baselineFrame.width,
+			exactScrollRestored: restored.scrollTop === baselineScrollTop,
+			documentScrollRestored: scrollY === baselineDocumentScrollY,
 		};
 	})()`, 20_000) as RailGeometryEvidence;
 }
@@ -514,9 +608,10 @@ function expectExactRailRecovery(evidence: RailGeometryEvidence, viewport: reado
 		exactScrollRestored: true,
 		documentScrollRestored: true,
 	});
-	expect(evidence.restoredWorkspaceWidth - evidence.baselineWorkspaceWidth).toBeCloseTo(0, 2);
-	expect(evidence.restoredFrameWidth - evidence.baselineFrameWidth).toBeCloseTo(0, 2);
-	expect(evidence.restoredScrollTop - evidence.baselineScrollTop).toBeCloseTo(0, 2);
+	expect(evidence.restoredWorkspaceWidth - evidence.baselineWorkspaceWidth).toBe(0);
+	expect(evidence.restoredFrameWidth - evidence.baselineFrameWidth).toBe(0);
+	expect(evidence.restoredScrollTop - evidence.baselineScrollTop).toBe(0);
+	expect(evidence.restoredDocumentScrollY - evidence.baselineDocumentScrollY).toBe(0);
 	expect(evidence.restoredPage).toBe(evidence.page);
 }
 
@@ -533,6 +628,8 @@ async function focusViewerPage(browser: PerformanceBrowser, page: number): Promi
 		const frame = byId('viewer');
 		const pageJump = byId('pageJump');
 		if (!frame || !pageJump) throw new Error('Viewer page controls are unavailable');
+		let lastScrollTop = null;
+		let stableReads = 0;
 		pageJump.value = ${JSON.stringify(String(page))};
 		pageJump.dispatchEvent(new Event('input', { bubbles: true }));
 		pageJump.dispatchEvent(new Event('change', { bubbles: true }));
@@ -542,7 +639,18 @@ async function focusViewerPage(browser: PerformanceBrowser, page: number): Promi
 			const viewerRect = frame.getBoundingClientRect();
 			const sheetRect = sheet.getBoundingClientRect();
 			const center = viewerRect.top + viewerRect.height / 2;
-			if (center < sheetRect.top || center > sheetRect.bottom) return null;
+			if (center < sheetRect.top || center > sheetRect.bottom) {
+				lastScrollTop = null;
+				stableReads = 0;
+				return null;
+			}
+			if (frame.scrollTop === lastScrollTop) stableReads += 1;
+			else {
+				lastScrollTop = frame.scrollTop;
+				stableReads = 0;
+				return null;
+			}
+			if (stableReads < 3) return null;
 			return {
 				viewport: [innerWidth, innerHeight],
 				page: pageJump.value,
@@ -626,12 +734,21 @@ describe('integrated preview regression corpus', () => {
 		test(`${regression.name} is independently reported`, async () => {
 			expect(regression.id).toMatch(/^[a-z0-9-]+$/u);
 			expect(regression.name).not.toHaveLength(0);
-			if (regression.id !== 'recipe-semantic-publication'
-				&& regression.id !== 'rail-1280-no-overlap-width-recovery'
-				&& regression.id !== 'viewer-exact-width-scroll-retention') return;
 			server = await createPreviewServer({ port: 0 });
 			let browser: PerformanceBrowser | null = null;
 			try {
+				if (regression.id === 'archive-alias-portability') {
+					const canonical = resolveBuiltinTemplateId('grid', 3);
+					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+					expect(canonical).toBe('catalog');
+					expect(resolveBuiltinTemplateId('grid', 2)).toBeNull();
+					expect(resolveBuiltinTemplateId('architecture', 3)).toBeNull();
+					expect(BUILTIN_TEMPLATE_REGISTRY.get(canonical!)?.archiveVersion).toBe(3);
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const evidence = await publishBuiltinTemplate(browser, canonical!);
+					expectExactPublication(evidence, canonical!, [1440, 900]);
+					return;
+				}
 				if (regression.id === 'recipe-semantic-publication') {
 					browser = await openPerformanceBrowser(server.url, 1440, 900);
 					const evidence = await publishBuiltinTemplate(browser, 'recipe');
@@ -646,21 +763,74 @@ describe('integrated preview regression corpus', () => {
 					expectExactRailRecovery(geometry, [1280, 640]);
 					return;
 				}
-				browser = await openPerformanceBrowser(server.url, 1440, 900);
-				const evidence = await publishBuiltinTemplate(browser, 'report');
-				expectExactPublication(evidence, 'report', [1440, 900]);
-				const focus = await focusViewerPage(browser, 3);
-				expect(focus).toMatchObject({ viewport: [1440, 900], page: '3' });
-				expect(focus.scrollTop).toBeGreaterThan(0);
-				expect(['auto', 'scroll']).toContain(focus.overflowY);
-				const geometry = await measureRailRecovery(browser);
-				expectExactRailRecovery(geometry, [1440, 900]);
-				expect(geometry.page).toBe('3');
-				expect(geometry.baselineScrollTop).toBe(focus.scrollTop);
+				if (regression.id === 'studio-390-progress-nonblank') {
+					browser = await openPerformanceBrowser(server.url, 390, 844);
+					const initial = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(initial, 'report', [390, 844]);
+					const progress = await exerciseStudioProgress(browser, 'report');
+					expect(progress).toMatchObject({
+						templateLibraryCount: 18,
+						templatesPanelSelected: true,
+						dataPanelSelected: true,
+						repeatEnabled: true,
+					});
+					expect(progress.dataControlCount).toBeGreaterThan(0);
+					expectExactPublication(progress.publication, 'report', [390, 844]);
+					expect(progress.publication.publicationId).not.toBe(initial.publicationId);
+					return;
+				}
+				if (regression.id === 'viewer-exact-width-scroll-retention') {
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const before = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(before, 'report', [1440, 900]);
+					const focus = await focusViewerPage(browser, 3);
+					expect(focus).toMatchObject({ viewport: [1440, 900], page: '3' });
+					expect(focus.scrollTop).toBeGreaterThan(0);
+					expect(['auto', 'scroll']).toContain(focus.overflowY);
+					const geometry = await measureRailRecovery(browser);
+					expectExactRailRecovery(geometry, [1440, 900]);
+					expect(geometry.page).toBe('3');
+					expect(geometry.baselineScrollTop).toBe(focus.scrollTop);
+					const after = await readCurrentPublication(browser, 'report');
+					expectExactPublication(after, 'report', [1440, 900]);
+					expect(after.publicationId).toBe(before.publicationId);
+					expect(after.applicationIntentId).toBe(before.applicationIntentId);
+					expect(after.revision).toBe(before.revision);
+					expect(after.generationRevision).toBe(before.generationRevision);
+					expect(after.pdfSha256).toBe(before.pdfSha256);
+					expect(after.byteLength).toBe(before.byteLength);
+					return;
+				}
+				throw new Error(`Unhandled integrated regression: ${regression.id}`);
 			} finally {
 				if (browser) await closePerformanceBrowser(browser);
 			}
 		}, 180_000);
+	}
+});
+
+describe('integrated built-in viewport matrix', () => {
+	for (const [width, height] of [[1440, 900], [1280, 640], [390, 844]] as const) {
+		test(`all 18 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
+			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+			server = await createPreviewServer({ port: 0 });
+			let browser: PerformanceBrowser | null = null;
+			const publications: BrowserPublicationEvidence[] = [];
+			try {
+				browser = await openPerformanceBrowser(server.url, width, height);
+				for (const templateId of BUILTIN_TEMPLATE_IDS) {
+					const evidence = await publishBuiltinTemplate(browser, templateId);
+					expectExactPublication(evidence, templateId, [width, height]);
+					publications.push(evidence);
+				}
+				expect(new Set(publications.map((evidence) => evidence.templateId))).toEqual(new Set(BUILTIN_TEMPLATE_IDS));
+				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(18);
+				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(18);
+				expect(publications.every((evidence) => evidence.layoutNoOverlap && evidence.nonBlank)).toBe(true);
+			} finally {
+				if (browser) await closePerformanceBrowser(browser);
+			}
+		}, 1_200_000);
 	}
 });
 
