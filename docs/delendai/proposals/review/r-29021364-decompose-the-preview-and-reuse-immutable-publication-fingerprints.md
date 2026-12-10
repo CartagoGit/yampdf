@@ -84,16 +84,24 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 - ledger: {"activeMs":4665839,"agent":"mai-code-2","at":"2026-12-10T18:20:43.839Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl","wallMs":11700839}
 - shipped-in: `384bdb712b9f`
-- review-state: delegated
-- review-implementer: mai-code-2
-- review-reviewer: claude-haiku-4.5
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- review-attribution: mai-code-2 from commit 4076c4616760 names refs/heads/wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl (4076c46167602a94711f3e9b12cda409f82dbd62), opened by claude-haiku-4.5
+- review-state: in_review
+- review-implementer: claude-haiku-4.5
 - follow-up: r-cce65baa
 - criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
 - criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 - review-log: requested_changes by claude-haiku-4.5 — Criterion 5 is unmet: PreviewCommandService recomputes PDF SHA-256 during final commit and session bootstrap despite S1 publishing an immutable digest. Remove both client digest calls and the digest helper; retain exact byte comparison and add a regression assertion in editor.spec.ts.; unmet: `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest. => PreviewCommandService computes crypto.subtle.digest in pdfSha256 for bootstrap and final verification; remove the duplicate digest while retaining samePdfBytes and publication identity checks.
-- review-attribution: mai-code-2 from commit 4076c4616760 names refs/heads/wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl (4076c46167602a94711f3e9b12cda409f82dbd62), opened by claude-haiku-4.5
+- review-log: resubmitted by claude-haiku-4.5 — resubmitted; answers the request above: Follow-up r-cce65baa is done at d2f97dd; resubmit S2 for the independent approval decision.
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
 - **Status**: pending
