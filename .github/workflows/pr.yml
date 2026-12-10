@@ -197,6 +197,8 @@ jobs:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
       - run: bun run fetch-engine
+      - name: Build projection toolbox
+        run: bun run toolbox build
       - run: bun test apps/preview/tests/ --timeout 60000
 
   # ALWAYS executed for branch protection — aggregates every selected job.

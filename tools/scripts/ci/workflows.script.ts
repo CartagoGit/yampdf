@@ -484,6 +484,36 @@ if (validReleaseProblems.length !== 0) {
 } else ok('workflow audit accepts a correctly configured Release Engine job');
 
 const NEEDS_TOOLBOX = /test:worker|worker-parity|php bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
+const PREVIEW_TOOLBOX_TESTS = /^bun test apps\/preview\/tests(?:\/[^\s]*)?(?:\s|$)/;
+const TOOLBOX_BUILD = /^bun run toolbox build$/;
+
+function previewToolboxProblem(workflow: string): string | null {
+	const job = jobsOf(workflow).find(([name]) => name === 'preview-suite')?.[1] ?? '';
+	let ready = false;
+	for (const step of stepsOf(job)) {
+		const commands = runCommandsOf(step);
+		if (!ready && commands.some((command) => PREVIEW_TOOLBOX_TESTS.test(command))) {
+			return "pr.yml job 'preview-suite': run bun run toolbox build in an earlier step before preview tests";
+		}
+		if (!/^\s*if:/m.test(step) && !/^\s*continue-on-error:/m.test(step)
+			&& commands.some((command) => TOOLBOX_BUILD.test(command))) {
+			ready = true;
+		}
+	}
+	return null;
+}
+
+if (pr) {
+	const problem = previewToolboxProblem(pr);
+	if (problem) fail(problem);
+	else ok('pr.yml preview-suite builds the toolbox before projection tests');
+
+	const withoutBuild = pr.replace(/^\s*run: bun run toolbox build\s*$/gm, '');
+	if (!previewToolboxProblem(withoutBuild)?.includes("job 'preview-suite'")) {
+		fail('workflow audit self-probe: preview-suite accepted projection tests without a toolbox build');
+	} else ok('workflow audit rejects preview-suite without its toolbox build');
+}
+
 for (const name of ['pr.yml', 'nightly.yml', 'release.yml']) {
 	const t = read(name);
 	if (!t) continue;
