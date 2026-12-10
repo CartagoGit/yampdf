@@ -27,10 +27,18 @@ const flag = (name: string): string | undefined => {
 };
 const revision = flag('revision');
 const tag = flag('tag');
-if (!revision || !tag) {
+if (!revision || !tag || !/^v\d+\.\d+\.\d+$/.test(tag)) {
 	console.error('usage: record.script.ts --revision=<sha> --tag=v0.6.1');
 	process.exit(1);
 }
+
+const releaseRevision = git(['rev-parse', '--verify', '--end-of-options', `${tag}^{commit}`]).trim();
+const requestedRevision = git(['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`]).trim();
+if (releaseRevision !== requestedRevision) {
+	console.error(`${tag} points at ${releaseRevision}; refusing to record ${requestedRevision}`);
+	process.exit(1);
+}
+git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
 
 const registry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
@@ -42,18 +50,21 @@ const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 	publishedAt?: string;
 	publishedBy?: string;
 };
+if (ledger.lastRelease?.revision) {
+	git(['merge-base', '--is-ancestor', ledger.lastRelease.revision, releaseRevision]);
+}
 
 // The version each component carried at the tagged revision.
 const versions: Record<string, string> = {};
 for (const [id, def] of Object.entries(registry.components)) {
 	if (!def.publishable || !def.manifest || !def.versionField) continue;
-	versions[id] = manifestVersion(revision, def);
+	versions[id] = manifestVersion(releaseRevision, def);
 }
 
 // The core version the bindings were certified against at that revision.
 let coreVersion = '';
 try {
-	coreVersion = manifestVersion(revision, registry.components.core!);
+	coreVersion = manifestVersion(releaseRevision, registry.components.core!);
 } catch {
 	coreVersion = '';
 }
@@ -67,7 +78,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 		try {
 			return git(['rev-list', '-n', '1', `${def.tagPrefix}${versions[id]}`]);
 		} catch {
-			return revision;
+			return releaseRevision;
 		}
 	})();
 	components[id] = {
@@ -79,13 +90,13 @@ for (const [id, def] of Object.entries(registry.components)) {
 	};
 }
 
-ledger.versions = { ...ledger.versions, ...versions };
+ledger.versions = { ...versions, ...ledger.versions };
 ledger.published = ledger.published ?? {};
 ledger.components = components;
-ledger.lastRelease = { tag, revision, versions };
+ledger.lastRelease = { tag, revision: releaseRevision, versions };
 ledger.publishedAt = ledger.publishedAt ?? '';
 ledger.publishedBy = ledger.publishedBy ?? '';
 
 writeFileSync(ledgerPath, `${JSON.stringify(ledger, null, 2)}\n`);
-console.log(`recorded ${tag} (${revision.slice(0, 7)}) in releases/state.json:`);
+console.log(`recorded ${tag} (${releaseRevision.slice(0, 7)}) in releases/state.json:`);
 for (const [id, v] of Object.entries(versions)) console.log(`  ${id}: ${v}`);
