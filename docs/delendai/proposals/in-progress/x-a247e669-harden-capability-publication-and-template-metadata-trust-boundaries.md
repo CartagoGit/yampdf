@@ -55,6 +55,10 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and mutating the same Uint8Array or source object after hashing cannot reuse a stale PDF/source fingerprint."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and identical immutable publication snapshots still reuse the supplied fingerprint without a second digest."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and canonical source serialization is locale-independent and rejects unsupported values rather than silently changing JSON meaning."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @23cdf44
+- ledger: {"activeMs":42372,"agent":"mai-code-2","at":"2026-12-10T21:15:57.372Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-a247e669-S2/immutable-fingerprint-inputs","wallMs":42372}
 
 ### S3 — Make template archive identity, overwrite and aliases exact
 - **Status**: pending
