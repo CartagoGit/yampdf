@@ -74,7 +74,7 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   width/height, a deterministic 2×2 RGB image, and content that paints that
   image. Output records input/output bytes, generation/merge/inspection/wall
   time, peak RSS where `/proc` provides it, OS, architecture and `rustc`.
-  Set `YAMPDF_BULK_MERGE_OUTPUT` to a new path inside the repository (for
+  On the opt-in invocation, set `YAMPDF_BULK_MERGE_OUTPUT` to a new path inside the repository (for
   example `$PWD/.cache/bulk-merge.pdf`) to retain a successful output; then
   independently run `bun tools/scripts/toolbox/toolbox.script.ts run qpdf
   --check /work/.cache/bulk-merge.pdf` and `bun

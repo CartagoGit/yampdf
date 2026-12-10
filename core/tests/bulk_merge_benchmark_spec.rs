@@ -5,7 +5,7 @@
 //! Run the 160,000-document profile with:
 //! `cargo test --release --locked --test bulk_merge_benchmark_spec -- --ignored --nocapture`
 //!
-//! To retain a successful merged PDF for independent toolbox inspection, set
+//! On the opt-in invocation, retain its PDF for independent inspection with
 //! `YAMPDF_BULK_MERGE_OUTPUT=$PWD/.cache/output.pdf` (the path must be new).
 //! Run qpdf --check and --show-npages on the output through the toolbox.
 
@@ -125,8 +125,6 @@ fn run_profile(count: usize) -> Vec<u8> {
         assert!((width_mm - expected_width).abs() < 0.01, "width/order mismatch at {index}");
         assert!((height_mm - expected_height).abs() < 0.01, "height/order mismatch at {index}");
     }
-    save_requested_output(&merged);
-
     let elapsed = started.elapsed();
     eprintln!("bulk_merge_profile seed={CORPUS_SEED:#x} count={count} input_bytes={input_bytes} output_bytes={} generation_ms={} merge_ms={} inspect_ms={} elapsed_ms={} peak_rss_kib={:?} os={} arch={} rustc={}",
         merged.len(), generation.as_millis(), merge_time.as_millis(), inspect_time.as_millis(),
@@ -154,5 +152,5 @@ fn small_bulk_merge_is_reproducible_ordered_and_keeps_image_samples() {
 #[test]
 #[ignore = "opt-in 160,000-document benchmark; requires substantial RAM and time"]
 fn bulk_merge_160000_documents() {
-    run_profile(BULK_COUNT);
+    save_requested_output(&run_profile(BULK_COUNT));
 }
