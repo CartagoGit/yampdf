@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { mkdtempSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
@@ -75,6 +75,52 @@ describe('projection adapter', () => {
 		const localEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 		expect(containerMountedPath(localEngine)).toBe('/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 		expect(containerMountedPath('/tmp/unmounted-chrome-headless-shell')).toBeNull();
+	});
+
+	test('rejects a symlinked TMPDIR that resolves inside the repository', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const cache = join(root, '.cache/yampdf');
+		mkdirSync(cache, { recursive: true });
+		const target = mkdtempSync(join(cache, 'projection-tmpdir-target-'));
+		const aliasRoot = mkdtempSync(join(tmpdir(), 'yampdf-projection-tmpdir-alias-'));
+		const alias = join(aliasRoot, 'repository-temp');
+		const originalTmpdir = process.env.TMPDIR;
+		let canonicalRunDirectory: string | undefined;
+		try {
+			symlinkSync(target, alias, 'dir');
+			process.env.TMPDIR = alias;
+			await expect(withProjectionRunDirectory(root, async (runDirectory) => {
+				canonicalRunDirectory = realpathSync(runDirectory);
+			})).rejects.toMatchObject({ diagnostic: { code: 'IO_ERROR' } });
+			expect(canonicalRunDirectory).toBeUndefined();
+			expect(readdirSync(target).filter((name) => name.startsWith('yampdf-projection-'))).toEqual([]);
+		} finally {
+			restoreEnvironment('TMPDIR', originalTmpdir);
+			rmSync(aliasRoot, { recursive: true, force: true });
+			rmSync(target, { recursive: true, force: true });
+		}
+	});
+
+	test('uses the canonical nearest outside TMPDIR ancestor and cleans the secured directory', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const outsideRoot = mkdtempSync(join(tmpdir(), 'yampdf-projection-outside-root-'));
+		const canonicalOutsideRoot = realpathSync(outsideRoot);
+		const originalTmpdir = process.env.TMPDIR;
+		let runDirectory: string | undefined;
+		try {
+			process.env.TMPDIR = join(outsideRoot, 'missing', 'child');
+			await expect(withProjectionRunDirectory(root, async (createdDirectory) => {
+				runDirectory = createdDirectory;
+				expect(realpathSync(createdDirectory)).toBe(createdDirectory);
+				expect(createdDirectory.startsWith(`${canonicalOutsideRoot}/`)).toBe(true);
+				expect(statSync(createdDirectory).mode & 0o777).toBe(PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
+			})).resolves.toBeUndefined();
+			expect(runDirectory).toBeDefined();
+			expect(existsSync(runDirectory!)).toBe(false);
+		} finally {
+			restoreEnvironment('TMPDIR', originalTmpdir);
+			rmSync(outsideRoot, { recursive: true, force: true });
+		}
 	});
 
 	test('plans every server runtime through one bounded toolbox container with a private run mount', async () => {
