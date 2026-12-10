@@ -133,6 +133,53 @@ async function openBrowser(url: string, width: number, height: number): Promise<
 	};
 }
 
+const SEMANTIC_PUBLICATION_HELPERS = `
+  const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+    const root = document.documentElement;
+    const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+    const generation = session.generation;
+    const expectedTemplate = root.dataset.expectedTemplateId || null;
+    const expectedApplicationId = root.dataset.expectedTemplateApplicationId || null;
+    const expectedPublicationToken = root.dataset.expectedPublicationToken;
+    const committedTemplate = root.dataset.committedTemplateId || null;
+    const committedApplicationId = root.dataset.committedTemplateApplicationId || null;
+    window.__publicationWaitState = {
+      expectedTemplateId: expectedTemplate,
+      expectedApplicationId,
+      committedPublicationId: root.dataset.committedPublicationId,
+      committedTemplateId: committedTemplate,
+      committedApplicationId,
+      generation,
+      pages: session.info?.pages,
+    };
+    if (!generation
+      || session.revision !== generation.generationRevision
+      || generation.templateId !== committedTemplate
+      || generation.applicationIntentId !== committedApplicationId
+      || generation.publicationIndependentToken !== root.dataset.committedPublicationToken
+      || generation.publicationId !== root.dataset.committedPublicationId
+      || generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+      || generation.byteLength !== Number(root.dataset.committedPdfByteLength)
+      || generation.finalPageCount !== Number(root.dataset.committedPdfPageCount)
+      || generation.finalPageCount !== session.info?.pages) return null;
+    if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
+    if (requireExpectedIdentity
+      && (generation.templateId !== expectedTemplate
+        || generation.applicationIntentId !== expectedApplicationId
+        || generation.publicationIndependentToken !== expectedPublicationToken)) return null;
+    const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+    if (!pdfResponse.ok) return null;
+    const pdf = await pdfResponse.arrayBuffer();
+    if (pdf.byteLength !== generation.byteLength
+      || pdfResponse.headers.get('x-yampdf-publication-id') !== generation.publicationId
+      || pdfResponse.headers.get('x-yampdf-pdf-sha256') !== generation.pdfSha256) return null;
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))]
+      .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (generation.pdfSha256 !== digest) return null;
+    return session;
+  };
+`;
+
 const INITIAL_SCENARIO = `
 (async () => {
   window.__s11Step = 'ready';
@@ -152,22 +199,45 @@ const INITIAL_SCENARIO = `
       templates: byId('examples')?.value,
       sessionBefore: window.__sessionRevisionBefore,
       sessionCurrent: window.__sessionRevisionCurrent,
+      publication: window.__publicationWaitState,
+      editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+        id: tab.id,
+        selected: tab.getAttribute('aria-selected'),
+        panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+      })),
     })));
   });
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
+  const selectTab = (id) => new Promise((resolve, reject) => {
+    const button = byId(id);
+    if (button.getAttribute('aria-selected') === 'true') return resolve(button);
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error('Editor tab did not become selected: ' + id));
+    }, 5000);
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute('aria-selected') !== 'true') return;
+      clearTimeout(timeout);
+      observer.disconnect();
+      resolve(button);
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ['aria-selected'] });
+    click(id);
+  });
   const rect = (element) => {
     const box = element.getBoundingClientRect();
     return [box.left, box.top, box.width, box.height];
   };
   const nonBlank = (canvas) => {
     if (!canvas || canvas.width < 1 || canvas.height < 1) return false;
-    const data = canvas.getContext('2d').getImageData(0, 0, Math.min(240, canvas.width), Math.min(240, canvas.height)).data;
-    for (let index = 0; index < data.length; index += 40) {
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let index = 0; index < data.length; index += 4) {
       if (data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248) return true;
     }
     return false;
   };
+  ${SEMANTIC_PUBLICATION_HELPERS}
   const sameRect = (left, right) => left.every((value, index) => Math.abs(value - right[index]) < 0.75);
   await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
   const sessionBefore = await fetch('/api/session').then((response) => response.json());
@@ -176,10 +246,10 @@ const INITIAL_SCENARIO = `
   template.value = 'report';
   template.dispatchEvent(new Event('change', { bubbles: true }));
   await wait(async () => {
-    const session = await fetch('/api/session').then((response) => response.json());
+    const session = await semanticPublication('report');
     window.__sessionRevisionBefore = sessionBefore.revision;
-    window.__sessionRevisionCurrent = session.revision;
-    return !byId('render').disabled && session.revision > sessionBefore.revision
+    window.__sessionRevisionCurrent = session?.revision;
+    return session && !byId('render').disabled
       && !byId('openPdf').classList.contains('disabled') && document.querySelector('#pages canvas');
   });
   const canvas = document.querySelector('#pages canvas');
@@ -232,12 +302,12 @@ const INITIAL_SCENARIO = `
   await wait(() => !byId('editorOptionsPanel').hidden);
   byId('repeatEnabled').checked = true;
   byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
-  const beforeStudioRender = sessionBefore.revision + 2;
+  const beforeStudioPublication = document.documentElement.dataset.committedPublicationId;
   window.__s11Step = 'studio-render';
   click('render');
   await wait(async () => {
-    const session = await fetch('/api/session').then((response) => response.json());
-    return session.revision >= beforeStudioRender && !byId('render').disabled
+    const session = await semanticPublication('report');
+    return session?.generation.publicationId !== beforeStudioPublication && !byId('render').disabled
       && byId('summaryFiles').children.length === 5;
   }, 60000);
   window.__s11Step = 'studio-summary';
@@ -280,22 +350,24 @@ const INITIAL_SCENARIO = `
   byId('summaryMode').value = 'files';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
   await wait(() => byId('summaryFiles').children.length === 5, 5000);
-  const beforeBaselineRestore = (await fetch('/api/session').then((response) => response.json())).revision;
+  window.__s11Step = 'baseline-restore';
+  const beforeBaselineRestore = document.documentElement.dataset.committedPublicationId;
   byId('examples').value = 'report';
   byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
   await wait(async () => {
-    const session = await fetch('/api/session').then((response) => response.json());
-    return session.revision > beforeBaselineRestore && !byId('render').disabled && document.querySelector('#pages canvas');
+    const session = await semanticPublication('report');
+    return session?.generation.publicationId !== beforeBaselineRestore
+      && !byId('render').disabled && document.querySelector('#pages canvas');
   }, 30000);
   initialCanvas = document.querySelector('#pages canvas');
-  click('editorTabStyles');
-  await new Promise((done) => setTimeout(done, 80));
-  click('editorTabData');
-  await new Promise((done) => setTimeout(done, 80));
-  click('editorTabOptions');
-  await new Promise((done) => setTimeout(done, 80));
-  click('editorTabHtml');
-  await new Promise((done) => setTimeout(done, 80));
+  window.__s11Step = 'tabs-styles';
+  await selectTab('editorTabStyles');
+  window.__s11Step = 'tabs-data';
+  await selectTab('editorTabData');
+  window.__s11Step = 'tabs-options';
+  await selectTab('editorTabOptions');
+  window.__s11Step = 'tabs-html';
+  await selectTab('editorTabHtml');
   const tabsCanvasSame = document.querySelector('#pages canvas') === initialCanvas;
   const tabsCanvasNonBlank = nonBlank(document.querySelector('#pages canvas'));
   const tabsHeaderStable = sameRect(initialHeader, rect(document.querySelector('.app-bar')));
@@ -303,9 +375,9 @@ const INITIAL_SCENARIO = `
   const tabsStable = tabsCanvasNonBlank && tabsHeaderStable && tabsRenderStable;
   const fitResults = {};
   for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
-    const started = performance.now();
+    const previousRatio = byId('pages').dataset.zoomRatio;
     click(id);
-    await wait(() => performance.now() - started < 250 || document.querySelector('#pages canvas'));
+    await wait(() => byId('pages').dataset.zoomRatio !== previousRatio);
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
   let zoomIn = 0;
@@ -331,16 +403,13 @@ const INITIAL_SCENARIO = `
   await wait(() => /Previous|anterior/i.test(byId('measurementState').textContent));
   const draftKeepsMeasurements = measuresBefore.length > 2
     && measuresBefore.join('|') === [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|');
-  const templateRevision = (await fetch('/api/session').then((response) => response.json())).revision;
   window.__s11Step = 'recipe-render';
   template.value = 'recipe';
   template.dispatchEvent(new Event('change', { bubbles: true }));
-  await wait(async () => {
-    const session = await fetch('/api/session').then((response) => response.json());
-    return session.revision > templateRevision && !byId('render').disabled
-      && byId('html').value.includes('class="recipe"') && nonBlank(document.querySelector('#pages canvas'));
-  });
-  const finalSession = await fetch('/api/session').then((response) => response.json());
+  const finalSession = await wait(() => semanticPublication('recipe'), 30000);
+  click('fitWidth');
+  await wait(() => document.documentElement.dataset.committedPublicationId === finalSession.generation.publicationId
+    && nonBlank(document.querySelector('#pages canvas')));
   const inline = new Uint8Array(await fetch('/api/pdf').then((response) => response.arrayBuffer()));
   const download = new Uint8Array(await fetch('/api/pdf?download=1').then((response) => response.arrayBuffer()));
   const exactBytes = inline.length === download.length && inline.every((byte, index) => byte === download[index]);
@@ -440,27 +509,27 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			});
 			expect(Number(result.pages)).toBeGreaterThan(0);
 			const revision = Number(result.revision);
-			await evaluateEventually(browser.client, `location.reload(); true`, 5_000);
-			const reloaded = await evaluateEventually(browser.client, `(() => {
+			await browser.client.evaluate(`window.__s11ReloadMarker = 'before-full-reload'; location.reload(); true`);
+			const reloadState = await evaluateEventually(browser.client, `(async () => {
+				if (window.__s11ReloadMarker !== undefined || document.readyState !== 'complete') return null;
+				${SEMANTIC_PUBLICATION_HELPERS}
+				const session = await semanticPublication('recipe', false);
 				const canvas = document.querySelector('#pages canvas');
-				return document.readyState === 'complete' && canvas && !document.getElementById('openPdf').classList.contains('disabled') ? true : null;
-			})()`, 30_000);
-			expect(reloaded).toBe(true);
-			const reloadState = await browser.client.evaluate(`(async () => {
-				const session = await fetch('/api/session').then((response) => response.json());
-				const canvas = document.querySelector('#pages canvas');
-				const data = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
+				if (!session || !canvas || document.getElementById('openPdf').classList.contains('disabled')) return null;
+				const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
 				let nonBlank = false;
-				for (let index = 0; !nonBlank && index < data.length; index += 40) nonBlank = data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248;
+				for (let index = 0; !nonBlank && index < data.length; index += 4) nonBlank = data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248;
 				return { revision: session.revision, nonBlank, hasPdf: session.hasPdf };
-			})()` ) as { revision: number; nonBlank: boolean; hasPdf: boolean };
+			})()`, 30_000) as { revision: number; nonBlank: boolean; hasPdf: boolean };
 			expect(reloadState).toEqual({ revision, nonBlank: true, hasPdf: true });
 			await browser.client.evaluate(`window.__s11HotReloadMarker = 'before-hot-reload'; const input = document.getElementById('html'); input.value += '\\n<!-- hot reload draft retained -->'; input.dispatchEvent(new Event('input', { bubbles: true }));`);
 			utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
-			await evaluateEventually(browser.client, `window.__s11HotReloadMarker === undefined && document.readyState === 'complete'
-				&& document.getElementById('html').value.includes('hot reload draft retained')
-				&& document.querySelector('#pages canvas')
-				&& !document.getElementById('openPdf').classList.contains('disabled') ? true : null`, 30_000);
+			await evaluateEventually(browser.client, `(async () => {
+				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
+					|| !document.getElementById('html').value.includes('hot reload draft retained')) return null;
+				${SEMANTIC_PUBLICATION_HELPERS}
+				return await semanticPublication('recipe', false) ? true : null;
+			})()`, 30_000);
 			const hotReloadState = await browser.client.evaluate(`(async () => {
 				const session = await fetch('/api/session').then((response) => response.json());
 				const canvas = document.querySelector('#pages canvas');
@@ -478,6 +547,91 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 180_000);
 }
 
+test('older template completion cannot replace the newer canvas, Summary, or measurement publication', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Stale publication browser condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const browserFetch = window.fetch.bind(window);
+			let stagedRenders = 0;
+			let releaseOlder;
+			let olderResponseHeld = false;
+			let olderResponseReleased = false;
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/render' && target.searchParams.get('staged') === '1') {
+					stagedRenders++;
+					if (stagedRenders === 1) {
+						olderResponseHeld = true;
+						await new Promise((resolve) => { releaseOlder = resolve; });
+						olderResponseReleased = true;
+					}
+				}
+				return response;
+			};
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => olderResponseHeld);
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const recipeSession = await wait(() => semanticPublication('recipe'), 60000);
+			const canvas = document.querySelector('#pages canvas');
+			const canvasBytes = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+			const before = {
+				publicationId: recipeSession.generation.publicationId,
+				applicationIntentId: recipeSession.generation.applicationIntentId,
+				viewerPublicationId: byId('pages').dataset.pdfPublicationId,
+				summary: byId('summarySource').textContent,
+				measurementState: byId('measurementState').textContent,
+				measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
+				canvasHash: [...new Uint8Array(await crypto.subtle.digest('SHA-256', canvasBytes))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join(''),
+			};
+			releaseOlder();
+			await wait(() => olderResponseReleased);
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterSession = await semanticPublication('recipe');
+			const afterCanvas = document.querySelector('#pages canvas');
+			const afterCanvasBytes = afterCanvas.getContext('2d').getImageData(0, 0, afterCanvas.width, afterCanvas.height).data;
+			window.fetch = browserFetch;
+			return {
+				publicationStable: afterSession?.generation.publicationId === before.publicationId
+					&& afterSession?.generation.applicationIntentId === before.applicationIntentId,
+				viewerStable: byId('pages').dataset.pdfPublicationId === before.viewerPublicationId,
+				summaryStable: byId('summarySource').textContent === before.summary,
+				measurementStable: byId('measurementState').textContent === before.measurementState
+					&& [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|') === before.measurements,
+				canvasStable: [...new Uint8Array(await crypto.subtle.digest('SHA-256', afterCanvasBytes))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join('') === before.canvasHash,
+			};
+		})()`, 90_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			publicationStable: true,
+			viewerStable: true,
+			summaryStable: true,
+			measurementStable: true,
+			canvasStable: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
+
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership`, async () => {
 		const server = await createPreviewServer({ port: 0 });
@@ -486,6 +640,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			browser = await openBrowser(server.url, width, height);
 		const result = await evaluateEventually(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
 			const wait = async (read, timeout = 10000) => {
 				const deadline = Date.now() + timeout;
 				while (Date.now() < deadline) {
@@ -496,15 +651,17 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				throw new Error('Focused viewer condition timed out');
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
-			const before = (await fetch('/api/session').then((response) => response.json())).revision;
+			const beforePublication = document.documentElement.dataset.committedPublicationId;
 			byId('examples').value = 'report';
 			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
 			await wait(async () => {
-				const session = await fetch('/api/session').then((response) => response.json());
-				return session.revision > before && !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
+				const session = await semanticPublication('report');
+				return session?.generation.publicationId !== beforePublication
+					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
 			}, 30000);
+			const ratioBeforeFit = byId('pages').dataset.zoomRatio;
 			byId('fitWidth').click();
-			await new Promise((resolve) => setTimeout(resolve, 250));
+			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeFit);
 			byId('pageJump').value = '3';
 			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
 			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
@@ -520,13 +677,14 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			const jumpScrollTop = byId('viewer').scrollTop;
 			const stableSheet = document.querySelector('.pdf-sheet[data-page="3"]');
 			const stableCanvas = stableSheet.querySelector('canvas');
+			const zoomBeforeButton = byId('zoomLevel').value;
 			byId('zoomIn').click();
-			await new Promise((resolve) => setTimeout(resolve, 350));
+			await wait(() => byId('zoomLevel').value !== zoomBeforeButton);
 			const sameCanvasAfterButton = stableCanvas === stableSheet.querySelector('canvas');
 			const zoomButtonPage = byId('pageJump').value;
 			byId('zoomLevel').value = '125%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
-			await new Promise((resolve) => setTimeout(resolve, 350));
+			await wait(() => byId('zoomLevel').value === '125%');
 			const sameSheetAfterInput = stableSheet === document.querySelector('.pdf-sheet[data-page="3"]');
 			const sameCanvasAfterInput = stableCanvas === stableSheet.querySelector('canvas');
 			const zoomNeverEmpty = byId('frameEmpty').classList.contains('hidden')
@@ -534,15 +692,25 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				&& stableCanvas.width > 0
 				&& stableCanvas.height > 0;
 			const zoomInputPage = byId('pageJump').value;
+			const ratioBeforeDocumentFit = byId('pages').dataset.zoomRatio;
 			byId('fitAllPages').click();
-			await new Promise((resolve) => setTimeout(resolve, 150));
+			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeDocumentFit);
 			const fitText = byId('zoomLevel').value;
 			byId('zoomIn').click();
-			await new Promise((resolve) => setTimeout(resolve, 150));
+			await wait(() => byId('zoomLevel').value !== fitText);
 			const zoomed = byId('zoomLevel').value !== fitText;
 			byId('zoomLevel').value = '100%';
 			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
-			await new Promise((resolve) => setTimeout(resolve, 150));
+			await wait(() => {
+				if (byId('zoomLevel').value !== '100%' || byId('pages').dataset.zoomRatio !== '1') return false;
+				const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
+				const centered = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
+					const rect = sheet.getBoundingClientRect();
+					const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+					return distance < closest.distance ? { page: sheet.dataset.page, distance } : closest;
+				}, { page: '1', distance: Number.POSITIVE_INFINITY }).page;
+				return centered === byId('pageJump').value;
+			});
 			const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
 			const centeredPage = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
 				const rect = sheet.getBoundingClientRect();
@@ -595,10 +763,11 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			browser = await openBrowser(server.url, width, height);
 			const result = await evaluateEventually(browser.client, `(async () => {
 				const byId = (id) => document.getElementById(id);
+				${SEMANTIC_PUBLICATION_HELPERS}
 				const wait = async (predicate, timeout = 10000) => {
 					const deadline = Date.now() + timeout;
 					while (Date.now() < deadline) {
-						if (predicate()) return;
+						if (await predicate()) return;
 						await new Promise((resolve) => setTimeout(resolve, 25));
 					}
 					throw new Error('Inline diagnostic condition timed out');
@@ -609,10 +778,10 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				byId('html').value = '<main>Diagnostic PDF</main>';
 				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
 				byId('render').click();
-				await wait(() => !byId('render').disabled
+				await wait(async () => Boolean(await semanticPublication(null))
+					&& !byId('render').disabled
 					&& !byId('openPdf').classList.contains('disabled')
-					&& byId('summaryFiles').children.length > 0
-					&& /rendered|generado/i.test(byId('status').textContent), 30000);
+					&& byId('summaryFiles').children.length > 0, 30000);
 				const publishedStatus = byId('status').textContent;
 				const publishedSummary = byId('summarySource').textContent;
 				const publishedFileCount = byId('summaryFiles').children.length;
@@ -781,15 +950,44 @@ test('server-down state remains an optional preview-host error and recovers with
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			return true;
 		})()`, 5_000);
-		await evaluateEventually(browser.client, `!document.getElementById('render').disabled && !document.getElementById('openPdf').classList.contains('disabled') ? true : null`, 30_000);
+		await evaluateEventually(browser.client, `(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			return await semanticPublication('invoice') ? true : null;
+		})()`, 30_000);
 		await browser.client.evaluate(`window.__s11RecoveryToken = 'same-document'; const html = document.getElementById('html'); html.value = '<main>Recovered draft</main>'; html.dispatchEvent(new Event('input', { bubbles: true }));`);
 		server.stop();
 		await evaluateEventually(browser.client, `document.getElementById('health').classList.contains('down') && /preview server|servidor/i.test(document.getElementById('healthText').textContent) ? true : null`, 20_000);
 		const downState = await browser.client.evaluate(`({ token: window.__s11RecoveryToken, draft: document.getElementById('html').value, exports: !document.getElementById('openPdf').classList.contains('disabled') })`);
 		expect(downState).toEqual({ token: 'same-document', draft: '<main>Recovered draft</main>', exports: true });
 		server = await createPreviewServer({ port });
+		await evaluateEventually(browser.client, `(async () => {
+			const [health, worker] = await Promise.all([
+				fetch('/api/health', { cache: 'no-store' }),
+				fetch('/pdf.worker.js', { cache: 'no-store' }),
+			]);
+			return health.ok && worker.ok ? true : null;
+		})()`, 10_000);
 		await browser.client.evaluate(`document.getElementById('render').click()`);
-		await evaluateEventually(browser.client, `!document.getElementById('render').disabled && !document.getElementById('openPdf').classList.contains('disabled') ? true : null`, 30_000);
+		await browser.client.evaluate(`(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline) {
+				if (await semanticPublication('invoice')) return true;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			const session = await fetch('/api/session').then((response) => response.json()).catch(() => null);
+			throw new Error('Recovered publication condition timed out: ' + JSON.stringify({
+				expectedTemplateId: document.documentElement.dataset.expectedTemplateId,
+				expectedApplicationId: document.documentElement.dataset.expectedTemplateApplicationId,
+				committedPublicationId: document.documentElement.dataset.committedPublicationId,
+				committedTemplateId: document.documentElement.dataset.committedTemplateId,
+				committedApplicationId: document.documentElement.dataset.committedTemplateApplicationId,
+				viewerPublicationId: document.getElementById('pages')?.dataset.pdfPublicationId,
+				renderDisabled: document.getElementById('render')?.disabled,
+				status: document.getElementById('status')?.textContent,
+				session,
+			}));
+		})()`);
 		const recovered = await browser.client.evaluate(`(async () => {
 			const session = await fetch('/api/session').then((response) => response.json());
 			const canvas = document.querySelector('#pages canvas');

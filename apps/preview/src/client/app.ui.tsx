@@ -5,7 +5,8 @@ import { STRINGS, LANGS, t, type Lang, type StringKey } from './i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback, highlightSdk } from './highlight.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
 import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from './code-diagnostics.ui.ts';
-import { allExamples, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
+import { allExamples, examplePublicationIdentity, saveUserExample, updateUserExample, deleteUserExample, loadUserExamples, exportUserExamples, importUserExamples, parseTemplateArchive, type Example, type StorageAdapter, type StyleLanguage } from './examples.ui.ts';
+import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from './publication-identity.model.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from './template-manager.ui.ts';
 import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfPageWindow, visiblePageNumbers, type PdfFitMode, type PdfPageBounds, type PdfPageCanvasRender } from './pdfview.ui.ts';
 import { formatByteSize } from './file-size.ui.ts';
@@ -58,6 +59,7 @@ import {
 import { compilePreviewStyle } from './style-compiler.ui.ts';
 import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from './document-state.model.ts';
 import { render } from 'preact';
+import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import { DataPresetDialog } from './components/data-workspace.component.tsx';
 import { EditorComponent } from './components/editor.component.tsx';
 import { FooterStatusComponent } from './components/footer-status.component.tsx';
@@ -161,11 +163,59 @@ const storage: StorageAdapter = {
 	set: (k, v) => localStorage.setItem(k, v),
 };
 
+interface PdfSessionInfo {
+	readonly pages: number;
+	readonly boxesMm: { readonly w: number; readonly h: number }[];
+	readonly encrypted: boolean;
+}
+
+interface SessionGeneration {
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly finalPageCount: number;
+	readonly publicationId: string;
+	readonly templateId: string | null;
+	readonly applicationIntentId: string | null;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
+}
+
+interface CommittedPublicationSnapshot {
+	readonly publicationIdentity: PublicationIdentity;
+	readonly publicationId: string;
+	readonly generationRevision: number;
+	readonly pdf: ArrayBuffer;
+	readonly byteLength: number;
+	readonly info: PdfSessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly generation: SessionGeneration;
+}
+
+function publicationIntentToken(): string {
+	return globalThis.crypto?.randomUUID?.() ?? `preview-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+function samePublicationIdentity(left: PublicationIdentity, right: PublicationIdentity): boolean {
+	return left.templateId === right.templateId
+		&& left.applicationIntentId === right.applicationIntentId
+		&& left.publicationIndependentToken === right.publicationIndependentToken;
+}
+let expectedPublicationIdentity = createNeutralPublicationIdentity(publicationIntentToken());
+function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
+	expectedPublicationIdentity = identity;
+	document.documentElement.dataset.expectedTemplateId = identity.templateId ?? '';
+	document.documentElement.dataset.expectedTemplateApplicationId = identity.applicationIntentId ?? '';
+	document.documentElement.dataset.expectedPublicationToken = identity.publicationIndependentToken;
+}
+setExpectedPublicationIdentity(expectedPublicationIdentity);
+
 let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
 if (!LANGS.includes(lang)) lang = 'en';
 let theme = localStorage.getItem('yampdf-theme') || 'brand';
 if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
-let lastMeasures: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null = null;
+let lastMeasures: PdfSessionInfo | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
@@ -184,6 +234,7 @@ let fitMode: PdfFitMode = 'width';
 let activePage = 1;
 let viewerScrollFrame = 0;
 let finalPdf: ArrayBuffer | null = null;
+let committedPublicationSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
@@ -464,6 +515,9 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	syncDocumentState();
 	const applyRevision = ++templateApplyRevision;
 	const inputToken = documentState.capture();
+	const publicationIdentity = 'id' in example && typeof example.id === 'string'
+		? examplePublicationIdentity(example, publicationIntentToken())
+		: createNeutralPublicationIdentity(publicationIntentToken());
 	const styleLanguage = example.styleType ?? 'css';
 	const [formattedHtml, formattedCss, loadedMedia] = await Promise.all([
 		formatHtml(example.html).catch(() => example.html),
@@ -511,6 +565,7 @@ async function applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | 
 	scheduleSourceDiagnostics();
 	if ('id' in example && typeof example.id === 'string') documentState.applyTemplate(example.id, documentStatePatch());
 	else syncDocumentState();
+	setExpectedPublicationIdentity(publicationIdentity);
 	renderTemplateIdentity();
 	scheduleProjectionValidation(false);
 	if (dirty) markPreviewDirty();
@@ -1922,6 +1977,10 @@ function cancelPendingFinalRender(): void {
 	finalRenderController = null;
 	projectionRenderController?.abort();
 	projectionRenderController = null;
+	viewerRasterController?.abort();
+	viewerRasterController = null;
+	viewerRenderRevision++;
+	cancelViewerCrispRender();
 	runProjectionBtn.disabled = false;
 	renderBtn.disabled = false;
 	renderBtn.classList.remove('is-busy');
@@ -1952,6 +2011,7 @@ function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: n
 	viewerRasterController = null;
 	lastPdf = pdf;
 	pdfPublicationId = publicationId;
+	pagesEl.dataset.pdfPublicationId = publicationId;
 	pdfDocumentRevision++;
 	viewerRenderRevision++;
 	lastPageCount = Math.max(0, info?.pages ?? lastPageCount);
@@ -2018,16 +2078,16 @@ async function renderLivePreview(): Promise<void> {
 	}
 }
 
-async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{
+async function commitStagedPdf(token: string, publicationIdentity: PublicationIdentity, signal: AbortSignal): Promise<{
 	revision: number;
-	info: NonNullable<typeof lastMeasures>;
+	info: PdfSessionInfo;
 	job: Record<string, unknown>;
-	generation: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string };
+	generation: SessionGeneration;
 }> {
 	const response = await fetch('/api/session/commit', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
-		body: JSON.stringify({ token }),
+		body: JSON.stringify({ token, publicationIdentity }),
 		signal,
 	});
 	const result = await response.json() as {
@@ -2035,14 +2095,97 @@ async function commitStagedPdf(token: string, signal: AbortSignal): Promise<{
 		code?: string;
 		message?: string;
 		revision?: number;
-		info?: NonNullable<typeof lastMeasures>;
+		info?: PdfSessionInfo;
 		job?: Record<string, unknown>;
-		generation?: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string };
+		generation?: SessionGeneration;
 	};
 	if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info || !result.job || !result.generation) {
 		throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
 	}
 	return { revision: result.revision, info: result.info, job: result.job, generation: result.generation };
+}
+
+function samePdfBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
+	if (left.byteLength !== right.byteLength) return false;
+	const a = new Uint8Array(left);
+	const b = new Uint8Array(right);
+	for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+	return true;
+}
+
+async function pdfSha256(pdf: ArrayBuffer): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', pdf);
+	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyCommittedPdf(
+	committed: Awaited<ReturnType<typeof commitStagedPdf>>,
+	publicationIdentity: PublicationIdentity,
+	pdf: ArrayBuffer,
+	signal: AbortSignal,
+): Promise<ArrayBuffer | null> {
+	const generation = committed.generation;
+	if (generation.generationRevision !== committed.revision
+		|| generation.templateId !== publicationIdentity.templateId
+		|| generation.applicationIntentId !== publicationIdentity.applicationIntentId
+		|| generation.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+		|| generation.byteLength !== pdf.byteLength
+		|| generation.finalPageCount !== committed.info.pages) return null;
+	const [sessionResponse, pdfResponse] = await Promise.all([
+		fetch('/api/session', { cache: 'no-store', signal }),
+		fetch('/api/pdf', { cache: 'no-store', signal }),
+	]);
+	if (!sessionResponse.ok || !pdfResponse.ok) return null;
+	const [session, committedPdf] = await Promise.all([
+		sessionResponse.json() as Promise<{ revision: number; info: PdfSessionInfo; generation: SessionGeneration }>,
+		pdfResponse.arrayBuffer(),
+	]);
+	if (session.revision !== committed.revision
+		|| session.generation?.publicationId !== generation.publicationId
+		|| session.generation?.templateId !== publicationIdentity.templateId
+		|| session.generation?.applicationIntentId !== publicationIdentity.applicationIntentId
+		|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+		|| session.generation?.generationRevision !== committed.revision
+		|| session.info?.pages !== committed.info.pages
+		|| !samePdfBytes(committedPdf, pdf)
+		|| await pdfSha256(committedPdf) !== generation.pdfSha256) return null;
+	return committedPdf;
+}
+
+function freezeSnapshotValue<T>(value: T): T {
+	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+	for (const child of Object.values(value)) freezeSnapshotValue(child);
+	return Object.freeze(value);
+}
+
+function publishCommittedSnapshot(
+	committed: Awaited<ReturnType<typeof commitStagedPdf>>,
+	publicationIdentity: PublicationIdentity,
+	pdf: ArrayBuffer,
+): Readonly<CommittedPublicationSnapshot> {
+	const snapshot = Object.freeze({
+		publicationIdentity,
+		publicationId: committed.generation.publicationId,
+		generationRevision: committed.generation.generationRevision,
+		pdf: pdf.slice(0),
+		byteLength: committed.generation.byteLength,
+		info: freezeSnapshotValue({
+			...committed.info,
+			boxesMm: committed.info.boxesMm.map((box) => ({ ...box })),
+		}),
+		job: freezeSnapshotValue(structuredClone(committed.job)),
+		generation: Object.freeze({ ...committed.generation }),
+	});
+	committedPublicationSnapshot = snapshot;
+	document.documentElement.dataset.committedPublicationId = snapshot.publicationId;
+	document.documentElement.dataset.committedTemplateId = snapshot.publicationIdentity.templateId ?? '';
+	document.documentElement.dataset.committedTemplateApplicationId = snapshot.publicationIdentity.applicationIntentId ?? '';
+	document.documentElement.dataset.committedPublicationToken = snapshot.publicationIdentity.publicationIndependentToken;
+	document.documentElement.dataset.committedGenerationRevision = String(snapshot.generationRevision);
+	document.documentElement.dataset.committedPdfSha256 = snapshot.generation.pdfSha256;
+	document.documentElement.dataset.committedPdfByteLength = String(snapshot.byteLength);
+	document.documentElement.dataset.committedPdfPageCount = String(snapshot.info.pages);
+	return snapshot;
 }
 
 async function renderFinalDocument(): Promise<void> {
@@ -2051,6 +2194,7 @@ async function renderFinalDocument(): Promise<void> {
 	cancelProjectionValidation();
 	syncDocumentState();
 	const token = documentState.capture();
+	const publicationIdentity = expectedPublicationIdentity;
 	setCodeState('previewUpdating', 'busy');
 	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
 	const serverFinal = currentRepeatMode() === 'data' && isServerProjection(runtime);
@@ -2074,7 +2218,7 @@ async function renderFinalDocument(): Promise<void> {
 		let renderedPdf: ArrayBuffer;
 		let stagedToken: string | null = null;
 		let finalJob: unknown = job;
-		let finalInfo: NonNullable<typeof lastMeasures> | null = null;
+		let finalInfo: PdfSessionInfo | null = null;
 		if (serverFinal) {
 			const payload = await serverProjectionPayload(true);
 			if (!payload || !documentState.isCurrent(token)) return;
@@ -2103,19 +2247,47 @@ async function renderFinalDocument(): Promise<void> {
 			if (!documentState.isCurrent(token)) return;
 			if (stagedToken) {
 				const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, { cache: 'no-store', signal: controller.signal });
-				const stagedBody = await staged.json() as { ok?: boolean; info?: NonNullable<typeof lastMeasures> };
+				const stagedBody = await staged.json() as { ok?: boolean; info?: PdfSessionInfo };
 				if (!staged.ok || !stagedBody.ok || !stagedBody.info) throw new Error(t('previewBlocked', lang));
 				finalInfo = stagedBody.info;
 			}
 		}
 		if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', lang));
 		if (!isNeutralJob(finalJob)) throw new Error(t('previewBlocked', lang));
-		setViewerPdf(renderedPdf, finalInfo, stagedToken ? `stage:${stagedToken}` : `draft:${token.revision}`);
-		const prepared = await prepareViewer();
-		if (!prepared || !documentState.isCurrent(token)) return;
-		const committed = await commitStagedPdf(stagedToken, controller.signal);
-		if (!documentState.isCurrent(token) || !publishPreparedViewer(prepared)) return;
-		finalPdf = renderedPdf.slice(0);
+		let prepared: PreparedViewer | null = null;
+		let lastPreparationError: unknown;
+		for (let attempt = 0; attempt < 3; attempt++) {
+			try {
+				prepared = await prepareViewer({
+					pdf: renderedPdf,
+					info: finalInfo,
+					publicationId: `stage:${stagedToken}`,
+				});
+			} catch (error) {
+				lastPreparationError = error;
+				pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+				const pdfWorker = pdfjs.PDFWorker as typeof pdfjs.PDFWorker & {
+					_setupFakeWorkerGlobal: Promise<unknown>;
+				};
+				const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
+				Object.defineProperty(pdfWorker, '_setupFakeWorkerGlobal', {
+					value: workerModule.then((module) => module.WorkerMessageHandler),
+					configurable: true,
+					writable: false,
+				});
+				await destroyPdfRenderCache();
+			}
+			if (prepared || !documentState.isCurrent(token) || !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)) break;
+		}
+		if (!documentState.isCurrent(token) || !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)) return;
+		if (!prepared) throw lastPreparationError instanceof Error ? lastPreparationError : new Error(t('previewBlocked', lang));
+		const committed = await commitStagedPdf(stagedToken, publicationIdentity, controller.signal);
+		const committedPdf = await verifyCommittedPdf(committed, publicationIdentity, renderedPdf, controller.signal);
+		if (!committedPdf
+			|| !documentState.isCurrent(token)
+			|| !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)
+			|| !publishPreparedViewer({ ...prepared, pdf: committedPdf, publicationId: committed.generation.publicationId })) return;
+		finalPdf = committedPdf.slice(0);
 		finalPdfReady = true;
 		const publication = documentState.publishFinal(token, {
 			neutralJob: committed.job,
@@ -2128,6 +2300,7 @@ async function renderFinalDocument(): Promise<void> {
 			},
 		});
 		if (!publication) return;
+		publishCommittedSnapshot(committed, publicationIdentity, committedPdf);
 		setViewerEnabled(true, true);
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);
@@ -2218,28 +2391,41 @@ function reportViewerFailure(error: unknown): void {
 	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
 	void health();
 }
+interface ViewerCandidate {
+	pdf: ArrayBuffer;
+	info: PdfSessionInfo;
+	publicationId: string;
+}
+
 interface PreparedViewer {
 	pages: PdfPageCanvasRender[];
 	bounds: PdfPageBounds[];
 	documentRevision: number;
 	renderRevision: number;
+	pdf: ArrayBuffer;
+	pageCount: number;
+	publicationId: string;
+	replacePdf: boolean;
 }
 
-async function prepareViewer(): Promise<PreparedViewer | null> {
-	if (!lastPdf || lastPageCount === 0) return null;
-	const pdf = lastPdf.slice(0);
-	const documentRevision = pdfDocumentRevision;
+async function prepareViewer(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
+	const sourcePdf = candidate?.pdf ?? lastPdf;
+	const pageCount = candidate?.info.pages ?? lastPageCount;
+	if (!sourcePdf || pageCount === 0) return null;
+	const pdf = sourcePdf.slice(0);
+	const documentRevision = candidate ? ++pdfDocumentRevision : pdfDocumentRevision;
 	const renderRevision = ++viewerRenderRevision;
+	const publicationId = candidate?.publicationId ?? pdfPublicationId;
 	viewerRasterController?.abort();
 	const controller = new AbortController();
 	viewerRasterController = controller;
-	const pageNumbers = visiblePageNumbers(lastPageCount, activePage);
+	const pageNumbers = visiblePageNumbers(pageCount, activePage);
 	let rendered: PdfPageCanvasRender[];
 	try {
 		rendered = await renderPdfPageWindow(pdf, pageNumbers, {
 			zoomRatio: zoom,
 			revision: documentRevision,
-			publicationId: pdfPublicationId,
+			publicationId,
 			signal: controller.signal,
 		});
 	} catch (error) {
@@ -2251,11 +2437,26 @@ async function prepareViewer(): Promise<PreparedViewer | null> {
 	}
 	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
 	const fallback = rendered[0]?.bounds ?? displayedPageBounds[0] ?? { width: 612, height: 792 };
-	const bounds = displayedPageBounds.length === lastPageCount
-		? [...displayedPageBounds]
-		: Array.from({ length: lastPageCount }, () => ({ ...fallback }));
+	const candidateBounds = candidate?.info.boxesMm.length === pageCount
+		? candidate.info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }))
+		: [];
+	const bounds = candidate
+		? candidateBounds
+		: displayedPageBounds.length === pageCount
+			? [...displayedPageBounds]
+			: [];
+	if (bounds.length !== pageCount) bounds.push(...Array.from({ length: pageCount - bounds.length }, () => ({ ...fallback })));
 	for (const page of rendered) bounds[page.pageNumber - 1] = page.bounds;
-	return { pages: rendered, bounds, documentRevision, renderRevision };
+	return {
+		pages: rendered,
+		bounds,
+		documentRevision,
+		renderRevision,
+		pdf,
+		pageCount,
+		publicationId,
+		replacePdf: candidate !== undefined,
+	};
 }
 
 function placeholderSurface(): HTMLDivElement {
@@ -2267,6 +2468,12 @@ function placeholderSurface(): HTMLDivElement {
 
 function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
+	if (prepared.replacePdf) {
+		lastPdf = prepared.pdf.slice(0);
+		pdfPublicationId = prepared.publicationId;
+		pagesEl.dataset.pdfPublicationId = prepared.publicationId;
+		lastPageCount = prepared.pageCount;
+	}
 	let existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
 	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
 	if (existingSheets.length !== lastPageCount) {
@@ -2312,6 +2519,7 @@ function publishPreparedViewer(prepared: PreparedViewer): boolean {
 	frameEmpty.classList.add('hidden');
 	applyViewerGeometry();
 	renderPageSummary();
+	pagesEl.dataset.renderedPublicationId = prepared.publicationId;
 	return true;
 }
 async function renderViewer(): Promise<void> {
@@ -2340,19 +2548,24 @@ async function bootstrapFinalSession(): Promise<void> {
 		const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
 		if (!sessionResponse.ok) return;
 		const session = await sessionResponse.json() as {
+			revision: number;
 			hasPdf: boolean;
-			info: { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } | null;
+			info: PdfSessionInfo | null;
 			job?: Record<string, unknown> | null;
-			generation?: { byteLength: number; renderDurationMs: number; sourceRenderCount: number; finalPageCount: number; publicationId: string } | null;
+			generation?: SessionGeneration | null;
 		};
-		if (!session.hasPdf || !session.info) {
+		if (!session.hasPdf || !session.info || !session.generation) {
 			scheduleLivePreview();
 			return;
 		}
 		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
 		if (!pdfResponse.ok) return;
 		const pdf = await pdfResponse.arrayBuffer();
-		setViewerPdf(pdf, session.info, session.generation?.publicationId ?? 'restore');
+		if (session.generation.generationRevision !== session.revision
+			|| session.generation.byteLength !== pdf.byteLength
+			|| session.generation.finalPageCount !== session.info.pages
+			|| await pdfSha256(pdf) !== session.generation.pdfSha256) return;
+		setViewerPdf(pdf, session.info, session.generation.publicationId);
 		finalPdf = pdf.slice(0);
 		finalPdfReady = true;
 		lastMeasures = session.info;
@@ -2360,7 +2573,18 @@ async function bootstrapFinalSession(): Promise<void> {
 		renderMeasures();
 		setViewerEnabled(true, true);
 		await renderViewer();
-		if (session.job && session.generation) {
+		if (session.job) {
+			const publicationIdentity = createPublicationIdentity(
+				session.generation.templateId,
+				session.generation.applicationIntentId,
+				session.generation.publicationIndependentToken,
+			);
+			publishCommittedSnapshot({
+				revision: session.revision,
+				info: session.info,
+				job: session.job,
+				generation: session.generation,
+			}, publicationIdentity, pdf);
 			const restoreToken = documentState.capture();
 			documentState.publishFinal(restoreToken, {
 				neutralJob: session.job,
@@ -2375,8 +2599,8 @@ async function bootstrapFinalSession(): Promise<void> {
 			renderSummaryWorkspace();
 		}
 		setCodeState('previewApplied', 'ok');
-		const byteLength = session.generation?.byteLength ?? pdf.byteLength;
-		const duration = session.generation?.renderDurationMs;
+		const byteLength = session.generation.byteLength;
+		const duration = session.generation.renderDurationMs;
 		setStatus('rendered', 'ok', ` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`);
 	} catch (error) {
 		if (finalPdfReady) reportViewerFailure(error);
