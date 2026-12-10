@@ -44,6 +44,7 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
   - "`bunx tsc --noEmit` exits 0."
 - criterion-evidence: 1 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- ledger: {"activeMs":49271,"agent":"mai-code-2","at":"2026-12-10T21:12:12.271Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-a247e669-S1/capability-trust-validation","wallMs":49271}
 
 ### S2 — Make publication fingerprint caches safe for mutable inputs
 - **Status**: pending
