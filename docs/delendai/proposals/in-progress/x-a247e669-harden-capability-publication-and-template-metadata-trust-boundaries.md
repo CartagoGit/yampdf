@@ -42,6 +42,8 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and invalid catalogVersion, contractVersion, transport, resultKind, MIME/text mode, array shape and export metadata fail before repository scanning completes."
   - "`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 on every checked-in descriptor and a synthetic descriptor remains fully auto-discovered."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @9d76d5a
 
 ### S2 — Make publication fingerprint caches safe for mutable inputs
 - **Status**: pending
