@@ -7,6 +7,7 @@ use std::io::{Read, Write};
 
 use serde_json::{json, Value};
 
+use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::CONTRACT_VERSION;
 use crate::engine::engine_service::ApprovedEngine;
@@ -104,6 +105,9 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         }
     }
     let result: Result<Vec<u8>, YamPdfError> = (|| {
+        if op == "capabilities" {
+            return Ok(ok_json(&capability_catalog()?));
+        }
         if op == "repeat" {
             if let Some(rep) = job.get("repeat") {
                 if rep.get("data").is_some() {

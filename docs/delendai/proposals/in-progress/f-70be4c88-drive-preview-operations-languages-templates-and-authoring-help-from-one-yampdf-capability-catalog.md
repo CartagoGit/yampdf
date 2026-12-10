@@ -2,7 +2,7 @@
 id: f-70be4c88
 title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-10
@@ -44,6 +44,7 @@ A versioned capability catalog built from the core contract plus binding package
   - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses."
   - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
   - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
+- ledger: {"activeMs":79669,"agent":"mai-code-2","at":"2026-12-10T14:02:12.669Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog","wallMs":79669}
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
