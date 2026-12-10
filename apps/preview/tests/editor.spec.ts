@@ -22,6 +22,7 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 
 const appBootstrap = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 const studioController = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
+const previewCommand = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
 
 describe('Preact application ownership', () => {
 	test('app entrypoint is a thin bootstrap and feature owners are checked in separately', () => {
@@ -41,6 +42,14 @@ describe('Preact application ownership', () => {
 		expect(studioController).toContain('new DataFeatureService');
 		expect(studioController).toContain('new TemplateFeatureService');
 		expect(studioController).toContain('new SummaryFeatureService');
+	});
+
+	test('repeat/projection commands reuse publication identity without a second PDF byte digest', () => {
+		expect(previewCommand).not.toContain('crypto.subtle.digest');
+		expect(previewCommand).not.toMatch(/pdfSha256\s*\(/);
+		expect(previewCommand).toContain('this.samePdfBytes(committedPdf, pdf)');
+		expect(previewCommand).toContain('generation.generationRevision !== committed.revision');
+		expect(previewCommand).toContain('session.generation?.publicationId !== generation.publicationId');
 	});
 
 	test('Sass entrypoint composes isolated BEM partials and stays under 150 lines', () => {

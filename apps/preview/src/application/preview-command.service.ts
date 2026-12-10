@@ -295,8 +295,7 @@ export class PreviewCommandService {
 			const pdf = await pdfResponse.arrayBuffer();
 			if (session.generation.generationRevision !== session.revision
 				|| session.generation.byteLength !== pdf.byteLength
-				|| session.generation.finalPageCount !== session.info.pages
-				|| await this.pdfSha256(pdf) !== session.generation.pdfSha256) return;
+				|| session.generation.finalPageCount !== session.info.pages) return;
 			this.dependencies.pdfViewer.setPdf(pdf, session.info, session.generation.publicationId);
 			this.finalPdf = pdf.slice(0);
 			this.finalReady = true;
@@ -559,8 +558,7 @@ export class PreviewCommandService {
 			|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
 			|| session.generation?.generationRevision !== committed.revision
 			|| session.info?.pages !== committed.info.pages
-			|| !this.samePdfBytes(committedPdf, pdf)
-			|| await this.pdfSha256(committedPdf) !== generation.pdfSha256) return null;
+			|| !this.samePdfBytes(committedPdf, pdf)) return null;
 		return committedPdf;
 	}
 
@@ -572,13 +570,6 @@ export class PreviewCommandService {
 			if (leftBytes[index] !== rightBytes[index]) return false;
 		}
 		return true;
-	}
-
-	private async pdfSha256(pdf: ArrayBuffer): Promise<string> {
-		const digest = await crypto.subtle.digest('SHA-256', pdf);
-		return [...new Uint8Array(digest)]
-			.map((byte) => byte.toString(16).padStart(2, '0'))
-			.join('');
 	}
 
 	private freezeSnapshotValue<T>(value: T): T {
