@@ -41,6 +41,8 @@ export interface GenerationMetadata {
 	readonly renderDurationMs: number;
 	readonly revision: number;
 	readonly publicationId: string;
+	readonly pdfSha256?: string;
+	readonly sourceSha256?: string;
 }
 
 function displayedMillimeters(value: number): number {

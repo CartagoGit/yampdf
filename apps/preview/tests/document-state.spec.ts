@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import {
 	documentProtectionMetadata,
 	formatRenderDuration,
@@ -14,6 +15,9 @@ import {
 	repeatModeForState,
 } from '../src/client/document-state.model.ts';
 import { normalizePageSize, pageSizeForItem } from '../src/client/page-size.ui.ts';
+import { createNeutralPublicationIdentity } from '../src/client/publication-identity.model.ts';
+import { DocumentFingerprintService } from '../src/domain/document-fingerprint.service.ts';
+import { createDocumentPublicationModel } from '../src/domain/document-publication.model.ts';
 import {
 	resolveBrowserProjection,
 	resolveJobOnlyProjection,
@@ -21,6 +25,36 @@ import {
 } from '../src/client/projection-adapter.ui.ts';
 
 describe('preview document state', () => {
+	test('fingerprints the same PDF and source identities only once and normalizes source keys', () => {
+		let hashCalls = 0;
+		const service = new DocumentFingerprintService((bytes) => {
+			hashCalls++;
+			return createHash('sha256').update(bytes).digest('hex');
+		});
+		const pdf = new Uint8Array([37, 80, 68, 70]);
+		const source = { html: '<main>x</main>', styles: [{ type: 'css', content: 'main{}' }] };
+		const first = service.publication(pdf, source);
+		const second = service.publication(pdf, source);
+		expect(second).toEqual(first);
+		expect(hashCalls).toBe(2);
+
+		const reordered = { styles: [{ type: 'css', content: 'main{}' }], html: '<main>x</main>' };
+		const sourceFingerprint = service.fingerprintSource(reordered);
+		expect(hashCalls).toBe(3);
+		expect(sourceFingerprint).toBe(first.sourceSha256);
+	});
+
+	test('creates an immutable publication model with exact fingerprints', () => {
+		const model = createDocumentPublicationModel(
+			'session-1-abc',
+			1,
+			createNeutralPublicationIdentity('publication-token'),
+			{ pdfSha256: 'a'.repeat(64), sourceSha256: 'b'.repeat(64) },
+		);
+		expect(Object.isFrozen(model)).toBe(true);
+		expect(model).toMatchObject({ publicationId: 'session-1-abc', revision: 1, pdfSha256: 'a'.repeat(64), sourceSha256: 'b'.repeat(64) });
+	});
+
 	test('normalizes repeat options from legacy operation values', () => {
 		expect(migrateRepeatState({ operation: 'off', repeatCount: 3 })).toEqual({
 			repeatEnabled: false,
