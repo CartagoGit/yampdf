@@ -6,8 +6,12 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, runRelease } from '../../release.script.ts';
+import { resolveTag } from '../tag.script.ts';
+import type { CommandResult, CommandRunner } from '../../release.script.ts';
+import { SURFACES } from '../../../ci/certification.script.ts';
 import { loadRegistry, ROOT } from '../registry.helper.ts';
 import { checkChangelogs, changelogPath, renderChangelog } from '../changelog_files.service.ts';
 import { extractSurface } from '../surface.analyzer.ts';
@@ -136,4 +140,142 @@ test('an unchanged re-export is NOT reported as changed', () => {
 		expect(s.signature, s.name).not.toContain('export function');
 		expect(s.signature.length, s.name).toBeLessThan(160);
 	}
+});
+
+test('release certification requires the exact candidate and every recorded surface', () => {
+	const candidate = 'a'.repeat(40);
+	const valid = JSON.stringify({
+		candidateSha: candidate,
+		covered: true,
+		surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+	});
+	expect(assertCertification(valid, candidate).covered).toBe(true);
+	expect(() => assertCertification(valid, 'b'.repeat(40))).toThrow('exact candidate');
+	expect(() => assertCertification(JSON.stringify({
+		candidateSha: candidate, covered: true,
+		surfaces: SURFACES.map(({ name }) => ({ name, covered: name !== 'preview' })),
+	}), candidate)).toThrow('exact candidate');
+});
+
+test('release checks require exact green CI and local gate, with only conditional suites skippable', () => {
+	assertGreenChecks([
+		{ name: 'ci', state: 'SUCCESS' }, { name: 'ci', state: 'SUCCESS' },
+		{ name: 'gate', state: 'success' }, { name: 'gate', state: 'SUCCESS' },
+		{ name: 'preview-suite', state: 'SKIPPED' },
+	]);
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'FAILURE' }])).toThrow('gate');
+	expect(() => assertGreenChecks([{ name: 'ci', state: 'SUCCESS' }, { name: 'gate', state: 'SUCCESS' }, { name: 'other', state: 'CANCELLED' }])).toThrow('other');
+});
+
+test('promotion must match exact develop candidate and exact main merge commit', () => {
+	const candidate = 'a'.repeat(40);
+	const main = 'b'.repeat(40);
+	const promotion = { number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate, mergeCommit: { oid: main } };
+	assertMergedPromotion(promotion, candidate, main);
+	expect(() => assertMergedPromotion({ ...promotion, headRefOid: 'c'.repeat(40) }, candidate, main)).toThrow('exact merged');
+	expect(() => assertMergedPromotion(promotion, candidate, 'd'.repeat(40))).toThrow('exact merged');
+	assertSameTree('e'.repeat(40), 'e'.repeat(40));
+	expect(() => assertSameTree('e'.repeat(40), 'f'.repeat(40))).toThrow('tree differs');
+});
+
+test('PR workflow evidence must come from the exact successful pull_request run for its head SHA', () => {
+	const candidate = 'a'.repeat(40);
+	const pr = { number: 42, state: 'MERGED', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate };
+	const runs = [
+		{ databaseId: 2, attempt: 1, workflowName: 'pr', event: 'pull_request', headBranch: 'develop', headSha: candidate, status: 'completed', conclusion: 'success' },
+		{ databaseId: 3, attempt: 1, workflowName: 'pr', event: 'push', headBranch: 'develop', headSha: candidate, status: 'completed', conclusion: 'success' },
+		{ databaseId: 4, attempt: 1, workflowName: 'pr', event: 'pull_request', headBranch: 'develop', headSha: 'b'.repeat(40), status: 'completed', conclusion: 'success' },
+	];
+	expect(assertExactPullRequestRun(runs, pr).databaseId).toBe(2);
+	expect(() => assertExactPullRequestRun([{ ...runs[0]!, conclusion: 'failure' }], pr)).toThrow('No successful pr.yml');
+});
+
+test('existing project and component tags are idempotent only at their exact target', () => {
+	const target = 'a'.repeat(40);
+	expect(resolveTag(null, null, target)).toBe('create');
+	expect(resolveTag(target, null, target)).toBe('push');
+	expect(resolveTag(target, target, target)).toBe('skip');
+	expect(() => resolveTag('b'.repeat(40), null, target)).toThrow('expected');
+	expect(() => resolveTag(null, 'b'.repeat(40), target)).toThrow('expected');
+});
+
+test('open refuses missing exact-hosted certification before asking Delendai to promote', () => {
+	const candidate = 'a'.repeat(40);
+	const rootVersion = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
+	const calls: string[] = [];
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: args[1] === 'HEAD' || args[1] === 'origin/develop' ? candidate : '', stderr: '' };
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({ target: candidate, blockers: [], project: { nextVersion: rootVersion } }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') return { status: 0, stdout: '[]', stderr: '' };
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	expect(() => runRelease(['open'], fake)).toThrow('No successful develop CI run');
+	expect(calls.some((call) => call.startsWith('delendai release promote'))).toBe(false);
+	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(false);
+});
+
+test('release flow never writes develop directly and finishes Git-only when no follow route exists', () => {
+	const source = readFileSync(join(ROOT, 'tools/scripts/release/release.script.ts'), 'utf8');
+	const tagSource = readFileSync(join(ROOT, 'tools/scripts/release/engine/tag.script.ts'), 'utf8');
+	expect(source).toContain("['release', 'promote', 'main']");
+	expect(source).toContain('No certified release-follow route is configured');
+	expect(source).not.toContain("['push', 'origin', 'develop']");
+	expect(source).not.toContain("['merge', 'origin/main'");
+	expect(tagSource).toContain("['push', '--atomic', 'origin', ...refs]");
+	expect(tagSource).toContain("['ls-remote', '--tags', 'origin'");
+});
+
+test.each([true, false])('opens the exact candidate with a configured Delendai route (%s)', (configured) => {
+	const candidate = 'a'.repeat(40);
+	const packageVersion = (JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string }).version;
+	const calls: string[] = [];
+	let listCalls = 0;
+	const fake: CommandRunner = (command, args): CommandResult => {
+		calls.push(`${command} ${args.join(' ')}`);
+		if (command === 'git' && args[0] === 'rev-parse') return { status: 0, stdout: candidate, stderr: '' };
+		if (command === 'git' && args[0] === 'branch') return { status: 0, stdout: 'develop', stderr: '' };
+		if (command === 'git' && args[0] === 'status') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'delendai' && args[0] === 'validate') return { status: 0, stdout: '', stderr: '' };
+		if (command === 'delendai' && args[0] === 'release' && !configured) {
+			return {
+				status: 4, stderr: '',
+				stdout: 'promote main <- : failed — `main` declares no `promotedFrom` in `development.branches.rules`.',
+			};
+		}
+		if (command === 'bun' && args[0] === 'tools/scripts/release/engine/plan.script.ts') {
+			return { status: 0, stdout: JSON.stringify({ target: candidate, blockers: [], project: { nextVersion: packageVersion } }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'list') {
+			return { status: 0, stdout: JSON.stringify([{ databaseId: 99, attempt: 1, headSha: candidate, event: 'push', status: 'completed', conclusion: 'success', workflowName: 'pr' }]), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'view') {
+			return { status: 0, stdout: JSON.stringify({ headSha: candidate, event: 'push', status: 'completed', conclusion: 'success', jobs: [
+				{ name: 'ci', conclusion: 'success' }, { name: 'gate', conclusion: 'success' },
+			] }), stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'run' && args[1] === 'download') {
+			const directory = args[args.indexOf('--dir') + 1]!;
+			writeFileSync(join(directory, 'yampdf-certification.json'), JSON.stringify({
+				candidateSha: candidate, covered: true, surfaces: SURFACES.map(({ name }) => ({ name, covered: true })),
+			}));
+			return { status: 0, stdout: '', stderr: '' };
+		}
+		if (command === 'gh' && args[0] === 'pr' && args[1] === 'list') {
+			listCalls++;
+			const prs = listCalls === 1 ? [] : [{ number: 42, state: 'OPEN', baseRefName: 'main', headRefName: 'develop', headRefOid: candidate }];
+			return { status: 0, stdout: JSON.stringify(prs), stderr: '' };
+		}
+		return { status: 0, stdout: '', stderr: '' };
+	};
+	runRelease(['open'], fake);
+	expect(calls.some((call) => call === 'delendai release promote main')).toBe(true);
+	expect(calls.some((call) => call.startsWith('gh pr create'))).toBe(!configured);
+	expect(calls.some((call) => call.startsWith('gh run download 99'))).toBe(true);
+	expect(calls.some((call) => call === 'git push origin develop')).toBe(false);
 });

@@ -19,13 +19,13 @@ Operational source of truth for **every** agent. It complements (does not replac
 
 ## 2. Releases (ALWAYS, no exceptions)
 
-1. When `develop` is ready for a release, open a **PR `develop` → `main`**.
-2. The PR must pass **all validations** (local gate + CI once it exists) before merging.
-3. The merge into `main` happens through that PR; **`main` never receives direct commits**.
-4. The **version tag is created only on `main`**, on the PR merge commit.
-5. After tagging, **`develop` is rehydrated from `main`** (merge `main` into `develop` through the delendai flow, or fast-forward when possible) so both branches share history.
-6. No publishing of packages, registries or binaries without the owner's explicit authorization (inherited from AGENTS.md).
-7. The owner has authorized git releases: cut the first **minor** (0.1.0) when S0 evidence lands, then **patches** on `main` as convenient — always through the PR → tag → rehydrate mechanism above.
+1. The Release Engine computes project and component versions and changelogs. Never type versions into manifests by hand. Prepare and validate the candidate on `develop`, then require the local gate and a successful hosted `pr.yml` run for the exact `origin/develop` SHA. The run must contain a successful `ci` certification artifact whose `candidateSha` is that exact SHA and whose surfaces are all covered.
+2. Open the promotion with `delendai release promote main` when that route is configured. If no promotion route is configured, the release helper may use `gh pr create` only after the same clean-tree, exact-SHA, local-gate, and hosted-certification checks. Either route must produce one PR with `develop` as its head, `main` as its base, and the certified candidate SHA as its exact head. Before merging, require successful `gate` and `ci` checks on that PR and no failed, pending or cancelled checks; conditional suites may be skipped only when the CI certification still covers every surface.
+3. Merge into `main` through the validated PR; **`main` never receives direct commits**. The merge commit must be the exact merge commit reported by that PR, and `origin/main` must point to it before any tag is created.
+4. Create project and component Git tags only at that exact validated main merge commit. Existing tags are idempotent only when they already point to that same commit; a conflicting tag is a hard failure. A failed stage stops later release actions.
+5. Rehydrate `develop` with `delendai release follow` when that route is configured, or with a certified Delendai work unit that includes `main`; a permitted fast-forward is also safe. Never merge or push `main` into `develop` directly. Record the tagged commit and component versions with the Release Engine in an owned Delendai worktree, then publish that work only through its normal certified route.
+6. Git release tags and changelogs are authorized. Package, registry and binary publication remain prohibited without the owner's explicit authorization. Release tooling must not invoke a registry publish command.
+7. The owner authorizes periodic Git patch releases at stable checkpoints, minor releases for lifecycle transitions or substantial improvements, and one shared **1.0.0** at the certified production transition. Lifecycle claims require recorded acceptance evidence; do not skip lifecycle stages or infer production readiness from a version plan alone.
 
 ## 2.1 License (decided by the owner)
 
