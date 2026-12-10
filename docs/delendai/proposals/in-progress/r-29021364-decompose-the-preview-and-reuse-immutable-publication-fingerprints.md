@@ -62,6 +62,7 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- ledger: {"activeMs":315512,"agent":"mai-code-2","at":"2026-12-10T15:02:03.512Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model","wallMs":315512}
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: pending
