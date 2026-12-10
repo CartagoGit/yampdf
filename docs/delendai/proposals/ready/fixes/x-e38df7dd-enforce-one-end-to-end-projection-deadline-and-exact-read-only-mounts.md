@@ -22,6 +22,22 @@ x-1bf38186 removes inherited environment, broad writable state and an unbounded 
 The current projection plan still bind-mounts the repository root read-only. That is broader than the runtime, worker, engine, source and data paths the operation requires and exposes unrelated repository-local secrets or sentinels whenever they are present outside the functional allowlist.
 x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal consumes their container boundary, auxiliary cleanup/delivery and visible consent behavior. It does not duplicate, weaken or replace their numeric CPU/memory/process/output values, environment policy or consent UX; it starts only when those behaviors are available.
 
+## why this design
+
+- One deadline object is the only way to prevent toolbox lookup, source staging or cleanup from silently extending the operation one phase at a time. An injected monotonic clock makes reset regressions deterministic and avoids dependence on wall-clock time.
+- One shared path-role policy prevents the runtime planner and tests from inventing different mount interpretations. Exact canonical descriptors make a repository-root mount and an unmounted-but-host-visible path observable as policy failures before Docker starts.
+- Pure policy tests own phase budgeting and path classification; integration tests own the actual Docker argument plan, confidentiality sentinel and descendant cleanup. That split keeps path and time invariants executable without creating a second projection implementation.
+
+## architecture
+
+| Layer | Responsibility |
+|---|---|
+| Shared boundary policy | Defines one monotonic end-to-end deadline and canonical allowed mount roles; reuses the x-1bf38186 finite values. |
+| Projection runtime | Resolves the required runtime, worker, engine, source and data paths and stages only the owned per-run source/data/scratch structure. |
+| Container/resource planner | Emits exact read-only host mounts plus one owned writable scratch mount, never a repository-root or ancestor mount. |
+| Process/cleanup controller | Carries the same deadline through start, execution and teardown, terminates descendants and verifies container/filesystem cleanup. |
+| Security evidence | Negative fixtures prove secret sentinels outside the allowlist are unreadable and exact-mount/deadline mutations fail closed. |
+
 ## non-goals
 
 - Do not restate or change x-1bf38186's numeric resource ceilings, environment allowlist, one-toolbox decision, consent labels or host-fallback denial.
@@ -58,6 +74,27 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and cancellation or expiry removes the container, detached descendants, inherited-pipe holders and owned run/source/data directories, with before/after process, container and filesystem sets equal."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a negative mutation that adds the repository-root mount is rejected by the exact-mount audit and names the offending source mount."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+
+## dependency graph
+
+```mermaid
+graph LR
+  X1S2["x-1bf38186 S2 container + resource boundary"] -. prerequisite .-> S1["S1 end-to-end deadline + exact mount policy"]
+  X1S3["x-1bf38186 S3 auxiliary deadlines + cleanup"] -. prerequisite .-> S1
+  X1S4["x-1bf38186 S4 visible consent"] -. prerequisite .-> S2["S2 runtime enforcement + security evidence"]
+  S1 --> S2
+```
+
+## risks
+
+- **Path resolution race:** a path that is canonical at planning time can change before Docker opens it. S1 requires exact canonical descriptors and S2 fails before start when the canonical plan cannot be established for the operation that consumes it.
+- **Cleanup after deadline:** descendant teardown may itself exceed the remaining budget. The operation still fails closed, names the teardown phase, kills the complete owned group/container and verifies cleanup state instead of reporting projection success.
+- **Dependency drift:** a later x-1bf38186 resource or consent change could leave duplicated prose stale. This proposal references its delivered behavior and owns no parallel numeric/resource/consent values.
+
+## notes
+
+- Audit coverage already has named owners and is not duplicated here: cumulative CI is x-b9199d6f; the five preview regressions are x-f683995c; optimizer policy is x-ee977e75; app decomposition, immutable fingerprints and CDP correlation are r-29021364; Node 18 and native Sass are f-5f37066f; governance/backpressure is c-42f43d79; atomic save is x-d49a1657 across core and bindings; visual/source truth is the user-owned f-4f76e795, which this authoring work only inspected and did not edit.
+- x-1bf38186 S2-S4 remain authoritative for their delivered container/resource behavior, auxiliary operations and consent. This proposal adds only the residual single-deadline and exact-read-only-mount guarantees.
 
 ## acceptance
 
