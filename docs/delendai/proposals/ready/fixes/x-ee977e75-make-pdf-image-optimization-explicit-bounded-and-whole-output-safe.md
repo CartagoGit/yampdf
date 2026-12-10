@@ -87,16 +87,18 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
 
-### S4 — Make preview balanced policy explicit and preserve library defaults
+### S4 — Expose adjustable image optimization in Preview and preserve library defaults
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/03-api-contract.md`, `docs/quality.md`
+- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `docs/planning/03-api-contract.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: The preview's generated neutral jobs explicitly set imageOptimization: balanced; omitted library calls remain lossless, and inline/separate Summary faithfully shows the chosen value without changing any required API argument. This slice consumes f-4f76e795 S2 evidence rather than creating a parallel evidence channel. It verifies viewer images, QR/barcodes, ICC/mask/transparency cases and whole-PDF byte ceilings with the shared corpus, while worker/public binding tests continue to prove the original deterministic default. Documentation states that balanced is a caller decision and never an implicit library default.
+- **Decisions**: The Preview's generated neutral jobs explicitly carry the selected ImageOptimization object while omitted library calls remain lossless. The options panel uses a translated segmented control for none, lossless and lossy; lossy alone reveals a 1-100 qualityPercent slider/number control with exact percentage, while none and lossless display their no-reencode/no-loss meaning. Changing the selection updates source state, reset/restore, session snapshot and all inline/separate Summary code from the same value. The Preview consumes f-4f76e795 image-evidence and the shared corpus, but never changes the public binding default. The UI must clearly say that quality 100 in lossy is highest JPEG quality, not a lossless promise; lossless is the only no-loss choice.
 - acceptance:
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves preview render, renderBatch and repeat jobs explicitly carry balanced while public library calls still omit the field and resolve to lossless."
-  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves every accepted preview output is no larger than the original whole PDF, retains page/byte/session identity and meets the corpus fidelity rules consumed from f-4f76e795 evidence."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves all server projection runtimes preserve the policy field in the neutral job and Summary source."
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand/light/dark at 1280 by 640 and 390 by 844 and proves optimization controls, labels and percentage values fit without overlap, with reduced-motion and focus preserved."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves Preview render, renderBatch and repeat jobs carry the selected none/lossless/lossy object while omitted public library calls resolve to lossless."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 
 ## dependency graph
@@ -140,9 +142,11 @@ graph LR
 - `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions.
 - `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color.
 - `bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves preview render, renderBatch and repeat jobs explicitly carry balanced while public library calls still omit the field and resolve to lossless.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves every accepted preview output is no larger than the original whole PDF, retains page/byte/session identity and meets the corpus fidelity rules consumed from f-4f76e795 evidence.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves all server projection runtimes preserve the policy field in the neutral job and Summary source.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors.
+- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand/light/dark at 1280 by 640 and 390 by 844 and proves optimization controls, labels and percentage values fit without overlap, with reduced-motion and focus preserved.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves Preview render, renderBatch and repeat jobs carry the selected none/lossless/lossy object while omitted public library calls resolve to lossless.
+- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate.
+- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 
 ## Ledger
