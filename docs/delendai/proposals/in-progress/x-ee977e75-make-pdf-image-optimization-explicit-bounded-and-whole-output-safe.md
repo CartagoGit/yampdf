@@ -2,7 +2,7 @@
 id: x-ee977e75
 title: "Make PDF image optimization explicit, bounded and whole-output safe"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: pdf
 date: 2026-12-09
