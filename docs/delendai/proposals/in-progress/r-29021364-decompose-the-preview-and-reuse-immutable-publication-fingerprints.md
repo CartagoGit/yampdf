@@ -2,7 +2,7 @@
 id: r-29021364
 title: "Decompose the preview and reuse immutable publication fingerprints"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
@@ -51,7 +51,7 @@ The preview's composition root still owns state, template/data workflows, render
 
 ### S1 — Define the immutable publication model and calculate fingerprints once
 - **Status**: pending
-- **Files**: `new:apps/preview/src/domain/document-publication.model.ts`, `new:apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`
+- **Files**: `new:apps/preview/src/domain/document-publication.model.ts`, `new:apps/preview/src/domain/document-fingerprint.service.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/document-state.spec.ts`
 - **Gate**: e2e
 - **Decisions**: At the final bytes ingress/commit boundary, calculate one canonical SHA-256 document fingerprint and one source/job fingerprint, bind both to the publication ID and immutable session revision, and carry them with exact bytes, page metadata and generation data. Draft state keeps revision intent but cannot mutate a committed publication. The same immutable identity is opaque to UI copy and usable by viewer, repeat and future merge caches; consumers receive it rather than hashing bytes again. Fingerprint failure or mismatch aborts publication without replacing the prior snapshot. S1 depends on the P0 semantic publication IDs and remains compatible with f-4f76e795's final image-evidence publication.
 - acceptance:
@@ -59,6 +59,10 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves equal bytes/revision from an unrelated source fingerprint cannot reuse a publication cache entry, while identical committed bytes/source reuse the supplied fingerprint without rehashing."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves fingerprint mismatch, staging failure and stale commit preserve the prior PDF, Summary, repeat intent and generation metadata byte-for-byte."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- ledger: {"activeMs":315512,"agent":"mai-code-2","at":"2026-12-10T15:02:03.512Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model","wallMs":315512}
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: pending
