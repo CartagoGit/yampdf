@@ -7,6 +7,7 @@ import {
 	PROJECTION_ENVIRONMENT_ALLOWLIST,
 	createProjectionEnvironment,
 	resolveProjectionRuntimeLocation,
+	validateProjectionInputBytes,
 	validateProjectionResources,
 	validateProjectionWallTimeMs,
 } from './projection-boundary.model.ts';
@@ -14,6 +15,7 @@ import type { ProjectionEnvironmentKey, ProjectionServerRuntime } from './projec
 
 const DOCKER = '/usr/bin/docker';
 const SETSID = '/usr/bin/setsid';
+const STDIN_CHUNK_BYTES = 64 * 1024;
 const CONTAINER_REPOSITORY = '/work';
 const CONTAINER_RUN_DIRECTORY = '/projection';
 const CONTAINER_WORKER = '/runtime/yampdf-worker';
@@ -81,16 +83,30 @@ interface PipeCollector {
 	cancel(): void;
 }
 
-interface ProcessOutput {
+export interface ProjectionProcessOptions {
+	readonly environment: ProjectionContainerPlan['environment'];
+	readonly timeoutMs: number;
+	readonly signal?: AbortSignal;
+	readonly containerName?: string;
+	readonly stdin?: Uint8Array;
+}
+
+export interface ProjectionProcessOutput {
 	readonly exitCode: number;
 	readonly stdout: string;
 	readonly stderr: string;
 }
 
+interface ProcessStdinWriter {
+	readonly written: Promise<void>;
+	cancel(): void;
+}
+
 type TerminationReason =
 	| { readonly code: 'RUNTIME_TIMEOUT'; readonly message: string }
 	| { readonly code: 'RUNTIME_CANCELLED'; readonly message: string }
-	| { readonly code: 'RUNTIME_OUTPUT_LIMIT'; readonly message: string };
+	| { readonly code: 'RUNTIME_OUTPUT_LIMIT'; readonly message: string }
+	| { readonly code: 'IO_ERROR'; readonly message: string };
 
 function boundedDiagnostic(value: unknown): string {
 	const bytes = Buffer.from(String(value ?? ''), 'utf8').subarray(0, PROJECTION_BOUNDARY_POLICY.limits.stderrBytes);
@@ -333,6 +349,48 @@ function killProcessGroup(pid: number): void {
 	}
 }
 
+function copyBoundedStdin(stdin: Uint8Array | undefined): Uint8Array | undefined {
+	if (stdin === undefined) return undefined;
+	if (stdin.byteLength > 0) {
+		const validation = validateProjectionInputBytes(stdin.byteLength);
+		if (!validation.ok) throw projectionError(validation.code, validation.message);
+	}
+	return new Uint8Array(stdin);
+}
+
+function writeProcessStdin(sink: Bun.FileSink, stdin: Uint8Array): ProcessStdinWriter {
+	let cancelled = false;
+	let closing: Promise<void> | undefined;
+	const close = (): Promise<void> => {
+		if (!closing) {
+			try { closing = Promise.resolve(sink.end()).then(() => undefined); }
+			catch (error) { closing = Promise.reject(error); }
+		}
+		return closing;
+	};
+	const written = (async (): Promise<void> => {
+		let failure: unknown;
+		try {
+			for (let offset = 0; offset < stdin.byteLength && !cancelled; offset += STDIN_CHUNK_BYTES) {
+				const chunkEnd = Math.min(offset + STDIN_CHUNK_BYTES, stdin.byteLength);
+				await sink.write(stdin.subarray(offset, chunkEnd));
+			}
+		} catch (error) {
+			failure = error;
+		}
+		try { await close(); }
+		catch (error) { failure ??= error; }
+		if (failure) throw failure;
+	})();
+	return {
+		written,
+		cancel() {
+			cancelled = true;
+			void close().catch(() => {});
+		},
+	};
+}
+
 async function removeContainer(
 	containerName: string,
 	environment: ProjectionContainerPlan['environment'],
@@ -349,28 +407,27 @@ async function removeContainer(
 	finally { clearTimeout(timer); }
 }
 
-async function collectProcess(
+export async function runProjectionProcess(
 	command: string,
 	args: readonly string[],
-	options: {
-		environment: ProjectionContainerPlan['environment'];
-		timeoutMs: number;
-		signal?: AbortSignal;
-		containerName?: string;
-	},
-): Promise<ProcessOutput> {
+	options: ProjectionProcessOptions,
+): Promise<ProjectionProcessOutput> {
+	const stdin = copyBoundedStdin(options.stdin);
 	if (!existsSync(SETSID)) throw projectionError('RUNTIME_UNAVAILABLE', 'Projection process isolation requires /usr/bin/setsid');
 	if (options.signal?.aborted) throw projectionError('RUNTIME_CANCELLED', 'Projection was cancelled');
-	const child = Bun.spawn([SETSID, command, ...args], {
-		stdin: 'ignore',
-		stdout: 'pipe',
-		stderr: 'pipe',
+	const spawnOptions = {
+		stdout: 'pipe' as const,
+		stderr: 'pipe' as const,
 		env: spawnEnvironment(options.environment),
-	});
+	};
+	const child = stdin === undefined
+		? Bun.spawn([SETSID, command, ...args], { ...spawnOptions, stdin: 'ignore' })
+		: Bun.spawn([SETSID, command, ...args], { ...spawnOptions, stdin: 'pipe' });
 	let termination: TerminationReason | undefined;
 	let removal: Promise<void> | undefined;
 	let stdoutCollector: PipeCollector | undefined;
 	let stderrCollector: PipeCollector | undefined;
+	let stdinWriter: ProcessStdinWriter | undefined;
 	const removeOwnedContainer = (): Promise<void> => {
 		if (!options.containerName) return Promise.resolve();
 		removal ??= removeContainer(options.containerName, options.environment);
@@ -379,6 +436,7 @@ async function collectProcess(
 	const terminate = (reason: TerminationReason): void => {
 		if (termination) return;
 		termination = reason;
+		stdinWriter?.cancel();
 		stdoutCollector?.cancel();
 		stderrCollector?.cancel();
 		killProcessGroup(child.pid);
@@ -389,17 +447,26 @@ async function collectProcess(
 	stderrCollector = collectPipe(child.stderr, PROJECTION_BOUNDARY_POLICY.limits.stderrBytes, 'stderr', () => {
 		terminate({ code: 'RUNTIME_OUTPUT_LIMIT', message: 'Projection stderr exceeded the finite byte limit' });
 	});
+	if (stdin !== undefined) {
+		if (child.stdin) stdinWriter = writeProcessStdin(child.stdin, stdin);
+		else terminate({ code: 'IO_ERROR', message: 'Projection stdin could not be opened' });
+	}
 	const onAbort = (): void => terminate({ code: 'RUNTIME_CANCELLED', message: 'Projection was cancelled' });
 	options.signal?.addEventListener('abort', onAbort, { once: true });
+	if (options.signal?.aborted) onAbort();
 	const timer = setTimeout(() => terminate({
 		code: 'RUNTIME_TIMEOUT',
 		message: `Projection exceeded ${options.timeoutMs} ms`,
 	}), options.timeoutMs);
+	const stdinComplete = stdinWriter?.written.catch(() => {
+		terminate({ code: 'IO_ERROR', message: 'Projection stdin could not be written' });
+	}) ?? Promise.resolve();
 	try {
 		const [stdout, stderr, exitCode] = await Promise.all([
 			stdoutCollector.captured,
 			stderrCollector.captured,
 			child.exited,
+			stdinComplete,
 		]);
 		if (termination) throw projectionError(termination.code, termination.message);
 		return {
@@ -412,6 +479,7 @@ async function collectProcess(
 		options.signal?.removeEventListener('abort', onAbort);
 		if (termination) {
 			killProcessGroup(child.pid);
+			stdinWriter?.cancel();
 			stdoutCollector.cancel();
 			stderrCollector.cancel();
 		}
@@ -431,7 +499,7 @@ async function assertToolboxAvailable(
 	});
 	if (!location.ok) throw projectionError(location.code, location.message);
 	try {
-		const result = await collectProcess(DOCKER, ['image', 'inspect', plan.image], {
+		const result = await runProjectionProcess(DOCKER, ['image', 'inspect', plan.image], {
 			environment: plan.environment,
 			timeoutMs,
 			signal,
@@ -458,7 +526,7 @@ export async function runProjectionContainer(
 		gid: process.getgid?.() ?? 1000,
 	});
 	await assertToolboxAvailable(input, plan, timeoutMs, options.signal);
-	const result = await collectProcess(plan.command, plan.args, {
+	const result = await runProjectionProcess(plan.command, plan.args, {
 		environment: plan.environment,
 		timeoutMs,
 		signal: options.signal,
