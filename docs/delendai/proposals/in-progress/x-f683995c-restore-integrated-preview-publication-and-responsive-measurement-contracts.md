@@ -76,7 +76,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - review-implementer: mai-code-2
 
 ### S3 — Replace brittle browser waits with semantic publication and template identities
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1, S2]
 - **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
@@ -86,6 +86,8 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves an older template/render completion cannot replace the newer publication ID, canvas, Summary or measurement snapshot."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves /api/session, /api/pdf and download expose byte-identical output and unchanged byte count, duration, page metadata and previous snapshot after a stale or failed commit."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and records the exact latest recipe/studio failure state, then proves the semantic ID wait reaches a nonblank final PDF."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S4 — Reproduce the latest five failures and restore the complete integrated preview suite
 - **Status**: pending
