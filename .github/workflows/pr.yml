@@ -59,6 +59,8 @@ jobs:
         run: bun run typecheck
       - name: Workflow audit (tiered CI structure)
         run: bun tools/scripts/ci/workflows.script.ts
+      - name: CI certification unit tests
+        run: bun test tools/scripts/ci/ --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
 
