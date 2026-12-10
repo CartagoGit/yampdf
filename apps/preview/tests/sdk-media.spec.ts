@@ -27,6 +27,7 @@ import { resolveBrowserProjection } from '../src/client/projection-adapter.ui.ts
 import { SDK_LANGUAGES } from '../src/client/sdk-examples.ui.ts';
 import { sdkSourceSet } from '../src/client/sdk-files.ui.ts';
 import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { BUILTIN_TEMPLATE_IDS, BUILTIN_TEMPLATE_REGISTRY, resolveBuiltinTemplateId } from '../src/client/template-gallery.registry.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TEMPLATE_ROOT = join(HERE, '../templates');
@@ -72,6 +73,23 @@ function readTemplate(id: string): TemplateArchiveRecord {
 	expect(archive.templates).toHaveLength(1);
 	return archive.templates[0]!;
 }
+
+describe('canonical template registry', () => {
+	test('resolves all built-ins and only explicit versioned aliases', () => {
+		expect(BUILTIN_TEMPLATE_IDS).toEqual(TEMPLATE_IDS);
+		for (const templateId of TEMPLATE_IDS) {
+			const template = readTemplate(templateId);
+			const entry = BUILTIN_TEMPLATE_REGISTRY.get(templateId);
+			expect(resolveBuiltinTemplateId(template.id, 3)).toBe(templateId);
+			expect(entry?.record.templateId).toBe(templateId);
+			expect(Object.isFrozen(entry?.archive)).toBe(true);
+			expect(Object.isFrozen(entry?.archive.templates)).toBe(true);
+		}
+		expect(resolveBuiltinTemplateId('grid', 3)).toBe('catalog');
+		expect(resolveBuiltinTemplateId('grid', 2)).toBeNull();
+		expect(resolveBuiltinTemplateId('architecture', 3)).toBeNull();
+	});
+});
 
 function dataUrlBytes(value: string): Buffer {
 	const match = /^data:image\/webp;base64,([A-Za-z0-9+/=]+)$/u.exec(value);

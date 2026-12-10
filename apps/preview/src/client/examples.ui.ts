@@ -11,13 +11,14 @@ import {
 	type StyleLanguage,
 	type TemplateRecord,
 } from './template-manager.ui.ts';
-import { BUILTIN_TEMPLATE_EXAMPLES } from './template-gallery.registry.ts';
+import { BUILTIN_TEMPLATE_EXAMPLES, resolveBuiltinTemplateId } from './template-gallery.registry.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
+import { createTemplatePublicationIdentity, type PublicationIdentity } from './publication-identity.model.ts';
 
 export type { StorageAdapter, StyleLanguage } from './template-manager.ui.ts';
 export interface Example extends TemplateRecord {}
 
-export const BUILTIN_EXAMPLES: Example[] = BUILTIN_TEMPLATE_EXAMPLES as Example[];
+export const BUILTIN_EXAMPLES: Example[] = [...BUILTIN_TEMPLATE_EXAMPLES] as Example[];
 
 const KEY = 'yampdf-examples';
 const STYLE_TYPES = new Set<StyleLanguage>(['css', 'scss', 'sass', 'less']);
@@ -30,11 +31,31 @@ const TEMPLATE_REPEAT_ORDERS = new Set<NonNullable<TemplateRecord['repeatOrder']
 function validPageSize(value: unknown): value is string | [string, string] {
 	return typeof value === 'string' || (Array.isArray(value) && value.length === 2 && value.every((item) => typeof item === 'string'));
 }
-function normalizeExample(value: unknown): Example | null {
+function normalizedTemplateId(value: unknown): string | null {
+	if (typeof value !== 'string') return null;
+	const normalized = value.normalize('NFKC').trim();
+	return normalized || null;
+}
+function normalizedDataVariants(value: unknown): Example['dataVariants'] | undefined {
+	if (!value || typeof value !== 'object') return undefined;
+	const raw = value as { registry?: unknown; ids?: unknown };
+	if (typeof raw.registry !== 'string' || !Array.isArray(raw.ids)
+		|| !raw.ids.every((id) => typeof id === 'string')) return undefined;
+	return { registry: raw.registry, ids: [...raw.ids] };
+}
+function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERSION): Example | null {
 	if (!value || typeof value !== 'object') return null;
 	const raw = value as Partial<Example>;
 	if (typeof raw.html !== 'string' || typeof raw.css !== 'string' || !validPageSize(raw.size)) return null;
 	if (!raw.name || typeof raw.name.en !== 'string' || typeof raw.name.es !== 'string') return null;
+	const canonicalTemplateId = resolveBuiltinTemplateId(raw.id, archiveVersion)
+		?? resolveBuiltinTemplateId(raw.templateId, archiveVersion);
+	if (raw.builtin === true && canonicalTemplateId === null) return null;
+	const sourceRecordId = normalizedTemplateId(raw.id);
+	const recordId = raw.builtin === false
+		? sourceRecordId ?? createRecordId('user')
+		: canonicalTemplateId ?? sourceRecordId ?? createRecordId('user');
+	const templateId = canonicalTemplateId ?? normalizedTemplateId(raw.templateId) ?? recordId;
 	const name = {
 		en: raw.name.en.normalize('NFKC').trim(),
 		es: raw.name.es.normalize('NFKC').trim(),
@@ -57,13 +78,15 @@ function normalizeExample(value: unknown): Example | null {
 	const repeatCount = typeof raw.repeatCount === 'number' && Number.isInteger(raw.repeatCount) && raw.repeatCount > 0
 		? Math.min(raw.repeatCount, MAX_PREVIEW_REPEAT_COUNT)
 		: undefined;
+	const dataVariants = normalizedDataVariants(raw.dataVariants);
 	return {
-		id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('user'),
+		id: recordId,
+		templateId,
 		name,
 		html: raw.html,
 		css: raw.css,
 		styleType,
-		size: raw.size,
+		size: Array.isArray(raw.size) ? [...raw.size] as [string, string] : raw.size,
 		...(dataJson !== undefined ? { dataJson } : {}),
 		...(typeof raw.projection === 'string' ? { projection: raw.projection } : {}),
 		...(projectionRuntime ? { projectionRuntime } : {}),
@@ -72,25 +95,12 @@ function normalizeExample(value: unknown): Example | null {
 		...(repeatOrder ? { repeatOrder } : {}),
 		...(repeatCount !== undefined ? { repeatCount } : {}),
 		...(typeof raw.mediaArchive === 'string' ? { mediaArchive: raw.mediaArchive } : {}),
+		...(dataVariants ? { dataVariants } : {}),
 		builtin: false,
 	};
 }
-function templateSignature(example: Example): string {
-	return JSON.stringify([
-		example.name,
-		example.html,
-		example.css,
-		example.styleType ?? 'css',
-		example.size,
-		example.dataJson ?? '[]',
-		example.projection ?? '',
-		example.projectionRuntime ?? 'web-ts',
-		example.operation ?? 'off',
-		example.repeatEnabled ?? false,
-		example.repeatOrder ?? 'sequential',
-		example.repeatCount ?? 1,
-		example.mediaArchive ?? '',
-	]);
+function templateIdentity(example: Example): string {
+	return example.templateId ?? example.id;
 }
 
 export function loadUserExamples(storage: StorageAdapter): Example[] {
@@ -138,7 +148,11 @@ export function updateUserExample(storage: StorageAdapter, id: string, ex: Omit<
 	const user = loadUserExamples(storage);
 	const index = user.findIndex((example) => example.id === id);
 	if (index === -1) return null;
-	const updated = normalizeExample({ ...ex, id });
+	const updated = normalizeExample({
+		...ex,
+		id,
+		templateId: user[index]?.templateId ?? id,
+	});
 	if (!updated) throw new Error('Invalid YamPdf template');
 	assertUniqueRecordName([...BUILTIN_EXAMPLES, ...user], updated.name, 'template', id);
 	user[index] = updated;
@@ -162,13 +176,19 @@ export function exportUserExamples(storage: StorageAdapter): string {
 
 function parseTemplateCandidates(source: string): { candidates: unknown[]; templates: Example[] } {
 	const parsed = JSON.parse(source) as unknown;
+	const archiveVersion = parsed && !Array.isArray(parsed) && typeof parsed === 'object'
+		&& Number.isInteger((parsed as { version?: unknown }).version)
+		? (parsed as { version: number }).version
+		: TEMPLATE_ARCHIVE_VERSION;
 	const candidates = Array.isArray(parsed)
 		? parsed
 		: parsed && typeof parsed === 'object' && Array.isArray((parsed as { templates?: unknown }).templates)
 			? (parsed as { templates: unknown[] }).templates
 			: null;
 	if (!candidates) throw new Error('Invalid YamPdf template archive');
-	const templates = candidates.map(normalizeExample).filter((example): example is Example => example !== null);
+	const templates = candidates
+		.map((candidate) => normalizeExample(candidate, archiveVersion))
+		.filter((example): example is Example => example !== null);
 	if (templates.length === 0 && candidates.length > 0) throw new Error('No valid YamPdf templates found');
 	return { candidates, templates };
 }
@@ -184,25 +204,26 @@ export function importUserExamples(
 ): { imported: number; skipped: number } {
 	const { candidates, templates } = parseTemplateCandidates(source);
 	const existing = loadUserExamples(storage);
-	const signatures = new Set(existing.map(templateSignature));
+	const identities = new Set(existing.map(templateIdentity));
 	let imported = 0;
 	let skipped = candidates.length - templates.length;
 	for (const candidate of templates) {
 		candidate.builtin = false;
-		const signature = templateSignature(candidate);
-		if (signatures.has(signature)) { skipped++; continue; }
+		const identity = templateIdentity(candidate);
+		if (identities.has(identity)) { skipped++; continue; }
 		const collision = findRecordNameCollision([...BUILTIN_EXAMPLES, ...existing], candidate.name);
 		if (collision && (!options.overwrite || collision.builtin)) { skipped++; continue; }
 		if (collision) {
 			const index = existing.findIndex((record) => record.id === collision.id);
-			signatures.delete(templateSignature(existing[index]!));
+			identities.delete(templateIdentity(existing[index]!));
 			candidate.id = collision.id;
+			candidate.templateId = existing[index]?.templateId ?? identity;
 			existing[index] = candidate;
 		} else {
 			candidate.id = createRecordId('user');
 			existing.push(candidate);
 		}
-		signatures.add(signature);
+		identities.add(templateIdentity(candidate));
 		imported++;
 	}
 	storage.set(KEY, JSON.stringify(existing));
@@ -211,4 +232,11 @@ export function importUserExamples(
 
 export function allExamples(storage: StorageAdapter): Example[] {
 	return [...BUILTIN_EXAMPLES, ...loadUserExamples(storage)];
+}
+
+export function examplePublicationIdentity(
+	example: Pick<Example, 'id' | 'templateId'>,
+	publicationIndependentToken: string,
+): PublicationIdentity {
+	return createTemplatePublicationIdentity(example.templateId ?? example.id, publicationIndependentToken);
 }
