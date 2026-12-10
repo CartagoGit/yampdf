@@ -19,6 +19,30 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); }, dump: () => m };
 }
 
+const appBootstrap = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+const studioController = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
+
+describe('Preact application ownership', () => {
+	test('app entrypoint is a thin bootstrap and feature owners are checked in separately', () => {
+		expect(appBootstrap.split('\n')).toHaveLength(2);
+		expect(appBootstrap.trim()).toBe("import '../application/studio-controller.service.ts';");
+		expect(appBootstrap).not.toMatch(/fetch\(|<section|addEventListener/);
+		for (const relativePath of [
+			'../src/features/data/data-feature.service.ts',
+			'../src/features/templates/template-feature.service.ts',
+			'../src/features/summary/summary-feature.service.ts',
+			'../src/client/components/app-shell.component.tsx',
+			'../src/client/components/editor.component.tsx',
+			'../src/client/components/pdf-viewer.component.tsx',
+		]) {
+			expect(existsSync(join(import.meta.dir, relativePath))).toBe(true);
+		}
+		expect(studioController).toContain('new DataFeatureService');
+		expect(studioController).toContain('new TemplateFeatureService');
+		expect(studioController).toContain('new SummaryFeatureService');
+	});
+});
+
 describe('syntax highlighter (pure, escaped)', () => {
 	test('HTML: tags, attrs, strings, comments tokenized; output escaped', () => {
 		const out = highlightHtml('<div class="a"><!-- note --><b>x</b></div>');

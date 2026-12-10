@@ -18,7 +18,7 @@ import {
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
 
-const app = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+const app = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 let server: PreviewServer | null = null;
 afterEach(() => {
 	server?.stop();

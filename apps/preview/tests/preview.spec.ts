@@ -73,7 +73,7 @@ describe('byte size formatting', () => {
 	});
 
 	test('formats both generated PDF status paths without replacing localized status copy', () => {
-		const appSource = readFileSync(join(root, 'apps/preview/src/client/app.ui.tsx'), 'utf8');
+		const appSource = readFileSync(join(root, 'apps/preview/src/application/studio-controller.service.ts'), 'utf8');
 		expect(appSource).toContain('humanByteLength: formatByteSize(committed.generation.byteLength)');
 		expect(appSource).toContain("setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);");
 		expect(appSource).toContain("` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`");
@@ -665,7 +665,7 @@ describe('preview server (localhost only, real core)', () => {
 		}
 	}, 300000);
 	test('preloads every technology mark while flags remain native image assets', async () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const iconsText = readFileSync(join(import.meta.dir, '../src/client/icons.ui.ts'), 'utf8');
 		const dropdownText = readFileSync(join(import.meta.dir, '../src/client/dropdown.ui.ts'), 'utf8');
 		for (const source of [...Object.values(TECHNOLOGY_ICON_PATHS), LANGUAGE_FLAG_PATHS.en, LANGUAGE_FLAG_PATHS.es]) {
@@ -702,7 +702,7 @@ describe('preview server (localhost only, real core)', () => {
 		expect(js).not.toContain('unpkg.com');
 	});
 	test('Preact owns the app surfaces and Sass is the only committed style source', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const serverText = readFileSync(join(import.meta.dir, '../src/server/preview.script.ts'), 'utf8');
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		const viewText = readPreviewViewSource();
@@ -1206,7 +1206,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('visual shell uses the branded S7 workspace and reusable local SVG controls', () => {
 		const htmlText = readPreviewViewSource();
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const cssText = readFileSync(join(import.meta.dir, '../src/client/styles/style.scss'), 'utf8');
 		const shellText = readFileSync(join(import.meta.dir, '../public/index.html'), 'utf8');
 		expect(htmlText).toContain('class="app-shell"');
@@ -1349,7 +1349,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(STRINGS.serverDown.es).toContain('bun run preview');
 	});
 	test('draft edits retain and honestly label the last final measurements', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const htmlText = readPreviewViewSource();
 		const dirty = appText.slice(appText.indexOf('function markPreviewDirty'), appText.indexOf('async function renderLivePreview'));
 		expect(dirty).toContain('finalPdfReady = finalPdf !== null');
@@ -1364,7 +1364,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
 	});
 	test('app validates empty HTML before fetch and separates transport from viewer failures', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		expect(appText).toContain('friendlyError');
 		expect(appText).toContain("e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)");
 		expect(appText).toContain("t('viewerError', lang)");
@@ -1392,7 +1392,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(appText).not.toContain('templateStylePreview.textContent = css.value');
 	});
 	test('template and data managers keep Actual independent and apply imports explicitly', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const loadExample = appText.slice(appText.indexOf('function loadExample'), appText.indexOf('function templateRecordName'));
 		const templateImport = appText.slice(appText.indexOf("importTemplatesFile.addEventListener"), appText.indexOf('/* ---------- format'));
 		const dataImport = appText.slice(appText.indexOf("importDataPresetsFile.addEventListener"), appText.indexOf("mediaFile.addEventListener"));
@@ -1414,7 +1414,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dataSave).not.toContain('repeatTemplateTa.value');
 	});
 	test('SDK source sets remain truthful without mounting an integrations UI', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const sourceRegistry = readFileSync(join(import.meta.dir, '../src/client/sdk-source.registry.ts'), 'utf8');
 		const sourceFiles = readFileSync(join(import.meta.dir, '../src/client/sdk-files.ui.ts'), 'utf8');
 		expect(sourceRegistry).toContain('buildSdkSourceSet');
@@ -1473,7 +1473,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(viewerText).not.toContain('doc.destroy()');
 	});
 	test('session bootstrap and stale viewer replacements are revision-gated', () => {
-		const appText = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 		const viewer = appText.slice(appText.indexOf('function applyViewerGeometry'), appText.indexOf('function scheduleViewerCrispRender'));
 		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
 		expect(appText).toContain("fetch('/api/session', { cache: 'no-store' }");

@@ -40,7 +40,7 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
-const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dataFeature = readFileSync(join(HERE, '../src/features/data/data-feature.service.ts'), 'utf8');
 const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adapter.ui.ts'), 'utf8');
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');

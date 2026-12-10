@@ -27,7 +27,7 @@ import { readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
-const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
 const pdfview = readFileSync(join(HERE, '../src/client/pdfview.ui.ts'), 'utf8');
 const pdfViewerComponent = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');

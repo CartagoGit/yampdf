@@ -1,0 +1,2005 @@
+// YamPdf preview UI (TS per tools convention §3.1; Bun.build bundles it).
+// i18n en/es · 3 token themes · transitions · editor highlight + Prettier
+// format + examples gallery · friendly errors (never raw TypeError).
+import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
+import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
+import { formatHtml, formatStyle } from '../client/format.ui.ts';
+import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from '../client/code-diagnostics.ui.ts';
+import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
+import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
+import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfPageWindow, visiblePageNumbers, type PdfFitMode, type PdfPageBounds, type PdfPageCanvasRender } from '../client/pdfview.ui.ts';
+import { formatByteSize } from '../client/file-size.ui.ts';
+import { documentProtectionMetadata, formatRenderDuration, groupPageMeasurements } from '../client/document-metrics.ui.ts';
+import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
+import { footerHtml } from '../client/footer.ui.ts';
+import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from '../client/icons.ui.ts';
+import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
+import type { NeutralJob } from '../client/sdk-files.ui.ts';
+import { languageOptionRecords, operationOptionRecords, parseCapabilityCatalog } from '../client/capability-catalog.model.ts';
+import { DataFeatureService } from '../features/data/data-feature.service.ts';
+import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
+import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
+import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
+import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences } from '../client/media.ui.ts';
+import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
+import {
+	decodeProjectionPdf,
+	isServerProjection,
+	projectionRuntimeForSdk,
+	resolveBrowserProjection,
+	resolveJobOnlyProjection,
+	runServerProjection,
+	validateProjectionDraft,
+	validateServerProjection,
+	type ProjectionDocument,
+	type ServerProjectionPayload,
+} from '../client/projection-adapter.ui.ts';
+import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
+import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
+import { h, render } from 'preact';
+import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
+import { AppShellComponent } from '../client/components/app-shell.component.tsx';
+import { DataPresetDialog } from '../client/components/data-workspace.component.tsx';
+import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
+import { TemplateWorkspaceComponent } from '../client/components/template-workspace.component.tsx';
+import { ViewerProgressComponent } from '../client/components/viewer-progress.component.tsx';
+
+const appShellMount = document.querySelector<HTMLElement>('.app-shell');
+const exampleDialogMount = document.getElementById('exampleDialog');
+const dataDialogMount = document.getElementById('dataDialog');
+if (appShellMount) {
+	appShellMount.replaceChildren();
+	render(h(AppShellComponent, null), appShellMount);
+}
+if (exampleDialogMount) render(h(TemplateWorkspaceComponent, null), exampleDialogMount);
+if (dataDialogMount) render(h(DataPresetDialog, null), dataDialogMount);
+
+const $ = <T extends HTMLElement>(id: string): T => document.getElementById(id) as T;
+const html = $<HTMLTextAreaElement>('html');
+const css = $<HTMLTextAreaElement>('css');
+const htmlHl = $<HTMLPreElement>('htmlHl');
+const cssHl = $<HTMLPreElement>('cssHl');
+const htmlErrorMarker = $<HTMLSpanElement>('htmlErrorMarker');
+const cssErrorMarker = $<HTMLSpanElement>('cssErrorMarker');
+const htmlDiagnostic = $<HTMLParagraphElement>('htmlDiagnostic');
+const cssDiagnostic = $<HTMLParagraphElement>('cssDiagnostic');
+const styleType = $<HTMLSelectElement>('styleType');
+const formatStyleBtn = $<HTMLButtonElement>('formatCss');
+const size = $<HTMLSelectElement>('size');
+const customSizeFields = $<HTMLDivElement>('customSizeFields');
+const customSizeWidth = $<HTMLInputElement>('customSizeWidth');
+const customSizeHeight = $<HTMLInputElement>('customSizeHeight');
+const customSizeUnit = $<HTMLSelectElement>('customSizeUnit');
+const renderBtn = $<HTMLButtonElement>('render');
+const renderLabel = $<HTMLSpanElement>('renderLabel');
+const status = $<HTMLParagraphElement>('status');
+const formatState = $<HTMLSpanElement>('formatState');
+const pagesEl = $<HTMLDivElement>('pages');
+const frameEmpty = $<HTMLDivElement>('frameEmpty');
+const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
+const measurementState = $<HTMLParagraphElement>('measurementState');
+const langSel = $<HTMLSelectElement>('lang');
+const themeSel = $<HTMLSelectElement>('theme');
+const examplesSel = $<HTMLSelectElement>('examples');
+const templateDirtyBadge = $<HTMLElement>('templateDirtyBadge');
+const viewerEl = $<HTMLDivElement>('viewer');
+const viewerProgressMount = document.createElement('span');
+viewerProgressMount.id = 'viewerProgressMount';
+viewerProgressMount.className = 'viewer-progress-mount';
+viewerEl.parentElement!.append(viewerProgressMount);
+const resultPanel = document.querySelector('.result-panel') as HTMLElement;
+const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
+const zoomInBtn = $<HTMLButtonElement>('zoomIn');
+const fitBtn = $<HTMLButtonElement>('fitWidth');
+const fitPageHeightBtn = $<HTMLButtonElement>('fitPageHeight');
+const fitAllPagesBtn = $<HTMLButtonElement>('fitAllPages');
+const resetViewBtn = $<HTMLButtonElement>('resetView');
+const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
+const zoomLevel = $<HTMLInputElement>('zoomLevel');
+const pageJump = $<HTMLInputElement>('pageJump');
+const pageJumpTotal = $<HTMLOutputElement>('pageJumpTotal');
+const pageCount = $<HTMLSpanElement>('pageCount');
+const openPdf = $<HTMLAnchorElement>('openPdf');
+const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
+const appFooter = $<HTMLElement>('appFooter');
+const livePreview = $<HTMLInputElement>('livePreview');
+const sdkLangSel = $<HTMLSelectElement>('sdkLang');
+const operationType = $<HTMLSelectElement>('operationType');
+const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
+const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
+let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
+
+const storage: StorageAdapter = {
+	get: (k) => localStorage.getItem(k),
+	set: (k, v) => localStorage.setItem(k, v),
+};
+
+interface PdfSessionInfo {
+	readonly pages: number;
+	readonly boxesMm: { readonly w: number; readonly h: number }[];
+	readonly encrypted: boolean;
+}
+
+interface SessionGeneration {
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly finalPageCount: number;
+	readonly publicationId: string;
+	readonly templateId: string | null;
+	readonly applicationIntentId: string | null;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
+}
+
+interface CommittedPublicationSnapshot {
+	readonly publicationIdentity: PublicationIdentity;
+	readonly publicationId: string;
+	readonly generationRevision: number;
+	readonly pdf: ArrayBuffer;
+	readonly byteLength: number;
+	readonly info: PdfSessionInfo;
+	readonly job: Record<string, unknown>;
+	readonly generation: SessionGeneration;
+}
+
+function publicationIntentToken(): string {
+	return globalThis.crypto?.randomUUID?.() ?? `preview-${Date.now().toString(36)}-${Math.random().toString(36).slice(2)}`;
+}
+function samePublicationIdentity(left: PublicationIdentity, right: PublicationIdentity): boolean {
+	return left.templateId === right.templateId
+		&& left.applicationIntentId === right.applicationIntentId
+		&& left.publicationIndependentToken === right.publicationIndependentToken;
+}
+let expectedPublicationIdentity = createNeutralPublicationIdentity(publicationIntentToken());
+function setExpectedPublicationIdentity(identity: PublicationIdentity): void {
+	expectedPublicationIdentity = identity;
+	document.documentElement.dataset.expectedTemplateId = identity.templateId ?? '';
+	document.documentElement.dataset.expectedTemplateApplicationId = identity.applicationIntentId ?? '';
+	document.documentElement.dataset.expectedPublicationToken = identity.publicationIndependentToken;
+}
+setExpectedPublicationIdentity(expectedPublicationIdentity);
+
+let lang: Lang = (localStorage.getItem('yampdf-lang') as Lang) || (navigator.language.startsWith('es') ? 'es' : 'en');
+if (!LANGS.includes(lang)) lang = 'en';
+let theme = localStorage.getItem('yampdf-theme') || 'brand';
+if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
+let lastMeasures: PdfSessionInfo | null = null;
+let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
+let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
+let lastHtmlDiagnostic: SourceDiagnostic | null = null;
+let lastCssDiagnostic: SourceDiagnostic | null = null;
+// Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
+let lastPdf: ArrayBuffer | null = null;
+let pdfPublicationId = '';
+let pdfDocumentRevision = 0;
+let viewerRenderRevision = 0;
+let displayedPageBounds: PdfPageBounds[] = [];
+let viewerCrispTimer: ReturnType<typeof setTimeout> | null = null;
+let viewerWindowTimer: ReturnType<typeof setTimeout> | null = null;
+let viewerRasterController: AbortController | null = null;
+let zoom = 1;
+let fitMode: PdfFitMode = 'width';
+let activePage = 1;
+let viewerScrollFrame = 0;
+let viewerFocusScrollInFlight = false;
+let finalPdf: ArrayBuffer | null = null;
+let committedPublicationSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
+let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
+let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
+let autoPreviewController: AbortController | null = null;
+let autoPreviewRevision = 0;
+let finalRenderController: AbortController | null = null;
+let projectionRenderController: AbortController | null = null;
+let finalPdfReady = false;
+let measurementsCurrent = false;
+let lastPageCount = 0;
+let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
+const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
+const ZOOM_MIN = PDF_ZOOM_MIN, ZOOM_MAX = PDF_ZOOM_MAX;
+const LIVE_PREVIEW_DELAY_MS = 1000;
+const VIEWER_CRISP_DELAY_MS = 140;
+const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
+
+// Custom accessible dropdowns over the native selects (values/listeners stay).
+const dds: Dropdown[] = [];
+function syncDropdowns(): void { for (const d of dds) d.refresh(); }
+function mountIcons(): void {
+	document.querySelectorAll<HTMLElement>('[data-ui-icon]').forEach((slot) => {
+		const name = slot.dataset.uiIcon as UiIconName | undefined;
+		if (name) slot.innerHTML = uiIcon(name);
+	});
+	mountTechnologyIcons();
+}
+function wireFoldouts(): void {
+	document.querySelectorAll<HTMLElement>('[data-foldout]').forEach((foldout) => {
+		const button = foldout.querySelector<HTMLButtonElement>('[data-foldout-toggle]');
+		const contentId = button?.getAttribute('aria-controls');
+		const content = contentId ? document.getElementById(contentId) : null;
+		if (!button || !content) return;
+		const sync = (): void => {
+			const open = foldout.classList.contains('is-open');
+			button.setAttribute('aria-expanded', String(open));
+			content.setAttribute('aria-hidden', String(!open));
+			content.inert = !open;
+		};
+		button.addEventListener('click', () => {
+			foldout.classList.toggle('is-open');
+			sync();
+		});
+		sync();
+	});
+}
+function renderCodeState(): void {
+	const footerStatusMount = document.getElementById('footerStatusMount');
+	if (footerStatusMount) {
+		render(h(FooterStatusComponent, { kind: lastCodeState.kind, label: t(lastCodeState.key, lang) }), footerStatusMount);
+	}
+	render(h(ViewerProgressComponent, { kind: lastCodeState.kind }), viewerProgressMount);
+}
+function renderAppFooter(): void {
+	appFooter.innerHTML = footerHtml(lang);
+	const sessionStatus = appFooter.querySelector<HTMLElement>('.f-session-status');
+	const footerStatusMount = document.createElement('span');
+	footerStatusMount.id = 'footerStatusMount';
+	footerStatusMount.className = 'footer-status-mount';
+	sessionStatus?.append(footerStatusMount);
+	renderCodeState();
+}
+function setCodeState(key: StringKey, kind: typeof lastCodeState.kind): void {
+	lastCodeState = { key, kind };
+	renderCodeState();
+}
+
+function operationFieldText(operation: CompiledCapabilityCatalog['operations'][number]): string {
+	const required = operation.requiredFields.filter((field) => field !== 'contractVersion' && field !== 'operation');
+	const optional = operation.optionalFields;
+	return `${t('operationRequiredFields', lang)}: ${required.join(', ') || '—'} · ${t('operationOptionalFields', lang)}: ${optional.join(', ') || '—'}`;
+}
+
+function selectCapabilityOperation(operationId: string, persist = true): void {
+	if (!installedCapabilityCatalog) return;
+	const operation = installedCapabilityCatalog.operations.find((candidate) => candidate.id === operationId);
+	if (!operation) return;
+	operationType.value = operation.id;
+	const capabilitySummary = operationFieldText(operation);
+	operationCapabilitySummary.textContent = capabilitySummary;
+	operationType.title = capabilitySummary;
+	document.documentElement.dataset.selectedOperation = operation.id;
+	if (persist) localStorage.setItem('yampdf-operation', operation.id);
+	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
+		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
+	}
+}
+
+function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
+	if (transport === 'local-http') return t('sdkBrowserGroup', lang);
+	if (transport === 'c-abi') return t('sdkAbiGroup', lang);
+	return t('sdkBackendGroup', lang);
+}
+
+function capabilityLanguageIcon(languageId: string): string | null {
+	const base = languageId.replace(/^web-/u, '');
+	const icons: Record<string, string> = {
+		ts: '/assets/preview/icons/typescript.svg',
+		js: '/assets/preview/icons/javascript.svg',
+		php: '/assets/preview/icons/php.svg',
+		python: '/assets/preview/icons/python.svg',
+		c: '/assets/preview/icons/c.svg',
+	};
+	return icons[base] ?? null;
+}
+
+function populateCapabilityLanguages(
+	select: HTMLSelectElement,
+	catalog: CompiledCapabilityCatalog,
+	backendGroupId: string,
+	browserGroupId: string,
+): void {
+	const selected = select.value;
+	const backend = document.createElement('optgroup');
+	backend.id = backendGroupId;
+	backend.label = t('sdkBackendGroup', lang);
+	const browser = document.createElement('optgroup');
+	browser.id = browserGroupId;
+	browser.label = t('sdkBrowserGroup', lang);
+	const abi = document.createElement('optgroup');
+	abi.label = t('sdkAbiGroup', lang);
+	for (const language of languageOptionRecords(catalog)) {
+		const option = document.createElement('option');
+		option.value = language.id;
+		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
+		const iconSrc = capabilityLanguageIcon(language.id);
+		if (iconSrc) option.dataset.iconSrc = iconSrc;
+		if (language.transport === 'local-http') browser.append(option);
+		else if (language.transport === 'c-abi') abi.append(option);
+		else backend.append(option);
+	}
+	select.replaceChildren(backend, abi, browser);
+	select.disabled = catalog.languages.length === 0;
+	select.value = catalog.languages.some((language) => language.id === selected) ? selected : catalog.languages[0]?.id ?? '';
+}
+
+function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {
+	operationType.replaceChildren();
+	templateOperationGroups.replaceChildren();
+	const groups = new Map<string, HTMLOptGroupElement>();
+	for (const record of operationOptionRecords(catalog)) {
+		let group = groups.get(record.operation.group);
+		if (!group) {
+			group = document.createElement('optgroup');
+			group.label = record.operation.group;
+			groups.set(record.operation.group, group);
+			operationType.append(group);
+		}
+		const option = document.createElement('option');
+		option.value = record.operation.id;
+		option.textContent = record.operation.title;
+		option.dataset.group = record.operation.group;
+		group.append(option);
+		const button = document.createElement('button');
+		button.type = 'button';
+		button.className = 'template-operations__chip';
+		button.dataset.operationId = record.operation.id;
+		button.textContent = record.operation.title;
+		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));
+		templateOperationGroups.append(button);
+	}
+	operationType.disabled = catalog.operations.length === 0;
+	const stored = localStorage.getItem('yampdf-operation');
+	selectCapabilityOperation(catalog.operations.some((operation) => operation.id === stored) ? stored! : 'render', false);
+}
+
+async function installPreviewCapabilities(): Promise<void> {
+	try {
+		const response = await fetch('/api/capabilities', { cache: 'no-store' });
+		if (!response.ok) throw new Error(`capabilities ${response.status}`);
+		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
+		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
+		populateCapabilityOperations(installedCapabilityCatalog);
+	} catch (error) {
+		console.error('[preview capabilities]', error);
+		operationType.disabled = true;
+		operationCapabilitySummary.textContent = t('operationUnavailable', lang);
+	}
+}
+/* ---------- i18n / theme ---------- */
+function applyI18n(): void {
+	document.documentElement.lang = lang;
+	document.querySelectorAll('[data-i18n]').forEach((el) => {
+		const key = el.getAttribute('data-i18n') as StringKey;
+		if (key in STRINGS) el.textContent = t(key, lang);
+	});
+	document.querySelectorAll('[data-i18n-title]').forEach((el) => {
+		const key = el.getAttribute('data-i18n-title') as StringKey;
+		if (key in STRINGS) el.setAttribute('title', t(key, lang));
+	});
+	document.querySelectorAll('[data-i18n-aria-label]').forEach((el) => {
+		const key = el.getAttribute('data-i18n-aria-label') as StringKey;
+		if (key in STRINGS) el.setAttribute('aria-label', t(key, lang));
+	});
+	$<HTMLOptGroupElement>('sdkBackendGroup').label = t('sdkBackendGroup', lang);
+	$<HTMLOptGroupElement>('sdkBrowserGroup').label = t('sdkBrowserGroup', lang);
+	$<HTMLOptGroupElement>('summaryBackendGroup').label = t('sdkBackendGroup', lang);
+	$<HTMLOptGroupElement>('summaryBrowserGroup').label = t('sdkBrowserGroup', lang);
+	document.title = t('title', lang);
+	renderMeasures();
+	renderPageSummary();
+	renderStatus();
+	renderFormatState();
+	renderSourceDiagnostics();
+	renderProjectionDiagnostics();
+	templateFeature.fillExamples();
+	dataFeature.fillDataPresets();
+	summaryFeature.render();
+	if (installedCapabilityCatalog) selectCapabilityOperation(operationType.value, false);
+	if (templateFeature.isDialogOpen) templateFeature.renderTemplateManager();
+	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
+	syncDropdowns();
+	renderAppFooter();
+	void health();
+}
+function applyTheme(animate = false): void {
+	const root = document.documentElement;
+	if (themeTransitionTimer) clearTimeout(themeTransitionTimer);
+	if (animate) root.setAttribute('data-theme-transition', '1');
+	root.setAttribute('data-theme', theme);
+	themeSel.value = theme;
+	if (animate) {
+		themeTransitionTimer = setTimeout(() => {
+			root.removeAttribute('data-theme-transition');
+			themeTransitionTimer = null;
+		}, 460);
+	}
+}
+function renderStatus(): void {
+	status.textContent = t(lastStatus.key, lang) + lastStatus.suffix;
+	status.className = `status ${lastStatus.kind}`.trim();
+}
+function setStatus(key: StringKey, kind: '' | 'ok' | 'error' | 'busy' = '', suffix = ''): void {
+	lastStatus = { key, kind, suffix };
+	renderStatus();
+}
+function renderFormatState(): void {
+	formatState.hidden = lastFormatState === null;
+	if (!lastFormatState) return;
+	formatState.textContent = t(lastFormatState.key, lang);
+	formatState.className = `format-state ${lastFormatState.kind}`;
+}
+function setFormatState(key: StringKey | null, kind: 'ok' | 'error' | 'busy' = 'ok'): void {
+	lastFormatState = key ? { key, kind } : null;
+	renderFormatState();
+}
+/** Human, actionable errors — transport failures do not masquerade as viewer failures. */
+function friendlyError(e: unknown): string {
+	const message = String((e as Error).message ?? e).trim();
+	if (e instanceof TypeError && /fetch|network|connection|load failed/i.test(message)) return t('serverDown', lang);
+	if (e instanceof TypeError) return `${t('viewerError', lang)} ${message}`.trim().slice(0, 220);
+	return message.slice(0, 220);
+}
+
+langSel.value = lang;
+langSel.addEventListener('change', () => {
+	lang = langSel.value as Lang;
+	localStorage.setItem('yampdf-lang', lang);
+	applyI18n();
+});
+themeSel.addEventListener('change', () => {
+	theme = themeSel.value;
+	localStorage.setItem('yampdf-theme', theme);
+	applyTheme(true);
+	syncDropdowns();
+});
+
+/* ---------- editor highlight overlay ---------- */
+function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string): void {
+	pre.innerHTML = fn(ta.value) + '\n';
+	pre.scrollTop = ta.scrollTop;
+	pre.scrollLeft = ta.scrollLeft;
+}
+type DiagnosticLabelKey = 'htmlDiagnosticLabel' | 'styleDiagnosticLabel' | 'dataDiagnosticLabel' | 'projectionDiagnosticLabel';
+
+function diagnosticText(label: DiagnosticLabelKey, diagnostic: SourceDiagnostic): string {
+	const location = diagnostic.line
+		? ` · ${t('diagnosticLine', lang)} ${diagnostic.line}${diagnostic.column ? `, ${t('diagnosticColumn', lang)} ${diagnostic.column}` : ''}`
+		: '';
+	return `${t(label, lang)}${location}: ${diagnostic.message}`;
+}
+
+function positionEditorMarker(input: HTMLTextAreaElement, marker: HTMLSpanElement, diagnostic: SourceDiagnostic | null): void {
+	if (!diagnostic) { marker.hidden = true; return; }
+	const style = getComputedStyle(input);
+	const lineHeight = Number.parseFloat(style.lineHeight) || 19;
+	const paddingTop = Number.parseFloat(style.paddingTop) || 0;
+	marker.style.setProperty('--diagnostic-top', `${paddingTop + Math.max(0, (diagnostic.line ?? 1) - 1) * lineHeight - input.scrollTop}px`);
+	marker.hidden = false;
+}
+
+function renderEditorDiagnostic(
+	input: HTMLTextAreaElement,
+	marker: HTMLSpanElement,
+	message: HTMLParagraphElement | null,
+	label: DiagnosticLabelKey,
+	diagnostic: SourceDiagnostic | null,
+): void {
+	const invalid = diagnostic !== null;
+	input.setAttribute('aria-invalid', String(invalid));
+	input.closest('.editor')?.classList.toggle('has-error', invalid);
+	positionEditorMarker(input, marker, diagnostic);
+	if (diagnostic) {
+		if (message) {
+			message.hidden = false;
+			message.textContent = diagnosticText(label, diagnostic);
+			input.setAttribute('aria-describedby', message.id);
+		} else {
+			input.removeAttribute('aria-describedby');
+		}
+	} else {
+		if (message) message.hidden = true;
+		input.removeAttribute('aria-describedby');
+	}
+}
+
+function wireEditor(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => string, live = true): void {
+	const update = () => syncHighlight(ta, pre, fn);
+	ta.addEventListener('input', () => {
+		update();
+		if (live) markPreviewDirty();
+	});
+	ta.addEventListener('scroll', () => { pre.scrollTop = ta.scrollTop; pre.scrollLeft = ta.scrollLeft; });
+	ta.addEventListener('keydown', (ev) => {
+		if (ev.key === 'Tab') {
+			ev.preventDefault();
+			const s = ta.selectionStart;
+			ta.setRangeText('  ', s, ta.selectionEnd, 'end');
+			update();
+			if (live) markPreviewDirty();
+		}
+	});
+	update();
+}
+
+let sourceDiagnosticTimer: ReturnType<typeof setTimeout> | null = null;
+let sourceDiagnosticRevision = 0;
+const SOURCE_DIAGNOSTIC_DELAY_MS = 450;
+
+function renderSourceDiagnostics(): void {
+	renderEditorDiagnostic(html, htmlErrorMarker, htmlDiagnostic, 'htmlDiagnosticLabel', lastHtmlDiagnostic);
+	renderEditorDiagnostic(css, cssErrorMarker, cssDiagnostic, 'styleDiagnosticLabel', lastCssDiagnostic);
+}
+
+async function runSourceDiagnostics(): Promise<void> {
+	const revision = ++sourceDiagnosticRevision;
+	const htmlSource = html.value;
+	const styleSource = css.value;
+	const styleLanguage = styleType.value as StyleLanguage;
+	const [htmlResult, styleResult] = await Promise.all([
+		validateHtmlSource(htmlSource),
+		validateStyleSource(styleSource, styleLanguage),
+	]);
+	if (revision !== sourceDiagnosticRevision) return;
+	lastHtmlDiagnostic = htmlResult;
+	lastCssDiagnostic = styleResult;
+	renderSourceDiagnostics();
+}
+
+function scheduleSourceDiagnostics(): void {
+	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
+	sourceDiagnosticRevision++;
+	sourceDiagnosticTimer = setTimeout(() => {
+		sourceDiagnosticTimer = null;
+		void runSourceDiagnostics();
+	}, SOURCE_DIAGNOSTIC_DELAY_MS);
+}
+
+/* ---------- format (real Prettier) ---------- */
+async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => Promise<string>, hl: (s: string) => string): Promise<void> {
+	setFormatState('formatting', 'busy');
+	try {
+		ta.value = await fn(ta.value);
+		syncHighlight(ta, pre, hl);
+		markPreviewDirty();
+		setFormatState('formatted', 'ok');
+	} catch {
+		setFormatState('formatError', 'error');
+	}
+}
+$<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
+$<HTMLButtonElement>('formatCss').addEventListener('click', () => void runFormat(css, cssHl, (source) => formatStyle(source, styleType.value as StyleLanguage), highlightCss));
+styleType.addEventListener('change', () => {
+	formatStyleBtn.disabled = styleType.value === 'sass';
+	syncHighlight(css, cssHl, highlightCss);
+	scheduleSourceDiagnostics();
+	markPreviewDirty();
+});
+
+/* ---------- health ---------- */
+async function health(): Promise<void> {
+	const healthEl = document.getElementById('health');
+	const healthText = document.getElementById('healthText');
+	if (!healthEl || !healthText) return;
+	try {
+		const r = await fetch('/api/health');
+		const j = await r.json() as { engine: { available: boolean; version: string | null } };
+		healthEl.className = 'health up';
+		healthText.textContent = `${t('engine', lang)}: ${j.engine.available ? `${j.engine.version ?? ''} ${t('available', lang)}` : t('unavailable', lang)}`;
+	} catch {
+		healthEl.className = 'health down';
+		healthText.textContent = t('serverDown', lang).split('.')[0]!;
+	}
+}
+setInterval(() => void health(), 10000);
+
+/* ---------- render ---------- */
+function applyPageSize(value: PageSize): void {
+	const state = pageSizeControlState(value);
+	size.value = state.selection;
+	customSizeWidth.value = state.width;
+	customSizeHeight.value = state.height;
+	customSizeUnit.value = state.unit;
+	syncSizeVisibility();
+	syncDropdowns();
+}
+function syncSizeVisibility(): void {
+	customSizeFields.hidden = size.value !== 'custom';
+}
+function sizeValue(): PageSize | null {
+	syncDropdowns(); // programmatic size.value writes (examples) reach the styled button
+	const resolved = resolvePageSize(
+		size.value,
+		customSizeWidth.value,
+		customSizeHeight.value,
+		customSizeUnit.value as PageSizeUnit,
+	);
+	return resolved === '100x50' ? ['100mm', '50mm'] : resolved;
+}
+function renderMeasures(): void {
+	if (!lastMeasures) {
+		measurementState.hidden = true;
+		measures.replaceChildren();
+		return;
+	}
+	const j = lastMeasures;
+	measurementState.hidden = false;
+	measurementState.textContent = t(measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal', lang);
+	const grouped = groupPageMeasurements(j.boxesMm);
+	const rows: [string, string][] = [['pages', String(j.pages)]];
+	for (const range of grouped.ranges) {
+		const pageLabel = range.firstPage === range.lastPage
+			? `${t('pageSingular', lang)} ${range.firstPage}`
+			: `${t('pageRange', lang)} ${range.firstPage}-${range.lastPage}`;
+		rows.push([pageLabel, `${range.widthMm.toFixed(2)} × ${range.heightMm.toFixed(2)} mm${range.rotationDegrees ? ` · ${range.rotationDegrees}°` : ''}`]);
+	}
+	const protection = documentProtectionMetadata(j.encrypted);
+	rows.push([t(protection.labelKey, lang), `${t(protection.explanationKey, lang)}`]);
+	measures.innerHTML = rows.map(([key, value]) => {
+		const label = key in STRINGS ? t(key as StringKey, lang) : key;
+		return `<tr><th>${label}</th><td>${value}</td></tr>`;
+	}).join('');
+}
+/* ---------- repeat playground + independent data/media manager ---------- */
+const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
+const repeatOrderSequential = $<HTMLInputElement>('repeatOrderSequential');
+const repeatOrderInterleaved = $<HTMLInputElement>('repeatOrderInterleaved');
+const repeatCountInput = $<HTMLInputElement>('repeatCount');
+const repeatDataTa = $<HTMLTextAreaElement>('repeatData');
+const repeatDataHl = $<HTMLPreElement>('repeatDataHl');
+const repeatTemplateTa = $<HTMLTextAreaElement>('repeatTemplate');
+const repeatTemplateHl = $<HTMLPreElement>('repeatTemplateHl');
+const repeatDataErrorMarker = $<HTMLSpanElement>('repeatDataErrorMarker');
+const repeatTemplateErrorMarker = $<HTMLSpanElement>('repeatTemplateErrorMarker');
+const projectionValidation = $<HTMLParagraphElement>('projectionValidation');
+const runProjectionBtn = $<HTMLButtonElement>('runProjection');
+const dataEditorTa = $<HTMLTextAreaElement>('dataEditorJson');
+const dataEditorHl = $<HTMLPreElement>('dataEditorJsonHl');
+const dataCallbackTa = $<HTMLTextAreaElement>('dataEditorCallback');
+const dataCallbackHl = $<HTMLPreElement>('dataEditorCallbackHl');
+const repeatPresetSel = $<HTMLSelectElement>('repeatPreset');
+const countField = $<HTMLLabelElement>('countField');
+const dataFields = $<HTMLDivElement>('dataFields');
+let dataFeature: DataFeatureService;
+
+function documentStatePatch(): DocumentStatePatch {
+	const resolvedSize = sizeValue();
+	const repeat = migrateRepeatState({
+		repeatEnabled: repeatEnabledInput.checked,
+		repeatCount: Number(repeatCountInput.value),
+		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+	});
+	return {
+		html: html.value,
+		css: css.value,
+		styleType: styleType.value as DocumentStyleType,
+		size: resolvedSize ?? 'A4',
+		pageSizeValid: resolvedSize !== null,
+		dataJson: repeatDataTa.value,
+		projection: repeatTemplateTa.value,
+		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
+		templateId: examplesSel.value || null,
+		dataPresetId: repeatPresetSel.value !== 'custom' ? repeatPresetSel.value : null,
+		mediaArchive: dataFeature?.mediaArchive ?? '',
+		...repeat,
+		livePreview: livePreview.checked,
+	};
+}
+
+const documentState = new DocumentStateStore(documentStatePatch());
+dataFeature = new DataFeatureService({
+	documentState,
+	storage,
+	language: () => lang,
+	documentStatePatch,
+	syncDropdowns,
+	syncHighlight,
+	scheduleProjectionValidation,
+	markPreviewDirty,
+	setStatus,
+	downloadSource,
+});
+const templateFeature = new TemplateFeatureService({
+	documentState,
+	storage,
+	dataFeature,
+	language: () => lang,
+	publicationIntentToken,
+	documentStatePatch,
+	syncDocumentState,
+	syncDropdowns,
+	syncHighlight,
+	syncRepeatVisibility,
+	syncSizeVisibility,
+	scheduleSourceDiagnostics,
+	scheduleProjectionValidation,
+	markPreviewDirty,
+	cancelPendingFinalRender,
+	applyPageSize,
+	sizeValue,
+	renderTemplateIdentity,
+	setExpectedPublicationIdentity,
+	renderFinalDocument,
+	setStatus,
+});
+const summaryFeature = new SummaryFeatureService({
+	documentState,
+	language: () => lang,
+	downloadSource,
+});
+
+function currentDataProjectionEnabled(): boolean {
+	return repeatDataTa.value.trim().length > 0 && repeatTemplateTa.value.trim().length > 0;
+}
+
+function currentRepeatMode(): 'off' | 'count' | 'data' {
+	syncDocumentState();
+	return repeatModeForState(documentState.read());
+}
+
+function renderTemplateIdentity(): void {
+	const dirty = examplesSel.value.length > 0 && documentState.templateDirty;
+	templateDirtyBadge.hidden = !dirty;
+	templateDirtyBadge.title = t('templateDirtyTooltip', lang);
+	templateDirtyBadge.setAttribute('aria-label', t('templateDirtyTooltip', lang));
+	examplesSel.closest('.dd')?.classList.toggle('is-dirty', dirty);
+}
+
+function syncDocumentState(): void {
+	documentState.update(documentStatePatch());
+	renderTemplateIdentity();
+}
+
+let projectionValidationTimer: ReturnType<typeof setTimeout> | null = null;
+let projectionValidationController: AbortController | null = null;
+let projectionValidationRevision = 0;
+let lastRepeatDataDiagnostic: SourceDiagnostic | null = null;
+let lastRepeatTemplateDiagnostic: SourceDiagnostic | null = null;
+const PROJECTION_VALIDATION_DELAY_MS = 550;
+
+function cancelProjectionValidation(): void {
+	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
+	projectionValidationTimer = null;
+	projectionValidationController?.abort();
+	projectionValidationController = null;
+	projectionValidationRevision++;
+}
+
+function setProjectionValidation(kind: 'pending' | 'valid' | 'error', text: string): void {
+	projectionValidation.className = `projection-validation ${kind === 'pending' ? '' : kind}`.trim();
+	projectionValidation.textContent = text;
+}
+
+function renderProjectionDiagnostics(): void {
+	renderEditorDiagnostic(repeatDataTa, repeatDataErrorMarker, null, 'dataDiagnosticLabel', lastRepeatDataDiagnostic);
+	renderEditorDiagnostic(repeatTemplateTa, repeatTemplateErrorMarker, null, 'projectionDiagnosticLabel', lastRepeatTemplateDiagnostic);
+	if (lastRepeatDataDiagnostic) repeatDataTa.setAttribute('aria-describedby', 'projectionValidation');
+	if (lastRepeatTemplateDiagnostic) repeatTemplateTa.setAttribute('aria-describedby', 'projectionValidation');
+}
+
+function clearProjectionDiagnostics(): void {
+	lastRepeatDataDiagnostic = null;
+	lastRepeatTemplateDiagnostic = null;
+	renderProjectionDiagnostics();
+}
+
+function scheduleProjectionValidation(dirty = true): void {
+	syncDocumentState();
+	dataFeature.renderDataSummary();
+	cancelPendingFinalRender();
+	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
+	projectionValidationController?.abort();
+	const revision = ++projectionValidationRevision;
+	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+	cancelAutoPreview();
+	runProjectionBtn.hidden = true;
+	clearProjectionDiagnostics();
+	setCodeState('previewWaiting', 'idle');
+	setProjectionValidation('pending', t('projectionValidationPending', lang));
+	projectionValidationTimer = setTimeout(() => void (async () => {
+		if (revision !== projectionValidationRevision) return;
+		const result = validateProjectionDraft(runtime, repeatDataTa.value, repeatTemplateTa.value);
+		if (!result.ok) {
+			if (result.reason === 'invalid-data') {
+				lastRepeatDataDiagnostic = sourceDiagnosticFromError(repeatDataTa.value, new Error(result.message));
+				setProjectionValidation('error', diagnosticText('dataDiagnosticLabel', lastRepeatDataDiagnostic));
+			} else {
+				lastRepeatTemplateDiagnostic = sourceDiagnosticFromError(repeatTemplateTa.value, new Error(result.message));
+				setProjectionValidation('error', diagnosticText('projectionDiagnosticLabel', lastRepeatTemplateDiagnostic));
+			}
+			renderProjectionDiagnostics();
+			runProjectionBtn.hidden = true;
+			setCodeState('previewBlocked', 'error');
+			return;
+		}
+		if (isServerProjection(runtime)) {
+			projectionValidationController = new AbortController();
+			try {
+				await validateServerProjection(runtime, repeatTemplateTa.value, projectionValidationController.signal);
+			} catch (error) {
+				if (error instanceof DOMException && error.name === 'AbortError') return;
+				lastRepeatTemplateDiagnostic = sourceDiagnosticFromError(repeatTemplateTa.value, error);
+				setProjectionValidation('error', diagnosticText('projectionDiagnosticLabel', lastRepeatTemplateDiagnostic));
+				renderProjectionDiagnostics();
+				runProjectionBtn.hidden = true;
+				setCodeState('previewBlocked', 'error');
+				return;
+			}
+			if (revision !== projectionValidationRevision) return;
+			setProjectionValidation('valid', t('projectionServerRunRequired', lang));
+			runProjectionBtn.hidden = false;
+			setCodeState('previewIdle', 'idle');
+			return;
+		}
+		clearProjectionDiagnostics();
+		runProjectionBtn.hidden = true;
+		setProjectionValidation('valid', t('projectionValidationValid', lang));
+		if (dirty && currentRepeatMode() === 'data') markPreviewDirty();
+	})(), PROJECTION_VALIDATION_DELAY_MS);
+}
+
+function syncRepeatVisibility(): void {
+	syncDocumentState();
+	countField.hidden = !repeatEnabledInput.checked || currentDataProjectionEnabled();
+	dataFields.hidden = false;
+	dataFeature.renderDataSummary();
+}
+
+function downloadSource(source: string, filename: string, mimeType: string): void {
+	const url = URL.createObjectURL(new Blob([source], { type: mimeType }));
+	const anchor = document.createElement('a');
+	anchor.href = url;
+	anchor.download = filename;
+	anchor.click();
+	setTimeout(() => URL.revokeObjectURL(url), 0);
+}
+
+function isNeutralJob(value: unknown): value is NeutralJob {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+	return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
+}
+
+repeatEnabledInput.addEventListener('change', () => {
+	syncRepeatVisibility();
+	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
+	else markPreviewDirty();
+});
+for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
+	control.addEventListener('change', markPreviewDirty);
+}
+repeatDataTa.addEventListener('input', () => scheduleProjectionValidation());
+repeatTemplateTa.addEventListener('input', () => scheduleProjectionValidation());
+size.addEventListener('change', () => {
+	syncSizeVisibility();
+	markPreviewDirty();
+});
+customSizeWidth.addEventListener('input', markPreviewDirty);
+customSizeHeight.addEventListener('input', markPreviewDirty);
+customSizeUnit.addEventListener('change', markPreviewDirty);
+repeatCountInput.addEventListener('input', markPreviewDirty);
+sdkLangSel.addEventListener('change', () => {
+	syncDocumentState();
+	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
+	else markPreviewDirty();
+});
+runProjectionBtn.addEventListener('click', () => void executeProjectionDraft());
+livePreview.addEventListener('change', () => {
+	localStorage.setItem('yampdf-live-preview', livePreview.checked ? '1' : '0');
+	syncDocumentState();
+	scheduleLivePreview();
+});
+
+type RepeatDoc = ProjectionDocument;
+async function resolveStyle(type: string, content: string, notify: boolean): Promise<{ type: string; content: string } | null> {
+	try {
+		if (type === 'css' || type === 'scss' || type === 'sass' || type === 'less') {
+			const resolved = await compilePreviewStyle(type, content);
+			return resolved.content === undefined
+				? resolved
+				: { ...resolved, content: resolveMediaSourceReferences(resolved.content, dataFeature.mediaAssets) };
+		}
+		return { type, content };
+	} catch (error) {
+		if (notify) setStatus('styleCompileError', 'error', `: ${String((error as Error).message ?? error).slice(0, 180)}`);
+		return null;
+	}
+}
+async function resolveDocumentStyles(document: RepeatDoc, notify: boolean): Promise<RepeatDoc | null> {
+	const withHtml = document.html === undefined
+		? document
+		: { ...document, html: resolveMediaSourceReferences(document.html, dataFeature.mediaAssets) };
+	if (!document.styles) return withHtml;
+	const styles: { type: string; content?: string; file?: string }[] = [];
+	for (const style of document.styles) {
+		if (style.type === 'less') {
+			if (style.content === undefined) {
+				if (notify) setStatus('styleCompileError', 'error');
+				return null;
+			}
+			const resolved = await resolveStyle('less', style.content, notify);
+			if (!resolved) return null;
+			styles.push(resolved);
+		} else {
+			styles.push(style);
+		}
+	}
+	return { ...withHtml, styles };
+}
+
+function projectionAssetMap(): Record<string, string> {
+	return Object.fromEntries(dataFeature.mediaAssets.flatMap((asset) => [
+		[asset.id, asset.dataUrl],
+		[asset.alias, asset.dataUrl],
+	]));
+}
+
+async function serverProjectionPayload(final: boolean, notify = true): Promise<ServerProjectionPayload | null> {
+	syncDocumentState();
+	const state = documentState.read();
+	const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
+	if (!isServerProjection(runtime)) return null;
+	const validation = validateProjectionDraft(runtime, state.dataJson, state.projection);
+	if (!validation.ok) {
+		if (notify) setStatus(validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate', 'error', `: ${validation.message.slice(0, 160)}`);
+		return null;
+	}
+	if (!state.pageSizeValid) {
+		if (notify) setStatus('customSizeInvalid', 'error');
+		return null;
+	}
+	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
+	if (!baseStyle) return null;
+	return {
+		runtime,
+		code: state.projection,
+		data: resolveMediaReferences(validation.data, dataFeature.mediaAssets) as unknown[],
+		assets: projectionAssetMap(),
+		baseDocument: { html: resolveMediaSourceReferences(state.html, dataFeature.mediaAssets), styles: [baseStyle], size: state.size },
+		repeatOrder: state.repeatOrder,
+		final,
+		stageFinal: final,
+	};
+}
+
+async function executeProjectionDraft(): Promise<void> {
+	cancelAutoPreview();
+	projectionRenderController?.abort();
+	const token = documentState.capture();
+	const payload = await serverProjectionPayload(false);
+	if (!payload || !documentState.isCurrent(token)) return;
+	const controller = new AbortController();
+	projectionRenderController = controller;
+	runProjectionBtn.disabled = true;
+	setCodeState('previewUpdating', 'busy');
+	try {
+		const response = await runServerProjection(payload, controller.signal);
+		if (!documentState.isCurrent(token)) return;
+		setViewerPdf(decodeProjectionPdf(response.pdfBase64), response.info, `draft:${token.revision}`);
+		await renderViewer();
+		if (!documentState.isCurrent(token)) return;
+		setViewerEnabled(true, finalPdfReady);
+		setCodeState('previewApplied', 'ok');
+		setStatus('previewApplied', 'ok');
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return;
+		setCodeState('previewBlocked', 'error');
+		setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
+		void health();
+	} finally {
+		if (projectionRenderController === controller) projectionRenderController = null;
+		runProjectionBtn.disabled = false;
+	}
+}
+/** Build the neutral job for the current repeat mode. The data+template
+ * callback runs HERE (browser host) — never shipped to the engine, exactly
+ * like the SDK contract. Less is resolved to CSS before crossing the API. */
+async function buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
+	syncDocumentState();
+	const state = documentState.read();
+	const mode = repeatModeForState(state);
+	if (mode !== 'data' && !state.html.trim()) {
+		if (notify) setStatus('emptyHtml', 'error');
+		return null;
+	}
+	if (!state.pageSizeValid) {
+		if (notify) setStatus('customSizeInvalid', 'error');
+		return null;
+	}
+	const baseStyle = await resolveStyle(state.styleType, state.css, notify);
+	if (!baseStyle) return null;
+	const base = { html: resolveMediaSourceReferences(state.html, dataFeature.mediaAssets), styles: [baseStyle], size: state.size };
+	if (mode === 'count') {
+		const count = state.repeatCount;
+		return {
+			...base,
+			contractVersion: 0,
+			operation: 'repeat',
+			repeat: { count },
+			repeatOrder: state.repeatOrder,
+		};
+	}
+	if (mode === 'data') {
+		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
+		const validation = validateProjectionDraft(runtime, state.dataJson, state.projection);
+		if (!validation.ok) {
+			if (notify) setStatus(validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate', 'error', `: ${validation.message.slice(0, 160)}`);
+			return null;
+		}
+		if (isServerProjection(runtime)) {
+			if (notify) setStatus('projectionServerRunRequired', 'error');
+			return null;
+		}
+		const rawData = validation.data;
+		const data = resolveMediaReferences(rawData, dataFeature.mediaAssets) as unknown[];
+		let projectionJob;
+		try {
+			projectionJob = runtime === 'c-job'
+				? resolveJobOnlyProjection({
+					data,
+					code: state.projection,
+					baseDocument: base,
+					repeatOrder: state.repeatOrder,
+				})
+				: resolveBrowserProjection(runtime, {
+					data,
+					code: state.projection,
+					asset: (reference) => mediaAssetUrl(dataFeature.mediaAssets, reference) ?? reference,
+					baseDocument: base,
+					repeatOrder: state.repeatOrder,
+				});
+		} catch (error) {
+			if (notify) setStatus('repeatCancelled', 'error', ` — ${t('repeatBadTemplate', lang)}: ${String((error as Error).message ?? error).slice(0, 160)}`);
+			return null;
+		}
+		const documents: RepeatDoc[] = [];
+		for (const projected of projectionJob.documents) {
+			const { contractVersion: _contractVersion, operation: _operation, ...generated } = projected;
+			const document = await resolveDocumentStyles(generated, notify);
+			if (!document) return null;
+			documents.push(document);
+		}
+		return {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: documents.map((document) => ({ ...document, contractVersion: 0, operation: 'render' })),
+			repeatOrder: state.repeatOrder,
+		};
+	}
+	return { ...base, contractVersion: 0, operation: 'render' };
+}
+
+function hotReloadSnapshot(): void {
+	const snapshot = {
+		html: html.value,
+		css: css.value,
+		styleType: styleType.value,
+		size: size.value,
+		customSizeWidth: customSizeWidth.value,
+		customSizeHeight: customSizeHeight.value,
+		customSizeUnit: customSizeUnit.value,
+		repeatEnabled: repeatEnabledInput.checked,
+		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
+		repeatCount: repeatCountInput.value,
+		repeatPreset: repeatPresetSel.value,
+		data: repeatDataTa.value,
+		projection: repeatTemplateTa.value,
+		sdkLanguage: sdkLangSel.value,
+		livePreview: livePreview.checked,
+	};
+	sessionStorage.setItem(HOT_RELOAD_SNAPSHOT_KEY, JSON.stringify(snapshot));
+}
+
+function restoreHotReloadSnapshot(): void {
+	const raw = sessionStorage.getItem(HOT_RELOAD_SNAPSHOT_KEY);
+	if (!raw) return;
+	sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
+	try {
+		const snapshot = JSON.parse(raw) as Record<string, unknown>;
+		if (typeof snapshot.html === 'string') html.value = snapshot.html;
+		if (typeof snapshot.css === 'string') css.value = snapshot.css;
+		if (typeof snapshot.styleType === 'string') styleType.value = snapshot.styleType;
+		if (typeof snapshot.size === 'string') size.value = snapshot.size;
+		if (typeof snapshot.customSizeWidth === 'string') customSizeWidth.value = snapshot.customSizeWidth;
+		if (typeof snapshot.customSizeHeight === 'string') customSizeHeight.value = snapshot.customSizeHeight;
+		if (typeof snapshot.customSizeUnit === 'string') customSizeUnit.value = snapshot.customSizeUnit;
+		if (typeof snapshot.repeatEnabled === 'boolean') repeatEnabledInput.checked = snapshot.repeatEnabled;
+		if (snapshot.repeatOrder === 'interleaved' || snapshot.repeatOrder === 'sequential') {
+			repeatOrderInterleaved.checked = snapshot.repeatOrder === 'interleaved';
+			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
+		}
+		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
+		if (typeof snapshot.repeatPreset === 'string') repeatPresetSel.value = snapshot.repeatPreset;
+		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
+		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
+		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;
+		if (typeof snapshot.livePreview === 'boolean') livePreview.checked = snapshot.livePreview;
+		syncHighlight(html, htmlHl, highlightHtml);
+		syncHighlight(css, cssHl, highlightCss);
+		syncHighlight(repeatDataTa, repeatDataHl, highlightJson);
+		syncHighlight(repeatTemplateTa, repeatTemplateHl, highlightCallback);
+		syncDropdowns();
+		syncRepeatVisibility();
+		syncSizeVisibility();
+		syncDocumentState();
+		setCodeState('hotReloadRestored', 'ok');
+	} catch {
+		sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
+	}
+}
+
+function wirePreviewHotReload(): void {
+	const events = new EventSource('/__preview/events');
+	events.onmessage = (event) => {
+		if (event.data === 'reload') {
+			hotReloadSnapshot();
+			window.location.reload();
+		} else if (event.data === 'rebuild-error') {
+			setCodeState('hotReloadFailed', 'error');
+		}
+	};
+	window.addEventListener('pagehide', () => events.close(), { once: true });
+}
+
+function cancelAutoPreview(): void {
+	if (autoPreviewTimer) clearTimeout(autoPreviewTimer);
+	autoPreviewTimer = null;
+	autoPreviewController?.abort();
+	autoPreviewController = null;
+	autoPreviewRevision++;
+}
+function cancelPendingFinalRender(): void {
+	finalRenderController?.abort();
+	finalRenderController = null;
+	projectionRenderController?.abort();
+	projectionRenderController = null;
+	viewerRasterController?.abort();
+	viewerRasterController = null;
+	viewerRenderRevision++;
+	invalidateViewerResizeAnchor();
+	cancelViewerCrispRender();
+	runProjectionBtn.disabled = false;
+	renderBtn.disabled = false;
+	renderBtn.classList.remove('is-busy');
+	renderLabel.textContent = t('renderBtn', lang);
+}
+function scheduleLivePreview(): void {
+	cancelAutoPreview();
+	if (!livePreview.checked) {
+		setCodeState('previewPaused', 'idle');
+		return;
+	}
+	if (currentRepeatMode() === 'data' && isServerProjection(projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage))) {
+		setCodeState('previewIdle', 'idle');
+		return;
+	}
+	setCodeState('previewWaiting', 'idle');
+	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
+}
+function cancelViewerCrispRender(): void {
+	if (viewerCrispTimer) clearTimeout(viewerCrispTimer);
+	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
+	viewerCrispTimer = null;
+	viewerWindowTimer = null;
+}
+function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null, publicationId = ''): void {
+	invalidateViewerResizeAnchor();
+	cancelViewerCrispRender();
+	viewerRasterController?.abort();
+	viewerRasterController = null;
+	lastPdf = pdf;
+	pdfPublicationId = publicationId;
+	pagesEl.dataset.pdfPublicationId = publicationId;
+	pdfDocumentRevision++;
+	viewerRenderRevision++;
+	lastPageCount = Math.max(0, info?.pages ?? lastPageCount);
+	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
+	if (info?.boxesMm && info.boxesMm.length === lastPageCount) {
+		displayedPageBounds = info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }));
+	} else if (lastPageCount !== displayedPageBounds.length) {
+		displayedPageBounds = [];
+	}
+}
+function markPreviewDirty(): void {
+	setFormatState(null);
+	syncDocumentState();
+	cancelPendingFinalRender();
+	viewerRenderRevision++;
+	cancelViewerCrispRender();
+	measurementsCurrent = false;
+	finalPdfReady = finalPdf !== null;
+	renderMeasures();
+	summaryFeature.render();
+	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
+	scheduleLivePreview();
+}
+async function renderLivePreview(): Promise<void> {
+	const revision = autoPreviewRevision;
+	const token = documentState.capture();
+	const job = await buildRepeatJob(false);
+	if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+	if (!job) {
+		setCodeState('previewBlocked', 'error');
+		return;
+	}
+	autoPreviewController = new AbortController();
+	setCodeState('previewUpdating', 'busy');
+	try {
+		const response = await fetch('/api/preview', {
+			method: 'POST',
+			headers: { 'content-type': 'application/json' },
+			body: JSON.stringify(job),
+			signal: autoPreviewController.signal,
+		});
+		if (!response.ok) {
+			if (revision === autoPreviewRevision) {
+				setCodeState('previewBlocked', 'error');
+				setStatus('previewBlocked', 'error');
+			}
+			return;
+		}
+		const pdf = await response.arrayBuffer();
+		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+		const pageCount = Number(response.headers.get('x-yampdf-pages') ?? 0);
+		setViewerPdf(pdf, { pages: pageCount || lastPageCount || 1 }, `draft:${token.revision}`);
+		await renderViewer();
+		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
+		setViewerEnabled(true, finalPdfReady);
+		setCodeState('previewApplied', 'ok');
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return;
+		if (revision === autoPreviewRevision) {
+			setCodeState('previewBlocked', 'error');
+			setStatus('previewBlocked', 'error');
+		}
+		void health();
+	}
+}
+
+async function commitStagedPdf(token: string, publicationIdentity: PublicationIdentity, signal: AbortSignal): Promise<{
+	revision: number;
+	info: PdfSessionInfo;
+	job: Record<string, unknown>;
+	generation: SessionGeneration;
+}> {
+	const response = await fetch('/api/session/commit', {
+		method: 'POST',
+		headers: { 'content-type': 'application/json' },
+		body: JSON.stringify({ token, publicationIdentity }),
+		signal,
+	});
+	const result = await response.json() as {
+		ok: boolean;
+		code?: string;
+		message?: string;
+		revision?: number;
+		info?: PdfSessionInfo;
+		job?: Record<string, unknown>;
+		generation?: SessionGeneration;
+	};
+	if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info || !result.job || !result.generation) {
+		throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
+	}
+	return { revision: result.revision, info: result.info, job: result.job, generation: result.generation };
+}
+
+function samePdfBytes(left: ArrayBuffer, right: ArrayBuffer): boolean {
+	if (left.byteLength !== right.byteLength) return false;
+	const a = new Uint8Array(left);
+	const b = new Uint8Array(right);
+	for (let index = 0; index < a.length; index++) if (a[index] !== b[index]) return false;
+	return true;
+}
+
+async function pdfSha256(pdf: ArrayBuffer): Promise<string> {
+	const digest = await crypto.subtle.digest('SHA-256', pdf);
+	return [...new Uint8Array(digest)].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
+async function verifyCommittedPdf(
+	committed: Awaited<ReturnType<typeof commitStagedPdf>>,
+	publicationIdentity: PublicationIdentity,
+	pdf: ArrayBuffer,
+	signal: AbortSignal,
+): Promise<ArrayBuffer | null> {
+	const generation = committed.generation;
+	if (generation.generationRevision !== committed.revision
+		|| generation.templateId !== publicationIdentity.templateId
+		|| generation.applicationIntentId !== publicationIdentity.applicationIntentId
+		|| generation.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+		|| generation.byteLength !== pdf.byteLength
+		|| generation.finalPageCount !== committed.info.pages) return null;
+	const [sessionResponse, pdfResponse] = await Promise.all([
+		fetch('/api/session', { cache: 'no-store', signal }),
+		fetch('/api/pdf', { cache: 'no-store', signal }),
+	]);
+	if (!sessionResponse.ok || !pdfResponse.ok) return null;
+	const [session, committedPdf] = await Promise.all([
+		sessionResponse.json() as Promise<{ revision: number; info: PdfSessionInfo; generation: SessionGeneration }>,
+		pdfResponse.arrayBuffer(),
+	]);
+	if (session.revision !== committed.revision
+		|| session.generation?.publicationId !== generation.publicationId
+		|| session.generation?.templateId !== publicationIdentity.templateId
+		|| session.generation?.applicationIntentId !== publicationIdentity.applicationIntentId
+		|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
+		|| session.generation?.generationRevision !== committed.revision
+		|| session.info?.pages !== committed.info.pages
+		|| !samePdfBytes(committedPdf, pdf)
+		|| await pdfSha256(committedPdf) !== generation.pdfSha256) return null;
+	return committedPdf;
+}
+
+function freezeSnapshotValue<T>(value: T): T {
+	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+	for (const child of Object.values(value)) freezeSnapshotValue(child);
+	return Object.freeze(value);
+}
+
+function publishCommittedSnapshot(
+	committed: Awaited<ReturnType<typeof commitStagedPdf>>,
+	publicationIdentity: PublicationIdentity,
+	pdf: ArrayBuffer,
+): Readonly<CommittedPublicationSnapshot> {
+	const snapshot = Object.freeze({
+		publicationIdentity,
+		publicationId: committed.generation.publicationId,
+		generationRevision: committed.generation.generationRevision,
+		pdf: pdf.slice(0),
+		byteLength: committed.generation.byteLength,
+		info: freezeSnapshotValue({
+			...committed.info,
+			boxesMm: committed.info.boxesMm.map((box) => ({ ...box })),
+		}),
+		job: freezeSnapshotValue(structuredClone(committed.job)),
+		generation: Object.freeze({ ...committed.generation }),
+	});
+	committedPublicationSnapshot = snapshot;
+	document.documentElement.dataset.committedPublicationId = snapshot.publicationId;
+	document.documentElement.dataset.committedTemplateId = snapshot.publicationIdentity.templateId ?? '';
+	document.documentElement.dataset.committedTemplateApplicationId = snapshot.publicationIdentity.applicationIntentId ?? '';
+	document.documentElement.dataset.committedPublicationToken = snapshot.publicationIdentity.publicationIndependentToken;
+	document.documentElement.dataset.committedGenerationRevision = String(snapshot.generationRevision);
+	document.documentElement.dataset.committedPdfSha256 = snapshot.generation.pdfSha256;
+	document.documentElement.dataset.committedPdfByteLength = String(snapshot.byteLength);
+	document.documentElement.dataset.committedPdfPageCount = String(snapshot.info.pages);
+	return snapshot;
+}
+
+async function renderFinalDocument(): Promise<void> {
+	cancelAutoPreview();
+	cancelPendingFinalRender();
+	cancelProjectionValidation();
+	syncDocumentState();
+	const token = documentState.capture();
+	const publicationIdentity = expectedPublicationIdentity;
+	setCodeState('previewUpdating', 'busy');
+	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+	const serverFinal = currentRepeatMode() === 'data' && isServerProjection(runtime);
+	const job = serverFinal ? null : await buildRepeatJob();
+	if (!documentState.isCurrent(token)) return;
+	if (!serverFinal && !job) {
+		setCodeState('previewBlocked', 'error');
+		return;
+	}
+	measurementsCurrent = false;
+	renderMeasures();
+	finalPdfReady = finalPdf !== null;
+	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
+	const controller = new AbortController();
+	finalRenderController = controller;
+	renderBtn.disabled = true;
+	renderBtn.classList.add('is-busy');
+	renderLabel.textContent = t('rendering', lang);
+	setStatus('rendering', 'busy');
+	try {
+		let renderedPdf: ArrayBuffer;
+		let stagedToken: string | null = null;
+		let finalJob: unknown = job;
+		let finalInfo: PdfSessionInfo | null = null;
+		if (serverFinal) {
+			const payload = await serverProjectionPayload(true);
+			if (!payload || !documentState.isCurrent(token)) return;
+			const response = await runServerProjection(payload, controller.signal);
+			if (!documentState.isCurrent(token)) return;
+			renderedPdf = decodeProjectionPdf(response.pdfBase64);
+			stagedToken = response.stagedToken ?? null;
+			finalJob = response.job;
+			finalInfo = response.info ?? null;
+		} else {
+			const r = await fetch('/api/render?staged=1', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify(job),
+				signal: controller.signal,
+			});
+			if (!r.ok) {
+				const j = await r.json() as { code: string; message: string };
+				if (!documentState.isCurrent(token)) return;
+				setCodeState('previewBlocked', 'error');
+				setStatus('errorPrefix', 'error', `: [${j.code}] ${j.message}`);
+				return;
+			}
+			stagedToken = r.headers.get('x-yampdf-staged-token');
+			renderedPdf = await r.arrayBuffer();
+			if (!documentState.isCurrent(token)) return;
+			if (stagedToken) {
+				const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, { cache: 'no-store', signal: controller.signal });
+				const stagedBody = await staged.json() as { ok?: boolean; info?: PdfSessionInfo };
+				if (!staged.ok || !stagedBody.ok || !stagedBody.info) throw new Error(t('previewBlocked', lang));
+				finalInfo = stagedBody.info;
+			}
+		}
+		if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', lang));
+		if (!isNeutralJob(finalJob)) throw new Error(t('previewBlocked', lang));
+		let prepared: PreparedViewer | null = null;
+		let lastPreparationError: unknown;
+		for (let attempt = 0; attempt < 3; attempt++) {
+			try {
+				prepared = await prepareViewer({
+					pdf: renderedPdf,
+					info: finalInfo,
+					publicationId: `stage:${stagedToken}`,
+				});
+			} catch (error) {
+				lastPreparationError = error;
+				pdfjs.GlobalWorkerOptions.workerSrc = `/pdf.worker.js?retry=${Date.now()}-${attempt}`;
+				const pdfWorker = pdfjs.PDFWorker as typeof pdfjs.PDFWorker & {
+					_setupFakeWorkerGlobal: Promise<unknown>;
+				};
+				const workerModule = import(pdfjs.GlobalWorkerOptions.workerSrc) as Promise<{ WorkerMessageHandler: unknown }>;
+				Object.defineProperty(pdfWorker, '_setupFakeWorkerGlobal', {
+					value: workerModule.then((module) => module.WorkerMessageHandler),
+					configurable: true,
+					writable: false,
+				});
+				await destroyPdfRenderCache();
+			}
+			if (prepared || !documentState.isCurrent(token) || !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)) break;
+		}
+		if (!documentState.isCurrent(token) || !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)) return;
+		if (!prepared) throw lastPreparationError instanceof Error ? lastPreparationError : new Error(t('previewBlocked', lang));
+		const committed = await commitStagedPdf(stagedToken, publicationIdentity, controller.signal);
+		const committedPdf = await verifyCommittedPdf(committed, publicationIdentity, renderedPdf, controller.signal);
+		if (!committedPdf
+			|| !documentState.isCurrent(token)
+			|| !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)
+			|| !publishPreparedViewer({ ...prepared, pdf: committedPdf, publicationId: committed.generation.publicationId })) return;
+		finalPdf = committedPdf.slice(0);
+		finalPdfReady = true;
+		const publication = documentState.publishFinal(token, {
+			neutralJob: committed.job,
+			generation: {
+				byteLength: committed.generation.byteLength,
+				humanByteLength: formatByteSize(committed.generation.byteLength),
+				renderDurationMs: committed.generation.renderDurationMs,
+				revision: token.revision,
+				publicationId: committed.generation.publicationId,
+			},
+		});
+		if (!publication) return;
+		publishCommittedSnapshot(committed, publicationIdentity, committedPdf);
+		setViewerEnabled(true, true);
+		setCodeState('previewApplied', 'ok');
+		setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);
+		lastMeasures = committed.info;
+		measurementsCurrent = true;
+		renderMeasures();
+		summaryFeature.render();
+	} catch (e) {
+		if (e instanceof DOMException && e.name === 'AbortError') return;
+		if (!documentState.isCurrent(token)) return;
+		setCodeState('previewBlocked', 'error');
+		setStatus('errorPrefix', 'error', `: ${friendlyError(e)}`);
+		void health();
+	} finally {
+		if (finalRenderController === controller) {
+			finalRenderController = null;
+			renderBtn.disabled = false;
+			renderBtn.classList.remove('is-busy');
+			renderLabel.textContent = t('renderBtn', lang);
+		}
+	}
+}
+renderBtn.addEventListener('click', () => void renderFinalDocument());
+
+/* ---------- viewer: zoom, fullscreen, real-reader export ---------- */
+function viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
+	const viewerStyle = getComputedStyle(viewerEl);
+	const pagesStyle = getComputedStyle(pagesEl);
+	const horizontalPadding = parseFloat(viewerStyle.paddingLeft) + parseFloat(viewerStyle.paddingRight);
+	const verticalPadding = parseFloat(viewerStyle.paddingTop) + parseFloat(viewerStyle.paddingBottom);
+	return {
+		width: Math.max(180, viewerEl.clientWidth - horizontalPadding),
+		height: Math.max(100, viewerEl.clientHeight - verticalPadding),
+		gap: Number.parseFloat(pagesStyle.rowGap) || 16,
+		labelHeight: 18,
+	};
+}
+function displayedZoom(): string {
+	const percent = zoom * 100;
+	if (percent > 0 && percent < 1) return '<1%';
+	const rounded = Math.round(percent * 10) / 10;
+	return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
+}
+function renderFitMode(): void {
+	for (const button of [fitBtn, fitPageHeightBtn, fitAllPagesBtn]) {
+		button.classList.remove('is-active');
+		button.removeAttribute('aria-pressed');
+	}
+	pagesEl.dataset.zoomRatio = String(zoom);
+	if (document.activeElement !== zoomLevel) zoomLevel.value = displayedZoom();
+	zoomLevel.setAttribute('aria-label', `${displayedZoom()} ${t('zoomLevelLabel', lang)}`);
+	zoomInBtn.disabled = !lastPdf || zoom >= ZOOM_MAX;
+	zoomOutBtn.disabled = !lastPdf || zoom <= ZOOM_MIN;
+}
+function renderPageSummary(): void {
+	pageCount.hidden = lastPageCount === 0;
+	pageJump.disabled = lastPageCount === 0;
+	pageJump.max = String(Math.max(1, lastPageCount));
+	pageJump.value = String(Math.min(Math.max(1, activePage), Math.max(1, lastPageCount)));
+	pageJumpTotal.textContent = String(lastPageCount);
+	if (lastPageCount === 0) return;
+	const unit = t(lastPageCount === 1 ? 'pageSingular' : 'pagePlural', lang);
+	pageCount.textContent = `${lastPageCount} ${unit}`;
+	pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet').forEach((sheet, index) => {
+		const pageNumber = Number(sheet.dataset.page ?? index + 1);
+		const label = `${t('pageSingular', lang)} ${pageNumber} / ${lastPageCount}`;
+		sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent = label;
+		sheet.setAttribute('aria-label', label);
+		sheet.querySelector('canvas')?.setAttribute('aria-label', label);
+	});
+}
+function applyViewerGeometry(): boolean {
+	if (displayedPageBounds.length === 0) return false;
+	const surfaces = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-page'));
+	if (surfaces.length !== displayedPageBounds.length) return false;
+	for (let index = 0; index < surfaces.length; index++) {
+		const surface = surfaces[index]!;
+		const bounds = displayedPageBounds[index]!;
+		const scale = calculatePdfScaleAtZoom(bounds, zoom);
+		surface.style.width = `${Math.max(1, Math.round(bounds.width * scale))}px`;
+		surface.style.height = `${Math.max(1, Math.round(bounds.height * scale))}px`;
+	}
+	renderFitMode();
+	return true;
+}
+interface ViewerScrollAnchor {
+	readonly page: number;
+	readonly offset: number;
+	readonly documentRevision: number;
+	readonly publicationId: string;
+}
+function captureViewerScrollAnchor(): ViewerScrollAnchor | null {
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${activePage}"]`);
+	if (!sheet) return null;
+	return {
+		page: activePage,
+		offset: sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top,
+		documentRevision: pdfDocumentRevision,
+		publicationId: pdfPublicationId,
+	};
+}
+function viewerScrollAnchorIsCurrent(anchor: ViewerScrollAnchor): boolean {
+	return lastPdf !== null
+		&& anchor.documentRevision === pdfDocumentRevision
+		&& anchor.publicationId === pdfPublicationId;
+}
+function restoreViewerScrollAnchor(anchor: ViewerScrollAnchor): boolean {
+	if (!viewerScrollAnchorIsCurrent(anchor) || anchor.page !== activePage) return false;
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${anchor.page}"]`);
+	if (!sheet) return false;
+	const shiftedOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
+	const adjustment = shiftedOffset - anchor.offset;
+	const restoredScrollTop = viewerEl.scrollTop + adjustment;
+	if (!Number.isFinite(restoredScrollTop)) return false;
+	viewerEl.scrollTo({ top: restoredScrollTop, behavior: 'auto' });
+	const restoredOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
+	return Math.abs(restoredOffset - anchor.offset) <= VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX;
+}
+function applyViewerGeometryWithScrollAnchor(anchor: ViewerScrollAnchor | null = captureViewerScrollAnchor()): ViewerScrollAnchor | null {
+	if (!applyViewerGeometry() || !anchor || !viewerScrollAnchorIsCurrent(anchor)) return null;
+	restoreViewerScrollAnchor(anchor);
+	return anchor;
+}
+let viewerResizeAnchor: ViewerScrollAnchor | null = null;
+let viewerResizeScheduleRevision = 0;
+function invalidateViewerResizeAnchor(): void {
+	viewerFocusScrollInFlight = false;
+	viewerResizeAnchor = null;
+	viewerResizeScheduleRevision++;
+}
+function reportViewerFailure(error: unknown): void {
+	setCodeState('previewBlocked', 'error');
+	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
+	void health();
+}
+interface ViewerCandidate {
+	pdf: ArrayBuffer;
+	info: PdfSessionInfo;
+	publicationId: string;
+}
+
+interface PreparedViewer {
+	pages: PdfPageCanvasRender[];
+	bounds: PdfPageBounds[];
+	documentRevision: number;
+	renderRevision: number;
+	pdf: ArrayBuffer;
+	pageCount: number;
+	publicationId: string;
+	replacePdf: boolean;
+}
+
+async function prepareViewer(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
+	const sourcePdf = candidate?.pdf ?? lastPdf;
+	const pageCount = candidate?.info.pages ?? lastPageCount;
+	if (!sourcePdf || pageCount === 0) return null;
+	const pdf = sourcePdf.slice(0);
+	const documentRevision = candidate ? ++pdfDocumentRevision : pdfDocumentRevision;
+	const renderRevision = ++viewerRenderRevision;
+	const publicationId = candidate?.publicationId ?? pdfPublicationId;
+	viewerRasterController?.abort();
+	const controller = new AbortController();
+	viewerRasterController = controller;
+	const pageNumbers = visiblePageNumbers(pageCount, activePage);
+	let rendered: PdfPageCanvasRender[];
+	try {
+		rendered = await renderPdfPageWindow(pdf, pageNumbers, {
+			zoomRatio: zoom,
+			revision: documentRevision,
+			publicationId,
+			signal: controller.signal,
+		});
+	} catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') return null;
+		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
+		throw error;
+	} finally {
+		if (viewerRasterController === controller) viewerRasterController = null;
+	}
+	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
+	const fallback = rendered[0]?.bounds ?? displayedPageBounds[0] ?? { width: 612, height: 792 };
+	const candidateBounds = candidate?.info.boxesMm.length === pageCount
+		? candidate.info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }))
+		: [];
+	const bounds = candidate
+		? candidateBounds
+		: displayedPageBounds.length === pageCount
+			? [...displayedPageBounds]
+			: [];
+	if (bounds.length !== pageCount) bounds.push(...Array.from({ length: pageCount - bounds.length }, () => ({ ...fallback })));
+	for (const page of rendered) bounds[page.pageNumber - 1] = page.bounds;
+	return {
+		pages: rendered,
+		bounds,
+		documentRevision,
+		renderRevision,
+		pdf,
+		pageCount,
+		publicationId,
+		replacePdf: candidate !== undefined,
+	};
+}
+
+function placeholderSurface(): HTMLDivElement {
+	const placeholder = document.createElement('div');
+	placeholder.className = 'pdf-page pdf-placeholder';
+	placeholder.setAttribute('aria-hidden', 'true');
+	return placeholder;
+}
+
+function publishPreparedViewer(prepared: PreparedViewer): boolean {
+	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
+	if (prepared.replacePdf) {
+		lastPdf = prepared.pdf.slice(0);
+		pdfPublicationId = prepared.publicationId;
+		pagesEl.dataset.pdfPublicationId = prepared.publicationId;
+		lastPageCount = prepared.pageCount;
+	}
+	let existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
+	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
+	if (existingSheets.length !== lastPageCount) {
+		const sheets = Array.from({ length: lastPageCount }, (_, index) => {
+			const sheet = document.createElement('figure');
+			sheet.className = 'pdf-sheet';
+			sheet.dataset.page = String(index + 1);
+			const caption = document.createElement('figcaption');
+			caption.className = 'pdf-page-label';
+			caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${lastPageCount}`;
+			sheet.setAttribute('aria-label', caption.textContent);
+			sheet.append(caption, placeholderSurface());
+			return sheet;
+		});
+		pagesEl.replaceChildren(...sheets);
+		existingSheets = sheets;
+	}
+	const renderedPages = new Map(prepared.pages.map((page) => [page.pageNumber, page.canvas]));
+	for (let index = 0; index < existingSheets.length; index++) {
+		const sheet = existingSheets[index]!;
+		const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
+		const rendered = renderedPages.get(index + 1);
+		const current = sheet.querySelector<HTMLElement>('.pdf-page');
+		if (rendered && current instanceof HTMLCanvasElement) {
+			current.width = rendered.width;
+			current.height = rendered.height;
+			const context = current.getContext('2d');
+			if (!context) throw new Error('Canvas 2D rendering is unavailable');
+			context.drawImage(rendered, 0, 0);
+			current.setAttribute('role', 'img');
+			current.setAttribute('aria-label', caption);
+		} else if (rendered) {
+			rendered.setAttribute('role', 'img');
+			rendered.setAttribute('aria-label', caption);
+			current?.replaceWith(rendered);
+			if (!current) sheet.append(rendered);
+		} else if (!current?.classList.contains('pdf-placeholder')) {
+			current?.replaceWith(placeholderSurface());
+			if (!current) sheet.append(placeholderSurface());
+		}
+	}
+	displayedPageBounds = prepared.bounds;
+	frameEmpty.classList.add('hidden');
+	applyViewerGeometry();
+	renderPageSummary();
+	pagesEl.dataset.renderedPublicationId = prepared.publicationId;
+	return true;
+}
+async function renderViewer(anchor: ViewerScrollAnchor | null = null): Promise<void> {
+	const prepared = await prepareViewer();
+	if (!prepared) return;
+	if (anchor && !viewerScrollAnchorIsCurrent(anchor)) return;
+	const completionAnchor = anchor ? captureViewerScrollAnchor() : null;
+	if (!publishPreparedViewer(prepared)) return;
+	if (completionAnchor) restoreViewerScrollAnchor(completionAnchor);
+}
+function scheduleViewerCrispRender(
+	anchor: ViewerScrollAnchor | null = null,
+	onComplete?: () => void,
+	invalidateCurrentRender = true,
+): void {
+	if (!anchor) invalidateViewerResizeAnchor();
+	cancelViewerCrispRender();
+	if (invalidateCurrentRender) viewerRenderRevision++;
+	const geometryAnchor = applyViewerGeometryWithScrollAnchor(anchor ?? captureViewerScrollAnchor());
+	if (!geometryAnchor) {
+		onComplete?.();
+		return;
+	}
+	viewerCrispTimer = setTimeout(() => {
+		viewerCrispTimer = null;
+		if (!viewerScrollAnchorIsCurrent(geometryAnchor)) {
+			onComplete?.();
+			return;
+		}
+		void renderViewer(geometryAnchor)
+			.catch(reportViewerFailure)
+			.finally(() => onComplete?.());
+	}, VIEWER_CRISP_DELAY_MS);
+}
+async function bootstrapFinalSession(): Promise<void> {
+	try {
+		const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+		if (!sessionResponse.ok) return;
+		const session = await sessionResponse.json() as {
+			revision: number;
+			hasPdf: boolean;
+			info: PdfSessionInfo | null;
+			job?: Record<string, unknown> | null;
+			generation?: SessionGeneration | null;
+		};
+		if (!session.hasPdf || !session.info || !session.generation) {
+			scheduleLivePreview();
+			return;
+		}
+		const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+		if (!pdfResponse.ok) return;
+		const pdf = await pdfResponse.arrayBuffer();
+		if (session.generation.generationRevision !== session.revision
+			|| session.generation.byteLength !== pdf.byteLength
+			|| session.generation.finalPageCount !== session.info.pages
+			|| await pdfSha256(pdf) !== session.generation.pdfSha256) return;
+		setViewerPdf(pdf, session.info, session.generation.publicationId);
+		finalPdf = pdf.slice(0);
+		finalPdfReady = true;
+		lastMeasures = session.info;
+		measurementsCurrent = true;
+		renderMeasures();
+		setViewerEnabled(true, true);
+		await renderViewer();
+		if (session.job) {
+			const publicationIdentity = createPublicationIdentity(
+				session.generation.templateId,
+				session.generation.applicationIntentId,
+				session.generation.publicationIndependentToken,
+			);
+			publishCommittedSnapshot({
+				revision: session.revision,
+				info: session.info,
+				job: session.job,
+				generation: session.generation,
+			}, publicationIdentity, pdf);
+			const restoreToken = documentState.capture();
+			documentState.publishFinal(restoreToken, {
+				neutralJob: session.job,
+				generation: {
+					byteLength: session.generation.byteLength,
+					humanByteLength: formatByteSize(session.generation.byteLength),
+					renderDurationMs: session.generation.renderDurationMs,
+					revision: restoreToken.revision,
+					publicationId: session.generation.publicationId,
+				},
+			});
+			summaryFeature.render();
+		}
+		setCodeState('previewApplied', 'ok');
+		const byteLength = session.generation.byteLength;
+		const duration = session.generation.renderDurationMs;
+		setStatus('rendered', 'ok', ` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`);
+	} catch (error) {
+		if (finalPdfReady) reportViewerFailure(error);
+		else {
+			scheduleLivePreview();
+			void health();
+		}
+	}
+}
+function setViewerEnabled(on: boolean, exportable = false): void {
+	for (const button of [zoomOutBtn, zoomInBtn, zoomLevel, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn, pageJump]) button.disabled = !on;
+	zoomInBtn.disabled = !on || zoom >= ZOOM_MAX;
+	zoomOutBtn.disabled = !on || zoom <= ZOOM_MIN;
+	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
+}
+function applyZoom(z: number): void {
+	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(z) ? z : 1));
+	scheduleViewerCrispRender();
+}
+function applyZoomInput(): void {
+	const value = Number(zoomLevel.value.replace('%', '').trim().replace(',', '.'));
+	if (!Number.isFinite(value) || value <= 0) {
+		zoomLevel.value = displayedZoom();
+		return;
+	}
+	applyZoom(value / 100);
+}
+function applyFitMode(mode: PdfFitMode): void {
+	if (displayedPageBounds.length === 0) return;
+	const sizing = viewerSizing();
+	zoom = calculateFitZoom(displayedPageBounds, mode, { width: sizing.width, height: sizing.height }, activePage);
+	scheduleViewerCrispRender();
+}
+function scheduleViewerWindowRender(): void {
+	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
+	viewerWindowTimer = setTimeout(() => {
+		viewerWindowTimer = null;
+		void renderViewer().catch(reportViewerFailure);
+	}, 50);
+}
+function focusPage(pageNumber: number, smooth = true): void {
+	const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, lastPageCount));
+	activePage = page;
+	renderPageSummary();
+	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
+	if (!sheet) return;
+	const target = Math.max(0, sheet.offsetTop - Math.max(0, viewerEl.clientHeight - sheet.offsetHeight) / 2);
+	viewerFocusScrollInFlight = smooth;
+	viewerEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
+	scheduleViewerWindowRender();
+}
+zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
+zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
+zoomLevel.addEventListener('focus', () => zoomLevel.select());
+zoomLevel.addEventListener('change', applyZoomInput);
+zoomLevel.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter') zoomLevel.blur();
+	if (event.key === 'Escape') {
+		zoomLevel.value = displayedZoom();
+		zoomLevel.blur();
+	}
+});
+fitBtn.addEventListener('click', () => applyFitMode('width'));
+fitPageHeightBtn.addEventListener('click', () => applyFitMode('page-height'));
+fitAllPagesBtn.addEventListener('click', () => applyFitMode('document-height'));
+resetViewBtn.addEventListener('click', () => applyZoom(1));
+pageJump.addEventListener('change', () => focusPage(Number(pageJump.value)));
+pageJump.addEventListener('keydown', (event) => {
+	if (event.key === 'Enter') focusPage(Number(pageJump.value));
+});
+viewerEl.addEventListener('scrollend', () => { viewerFocusScrollInFlight = false; });
+viewerEl.addEventListener('scroll', () => {
+	if (viewerScrollFrame) cancelAnimationFrame(viewerScrollFrame);
+	viewerScrollFrame = requestAnimationFrame(() => {
+		viewerScrollFrame = 0;
+		const viewerCenter = viewerEl.getBoundingClientRect().top + viewerEl.clientHeight / 2;
+		let closestPage = activePage;
+		let closestDistance = Number.POSITIVE_INFINITY;
+		for (const sheet of pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet')) {
+			const rect = sheet.getBoundingClientRect();
+			const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+			if (distance < closestDistance) {
+				closestDistance = distance;
+				closestPage = Number(sheet.dataset.page ?? 1);
+			}
+		}
+		if (closestPage !== activePage) {
+			activePage = closestPage;
+			renderPageSummary();
+			scheduleViewerWindowRender();
+		}
+	});
+});
+fullscreenBtn.addEventListener('click', () => {
+	if (document.fullscreenElement) void document.exitFullscreen();
+	else void resultPanel.requestFullscreen?.();
+});
+document.addEventListener('fullscreenchange', () => {
+	// Re-fit the visible pages immediately, then refresh their pixels.
+	setTimeout(scheduleViewerCrispRender, 60);
+});
+document.getElementById('measurementRailToggle')?.addEventListener('click', () => {
+	viewerFocusScrollInFlight = false;
+	viewerResizeScheduleRevision++;
+	viewerResizeAnchor = lastPdf ? captureViewerScrollAnchor() : null;
+}, { capture: true });
+new ResizeObserver(() => {
+	if (!lastPdf || viewerFocusScrollInFlight) return;
+	const anchor = viewerResizeAnchor && viewerScrollAnchorIsCurrent(viewerResizeAnchor)
+		? viewerResizeAnchor
+		: captureViewerScrollAnchor();
+	if (!anchor) return;
+	viewerResizeAnchor = anchor;
+	const scheduleRevision = ++viewerResizeScheduleRevision;
+	scheduleViewerCrispRender(anchor, () => {
+		if (scheduleRevision === viewerResizeScheduleRevision && anchor === viewerResizeAnchor) {
+			viewerResizeAnchor = null;
+		}
+	}, false);
+}).observe(viewerEl);
+window.addEventListener('pagehide', () => void destroyPdfRenderCache());
+for (const a of [openPdf, downloadPdf]) {
+	a.addEventListener('click', (ev) => {
+		if (!finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
+	});
+}
+
+/* ---------- init ---------- */
+livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
+wireEditor(html, htmlHl, highlightHtml);
+wireEditor(css, cssHl, highlightCss);
+html.addEventListener('input', scheduleSourceDiagnostics);
+css.addEventListener('input', scheduleSourceDiagnostics);
+html.addEventListener('scroll', () => positionEditorMarker(html, htmlErrorMarker, lastHtmlDiagnostic));
+css.addEventListener('scroll', () => positionEditorMarker(css, cssErrorMarker, lastCssDiagnostic));
+wireEditor(repeatDataTa, repeatDataHl, highlightJson, false);
+wireEditor(repeatTemplateTa, repeatTemplateHl, highlightCallback, false);
+repeatDataTa.addEventListener('scroll', () => positionEditorMarker(repeatDataTa, repeatDataErrorMarker, lastRepeatDataDiagnostic));
+repeatTemplateTa.addEventListener('scroll', () => positionEditorMarker(repeatTemplateTa, repeatTemplateErrorMarker, lastRepeatTemplateDiagnostic));
+wireEditor(dataEditorTa, dataEditorHl, highlightJson, false);
+wireEditor(dataCallbackTa, dataCallbackHl, highlightCallback, false);
+dataFeature.fillDataPresets();
+void dataFeature.restoreStoredMedia();
+preloadTechnologyIcons();
+operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
+await installPreviewCapabilities();
+summaryFeature.languageSelect.value = sdkLangSel.value;
+summaryFeature.modeSelect.value = 'files';
+for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {
+	dds.push(enhanceDropdown(sel));
+}
+wireFoldouts();
+mountIcons();
+applyI18n();
+applyTheme();
+setViewerEnabled(false);
+scheduleSourceDiagnostics();
+syncRepeatVisibility();
+syncSizeVisibility();
+formatStyleBtn.disabled = styleType.value === 'sass';
+dataFeature.applyRepeatPreset('product-label', false);
+restoreHotReloadSnapshot();
+syncDocumentState();
+wirePreviewHotReload();
+scheduleProjectionValidation(false);
+if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
+if (!html.value.trim() && !css.value.trim()) await templateFeature.loadEmptyTemplate(false);
+await bootstrapFinalSession();
+void health();
