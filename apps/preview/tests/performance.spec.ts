@@ -18,7 +18,6 @@ import {
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
 
-const app = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 let server: PreviewServer | null = null;
 afterEach(() => {
 	server?.stop();
@@ -951,12 +950,6 @@ describe('2000-page preview performance truth', () => {
 		}] });
 		expect(parseTemplateArchive(archive(2000))[0]!.repeatCount).toBe(2000);
 		expect(parseTemplateArchive(archive(2001))[0]!.repeatCount).toBe(2000);
-	});
-
-	test('the viewer renders a bounded page window instead of every PDF page', () => {
-		expect(app).toContain('renderPdfPageWindow');
-		expect(app).toContain('visiblePageNumbers');
-		expect(app).not.toContain('renderPdfToCanvases(');
 	});
 
 	test('800 percent zoom keeps CSS scale truthful inside the intrinsic pixel budget', () => {

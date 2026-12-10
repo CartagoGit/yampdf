@@ -468,11 +468,68 @@ beforeAll(async () => {
 
 afterAll(() => {
 	const processList = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
-	const ownProcesses = (processList.stdout ?? '')
-		.split('\n')
-		.filter((line) => [...OWN_BROWSER_PROFILES].some((profile) => line.includes(profile)));
-	expect(ownProcesses).toEqual([]);
+	expect(ownedBrowserProcesses(processList.stdout ?? '', OWN_BROWSER_PROFILES)).toEqual([]);
 });
+
+function ownedBrowserProcesses(processList: string, profiles: ReadonlySet<string>): string[] {
+	return processList.split('\n').filter((line) => [...profiles].some(
+		(profile) => `${line} `.includes(` --user-data-dir=${profile} `),
+	));
+}
+
+test('browser leak checks isolate each suite by its exact profile argument', () => {
+	const own = '456 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser';
+	const other = '789 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser-other';
+	expect(ownedBrowserProcesses(`${other}\n${own}`, new Set(['/tmp/yampdf-browser']))).toEqual([own]);
+});
+
+test('zoom during final verification preserves the verified publication', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate) => {
+				const deadline = Date.now() + 20000;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Final verification did not finish in the viewer');
+			};
+			await wait(() => byId('examples')?.closest('.dd') && !byId('zoomIn').disabled);
+			const browserFetch = window.fetch.bind(window);
+			let committed = false;
+			let zoomChanged = false;
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/session/commit' && response.ok) committed = true;
+				if (committed && !zoomChanged && target.pathname === '/api/pdf') {
+					const previous = byId('zoomLevel').value;
+					byId('zoomIn').click();
+					zoomChanged = byId('zoomLevel').value !== previous;
+				}
+				return response;
+			};
+			try {
+				byId('examples').value = 'recipe';
+				byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+				const session = await wait(() => semanticPublication('recipe'));
+				return { zoomChanged, published: byId('pages').dataset.renderedPublicationId === session.generation.publicationId };
+			} finally {
+				window.fetch = browserFetch;
+			}
+		})()`, 45_000);
+		expect(result).toEqual({ zoomChanged: true, published: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
