@@ -755,6 +755,149 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 90_000);
 }
 
+test('1440px S4 measurement rail reraster preserves the focused page-three viewer anchor', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (read, timeout = 10000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await read();
+					if (value !== null && value !== false) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('S4 viewer rail condition timed out');
+			};
+			const animationFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const published = await wait(async () => {
+				const session = await semanticPublication('report');
+				return session?.generation.publicationId !== previousPublicationId
+					&& document.querySelectorAll('#pages canvas').length === 3
+					? session
+					: null;
+			}, 30000);
+			const resultBody = document.querySelector('.result-body');
+			const rail = byId('measurementRail');
+			const command = byId('measurementRailToggle');
+			const viewer = byId('viewer');
+			if (!resultBody || !rail || !command || !viewer) throw new Error('Measurement rail viewer controls are unavailable');
+			if (resultBody.dataset.measurementRail !== 'collapsed') {
+				command.click();
+				await wait(() => resultBody.dataset.measurementRail === 'collapsed', 5000);
+			}
+			const contextPrototype = CanvasRenderingContext2D.prototype;
+			const drawImage = contextPrototype.drawImage;
+			let viewerRasterCount = 0;
+			contextPrototype.drawImage = function (...args) {
+				if (this.canvas?.closest?.('#pages')) viewerRasterCount++;
+				return drawImage.apply(this, args);
+			};
+			const waitForRasterAfter = async (count) => {
+				await wait(() => viewerRasterCount > count ? viewerRasterCount : null, 10000);
+				await animationFrames();
+			};
+			const toggleRail = async (expanded, state) => {
+				const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
+					? animationFrames()
+					: new Promise((resolve, reject) => {
+						const timeout = setTimeout(() => {
+							resultBody.removeEventListener('transitionend', onEnd);
+							reject(new Error('Measurement rail transition timed out'));
+						}, 5000);
+						const onEnd = (event) => {
+							if (event.target !== resultBody || event.propertyName !== 'grid-template-columns') return;
+							clearTimeout(timeout);
+							resultBody.removeEventListener('transitionend', onEnd);
+							resolve();
+						};
+						resultBody.addEventListener('transitionend', onEnd);
+					});
+				command.click();
+				await transition;
+				await wait(() => command.getAttribute('aria-expanded') === String(expanded)
+					&& resultBody.dataset.measurementRail === state, 5000);
+			};
+			try {
+				byId('pageJump').value = '3';
+				byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+				const focusRasterStart = viewerRasterCount;
+				await wait(() => {
+					const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+					if (!sheet || byId('pageJump').value !== '3') return false;
+					const viewerRect = viewer.getBoundingClientRect();
+					const sheetRect = sheet.getBoundingClientRect();
+					const center = viewerRect.top + viewerRect.height / 2;
+					return viewer.scrollTop > 0 && center >= sheetRect.top && center <= sheetRect.bottom;
+				}, 5000);
+				await waitForRasterAfter(focusRasterStart);
+				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!sheet) throw new Error('Page three sheet is unavailable');
+				const baselineWidth = viewer.getBoundingClientRect().width;
+				const baselineScrollTop = viewer.scrollTop;
+				const baselineOffset = sheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top;
+				const baselinePublication = {
+					id: published.generation.publicationId,
+					sha256: published.generation.pdfSha256,
+					byteLength: published.generation.byteLength,
+				};
+				command.focus({ preventScroll: true });
+				await toggleRail(true, 'expanded');
+				const expandedTransitionRaster = viewerRasterCount;
+				await waitForRasterAfter(expandedTransitionRaster);
+				rail.scrollIntoView({ block: 'nearest' });
+				await animationFrames();
+				await toggleRail(false, 'collapsed');
+				const collapsedTransitionRaster = viewerRasterCount;
+				await waitForRasterAfter(collapsedTransitionRaster);
+				const restored = await semanticPublication('report');
+				if (!restored) throw new Error('Exact publication identity was not retained');
+				const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!restoredSheet) throw new Error('Restored page three sheet is unavailable');
+				const restoredWidth = viewer.getBoundingClientRect().width;
+				const restoredScrollTop = viewer.scrollTop;
+				return {
+					page: byId('pageJump').value,
+					widthDelta: restoredWidth - baselineWidth,
+					scrollDelta: restoredScrollTop - baselineScrollTop,
+					offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
+					publicationStable: restored.generation.publicationId === baselinePublication.id
+						&& restored.generation.pdfSha256 === baselinePublication.sha256
+						&& restored.generation.byteLength === baselinePublication.byteLength,
+					viewerPublicationStable: byId('pages').dataset.pdfPublicationId === baselinePublication.id
+						&& byId('pages').dataset.renderedPublicationId === baselinePublication.id,
+				};
+			} finally {
+				contextPrototype.drawImage = drawImage;
+			}
+		})()`, 90_000) as {
+			page: string;
+			widthDelta: number;
+			scrollDelta: number;
+			offsetDelta: number;
+			publicationStable: boolean;
+			viewerPublicationStable: boolean;
+		};
+		expect(result.page).toBe('3');
+		expect(result.publicationStable).toBe(true);
+		expect(result.viewerPublicationStable).toBe(true);
+		expect(Math.abs(result.widthDelta)).toBeLessThanOrEqual(1);
+		expect(Math.abs(result.scrollDelta)).toBeLessThanOrEqual(1);
+		expect(Math.abs(result.offsetDelta)).toBeLessThanOrEqual(1);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
+
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px inline diagnostics mark the owning source editor and clear independently`, async () => {
 		const server = await createPreviewServer({ port: 0 });
