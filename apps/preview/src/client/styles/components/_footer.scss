@@ -1,0 +1,99 @@
+/* ---------- owner footer ---------- */
+.app-footer {
+	display: grid;
+	grid-template-columns: minmax(220px, 1fr) auto minmax(220px, 1fr);
+	align-items: center;
+	gap: var(--space-3);
+	padding: var(--space-3) 0 var(--space-5);
+	margin-top: var(--space-5);
+	color: var(--muted);
+	font-size: .72rem;
+	animation: rise var(--speed-slow) var(--motion-emphasized) both;
+	animation-delay: 130ms;
+}
+.f-copy,
+.f-note {
+	margin: 0;
+	line-height: 1.35;
+}
+.f-copy { justify-self: start; }
+.f-session-status {
+	justify-self: center;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	gap: var(--space-2);
+	min-width: 0;
+}
+.footer-status-mount {
+	display: inline-flex;
+	width: 152px;
+	min-width: 152px;
+	justify-content: flex-start;
+}
+.footer-status-badge {
+	display: inline-flex;
+	align-items: center;
+	gap: 7px;
+	width: 100%;
+	min-height: 24px;
+	padding: 3px 8px;
+	border: 1px solid var(--line-soft);
+	border-radius: var(--radius-sm);
+	color: var(--muted);
+	font-size: .66rem;
+	white-space: nowrap;
+	overflow: hidden;
+}
+.footer-status-label { overflow: hidden; text-overflow: ellipsis; }
+.footer-status-dot {
+	width: 7px;
+	height: 7px;
+	flex: 0 0 7px;
+	border-radius: 50%;
+	background: currentColor;
+}
+.footer-status-badge.busy { color: var(--warn); border-color: color-mix(in srgb, var(--warn) 34%, transparent); }
+.footer-status-badge.busy .footer-status-dot { animation: pulse .8s ease-in-out infinite; }
+.footer-status-badge.ok { color: var(--ok); border-color: color-mix(in srgb, var(--ok) 30%, transparent); }
+.footer-status-badge.error { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 36%, transparent); }
+.f-note {
+	font-family: var(--font-code);
+	font-size: .66rem;
+	text-transform: uppercase;
+	letter-spacing: 0;
+	color: color-mix(in srgb, var(--muted) 88%, var(--accent) 12%);
+	white-space: nowrap;
+}
+.f-links {
+	justify-self: end;
+	display: flex;
+	align-items: center;
+	gap: var(--space-2);
+}
+.f-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	color: var(--icon-idle);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+	background: color-mix(in srgb, var(--panel) 86%, transparent);
+	transition: color var(--speed) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		transform var(--speed-fast) var(--motion-standard),
+		background-color var(--speed) var(--motion-standard),
+		box-shadow var(--speed) var(--motion-standard);
+}
+.f-link .profile-icon { width: 19px; height: 19px; flex: 0 0 19px; aspect-ratio: 1; }
+.profile-icon--cartago {
+	display: block;
+	background: currentColor;
+	-webkit-mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat;
+	mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat;
+}
+.f-link:hover { color: var(--accent); border-color: var(--accent); transform: translateY(-2px); background: color-mix(in srgb, var(--panel) 78%, var(--accent) 10%); box-shadow: 0 6px 14px var(--shadow-soft); }
+.f-link:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+

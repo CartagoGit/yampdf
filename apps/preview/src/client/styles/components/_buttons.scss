@@ -1,0 +1,93 @@
+/* ---------- buttons & icon primitives ---------- */
+.ui-icon,
+.profile-icon {
+	display: block;
+	width: 18px;
+	height: 18px;
+	flex: 0 0 18px;
+}
+button {
+	font: inherit;
+	font-size: .84rem;
+	font-weight: 700;
+	min-height: 36px;
+	padding: 8px 14px;
+	border-radius: var(--radius-md);
+	border: 1px solid transparent;
+	/* The gradient stays inside the accent family (accent -> a darker
+	   accent). The theme ink clears AA on both stops. */
+	background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000));
+	color: var(--accent-ink);
+	cursor: pointer;
+	transition: transform var(--speed-fast) var(--motion-standard),
+		box-shadow var(--speed) var(--motion-standard),
+		background-color var(--speed-theme) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		opacity var(--speed) var(--motion-standard);
+}
+button:hover:not(:disabled) { transform: translateY(-1px); box-shadow: 0 6px 16px var(--shadow); }
+button:active:not(:disabled) { transform: translateY(0) scale(.97); box-shadow: none; }
+button:focus-visible,
+a:focus-visible { outline: 0; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+button:disabled { opacity: .45; cursor: not-allowed; }
+button.ghost {
+	background: transparent;
+	color: var(--ink);
+	border-color: var(--line);
+}
+button.ghost:hover:not(:disabled) { border-color: var(--accent); background: color-mix(in srgb, var(--accent) 8%, transparent); }
+button.mini {
+	min-height: 30px;
+	padding: 4px 9px;
+	font-size: .72rem;
+	font-weight: 700;
+	background: var(--panel-soft);
+	color: var(--muted);
+	border-color: var(--line);
+}
+button.mini:hover:not(:disabled) { color: var(--ink); border-color: var(--accent); background: color-mix(in srgb, var(--accent) 10%, transparent); }
+.icon-text-btn { display: inline-flex; align-items: center; justify-content: center; gap: var(--space-2); }
+.button-icon { display: inline-grid; place-items: center; width: 18px; height: 18px; flex: 0 0 18px; }
+.button-icon .ui-icon { width: 16px; height: 16px; }
+.mini .button-icon { width: 15px; height: 15px; flex-basis: 15px; }
+.mini .button-icon .ui-icon { width: 14px; height: 14px; }
+.render-spinner {
+	display: none;
+	width: 14px;
+	height: 14px;
+	flex: 0 0 14px;
+	border: 2px solid color-mix(in srgb, var(--accent-ink) 35%, transparent);
+	border-top-color: var(--accent-ink);
+	border-radius: 50%;
+	animation: spin .7s linear infinite;
+}
+button.is-busy .button-icon { display: none; }
+button.is-busy .render-spinner { display: inline-block; }
+.icon-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 32px;
+	height: 32px;
+	min-height: 32px;
+	padding: 0;
+	background: var(--panel-soft);
+	color: var(--ink);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-sm);
+	text-decoration: none;
+	transition: transform var(--speed-fast) var(--motion-standard),
+		border-color var(--speed) var(--motion-standard),
+		background-color var(--speed) var(--motion-standard),
+		color var(--speed) var(--motion-standard),
+		opacity var(--speed) var(--motion-standard);
+}
+.icon-btn .button-icon .ui-icon { width: 17px; height: 17px; }
+.icon-btn:hover:not(:disabled):not(.disabled) { border-color: var(--accent); color: var(--accent); transform: translateY(-1px); }
+.icon-btn.primary { background: linear-gradient(135deg, var(--accent), color-mix(in srgb, var(--accent) 78%, #000)); color: var(--accent-ink); border-color: transparent; }
+.icon-btn.primary:hover:not(:disabled) { color: var(--accent-ink); border-color: transparent; }
+.icon-btn.is-active { border-color: color-mix(in srgb, var(--accent) 68%, var(--line)); color: var(--accent); background: color-mix(in srgb, var(--accent) 12%, var(--panel-soft)); }
+.icon-btn:active:not(:disabled):not(.disabled) { transform: scale(.94); }
+.icon-btn:focus-visible { outline: none; box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 35%, transparent); }
+.icon-btn:disabled, .icon-btn.disabled { opacity: .4; cursor: not-allowed; pointer-events: none; }
+

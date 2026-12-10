@@ -31,7 +31,7 @@ import {
 	updateUserDataPreset,
 } from '../src/client/data-presets.ui.ts';
 import { DuplicateRecordNameError, templateManagerEntries } from '../src/client/template-manager.ui.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const memory = new Map<string, string>();
@@ -40,9 +40,11 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const html = readPreviewViewSource();
-const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
+const dataFeature = readFileSync(join(HERE, '../src/features/data/data-feature.service.ts'), 'utf8');
+const previewCommand = readFileSync(join(HERE, '../src/application/preview-command.service.ts'), 'utf8');
 const projectionAdapter = readFileSync(join(HERE, '../src/client/projection-adapter.ui.ts'), 'utf8');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const css = readPreviewStyleSource();
 
 describe('repeat panel wiring', () => {
 	test('markup: explicit repeat controls, count input, data + template editors', () => {
@@ -56,7 +58,8 @@ describe('repeat panel wiring', () => {
 		expect(html).not.toContain('id="repeatMode"');
 		expect(html.indexOf('id="repeatPreset"')).toBeLessThan(html.indexOf('id="manageData"'));
 		expect(html.indexOf('id="manageData"')).toBeLessThan(html.indexOf('id="dataPresetPreview"'));
-		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('&__editors {');
+		expect(css).toContain('grid-template-columns: 1fr;');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
 		expect(html).toContain('value="sequential"');
 		expect(html).toContain('value="interleaved"');
@@ -70,42 +73,42 @@ describe('repeat panel wiring', () => {
 		}
 	});
 	test('count mode posts operation=repeat; data mode expands host-side to renderBatch', () => {
-		expect(app).toContain("operation: 'repeat'");
-		expect(app).toContain('repeat: { count }');
-		expect(app).toContain('resolveBrowserProjection(runtime');
-		expect(app).toContain('resolveJobOnlyProjection({');
-		expect(app).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
+		expect(previewCommand).toContain("operation: 'repeat'");
+		expect(previewCommand).toContain('repeat: { count: state.repeatCount }');
+		expect(previewCommand).toContain('resolveBrowserProjection(runtime');
+		expect(previewCommand).toContain('resolveJobOnlyProjection({');
+		expect(previewCommand).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
 		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset', 'base'");
-		expect(app).toContain('resolveMediaReferences(rawData, mediaAssets)');
+		expect(previewCommand).toContain('resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets)');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
-		expect(app).toContain("operation: 'renderBatch'");
+		expect(previewCommand).toContain("operation: 'renderBatch'");
 		// callback errors cancel with a friendly status, never a raw throw
-		expect(app).toContain("setStatus('repeatCancelled', 'error'");
-		expect(app).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
+		expect(previewCommand).toContain("'repeatCancelled',");
+		expect(previewCommand).toContain("validation.reason === 'invalid-data' ? 'repeatBadData' : 'repeatBadTemplate'");
 	});
 	test('mode visibility toggles + dropdown enhancement + themed panel styles', () => {
 		expect(app).toContain('syncRepeatVisibility');
 		expect(app).toContain('currentRepeatMode');
 		expect(app).not.toContain('repeatModeSel');
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]');
+		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
 		expect(css).toContain('[hidden] { display: none !important; }');
 		expect(css).toContain('.options-body');
 		expect(css).toContain('.editor.compact');
 	});
 	test('Undefined data is edited in a separate modal draft and item dimensions are applied per document', () => {
-		const manager = app.slice(app.indexOf('function selectDataPresetRecord'), app.indexOf('function renderDataPresetManager'));
-		expect(manager).toContain('dataEditorTa.value = selectedDataSnapshot.dataJson');
-		expect(manager).toContain('dataCallbackTa.value = selectedDataSnapshot.callback');
-		expect(manager).toContain("t('dataPresetUndefined', lang)");
-		expect(manager).not.toContain('repeatDataTa.value = selectedDataSnapshot.dataJson');
-		expect(app).toContain('writeActualData(data)');
-		expect(app).toContain('currentActualData()');
-		expect(app).toContain('button.dataset.presetId = entry.id');
-		expect(app).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
-		expect(app).toContain('selectDataPresetRecord(button.dataset.presetId)');
-		expect(app).not.toContain('button.dataset.dataPresetId');
+		const manager = dataFeature.slice(dataFeature.indexOf('private selectDataPresetRecord'), dataFeature.indexOf('private syncDataEditors'));
+		expect(manager).toContain('this.editorData.value = this.selectedSnapshot.dataJson');
+		expect(manager).toContain('this.editorProjection.value = this.selectedSnapshot.callback');
+		expect(manager).toContain("t('dataPresetUndefined', this.dependencies.language())");
+		expect(manager).not.toContain('this.repeatData.value = this.selectedSnapshot.dataJson');
+		expect(dataFeature).toContain('this.writeActualData(data)');
+		expect(dataFeature).toContain('this.currentActualData()');
+		expect(dataFeature).toContain('button.dataset.presetId = entry.id');
+		expect(dataFeature).toContain("closest<HTMLButtonElement>('[data-preset-id]')");
+		expect(dataFeature).toContain('this.selectDataPresetRecord(button.dataset.presetId)');
+		expect(dataFeature).not.toContain('button.dataset.dataPresetId');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
-		expect(app).toContain("mediaAssetUrl(mediaAssets, reference) ?? reference");
+		expect(previewCommand).toContain('mediaAssetUrl(this.dependencies.dataFeature.mediaAssets, reference) ?? reference');
 	});
 	test('data/callback presets are executable and follow the loaded example type', () => {
 		expect(REPEAT_PRESETS.length).toBeGreaterThanOrEqual(5);

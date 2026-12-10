@@ -13,11 +13,55 @@ import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
 import { mediaArchivePreviewUrl, parseMediaArchive, resolveMediaSourceReferences, type MediaAsset } from '../src/client/media.ui.ts';
+import { readPreviewStyleEntry } from './view-source.helper.ts';
 
 function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 	const m = new Map<string, string>();
 	return { get: (k) => m.get(k) ?? null, set: (k, v) => { m.set(k, v); }, dump: () => m };
 }
+
+const appBootstrap = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
+const studioController = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
+
+describe('Preact application ownership', () => {
+	test('app entrypoint is a thin bootstrap and feature owners are checked in separately', () => {
+		expect(appBootstrap.split('\n')).toHaveLength(2);
+		expect(appBootstrap.trim()).toBe("import '../application/studio-controller.service.ts';");
+		expect(appBootstrap).not.toMatch(/fetch\(|<section|addEventListener/);
+		for (const relativePath of [
+			'../src/features/data/data-feature.service.ts',
+			'../src/features/templates/template-feature.service.ts',
+			'../src/features/summary/summary-feature.service.ts',
+			'../src/client/components/app-shell.component.tsx',
+			'../src/client/components/editor.component.tsx',
+			'../src/client/components/pdf-viewer.component.tsx',
+		]) {
+			expect(existsSync(join(import.meta.dir, relativePath))).toBe(true);
+		}
+		expect(studioController).toContain('new DataFeatureService');
+		expect(studioController).toContain('new TemplateFeatureService');
+		expect(studioController).toContain('new SummaryFeatureService');
+	});
+
+	test('Sass entrypoint composes isolated BEM partials and stays under 150 lines', () => {
+		const styleEntry = readPreviewStyleEntry();
+		const entryLines = styleEntry.trim().split('\n');
+		expect(entryLines.length).toBeLessThan(150);
+		expect(entryLines.every((line) => /^@use '[^']+';$/.test(line))).toBe(true);
+		for (const partial of [
+			'app-shell.scss',
+			'editor.scss',
+			'templates.scss',
+			'data.scss',
+			'summary.scss',
+			'viewer.scss',
+		]) {
+			const source = readFileSync(join(import.meta.dir, '../src/client/styles/components', `_${partial}`), 'utf8');
+			expect(source, partial).toContain('&__');
+			expect(source, partial).toContain('&--');
+		}
+	});
+});
 
 describe('syntax highlighter (pure, escaped)', () => {
 	test('HTML: tags, attrs, strings, comments tokenized; output escaped', () => {

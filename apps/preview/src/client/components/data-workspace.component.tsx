@@ -2,14 +2,14 @@ import { ModalActionsComponent } from './modal-actions.component.tsx';
 
 export function DataWorkspaceComponent() {
 	return (
-		<section className="foldout data-foldout data-projections-panel is-open">
-			<div className="foldout-head projection-head">
-				<div className="projection-title"><span className="field-icon" data-ui-icon="template-save" aria-hidden="true" /><span data-i18n="dataSection">Data & Projections</span></div>
+		<section className="foldout data-foldout data-projections-panel data-workspace is-open">
+			<div className="foldout-head projection-head data-workspace__header">
+				<div className="projection-title data-workspace__title"><span className="field-icon" data-ui-icon="template-save" aria-hidden="true" /><span data-i18n="dataSection">Data & Projections</span></div>
 			</div>
-			<div id="dataFoldoutContent" className="foldout-content projection-content">
-				<div className="foldout-inner data-body">
+			<div id="dataFoldoutContent" className="foldout-content projection-content data-workspace__content">
+				<div className="foldout-inner data-body data-workspace__body">
 					<div id="dataFields">
-						<div className="data-selector-row">
+						<div className="data-selector-row data-workspace__selector">
 							<label className="field preset-field">
 								<span className="field-label" data-i18n="repeatPreset">Data + callback preset</span>
 								<select id="repeatPreset">
@@ -24,38 +24,38 @@ export function DataWorkspaceComponent() {
 							<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 						</div>
 						<p id="dataPresetSummary" className="repeat-hint" />
-						<div className="data-preset-preview" aria-labelledby="dataPresetPreviewLabel">
+						<div className="data-preset-preview data-workspace__preset" aria-labelledby="dataPresetPreviewLabel">
 							<span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span>
 							<pre id="dataPresetPreview" tabIndex={0} />
 						</div>
-						<label className="field data-runtime-field">
+						<label className="field data-runtime-field data-workspace__runtime">
 							<span className="field-label" data-i18n="sdkLanguageLabel">Projection runtime</span>
 							<select id="sdkLang" disabled>
 								<optgroup id="sdkBackendGroup" label="Server SDKs" />
 								<optgroup id="sdkBrowserGroup" label="Client / local HTTP preview" />
 							</select>
 						</label>
-						<div className="projection-editors">
-							<div className="editor-block projection-editor">
+						<div className="projection-editors data-workspace__editors">
+							<div className="editor-block projection-editor data-workspace__editor">
 								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
 								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="repeatDataErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
-							<div className="editor-block projection-editor">
+							<div className="editor-block projection-editor data-workspace__editor">
 								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label></div>
 								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /><span id="repeatTemplateErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 						</div>
-						<div className="projection-run-row">
-							<p id="projectionValidation" className="projection-validation" role="status" aria-live="polite" data-i18n="projectionValidationPending">Waiting for valid projection data.</p>
+						<div className="projection-run-row data-workspace__run">
+							<p id="projectionValidation" className="projection-validation data-workspace__validation" role="status" aria-live="polite" data-i18n="projectionValidationPending">Waiting for valid projection data.</p>
 							<button id="runProjection" className="mini icon-text-btn" data-i18n-title="runProjection" title="Run server projection" type="button" hidden><span className="button-icon" data-ui-icon="refresh" /><span data-i18n="runProjection">Run server projection</span></button>
 						</div>
-						<section className="media-manager" aria-labelledby="mediaManagerTitle">
-							<div className="media-manager-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
-							<div id="mediaAssets" className="media-assets" />
+						<section className="media-manager data-workspace__media" aria-labelledby="mediaManagerTitle">
+							<div className="media-manager-head data-workspace__media-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
+							<div id="mediaAssets" className="media-assets data-workspace__assets" />
 						</section>
-						<section className="data-items" aria-labelledby="dataItemsTitle">
+						<section className="data-items data-workspace__items" aria-labelledby="dataItemsTitle">
 							<h3 id="dataItemsTitle" data-i18n="dataItemDimensions">Per-item images and dimensions</h3>
-							<div id="dataItemControls" className="data-item-controls" />
+							<div id="dataItemControls" className="data-item-controls data-workspace__item-controls" />
 						</section>
 					</div>
 				</div>

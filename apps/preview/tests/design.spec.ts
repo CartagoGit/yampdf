@@ -10,16 +10,17 @@ import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
-import { readPreviewViewSource } from './view-source.helper.ts';
+import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const css = readFileSync(join(HERE, '../src/client/styles/style.scss'), 'utf8');
+const css = readPreviewStyleSource();
 const html = readPreviewViewSource();
-const app = readFileSync(join(HERE, '../src/client/app.ui.tsx'), 'utf8');
+const app = readFileSync(join(HERE, '../src/application/studio-controller.service.ts'), 'utf8');
 const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
+const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
@@ -185,16 +186,17 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(viewer).toContain('data-i18n-title="measurements"');
 		expect(metrics).toContain('resultBody.dataset.measurementRail');
 		expect(css).toContain('--measurement-rail-column: 0px');
-		expect(css).toContain(".result-body[data-measurement-rail='expanded']");
+		expect(css).toContain("&[data-measurement-rail='expanded']");
 		expect(css).toContain('grid-template-columns: minmax(0, 1fr) var(--measurement-rail-column)');
-		expect(css).not.toMatch(/\.measure-rail\s*\{[^}]*position:\s*absolute/s);
+		expect(css).not.toMatch(/&__measurements\s*\{[^}]*position:\s*absolute/s);
 		expect(css).not.toContain('.result-body:has(#measurementState[hidden])');
-		expect(css).toContain('.viewer-page-jump {');
+		expect(css).toContain('&__page-jump {');
 		expect(css).toMatch(/\.page-jump-input\s*\{[^}]*height:\s*26px/s);
 		expect(css).toMatch(/\.zoom-level\s*\{[^}]*height:\s*32px/s);
 		expect(css).toMatch(/\.status-row\s*\{[^}]*justify-content:\s*space-between/s);
 		expect(css).toMatch(/\.format-state\s*\{[^}]*margin-left:\s*auto/s);
-		expect(css).toContain('.summary-file-hint:empty { display: none; }');
+		expect(css).toContain('&__hint');
+		expect(css).toContain('&:empty { display: none; }');
 		expect(css).not.toMatch(/\.frame-wrap\s*\{[^}]*linear-gradient/s);
 		expect(css).toMatch(/\.viewer-progress-border\s*\{[^}]*padding:\s*(?:9|10|11|12)px/s);
 	});
@@ -216,8 +218,9 @@ describe('custom animated dropdowns', () => {
 		expect(app).toContain('enhanceDropdown');
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
-		expect(app).toContain('[examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, sdkLangSel, summaryLanguage, summaryMode]');
-		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg', '/assets/preview/icons/typescript.svg', '/assets/preview/icons/javascript.svg']) {
+		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
+		expect(app).toContain('languageOptionRecords(catalog)');
+		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}
 		expect(html).toContain('data-swatch="#7FD6CC"');
@@ -231,7 +234,8 @@ describe('custom animated dropdowns', () => {
 		expect(css).not.toContain('filter: var(--tech-icon-filter)');
 		expect(css).not.toContain('.dd-option-icon[src*="/assets/preview/icons/"]');
 		expect(css).toContain('.dd-option-swatch {');
-		for (const language of ['ts', 'js', 'web-ts', 'php', 'python', 'c']) expect(html).toContain(`value="${language}" data-icon-src=`);
+		expect(app).toContain('populateCapabilityLanguages');
+		expect(app).toContain('option.value = language.id');
 		expect(html).toContain('id="sdkBackendGroup"');
 		expect(html).toContain('id="sdkBrowserGroup"');
 		expect(css).toContain("mask: url('/branding/cartago-current.svg') center / 100% 100% no-repeat");
@@ -248,7 +252,7 @@ describe('themed scrollbars', () => {
 
 describe('real app logo + owner footer', () => {
 	test('header shows the canonical app logo served in place', () => {
-		expect(html).toContain('<img class="app-logo" src="/favicon.svg"');
+		expect(html).toMatch(/<img class(?:Name)?="app-logo(?: app-shell__logo)?" src="\/favicon\.svg"/);
 		expect(html).toContain('rel="icon" href="/favicon.svg"');
 	});
 	test('section headings use semantic code/eye SVG symbols instead of numeric badges', () => {
@@ -264,18 +268,18 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('id="templateOverwrite"');
 		expect(css).toContain('.record-manager-layout { display: grid; grid-template-columns: 210px minmax(0, 1fr)');
 		expect(css).toContain('.data-editor-grid { display: grid; grid-template-columns: 1fr;');
-		expect(css).toContain('.projection-editors { display: grid; grid-template-columns: 1fr;');
+		expect(css).toContain('&__editors {');
 		expect(css).toContain('.template-dialog { width: calc(100vw - var(--space-4)); max-height: calc(100dvh - var(--space-4))');
-		expect(css).toContain('.data-item-row { grid-template-columns: 1fr 1fr');
+		expect(css).toContain('&__item {');
 		expect(html).not.toContain('class="panel-index"');
 		expect(html).not.toMatch(/>0[12]<\/span>/);
 		expect(css).toContain('.panel-icon');
-		expect(css).toContain('.template-library-section');
-		expect(css).toContain('.template-quick-list');
-		expect(css).toContain('.template-quick-preview img');
+		expect(css).toContain('.template-library');
+		expect(css).toContain('&__list');
+		expect(css).toContain('&__preview');
 		expect(css).toContain('object-fit: cover');
-		expect(app).toContain('mediaArchivePreviewUrl');
-		expect(app).toContain('template-quick-preview');
+		expect(templateFeature).toContain('mediaArchivePreviewUrl');
+		expect(templateFeature).toContain('template-library__preview');
 		expect(css).toContain('.panel-actions #render');
 		expect(css).toContain('.template-code-summary');
 		expect(css).toContain('.template-transfer-actions');
@@ -638,6 +642,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const headerTitleAligned = headerTitleDelta < 1;
 		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
+		const workbenchHeaderGeometry = {
+			headerTitleDelta,
+			viewerBarDelta,
+			editorTabsTop: editorTabsRect.top,
+			viewerBarTop: viewerBarRect.top,
+			editorHeaderHeight,
+			resultHeaderHeight,
+		};
 		const measurementResultBody = document.querySelector('.result-body');
 		const measurementRail = byId('measurementRail');
 		const measurementRailToggle = byId('measurementRailToggle');
@@ -1386,6 +1398,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			footerStatusBesideHealth,
 			progressIsOverlay,
 			alignedWorkbenchHeaders,
+			workbenchHeaderGeometry,
 			editorHeaderHeight,
 			resultHeaderHeight,
 			headerTitleDelta,
@@ -1606,7 +1619,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 			for (const [key, expected] of Object.entries(requiredState)) {
 				const message = key.startsWith('measurementRail')
 					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
-					: key;
+					: key === 'alignedWorkbenchHeaders'
+						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
+						: key;
 				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
@@ -1628,7 +1643,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 			expect((result as { editorTabAnimation: string }).editorTabAnimation).not.toBe('0s');
 			expect((result as { editorPanelAnimation: string }).editorPanelAnimation).toContain('editor-view-in');
 			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
-			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-quick-item', '.viewer-progress-border'].every((selector) => {
+			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-operations__chip', '.viewer-progress-border'].every((selector) => {
 				const style = getComputedStyle(document.querySelector(selector));
 				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001;
 			}))()`);
