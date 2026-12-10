@@ -162,6 +162,59 @@ class ContractTests(unittest.TestCase):
         yampdf.save(pdf, p)
         self.assertAlmostEqual(yampdf.inspect(p, **OPTS)["boxesMm"][0]["w"], 148, delta=1)
 
+    def test_image_optimization_policies_cross_every_render_api(self):
+        policies = [
+            None,
+            {"mode": "none"},
+            {"mode": "lossless"},
+            {"mode": "lossy", "qualityPercent": 1},
+            {"mode": "lossy", "qualityPercent": 50},
+            {"mode": "lossy", "qualityPercent": 100},
+        ]
+        for policy in policies:
+            with self.subTest(policy=policy):
+                source = {"html": "<p>optimized</p>", "size": "A5"}
+                if policy is not None:
+                    source["imageOptimization"] = policy
+                self.assertEqual(yampdf.render(source, **OPTS)[:5], b"%PDF-")
+                self.assertEqual(yampdf.render_batch([source], **OPTS)[:5], b"%PDF-")
+                self.assertEqual(yampdf.repeat(count=1, source=source, **OPTS)[:5], b"%PDF-")
+                callback = yampdf.repeat(
+                    data=[1], template=lambda _item, _i: source, **OPTS,
+                )
+                self.assertEqual(callback[:5], b"%PDF-")
+
+    def test_invalid_image_optimization_combinations_keep_the_error_api(self):
+        invalid = [
+            {"mode": "unknown"},
+            {"mode": 7},
+            {"mode": "none", "qualityPercent": 50},
+            {"mode": "lossless", "qualityPercent": 50},
+            {"mode": "lossy"},
+            {"mode": "lossy", "qualityPercent": 0},
+            {"mode": "lossy", "qualityPercent": 101},
+            {"mode": "lossy", "qualityPercent": 50.5},
+        ]
+        for policy in invalid:
+            source = {
+                "html": "<p>invalid</p>",
+                "size": "A5",
+                "imageOptimization": policy,
+            }
+            calls = [
+                lambda: yampdf.render(source, **OPTS),
+                lambda: yampdf.render_batch([source], **OPTS),
+                lambda: yampdf.repeat(count=1, source=source, **OPTS),
+                lambda: yampdf.repeat(
+                    data=[1], template=lambda _item, _i: source, **OPTS,
+                ),
+            ]
+            for call in calls:
+                with self.subTest(policy=policy, api=call):
+                    with self.assertRaises(yampdf.YamPdfError) as ctx:
+                        call()
+                    self.assertEqual(ctx.exception.code, "INVALID_INPUT")
+
     def test_repeat_count(self):
         pdf = yampdf.repeat(count=30, source=LABEL, **OPTS)
         p = str(Path(self.dir.name) / "r30.pdf")

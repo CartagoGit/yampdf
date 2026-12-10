@@ -8,10 +8,16 @@ import { resolve } from 'node:path';
 export { YamPdfBindingError, type ClientOptions, type Diagnostic };
 export { version, type YamPdfVersion } from './version.service.ts';
 
+export type ImageOptimization = {
+	mode: 'none' | 'lossless' | 'lossy';
+	qualityPercent?: number;
+};
+
 type RenderFields = {
 	html?: string; htmlFile?: string; baseDir?: string;
 	styles?: { type: 'css' | 'scss' | 'sass'; content?: string; file?: string }[];
 	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
+	imageOptimization?: ImageOptimization;
 };
 
 /** Render one resolved HTML document to PDF bytes. */

@@ -16,6 +16,19 @@ pub struct StyleSpec {
     pub file: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageOptimization {
+    None,
+    Lossless,
+    Lossy { quality_percent: u8 },
+}
+
+impl Default for ImageOptimization {
+    fn default() -> Self {
+        Self::Lossless
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct RenderJob {
     pub html: Option<String>,
@@ -33,6 +46,7 @@ pub struct RenderJob {
     /// external URL must not make the machine contact it.
     pub network: bool,
     pub wait_for_network: bool,
+    pub image_optimization: ImageOptimization,
     pub engine_policy: String,
     pub recycle_every: Option<u64>,
 }
@@ -162,6 +176,32 @@ fn typed_field(
     }
 }
 
+fn parse_image_optimization(j: &Value, operation: &str) -> Result<ImageOptimization, YamPdfError> {
+    let Some(value) = j.get("imageOptimization") else {
+        return Ok(ImageOptimization::default());
+    };
+    let policy = value.as_object()
+        .ok_or_else(|| fail(operation, "imageOptimization must be an object"))?;
+    let mode = policy.get("mode").and_then(Value::as_str)
+        .ok_or_else(|| fail(operation, "imageOptimization.mode must be none/lossless/lossy"))?;
+    let quality = policy.get("qualityPercent");
+    match mode {
+        "none" | "lossless" => {
+            if quality.is_some() {
+                return Err(fail(operation, "qualityPercent has no effect for none/lossless image optimization"));
+            }
+            Ok(if mode == "none" { ImageOptimization::None } else { ImageOptimization::Lossless })
+        }
+        "lossy" => {
+            let quality_percent = quality.and_then(Value::as_u64)
+                .filter(|value| (1..=100).contains(value))
+                .ok_or_else(|| fail(operation, "lossy imageOptimization requires integer qualityPercent from 1 through 100"))?;
+            Ok(ImageOptimization::Lossy { quality_percent: quality_percent as u8 })
+        }
+        _ => Err(fail(operation, "imageOptimization.mode must be none/lossless/lossy")),
+    }
+}
+
 fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     // The types of the fields that carry a meaning are checked BEFORE the
     // job is read, so a field of the wrong type is refused and named.
@@ -224,6 +264,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             return Err(fail(operation, "enginePolicy must be pinned/offline"));
         }
     }
+    let image_optimization = parse_image_optimization(j, operation)?;
     Ok(RenderJob {
         html: j.get("html").and_then(|v| v.as_str()).map(String::from),
         html_file: j.get("htmlFile").and_then(|v| v.as_str()).map(String::from),
@@ -234,6 +275,7 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
         js: j.get("js").and_then(|v| v.as_bool()).unwrap_or(false),
         network: j.get("network").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
+        image_optimization,
         engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
         recycle_every: j.get("recycleEvery").and_then(|v| v.as_u64()),
     })

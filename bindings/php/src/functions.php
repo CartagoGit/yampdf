@@ -33,6 +33,10 @@ function absolutePath(string $path): string
     return $cwd === false ? $path : $cwd . DIRECTORY_SEPARATOR . $path;
 }
 
+/**
+ * @phpstan-type ImageOptimization array{mode:'none'|'lossless'|'lossy',qualityPercent?:int}
+ * @param array<string,mixed> $job The optional imageOptimization field uses the ImageOptimization shape.
+ */
 function render(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();

@@ -22,7 +22,16 @@ import struct
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional, Sequence, Union
+from typing import Any, Callable, Iterable, Literal, Optional, Sequence, TypedDict, Union
+
+
+class _ImageOptimizationRequired(TypedDict):
+    mode: Literal["none", "lossless", "lossy"]
+
+
+class ImageOptimization(_ImageOptimizationRequired, total=False):
+    qualityPercent: int
+
 
 # The cap on a frame header: JSON metadata, never a document.
 HEADER_CAP = 64 * 1024
