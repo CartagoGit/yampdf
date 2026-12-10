@@ -64,7 +64,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
 - **Status**: review
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`
 - **Gate**: e2e
 - **Decisions**: The evidence/measurement region participates in result layout: lateral grid space at desktop and a non-overlapping second row at mobile. A stable collapse command owns the panel and releases its complete grid track. Viewer width, page position and scroll ownership are measured before expansion and recovered exactly after collapse, allowing only one CSS-pixel tolerance for fractional rendering. At 1280 by 640 and 390 by 844 every page canvas, control and scroll region remains disjoint. Transition state is bounded and reduced motion changes state immediately; f-4f76e795 S6 may later refine icon/label copy and evidence richness without reopening this geometry contract.
 - acceptance:
