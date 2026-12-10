@@ -269,6 +269,22 @@ test('the project tag takes precedence over a stale ledger and component tags', 
 	expect(baseline).toEqual({ revision: fx.baseline, source: `tag ${FIXTURE_PROJECT_TAG}` });
 });
 
+test('an implementation-only correction advances the project patch', () => {
+	const fixture = createFixture();
+	try {
+		git(['checkout', '--detach', fixture.baseline], fixture.root);
+		const core = join(fixture.root, 'core/src/lib.rs');
+		writeFileSync(core, readFileSync(core, 'utf8').replace('input.to_string()', 'input.trim().to_owned()'));
+		git(['commit', '-am', 'fix(core): normalize input'], fixture.root);
+		const state = { versions: {}, adopted: {}, revision: '' };
+		const plan = planRelease(fixture.registry, state, fixture.baseline, 'HEAD', policy, fixture.root);
+		expect(plan.project.nextVersion).toBe('0.0.2');
+		expect(plan.components.find((component) => component.component === 'core')?.nextVersion).toBe('0.1.1');
+	} finally {
+		fixture.cleanup();
+	}
+});
+
 test('project feature commits and lifecycle transitions advance the minor without retagging unchanged components', () => {
 	const state = { versions: {}, adopted: {}, revision: '' };
 	git(['checkout', '--detach', fx.baseline], fx.root);
