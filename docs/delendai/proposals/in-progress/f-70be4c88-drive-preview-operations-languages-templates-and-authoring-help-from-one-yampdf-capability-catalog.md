@@ -72,6 +72,9 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit."
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
+- criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 
 ### S4 — Generate callback presets, lint rules and IntelliSense from capability metadata
 - **Status**: pending
