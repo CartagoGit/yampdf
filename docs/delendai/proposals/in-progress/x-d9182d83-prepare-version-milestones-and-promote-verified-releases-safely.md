@@ -2,7 +2,7 @@
 id: x-d9182d83
 title: "Prepare version milestones and promote verified releases safely"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-10
