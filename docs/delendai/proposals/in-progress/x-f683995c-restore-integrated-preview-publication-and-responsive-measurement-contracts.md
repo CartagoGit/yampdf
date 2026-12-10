@@ -53,7 +53,7 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
 - global_gate: e2e
 
 ### S1 — Synchronize canonical archive aliases and template publication identities
-- **Status**: pending
+- **Status**: review
 - **Files**: `new:apps/preview/src/client/publication-identity.model.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/src/client/template-manager.ui.ts`, `apps/preview/src/client/examples.ui.ts`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: e2e
 - **Decisions**: One canonical template registry indexes the exact 18 built-in IDs and their portable archives. Archive category or compatibility aliases are derived from archive metadata through a single resolver; no test or production wait may hardcode an obsolete category alias. Every applied template supplies a stable templateId and publication intent ID independent of localized names, DOM HTML fragments or source contents. The recipe's asset aliases and neutral state resolve through the same import/publication path as the other 17 templates, while personal archives remain backward-compatible through explicit versioned normalization.
@@ -62,6 +62,8 @@ Current browser evidence reproduces a recipe-render publication wait and a 390px
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves recipe aliases, media references and selected template identity round-trip through import, selection, publication intent and final neutral state without mutating the source archive."
   - "`bun test apps/preview/tests/sdk-media.spec.ts --bail` exits 0 and proves a legacy accepted archive alias maps through explicit versioned normalization while an unrelated unknown category fails closed with a safe diagnostic."
   - "`bunx tsc --noEmit` exits 0."
+- review-state: in_review
+- review-implementer: mai-code-2
 
 ### S2 — Make the measurement rail collapse without overlay and restore exact viewer width
 - **Status**: pending
