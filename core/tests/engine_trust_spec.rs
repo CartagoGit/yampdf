@@ -703,10 +703,25 @@ fn a_reparented_verifier_descendant_is_claimed_after_root_exit() {
     );
     let descendant_pid = cache.home.join("verifier-descendant.pid");
     let inherited_owner = cache.home.join("verifier-owner.txt");
+    let ready = cache.home.join("verifier-ready");
+    // Make the child observable before reparenting it. Without this handshake
+    // normal cleanup can kill it before the test's probe files have been written.
     let script = format!(
-        "#!/bin/sh\n(setsid sh -c 'trap \"\" TERM; echo $$ > \"{}\"; echo \"$YAMPDF_AUX_OWNER\" > \"{}\"; sleep 30') &\necho 'Chrome Headless Shell {}'\nexit 0\n",
+        r#"#!/bin/sh
+(setsid sh -c 'trap "" TERM
+    echo "$$" > "$1"
+    echo "$YAMPDF_AUX_OWNER" > "$2"
+    mkdir "$3"
+    sleep 30
+' sh '{}' '{}' '{}') &
+while [ ! -d '{}' ]; do sleep 0.01; done
+echo 'Chrome Headless Shell {}'
+exit 0
+"#,
         descendant_pid.display(),
         inherited_owner.display(),
+        ready.display(),
+        ready.display(),
         yampdf::engine_manager_service::ENGINE_VERSION,
     );
     fs::write(&cache.bin, script).unwrap();
