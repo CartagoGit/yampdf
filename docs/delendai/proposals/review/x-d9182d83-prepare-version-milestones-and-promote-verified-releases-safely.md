@@ -2,7 +2,7 @@
 id: x-d9182d83
 title: "Prepare version milestones and promote verified releases safely"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-10
@@ -39,6 +39,7 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions."
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps."
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation."
+- shipped-in: `f7471e0790c7`
 
 ### S2 — Use a validated promotion and certified develop rehydration
 - **Status**: pending
@@ -49,6 +50,7 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves exact candidate/main checks, idempotent tag handling, failure refusal, and no direct develop write."
   - "`bun run validate` exits 0 and the release policy identifies the verified promotion/tag/rehydration sequence."
   - "`bun run release:plan -- --json` exits 0 and no registry publication is triggered."
+- shipped-in: `5ea293be389f`
 
 ## acceptance
 
@@ -62,4 +64,4 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-10T22:53:49.924Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-d9182d83-all/mechanical-release-preparation"}
+- ledger: {"activeMs":961446,"agent":"gpt-6.2-sol","at":"2026-12-10T22:53:49.924Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-d9182d83-all/mechanical-release-preparation","wallMs":1941446}
