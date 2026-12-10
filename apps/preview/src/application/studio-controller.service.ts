@@ -7,7 +7,8 @@ import { formatHtml, formatStyle } from '../client/format.ui.ts';
 import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
-import { PDF_ZOOM_MAX, PDF_ZOOM_MIN, calculateFitZoom, calculatePdfScaleAtZoom, destroyPdfRenderCache, renderPdfPageWindow, visiblePageNumbers, type PdfFitMode, type PdfPageBounds, type PdfPageCanvasRender } from '../client/pdfview.ui.ts';
+import { destroyPdfRenderCache } from '../client/pdfview.ui.ts';
+import { PdfViewerController, type PreparedViewer } from '../client/components/pdf-viewer.controller.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
 import { documentProtectionMetadata, formatRenderDuration, groupPageMeasurements } from '../client/document-metrics.ui.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
@@ -69,8 +70,6 @@ const renderBtn = $<HTMLButtonElement>('render');
 const renderLabel = $<HTMLSpanElement>('renderLabel');
 const status = $<HTMLParagraphElement>('status');
 const formatState = $<HTMLSpanElement>('formatState');
-const pagesEl = $<HTMLDivElement>('pages');
-const frameEmpty = $<HTMLDivElement>('frameEmpty');
 const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
 const measurementState = $<HTMLParagraphElement>('measurementState');
 const langSel = $<HTMLSelectElement>('lang');
@@ -82,20 +81,6 @@ const viewerProgressMount = document.createElement('span');
 viewerProgressMount.id = 'viewerProgressMount';
 viewerProgressMount.className = 'viewer-progress-mount';
 viewerEl.parentElement!.append(viewerProgressMount);
-const resultPanel = document.querySelector('.result-panel') as HTMLElement;
-const zoomOutBtn = $<HTMLButtonElement>('zoomOut');
-const zoomInBtn = $<HTMLButtonElement>('zoomIn');
-const fitBtn = $<HTMLButtonElement>('fitWidth');
-const fitPageHeightBtn = $<HTMLButtonElement>('fitPageHeight');
-const fitAllPagesBtn = $<HTMLButtonElement>('fitAllPages');
-const resetViewBtn = $<HTMLButtonElement>('resetView');
-const fullscreenBtn = $<HTMLButtonElement>('fullscreen');
-const zoomLevel = $<HTMLInputElement>('zoomLevel');
-const pageJump = $<HTMLInputElement>('pageJump');
-const pageJumpTotal = $<HTMLOutputElement>('pageJumpTotal');
-const pageCount = $<HTMLSpanElement>('pageCount');
-const openPdf = $<HTMLAnchorElement>('openPdf');
-const downloadPdf = $<HTMLAnchorElement>('downloadPdf');
 const appFooter = $<HTMLElement>('appFooter');
 const livePreview = $<HTMLInputElement>('livePreview');
 const sdkLangSel = $<HTMLSelectElement>('sdkLang');
@@ -166,20 +151,6 @@ let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: st
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
 let lastCssDiagnostic: SourceDiagnostic | null = null;
-// Keep our own copy of the rendered bytes: pdf.js detaches the buffer it gets.
-let lastPdf: ArrayBuffer | null = null;
-let pdfPublicationId = '';
-let pdfDocumentRevision = 0;
-let viewerRenderRevision = 0;
-let displayedPageBounds: PdfPageBounds[] = [];
-let viewerCrispTimer: ReturnType<typeof setTimeout> | null = null;
-let viewerWindowTimer: ReturnType<typeof setTimeout> | null = null;
-let viewerRasterController: AbortController | null = null;
-let zoom = 1;
-let fitMode: PdfFitMode = 'width';
-let activePage = 1;
-let viewerScrollFrame = 0;
-let viewerFocusScrollInFlight = false;
 let finalPdf: ArrayBuffer | null = null;
 let committedPublicationSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
@@ -189,13 +160,14 @@ let autoPreviewRevision = 0;
 let finalRenderController: AbortController | null = null;
 let finalPdfReady = false;
 let measurementsCurrent = false;
-let lastPageCount = 0;
 let lastCodeState: { key: StringKey; kind: 'idle' | 'busy' | 'ok' | 'error' } = { key: 'previewIdle', kind: 'idle' };
+const pdfViewer = new PdfViewerController({
+	language: () => lang,
+	reportFailure: reportViewerFailure,
+	setStatus,
+});
 const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
-const ZOOM_MIN = PDF_ZOOM_MIN, ZOOM_MAX = PDF_ZOOM_MAX;
 const LIVE_PREVIEW_DELAY_MS = 1000;
-const VIEWER_CRISP_DELAY_MS = 140;
-const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
@@ -381,7 +353,7 @@ function applyI18n(): void {
 	$<HTMLOptGroupElement>('summaryBrowserGroup').label = t('sdkBrowserGroup', lang);
 	document.title = t('title', lang);
 	renderMeasures();
-	renderPageSummary();
+	pdfViewer.refreshLabels();
 	renderStatus();
 	renderFormatState();
 	renderSourceDiagnostics();
@@ -729,9 +701,9 @@ const previewCommand = new PreviewCommandService({
 	setStatus,
 	setCodeState,
 	cancelAutoPreview,
-	setViewerPdf,
-	renderViewer,
-	setViewerEnabled,
+	setViewerPdf: (pdf, info, publicationId) => pdfViewer.setPdf(pdf, info, publicationId),
+	renderViewer: () => pdfViewer.render(),
+	setViewerEnabled: (on, exportable) => pdfViewer.setEnabled(on, exportable),
 	finalPdfReady: () => finalPdfReady,
 	friendlyError,
 	health,
@@ -981,11 +953,7 @@ function cancelPendingFinalRender(): void {
 	finalRenderController?.abort();
 	finalRenderController = null;
 	previewCommand.cancelPendingProjection();
-	viewerRasterController?.abort();
-	viewerRasterController = null;
-	viewerRenderRevision++;
-	invalidateViewerResizeAnchor();
-	cancelViewerCrispRender();
+	pdfViewer.cancelPending();
 	runProjectionBtn.disabled = false;
 	renderBtn.disabled = false;
 	renderBtn.classList.remove('is-busy');
@@ -1004,41 +972,16 @@ function scheduleLivePreview(): void {
 	setCodeState('previewWaiting', 'idle');
 	autoPreviewTimer = setTimeout(() => void renderLivePreview(), LIVE_PREVIEW_DELAY_MS);
 }
-function cancelViewerCrispRender(): void {
-	if (viewerCrispTimer) clearTimeout(viewerCrispTimer);
-	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
-	viewerCrispTimer = null;
-	viewerWindowTimer = null;
-}
-function setViewerPdf(pdf: ArrayBuffer, info?: { pages: number; boxesMm?: { w: number; h: number }[] } | null, publicationId = ''): void {
-	invalidateViewerResizeAnchor();
-	cancelViewerCrispRender();
-	viewerRasterController?.abort();
-	viewerRasterController = null;
-	lastPdf = pdf;
-	pdfPublicationId = publicationId;
-	pagesEl.dataset.pdfPublicationId = publicationId;
-	pdfDocumentRevision++;
-	viewerRenderRevision++;
-	lastPageCount = Math.max(0, info?.pages ?? lastPageCount);
-	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
-	if (info?.boxesMm && info.boxesMm.length === lastPageCount) {
-		displayedPageBounds = info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }));
-	} else if (lastPageCount !== displayedPageBounds.length) {
-		displayedPageBounds = [];
-	}
-}
 function markPreviewDirty(): void {
 	setFormatState(null);
 	syncDocumentState();
 	cancelPendingFinalRender();
-	viewerRenderRevision++;
-	cancelViewerCrispRender();
+	pdfViewer.invalidate();
 	measurementsCurrent = false;
 	finalPdfReady = finalPdf !== null;
 	renderMeasures();
 	summaryFeature.render();
-	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
+	pdfViewer.setEnabled(pdfViewer.hasPdf, finalPdfReady);
 	scheduleLivePreview();
 }
 async function renderLivePreview(): Promise<void> {
@@ -1069,10 +1012,10 @@ async function renderLivePreview(): Promise<void> {
 		const pdf = await response.arrayBuffer();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
 		const pageCount = Number(response.headers.get('x-yampdf-pages') ?? 0);
-		setViewerPdf(pdf, { pages: pageCount || lastPageCount || 1 }, `draft:${token.revision}`);
-		await renderViewer();
+		pdfViewer.setPdf(pdf, { pages: pageCount || pdfViewer.totalPages || 1 }, `draft:${token.revision}`);
+		await pdfViewer.render();
 		if (revision !== autoPreviewRevision || !documentState.isCurrent(token)) return;
-		setViewerEnabled(true, finalPdfReady);
+		pdfViewer.setEnabled(true, finalPdfReady);
 		setCodeState('previewApplied', 'ok');
 	} catch (error) {
 		if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -1213,7 +1156,7 @@ async function renderFinalDocument(): Promise<void> {
 	measurementsCurrent = false;
 	renderMeasures();
 	finalPdfReady = finalPdf !== null;
-	setViewerEnabled(Boolean(lastPdf), finalPdfReady);
+	pdfViewer.setEnabled(pdfViewer.hasPdf, finalPdfReady);
 	const controller = new AbortController();
 	finalRenderController = controller;
 	renderBtn.disabled = true;
@@ -1264,7 +1207,7 @@ async function renderFinalDocument(): Promise<void> {
 		let lastPreparationError: unknown;
 		for (let attempt = 0; attempt < 3; attempt++) {
 			try {
-				prepared = await prepareViewer({
+				prepared = await pdfViewer.prepare({
 					pdf: renderedPdf,
 					info: finalInfo,
 					publicationId: `stage:${stagedToken}`,
@@ -1292,7 +1235,7 @@ async function renderFinalDocument(): Promise<void> {
 		if (!committedPdf
 			|| !documentState.isCurrent(token)
 			|| !samePublicationIdentity(publicationIdentity, expectedPublicationIdentity)
-			|| !publishPreparedViewer({ ...prepared, pdf: committedPdf, publicationId: committed.generation.publicationId })) return;
+			|| !pdfViewer.publish({ ...prepared, pdf: committedPdf, publicationId: committed.generation.publicationId })) return;
 		finalPdf = committedPdf.slice(0);
 		finalPdfReady = true;
 		const publication = documentState.publishFinal(token, {
@@ -1307,7 +1250,7 @@ async function renderFinalDocument(): Promise<void> {
 		});
 		if (!publication) return;
 		publishCommittedSnapshot(committed, publicationIdentity, committedPdf);
-		setViewerEnabled(true, true);
+		pdfViewer.setEnabled(true, true);
 		setCodeState('previewApplied', 'ok');
 		setStatus('rendered', 'ok', ` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`);
 		lastMeasures = committed.info;
@@ -1331,279 +1274,11 @@ async function renderFinalDocument(): Promise<void> {
 }
 renderBtn.addEventListener('click', () => void renderFinalDocument());
 
-/* ---------- viewer: zoom, fullscreen, real-reader export ---------- */
-function viewerSizing(): { width: number; height: number; gap: number; labelHeight: number } {
-	const viewerStyle = getComputedStyle(viewerEl);
-	const pagesStyle = getComputedStyle(pagesEl);
-	const horizontalPadding = parseFloat(viewerStyle.paddingLeft) + parseFloat(viewerStyle.paddingRight);
-	const verticalPadding = parseFloat(viewerStyle.paddingTop) + parseFloat(viewerStyle.paddingBottom);
-	return {
-		width: Math.max(180, viewerEl.clientWidth - horizontalPadding),
-		height: Math.max(100, viewerEl.clientHeight - verticalPadding),
-		gap: Number.parseFloat(pagesStyle.rowGap) || 16,
-		labelHeight: 18,
-	};
-}
-function displayedZoom(): string {
-	const percent = zoom * 100;
-	if (percent > 0 && percent < 1) return '<1%';
-	const rounded = Math.round(percent * 10) / 10;
-	return `${Number.isInteger(rounded) ? rounded : rounded.toFixed(1)}%`;
-}
-function renderFitMode(): void {
-	for (const button of [fitBtn, fitPageHeightBtn, fitAllPagesBtn]) {
-		button.classList.remove('is-active');
-		button.removeAttribute('aria-pressed');
-	}
-	pagesEl.dataset.zoomRatio = String(zoom);
-	if (document.activeElement !== zoomLevel) zoomLevel.value = displayedZoom();
-	zoomLevel.setAttribute('aria-label', `${displayedZoom()} ${t('zoomLevelLabel', lang)}`);
-	zoomInBtn.disabled = !lastPdf || zoom >= ZOOM_MAX;
-	zoomOutBtn.disabled = !lastPdf || zoom <= ZOOM_MIN;
-}
-function renderPageSummary(): void {
-	pageCount.hidden = lastPageCount === 0;
-	pageJump.disabled = lastPageCount === 0;
-	pageJump.max = String(Math.max(1, lastPageCount));
-	pageJump.value = String(Math.min(Math.max(1, activePage), Math.max(1, lastPageCount)));
-	pageJumpTotal.textContent = String(lastPageCount);
-	if (lastPageCount === 0) return;
-	const unit = t(lastPageCount === 1 ? 'pageSingular' : 'pagePlural', lang);
-	pageCount.textContent = `${lastPageCount} ${unit}`;
-	pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet').forEach((sheet, index) => {
-		const pageNumber = Number(sheet.dataset.page ?? index + 1);
-		const label = `${t('pageSingular', lang)} ${pageNumber} / ${lastPageCount}`;
-		sheet.querySelector<HTMLElement>('.pdf-page-label')!.textContent = label;
-		sheet.setAttribute('aria-label', label);
-		sheet.querySelector('canvas')?.setAttribute('aria-label', label);
-	});
-}
-function applyViewerGeometry(): boolean {
-	if (displayedPageBounds.length === 0) return false;
-	const surfaces = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-page'));
-	if (surfaces.length !== displayedPageBounds.length) return false;
-	for (let index = 0; index < surfaces.length; index++) {
-		const surface = surfaces[index]!;
-		const bounds = displayedPageBounds[index]!;
-		const scale = calculatePdfScaleAtZoom(bounds, zoom);
-		surface.style.width = `${Math.max(1, Math.round(bounds.width * scale))}px`;
-		surface.style.height = `${Math.max(1, Math.round(bounds.height * scale))}px`;
-	}
-	renderFitMode();
-	return true;
-}
-interface ViewerScrollAnchor {
-	readonly page: number;
-	readonly offset: number;
-	readonly documentRevision: number;
-	readonly publicationId: string;
-}
-function captureViewerScrollAnchor(): ViewerScrollAnchor | null {
-	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${activePage}"]`);
-	if (!sheet) return null;
-	return {
-		page: activePage,
-		offset: sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top,
-		documentRevision: pdfDocumentRevision,
-		publicationId: pdfPublicationId,
-	};
-}
-function viewerScrollAnchorIsCurrent(anchor: ViewerScrollAnchor): boolean {
-	return lastPdf !== null
-		&& anchor.documentRevision === pdfDocumentRevision
-		&& anchor.publicationId === pdfPublicationId;
-}
-function restoreViewerScrollAnchor(anchor: ViewerScrollAnchor): boolean {
-	if (!viewerScrollAnchorIsCurrent(anchor) || anchor.page !== activePage) return false;
-	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${anchor.page}"]`);
-	if (!sheet) return false;
-	const shiftedOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
-	const adjustment = shiftedOffset - anchor.offset;
-	const restoredScrollTop = viewerEl.scrollTop + adjustment;
-	if (!Number.isFinite(restoredScrollTop)) return false;
-	viewerEl.scrollTo({ top: restoredScrollTop, behavior: 'auto' });
-	const restoredOffset = sheet.getBoundingClientRect().top - viewerEl.getBoundingClientRect().top;
-	return Math.abs(restoredOffset - anchor.offset) <= VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX;
-}
-function applyViewerGeometryWithScrollAnchor(anchor: ViewerScrollAnchor | null = captureViewerScrollAnchor()): ViewerScrollAnchor | null {
-	if (!applyViewerGeometry() || !anchor || !viewerScrollAnchorIsCurrent(anchor)) return null;
-	restoreViewerScrollAnchor(anchor);
-	return anchor;
-}
-let viewerResizeAnchor: ViewerScrollAnchor | null = null;
-let viewerResizeScheduleRevision = 0;
-function invalidateViewerResizeAnchor(): void {
-	viewerFocusScrollInFlight = false;
-	viewerResizeAnchor = null;
-	viewerResizeScheduleRevision++;
-}
+/* ---------- viewer failure bridge ---------- */
 function reportViewerFailure(error: unknown): void {
 	setCodeState('previewBlocked', 'error');
 	setStatus('errorPrefix', 'error', `: ${friendlyError(error)}`);
 	void health();
-}
-interface ViewerCandidate {
-	pdf: ArrayBuffer;
-	info: PdfSessionInfo;
-	publicationId: string;
-}
-
-interface PreparedViewer {
-	pages: PdfPageCanvasRender[];
-	bounds: PdfPageBounds[];
-	documentRevision: number;
-	renderRevision: number;
-	pdf: ArrayBuffer;
-	pageCount: number;
-	publicationId: string;
-	replacePdf: boolean;
-}
-
-async function prepareViewer(candidate?: ViewerCandidate): Promise<PreparedViewer | null> {
-	const sourcePdf = candidate?.pdf ?? lastPdf;
-	const pageCount = candidate?.info.pages ?? lastPageCount;
-	if (!sourcePdf || pageCount === 0) return null;
-	const pdf = sourcePdf.slice(0);
-	const documentRevision = candidate ? ++pdfDocumentRevision : pdfDocumentRevision;
-	const renderRevision = ++viewerRenderRevision;
-	const publicationId = candidate?.publicationId ?? pdfPublicationId;
-	viewerRasterController?.abort();
-	const controller = new AbortController();
-	viewerRasterController = controller;
-	const pageNumbers = visiblePageNumbers(pageCount, activePage);
-	let rendered: PdfPageCanvasRender[];
-	try {
-		rendered = await renderPdfPageWindow(pdf, pageNumbers, {
-			zoomRatio: zoom,
-			revision: documentRevision,
-			publicationId,
-			signal: controller.signal,
-		});
-	} catch (error) {
-		if (error instanceof DOMException && error.name === 'AbortError') return null;
-		if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
-		throw error;
-	} finally {
-		if (viewerRasterController === controller) viewerRasterController = null;
-	}
-	if (documentRevision !== pdfDocumentRevision || renderRevision !== viewerRenderRevision) return null;
-	const fallback = rendered[0]?.bounds ?? displayedPageBounds[0] ?? { width: 612, height: 792 };
-	const candidateBounds = candidate?.info.boxesMm.length === pageCount
-		? candidate.info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }))
-		: [];
-	const bounds = candidate
-		? candidateBounds
-		: displayedPageBounds.length === pageCount
-			? [...displayedPageBounds]
-			: [];
-	if (bounds.length !== pageCount) bounds.push(...Array.from({ length: pageCount - bounds.length }, () => ({ ...fallback })));
-	for (const page of rendered) bounds[page.pageNumber - 1] = page.bounds;
-	return {
-		pages: rendered,
-		bounds,
-		documentRevision,
-		renderRevision,
-		pdf,
-		pageCount,
-		publicationId,
-		replacePdf: candidate !== undefined,
-	};
-}
-
-function placeholderSurface(): HTMLDivElement {
-	const placeholder = document.createElement('div');
-	placeholder.className = 'pdf-page pdf-placeholder';
-	placeholder.setAttribute('aria-hidden', 'true');
-	return placeholder;
-}
-
-function publishPreparedViewer(prepared: PreparedViewer): boolean {
-	if (prepared.documentRevision !== pdfDocumentRevision || prepared.renderRevision !== viewerRenderRevision) return false;
-	if (prepared.replacePdf) {
-		lastPdf = prepared.pdf.slice(0);
-		pdfPublicationId = prepared.publicationId;
-		pagesEl.dataset.pdfPublicationId = prepared.publicationId;
-		lastPageCount = prepared.pageCount;
-	}
-	let existingSheets = Array.from(pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet'));
-	activePage = Math.min(Math.max(1, activePage), Math.max(1, lastPageCount));
-	if (existingSheets.length !== lastPageCount) {
-		const sheets = Array.from({ length: lastPageCount }, (_, index) => {
-			const sheet = document.createElement('figure');
-			sheet.className = 'pdf-sheet';
-			sheet.dataset.page = String(index + 1);
-			const caption = document.createElement('figcaption');
-			caption.className = 'pdf-page-label';
-			caption.textContent = `${t('pageSingular', lang)} ${index + 1} / ${lastPageCount}`;
-			sheet.setAttribute('aria-label', caption.textContent);
-			sheet.append(caption, placeholderSurface());
-			return sheet;
-		});
-		pagesEl.replaceChildren(...sheets);
-		existingSheets = sheets;
-	}
-	const renderedPages = new Map(prepared.pages.map((page) => [page.pageNumber, page.canvas]));
-	for (let index = 0; index < existingSheets.length; index++) {
-		const sheet = existingSheets[index]!;
-		const caption = sheet.querySelector<HTMLElement>('.pdf-page-label')?.textContent ?? '';
-		const rendered = renderedPages.get(index + 1);
-		const current = sheet.querySelector<HTMLElement>('.pdf-page');
-		if (rendered && current instanceof HTMLCanvasElement) {
-			current.width = rendered.width;
-			current.height = rendered.height;
-			const context = current.getContext('2d');
-			if (!context) throw new Error('Canvas 2D rendering is unavailable');
-			context.drawImage(rendered, 0, 0);
-			current.setAttribute('role', 'img');
-			current.setAttribute('aria-label', caption);
-		} else if (rendered) {
-			rendered.setAttribute('role', 'img');
-			rendered.setAttribute('aria-label', caption);
-			current?.replaceWith(rendered);
-			if (!current) sheet.append(rendered);
-		} else if (!current?.classList.contains('pdf-placeholder')) {
-			current?.replaceWith(placeholderSurface());
-			if (!current) sheet.append(placeholderSurface());
-		}
-	}
-	displayedPageBounds = prepared.bounds;
-	frameEmpty.classList.add('hidden');
-	applyViewerGeometry();
-	renderPageSummary();
-	pagesEl.dataset.renderedPublicationId = prepared.publicationId;
-	return true;
-}
-async function renderViewer(anchor: ViewerScrollAnchor | null = null): Promise<void> {
-	const prepared = await prepareViewer();
-	if (!prepared) return;
-	if (anchor && !viewerScrollAnchorIsCurrent(anchor)) return;
-	const completionAnchor = anchor ? captureViewerScrollAnchor() : null;
-	if (!publishPreparedViewer(prepared)) return;
-	if (completionAnchor) restoreViewerScrollAnchor(completionAnchor);
-}
-function scheduleViewerCrispRender(
-	anchor: ViewerScrollAnchor | null = null,
-	onComplete?: () => void,
-	invalidateCurrentRender = true,
-): void {
-	if (!anchor) invalidateViewerResizeAnchor();
-	cancelViewerCrispRender();
-	if (invalidateCurrentRender) viewerRenderRevision++;
-	const geometryAnchor = applyViewerGeometryWithScrollAnchor(anchor ?? captureViewerScrollAnchor());
-	if (!geometryAnchor) {
-		onComplete?.();
-		return;
-	}
-	viewerCrispTimer = setTimeout(() => {
-		viewerCrispTimer = null;
-		if (!viewerScrollAnchorIsCurrent(geometryAnchor)) {
-			onComplete?.();
-			return;
-		}
-		void renderViewer(geometryAnchor)
-			.catch(reportViewerFailure)
-			.finally(() => onComplete?.());
-	}, VIEWER_CRISP_DELAY_MS);
 }
 async function bootstrapFinalSession(): Promise<void> {
 	try {
@@ -1627,14 +1302,14 @@ async function bootstrapFinalSession(): Promise<void> {
 			|| session.generation.byteLength !== pdf.byteLength
 			|| session.generation.finalPageCount !== session.info.pages
 			|| await pdfSha256(pdf) !== session.generation.pdfSha256) return;
-		setViewerPdf(pdf, session.info, session.generation.publicationId);
+		pdfViewer.setPdf(pdf, session.info, session.generation.publicationId);
 		finalPdf = pdf.slice(0);
 		finalPdfReady = true;
 		lastMeasures = session.info;
 		measurementsCurrent = true;
 		renderMeasures();
-		setViewerEnabled(true, true);
-		await renderViewer();
+		pdfViewer.setEnabled(true, true);
+		await pdfViewer.render();
 		if (session.job) {
 			const publicationIdentity = createPublicationIdentity(
 				session.generation.templateId,
@@ -1672,124 +1347,6 @@ async function bootstrapFinalSession(): Promise<void> {
 		}
 	}
 }
-function setViewerEnabled(on: boolean, exportable = false): void {
-	for (const button of [zoomOutBtn, zoomInBtn, zoomLevel, fitBtn, fitPageHeightBtn, fitAllPagesBtn, resetViewBtn, fullscreenBtn, pageJump]) button.disabled = !on;
-	zoomInBtn.disabled = !on || zoom >= ZOOM_MAX;
-	zoomOutBtn.disabled = !on || zoom <= ZOOM_MIN;
-	for (const a of [openPdf, downloadPdf]) a.classList.toggle('disabled', !exportable);
-}
-function applyZoom(z: number): void {
-	zoom = Math.min(ZOOM_MAX, Math.max(ZOOM_MIN, Number.isFinite(z) ? z : 1));
-	scheduleViewerCrispRender();
-}
-function applyZoomInput(): void {
-	const value = Number(zoomLevel.value.replace('%', '').trim().replace(',', '.'));
-	if (!Number.isFinite(value) || value <= 0) {
-		zoomLevel.value = displayedZoom();
-		return;
-	}
-	applyZoom(value / 100);
-}
-function applyFitMode(mode: PdfFitMode): void {
-	if (displayedPageBounds.length === 0) return;
-	const sizing = viewerSizing();
-	zoom = calculateFitZoom(displayedPageBounds, mode, { width: sizing.width, height: sizing.height }, activePage);
-	scheduleViewerCrispRender();
-}
-function scheduleViewerWindowRender(): void {
-	if (viewerWindowTimer) clearTimeout(viewerWindowTimer);
-	viewerWindowTimer = setTimeout(() => {
-		viewerWindowTimer = null;
-		void renderViewer().catch(reportViewerFailure);
-	}, 50);
-}
-function focusPage(pageNumber: number, smooth = true): void {
-	const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, lastPageCount));
-	activePage = page;
-	renderPageSummary();
-	const sheet = pagesEl.querySelector<HTMLElement>(`.pdf-sheet[data-page="${page}"]`);
-	if (!sheet) return;
-	const target = Math.max(0, sheet.offsetTop - Math.max(0, viewerEl.clientHeight - sheet.offsetHeight) / 2);
-	viewerFocusScrollInFlight = smooth;
-	viewerEl.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' });
-	scheduleViewerWindowRender();
-}
-zoomOutBtn.addEventListener('click', () => applyZoom(zoom / 1.25));
-zoomInBtn.addEventListener('click', () => applyZoom(zoom * 1.25));
-zoomLevel.addEventListener('focus', () => zoomLevel.select());
-zoomLevel.addEventListener('change', applyZoomInput);
-zoomLevel.addEventListener('keydown', (event) => {
-	if (event.key === 'Enter') zoomLevel.blur();
-	if (event.key === 'Escape') {
-		zoomLevel.value = displayedZoom();
-		zoomLevel.blur();
-	}
-});
-fitBtn.addEventListener('click', () => applyFitMode('width'));
-fitPageHeightBtn.addEventListener('click', () => applyFitMode('page-height'));
-fitAllPagesBtn.addEventListener('click', () => applyFitMode('document-height'));
-resetViewBtn.addEventListener('click', () => applyZoom(1));
-pageJump.addEventListener('change', () => focusPage(Number(pageJump.value)));
-pageJump.addEventListener('keydown', (event) => {
-	if (event.key === 'Enter') focusPage(Number(pageJump.value));
-});
-viewerEl.addEventListener('scrollend', () => { viewerFocusScrollInFlight = false; });
-viewerEl.addEventListener('scroll', () => {
-	if (viewerScrollFrame) cancelAnimationFrame(viewerScrollFrame);
-	viewerScrollFrame = requestAnimationFrame(() => {
-		viewerScrollFrame = 0;
-		const viewerCenter = viewerEl.getBoundingClientRect().top + viewerEl.clientHeight / 2;
-		let closestPage = activePage;
-		let closestDistance = Number.POSITIVE_INFINITY;
-		for (const sheet of pagesEl.querySelectorAll<HTMLElement>('.pdf-sheet')) {
-			const rect = sheet.getBoundingClientRect();
-			const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
-			if (distance < closestDistance) {
-				closestDistance = distance;
-				closestPage = Number(sheet.dataset.page ?? 1);
-			}
-		}
-		if (closestPage !== activePage) {
-			activePage = closestPage;
-			renderPageSummary();
-			scheduleViewerWindowRender();
-		}
-	});
-});
-fullscreenBtn.addEventListener('click', () => {
-	if (document.fullscreenElement) void document.exitFullscreen();
-	else void resultPanel.requestFullscreen?.();
-});
-document.addEventListener('fullscreenchange', () => {
-	// Re-fit the visible pages immediately, then refresh their pixels.
-	setTimeout(scheduleViewerCrispRender, 60);
-});
-document.getElementById('measurementRailToggle')?.addEventListener('click', () => {
-	viewerFocusScrollInFlight = false;
-	viewerResizeScheduleRevision++;
-	viewerResizeAnchor = lastPdf ? captureViewerScrollAnchor() : null;
-}, { capture: true });
-new ResizeObserver(() => {
-	if (!lastPdf || viewerFocusScrollInFlight) return;
-	const anchor = viewerResizeAnchor && viewerScrollAnchorIsCurrent(viewerResizeAnchor)
-		? viewerResizeAnchor
-		: captureViewerScrollAnchor();
-	if (!anchor) return;
-	viewerResizeAnchor = anchor;
-	const scheduleRevision = ++viewerResizeScheduleRevision;
-	scheduleViewerCrispRender(anchor, () => {
-		if (scheduleRevision === viewerResizeScheduleRevision && anchor === viewerResizeAnchor) {
-			viewerResizeAnchor = null;
-		}
-	}, false);
-}).observe(viewerEl);
-window.addEventListener('pagehide', () => void destroyPdfRenderCache());
-for (const a of [openPdf, downloadPdf]) {
-	a.addEventListener('click', (ev) => {
-		if (!finalPdfReady) { ev.preventDefault(); setStatus('noPdfYet', 'error'); }
-	});
-}
-
 /* ---------- init ---------- */
 livePreview.checked = localStorage.getItem('yampdf-live-preview') !== '0';
 wireEditor(html, htmlHl, highlightHtml);
@@ -1818,7 +1375,7 @@ wireFoldouts();
 mountIcons();
 applyI18n();
 applyTheme();
-setViewerEnabled(false);
+pdfViewer.setEnabled(false);
 scheduleSourceDiagnostics();
 syncRepeatVisibility();
 syncSizeVisibility();
