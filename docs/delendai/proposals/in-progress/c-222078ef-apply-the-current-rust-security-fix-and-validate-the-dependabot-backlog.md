@@ -2,7 +2,7 @@
 id: c-222078ef
 title: "Apply the current Rust security fix and validate the Dependabot backlog"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-10
