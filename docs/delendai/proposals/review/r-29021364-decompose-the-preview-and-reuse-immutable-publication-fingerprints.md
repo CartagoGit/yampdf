@@ -8,6 +8,8 @@ track: preview
 date: 2026-12-09
 delendai-version: 0.4.14
 createdAt: 2026-12-09T21:07:55.335Z
+shipped-in:
+  - "d2f97dd8dfabdc0967e0e6fd29904fbba0e6a3cf"
 ---
 
 # r-29021364 — Decompose the preview and reuse immutable publication fingerprints
@@ -89,9 +91,26 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
 - criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 - review-attribution: mai-code-2 from commit 4076c4616760 names refs/heads/wip/implement/mai-code-2/r-29021364-S2/preact-bem-componentization-impl (4076c46167602a94711f3e9b12cda409f82dbd62), opened by claude-haiku-4.5
-- review-state: in_review
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- review-state: done
 - review-implementer: claude-haiku-4.5
+- review-reviewer: minimax-m3.1-flash
 - follow-up: r-cce65baa
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
+- criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @fd6d841
 - criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @fd6d841
@@ -102,6 +121,7 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 5 fail apps/preview/tests/editor.spec.ts @fd6d841
 - review-log: requested_changes by claude-haiku-4.5 — Criterion 5 is unmet: PreviewCommandService recomputes PDF SHA-256 during final commit and session bootstrap despite S1 publishing an immutable digest. Remove both client digest calls and the digest helper; retain exact byte comparison and add a regression assertion in editor.spec.ts.; unmet: `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest. => PreviewCommandService computes crypto.subtle.digest in pdfSha256 for bootstrap and final verification; remove the duplicate digest while retaining samePdfBytes and publication identity checks.
 - review-log: resubmitted by claude-haiku-4.5 — resubmitted; answers the request above: Follow-up r-cce65baa is done at d2f97dd; resubmit S2 for the independent approval decision.
+- review-log: approved by minimax-m3.1-flash — verified at d2f97dd8dfab, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 6/6: (1) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; template, data, projection, Summary and editor behavior is covere… (2) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; independently inspected apps/preview/src/client/app.ui.tsx is a s… (3) bun test apps/preview/tests/design.spec.ts --bail exits 0: 18 pass, 0 fail, 612 expect calls; browser acceptance runs at 1440x900, 1280x640, 390x844 and short … (4) bun run validate exits 0 (validate: PASS); independently checked style.scss is an import-only file of 16 @use lines (under 150); the six component partials app… (5) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; the new assertion proves PreviewCommandService has no crypto.subt… (6) bunx tsc --noEmit exits 0 and bun run validate exits 0 (validate: PASS). — Independent S2 review: focused checks and delivery diff satisfy all six criteria.
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
 - **Status**: pending
