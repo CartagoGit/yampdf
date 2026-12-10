@@ -59,6 +59,9 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves equal bytes/revision from an unrelated source fingerprint cannot reuse a publication cache entry, while identical committed bytes/source reuse the supplied fingerprint without rehashing."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves fingerprint mismatch, staging failure and stale commit preserve the prior PDF, Summary, repeat intent and generation metadata byte-for-byte."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: pending
