@@ -39,6 +39,8 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 - acceptance:
   - "The first version rendered into a header-only component changelog is byte-identical after refreshing the same version and body. — proven by tools/scripts/release/engine/tests/release_gates.spec.ts"
   - "The exact v0.14.0 preparation run twice produces the same tracked patch, including the first Java 0.1.0 changelog. — proven by tools/scripts/release/engine/tests/release_gates.spec.ts"
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/release_gates.spec.ts @34cd67a
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/release_gates.spec.ts @34cd67a
 
 ## acceptance
 
