@@ -88,7 +88,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `9c30a4d94eab`
 
 ### S3 — Make image evidence part of the immutable final session publication
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
 - **Gate**: e2e
