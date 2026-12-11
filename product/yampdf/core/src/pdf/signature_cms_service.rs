@@ -11,7 +11,7 @@ use openssl::{
 
 use crate::{pdf::signature_service::DetachedPdfSignature, YamPdfError};
 
-const MAX_VERIFIED_CONTENT: usize = 256 * 1024 * 1024;
+pub(super) const MAX_VERIFIED_CONTENT: usize = 256 * 1024 * 1024;
 
 extern "C" {
     fn CMS_is_detached(value: *mut openssl_sys::CMS_ContentInfo) -> std::ffi::c_int;
