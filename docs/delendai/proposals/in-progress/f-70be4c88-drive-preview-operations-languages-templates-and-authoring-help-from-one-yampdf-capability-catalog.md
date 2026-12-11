@@ -107,6 +107,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 1 fail apps/preview/tests/template-operation.spec.ts @beed173
 - criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @beed173
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
+- ledger: {"activeMs":37058,"agent":"gpt-6.2-sol","at":"2026-12-11T16:25:11.058Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S5/catalog-template-and-repeat-workspaces","wallMs":37058}
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
