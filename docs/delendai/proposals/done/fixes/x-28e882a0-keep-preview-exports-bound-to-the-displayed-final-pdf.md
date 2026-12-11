@@ -39,10 +39,10 @@ A live Chromium check with a held commit response proves the server can advance 
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` exits 0, including the deferred commit response regression, exact PDF equality for Open and Download, and reloading the current server publication."
   - "`bun test apps/preview/tests/preview.spec.ts --timeout 120000` exits 0 and checks the initial disabled controls."
   - "`bun run validate` exits 0."
-- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @4c6661e
-- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @4c6661e
 - ledger: {"activeMs":94699,"agent":"gpt-6.2-sol","at":"2026-12-11T00:37:37.699Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-28e882a0-S1/acknowledged-export","wallMs":94699}
 - shipped-in: `749d4a214ad2`
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @b017df7
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @b017df7
 
 ## acceptance
 
