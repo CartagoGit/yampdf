@@ -40,6 +40,21 @@ pub(crate) fn inline_pdf_limits() -> (&'static InlinePdfLimits, usize) {
     (limits, *max_inputs)
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct PageArrangementLimits {
+    pub inputs: usize,
+    pub selections: usize,
+}
+
+pub(crate) fn page_arrangement_limits() -> &'static PageArrangementLimits {
+    static LIMITS: OnceLock<PageArrangementLimits> = OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_value(embedded_job_schema()["x-yampdf-page-arrangement-limits"].clone())
+            .expect("embedded job schema specifies page arrangement limits")
+    })
+}
+
 #[cfg(feature = "pdf-signatures")]
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]

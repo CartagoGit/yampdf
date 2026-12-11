@@ -240,7 +240,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             ));
         }
         super::validate_merge_source(&src, OPERATION, input_index)?;
-        let initially_reachable = reachable_source_ids(&src, &source_page_ids, None, input_index)?;
+        let initially_reachable = reachable_source_ids(&src, &source_page_ids, None, input_index, OPERATION)?;
         let mut local_images = HashMap::<[u8; 32], ObjectId>::new();
         let mut image_decisions = HashMap::<ObjectId, ImageDecision>::new();
         for source_id in &initially_reachable {
@@ -286,7 +286,7 @@ pub fn merge_files_to_path<P: AsRef<Path>>(
             })
             .collect();
         let selected_ids =
-            reachable_source_ids(&src, &source_page_ids, Some(&aliases), input_index)?;
+            reachable_source_ids(&src, &source_page_ids, Some(&aliases), input_index, OPERATION)?;
         let alias_count = selected_ids
             .iter()
             .filter(|source_id| aliases.contains_key(source_id))
@@ -522,11 +522,21 @@ fn allocate_output_id(next_id: &mut u32, input_index: usize) -> Result<ObjectId,
     Ok((id, 0))
 }
 
+pub(super) fn reachable_page_ids(
+    src: &Document,
+    page_ids: &[ObjectId],
+    input_index: usize,
+    operation: &str,
+) -> Result<BTreeSet<ObjectId>, YamPdfError> {
+    reachable_source_ids(src, page_ids, None, input_index, operation)
+}
+
 fn reachable_source_ids(
     src: &Document,
     page_ids: &[ObjectId],
     aliases: Option<&HashMap<ObjectId, ImageAlias>>,
     input_index: usize,
+    operation: &str,
 ) -> Result<BTreeSet<ObjectId>, YamPdfError> {
     let page_set: HashSet<ObjectId> = page_ids.iter().copied().collect();
     let mut pending = page_ids.to_vec();
@@ -537,7 +547,7 @@ fn reachable_source_ids(
             .map_err(|error| {
                 YamPdfError::new(
                     crate::contract::errors_constant::PDF_INVALID,
-                    OPERATION,
+                    operation,
                     format!("input {input_index} has an invalid page {page_id:?}: {error}"),
                 )
             })?;
@@ -564,7 +574,7 @@ fn reachable_source_ids(
         let object = src.get_object(source_id).map_err(|error| {
             YamPdfError::new(
                 crate::contract::errors_constant::PDF_INVALID,
-                OPERATION,
+                operation,
                 format!("input {input_index} references missing object {source_id:?}: {error}"),
             )
         })?;

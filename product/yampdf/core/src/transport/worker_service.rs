@@ -12,9 +12,9 @@ use super::bulk_merge_request;
 use super::signer_registry_service::SignerRegistry;
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
-use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
+use crate::contract::job_contract::{inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split, InspectResult};
+use crate::pdf::pdf_service::{arrange_pages, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, PlannerOptions};
 
@@ -550,6 +550,134 @@ pub fn handle_with_signers(
             let mut out = Vec::new();
             for part in parts { out.extend_from_slice(&ok_pdf(&part)); }
             return Ok(out);
+        }
+        if op == "arrangePages" {
+            let limits = page_arrangement_limits();
+            let merge_limits = super::bulk_merge_request::native_limits(limits.inputs);
+            let max_path_bytes = super::bulk_merge_request::max_input_path_bytes();
+            let inputs = job.get("inputs").and_then(Value::as_array).filter(|items| !items.is_empty() && items.len() <= limits.inputs)
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "arrangePages requires input paths"))?;
+            let selections = job.get("selections").and_then(Value::as_array).filter(|items| !items.is_empty())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "arrangePages requires selections"))?;
+            let discard_tagged_structure = match job.get("discardTaggedStructure") {
+                None => false,
+                Some(Value::Bool(value)) => *value,
+                _ => return Err(YamPdfError::new("INVALID_INPUT", &op, "discardTaggedStructure must be a boolean")),
+            };
+            let mut parsed = Vec::with_capacity(selections.len());
+            for (index, value) in selections.iter().enumerate() {
+                let field = |name: &str| format!("selections[{index}].{name}");
+                let source_index = value.get("sourceIndex").and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!("{} must be a non-negative integer", field("sourceIndex"))))?;
+                let from = value.get("from").and_then(Value::as_u64)
+                    .and_then(|value| usize::try_from(value).ok())
+                    .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!("{} must be a positive 1-based integer", field("from"))))?;
+                let to = match value.get("to") {
+                    None => None,
+                    Some(value) => Some(value.as_u64().and_then(|value| usize::try_from(value).ok())
+                        .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!("{} must be a positive 1-based integer", field("to"))))?),
+                };
+                let parity = match value.get("parity").and_then(Value::as_str).unwrap_or("all") {
+                    "all" => PageParity::All,
+                    "odd" => PageParity::Odd,
+                    "even" => PageParity::Even,
+                    _ => return Err(YamPdfError::new("INVALID_INPUT", &op, format!("{} must be all, odd, or even", field("parity")))),
+                };
+                let reverse = match value.get("reverse") {
+                    None => false,
+                    Some(Value::Bool(value)) => *value,
+                    _ => return Err(YamPdfError::new("INVALID_INPUT", &op, format!("{} must be a boolean", field("reverse")))),
+                };
+                let rotation_degrees = match value.get("rotation") {
+                    None => 0,
+                    Some(value) => value.as_u64().and_then(|value| u16::try_from(value).ok())
+                        .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!("{} must be 0, 90, 180, or 270", field("rotation"))))?,
+                };
+                parsed.push(PageSelection { source_index, from, to, parity, reverse, rotation_degrees });
+            }
+            for (selection_index, selection) in parsed.iter().enumerate() {
+                if selection.source_index >= inputs.len() {
+                    return Err(YamPdfError::new(
+                        "INVALID_INPUT",
+                        &op,
+                        format!("selections[{selection_index}].sourceIndex must reference one of the {} inputs", inputs.len()),
+                    ));
+                }
+            }
+            let mut buffers = Vec::with_capacity(inputs.len());
+            let mut unique_paths = std::collections::HashMap::<String, usize>::new();
+            let mut source_index_map = Vec::with_capacity(inputs.len());
+            let mut total_input_bytes = 0usize;
+            for (index, value) in inputs.iter().enumerate() {
+                let path = path_of(value, &format!("inputs[{index}]"), &op)?;
+                if path.is_empty() || path.as_bytes().len() > max_path_bytes || path.contains('\0') {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!(
+                        "inputs[{index}] is empty or exceeds the {}-byte path limit", max_path_bytes
+                    )));
+                }
+                if let Some(unique_index) = unique_paths.get(&path) {
+                    source_index_map.push(*unique_index);
+                    continue;
+                }
+                let mut options = std::fs::OpenOptions::new();
+                options.read(true);
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::OpenOptionsExt;
+                    options.custom_flags(libc::O_NONBLOCK);
+                }
+                let file = options.open(&path).map_err(|_| YamPdfError::new(
+                    "RESOURCE_MISSING", &op, format!("pdf not found: {path} (input {index})"),
+                ))?;
+                let metadata = file.metadata().map_err(|_| YamPdfError::new(
+                    "IO_ERROR", &op, format!("could not inspect input {index}"),
+                ))?;
+                if !metadata.is_file() {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!("inputs[{index}] must be a regular file")));
+                }
+                if metadata.len() > merge_limits.max_input_file_bytes {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!(
+                        "input {index} exceeds the {}-byte file limit", merge_limits.max_input_file_bytes
+                    )));
+                }
+                total_input_bytes = total_input_bytes.checked_add(metadata.len() as usize).ok_or_else(|| {
+                    YamPdfError::new("INVALID_INPUT", &op, "arrangePages input byte count overflow")
+                })?;
+                if total_input_bytes > inline_pdf_limits().0.aggregate_decoded_bytes {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!(
+                        "arrangePages inputs exceed the {}-byte aggregate decoded PDF limit", inline_pdf_limits().0.aggregate_decoded_bytes
+                    )));
+                }
+                let mut bytes = Vec::with_capacity(metadata.len() as usize);
+                file.take(merge_limits.max_input_file_bytes + 1).read_to_end(&mut bytes).map_err(|_| YamPdfError::new(
+                    "IO_ERROR", &op, format!("could not read input {index}"),
+                ))?;
+                if bytes.len() as u64 > merge_limits.max_input_file_bytes {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!(
+                        "input {index} exceeds the {}-byte file limit", merge_limits.max_input_file_bytes
+                    )));
+                }
+                total_input_bytes = total_input_bytes
+                    .saturating_sub(metadata.len() as usize)
+                    .checked_add(bytes.len())
+                    .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "arrangePages input byte count overflow"))?;
+                if total_input_bytes > inline_pdf_limits().0.aggregate_decoded_bytes {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, format!(
+                        "arrangePages inputs exceed the {}-byte aggregate decoded PDF limit", inline_pdf_limits().0.aggregate_decoded_bytes
+                    )));
+                }
+                buffers.push(bytes);
+                let unique_index = buffers.len() - 1;
+                unique_paths.insert(path, unique_index);
+                source_index_map.push(unique_index);
+            }
+            for selection in &mut parsed {
+                selection.source_index = *source_index_map.get(selection.source_index).ok_or_else(|| {
+                    YamPdfError::new("INVALID_INPUT", &op, "selection sourceIndex is outside the input list")
+                })?;
+            }
+            return Ok(ok_pdf(&arrange_pages(&buffers, &parsed, merge_limits, discard_tagged_structure, &op)?));
         }
         if op == "compose" {
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())

@@ -55,6 +55,28 @@ fn request_limits() -> &'static RequestLimits {
     })
 }
 
+/// Native per-source, retained-graph, and output bounds shared by other
+/// worker page operations. Keep schema interpretation in this module.
+pub(super) fn native_limits(max_inputs: usize) -> BulkMergeLimits {
+    let request = request_limits();
+    let resources = &request.resources;
+    BulkMergeLimits::conservative(
+        max_inputs,
+        resources.input_file_bytes,
+        resources.total_input_file_bytes,
+        resources.objects,
+        resources.pages,
+        resources.output_bytes,
+        resources.xref_bytes,
+        resources.decoded_stream_bytes,
+        resources.estimated_source_graph_bytes,
+    )
+}
+
+pub(super) fn max_input_path_bytes() -> usize {
+    request_limits().resources.input_path_bytes
+}
+
 pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
     let limits = request_limits();
     let resources = &limits.resources;
@@ -103,17 +125,7 @@ pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
         }
         files.push(Path::new(value));
     }
-    let mut native = BulkMergeLimits::conservative(
-        limits.max_paths,
-        resources.input_file_bytes,
-        resources.total_input_file_bytes,
-        resources.objects,
-        resources.pages,
-        resources.output_bytes,
-        resources.xref_bytes,
-        resources.decoded_stream_bytes,
-        resources.estimated_source_graph_bytes,
-    );
+    let mut native = native_limits(limits.max_paths);
     native.max_duration = Duration::from_millis(deadline_ms);
     let output = merge_files_to_path(
         &files,
