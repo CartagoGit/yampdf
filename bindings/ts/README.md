@@ -17,11 +17,17 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   worker transport (functions cannot cross a process boundary).
 - Errors carry stable codes (`INVALID_INPUT`, `OVERFLOW`, `CANCELLED`, …) via
   `YamPdfBindingError.diagnostic`.
+- Node >=18 supports the built ESM and CommonJS entrypoints; declarations cover
+  the same API. Build them with `bun tools/scripts/package/build-ts-binding.script.ts`.
+- The worker resolves in this order: explicit `YAMPDF_WORKER`, package-local
+  `yampdf-worker`, then the repository release build in a checkout. It never
+  searches `PATH`.
 - Engine: pinned headless-shell provisioned explicitly
   (`bun tools/scripts/engine/fetch-engine.script.ts`), or pass `enginePath`.
   Never a PATH search, never a download on import.
+- `renderNative` and `nativeVersion` are optional direct C-ABI calls that
+  require Bun's `bun:ffi`; Node callers should use the worker-backed API.
 - Workspace-local package for now; npm publication is permission-gated (S8).
-  The package currently runs from the repo (worker path resolved relative to
-  the repo root); standalone packaging ships in the slim TAR.
+  The slim TAR carries the built package and a package-local worker link.
 
 Tests: `bun test bindings/ts` (real PDFs, common fixtures, zero orphan engines).

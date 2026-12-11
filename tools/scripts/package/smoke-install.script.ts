@@ -4,8 +4,9 @@
 // explicitly provisioned engine, slim without engine fails honestly with
 // ENGINE_UNAVAILABLE, checksums verify, no repo-root dependency.
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs';
+import { join, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 
@@ -23,6 +24,60 @@ let failures = 0;
 function check(ok: boolean, name: string): void {
 	console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
 	if (!ok) failures++;
+}
+
+function smokeNodeArchive(packageRoot: string): void {
+	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
+	const runtime = spawnSync(node, ['-p', 'process.execPath'], { encoding: 'utf8', timeout: 10_000 });
+	if (runtime.status !== 0) throw new Error(`Node 18 executable not found: ${runtime.stderr ?? runtime.error}`);
+	const nodePath = runtime.stdout.trim();
+	const binding = join(packageRoot, 'bindings/ts');
+	const workerLink = readlinkSync(join(binding, 'yampdf-worker'));
+	check(workerLink === '../../yampdf-worker', 'TypeScript resolves the TAR worker through a relative package link');
+	check(readlinkSync(join(binding, 'libyampdf.so')) === '../../libyampdf.so', 'C ABI library link stays within the TAR');
+	for (const type of ['index.d.ts', 'index.d.cts']) {
+		check(existsSync(join(binding, 'dist/types', type)), `TypeScript declaration ${type} is bundled`);
+	}
+
+	const sassRoot = join(packageRoot, 'runtime/dart-sass/src');
+	const pin = JSON.parse(readFileSync(join(packageRoot, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8'));
+	for (const [file, sha256] of [['dart', pin.dartSha256], ['sass.snapshot', pin.snapshotSha256]]) {
+		const actual = createHash('sha256').update(readFileSync(join(sassRoot, file))).digest('hex');
+		check(actual === sha256, `packaged ${file} matches the canonical Dart Sass checksum`);
+	}
+	check(/Dart Sass license/.test(readFileSync(join(sassRoot, 'LICENSE'), 'utf8')), 'upstream Dart Sass license is bundled');
+
+	const consumer = join(tmp, 'consumer');
+	const emptyPath = join(tmp, 'empty-bin');
+	mkdirSync(emptyPath);
+	mkdirSync(join(consumer, 'node_modules'), { recursive: true });
+	symlinkSync(binding, join(consumer, 'node_modules/yampdf'), 'dir');
+	const exercise = `
+		assert.equal(process.versions.node.split('.')[0], '18', 'this smoke requires exact Node 18');
+		assert.equal(typeof Bun, 'undefined');
+		const styles = [
+			{type: 'scss', content: '$cut: page; .scss { break-after: $cut; }'},
+			{type: 'sass', content: '$cut: page\\n.sass\\n  break-after: $cut\\n'},
+		];
+		const html = '<p class="scss">SCSS</p><p class="sass">Sass</p><p>Final page</p>';
+		writeFileSync('sass.pdf', yampdf.render({ html, styles, size: 'A5' },
+			{ enginePath: process.env.YAMPDF_CHROME }));
+		assert.equal(yampdf.inspect('sass.pdf').pages, 3, 'both stylesheet forms must cause a page break');
+	`;
+	const entrypoints = {
+		module: "import assert from 'node:assert/strict'; import { writeFileSync } from 'node:fs'; import * as yampdf from 'yampdf';",
+		commonjs: "const assert = require('node:assert/strict'); const { writeFileSync } = require('node:fs'); const yampdf = require('yampdf');",
+	};
+	for (const [format, imports] of Object.entries(entrypoints)) {
+		const test = spawnSync(nodePath, [`--input-type=${format}`, '-e', imports + exercise], {
+			cwd: consumer, encoding: 'utf8', timeout: 120_000,
+			env: {
+				HOME: consumer, TMPDIR: tmp, PATH: emptyPath, YAMPDF_CHROME: ENGINE,
+				...(process.env.YAMPDF_NO_SANDBOX ? { YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX } : {}),
+			},
+		});
+		check(test.status === 0, `Node 18 ${format} renders packaged Sass and SCSS (${test.stderr?.trim() || test.error || 'three pages'})`);
+	}
 }
 
 function workerFrame(pkgDir: string, job: unknown, env: Record<string, string> = {}): { ok: boolean; code?: string; pdf?: Buffer } {
@@ -61,11 +116,13 @@ try {
 		const p = join(pkgDir, 'out.pdf');
 		writeFileSync(p, rendered.pdf!);
 		const insp = workerFrame(pkgDir, { contractVersion: 0, operation: 'inspect', inputs: [p] }, { YAMPDF_HOME: pkgDir });
-		check(insp.ok, 'packaged inspect (qpdf) works');
+		check(insp.ok, 'packaged inspect (lopdf) works');
 	}
 
 	// 6. No repo-root dependency: worker ran with cwd=pkgDir outside the repo.
-	check(!pkgDir.includes('_projects'), 'install location independent of repo');
+	check(relative(ROOT, pkgDir).startsWith(`..${sep}`), 'install location is outside the repository');
+
+	smokeNodeArchive(pkgDir);
 } finally {
 	rmSync(tmp, { recursive: true, force: true });
 }

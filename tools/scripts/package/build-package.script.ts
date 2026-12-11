@@ -2,13 +2,14 @@
 // YamPdf package builder — Linux x64 SDK TAR, slim variant.
 // Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
 // with the NATIVE Rust worker + C ABI library (no bun needed at install), the
-// neutral contract schema, Python/PHP/TS binding packages, LICENSE, THIRD-PARTY.md,
+// neutral contract schema, Python/PHP/TS bindings, pinned Dart Sass, LICENSE, THIRD-PARTY.md,
 // SHA256SUMS and a README. Slim ships WITHOUT the HTML runtime: the engine is
 // provisioned explicitly (YAMPDF_ENGINE) — honest ENGINE_UNAVAILABLE otherwise.
 // Full variant (bundled engine) is deferred pending Chrome-for-Testing
 // redistribution license review (docs/packaging.md).
 import { spawnSync } from 'node:child_process';
-import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, rmSync, readdirSync, statSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -22,7 +23,18 @@ const STAGE = join(DIST, NAME);
 
 function run(cmd: string, args: string[], cwd = ROOT): void {
 	const r = spawnSync(cmd, args, { cwd, stdio: 'inherit' });
-	if (r.status !== 0) { console.error(`${cmd} ${args.join(' ')} failed (${r.status})`); process.exit(r.status ?? 1); }
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.error ?? r.status})`);
+}
+
+function capture(cmd: string, args: string[]): string {
+	const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr}`);
+	return r.stdout.trim();
+}
+
+function verifySha256(path: string, expected: string, label: string): void {
+	const actual = createHash('sha256').update(readFileSync(path)).digest('hex');
+	if (actual !== expected) throw new Error(`${label} SHA-256 mismatch: ${actual}`);
 }
 
 function copyDir(src: string, dest: string, filter?: (p: string) => boolean): void {
@@ -41,7 +53,7 @@ mkdirSync(STAGE, { recursive: true });
 // 1. Native Rust core: worker binary + engine manager + C ABI library + header.
 // Nothing is compiled with bun here — the core is Rust.
 console.log('building native Rust core (cargo --release)…');
-run('cargo', ['build', '--release'], join(ROOT, 'core'));
+run('cargo', ['build', '--locked', '--release'], join(ROOT, 'core'));
 const REL = join(ROOT, 'core/target/release');
 copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
@@ -53,28 +65,49 @@ copyFileSync(join(ROOT, 'core/include/yampdf.h'), join(STAGE, 'include/yampdf.h'
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
 copyFileSync(join(ROOT, 'core/contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
 
-// 3. Bindings (python/php packages are runtime-agnostic; ts sources included).
+// 3. Bindings, including the built Node entrypoints and declarations.
+console.log('building TypeScript ESM/CJS package and declarations…');
+run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
 copyDir(join(ROOT, 'bindings/python'), join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
 copyDir(join(ROOT, 'bindings/php'), join(STAGE, 'bindings/php'));
 copyDir(join(ROOT, 'bindings/ts'), join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
+symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
+symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
 copyFileSync(join(ROOT, 'bindings/README.md'), join(STAGE, 'bindings/README.md'));
 
-// 4. License + third-party inventory + checksums + README.
+// 4. The one toolbox is the source of the checksum-pinned native Dart Sass
+// runtime. Copy its actual files; consumers never need Bun, Node or Docker to
+// compile Sass. The toolbox pin and files are checked again at runtime.
+const sassPin = JSON.parse(readFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+	version: string; archiveSha256: string; dartSha256: string; snapshotSha256: string;
+};
+const sassRoot = join(STAGE, 'runtime/dart-sass/src');
+mkdirSync(sassRoot, { recursive: true });
+const sassContainer = capture('/usr/bin/docker', ['create', 'yampdf-toolbox']);
+try {
+	run('/usr/bin/docker', ['cp', `${sassContainer}:/opt/dart-sass/src/.`, sassRoot]);
+} finally {
+	run('/usr/bin/docker', ['rm', '-f', sassContainer]);
+}
+verifySha256(join(sassRoot, 'dart'), sassPin.dartSha256, 'Dart runtime');
+verifySha256(join(sassRoot, 'sass.snapshot'), sassPin.snapshotSha256, 'Dart Sass snapshot');
+if (!existsSync(join(sassRoot, 'LICENSE'))) throw new Error('Dart Sass license missing from toolbox image');
+mkdirSync(join(STAGE, 'core/toolchain'), { recursive: true });
+copyFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
+
+// 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
 const THIRD_PARTY = `# Third-party components (slim package)
 
-This slim distribution contains NO bundled third-party binaries. It declares:
+This slim distribution contains the pinned Dart Sass compiler runtime. It declares:
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
 | chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
-| qpdf | PDF merge/split/inspect, NOT bundled | Apache-2.0 | host install or the yampdf-toolbox Docker image (qpdf 11.3.0) |
-| pypdf | compose imposition, NOT bundled | BSD-3-Clause | yampdf-toolbox image (pypdf 5.1.0) |
+| lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
 | jpeg-encoder 0.6.1 | rendered RGB image encoding, statically linked | (MIT OR Apache-2.0) AND IJG | crates.io dependency, locked in core/Cargo.lock |
-| Dart Sass | scss/sass compilation, NOT bundled | MIT | yampdf-toolbox image (1.83.4) |
+| Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
 | Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
-| Prettier (standalone) | preview editor Format button, bundled in UI | MIT | npm devDependency, bundled by Bun.build |
-| pdf.js (pdfjs-dist) | preview PDF page rendering, bundled in UI + worker served locally | Apache-2.0 | npm dependency, bundled/served same-origin |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
@@ -91,10 +124,11 @@ Contract v0 may change before v1. No registry publication yet.
 ## Layout
 - yampdf-worker      NATIVE Rust contract worker (stdin JSON jobs -> framed PDF)
 - yampdf-engine      native engine manager (status/ensure/pin)
-- libyampdf.so       Rust core C ABI (set YAMPDF_NATIVE for the TS native client)
+- libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
 - include/yampdf.h   C header for the ABI
 - core/contract/     neutral contract schema (implementation is Rust)
-- bindings/ts|python|php   functional wrappers over the worker
+- bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
+- runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, SHA256SUMS
 
 ## Requirements (slim = no bundled HTML runtime)
@@ -102,10 +136,11 @@ Contract v0 may change before v1. No registry publication yet.
   at it (or place it at <pkg>/.cache/yampdf/engine/chrome-headless-shell-linux64/
   chrome-headless-shell). Without it, render jobs fail honestly with
   ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
-- Pure PDF ops (merge/split/inspect) run in-process via lopdf — no Docker.
-  scss/sass compilation needs the yampdf-toolbox image (Dart Sass); compose
-  imposition uses pypdf through the toolbox. docker CLI required for those.
-- TS binding: bun. Python: >=3.9 stdlib. PHP: >=8.1.
+- Pure PDF operations (merge, split, inspect, and compose) run in the native
+  core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
+  The installed worker uses neither Docker nor Bun.
+- TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
+  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=8.0.
 
 ## Smoke
   YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
@@ -125,10 +160,15 @@ const sums = spawnSync('sha256sum', files, { cwd: STAGE, encoding: 'utf8' });
 if (sums.status !== 0) { console.error('sha256sum failed'); process.exit(1); }
 writeFileSync(join(STAGE, 'SHA256SUMS'), sums.stdout);
 
-// 5. TAR.
+// 6. TAR.
 const tarPath = join(DIST, `${NAME}.tar.gz`);
-rmSync(tarPath, { force: true });
-run('tar', ['-czf', tarPath, '-C', DIST, NAME]);
+const pendingTar = `${tarPath}.${process.pid}.tmp`;
+try {
+	run('tar', ['-czf', pendingTar, '-C', DIST, NAME]);
+	renameSync(pendingTar, tarPath);
+} finally {
+	rmSync(pendingTar, { force: true });
+}
 const size = (statSync(tarPath).size / 1024 / 1024).toFixed(1);
 console.log(`built ${tarPath} (${size} MB)`);
 console.log('slim: engine NOT bundled (license review pending for full).');
