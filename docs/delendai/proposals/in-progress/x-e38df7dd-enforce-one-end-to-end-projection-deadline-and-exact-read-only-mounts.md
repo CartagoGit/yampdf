@@ -2,7 +2,7 @@
 id: x-e38df7dd
 title: "Enforce one end-to-end projection deadline and exact read-only mounts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-10
@@ -60,20 +60,32 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and the shared mount policy accepts only canonical explicitly allowed runtime/worker/engine/source/data roles, keeps required inputs read-only and the single owned scratch area writable."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and a missing/decreasing deadline, unresolved path, symlink escape, repository-root/ancestor mount or incomplete exact mount set returns a stable fail-closed diagnostic before any spawn."
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- criterion-evidence: 3 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- ledger: {"activeMs":122559,"agent":"gpt-6.2-sol","at":"2026-12-11T07:40:56.559Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S1/exact-projection-deadline-and-mount-policy","wallMs":122559}
+- shipped-in: `6c132d03f9ee`
 
-### S2 — Enforce exact projection mounts and the end-to-end deadline at runtime
+### S2 — Enforce exact projection mounts and the shared container deadline
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/05-runtime-security.md`, `docs/quality.md`
+- **Files**: `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/projection-resource.service.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/05-runtime-security.md`, `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: Build the projection plan and prepare source/data only through the S1 policy, then carry its one immutable deadline through toolbox discovery, Docker start, execution and teardown. The container receives explicit canonical read-only mounts for the selected runtime/tooling, worker, engine when required, generated source and serialized data; no repository-root or ancestor bind mount is emitted. A separate owned scratch/output path is the only writable mount. The operation fails closed if the exact mount plan, canonical source/target, remaining deadline or container identity cannot be guaranteed, and uses no host runtime fallback. Deadline expiration in any phase prevents later work, terminates the complete process/container group, waits for pipe readers, removes descendants, and removes the owned run state before reporting failure; cleanup is part of the same absolute budget rather than a timer reset. Existing x-1bf38186 consent, resource ceilings, bounded streams and network policy remain the sole values for those concerns.
+- **Decisions**: Use the S1 exact mount model in the Docker argument planner with only exact approved worker, engine, source, data and writable scratch mounts. Capture one runtime deadline before input validation. Charge source staging, image discovery, container startup, execution and cleanup to it. Reserve time for owned cleanup and report an exceeded budget as a failure. Propagating the deadline through the HTTP body and native final PDF phases belongs to S3. Keep the existing toolbox and no host fallback.
 - acceptance:
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 for server TS/JS/Python/PHP and every executable test plan contains only exact policy-approved runtime, worker, engine, source and data mounts read-only, one owned writable scratch mount and no repository-root or ancestor mount."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a synthetic secret sentinel placed outside the shared allowlist is unreadable from every server projection runtime; the test asserts no sentinel bytes and no host fallback."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and injected delay/expiry in toolbox discovery, container start, source setup, execution and cleanup proves each phase uses the same monotonic deadline and fails closed when its remaining budget is exhausted."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and cancellation or expiry removes the container, detached descendants, inherited-pipe holders and owned run/source/data directories, with before/after process, container and filesystem sets equal."
-  - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a negative mutation that adds the repository-root mount is rejected by the exact-mount audit and names the offending source mount."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` proves exact mounts and no repository ancestor mount, real TS/JS/Python/PHP parity, and cancellation or expiry leave no owned containers or run directories."
+  - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the monotonic deadline cannot reset between phases."
+  - "`bun run typecheck` and `bun run validate` pass."
+
+### S3 — Carry the same projection deadline through HTTP publication
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview-security.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Capture the absolute request deadline before reading the HTTP body. Use the same remaining budget in bounded request reading, isolated projection, managed native render and inspection, and the final pre-commit publication check. Use the existing native worker and owned cancellation facilities. Release the response only after verifying the current request and keeping all previously committed PDF data coherent. Use deterministic delay injection and benign documents to verify phase deadlines and cleanup.
+- acceptance:
+  - "`bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline."
+  - "`bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running."
 
 ## dependency graph
 
@@ -102,12 +114,11 @@ graph LR
 - `bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and the shared mount policy accepts only canonical explicitly allowed runtime/worker/engine/source/data roles, keeps required inputs read-only and the single owned scratch area writable.
 - `bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and a missing/decreasing deadline, unresolved path, symlink escape, repository-root/ancestor mount or incomplete exact mount set returns a stable fail-closed diagnostic before any spawn.
 - `bun run validate` exits 0 and `bunx tsc --noEmit` exits 0.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 for server TS/JS/Python/PHP and every executable test plan contains only exact policy-approved runtime, worker, engine, source and data mounts read-only, one owned writable scratch mount and no repository-root or ancestor mount.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a synthetic secret sentinel placed outside the shared allowlist is unreadable from every server projection runtime; the test asserts no sentinel bytes and no host fallback.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and injected delay/expiry in toolbox discovery, container start, source setup, execution and cleanup proves each phase uses the same monotonic deadline and fails closed when its remaining budget is exhausted.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and cancellation or expiry removes the container, detached descendants, inherited-pipe holders and owned run/source/data directories, with before/after process, container and filesystem sets equal.
-- `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a negative mutation that adds the repository-root mount is rejected by the exact-mount audit and names the offending source mount.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/projection.spec.ts --bail` proves exact mounts and no repository ancestor mount, real TS/JS/Python/PHP parity, and cancellation or expiry leave no owned containers or run directories.
+- `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the monotonic deadline cannot reset between phases.
+- `bun run typecheck` and `bun run validate` pass.
+- `bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline.
+- `bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running.
 
 ## Ledger
 

@@ -29,6 +29,11 @@ export interface ComponentDef {
 	validations: string[];
 }
 
+/** A component can ship Git releases independently of registry publication. */
+export function releasesFromGit(component: ComponentDef): boolean {
+	return component.tagPrefix !== null;
+}
+
 export interface Registry {
 	schemaVersion: number;
 	components: Record<string, ComponentDef>;

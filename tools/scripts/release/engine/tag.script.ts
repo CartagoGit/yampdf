@@ -4,7 +4,7 @@
 // Registry and binary publication are deliberately absent.
 import { spawnSync } from 'node:child_process';
 import { loadRegistry, ROOT, topoOrder } from './registry.helper.ts';
-import { manifestVersion } from './planner.service.ts';
+import { componentVersionAt } from './planner.service.ts';
 import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release.script.ts';
 import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
@@ -83,7 +83,7 @@ export function planTags(
 	const components = topoOrder(registry).flatMap((id) => {
 		const definition = registry.components[id]!;
 		const version = componentVersions[id];
-		if (!definition.publishable || !definition.tagPrefix || !version || version === previousVersions[id]) return [];
+		if (!definition.tagPrefix || !version || version === previousVersions[id]) return [];
 		if (!/^\d+\.\d+\.\d+$/u.test(version)) throw new Error(`Invalid ${id} version ${version}`);
 		return [{ tag: `${definition.tagPrefix}${version}`, message: `YamPdf ${id} ${version} (BSD-3-Clause)` }];
 	});
@@ -109,9 +109,10 @@ function run(): void {
 	const projectManifest = readJson<{ version?: string }>(execute('git', ['show', `${revision}:package.json`]), 'Project manifest at main merge');
 	const componentVersions: Record<string, string> = {};
 	for (const [id, definition] of Object.entries(registry.components)) {
-		if (!definition.publishable) continue;
-		const version = manifestVersion(revision, definition, ROOT);
-		if (ledger.versions[id] !== version) throw new Error(`${id} manifest (${version}) disagrees with tagged ledger (${ledger.versions[id]})`);
+		if (!definition.tagPrefix) continue;
+		const version = componentVersionAt(revision, id, definition, ROOT);
+		if (version === '0.0.0' && !definition.publishable) continue;
+		if (ledger.versions[id] !== version) throw new Error(`${id} version ${version} disagrees with tagged ledger (${ledger.versions[id]})`);
 		componentVersions[id] = version;
 	}
 	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');

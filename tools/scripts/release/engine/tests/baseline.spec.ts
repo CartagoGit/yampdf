@@ -15,11 +15,12 @@
 // Usage: bun test tools/scripts/release/engine/tests/baseline.spec.ts
 import { test, expect, beforeAll, afterAll } from 'bun:test';
 import { join } from 'node:path';
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { cpSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { loadRegistry, topoOrder, type ComponentDef, type Registry } from '../registry.helper.ts';
 import { planRelease, resolveBaseline, compareVersions, manifestVersion, publishedVersion, nextPublishedVersion, type PolicyOptions } from '../planner.service.ts';
 import { componentBaseline, versionFromTag, resolveRevision, git } from '../git.helper.ts';
 import { ROOT } from '../registry.helper.ts';
+import { planTags } from '../tag.script.ts';
 import { createFixture, FIXTURE_COMPONENT_TAGS, FIXTURE_PROJECT_TAG, type Fixture } from './fixture.helper.ts';
 
 const policy: PolicyOptions = {
@@ -329,5 +330,94 @@ test('a tagged beta plans the shared first production major even if the ledger h
 	} finally {
 		git(['checkout', '--detach', untagged], fx.root);
 		git(['tag', '-d', 'v0.2.0'], fx.root);
+	}
+});
+
+test('Preview receives an independent Git release and later a patch without a registry', () => {
+	const fixture = createFixture();
+	try {
+		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
+		const previewRegistry: Registry = { schemaVersion: 1, components: { preview } };
+		const state = { versions: {}, adopted: {}, revision: '' };
+		const first = planRelease(previewRegistry, state, fixture.baseline, fixture.target, policy, fixture.root);
+		expect(first.components[0]).toMatchObject({
+			component: 'preview', registry: null, baselineTag: '', nextVersion: '0.1.0', publish: true,
+		});
+		expect(planTags('0.12.0', { preview: '0.1.0' }, {}, previewRegistry).map(({ tag }) => tag))
+			.toEqual(['v0.12.0', 'preview/v0.1.0']);
+
+		mkdirSync(join(fixture.root, 'releases'), { recursive: true });
+		writeFileSync(join(fixture.root, 'releases/state.json'), JSON.stringify({ versions: { preview: '0.1.0' } }));
+		git(['add', 'releases/state.json'], fixture.root);
+		git(['commit', '-m', 'Prepare Preview'], fixture.root);
+		expect(planRelease(previewRegistry, state, fixture.baseline, 'HEAD', policy, fixture.root).components[0]?.nextVersion).toBe('0.1.0');
+		git(['tag', 'preview/v0.1.0'], fixture.root);
+		mkdirSync(join(fixture.root, 'apps/preview'), { recursive: true });
+		writeFileSync(join(fixture.root, 'apps/preview/view.ts'), 'export const pageCount = 1;\n');
+		git(['add', 'apps/preview'], fixture.root);
+		git(['commit', '-m', 'Fix Preview behavior'], fixture.root);
+		const next = planRelease(previewRegistry, state, fixture.baseline, 'HEAD', policy, fixture.root);
+		expect(next.components[0]).toMatchObject({
+			baselineTag: 'preview/v0.1.0', currentVersion: '0.1.0', nextVersion: '0.1.1', publish: true,
+		});
+	} finally {
+		fixture.cleanup();
+	}
+});
+
+test('prepare and record a Preview Git release without writing registry state', () => {
+	const fixture = createFixture();
+	try {
+		const enginePath = 'tools/scripts/release/engine';
+		cpSync(join(ROOT, enginePath), join(fixture.root, enginePath), { recursive: true });
+		const write = (file: string, value: unknown) => writeFileSync(join(fixture.root, file), JSON.stringify(value));
+		const preview = { ...registry.components.preview!, dependsOn: [], contract: undefined };
+		write('releases/components.json', { schemaVersion: 1, components: { preview } });
+		const fixturePolicy = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8'));
+		fixturePolicy.versioning.lifecycleStage = 'pre-alpha';
+		write('releases/policy.json', fixturePolicy);
+		write('releases/state.json', { versions: {}, published: {} });
+		write('package.json', { version: fixture.projectTag.slice(1) });
+		writeFileSync(join(fixture.root, 'CHANGELOG.md'), '# Releases\n\n## [Unreleased]\n');
+		mkdirSync(join(fixture.root, preview.path), { recursive: true });
+		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 1;\n');
+		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
+		git(['commit', '-m', 'feat(preview): add workspace view'], fixture.root);
+
+		const run = (script: string, ...args: string[]) => {
+			const result = Bun.spawnSync([process.execPath, join(fixture.root, enginePath, script), ...args], { cwd: fixture.root });
+			if (result.exitCode !== 0) throw new Error(result.stderr.toString());
+			return result.stdout.toString();
+		};
+		run('prepare.script.ts');
+		const ledgerPath = join(fixture.root, 'releases/state.json');
+		const prepared = readFileSync(ledgerPath, 'utf8');
+		const notes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
+		expect(notes).toContain('## 0.1.0');
+		expect(notes).toContain('Add workspace view');
+		expect(JSON.parse(prepared)).toMatchObject({ versions: { preview: '0.1.0' }, published: {} });
+		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
+		git(['commit', '-m', 'chore(release): prepare fixture'], fixture.root);
+		run('prepare.script.ts');
+		expect(readFileSync(ledgerPath, 'utf8')).toBe(prepared);
+		expect(readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8')).toBe(notes);
+
+		const revision = resolveRevision('HEAD', fixture.root);
+		const tag = `v${JSON.parse(readFileSync(join(fixture.root, 'package.json'), 'utf8')).version}`;
+		const tags = planTags(tag.slice(1), { preview: '0.1.0' }, {}, loadRegistry(fixture.root));
+		for (const componentTag of tags) git(['tag', componentTag.tag], fixture.root);
+		git(['update-ref', 'refs/remotes/origin/main', revision], fixture.root);
+		run('record.script.ts', `--revision=${revision}`, `--tag=${tag}`);
+		const recorded = readFileSync(ledgerPath, 'utf8');
+		expect(JSON.parse(recorded)).toMatchObject({
+			lastRelease: { tag, revision, versions: { preview: '0.1.0' } },
+			published: {},
+			components: { preview: { releasedVersion: '0.1.0', releasedCommit: revision, publishedVersion: null } },
+		});
+		run('record.script.ts', `--revision=${revision}`, `--tag=${tag}`);
+		expect(readFileSync(ledgerPath, 'utf8')).toBe(recorded);
+		expect(JSON.parse(run('prepare.script.ts', '--dry-run', '--json')).changes).toEqual([]);
+	} finally {
+		fixture.cleanup();
 	}
 });
