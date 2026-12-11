@@ -112,6 +112,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and a compiler-timeout or unavailable-compiler reason is shown in the owning control with a bilingual wrapper instead of only Changes not applied / Cambios no aplicados."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves the published snapshot retains original CSS/SCSS/Sass/Less content and the final neutral compiled job as distinct immutable values."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves the previous final PDF bytes, exact generation metadata and Summary snapshot survive format, style validation, render failure and retry."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @20a2153
+- criterion-evidence: 4 fail apps/preview/tests/editor.spec.ts @20a2153
 
 ### S5 — Reconstruct separate-file Summary without job.json
 - **Status**: pending
