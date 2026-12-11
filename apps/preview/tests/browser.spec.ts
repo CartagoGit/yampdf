@@ -500,7 +500,9 @@ test('zoom during final verification preserves the verified publication', async 
 				}
 				throw new Error('Final verification did not finish in the viewer');
 			};
-			await wait(() => byId('examples')?.closest('.dd') && !byId('zoomIn').disabled);
+			await wait(() => byId('examples')?.closest('.dd') && !byId('render').disabled);
+			byId('render').click();
+			await wait(async () => !byId('zoomIn').disabled && await semanticPublication(null));
 			const browserFetch = window.fetch.bind(window);
 			let committed = false;
 			let zoomChanged = false;
@@ -538,6 +540,129 @@ test('zoom during final verification preserves the verified publication', async 
 		server.stop();
 	}
 }, 60_000);
+
+test('lost commit acknowledgement keeps visible final exports on the acknowledged browser snapshot', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Lost acknowledgement scenario timed out');
+			};
+			await wait(() => byId('html') && !byId('render').disabled);
+			const initiallyDisabled = byId('openPdf').getAttribute('aria-disabled') === 'true'
+				&& byId('downloadPdf').getAttribute('aria-disabled') === 'true'
+				&& !byId('openPdf').hasAttribute('href') && !byId('downloadPdf').hasAttribute('href');
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const previous = await wait(async () => {
+				const session = await semanticPublication('recipe');
+				return session && !byId('render').disabled && !byId('openPdf').classList.contains('disabled') ? session : null;
+			});
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			const previousPdf = await fetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer());
+			const previousSummary = byId('summarySource').textContent;
+			const previousViewer = byId('pages').dataset.renderedPublicationId;
+			let releaseAck;
+			let notifyCommit;
+			const ackGate = new Promise((resolve) => { releaseAck = resolve; });
+			const commitSignal = new Promise((resolve) => { notifyCommit = resolve; });
+			const browserFetch = window.fetch.bind(window);
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/session/commit' && response.ok) {
+					notifyCommit();
+					await ackGate;
+				}
+				return response;
+			};
+			let serverAdvanced = false;
+			let viewerStayedAcknowledged = false;
+			let summaryStayedAcknowledged = false;
+			let previousFinalLabel = false;
+			let bothExportsUsePreviousBytes = false;
+			let exportUrlLifecycle = false;
+			try {
+				byId('html').value = '<main>Committed on server before acknowledgement</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				await Promise.race([
+					commitSignal,
+					new Promise((_, reject) => setTimeout(() => reject(new Error('Commit did not reach server')), 30000)),
+				]);
+				const serverSession = await browserFetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const serverPdf = await browserFetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer());
+				serverAdvanced = serverSession.generation?.publicationId !== previous.generation.publicationId
+					&& new Uint8Array(serverPdf).some((byte, index) => byte !== new Uint8Array(previousPdf)[index]);
+				byId('html').value = '<main>Editor moved on before acknowledgement</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				viewerStayedAcknowledged = byId('pages').dataset.renderedPublicationId === previousViewer
+					&& document.documentElement.dataset.committedPublicationId === previous.generation.publicationId;
+				summaryStayedAcknowledged = byId('summarySource').textContent === previousSummary;
+				previousFinalLabel = byId('measurementState').textContent.includes('Previous final');
+				const openBytes = await browserFetch(byId('openPdf').href).then((response) => response.arrayBuffer());
+				const downloadBytes = await browserFetch(byId('downloadPdf').href).then((response) => response.arrayBuffer());
+				const exact = (left, right) => left.byteLength === right.byteLength
+					&& new Uint8Array(left).every((byte, index) => byte === new Uint8Array(right)[index]);
+				bothExportsUsePreviousBytes = exact(openBytes, previousPdf) && exact(downloadBytes, previousPdf)
+					&& byId('openPdf').href === byId('downloadPdf').href
+					&& byId('openPdf').href.startsWith('blob:');
+				const pagehideUrl = byId('openPdf').href;
+				window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+				const revokedOnPagehide = await browserFetch(pagehideUrl).then(() => false, () => true);
+				window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+				const restoredUrl = byId('openPdf').href;
+				const restoredBytes = await browserFetch(restoredUrl).then((response) => response.arrayBuffer());
+				exportUrlLifecycle = revokedOnPagehide && restoredUrl !== pagehideUrl && exact(restoredBytes, previousPdf);
+			} finally {
+				releaseAck();
+				window.fetch = browserFetch;
+			}
+			await wait(() => !byId('render').disabled, 5000);
+			return { initiallyDisabled, serverAdvanced, viewerStayedAcknowledged, summaryStayedAcknowledged, previousFinalLabel, bothExportsUsePreviousBytes, exportUrlLifecycle };
+		})()`, 60_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			initiallyDisabled: true,
+			serverAdvanced: true,
+			viewerStayedAcknowledged: true,
+			summaryStayedAcknowledged: true,
+			previousFinalLabel: true,
+			bothExportsUsePreviousBytes: true,
+			exportUrlLifecycle: true,
+		});
+		await browser.client.evaluate('location.reload(); true');
+		const bootstrap = await evaluateEventually(browser.client, `(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const session = await semanticPublication(undefined, false);
+			const open = document.getElementById('openPdf');
+			const download = document.getElementById('downloadPdf');
+			if (!session || open.classList.contains('disabled') || download.classList.contains('disabled')) return null;
+			const [exported, api] = await Promise.all([
+				fetch(open.href).then((response) => response.arrayBuffer()),
+				fetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer()),
+			]);
+			const exact = exported.byteLength === api.byteLength
+				&& new Uint8Array(exported).every((byte, index) => byte === new Uint8Array(api)[index]);
+			return { publicationId: session.generation.publicationId, exact, blobUrl: open.href.startsWith('blob:') };
+		})()`, 45_000) as Record<string, unknown>;
+		expect(bootstrap).toMatchObject({ exact: true, blobUrl: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {

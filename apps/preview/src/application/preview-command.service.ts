@@ -62,17 +62,6 @@ interface SessionGeneration {
 	readonly pdfSha256: string;
 }
 
-interface CommittedPublicationSnapshot {
-	readonly publicationIdentity: PublicationIdentity;
-	readonly publicationId: string;
-	readonly generationRevision: number;
-	readonly pdf: ArrayBuffer;
-	readonly byteLength: number;
-	readonly info: PdfSessionInfo;
-	readonly job: Record<string, unknown>;
-	readonly generation: SessionGeneration;
-}
-
 interface CommittedStagedPdf {
 	readonly revision: number;
 	readonly info: PdfSessionInfo;
@@ -85,8 +74,6 @@ type RepeatDocument = ProjectionDocument;
 export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
-	private finalPdf: ArrayBuffer | null = null;
-	private committedSnapshot: Readonly<CommittedPublicationSnapshot> | null = null;
 	private finalReady = false;
 	private readonly runButton: HTMLButtonElement;
 	private readonly renderButton: HTMLButtonElement;
@@ -226,7 +213,6 @@ export class PreviewCommandService {
 					throw new Error(t('previewBlocked', this.dependencies.language()));
 				}
 			}
-			this.finalPdf = committedPdf.slice(0);
 			this.finalReady = true;
 			const publication = this.dependencies.documentState.publishFinal(token, {
 				neutralJob: committed.job,
@@ -239,7 +225,8 @@ export class PreviewCommandService {
 				},
 			});
 			if (!publication) return;
-			this.publishCommittedSnapshot(committed, publicationIdentity, committedPdf);
+			this.publishCommittedSnapshot(committed, publicationIdentity);
+			this.dependencies.pdfViewer.setFinalPdf(committedPdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			this.dependencies.setCodeState('previewApplied', 'ok');
 			this.dependencies.setStatus(
@@ -283,13 +270,23 @@ export class PreviewCommandService {
 			const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
 			if (!pdfResponse.ok) return;
 			const pdf = await pdfResponse.arrayBuffer();
-			if (session.generation.generationRevision !== session.revision
-				|| session.generation.byteLength !== pdf.byteLength
-				|| session.generation.finalPageCount !== session.info.pages) return;
-			this.dependencies.pdfViewer.setPdf(pdf, session.info, session.generation.publicationId);
-			this.finalPdf = pdf.slice(0);
+			const generation = session.generation;
+			if (generation.generationRevision !== session.revision
+				|| generation.byteLength !== pdf.byteLength
+				|| generation.finalPageCount !== session.info.pages
+				|| pdfResponse.headers.get('x-yampdf-publication-id') !== generation.publicationId
+				|| pdfResponse.headers.get('x-yampdf-pdf-sha256') !== generation.pdfSha256
+				|| await this.sha256Hex(pdf) !== generation.pdfSha256) return;
+			const confirmedResponse = await fetch('/api/session', { cache: 'no-store' });
+			if (!confirmedResponse.ok) return;
+			const confirmed = await confirmedResponse.json() as { revision: number; generation?: SessionGeneration | null };
+			if (confirmed.revision !== session.revision
+				|| confirmed.generation?.publicationId !== generation.publicationId
+				|| confirmed.generation?.pdfSha256 !== generation.pdfSha256) return;
+			this.dependencies.pdfViewer.setPdf(pdf, session.info, generation.publicationId);
 			this.finalReady = true;
 			this.dependencies.publishMeasurements(session.info);
+			this.dependencies.pdfViewer.setFinalPdf(pdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			await this.dependencies.pdfViewer.render();
 			if (session.job) {
@@ -303,7 +300,7 @@ export class PreviewCommandService {
 					info: session.info,
 					job: session.job,
 					generation: session.generation,
-				}, publicationIdentity, pdf);
+				}, publicationIdentity);
 				const restoreToken = this.dependencies.documentState.capture();
 				this.dependencies.documentState.publishFinal(restoreToken, {
 					neutralJob: session.job,
@@ -587,40 +584,24 @@ export class PreviewCommandService {
 		return true;
 	}
 
-	private freezeSnapshotValue<T>(value: T): T {
-		if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
-		for (const child of Object.values(value)) this.freezeSnapshotValue(child);
-		return Object.freeze(value);
+	private async sha256Hex(bytes: ArrayBuffer): Promise<string> {
+		const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+		return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 	}
 
 	private publishCommittedSnapshot(
 		committed: CommittedStagedPdf,
 		publicationIdentity: PublicationIdentity,
-		pdf: ArrayBuffer,
-	): Readonly<CommittedPublicationSnapshot> {
-		const snapshot = Object.freeze({
-			publicationIdentity,
-			publicationId: committed.generation.publicationId,
-			generationRevision: committed.generation.generationRevision,
-			pdf: pdf.slice(0),
-			byteLength: committed.generation.byteLength,
-			info: this.freezeSnapshotValue({
-				...committed.info,
-				boxesMm: committed.info.boxesMm.map((box) => ({ ...box })),
-			}),
-			job: this.freezeSnapshotValue(structuredClone(committed.job)),
-			generation: Object.freeze({ ...committed.generation }),
-		});
-		this.committedSnapshot = snapshot;
-		document.documentElement.dataset.committedPublicationId = snapshot.publicationId;
-		document.documentElement.dataset.committedTemplateId = snapshot.publicationIdentity.templateId ?? '';
-		document.documentElement.dataset.committedTemplateApplicationId = snapshot.publicationIdentity.applicationIntentId ?? '';
-		document.documentElement.dataset.committedPublicationToken = snapshot.publicationIdentity.publicationIndependentToken;
-		document.documentElement.dataset.committedGenerationRevision = String(snapshot.generationRevision);
-		document.documentElement.dataset.committedPdfSha256 = snapshot.generation.pdfSha256;
-		document.documentElement.dataset.committedPdfByteLength = String(snapshot.byteLength);
-		document.documentElement.dataset.committedPdfPageCount = String(snapshot.info.pages);
-		return snapshot;
+	): void {
+		const root = document.documentElement;
+		root.dataset.committedPublicationId = committed.generation.publicationId;
+		root.dataset.committedTemplateId = publicationIdentity.templateId ?? '';
+		root.dataset.committedTemplateApplicationId = publicationIdentity.applicationIntentId ?? '';
+		root.dataset.committedPublicationToken = publicationIdentity.publicationIndependentToken;
+		root.dataset.committedGenerationRevision = String(committed.generation.generationRevision);
+		root.dataset.committedPdfSha256 = committed.generation.pdfSha256;
+		root.dataset.committedPdfByteLength = String(committed.generation.byteLength);
+		root.dataset.committedPdfPageCount = String(committed.info.pages);
 	}
 
 	private samePublicationIdentity(left: PublicationIdentity, right: PublicationIdentity): boolean {

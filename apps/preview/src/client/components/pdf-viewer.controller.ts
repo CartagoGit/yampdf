@@ -70,6 +70,8 @@ export class PdfViewerController {
 	private readonly openPdf: HTMLAnchorElement;
 	private readonly downloadPdf: HTMLAnchorElement;
 	private pdf: ArrayBuffer | null = null;
+	private finalPdfBlob: Blob | null = null;
+	private finalPdfUrl: string | null = null;
 	private publicationId = '';
 	private documentRevision = 0;
 	private renderRevision = 0;
@@ -150,9 +152,9 @@ export class PdfViewerController {
 	}
 
 	setEnabled(on: boolean, exportable = false): void {
-		this.exportable = exportable;
+		this.exportable = on && exportable;
 		this.root.classList.toggle('result-viewer--ready', on);
-		this.root.classList.toggle('result-viewer--exportable', exportable);
+		this.root.classList.toggle('result-viewer--exportable', this.exportable);
 		for (const control of [
 			this.zoomOut,
 			this.zoomIn,
@@ -166,7 +168,13 @@ export class PdfViewerController {
 		]) control.disabled = !on;
 		this.zoomIn.disabled = !on || this.zoom >= PDF_ZOOM_MAX;
 		this.zoomOut.disabled = !on || this.zoom <= PDF_ZOOM_MIN;
-		for (const anchor of [this.openPdf, this.downloadPdf]) anchor.classList.toggle('disabled', !exportable);
+		this.syncExportLinks();
+	}
+
+	setFinalPdf(pdf: ArrayBuffer): void {
+		this.finalPdfBlob = new Blob([pdf], { type: 'application/pdf' });
+		this.replaceFinalPdfUrl();
+		this.syncExportLinks();
 	}
 
 	refreshLabels(): void {
@@ -504,15 +512,50 @@ export class PdfViewerController {
 			this.resizeAnchor = this.pdf ? this.captureAnchor() : null;
 		}, { capture: true });
 		new ResizeObserver(() => this.handleResize()).observe(this.viewer);
-		window.addEventListener('pagehide', () => void destroyPdfRenderCache(), { once: true });
+		window.addEventListener('pagehide', () => {
+			this.revokeFinalPdfUrl();
+			void destroyPdfRenderCache();
+		});
+		window.addEventListener('pageshow', (event) => {
+			if (event.persisted && this.finalPdfBlob) {
+				this.replaceFinalPdfUrl();
+				this.syncExportLinks();
+			}
+		});
 		for (const anchor of [this.openPdf, this.downloadPdf]) {
 			anchor.addEventListener('click', (event) => {
-				if (!this.exportable) {
+				if (!this.exportable || !this.finalPdfUrl) {
 					event.preventDefault();
-					this.dependencies.setStatus('noPdfYet', 'error');
+					if (!this.exportable) this.dependencies.setStatus('noPdfYet', 'error');
 				}
 			});
 		}
+	}
+
+	private syncExportLinks(): void {
+		const enabled = this.exportable && this.finalPdfUrl !== null;
+		for (const anchor of [this.openPdf, this.downloadPdf]) {
+			anchor.classList.toggle('disabled', !enabled);
+			anchor.setAttribute('aria-disabled', String(!enabled));
+			if (enabled) anchor.href = this.finalPdfUrl!;
+			else anchor.removeAttribute('href');
+		}
+	}
+
+	private replaceFinalPdfUrl(): void {
+		this.revokeFinalPdfUrl();
+		if (!this.finalPdfBlob) return;
+		try {
+			this.finalPdfUrl = URL.createObjectURL(this.finalPdfBlob);
+		} catch {
+			this.finalPdfUrl = null;
+		}
+	}
+
+	private revokeFinalPdfUrl(): void {
+		if (!this.finalPdfUrl) return;
+		URL.revokeObjectURL(this.finalPdfUrl);
+		this.finalPdfUrl = null;
 	}
 
 	private handleZoomKey(event: KeyboardEvent): void {
