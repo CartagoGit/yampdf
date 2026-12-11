@@ -2,7 +2,7 @@
 id: x-32b71396
 title: "Measure the template toolbar after its gallery and styling settle"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ GitHub run 48829483807 failed `templateLibraryVisible` at 1280 CSS pixels on 31b
 - global_gate: none
 
 ### S1 — Observe the live gallery and toolbar before testing final visual geometry
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Poll current gallery nodes for actual image readiness. Observe the visible toolbar, fonts and its finite animations before capturing rectangles. Retain the final overlap assertion and include the measured edges in its failure diagnostic.
