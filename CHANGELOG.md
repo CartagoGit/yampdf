@@ -6,6 +6,38 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.10.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.4.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.5.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.5.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.4.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+
+### Added
+
+- Include the optional offline YamPdf MCP guide
+- Publish bounded byte merges with exact PDF metadata
+- Merge ordered regular files with bounded atomic output
+- Add standard-library client for the native PDF worker
+- Validate detached signature byte ranges and CMS boundaries
+- Tie detached CMS to its exact indirect signature object
+- Verify detached CMS with explicit certificate trust anchors
+- Merge ordered uploads and preserve exact export state
+- Certify and approve signed PDF revisions with authorized identities
+- Add a packaged client for the native PDF worker
+- Expose bounded file merges with an atomic destination
+- Verify Go and .NET SDKs from the offline slim distribution
+
+### Changed
+
+- Share source generation and read package descriptors
+
+### Fixed
+
+- Enforce one signing revision size ceiling before callbacks
+
 ## [0.9.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
