@@ -33,7 +33,7 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 
 ### S1 — Keep a first component changelog identical after preparation retries
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
+- **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
