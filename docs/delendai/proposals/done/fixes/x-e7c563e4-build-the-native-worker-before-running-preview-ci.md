@@ -2,7 +2,7 @@
 id: x-e7c563e4
 title: "Build the native worker before running Preview CI"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -30,7 +30,7 @@ Protected v0.9.0 PR #28 at be10a2a3 failed ten server projection tests with the 
 - global_gate: none
 
 ### S1 — Provision the existing release worker ahead of all Preview tests
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`
 - **Gate**: e2e
 - **Decisions**: Use the same bun run build entry point as the existing hosted core and binding jobs. Place it before the Preview suite so the load-before-run contract remains explicit under warm and cold caches.
