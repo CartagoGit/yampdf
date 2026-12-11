@@ -2,7 +2,7 @@
 id: c-d9c43c7e
 title: "Keep the Node 18 package checks on setup-node v7"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-11
@@ -36,6 +36,8 @@ Dependabot PR #26 changes three setup-node uses and its exact workflow passed. U
 - acceptance:
   - "`bun run validate` passes and the only three action changes preserve their original Node version file and cache option."
   - "`bun tools/scripts/package/node18-smoke.script.mjs` passes when run using the configured Node 18 runtime and the native product archive."
+- ledger: {"activeMs":346945,"agent":"gpt-6.2-sol","at":"2026-12-11T02:56:30.945Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-d9c43c7e-S1/update-setup-node-v7","wallMs":346945}
+- shipped-in: `a7d3d232be82`
 
 ## acceptance
 
