@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdtempSync, openSync, rmSync, statSync, utimesS
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -13,7 +13,7 @@ const OWN_BROWSER_PROFILES = new Set<string>();
 
 interface CdpReply {
 	id?: number;
-	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } }; targetId?: string };
 	error?: { message?: string };
 }
 
@@ -60,6 +60,7 @@ class CdpClient {
 
 interface BrowserHarness {
 	client: CdpClient;
+	pages: readonly CdpClient[];
 	close(): Promise<void>;
 }
 
@@ -95,15 +96,17 @@ async function openBrowser(
 	url: string,
 	width: number,
 	height: number,
-	{ expectedPageUrl = url, startupTimeoutMs = 20_000 } = {},
+	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
 	OWN_BROWSER_PROFILES.add(profile);
 	const startupLog = join(profile, 'headless-shell.stderr');
 	let chrome: ReturnType<typeof Bun.spawn> | undefined;
-	let client: CdpClient | undefined;
+	const clients: CdpClient[] = [];
+	let browserClient: CdpClient | undefined;
 	async function close(): Promise<void> {
-		client?.close();
+		clients.forEach((client) => client.close());
+		browserClient?.close();
 		chrome?.kill();
 		await chrome?.exited.catch(() => undefined);
 		rmSync(profile, { recursive: true, force: true });
@@ -119,7 +122,7 @@ async function openBrowser(
 				'--remote-debugging-port=0',
 				`--window-size=${width},${height}`,
 				`--user-data-dir=${profile}`,
-				url,
+			url,
 			], { stdout: 'ignore', stderr });
 		} finally {
 			closeSync(stderr);
@@ -127,11 +130,31 @@ async function openBrowser(
 		const running = () => {
 			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
 		};
-		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(expectedPageUrl)), startupTimeoutMs, running);
-		const session = new CdpClient(new WebSocket(target));
-		client = session;
-		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
-		return { client: session, close };
+		let targets = await waitFor(async () => {
+			const found = await findDevToolsPages(profile, (page) => page.url.startsWith(expectedPageUrl));
+			return found.length ? found : null;
+		}, startupTimeoutMs, running);
+		if (pages > 1) {
+			const browserSocket = await waitFor(() => findDevToolsBrowser(profile), startupTimeoutMs, running);
+			browserClient = new CdpClient(new WebSocket(browserSocket));
+			await waitFor(async () => browserClient!.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
+			for (let index = 1; index < pages; index++) {
+				const created = await browserClient.send('Target.createTarget', { url });
+				if (!created?.targetId) throw new Error('Chrome did not return the new page target');
+			}
+			targets = await waitFor(async () => {
+				const found = await findDevToolsPages(profile, (page) => page.url.startsWith(expectedPageUrl));
+				return found.length >= pages ? found : null;
+			}, startupTimeoutMs, running);
+		}
+		for (const target of targets.slice(0, pages)) clients.push(new CdpClient(new WebSocket(target.webSocketDebuggerUrl)));
+		await Promise.all(clients.map(async (client) => waitFor(
+			async () => client.socket.readyState === WebSocket.OPEN ? true : null,
+			10_000,
+			running,
+		)));
+		await Promise.all(clients.map((client) => evaluateEventually(client, `location.href.startsWith(${JSON.stringify(expectedPageUrl)})`, startupTimeoutMs)));
+		return { client: clients[0]!, pages: clients, close };
 	} catch (error) {
 		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
 		await close();
@@ -784,6 +807,7 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		})`);
 		await author.client.evaluate(`(() => {
 			document.querySelector('#pdfMergeMount button').click();
+			window.mergeInitialHint = document.querySelector('.pdf-merge__status')?.textContent?.trim() || '';
 			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))],
 				name, {type: 'application/pdf'});
 			const picker = document.querySelector('.pdf-merge input[type=file]');
@@ -797,9 +821,12 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 				document.querySelector('.pdf-merge__drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
 			};
 		})()`);
+		expect(await author.client.evaluate('window.mergeInitialHint')).toMatch(/two PDFs|dos PDF/i);
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 1');
+		await evaluateEventually(author.client, '/one more PDF|otro PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('window.deliverMergeDrop()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
 		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "wide.pdf"');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
@@ -903,6 +930,157 @@ test('zoom during final verification preserves the verified publication', async 
 		server.stop();
 	}
 }, 60_000);
+
+test('imported server projections require one-run consent before toolbox validation and execution', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('sdkLang')?.options.length > 1 ? true : null`);
+		await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 15000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 20));
+				}
+				throw new Error('Projection consent condition timed out');
+			};
+			await wait(() => byId('sdkLang')?.options.length > 1 && byId('projectionConsent'));
+			byId('editorDataPanel').hidden = false;
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatEnabled').checked = true;
+			byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatData').value = '[{"label":"consent-proof"}]';
+			byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>' + item.label + '</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('sdkLang').value = 'ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			performance.clearResourceTimings();
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			const apiRequests = () => performance.getEntriesByType('resource')
+				.map((entry) => new URL(entry.name).pathname)
+				.filter((path) => path === '/api/projection/validate' || path === '/api/projection');
+			const consent = byId('projectionConsent');
+			const beforeConsent = {
+				serverLabel: !byId('projectionTrustServer').hidden && /imported code/i.test(byId('projectionTrustServer').textContent),
+				browserLabelHidden: byId('projectionTrustBrowser').hidden,
+				consentVisible: !byId('projectionConsentControl').hidden,
+				unchecked: !consent.checked,
+				noNetworkRequest: apiRequests().length === 0,
+				blockedValidationAttempt: byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'),
+				documentSnapshot: [byId('html').value, byId('css').value, byId('repeatData').value, byId('repeatTemplate').value,
+					document.documentElement.dataset.expectedPublicationToken],
+			};
+			consent.focus();
+			window.__beforeConsentSnapshot = beforeConsent;
+		})()`);
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+		const afterKeyboard = await browser.client.evaluate(`({ checked: document.getElementById('projectionConsent').checked, validation: document.getElementById('projectionValidation').className, text: document.getElementById('projectionValidation').textContent })`) as Record<string, unknown>;
+		expect(afterKeyboard.checked).toBe(true);
+		const result = await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 20000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Projection consent execution timed out');
+			};
+			const apiRequests = () => performance.getEntriesByType('resource')
+				.map((entry) => new URL(entry.name).pathname)
+				.filter((path) => path === '/api/projection/validate' || path === '/api/projection');
+			await wait(() => byId('projectionValidation').classList.contains('valid') || byId('projectionValidation').classList.contains('error'));
+			if (byId('projectionValidation').classList.contains('error')) throw new Error('Consent validation error: ' + byId('projectionValidation').textContent);
+			const validationNetworkCount = apiRequests().filter((path) => path === '/api/projection/validate').length;
+			const consent = byId('projectionConsent');
+			const consentState = consent.checked;
+			byId('runProjection').click();
+			await wait(() => apiRequests().includes('/api/projection') && !byId('runProjection').disabled);
+			const consumed = !consent.checked;
+			const runNetworkCount = apiRequests().filter((path) => path === '/api/projection').length;
+			byId('render').click();
+			await wait(() => byId('status').textContent.toLowerCase().includes('select one-run consent'));
+			const finalRequiresFreshConsent = apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount;
+			const deniedRenderStopsProgress = !byId('render').disabled && byId('footerStatusMount').textContent.includes('Changes not applied');
+			const snapshot = window.__beforeConsentSnapshot.documentSnapshot;
+			const unchangedByConsent = JSON.stringify(snapshot) === JSON.stringify([
+				byId('html').value, byId('css').value, byId('repeatData').value, byId('repeatTemplate').value,
+				document.documentElement.dataset.expectedPublicationToken,
+			]);
+			byId('repeatTemplate').value = "return { html: '<main>changed source</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			const revokedOnCodeChange = !consent.checked && apiRequests().filter((path) => path === '/api/projection/validate').length === validationNetworkCount;
+			byId('sdkLang').value = 'python';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			const revokedOnRuntimeChange = !consent.checked;
+			byId('lang').value = 'es';
+			byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+			const spanishTrust = /código importado/i.test(byId('projectionTrustServer').textContent);
+			byId('sdkLang').value = 'web-ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>browser local</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => byId('projectionValidation').classList.contains('valid'));
+			const browserTrustSpanish = byId('projectionTrustBrowser').textContent;
+			byId('lang').value = 'en';
+			byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+			return {
+				beforeConsent: window.__beforeConsentSnapshot,
+				keyboardConsent: consentState,
+				validationNetworkCount,
+				runNetworkCount,
+				finalRequiresFreshConsent,
+				deniedRenderStopsProgress,
+				consumed,
+				unchangedByConsent,
+				revokedOnCodeChange,
+				revokedOnRuntimeChange,
+				spanishTrust,
+				browserTrustEnglish: byId('projectionTrustBrowser').textContent,
+				browserTrustSpanish,
+				serverConsentHidden: byId('projectionConsentControl').hidden,
+				browserNoServerRequest: apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount,
+				consentStored: Object.keys(localStorage).some((key) => /projection.*consent/i.test(key)),
+			};
+		})()`);
+		expect(result).toMatchObject({
+			keyboardConsent: true,
+			validationNetworkCount: 1,
+			runNetworkCount: 1,
+			finalRequiresFreshConsent: true,
+			deniedRenderStopsProgress: true,
+			consumed: true,
+			unchangedByConsent: true,
+			revokedOnCodeChange: true,
+			revokedOnRuntimeChange: true,
+			spanishTrust: true,
+			serverConsentHidden: true,
+			browserNoServerRequest: true,
+			consentStored: false,
+		});
+		expect((result as { beforeConsent: Record<string, unknown> }).beforeConsent).toMatchObject({
+			serverLabel: true,
+			browserLabelHidden: true,
+			consentVisible: true,
+			unchecked: true,
+			noNetworkRequest: true,
+			blockedValidationAttempt: true,
+		});
+		expect((result as { runNetworkCount: number }).runNetworkCount).toBe(1);
+		expect((result as { browserTrustEnglish: string }).browserTrustEnglish).toMatch(/Browser TS\/JS projections run in this page/);
+		expect((result as { browserTrustSpanish: string }).browserTrustSpanish).toMatch(/Las proyecciones TS\/JS del navegador/);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
 
 test('lost commit acknowledgement keeps visible final exports on the acknowledged browser snapshot', async () => {
 	const server = await createPreviewServer({ port: 0 });
@@ -1658,6 +1836,266 @@ test('format feedback stays separate from generation status and clears when sour
 		server.stop();
 	}
 }, 45_000);
+
+test('local images show partial import results and survive a page reload', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('html')?.value.includes('<main')`);
+		await evaluateEventually(browser.client, `(() => {
+			const zone = document.getElementById('mediaDropZone');
+			if (!zone || !document.getElementById('html')?.value.includes('<main')) return null;
+			const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M8AAAQBAgDg4uQ0AAAAAElFTkSuQmCC'), (character) => character.charCodeAt(0));
+			const transfer = new DataTransfer();
+			transfer.items.add(new File([png], 'logo.png'));
+			transfer.items.add(new File(['broken'], 'bad.png', { type: 'image/png' }));
+			zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+			return true;
+		})()`);
+		const status = await evaluateEventually(browser.client, `document.getElementById('mediaStatus').textContent || null`);
+		expect(status).toMatch(/added|añadidas/i);
+		expect(status).toMatch(/invalid|no válidas/i);
+		expect(await browser.client.evaluate(`document.getElementById('mediaCapacity').value > 0`)).toBe(true);
+		const before = await browser.client.evaluate(`({ epoch: performance.timeOrigin, source: document.querySelector('#mediaAssets img').src })`) as { epoch: number; source: string };
+		await browser.client.send('Page.navigate', { url: server.url });
+		const restored = await evaluateEventually(browser.client, `(async () => {
+			if (performance.timeOrigin <= ${before.epoch} || !document.getElementById('html')?.value.includes('<main')) return null;
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			return document.querySelector('#mediaAssets img')?.src ?? null;
+		})()`);
+		expect(restored).toBe(before.source);
+		const quota = await browser.client.evaluate(`(async () => {
+			const stash = Storage.prototype.setItem;
+			const mediaKey = 'yampdf-media';
+			const before = localStorage.getItem(mediaKey);
+			Storage.prototype.setItem = function (key, value) {
+				if (key === mediaKey) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+				return stash.call(this, key, value);
+			};
+			try {
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 2;
+				canvas.getContext('2d').fillRect(0, 0, 2, 2);
+				const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (value) => value.charCodeAt(0));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([bytes], 'second.png', { type: 'image/png' }));
+				document.getElementById('mediaDropZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				const input = document.getElementById('mediaFile');
+				while (input.disabled) await new Promise((resolve) => setTimeout(resolve, 20));
+				return {
+					status: document.getElementById('mediaStatus').textContent,
+					count: document.querySelectorAll('#mediaAssets img').length,
+					unchanged: localStorage.getItem(mediaKey) === before,
+				};
+			} finally {
+				Storage.prototype.setItem = stash;
+			}
+		})()`);
+		expect(quota).toMatchObject({ status: expect.stringMatching(/storage|almacenamiento/i), count: 1, unchanged: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
+test('concurrent image imports from two tabs merge the newest shared archive', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844, { pages: 2 });
+		const [left, right] = browser.pages;
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.readyState === 'complete' && Boolean(document.getElementById('html')?.value.includes('<main'))`, 30_000)));
+		const lockSupport = await Promise.all(browser.pages.map((client) => client.evaluate(`({ locks: typeof navigator.locks?.request, secure: isSecureContext, origin: location.origin, href: location.href })`)));
+		expect(lockSupport.map((value) => (value as { locks: string }).locks), JSON.stringify(lockSupport)).toEqual(['function', 'function']);
+		const channel = `yampdf-media-import-${Date.now()}`;
+		for (const [client, id, color] of [[left!, 'left', '#d21'], [right!, 'right', '#12d']] as const) {
+			await client.evaluate(`(async () => {
+				const id = ${JSON.stringify(id)};
+				const channel = ${JSON.stringify(channel)};
+				const original = File.prototype.arrayBuffer;
+				File.prototype.arrayBuffer = async function () {
+					const bytes = await original.call(this);
+					const rendezvous = new BroadcastChannel(channel);
+					const ready = new Set([id]);
+					return await new Promise((resolve) => {
+						const announce = () => rendezvous.postMessage({ kind: 'ready', id });
+						const timer = setInterval(announce, 10);
+						rendezvous.onmessage = ({ data }) => {
+							if (data?.kind === 'ready') ready.add(data.id);
+							if (data?.kind === 'release') {
+								clearInterval(timer);
+								rendezvous.close();
+								resolve(bytes);
+							} else if (ready.has('left') && ready.has('right')) {
+								rendezvous.postMessage({ kind: 'release' });
+								clearInterval(timer);
+								rendezvous.close();
+								resolve(bytes);
+							}
+						};
+						announce();
+					});
+				};
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 3;
+				const context = canvas.getContext('2d');
+				context.fillStyle = ${JSON.stringify(color)};
+				context.fillRect(0, 0, 3, 3);
+				const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([blob], 'tab-' + id + '.png', { type: 'image/png' }));
+				const zone = document.getElementById('mediaDropZone');
+				if (!zone || !blob) throw new Error('Media drop target or PNG was not available');
+				zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				return { blob: blob.size, files: transfer.files.length, zone: Boolean(zone) };
+			})()`);
+		}
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.getElementById('mediaFile')?.disabled === true`, 15_000)));
+		const persisted = await waitFor(async () => {
+			const archive = await left!.evaluate(`localStorage.getItem('yampdf-media')`);
+			if (typeof archive !== 'string') return null;
+			const media = JSON.parse(archive) as { assets?: { name?: string; alias?: string }[] };
+			const names = new Set(media.assets?.map((asset) => asset.name) ?? []);
+			return names.has('tab-left.png') && names.has('tab-right.png') ? media : null;
+		}, 15_000);
+		expect(persisted.assets?.map((asset) => asset.name).sort()).toEqual(['tab-left.png', 'tab-right.png']);
+		expect(new Set(persisted.assets?.map((asset) => asset.alias)).size).toBe(2);
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.getElementById('mediaFile')?.disabled === false`, 15_000)));
+		await left!.send('Page.navigate', { url: server.url });
+		const restored = await evaluateEventually(left!, `(async () => {
+			if (!document.getElementById('html')?.value.includes('<main')) return null;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort();
+		})()`);
+		expect(restored).toEqual(['tab-left.png', 'tab-right.png']);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
+test('live preview batches a typing burst into one request with the latest source', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const html = document.getElementById('html');
+			if (!html?.value.includes('<main')) return null;
+			const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+			const originalFetch = window.fetch;
+			const edits = ['One', 'Two', 'Three', 'Latest'];
+			const seen = [];
+			let finalEditTime = 0;
+			window.fetch = (input, init) => {
+				if (new URL(String(input), location.href).pathname !== '/api/preview') return originalFetch(input, init);
+				seen.push({ body: String(init?.body), time: performance.now() });
+				return Promise.resolve(new Response('', { status: 422 }));
+			};
+			try {
+				for (const edit of edits) {
+					html.value = '<main>' + edit + '</main>';
+					finalEditTime = performance.now();
+					html.dispatchEvent(new Event('input', { bubbles: true }));
+					await sleep(80);
+				}
+				const timeout = performance.now() + 4000;
+				while (!seen.length && performance.now() < timeout) await sleep(20);
+				return { count: seen.length, lastIncluded: seen[0]?.body.includes('<main>Latest</main>'), delay: seen[0]?.time - finalEditTime };
+			} finally {
+				window.fetch = originalFetch;
+			}
+		})()`) as { count: number; lastIncluded?: boolean; delay: number };
+		expect(result).toMatchObject({ count: 1, lastIncluded: true });
+		expect(result.delay).toBeGreaterThanOrEqual(420);
+		console.info(`Preview request after last edit: ${Math.round(result.delay)} ms`);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
+test('template gallery search localizes, ignores accents, and keeps selection and focus on mobile and desktop', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('html')?.value.includes('<main')`);
+		await evaluateEventually(browser.client, `document.getElementById('lang') && document.getElementById('editorTabTemplates') ? true : null`);
+		await browser.client.evaluate(`(() => {
+			const language = document.getElementById('lang');
+			language.value = 'es';
+			language.dispatchEvent(new Event('change', { bubbles: true }));
+			document.getElementById('editorTabTemplates').click();
+			return true;
+		})()`);
+		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === 18
+			&& document.querySelector('#templateLibraryHeading')?.textContent === 'Plantillas'`);
+		const matches = await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.focus();
+			search.value = 'arquitectonico';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return {
+				label: document.querySelector('label[for="templateQuickSearch"]')?.textContent,
+				focused: document.activeElement === search,
+				ids: [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')].map((item) => item.dataset.exampleId),
+			};
+		})()`) as { label: string; focused: boolean; ids: string[] };
+		expect(matches).toEqual({ label: 'Buscar plantillas', focused: true, ids: ['case-study'] });
+		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="case-study"]').click()`);
+		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'case-study'
+			&& document.getElementById('html').value.includes('The calm')`);
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'invoice';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		expect(await browser.client.evaluate(`document.getElementById('examples').value === 'case-study'
+			&& document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden`)).toBe(true);
+		await browser.client.evaluate(`document.getElementById('templateQuickSearchClear').click()`);
+		expect(await browser.client.evaluate(`document.getElementById('templateQuickSearchClear').disabled
+			&& document.activeElement.id === 'templateQuickSearch'
+			&& !document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden
+			&& document.querySelector('#templateQuickList [data-example-id="case-study"]').classList.contains('is-selected')`)).toBe(true);
+		expect(await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'invoice';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			return !search.value && document.activeElement === search
+				&& !document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden;
+		})()`)).toBe(true);
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'no-such-template';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		expect(await evaluateEventually(browser.client, `document.getElementById('templateQuickEmpty').hidden ? null
+			: document.getElementById('templateQuickEmpty').textContent`)).toBe('No hay plantillas que coincidan con la búsqueda.');
+		await browser.client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'shipping-label';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		const idMatch = await browser.client.evaluate(`JSON.stringify([...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')].map((item) => item.dataset.exampleId))`);
+		expect(JSON.parse(String(idMatch))).toEqual(['shipping-label']);
+		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="shipping-label"]').click()`);
+		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'shipping-label'
+			&& document.getElementById('html').value.toLowerCase().includes('shipping')`);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
 
 test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
 	let server = await createPreviewServer({ port: 0 });

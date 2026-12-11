@@ -111,12 +111,14 @@
       "registry": null,
       "manifest": null,
       "versionField": null,
-      "tagPrefix": null,
+      "tagPrefix": "go/v",
       "dependsOn": [
         "core"
       ],
       "publishable": false,
-      "publicApi": [],
+      "publicApi": [
+        "product/yampdf/bindings/go/api.snapshot.json"
+      ],
       "validations": [
         "slim-package-smoke"
       ]
@@ -128,12 +130,14 @@
       "registry": null,
       "manifest": null,
       "versionField": null,
-      "tagPrefix": null,
+      "tagPrefix": "dotnet/v",
       "dependsOn": [
         "core"
       ],
       "publishable": false,
-      "publicApi": [],
+      "publicApi": [
+        "product/yampdf/bindings/dotnet/api.snapshot.json"
+      ],
       "validations": [
         "slim-package-smoke"
       ]

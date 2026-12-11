@@ -16,6 +16,14 @@ The one project toolbox is a build dependency.
 - `bindings/ts/dist` — Node >=18 ESM/CommonJS entrypoints and declarations,
   with a package-local worker link to the TAR's native `yampdf-worker`.
 - `bindings/{python,php}` — thin adapters over the native worker.
+- `bindings/{go,dotnet}` — experimental source SDKs for the same worker. Their
+  release versions are taken from `releases/state.json` and appear in the
+  generated compatibility manifest used by archive-local smoke tests. Release
+  Engine creates repository tags `go/v<version>` and `dotnet/v<version>` only;
+  these are internal Git release tags. In particular, Go module consumers need
+  the separate nested module tag `product/yampdf/bindings/go/v<version>`, which
+  is deliberately not created. NuGet and Go registry publication are not part
+  of preparation, tagging, or archive construction.
 - `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
   runtime and its MIT license; the toolbox pin is copied to
   `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
@@ -67,5 +75,7 @@ called from an external project. Direct native clients can point
 
 ## Registry publication
 
-None yet. npm/PyPI/Packagist publication is permission-gated (S8) and
-requires the owner's explicit approval; packages are workspace/TAR-local.
+None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
+the owner's explicit approval; Go module publication likewise requires the
+separate nested module tag and an explicit owner-authorized publication step.
+All package builds and consumer smokes remain local/TAR-only.

@@ -34,6 +34,10 @@ const MAX_OPTIMIZED_IMAGE_XOBJECTS: usize = 256;
 const MAX_OPTIMIZED_DECODED_PIXELS: u64 = 64_000_000;
 const MAX_OPTIMIZER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
 const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
+/// Page-tree properties are inherited through a finite ancestor chain. Keep
+/// malformed or unexpectedly deep trees from making property lookup unbounded.
+const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
+const INLINE_PAGE_ANCESTORS: usize = 16;
 
 /// The keys a page INHERITS from the page tree: the visible box, the turn
 /// and the scale. A repeated document has a FLAT page tree, so the
@@ -68,30 +72,7 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
 
 /// Page MediaBox in mm, inheriting from /Pages ancestors when absent.
 fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
-    let mut current = Some(page_id);
-    while let Some(id) = current {
-        let Ok(obj) = doc.get_object(id) else { break };
-        let Ok(dict) = obj.as_dict() else { break };
-        if let Ok(mb) = dict.get(b"MediaBox") {
-            if let Ok(arr) = mb.as_array() {
-                if arr.len() == 4 {
-                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
-                        (
-                        arr[0].as_float_f64(), arr[1].as_float_f64(),
-                        arr[2].as_float_f64(), arr[3].as_float_f64(),
-                    )
-                    {
-                        return (
-                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
-                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
-                        );
-                    }
-                }
-            }
-        }
-        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    (0.0, 0.0)
+    inherited_box(doc, page_id, b"MediaBox").unwrap_or((0.0, 0.0))
 }
 
 /// The box a reader SEES, in millimetres.
@@ -126,60 +107,72 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
 
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
-    let mut current = Some(page_id);
-    while let Some(id) = current {
-        let Ok(obj) = doc.get_object(id) else { break };
-        let Ok(dict) = obj.as_dict() else { break };
-        if let Ok(value) = dict.get(key) {
-            if let Ok(arr) = value.as_array() {
-                if arr.len() == 4 {
-                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
-                        (
-                        arr[0].as_float_f64(), arr[1].as_float_f64(),
-                        arr[2].as_float_f64(), arr[3].as_float_f64(),
-                    )
-                    {
-                        return Some((
-                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
-                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
-                        ));
-                    }
-                }
-            }
+    walk_page_ancestors(doc, page_id, |dict| {
+        let value = dict.get(key).ok()?;
+        let arr = value.as_array().ok()?;
+        if arr.len() != 4 {
+            return None;
         }
-        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    None
+        let (x0, y0, x1, y1) = (
+            arr[0].as_float_f64().ok()?,
+            arr[1].as_float_f64().ok()?,
+            arr[2].as_float_f64().ok()?,
+            arr[3].as_float_f64().ok()?,
+        );
+        Some((
+            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+        ))
+    })
 }
 
 /// An inherited number: the page's own value, or the closest ancestor's.
 fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64> {
-    let mut current = Some(page_id);
-    while let Some(id) = current {
-        let Ok(obj) = doc.get_object(id) else { break };
-        let Ok(dict) = obj.as_dict() else { break };
-        if let Ok(value) = dict.get(key) {
-            if let Ok(n) = value.as_float_f64() {
-                return Some(n);
-            }
-        }
-        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    None
+    walk_page_ancestors(doc, page_id, |dict| {
+        dict.get(key).ok()?.as_float_f64().ok()
+    })
 }
 
 /// The value a page INHERITS for a key: its own, or the closest
 /// ancestor's. The merged tree is flat, so an inherited value has to be
 /// written on the page itself.
 fn inherited_value<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
-    let mut current = Some(page_id);
-    while let Some(id) = current {
-        let Ok(obj) = doc.get_object(id) else { break };
-        let Ok(dict) = obj.as_dict() else { break };
-        if let Ok(value) = dict.get(key) {
+    walk_page_ancestors(doc, page_id, |dict| dict.get(key).ok())
+}
+
+/// Find the closest page-tree property while bounding depth and refusing to
+/// revisit an ancestor. Returning `None` preserves the callers' established
+/// fallback behavior for absent or unusable inherited values.
+fn walk_page_ancestors<'a, T>(
+    doc: &'a Document,
+    page_id: ObjectId,
+    mut inspect: impl FnMut(&'a Dictionary) -> Option<T>,
+) -> Option<T> {
+    let mut current = page_id;
+    let mut inline_visited = [(0, 0); INLINE_PAGE_ANCESTORS];
+    let mut inline_visited_len = 0;
+    let mut overflow_visited: Option<HashSet<ObjectId>> = None;
+    for _ in 0..MAX_PAGE_ANCESTOR_DEPTH {
+        if inline_visited[..inline_visited_len].contains(&current)
+            || overflow_visited.as_ref().is_some_and(|visited| visited.contains(&current))
+        {
+            return None;
+        }
+        if inline_visited_len < INLINE_PAGE_ANCESTORS {
+            inline_visited[inline_visited_len] = current;
+            inline_visited_len += 1;
+        } else if !overflow_visited
+            .get_or_insert_with(HashSet::new)
+            .insert(current)
+        {
+            return None;
+        }
+        let obj = doc.get_object(current).ok()?;
+        let dict = obj.as_dict().ok()?;
+        if let Some(value) = inspect(dict) {
             return Some(value);
         }
-        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+        current = dict.get(b"Parent").ok()?.as_reference().ok()?;
     }
     None
 }
@@ -979,13 +972,7 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
         // the effective box from the source tree
         let (w, h) = page_box_mm(&src, old_page_id);
         // the effective resources: walk the source ancestors
-        let mut inherited_res: Option<Object> = None;
-        let mut cur = Some(old_page_id);
-        while let Some(id) = cur {
-            let Ok(dict) = src.get_object(id).and_then(|o| o.as_dict()) else { break };
-            if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
-            cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-        }
+        let inherited_res = inherited_value(&src, old_page_id, b"Resources").cloned();
         let template = match out.objects.get(&new_page_id) {
             Some(Object::Dictionary(d)) => {
                 let mut d = d.clone();
@@ -1113,6 +1100,67 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn page_with_ancestor_chain(ancestor_count: usize, property_at: usize) -> (Document, ObjectId) {
+        use lopdf::dictionary;
+
+        let mut doc = Document::with_version("1.7");
+        let ancestors: Vec<ObjectId> = (0..ancestor_count).map(|_| doc.new_object_id()).collect();
+        let page_id = doc.new_object_id();
+        let parent = ancestors.first().copied();
+        let mut page = dictionary! { "Type" => "Page" };
+        if let Some(parent) = parent {
+            page.set("Parent", Object::Reference(parent));
+        }
+        doc.objects.insert(page_id, Object::Dictionary(page));
+
+        for (index, id) in ancestors.iter().copied().enumerate() {
+            let mut node = dictionary! { "Type" => "Pages" };
+            if let Some(parent) = ancestors.get(index + 1) {
+                node.set("Parent", Object::Reference(*parent));
+            }
+            if index == property_at {
+                node.set(
+                    "MediaBox",
+                    Object::Array(vec![
+                        Object::Integer(0),
+                        Object::Integer(0),
+                        Object::Integer(200),
+                        Object::Integer(400),
+                    ]),
+                );
+                node.set("Rotate", Object::Integer(90));
+                node.set("Marker", Object::Name(b"ancestor".to_vec()));
+            }
+            doc.objects.insert(id, Object::Dictionary(node));
+        }
+        (doc, page_id)
+    }
+
+    #[test]
+    fn inherited_properties_follow_valid_nested_ancestors_and_skip_invalid_values() {
+        let (mut doc, page_id) = page_with_ancestor_chain(3, 2);
+        let middle = match doc.get_object(page_id).unwrap().as_dict().unwrap().get(b"Parent").unwrap() {
+            Object::Reference(id) => *id,
+            _ => panic!("expected a parent reference"),
+        };
+        doc.get_dictionary_mut(middle).unwrap().set("MediaBox", Object::Name(b"invalid".to_vec()));
+
+        assert_eq!(inherited_box(&doc, page_id, b"MediaBox"), Some((70.556, 141.111)));
+        assert_eq!(inherited_number(&doc, page_id, b"Rotate"), Some(90.0));
+        assert_eq!(inherited_value(&doc, page_id, b"Marker"), Some(&Object::Name(b"ancestor".to_vec())));
+    }
+
+    #[test]
+    fn inherited_property_lookup_stops_at_the_finite_ancestor_bound() {
+        let accepted_ancestors = MAX_PAGE_ANCESTOR_DEPTH - 1;
+        let (accepted, page_id) = page_with_ancestor_chain(accepted_ancestors, accepted_ancestors - 1);
+        assert_eq!(inherited_box(&accepted, page_id, b"MediaBox"), Some((70.556, 141.111)));
+
+        let (too_deep, page_id) = page_with_ancestor_chain(MAX_PAGE_ANCESTOR_DEPTH, MAX_PAGE_ANCESTOR_DEPTH - 1);
+        assert_eq!(inherited_box(&too_deep, page_id, b"MediaBox"), None);
+        assert_eq!(page_box_mm(&too_deep, page_id), (0.0, 0.0));
+    }
 
     #[test]
     fn lossless_image_identity_observer_visits_each_source_object_once() {

@@ -1,6 +1,6 @@
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
-import { highlightCallback, highlightJson } from '../../client/highlight.ui.ts';
+import { highlightJson, highlightProjection } from '../../client/highlight.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -19,6 +19,8 @@ import {
 import type { StorageAdapter } from '../../client/examples.ui.ts';
 import type { DocumentStatePatch, DocumentStateStore } from '../../client/document-state.model.ts';
 import {
+	MAX_MEDIA_ARCHIVE_BYTES,
+	addMediaAsset,
 	assignMediaAsset,
 	exportMediaArchive,
 	importLocalImage,
@@ -27,6 +29,9 @@ import {
 	type MediaAsset,
 } from '../../client/media.ui.ts';
 import { DuplicateRecordNameError, normalizeRecordName } from '../../client/template-manager.ui.ts';
+
+const MEDIA_ARCHIVE_KEY = 'yampdf-media';
+const MEDIA_ARCHIVE_LOCK = 'yampdf-media-archive';
 
 export interface DataFeatureDependencies {
 	readonly documentState: DocumentStateStore;
@@ -47,6 +52,7 @@ export class DataFeatureService {
 	private readonly repeatData: HTMLTextAreaElement;
 	private readonly repeatDataHighlight: HTMLPreElement;
 	private readonly repeatProjection: HTMLTextAreaElement;
+	private readonly runtimeSelect: HTMLSelectElement;
 	private readonly presetSelect: HTMLSelectElement;
 	private readonly examplesSelect: HTMLSelectElement;
 	private readonly editorData: HTMLTextAreaElement;
@@ -69,18 +75,25 @@ export class DataFeatureService {
 	private readonly importButton: HTMLButtonElement;
 	private readonly importFile: HTMLInputElement;
 	private readonly mediaFile: HTMLInputElement;
+	private readonly mediaDropZone: HTMLDivElement;
+	private readonly mediaCapacity: HTMLProgressElement;
+	private readonly mediaStatus: HTMLParagraphElement;
 	private readonly mediaAssetsElement: HTMLDivElement;
 	private readonly itemControls: HTMLDivElement;
+	private expandedEditor: { block: HTMLElement; grid: HTMLElement; button: HTMLButtonElement; editor: HTMLTextAreaElement } | null = null;
 	private selectedPresetId = ACTUAL_DATA_PRESET_ID;
 	private editingPresetId: string | null = null;
 	private actualSnapshot: DataSnapshot = { dataJson: '[]', callback: '' };
 	private selectedSnapshot: DataSnapshot = this.actualSnapshot;
-	private assets: MediaAsset[] = [];
+	private assets: readonly MediaAsset[] = [];
+	private restoringMedia?: Promise<void>;
+	private importingMedia = false;
 
 	constructor(private readonly dependencies: DataFeatureDependencies) {
 		this.repeatData = this.element('repeatData');
 		this.repeatDataHighlight = this.element('repeatDataHl');
 		this.repeatProjection = this.element('repeatTemplate');
+		this.runtimeSelect = this.element('sdkLang');
 		this.presetSelect = this.element('repeatPreset');
 		this.examplesSelect = this.element('examples');
 		this.editorData = this.element('dataEditorJson');
@@ -103,9 +116,25 @@ export class DataFeatureService {
 		this.importButton = this.element('importDataPresets');
 		this.importFile = this.element('importDataPresetsFile');
 		this.mediaFile = this.element('mediaFile');
+		this.mediaDropZone = this.element('mediaDropZone');
+		this.mediaCapacity = this.element('mediaCapacity');
+		this.mediaStatus = this.element('mediaStatus');
 		this.mediaAssetsElement = this.element('mediaAssets');
 		this.itemControls = this.element('dataItemControls');
 		this.bindCopyControls();
+		this.bindEditorExpansion('expandManagedData', 'dataEditorJson');
+		this.bindEditorExpansion('expandManagedProjection', 'dataEditorCallback');
+		this.dialog.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !this.expandedEditor) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.collapseEditor();
+		});
+		this.dialog.addEventListener('close', () => this.collapseEditor(false));
+		this.runtimeSelect.addEventListener('change', () => {
+			this.syncDataEditors();
+			this.renderDataSummary();
+		});
 		this.wireEvents();
 	}
 
@@ -125,7 +154,7 @@ export class DataFeatureService {
 		bind('copyManagedProjection', 'copyManagedProjectionStatus', () => this.editorProjection.value);
 	}
 
-	get mediaAssets(): MediaAsset[] {
+	get mediaAssets(): readonly MediaAsset[] {
 		return this.assets;
 	}
 
@@ -211,8 +240,60 @@ export class DataFeatureService {
 		this.presetSummary.textContent = `${selected?.textContent ?? t('dataPresetUndefined', lang)} · ${count} ${t('dataItemsCount', lang)} · ${compatibility}`;
 		const sample = data?.[0];
 		const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
-		this.presetPreview.textContent = `${sampleText}\n\n${this.repeatProjection.value.trim().slice(0, 1600)}`;
+		const projection = this.repeatProjection.value.trim().slice(0, 1600);
+		const runtime = this.runtimeSelect.value;
+		this.presetPreview.innerHTML = `${highlightJson(sampleText)}\n\n${highlightProjection(projection, runtime)}`;
 		this.renderDataItemControls();
+	}
+
+	private bindEditorExpansion(buttonId: string, editorId: string): void {
+		const button = this.element<HTMLButtonElement>(buttonId);
+		const editor = this.element<HTMLTextAreaElement>(editorId);
+		const block = editor.closest<HTMLElement>('.editor-block');
+		const grid = editor.closest<HTMLElement>('.data-editor-grid');
+		if (!block || !grid) throw new Error(`Missing editor layout for ${editorId}`);
+		this.setEditorExpansionState(button, false);
+		button.addEventListener('click', () => {
+			if (this.expandedEditor?.block === block) {
+				this.collapseEditor();
+				return;
+			}
+			this.collapseEditor();
+			block.classList.add('editor-block--expanded');
+			grid.classList.add('data-editor-grid--expanded');
+			this.dialog.classList.add('data-dialog--editor-expanded');
+			this.setEditorExpansionState(button, true);
+			this.expandedEditor = { block, grid, button, editor };
+			requestAnimationFrame(() => {
+				if (this.expandedEditor?.editor === editor) editor.focus();
+			});
+		});
+	}
+
+	private collapseEditor(restoreFocus = true): void {
+		const expanded = this.expandedEditor;
+		if (!expanded) return;
+		expanded.block.classList.remove('editor-block--expanded');
+		expanded.grid.classList.remove('data-editor-grid--expanded');
+		this.dialog.classList.remove('data-dialog--editor-expanded');
+		this.setEditorExpansionState(expanded.button, false);
+		this.expandedEditor = null;
+		if (restoreFocus) expanded.button.focus();
+	}
+
+	private setEditorExpansionState(button: HTMLButtonElement, expanded: boolean): void {
+		const key = expanded ? 'collapseEditor' : 'expandEditor';
+		const label = t(key, this.dependencies.language());
+		const text = button.querySelector<HTMLElement>('[data-i18n]');
+		if (text) {
+			text.dataset.i18n = key;
+			text.textContent = label;
+		}
+		button.dataset.i18nTitle = key;
+		button.dataset.i18nAriaLabel = key;
+		button.title = label;
+		button.setAttribute('aria-label', label);
+		button.setAttribute('aria-expanded', String(expanded));
 	}
 
 	renderDataPresetManager(): void {
@@ -233,16 +314,28 @@ export class DataFeatureService {
 		this.selectDataPresetRecord(this.selectedPresetId);
 	}
 
-	persistMediaArchive(): void {
-		try { localStorage.setItem('yampdf-media', this.mediaArchive); }
-		catch { this.transferStatus.textContent = t('mediaStorageFailed', this.dependencies.language()); }
-	}
-
-	setMediaAssets(assets: MediaAsset[]): void {
-		this.assets = assets;
+	applyTemplateMedia(
+		assets: readonly MediaAsset[],
+		explicitArchive: boolean,
+		isCurrent: () => boolean,
+	): Promise<boolean> {
+		return this.withMediaArchiveLock(async () => {
+			if (!isCurrent()) return false;
+			// A missing archive means preserve the current library. In particular,
+			// initial empty-template setup must not persist a stale page snapshot.
+			if (!explicitArchive) return true;
+			this.assets = assets;
+			try {
+				this.dependencies.storage.set(MEDIA_ARCHIVE_KEY, exportMediaArchive(assets));
+			} catch {
+				this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
+			}
+			return true;
+		});
 	}
 
 	renderMediaAssets(): void {
+		this.mediaCapacity.value = this.assets.reduce((total, asset) => total + asset.size, 0);
 		this.mediaAssetsElement.replaceChildren(...this.assets.map((asset) => {
 			const item = document.createElement('div');
 			item.className = 'media-asset data-workspace__asset';
@@ -258,12 +351,20 @@ export class DataFeatureService {
 		this.renderDataItemControls();
 	}
 
-	async restoreStoredMedia(): Promise<void> {
-		const stored = localStorage.getItem('yampdf-media');
-		if (!stored) return;
+	restoreStoredMedia(): Promise<void> {
+		return this.restoringMedia ??= this.loadStoredMedia();
+	}
+
+	private async loadStoredMedia(): Promise<void> {
 		try {
-			this.assets = await parseMediaArchive(stored);
-			this.renderMediaAssets();
+			const stored = this.dependencies.storage.get(MEDIA_ARCHIVE_KEY);
+			if (!stored) return;
+			const current = this.assets;
+			const restored = await parseMediaArchive(stored);
+			if (this.assets === current) {
+				this.assets = restored;
+				this.renderMediaAssets();
+			}
 		} catch {}
 	}
 
@@ -292,7 +393,28 @@ export class DataFeatureService {
 		this.exportButton.addEventListener('click', () => this.exportPresets());
 		this.importButton.addEventListener('click', () => this.importFile.click());
 		this.importFile.addEventListener('change', () => void this.importPresets());
-		this.mediaFile.addEventListener('change', () => void this.importMedia());
+		this.mediaFile.addEventListener('change', () => {
+			void this.importMedia(Array.from(this.mediaFile.files ?? []));
+			this.mediaFile.value = '';
+		});
+		const markDrag = (dragging: boolean): void => {
+			this.mediaDropZone.classList.toggle('data-workspace__media-upload--dragging', dragging);
+		};
+		this.mediaDropZone.addEventListener('dragover', (event) => {
+			if (!event.dataTransfer?.types.includes('Files')) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = this.importingMedia ? 'none' : 'copy';
+			markDrag(!this.importingMedia);
+		});
+		this.mediaDropZone.addEventListener('dragleave', (event) => {
+			if (!(event.relatedTarget instanceof Node && this.mediaDropZone.contains(event.relatedTarget))) markDrag(false);
+		});
+		this.mediaDropZone.addEventListener('drop', (event) => {
+			if (!event.dataTransfer?.types.includes('Files')) return;
+			event.preventDefault();
+			markDrag(false);
+			void this.importMedia(Array.from(event.dataTransfer.files));
+		});
 		this.presetSelect.addEventListener('change', () => this.handlePresetChange());
 	}
 
@@ -343,7 +465,8 @@ export class DataFeatureService {
 
 	private syncDataEditors(): void {
 		this.dependencies.syncHighlight(this.editorData, this.editorDataHighlight, highlightJson);
-		this.dependencies.syncHighlight(this.editorProjection, this.editorProjectionHighlight, highlightCallback);
+		const runtime = this.runtimeSelect.value;
+		this.dependencies.syncHighlight(this.editorProjection, this.editorProjectionHighlight, (source) => highlightProjection(source, runtime));
 	}
 
 	private dataPresetRecordName(preset: DataPreset): string {
@@ -459,20 +582,121 @@ export class DataFeatureService {
 		this.importFile.value = '';
 	}
 
-	private async importMedia(): Promise<void> {
-		const files = Array.from(this.mediaFile.files ?? []);
-		for (const file of files) {
-			try {
-				const asset = await importLocalImage(file);
-				this.assets = [...this.assets.filter((candidate) => candidate.id !== asset.id), asset];
-			} catch (error) {
-				this.transferStatus.textContent = String((error as Error).message ?? error);
+	private async importMedia(files: readonly File[]): Promise<void> {
+		if (!files.length || this.importingMedia) return;
+		this.importingMedia = true;
+		this.mediaFile.disabled = true;
+		let added = 0;
+		let duplicates = 0;
+		let rejected = 0;
+		let full = 0;
+		try {
+			await this.restoreStoredMedia();
+			const priorAssets = this.assets;
+			const candidates: MediaAsset[] = [];
+			let retainedBytes = priorAssets.reduce((total, asset) => total + asset.size, 0);
+			for (const file of files) {
+				try {
+					const asset = await importLocalImage(file);
+					if (priorAssets.some(({ id }) => id === asset.id) || candidates.some(({ id }) => id === asset.id)) {
+						duplicates++;
+						continue;
+					}
+					if (retainedBytes + asset.size > MAX_MEDIA_ARCHIVE_BYTES) {
+						full++;
+						continue;
+					}
+					candidates.push(asset);
+					retainedBytes += asset.size;
+				} catch {
+					rejected++;
+				}
 			}
+			if (this.assets !== priorAssets) {
+				this.mediaStatus.textContent = t('mediaWorkspaceChanged', this.dependencies.language());
+				return;
+			}
+			let persisted = true;
+			try {
+				const result = await this.withMediaArchiveLock(async () => {
+					if (this.assets !== priorAssets) return { workspaceChanged: true } as const;
+					let merged = await this.readStoredMedia();
+					// Use the latest persisted aliases first, then retain this page's
+					// assets that another tab has not persisted yet.
+					for (const asset of priorAssets) merged = addMediaAsset(merged, asset);
+					let nextAdded = 0;
+					let nextDuplicates = 0;
+					let nextFull = 0;
+					for (const asset of candidates) {
+						try {
+							const next = addMediaAsset(merged, asset);
+							if (next === merged) nextDuplicates++;
+							else {
+								merged = next;
+								nextAdded++;
+							}
+						} catch {
+							nextFull++;
+						}
+					}
+					if (this.assets !== priorAssets) return { workspaceChanged: true } as const;
+					const changed = merged.length !== priorAssets.length || merged.some((asset, index) => {
+						const current = priorAssets[index];
+						return !current
+							|| current.id !== asset.id
+							|| current.name !== asset.name
+							|| current.alias !== asset.alias
+							|| current.mimeType !== asset.mimeType
+							|| current.size !== asset.size
+							|| current.dataUrl !== asset.dataUrl;
+					});
+					if (nextAdded > 0) {
+						this.dependencies.storage.set(MEDIA_ARCHIVE_KEY, exportMediaArchive(merged));
+					}
+					this.assets = merged;
+					added = nextAdded;
+					duplicates += nextDuplicates;
+					full += nextFull;
+					if (changed) {
+						this.renderMediaAssets();
+						this.dependencies.markPreviewDirty();
+					}
+					return { workspaceChanged: false } as const;
+				});
+				if (result.workspaceChanged) {
+					this.mediaStatus.textContent = t('mediaWorkspaceChanged', this.dependencies.language());
+					return;
+				}
+			} catch {
+				persisted = false;
+				added = 0;
+			}
+			if (!persisted) {
+				this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
+			}
+			const lang = this.dependencies.language();
+			const amounts = [['mediaAdded', added], ['mediaDuplicates', duplicates], ['mediaRejected', rejected], ['mediaFull', full]] as const;
+			const status = amounts.filter(([, count]) => count > 0).map(([key, count]) => `${t(key, lang)} (${count})`);
+			if (!persisted) status.push(t('mediaStorageFailed', lang));
+			this.mediaStatus.textContent = status.join(' · ');
+		} finally {
+			this.mediaFile.disabled = false;
+			this.importingMedia = false;
 		}
-		this.persistMediaArchive();
-		this.renderMediaAssets();
-		this.mediaFile.value = '';
-		this.dependencies.markPreviewDirty();
+	}
+
+	private withMediaArchiveLock<T>(action: () => Promise<T>): Promise<T> {
+		const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+		// The DOM/Bun lock typings use the callback's raw return type, while the
+		// browser API awaits the callback Promise before releasing the lock.
+		return locks
+			? locks.request<Promise<T>>(MEDIA_ARCHIVE_LOCK, action) as unknown as Promise<T>
+			: action();
+	}
+
+	private async readStoredMedia(): Promise<readonly MediaAsset[]> {
+		const stored = this.dependencies.storage.get(MEDIA_ARCHIVE_KEY);
+		return stored ? parseMediaArchive(stored) : [];
 	}
 
 	private handlePresetChange(): void {

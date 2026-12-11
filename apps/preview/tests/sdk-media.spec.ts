@@ -5,13 +5,16 @@ import { fileURLToPath } from 'node:url';
 import { describe, expect, test } from 'bun:test';
 import { highlightCallback, highlightJson } from '../src/client/highlight.ui.ts';
 import {
+	MAX_MEDIA_ARCHIVE_BYTES,
 	MAX_MEDIA_IMAGE_BYTES,
 	MEDIA_ARCHIVE_FORMAT,
 	MEDIA_ARCHIVE_VERSION,
 	MISSING_MEDIA_IMAGE_DATA_URL,
+	addMediaAsset,
 	assignMediaAsset,
 	createMediaAsset,
 	exportMediaArchive,
+	importLocalImage,
 	mediaAssetUrl,
 	parseMediaArchive,
 	resolveMediaReferences,
@@ -218,6 +221,19 @@ function pngFixture(): Uint8Array {
 }
 
 describe('local media records', () => {
+	test('new local images preserve stable references, fit the archive and restore together', async () => {
+		const png = new Uint8Array([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+		const first = await importLocalImage(new File([png], 'photo.png'));
+		png[png.length - 1] = 2;
+		const second = await importLocalImage(new File([png], 'photo.png', { type: 'image/png' }));
+		const assets = addMediaAsset([first], second);
+		expect(assets.map(({ alias }) => alias)).toEqual(['photo', 'photo-2']);
+		expect(addMediaAsset(assets, second)).toBe(assets);
+		expect(await parseMediaArchive(exportMediaArchive(assets))).toEqual([...assets]);
+		const excessive = { ...second, size: MAX_MEDIA_ARCHIVE_BYTES };
+		expect(() => addMediaAsset([first], excessive)).toThrow('storage limit');
+	});
+
 	test('uses bounded raster data, stable content ids, and aliases that survive archives', async () => {
 		const bytes = pngFixture();
 		const first = await createMediaAsset('../Logo.PNG', 'image/png', bytes, 'Company Logo');
