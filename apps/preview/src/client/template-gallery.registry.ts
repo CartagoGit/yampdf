@@ -19,10 +19,10 @@ import unicode from '../../templates/unicode.template.json';
 import type { TemplateRecord } from './template-manager.ui.ts';
 
 export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
-export const TEMPLATE_ARCHIVE_VERSION: 2 | 3 = 3;
+export const TEMPLATE_ARCHIVE_VERSION = 3;
 
-export function isTemplateArchiveVersion(value: unknown): value is 2 | 3 {
-	return value === 2 || value === TEMPLATE_ARCHIVE_VERSION;
+export function isTemplateArchiveVersion(value: unknown): value is 1 | 2 | typeof TEMPLATE_ARCHIVE_VERSION {
+	return value === 1 || value === 2 || value === TEMPLATE_ARCHIVE_VERSION;
 }
 
 export const BUILTIN_TEMPLATE_IDS = [
