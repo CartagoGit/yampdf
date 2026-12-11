@@ -40,8 +40,26 @@ In GitHub run 48836535098, the worker and all three binding contract suites pass
 - ledger: {"activeMs":42463,"agent":"gpt-6.2-sol","at":"2026-12-11T17:58:56.463Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-12e2974a-S1/prove-portable-orphan-fixtures","wallMs":42463}
 - shipped-in: `1d7af43f58a2`
 
+### S2 — Clean up partial fixture startup and simplify native process ownership
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `product/yampdf/core/src/render/render_service.rs`
+- **Gate**: e2e
+- **Decisions**: Remove a temporary fixture directory on failed setup. Store and immediately borrow the spawned child through the existing startup guard, and keep transfer of process and profile after the successful CDP handshake.
+- acceptance:
+  - "`bun test tools/scripts/rust/engine-process.helper.test.ts --bail` proves failed fixture copy leaves no directory and the two live markers remain isolated."
+  - "`cargo check --manifest-path product/yampdf/core/Cargo.toml --all-targets --locked` has no warnings from native render startup."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --locked --test engine_orphan_spec --test engine_startup_spec --test engine_profile_spec -- --test-threads=1` verifies real engine detection and cleanup when startup fails, under the designated release profile."
+  - "`bun run typecheck` and `bun run validate` exit zero."
+- review-state: delegated
+- follow-up: x-4149df1f
+
 ## acceptance
 
 - `bun test tools/scripts/rust/engine-process.helper.test.ts --bail` verifies the live owned and unrelated fixtures, exact executable identity and marker filtering.
 - `bun run test:worker` passes the Tier 1 SDK contract tests, zero suite-owned leak check and non-vacuous live ownership proof locally. The next exact hosted Ubuntu bindings suite verifies the runner-specific failure is corrected.
+- `bun run typecheck` and `bun run validate` exit zero.
+- `bun test tools/scripts/rust/engine-process.helper.test.ts --bail` proves failed fixture copy leaves no directory and the two live markers remain isolated.
+- `cargo check --manifest-path product/yampdf/core/Cargo.toml --all-targets --locked` has no warnings from native render startup.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --locked --test engine_orphan_spec --test engine_startup_spec --test engine_profile_spec -- --test-threads=1` verifies real engine detection and cleanup when startup fails, under the designated release profile.
 - `bun run typecheck` and `bun run validate` exit zero.
