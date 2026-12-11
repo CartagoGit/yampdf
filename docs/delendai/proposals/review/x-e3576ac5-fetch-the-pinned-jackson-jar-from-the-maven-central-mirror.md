@@ -2,7 +2,7 @@
 id: x-e3576ac5
 title: "Fetch the pinned Jackson JAR from the Maven Central mirror"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: ci
 date: 2026-12-11
@@ -37,6 +37,9 @@ In GitHub run 48866161973 both Core and Preview stopped at the same Jackson down
   - "`bun run toolbox build` builds the existing single project Dockerfile using the published mirror."
   - "The toolbox `sha256sum /opt/yampdf/java/jackson-core.jar` matches the existing pin; license and notice files are present. `bun test libs/native/java-toolchain.helper.spec.ts --bail` and `bun tools/scripts/package/java-sdk-smoke.script.ts --source` pass."
   - "`bun run validate` passes and the exact hosted Core and Preview suites pass the previously failing toolbox build step."
+- criterion-evidence: 2 fail libs/native/java-toolchain.helper.spec.ts @eba827f
+- ledger: {"activeMs":58225,"agent":"gpt-6.2-sol","at":"2026-12-11T20:21:21.225Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e3576ac5-S1/build-toolbox-from-pinned-jackson-mirror","wallMs":58225}
+- shipped-in: `de0425d92384`
 
 ## acceptance
 
