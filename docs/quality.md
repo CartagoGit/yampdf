@@ -168,3 +168,28 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   0.3 mm absorbs rounding, NEVER scales content.
 - No benchmark validated as a guarantee; numbers are evidence on the
   described machine (S8-RESULTS).
+
+### In-memory merge and Preview publication
+
+The shared image corpus drives both native graph measurements and real
+browser publication checks. The browser first loaded one verified 62,967-byte
+corpus PDF, then exercised two (the same file twice), eight and thirty-two
+ordered inputs, three samples each. Every export matched the session PDF and
+SHA-256, with the expected page count and a visible first canvas.
+
+| Inputs | Peak client payload | Estimated peak retained graph | Median submit to first published canvas |
+|---:|---:|---:|---:|
+| 2 | 167,936 bytes | 146,980 bytes | 215 ms |
+| 8 | 671,690 bytes | 586,384 bytes | 297 ms |
+| 32 | 2,686,706 bytes | 2,344,000 bytes | 481 ms |
+
+Measured on WSL2 Linux x64 with pinned Chromium 158.0.8127.107, Bun 1.4.3
+and the native release worker. The maximum measured UI heartbeat gap was
+189 ms. The timing starts at submit and excludes previous intake and manually
+repeated selection. Graph values use fixed core accounting weights. Operating
+system RSS and other corpora require separate measurements.
+
+Run `bun tools/scripts/fixtures/image-corpus.script.ts --verify` to regenerate
+the reference files and `bun test apps/preview/tests/merge-performance.spec.ts --bail`
+to repeat the browser measurement. Native boundary accounting uses the exact
+schema limits in `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --lib pdf::pdf_service`.

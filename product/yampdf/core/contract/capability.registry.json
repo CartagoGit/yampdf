@@ -49,7 +49,7 @@
       "resultKind": "pdf",
       "bindingExport": "merge",
       "requiredFields": ["contractVersion", "operation", "inputs|inputsBase64"],
-      "optionalFields": ["includeInspection"],
+      "optionalFields": ["includeInspection", "includeMergeMetrics"],
       "examples": [{ "id": "merge-documents", "title": "Combine ordered PDFs" }]
     },
     {

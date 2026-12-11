@@ -7,11 +7,19 @@ pure PDF operations never launch the HTML engine.
 
 | Package | Path | Runtime | Test |
 |---|---|---|---|
-| TS/JS (`yampdf`) | `bindings/ts` | Node ≥18 ESM/CommonJS, or Bun (worker transport: zero deps) | `bun test bindings/ts` |
-| Python (`yampdf`) | `bindings/python` | stdlib ≥3.8, spawns native worker | toolbox: `python3 bindings/python/tests/test_contract.py` |
-| PHP (`yampdf/yampdf`) | `bindings/php` | ≥8.0, proc_open (argv array, no shell) | toolbox: `php bindings/php/tests/contract.php` |
+| TS/JS (`yampdf`) | `bindings/ts` | Node ≥18 ESM/CommonJS, or Bun (worker transport: zero deps) | `bun test product/yampdf/bindings/ts` |
+| Python (`yampdf`) | `bindings/python` | stdlib ≥3.8, spawns native worker | toolbox: `python3 product/yampdf/bindings/python/tests/test_contract.py` |
+| PHP (`yampdf/yampdf`) | `bindings/php` | ≥8.0, proc_open (argv array, no shell) | toolbox: `php product/yampdf/bindings/php/tests/contract.php` |
 
 Both foreign-language suites: `bun tools/scripts/bindings/test-bindings.script.ts`.
+
+The TypeScript/JavaScript memory entry point is `mergeBytes` with
+`Buffer | Uint8Array | ArrayBuffer` inputs. Use `merge_bytes` with Python
+`bytes` or `bytearray`, and `mergeBytes` with PHP binary strings. Call the
+existing `merge` operation for paths. Input order is the supplied array order
+for every binding. Browser files are read locally by Preview before it
+submits the merge. The [neutral API contract](../../../docs/planning/03-api-contract.md)
+documents the shared limits.
 
 Every binding capability is declared beside its implementation in `capability.json`.
 `bun tools/scripts/capabilities/compile-capabilities.script.ts --check` discovers
@@ -30,7 +38,7 @@ Shared rules (all bindings):
 - `save` refuses overwrite by default; atomic temp+rename.
 - Workspace-local packages for now; registry publication is permission-gated
   and the slim TAR includes the native worker and Sass runtime. See
-  [packaging and clean-install checks](../docs/packaging.md).
+  [packaging and clean-install checks](../../../docs/packaging.md).
 
 ### Large ordered PDF file merges
 
