@@ -24,7 +24,9 @@
         "cargo-test",
         "fixtures",
         "pdf-parity",
-        "planner-parity"
+        "planner-parity",
+        "styles-package",
+        "slim-package-smoke"
       ]
     },
     "ts": {
@@ -46,6 +48,8 @@
       "validations": [
         "ts-suite",
         "node-smoke",
+        "node18-offline-smoke",
+        "slim-package-smoke",
         "worker-parity"
       ],
       "contract": [
