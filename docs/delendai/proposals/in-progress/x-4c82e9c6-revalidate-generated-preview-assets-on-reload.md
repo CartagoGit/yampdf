@@ -36,6 +36,7 @@ Two local GETs consistently returned the same content hashes and full bodies wit
 - acceptance:
   - "`bun test apps/preview/tests/hot-reload.spec.ts --bail` verifies bodyless 304 responses for unchanged assets and a new 200 stylesheet after a real source change while hot reload still fires."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/hot-reload.spec.ts @0c2245d
 
 ## acceptance
 
