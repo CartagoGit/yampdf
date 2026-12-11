@@ -40,6 +40,10 @@
 		padding: var(--space-2);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-md);
+		animation: fade-in var(--speed) var(--motion-standard) both;
+		transition: transform var(--speed) var(--motion-standard), border-color var(--speed) var(--motion-standard);
+
+		&:focus-within { border-color: var(--accent); }
 	}
 
 	&__file {
