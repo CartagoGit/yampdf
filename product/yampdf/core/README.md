@@ -95,3 +95,11 @@ The native API accepts source PDFs up to 256 MiB and reserves 4–64 KiB for
 CMS. `SignedPdf::save` atomically publishes the verified result and uses the
 regular save overwrite policy. Verification checks the exact signed ranges,
 explicit certificate trust and the expected signer fingerprint.
+
+### Large ordered file merges
+
+Run `yampdf-worker` and write a newline-terminated `mergeFiles` request on stdin.
+The worker reads ordered regular PDFs in the local filesystem, merges through the
+file-backed native path, and returns a framed JSON object with the published
+path. See the [neutral API contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
+for the request fields, overwrite policy and resource limits.
