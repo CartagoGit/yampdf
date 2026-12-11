@@ -2,7 +2,7 @@
 id: x-ef9cf3fb
 title: "Keep Preview controls and every editor tab readable on phones"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,9 @@ Independent native-browser QA at the current Preview showed the generic panel ac
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies all tab bounds stay visible, the operation label has usable space at 390px in both locales, and previous non-overlap contracts remain intact at 1280 and 1440 pixels."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @8c2b40e
+- ledger: {"activeMs":368426,"agent":"gpt-6.2-sol","at":"2026-12-11T19:36:52.426Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ef9cf3fb-S1/keep-mobile-editor-navigation-visible","wallMs":368426}
+- shipped-in: `e3d1fb65750c`
 
 ## acceptance
 
