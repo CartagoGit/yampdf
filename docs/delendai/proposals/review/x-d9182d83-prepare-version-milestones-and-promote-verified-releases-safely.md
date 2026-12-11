@@ -40,9 +40,10 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps."
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation."
 - shipped-in: `e74573764663`
-- ledger: {"activeMs":49902,"agent":"gpt-6.2-sol","at":"2026-12-11T00:56:04.902Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G2/prepare-v0-8-0","wallMs":49902}
-- ledger: {"activeMs":84684,"agent":"gpt-6.2-sol","at":"2026-12-11T00:17:34.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1/record-v0-7-0","wallMs":84684}
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/baseline.spec.ts @befa84a
+- ledger: {"activeMs":49902,"agent":"gpt-6.2-sol","at":"2026-12-11T00:56:04.902Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G2/prepare-v0-8-0","wallMs":49902}
+- ledger: {"activeMs":102921,"agent":"gpt-6.2-sol","at":"2026-12-11T01:49:19.921Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G3/record-v0-8-0","wallMs":102921}
+- ledger: {"activeMs":84684,"agent":"gpt-6.2-sol","at":"2026-12-11T00:17:34.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1/record-v0-7-0","wallMs":84684}
 
 ### S2 — Use a validated promotion and certified develop rehydration
 - **Status**: pending
