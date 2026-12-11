@@ -2,7 +2,7 @@
 id: x-1866c6f1
 title: "Generate product-facing project changelogs from certified release changes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-11
@@ -30,7 +30,7 @@ YamPdf v0.8.0 is a certified release with new Preview code copying and pinned na
 - global_gate: none
 
 ### S1 — Write deterministic project notes alongside the component index
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/prepare.script.ts`, `new:tools/scripts/release/engine/project-changelog.service.ts`, `new:tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read conventional change subjects and their touched product files over the exact resolved release range. Include product-facing Preview, package and security changes without turning maintenance or duplicate release-merge commits into notes. Keep component links, lifecycle notes, deterministic ordering, prepare idempotence, and support for an empty project-note list. Preserve existing tagged changelogs.
