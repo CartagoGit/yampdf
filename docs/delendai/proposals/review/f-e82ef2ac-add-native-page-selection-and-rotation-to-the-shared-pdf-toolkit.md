@@ -2,7 +2,7 @@
 id: f-e82ef2ac
 title: "Add native page selection and rotation to the shared PDF toolkit"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf-toolkit
 date: 2026-12-11
@@ -41,6 +41,7 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
   - "`qpdf --check` validates an ordered synthetic output and an opt-in arrangement of an actual tagged YamPdf-rendered document. Compare its MediaBox and prove tags are retained by default through refusal."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test merge_geometry_spec --test merge_binary_spec --test merge_binary_performance_spec -- --test-threads=1` and `bun run validate` preserve existing merge and split contracts."
 - ledger: {"activeMs":39531,"agent":"gpt-6.2-sol","at":"2026-12-11T21:25:26.531Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e82ef2ac-S1/select-and-rotate-ordered-pdf-pages","wallMs":39531}
+- shipped-in: `28f36adc513d`
 
 ### S2 — Expose the operation through supported SDKs and the capability catalog
 - **Status**: pending
@@ -52,6 +53,8 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
   - "`bun run test:worker` verifies the same ordered geometry and typed input errors in the supported public SDKs through the shared native worker."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` verifies the canonical server-only mapping and `bun run validate` verifies catalog and example generation."
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @f8a3d4b
+- ledger: {"activeMs":35034,"agent":"gpt-6.2-sol","at":"2026-12-11T21:39:30.034Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e82ef2ac-S2/expose-portable-page-arrangement-sdk-functions","wallMs":35034}
+- shipped-in: `f8a3d4b0cb59`
 
 ## acceptance
 
