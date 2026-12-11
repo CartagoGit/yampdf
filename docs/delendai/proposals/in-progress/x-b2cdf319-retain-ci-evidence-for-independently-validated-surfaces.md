@@ -2,7 +2,7 @@
 id: x-b2cdf319
 title: "Retain CI evidence for independently validated surfaces"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
