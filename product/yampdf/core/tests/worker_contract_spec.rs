@@ -484,6 +484,30 @@ fn arrange_pages_runs_offline_from_explicit_input_paths() {
     assert_eq!(code, "INVALID_INPUT");
     assert!(message.contains("sourceIndex"));
 
+    let mut collation_job = json!({
+        "contractVersion": 0,
+        "operation": "arrangePages",
+        "selectionOrder": "interleaved",
+        "inputs": [input.to_string_lossy()],
+        "selections": [
+            { "sourceIndex": 0, "from": 1, "rotation": 90 },
+            { "sourceIndex": 0, "from": 1, "rotation": 180 }
+        ]
+    });
+    let collated = successful_payload(collation_job.clone(), "pdf");
+    assert_eq!(lopdf::Document::load_mem(&collated).unwrap().get_pages().len(), 2);
+
+    collation_job["selectionOrder"] = json!("unknown");
+    let (code, message) = refusal(&collation_job.to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("selectionOrder"));
+
+    collation_job["selectionOrder"] = json!("interleaved");
+    collation_job["selections"][0]["parity"] = json!(false);
+    let (code, message) = refusal(&collation_job.to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("selections[0].parity"));
+
     let oversized = root.join("oversized.pdf");
     std::fs::File::create(&oversized).unwrap().set_len(64 * 1024 * 1024 + 1).unwrap();
     let (code, message) = refusal(&json!({

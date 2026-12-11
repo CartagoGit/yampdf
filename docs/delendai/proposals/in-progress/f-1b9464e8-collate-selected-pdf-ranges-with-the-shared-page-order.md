@@ -2,7 +2,7 @@
 id: f-1b9464e8
 title: "Collate selected PDF ranges with the shared page order"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-11
@@ -38,6 +38,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` proves uneven lengths, reversed backs, repeated pages, parity, rotation and unchanged sequential geometry. Verify rejection of unknown order and malformed selectors."
   - "`bun run test:planner` exercises the shared mapping for real image evidence and unchanged rendered PDF geometry."
   - "`qpdf --check` validates the collated output against independent page geometry and rotation inspection."
+- ledger: {"activeMs":97866,"agent":"gpt-6.2-sol","at":"2026-12-11T23:27:29.866Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S1/shared-round-robin-pdf-page-order","wallMs":97866}
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
 - **Status**: pending
