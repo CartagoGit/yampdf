@@ -81,12 +81,14 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 ### S6 — Expose alias-based signing through the typed worker SDKs
 - **Status**: pending
-- **DependsOn**: [S5]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/README.md`, `new:product/yampdf/bindings/ts/test/configured-signing.test.ts`, `new:product/yampdf/bindings/python/tests/test_configured_signing.py`, `new:product/yampdf/bindings/php/tests/configured-signing.php`, `tools/scripts/rust/worker-parity.script.ts`
+- **DependsOn**: [S5, S4]
+- **Files**: `product/yampdf/bindings/README.md`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `new:product/yampdf/bindings/php/tests/signature-signing.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/tests/test_signature_signing.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:product/yampdf/bindings/ts/test/signature-signing.test.ts`, `tools/scripts/capabilities/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use existing worker framing and stable result/diagnostic contracts in TypeScript, Python and PHP. Expose source, alias, signature kind, authorized certifier alias for approval and optional atomic destination. Keep all private material under native creator configuration. Document runtime feature availability separately from package support.
 - acceptance:
-  - "`bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only."
+  - "`bun test product/yampdf/bindings/ts/test/signature-signing.test.ts product/yampdf/bindings/ts/test/distribution.test.ts` proves typed alias-only path and bytes requests, exports and package loading."
+  - "`python3 product/yampdf/bindings/python/tests/test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` prove invocation and diagnostic parity with synthetic fake workers."
+  - "`bun test tools/scripts/capabilities/capabilities.spec.ts` proves the bindings advertise the typed export while configured availability comes from the actual core worker."
   - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
 
 ### S7 — Build and validate a separate opt-in signing archive
@@ -111,7 +113,9 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - `bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves synthetic certification plus distinct approval, coverage of exact revisions, atomic output, configured authority and stable refusal without an authorized alias.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability.
-- `bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only.
+- `bun test product/yampdf/bindings/ts/test/signature-signing.test.ts product/yampdf/bindings/ts/test/distribution.test.ts` proves typed alias-only path and bytes requests, exports and package loading.
+- `python3 product/yampdf/bindings/python/tests/test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` prove invocation and diagnostic parity with synthetic fake workers.
+- `bun test tools/scripts/capabilities/capabilities.spec.ts` proves the bindings advertise the typed export while configured availability comes from the actual core worker.
 - `bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically.
 - `bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums.
 - `bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration.
