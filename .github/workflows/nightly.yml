@@ -97,7 +97,7 @@ jobs:
         run: bun run package
       - uses: actions/setup-node@v7
         with:
-          node-version-file: .github/.node-version
+          node-version-file: .github/.node-lts-version
           package-manager-cache: false
       - name: Install smoke (extract outside repo, render, inspect, checksums)
         run: bun run smoke

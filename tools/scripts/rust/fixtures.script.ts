@@ -8,10 +8,14 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, readFileSync } from 'node:fs';
+import { randomUUID } from 'node:crypto';
 import { nativeExecute } from './native.helper.ts';
 import { qpdfInspect } from './qpdf.helper.ts';
+import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const ENGINE_SCOPE = `fixtures-${process.pid}-${randomUUID()}`;
+process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 function fail(msg: string): never { console.error(`FIXTURES FAIL: ${msg}`); process.exit(1); }
 
 // Engine must be provisioned (native manager; verified download).
@@ -49,6 +53,6 @@ for (const c of cases) {
 }
 
 // Zero orphan engines after the suite.
-const ps = spawnSync('sh', ['-c', "ps -eo args | grep '[c]hrome-headless-shell.*yampdf-' | wc -l"], { encoding: 'utf8' });
-if (Number(ps.stdout.trim()) > 0) fail(`orphan engines: ${ps.stdout.trim()}`);
-console.log(`FIXTURES PASS (${pass}/${cases.length} native renders, qpdf oracle, zero orphans)`);
+const leakedEngines = orphanEnginePidsForScope(ENGINE_SCOPE);
+if (leakedEngines.length > 0) fail(`orphan engines owned by this fixture run: ${leakedEngines.join(', ')}`);
+console.log(`FIXTURES PASS (${pass}/${cases.length} native renders, qpdf oracle, zero owned orphans)`);

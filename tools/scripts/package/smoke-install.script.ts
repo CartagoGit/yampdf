@@ -29,9 +29,9 @@ function check(ok: boolean, name: string): void {
 
 function smokeNodeArchive(packageRoot: string): void {
 	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
-	const runtime = spawnSync(node, ['-p', 'process.execPath'], { encoding: 'utf8', timeout: 10_000 });
-	if (runtime.status !== 0) throw new Error(`Node 18 executable not found: ${runtime.stderr ?? runtime.error}`);
-	const nodePath = runtime.stdout.trim();
+	const runtime = spawnSync(node, ['-p', 'JSON.stringify({ version: process.version, executable: process.execPath })'], { encoding: 'utf8', timeout: 10_000 });
+	if (runtime.status !== 0) throw new Error(`Node executable not found: ${runtime.error ?? runtime.stderr.trim()}`);
+	const { version, executable } = JSON.parse(runtime.stdout) as { version: string; executable: string };
 	const binding = join(packageRoot, 'bindings/ts');
 	const workerLink = readlinkSync(join(binding, 'yampdf-worker'));
 	check(workerLink === '../../yampdf-worker', 'TypeScript resolves the TAR worker through a relative package link');
@@ -54,7 +54,7 @@ function smokeNodeArchive(packageRoot: string): void {
 	mkdirSync(join(consumer, 'node_modules'), { recursive: true });
 	symlinkSync(binding, join(consumer, 'node_modules/yampdf'), 'dir');
 	const exercise = `
-		assert.equal(process.versions.node.split('.')[0], '18', 'this smoke requires exact Node 18');
+		assert.equal(process.version, ${JSON.stringify(version)}, 'consumer ran under the probed Node runtime');
 		assert.equal(typeof Bun, 'undefined');
 		const styles = [
 			{type: 'scss', content: '$cut: page; .scss { break-after: $cut; }'},
@@ -72,14 +72,14 @@ function smokeNodeArchive(packageRoot: string): void {
 		commonjs: "const assert = require('node:assert/strict'); const { writeFileSync } = require('node:fs'); const yampdf = require('yampdf');",
 	};
 	for (const [format, imports] of Object.entries(entrypoints)) {
-		const test = spawnSync(nodePath, [`--input-type=${format}`, '-e', imports + exercise], {
+		const test = spawnSync(executable, [`--input-type=${format}`, '-e', imports + exercise], {
 			cwd: consumer, encoding: 'utf8', timeout: 120_000,
 			env: {
 				HOME: consumer, TMPDIR: tmp, PATH: emptyPath, YAMPDF_CHROME: ENGINE,
 				...(process.env.YAMPDF_NO_SANDBOX ? { YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX } : {}),
 			},
 		});
-		check(test.status === 0, `Node 18 ${format} renders packaged Sass/SCSS and merges local files (${test.stderr?.trim() || test.error || 'three pages'})`);
+		check(test.status === 0, `Node ${version} ${format} renders packaged Sass/SCSS and merges local files (${test.stderr?.trim() || test.error || 'three pages'})`);
 	}
 }
 

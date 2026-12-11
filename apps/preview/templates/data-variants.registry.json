@@ -1,6 +1,7 @@
 {
   "format": "yampdf-data-variants",
   "version": 1,
+  "capabilityOperationId": "repeat",
   "projection": "const escapeText = (value) => String(value).replace(/[&<>\"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '\"': '&quot;', \"'\": '&#39;' })[character]);\nconst source = typeof base.html === 'string' ? base.html : '';\nconst label = typeof item?.copy === 'string' ? item.copy : '';\nlet html = source;\nif (typeof item?.image === 'string' && /^[a-z0-9_-]+$/.test(item.image)) {\n  html = html.replace(/src=\"asset:[a-z0-9_-]+\"/u, 'src=\"asset:' + item.image + '\"');\n}\nconst banner = label ? '<aside data-yampdf-variant=\"true\" style=\"position:fixed;left:8mm;top:8mm;z-index:2147483647;max-width:78mm;padding:2.5mm 4mm;background:#F7F0E3;color:#0A1E5E;border-left:2mm solid #3FE0D0;font:700 8pt system-ui,sans-serif\">' + escapeText(label) + '</aside>' : '';\nconst generated = { html: banner + html };\nif (item?.size !== undefined) generated.size = item.size;\nreturn generated;",
   "variants": [
     {

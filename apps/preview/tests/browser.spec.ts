@@ -885,14 +885,48 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
 		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		expect(await author.client.evaluate(`(() => {
+			const ranges = [...document.querySelectorAll('.pdf-merge__output-range')].map(node => node.textContent.trim());
+			return ranges;
+		})()`)).toEqual(['Output pages 1', 'Output pages 2']);
+		await author.client.evaluate(`document.querySelector('.pdf-merge__sort button:last-child').focus()`);
+		await author.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+		await author.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		expect(await author.client.evaluate(`document.activeElement.textContent.trim() === 'Name Z to A'
+			&& document.querySelector('.pdf-merge__row:last-child .pdf-merge__output-range').textContent.trim() === 'Output pages 2'`)).toBe(true);
+		await author.client.evaluate(`document.querySelector('.pdf-merge__sort button:first-of-type').click()`);
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "merge-input-1.pdf"');
+		await author.client.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+		await evaluateEventually(author.client, `(() => {
+			const dialog = document.querySelector('.pdf-merge');
+			const body = document.querySelector('.pdf-merge__body');
+			const sort = document.querySelector('.pdf-merge__sort');
+			const bounds = dialog.getBoundingClientRect();
+			return innerWidth === 390 && bounds.left >= 0 && bounds.right <= innerWidth
+				&& body.scrollWidth <= body.clientWidth && sort.scrollWidth <= sort.clientWidth;
+		})()`, 5000);
+		await author.client.send('Emulation.clearDeviceMetricsOverride');
+		expect(await author.client.evaluate(`(() => {
 			const button = [...document.querySelectorAll('.pdf-merge__row button')]
 				.find(candidate => candidate.getAttribute('aria-label') === 'Move down: merge-input-1.pdf');
 			if (!button) return false;
 			button.focus();
 			return document.activeElement === button;
 		})()`)).toBe(true);
+		await author.client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+		await evaluateEventually(author.client, `matchMedia('(prefers-reduced-motion: reduce)').matches`);
+		await author.client.evaluate(`(() => {
+			window.mergeRowGeometryReads = 0;
+			window.mergeOriginalBounds = HTMLElement.prototype.getBoundingClientRect;
+			HTMLElement.prototype.getBoundingClientRect = function() {
+				if (this.matches('.pdf-merge__row')) window.mergeRowGeometryReads++;
+				return window.mergeOriginalBounds.call(this);
+			};
+		})()`);
 		await author.client.evaluate(`document.querySelector('.pdf-merge__row button[aria-label="Move down: merge-input-1.pdf"]').click()`);
 		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		expect(await author.client.evaluate('window.mergeRowGeometryReads')).toBe(0);
+		await author.client.evaluate(`HTMLElement.prototype.getBoundingClientRect = window.mergeOriginalBounds`);
 		const movedFocus = await author.client.evaluate(`(() => {
 			const active = document.activeElement;
 			return {
@@ -1545,6 +1579,77 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 		}
 	}, 180_000);
 }
+
+test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	const originalStyle = statSync(STYLE_PATH);
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const selected = await evaluateEventually(browser.client, `(() => {
+			const preset = document.getElementById('repeatPreset');
+			const option = [...preset.options].find((item) => item.value !== 'custom' && item.value !== 'product-label');
+			if (!option || !document.getElementById('operationType').querySelector('option[value="merge"]')) return null;
+			preset.value = option.value;
+			preset.dispatchEvent(new Event('change', { bubbles: true }));
+			const operation = document.getElementById('operationType');
+			operation.value = 'merge';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return {
+				selected: option.value,
+				hidden: preset.value,
+				operation: operation.value,
+				data: document.getElementById('repeatData').value,
+				projection: document.getElementById('repeatTemplate').value,
+			};
+		})()`);
+		expect(selected).not.toBeNull();
+		const before = selected as { selected: string; hidden: string; operation: string; data: string; projection: string };
+		const chosen = before.selected;
+		await browser.client.evaluate(`window.__presetReloadMarker = true; const css = document.getElementById('css'); css.value += '\\n/* retain preset identity across stylesheet reload */'; css.dispatchEvent(new Event('input', { bubbles: true }));`);
+		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+		await evaluateEventually(browser.client, `(() => !window.__presetReloadMarker
+			&& document.getElementById('operationType').value === 'merge'
+			&& document.getElementById('css').value.includes('retain preset identity across stylesheet reload'))()` , 60_000);
+		const restored = await browser.client.evaluate(`(() => {
+			const operation = document.getElementById('operationType');
+			const data = document.getElementById('repeatData').value;
+			const projection = document.getElementById('repeatTemplate').value;
+			operation.value = 'repeat';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return { selected: document.getElementById('repeatPreset').value, data, projection };
+		})()`);
+		expect(restored).toEqual({ selected: chosen, data: before.data, projection: before.projection });
+
+		await browser.client.evaluate(`(() => {
+			const preset = document.getElementById('repeatPreset');
+			preset.value = 'custom';
+			preset.dispatchEvent(new Event('change', { bubbles: true }));
+			const operation = document.getElementById('operationType');
+			operation.value = 'merge';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			const css = document.getElementById('css');
+			css.value += '\\n/* preserve legacy custom preset snapshot */';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			window.__customPresetReloadMarker = true;
+		})()`);
+		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 2000));
+		await evaluateEventually(browser.client, `(() => !window.__customPresetReloadMarker
+			&& document.getElementById('operationType').value === 'merge'
+			&& document.getElementById('css').value.includes('preserve legacy custom preset snapshot'))()`, 60_000);
+		const legacyCustom = await browser.client.evaluate(`(() => {
+			const operation = document.getElementById('operationType');
+			operation.value = 'repeat';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return document.getElementById('repeatPreset').value;
+		})()`);
+		expect(legacyCustom).toBe('custom');
+	} finally {
+		utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
 
 test('older template completion cannot replace the newer canvas, Summary, or measurement publication', async () => {
 	const server = await createPreviewServer({ port: 0 });
