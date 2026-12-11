@@ -12,10 +12,14 @@ export interface SdkOperationExample {
 
 const operationExampleLanguages = new Set(['ts', 'js', 'python', 'php', ...SDK_EXAMPLE_ONLY_LANGUAGES]);
 const pageSelection = [
-	{ sourceIndex: 1, from: 1 },
-	{ sourceIndex: 0, from: 1, rotation: 90 },
+	{ sourceIndex: 0, from: 1 },
+	{ sourceIndex: 1, from: 1, reverse: true, rotation: 90 },
 ] as const;
+const selectionOrder = 'interleaved';
 const jsonSelection = pageSelection.map((selection) => JSON.stringify(selection)).join(', ');
+const pythonSelection = pageSelection.map((selection) =>
+	`{${Object.entries(selection).map(([field, value]) => `${JSON.stringify(field)}: ${value === true ? 'True' : value}`).join(', ')}}`,
+).join(', ');
 const phpSelection = pageSelection.map((selection) =>
 	`[${Object.entries(selection).map(([field, value]) => `'${field}' => ${value}`).join(', ')}]`,
 ).join(', ');
@@ -31,7 +35,7 @@ function operationExampleSource(language: string, operationId: string, method: s
 			case 'merge': return `${imports}\n\nimport { writeFile } from 'node:fs/promises';\n\nconst pdf = ${method}(['first.pdf', 'second.pdf']);\nawait writeFile('merged.pdf', pdf);\n`;
 			case 'mergeFiles': return `${imports}\n\nconst output = ${method}(['first.pdf', 'second.pdf'], 'merged.pdf');\nconsole.log(output);\n`;
 			case 'split': return `${imports}\n\nimport { writeFile } from 'node:fs/promises';\n\nconst parts = ${method}('source.pdf', ['1-2', '3']);\nfor (const [index, pdf] of parts.entries()) {\n  await writeFile('part-' + (index + 1) + '.pdf', pdf);\n}\n`;
-			case 'arrangePages': return `${imports}\n\nimport { writeFile } from 'node:fs/promises';\n\nconst pdf = ${method}(['first.pdf', 'second.pdf'], [${jsonSelection}]);\nawait writeFile('arranged.pdf', pdf);\n`;
+			case 'arrangePages': return `${imports}\n\nimport { writeFile } from 'node:fs/promises';\n\nconst pdf = ${method}(['first.pdf', 'second.pdf'], [${jsonSelection}], { selectionOrder: '${selectionOrder}' });\nawait writeFile('arranged.pdf', pdf);\n`;
 			case 'inspect': return `${imports}\n\nconst details = ${method}('source.pdf');\nconsole.log(JSON.stringify(details, null, 2));\n`;
 			case 'compose': return `${imports}\nimport { writeFile } from 'node:fs/promises';\n\nconst imposed = ${method}(['source.pdf'], 'A4');\nawait writeFile('composed.pdf', imposed);\n`;
 			case 'save': return `${imports}\n\nimport { readFile } from 'node:fs/promises';\n\nconst pdf = await readFile('source.pdf');\nconst savedPath = ${method}(pdf, 'saved.pdf');\nconsole.log(savedPath);\n`;
@@ -45,7 +49,7 @@ function operationExampleSource(language: string, operationId: string, method: s
 			merge: `pdf = ${method}([str(base / 'first.pdf'), str(base / 'second.pdf')])\n(base / 'merged.pdf').write_bytes(pdf)`,
 			mergeFiles: `output = ${method}([str(base / 'first.pdf'), str(base / 'second.pdf')], str(base / 'merged.pdf'))\nprint(output)`,
 			split: `parts = ${method}(str(base / 'source.pdf'), ['1-2', '3'])\nfor index, pdf in enumerate(parts, start=1):\n    (base / f'part-{index}.pdf').write_bytes(pdf)`,
-			arrangePages: `pdf = ${method}([str(base / 'first.pdf'), str(base / 'second.pdf')], [${jsonSelection}])\n(base / 'arranged.pdf').write_bytes(pdf)`,
+			arrangePages: `pdf = ${method}([str(base / 'first.pdf'), str(base / 'second.pdf')], [${pythonSelection}], selection_order='${selectionOrder}')\n(base / 'arranged.pdf').write_bytes(pdf)`,
 			inspect: `details = ${method}(str(base / 'source.pdf'))\nprint(json.dumps(details, indent=2))`,
 			compose: `pdf = ${method}([str(base / 'source.pdf')], 'A4')\n(base / 'composed.pdf').write_bytes(pdf)`,
 			save: `pdf = (base / 'source.pdf').read_bytes()\nsaved_path = ${method}(pdf, str(base / 'saved.pdf'))\nprint(saved_path)`,
@@ -57,7 +61,7 @@ function operationExampleSource(language: string, operationId: string, method: s
 			merge: `$pdf = ${method}([__DIR__ . '/first.pdf', __DIR__ . '/second.pdf']);\nfile_put_contents(__DIR__ . '/merged.pdf', $pdf);`,
 			mergeFiles: `$output = ${method}([__DIR__ . '/first.pdf', __DIR__ . '/second.pdf'], __DIR__ . '/merged.pdf');\necho $output . PHP_EOL;`,
 			split: `$parts = ${method}(__DIR__ . '/source.pdf', ['1-2', '3']);\nforeach ($parts as $index => $pdf) {\n    file_put_contents(__DIR__ . '/part-' . ($index + 1) . '.pdf', $pdf);\n}`,
-			arrangePages: `$pdf = ${method}([__DIR__ . '/first.pdf', __DIR__ . '/second.pdf'], [${phpSelection}]);\nfile_put_contents(__DIR__ . '/arranged.pdf', $pdf);`,
+			arrangePages: `$pdf = ${method}([__DIR__ . '/first.pdf', __DIR__ . '/second.pdf'], [${phpSelection}], selectionOrder: '${selectionOrder}');\nfile_put_contents(__DIR__ . '/arranged.pdf', $pdf);`,
 			inspect: `$details = ${method}(__DIR__ . '/source.pdf');\necho json_encode($details, JSON_PRETTY_PRINT | JSON_THROW_ON_ERROR), PHP_EOL;`,
 			compose: `$pdf = ${method}([__DIR__ . '/source.pdf'], 'A4');\nfile_put_contents(__DIR__ . '/composed.pdf', $pdf);`,
 			save: `$pdf = file_get_contents(__DIR__ . '/source.pdf');\nif ($pdf === false) { throw new RuntimeException('Unable to read source.pdf'); }\n$savedPath = ${method}($pdf, __DIR__ . '/saved.pdf');\necho $savedPath . PHP_EOL;`,

@@ -31,18 +31,23 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'python', 'split')?.resultKind).toBe('pdf-list');
 	});
 
-	test('arranges the same pages and writes a PDF from each server SDK', () => {
+	test('collates the same front and back scans from each server SDK', () => {
 		for (const language of ['ts', 'js', 'python', 'php']) {
 			const example = buildSdkOperationExample(catalog, language, 'arrangePages');
 			expect(example?.resultKind).toBe('pdf');
 			expect(example?.source).toContain(language === 'python' ? 'arrange_pages(' : 'arrangePages(');
 			expect(example?.source).toContain('arranged.pdf');
 			const source = example!.source;
-			const secondInput = language === 'php' ? "'sourceIndex' => 1" : '"sourceIndex":1';
-			const firstInput = language === 'php' ? "'sourceIndex' => 0" : '"sourceIndex":0';
-			expect(source.indexOf(secondInput)).toBeGreaterThan(-1);
-			expect(source.indexOf(firstInput)).toBeGreaterThan(source.indexOf(secondInput));
-			expect(source).toContain(language === 'php' ? "'rotation' => 90" : '"rotation":90');
+			const secondInput = language === 'php' ? "'sourceIndex' => 1" :
+				language === 'python' ? '"sourceIndex": 1' : '"sourceIndex":1';
+			const firstInput = language === 'php' ? "'sourceIndex' => 0" :
+				language === 'python' ? '"sourceIndex": 0' : '"sourceIndex":0';
+			expect(source.indexOf(firstInput)).toBeGreaterThan(-1);
+			expect(source.indexOf(secondInput)).toBeGreaterThan(source.indexOf(firstInput));
+			expect(source).toContain("'interleaved'");
+			expect(source).toContain(language === 'python' ? '"reverse": True' :
+				language === 'php' ? "'reverse' => true" : '"reverse":true');
+			expect(source).toContain(language === 'php' ? "'rotation' => 90" : language === 'python' ? '"rotation": 90' : '"rotation":90');
 		}
 		for (const language of ['web-ts', 'web-js', 'go', 'dotnet', 'java']) {
 			expect(buildSdkOperationExample(catalog, language, 'arrangePages')).toBeNull();

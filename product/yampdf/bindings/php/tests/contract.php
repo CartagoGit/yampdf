@@ -342,6 +342,15 @@ foreach ($expectedArrangeBoxes as $index => [$width, $height]) {
     check(abs($arrangedBoxes[$index]['w'] - $width) < 1 && abs($arrangedBoxes[$index]['h'] - $height) < 1,
         "arrangePages page {$index} has shared ordered geometry and rotation");
 }
+$collatedPdf = arrangePages([$arrangeSourcePath, $labelPath], $arrangePlan, true, $client, selectionOrder: 'interleaved');
+file_put_contents($arrangeOutputPath, $collatedPdf);
+$collatedBoxes = inspect($arrangeOutputPath, $client)['boxesMm'];
+check(count($collatedBoxes) === count($expectedArrangeBoxes), 'arrangePages collation retains the page count');
+foreach ([0, 2, 1] as $index => $sourceIndex) {
+    [$width, $height] = $expectedArrangeBoxes[$sourceIndex];
+    check(abs($collatedBoxes[$index]['w'] - $width) < 1 && abs($collatedBoxes[$index]['h'] - $height) < 1,
+        "arrangePages page {$index} has interleaved geometry and rotation");
+}
 try {
     arrangePages([$arrangeSourcePath], [['sourceIndex' => 0, 'from' => 99]], client: $client);
     check(false, 'arrangePages rejects invalid source range');
@@ -746,12 +755,20 @@ try {
 putenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER');
 
-// cleanup
-foreach (glob($dir . '/*') ?: [] as $entry) {
-    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
-    is_dir($entry) ? rmdir($entry) : null;
+// Delete only this run's test tree, with child entries before their parents.
+$entries = new \RecursiveIteratorIterator(
+    new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+    \RecursiveIteratorIterator::CHILD_FIRST
+);
+foreach ($entries as $entry) {
+    $path = $entry->getPathname();
+    if ($entry->isLink() || !$entry->isDir()) {
+        unlink($path);
+    } else {
+        rmdir($path);
+    }
 }
-rmdir($dir);
+check(rmdir($dir), 'contract scratch tree removed');
 
 require_once __DIR__ . '/signature-signing.php';
 

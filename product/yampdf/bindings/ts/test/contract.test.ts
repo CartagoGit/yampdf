@@ -187,6 +187,15 @@ describe('TS binding: contract operations over the worker', () => {
 			{ w: expect.closeTo(60, 0), h: expect.closeTo(100, 0) },
 			{ w: expect.closeTo(100, 0), h: expect.closeTo(50, 0) },
 		]);
+		const collation = yampdf.arrangePages([sourcePath, labelPath], plan, {
+			...opts, discardTaggedStructure: true, selectionOrder: 'interleaved',
+		});
+		writeFileSync(outputPath, collation);
+		expect(yampdf.inspect(outputPath, opts).boxesMm).toEqual([
+			{ w: expect.closeTo(80, 0), h: expect.closeTo(150, 0) },
+			{ w: expect.closeTo(100, 0), h: expect.closeTo(50, 0) },
+			{ w: expect.closeTo(60, 0), h: expect.closeTo(100, 0) },
+		]);
 		try {
 			yampdf.arrangePages([sourcePath], [{ sourceIndex: 0, from: 99 }], opts);
 			throw new Error('invalid page range was accepted');

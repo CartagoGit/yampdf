@@ -132,6 +132,7 @@ async function evaluateCapabilityUi(
 			const copiedArrangementExample = !example.hidden && launch.hidden
 				&& [...exampleLanguage.options].map(({ value }) => value).sort().join(',') === 'js,php,python,ts'
 				&& arrangementExample?.includes('arrange_pages(') && arrangementExample.includes('arranged.pdf')
+				&& arrangementExample.includes("selection_order='interleaved'")
 				&& clipboardSource === arrangementExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
 
 			groups.querySelector('[data-operation-id="render"]').click();

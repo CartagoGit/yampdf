@@ -182,6 +182,8 @@ class ContractTests(unittest.TestCase):
             # stays in the process table as a zombie.
             with contextlib.suppress(OSError):
                 child.wait(timeout=5)
+            if child.stdin is not None:
+                child.stdin.close()
             with contextlib.suppress(OSError):
                 os.unlink(fake)
 
@@ -359,6 +361,14 @@ class ContractTests(unittest.TestCase):
         for box, (width, height) in zip(boxes, expected):
             self.assertAlmostEqual(box["w"], width, delta=1)
             self.assertAlmostEqual(box["h"], height, delta=1)
+        collated = yampdf.arrange_pages([source_path, self.label_path], plan, discard_tagged_structure=True,
+                                        selection_order="interleaved", **OPTS)
+        Path(output_path).write_bytes(collated)
+        boxes = yampdf.inspect(output_path, **OPTS)["boxesMm"]
+        self.assertEqual(len(boxes), len(expected))
+        for box, index in zip(boxes, (0, 2, 1)):
+            self.assertAlmostEqual(box["w"], expected[index][0], delta=1)
+            self.assertAlmostEqual(box["h"], expected[index][1], delta=1)
         with self.assertRaises(yampdf.YamPdfError) as caught:
             yampdf.arrange_pages([source_path], [{"sourceIndex": 0, "from": 99}], **OPTS)
         self.assertEqual((caught.exception.code, caught.exception.operation), ("INVALID_INPUT", "arrangePages"))
