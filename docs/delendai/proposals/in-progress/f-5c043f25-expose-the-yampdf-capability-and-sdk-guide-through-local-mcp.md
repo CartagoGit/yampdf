@@ -2,7 +2,7 @@
 id: f-5c043f25
 title: "Expose the YamPdf capability and SDK guide through local MCP"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: packaging
 date: 2026-12-10
