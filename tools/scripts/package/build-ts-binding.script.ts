@@ -23,6 +23,25 @@ async function writeDeclarations(directory: string): Promise<void> {
 	}
 }
 
+async function hoistPackageDeclarations(declarations: string): Promise<void> {
+	const packageTypes = join(declarations, 'product/yampdf/bindings/ts/src');
+	async function copyTypes(source: string, destination: string): Promise<void> {
+		for (const entry of await readdir(source, { withFileTypes: true })) {
+			const from = join(source, entry.name);
+			const to = join(destination, entry.name);
+			if (entry.isDirectory()) {
+				await mkdir(to, { recursive: true });
+				await copyTypes(from, to);
+			} else {
+				await writeFile(to, await readFile(from));
+			}
+		}
+	}
+	await copyTypes(packageTypes, declarations);
+	await rm(join(declarations, 'product'), { recursive: true, force: true });
+	await rm(join(declarations, 'libs'), { recursive: true, force: true });
+}
+
 await mkdir(cache, { recursive: true });
 const staging = await mkdtemp(join(cache, 'ts-binding-'));
 try {
@@ -61,9 +80,10 @@ try {
 
 	const declarations = join(outdir, 'types');
 	const tsc = spawnSync('bun', ['node_modules/typescript/bin/tsc', '--project',
-		join(packageRoot, 'tsconfig.build.json'), '--outDir', declarations],
+		join(packageRoot, 'tsconfig.build.json'), '--outDir', declarations, '--rootDir', root, '--noEmitOnError'],
 	{ cwd: root, stdio: 'inherit' });
 	if (tsc.status !== 0) throw new Error(`declaration build failed (${tsc.status})`);
+	await hoistPackageDeclarations(declarations);
 	await writeDeclarations(declarations);
 
 	await rm(destination, { recursive: true, force: true });

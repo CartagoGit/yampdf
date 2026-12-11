@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { buildCompatibility, checkCompatibility, compatibilityJson } from './compatibility.service.ts';
 import { versionFilePath, versionFileSource } from './version_files.service.ts';
+import { nativeDependencyDrift, TS_PACKAGE_FILE, writeNativeDependencies } from './native_dependencies.service.ts';
 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
@@ -31,6 +32,8 @@ const target = join(ROOT, COMPAT_FILE);
 
 if (check) {
 	const problems = checkCompatibility(registry, versions, ROOT, COMPAT_FILE);
+	const dependencyProblem = nativeDependencyDrift(ROOT, versions.core ?? '');
+	if (dependencyProblem) problems.push({ component: 'ts', problem: dependencyProblem });
 	// The generated per-binding constants must match too.
 	for (const entry of Object.values(manifest.components)) {
 		const path = versionFilePath(entry);
@@ -66,4 +69,6 @@ for (const entry of Object.values(manifest.components)) {
 	writeFileSync(join(ROOT, path), versionFileSource(entry));
 	console.log(`wrote ${path}`);
 }
+writeNativeDependencies(ROOT, versions.core ?? '');
+console.log(`wrote ${TS_PACKAGE_FILE} optionalDependencies`);
 if (!write) console.log('(re-run with --write-versions to refresh the binding constants)');
