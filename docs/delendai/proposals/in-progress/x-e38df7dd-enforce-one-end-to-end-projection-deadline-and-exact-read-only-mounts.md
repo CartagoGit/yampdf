@@ -76,6 +76,8 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection.spec.ts --bail` proves exact read-only mounts, size-limited tmpfs scratch, real TS/JS/Python/PHP parity, and expiry or cancellation leave no owned containers or run directories."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the monotonic deadline cannot reset between phases and the workspace policy has no writable host mount."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @a358ed3
+- criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @a358ed3
 
 ### S3 — Carry the same projection deadline through HTTP publication
 - **Status**: pending
