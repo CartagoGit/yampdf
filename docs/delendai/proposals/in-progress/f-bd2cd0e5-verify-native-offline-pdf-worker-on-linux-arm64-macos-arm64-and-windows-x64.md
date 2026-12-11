@@ -52,6 +52,8 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source."
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage."
   - "`bun run validate` passes and the required CI aggregator reports the actual matrix outcome."
+- criterion-evidence: 2 fail tools/scripts/ci/certification.spec.ts @091442c
+- ledger: {"activeMs":40832,"agent":"gpt-6.2-sol","at":"2026-12-11T19:35:24.832Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bd2cd0e5-S2/certify-native-offline-worker-platforms","wallMs":40832}
 
 ### S3 — Record hosted offline proof without expanding install support
 - **Status**: pending
