@@ -119,6 +119,9 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels."
   - "`bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy."
   - "`bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass."
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @5248390
+- criterion-evidence: 2 fail apps/preview/tests/capability-options.spec.ts @5248390
+- criterion-evidence: 3 fail apps/preview/tests/sdk-language-files.spec.ts @5248390
 
 ## acceptance
 
