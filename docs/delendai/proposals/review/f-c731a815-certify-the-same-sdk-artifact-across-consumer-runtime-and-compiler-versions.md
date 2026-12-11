@@ -31,7 +31,7 @@ The published compatibility manifests identify one version per adapter. Current 
 - global_gate: none
 
 ### S1 — Certify one Node package and declarations across consumer versions
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:tools/scripts/package/consumer-runtime-smoke.script.ts`, `new:tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing clean install and render/inspect/merge proofs. Pack SDK bytes once, validate Node legacy floor 18 separately from upstream-supported lines, run every active supported Node major reached by the test payload, cover ESM and CJS, and check the same shipped declarations with established TypeScript compiler generations and correct Node type packages. Install twice from the same local archive with scripts and network disabled; verify frozen artifacts and unchanged per-consumer dependency lock. Pin downloaded toolchain inputs to checked upstream checksums.
