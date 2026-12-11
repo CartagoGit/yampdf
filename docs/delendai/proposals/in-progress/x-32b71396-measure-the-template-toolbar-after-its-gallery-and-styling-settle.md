@@ -36,6 +36,7 @@ GitHub run 48829483807 failed `templateLibraryVisible` at 1280 CSS pixels on 31b
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies the same gallery assets, toolbar ownership and spacing at 1440, 1280 and 390 CSS pixels."
   - "`bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite exercises the same test."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f0257bc
 
 ## acceptance
 
