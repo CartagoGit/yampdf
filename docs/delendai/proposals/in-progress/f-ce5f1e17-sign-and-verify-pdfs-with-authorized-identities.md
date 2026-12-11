@@ -89,6 +89,16 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only."
   - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
 
+### S7 — Build and validate a separate opt-in signing archive
+- **Status**: pending
+- **DependsOn**: [S5, S6]
+- **Files**: `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`, `package.json`, `docs/packaging.md`
+- **Gate**: e2e
+- **Decisions**: Keep the default slim bundle signerless. Assemble the existing checked slim staging tree with a separately built feature-enabled worker into a distinctly named signing archive and regenerate its checksum manifest. Include no key or certificate configuration. Runtime capability reports actual configured availability. Document local startup configuration and scope the test to synthetic authority and offline operation.
+- acceptance:
+  - "`bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums."
+  - "`bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration."
+
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
@@ -103,6 +113,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability.
 - `bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only.
 - `bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically.
+- `bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums.
+- `bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration.
 
 ## Ledger
 
