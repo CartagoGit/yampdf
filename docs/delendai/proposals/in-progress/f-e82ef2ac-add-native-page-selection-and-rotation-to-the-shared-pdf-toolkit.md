@@ -2,7 +2,7 @@
 id: f-e82ef2ac
 title: "Add native page selection and rotation to the shared PDF toolkit"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: pdf-toolkit
 date: 2026-12-11
