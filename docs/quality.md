@@ -54,13 +54,17 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
   docker socket shim) — same fixtures, host callbacks stay host-side, stable
   error codes, inert import.
-- **Preview projection policy (S1)**:
+- **Preview projection policy**:
   `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
-  pure policy removes synthetic inherited secrets, retains only the declared
-  YamPdf/locale/runtime keys, denies same-user host fallback for every server
-  runtime, and rejects omitted or over-limit code/input/output/wall/memory/
-  process/CPU/network values. This is a policy test, not evidence that container
-  enforcement has been added to the projection service.
+  environment allowlist, finite limits, exact mount layout and monotonic
+  deadline rules. The policy requires the toolbox for every server runtime.
+- **Preview projection container enforcement**:
+  `bun test apps/preview/tests/projection.spec.ts` exercises the four server
+  runtimes, the exact source/data/worker/engine mounts and a bounded tmpfs
+  scratch workspace. The suite also checks request cancellation, runtime deadlines and
+  owned cleanup. The process shares the host Linux kernel. Read the
+  [runtime security model](planning/05-runtime-security.md#preview-server-projection-boundary)
+  for the declared isolation and deadline coverage.
 - **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
   honest ENGINE_UNAVAILABLE, real render with explicit engine).
 - **Benchmark**: 1/100/1000 labels on the described reference machine; both
@@ -154,13 +158,6 @@ The Preview test checks whole-file shrinkage and the same three A4 pages.
   `bun tools/scripts/bindings/test-bindings.script.ts`.
 - **Security scanning** (scheduled dependency/container advisories beyond
   Dependabot version updates).
-- **Preview projection container enforcement**: S1 proves only the pure,
-  fail-closed policy. The projection runtime does not yet consume it, so this
-  repository does not yet claim isolated server execution, bounded streams,
-  read-only mounts, network denial, per-run cleanup or same-user fallback
-  removal. S2 owns those controls and their process-level tests; the documented
-  container boundary is not an OS sandbox or a claim against kernel, daemon or
-  container escapes.
 - **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
   phase 1 is a verified fixed pin; see docs/engine-management.md.
 - **Registry publication** (npm/PyPI/Packagist): owner-permission gated.

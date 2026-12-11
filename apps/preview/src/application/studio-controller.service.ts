@@ -585,6 +585,43 @@ const repeatDataErrorMarker = $<HTMLSpanElement>('repeatDataErrorMarker');
 const repeatTemplateErrorMarker = $<HTMLSpanElement>('repeatTemplateErrorMarker');
 const projectionValidation = $<HTMLParagraphElement>('projectionValidation');
 const runProjectionBtn = $<HTMLButtonElement>('runProjection');
+const projectionConsent = $<HTMLInputElement>('projectionConsent');
+const projectionConsentControl = $<HTMLLabelElement>('projectionConsentControl');
+const projectionTrustServer = $<HTMLParagraphElement>('projectionTrustServer');
+const projectionTrustBrowser = $<HTMLParagraphElement>('projectionTrustBrowser');
+const projectionConsentHelp = $<HTMLParagraphElement>('projectionConsentHelp');
+let approvedProjection: { runtime: ReturnType<typeof projectionRuntimeForSdk>; code: string } | null = null;
+
+function clearProjectionConsent(): void {
+	approvedProjection = null;
+	projectionConsent.checked = false;
+}
+
+function renderProjectionConsent(): void {
+	const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+	const server = isServerProjection(runtime);
+	if (approvedProjection && (approvedProjection.runtime !== runtime || approvedProjection.code !== repeatTemplateTa.value)) {
+		clearProjectionConsent();
+	}
+	projectionConsentControl.hidden = !server;
+	projectionConsentHelp.hidden = !server;
+	projectionTrustServer.hidden = !server;
+	projectionTrustBrowser.hidden = server;
+}
+
+function useProjectionConsent(runtime: ReturnType<typeof projectionRuntimeForSdk>, code: string): boolean {
+	if (approvedProjection?.runtime !== runtime || approvedProjection.code !== code) {
+		$<HTMLButtonElement>('editorTabData').click();
+		requestAnimationFrame(() => projectionConsent.focus());
+		setStatus('projectionConsentHelp', 'error');
+		return false;
+	}
+	clearProjectionConsent();
+	runProjectionBtn.hidden = true;
+	setProjectionValidation('pending', t('projectionConsentHelp', lang));
+	return true;
+}
+
 const dataEditorTa = $<HTMLTextAreaElement>('dataEditorJson');
 const dataEditorHl = $<HTMLPreElement>('dataEditorJsonHl');
 const dataCallbackTa = $<HTMLTextAreaElement>('dataEditorCallback');
@@ -649,6 +686,7 @@ const previewCommand = new PreviewCommandService({
 	cancelProjectionValidation,
 	scheduleLivePreview,
 	currentRepeatMode,
+	useProjectionConsent,
 	expectedPublicationIdentity: () => expectedPublicationIdentity,
 	pdfViewer,
 	renderSummary: () => summaryFeature.render(),
@@ -747,6 +785,7 @@ function clearProjectionDiagnostics(): void {
 
 function scheduleProjectionValidation(dirty = true): void {
 	syncDocumentState();
+	renderProjectionConsent();
 	dataFeature.renderDataSummary();
 	previewCommand.cancelPending();
 	if (projectionValidationTimer) clearTimeout(projectionValidationTimer);
@@ -775,6 +814,11 @@ function scheduleProjectionValidation(dirty = true): void {
 			return;
 		}
 		if (isServerProjection(runtime)) {
+			if (approvedProjection?.runtime !== runtime || approvedProjection.code !== repeatTemplateTa.value) {
+				setProjectionValidation('pending', t('projectionConsentHelp', lang));
+				setCodeState('previewIdle', 'idle');
+				return;
+			}
 			projectionValidationController = new AbortController();
 			try {
 				await validateServerProjection(runtime, repeatTemplateTa.value, projectionValidationController.signal);
@@ -825,7 +869,16 @@ for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
 repeatDataTa.addEventListener('input', () => scheduleProjectionValidation());
-repeatTemplateTa.addEventListener('input', () => scheduleProjectionValidation());
+repeatTemplateTa.addEventListener('input', () => {
+	clearProjectionConsent();
+	scheduleProjectionValidation();
+});
+projectionConsent.addEventListener('change', () => {
+	approvedProjection = projectionConsent.checked
+		? { runtime: projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage), code: repeatTemplateTa.value }
+		: null;
+	scheduleProjectionValidation(false);
+});
 size.addEventListener('change', () => {
 	syncSizeVisibility();
 	markPreviewDirty();
@@ -835,6 +888,8 @@ customSizeHeight.addEventListener('input', markPreviewDirty);
 customSizeUnit.addEventListener('change', markPreviewDirty);
 repeatCountInput.addEventListener('input', markPreviewDirty);
 sdkLangSel.addEventListener('change', () => {
+	clearProjectionConsent();
+	renderProjectionConsent();
 	syncDocumentState();
 	if (currentRepeatMode() === 'data') scheduleProjectionValidation();
 	else markPreviewDirty();
