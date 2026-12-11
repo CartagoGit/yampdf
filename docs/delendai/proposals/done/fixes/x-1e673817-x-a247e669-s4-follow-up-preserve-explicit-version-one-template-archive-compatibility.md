@@ -2,7 +2,7 @@
 id: x-1e673817
 title: "x-a247e669 S4 follow-up: Preserve explicit version-one template archive compatibility"
 kind: fix
-status: review
+status: done
 type: proposal
 track: metadata
 date: 2026-12-11
@@ -31,7 +31,7 @@ A proposal in review never returns to work: x-a247e669 S4 is delegated here (fol
 - global_gate: none
 
 ### S1 — Preserve explicit version-one template archive compatibility
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: type
 - **Decisions**: none
