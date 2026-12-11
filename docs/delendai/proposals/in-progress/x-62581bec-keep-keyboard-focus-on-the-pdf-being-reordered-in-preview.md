@@ -2,7 +2,7 @@
 id: x-62581bec
 title: "Keep keyboard focus on the PDF being reordered in Preview"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
