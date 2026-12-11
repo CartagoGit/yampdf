@@ -1,0 +1,70 @@
+---
+id: f-bd2cd0e5
+title: "Verify native offline PDF worker on Linux ARM64, macOS ARM64, and Windows x64"
+kind: feat
+status: ready
+type: proposal
+track: general
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T16:33:10.493Z
+---
+
+# f-bd2cd0e5 — Verify native offline PDF worker on Linux ARM64, macOS ARM64, and Windows x64
+
+## goal
+
+Establish native evidence for offline PDF operations on the three next planned targets without implying that browser rendering, Sass, signing, or packaged installation is portable yet.
+
+## why
+
+The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 raw syscall registers in two functions and currently has no native evidence on the other platforms. Public GitHub-hosted standard runners exist for the next three targets. Verify PDF-only jobs before expanding runtime and archive support. https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+
+## non-goals
+
+- No install, render, Sass, Preview or signing support claim, and no new platform archive in this milestone.
+- No Chromium provisioning, HTML rendering, Sass/SCSS compilation, Preview browser, or viewer support
+- No PDF signature signing or verification portability claim; signing remains separately gated and currently Linux-only
+- No package-registry publication
+
+## slices
+
+- global_gate: none
+
+### S1 — Make the PDF-only worker portable without changing renderer policy
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/tests/offline_platform_spec.rs`
+- **Gate**: e2e
+- **Decisions**: Replace Linux x64-specific inline syscalls with the existing Unix libc dependency under Linux. Check the owner PID before probing liveness, treating permission denial as alive. Preserve non-Linux behavior for engine sandbox settings and lock probes. Validate merge, split, inspect, compose and save with actual PDF fixtures and no renderer or toolbox.
+- acceptance:
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on the development host; it exercises native merge, split, inspect, compose, overwrite refusal and PDF save with the renderer unavailable."
+  - "`cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2."
+
+### S2 — Certify the offline worker on native GitHub runners
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
+- **Gate**: e2e
+- **Decisions**: Use standard ubuntu-24.04-arm, macos-15 and windows-2025 jobs when native or CI inputs require certification. Track the matrix outcome in the cumulative certifier so skipped, failed or cancelled applicable work never certifies a candidate. Keep cache separated by OS and architecture. The platform test runs directly with Rust and does not install a renderer or a toolbox. No support-matrix changes before hosted success.
+- acceptance:
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source."
+  - "`bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage."
+  - "`bun run validate` passes and the required CI aggregator reports the actual matrix outcome."
+
+### S3 — Record hosted offline proof without expanding install support
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `docs/planning/support-matrix.json`, `docs/planning/es/support-matrix.json`, `docs/packaging.md`
+- **Gate**: type
+- **Decisions**: Only actual hosted proof earns an offline-worker support entry. Distinguish PDF-only operations, release archive availability, rendering, Sass, signing, SDK installation and their tested versions.
+- acceptance:
+  - "`bun run validate` passes and the support matrix distinguishes the exact native PDF-only evidence from the still deferred distribution and rendering combinations."
+
+## acceptance
+
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on the development host; it exercises native merge, split, inspect, compose, overwrite refusal and PDF save with the renderer unavailable.
+- `cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source.
+- `bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage.
+- `bun run validate` passes and the required CI aggregator reports the actual matrix outcome.
+- `bun run validate` passes and the support matrix distinguishes the exact native PDF-only evidence from the still deferred distribution and rendering combinations.
