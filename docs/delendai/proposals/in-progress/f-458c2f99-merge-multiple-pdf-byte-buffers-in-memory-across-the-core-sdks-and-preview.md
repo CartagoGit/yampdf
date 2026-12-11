@@ -131,6 +131,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves binary strings containing NUL merge in exact order with the same geometry as path merge and no temporary PDF is created."
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves non-string, malformed, encrypted and over-limit values fail with the stable YamPdfException code and indexed message."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing PHP package, package root and path merge checks remain green."
+- shipped-in: `8a7e1b8e129b`
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
 - **Status**: pending
