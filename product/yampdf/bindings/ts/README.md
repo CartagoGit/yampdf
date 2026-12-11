@@ -17,6 +17,12 @@ const perItem = await repeat({ repeat: { data, template: (item) => ({ html: `<p>
   worker transport (functions cannot cross a process boundary).
 - Errors carry stable codes (`INVALID_INPUT`, `OVERFLOW`, `CANCELLED`, …) via
   `YamPdfBindingError.diagnostic`.
+- Use `mergeBytes([first, second])` for PDFs already held as `Buffer`,
+  `Uint8Array`, or `ArrayBuffer`. The inputs are copied and merged in order
+  without staging PDF files. The worker allows up to 64 inputs, 32 MiB per
+  PDF and 128 MiB of decoded input in total. This is a server-side API.
+  Browser `Blob` and `File` values are unsupported. Use `merge(paths)` for
+  existing files.
 - Node >=18 supports the built ESM and CommonJS entrypoints; declarations cover
   the same API. Build them with `bun tools/scripts/package/build-ts-binding.script.ts`.
 - The worker resolves in this order: explicit `YAMPDF_WORKER`, package-local
