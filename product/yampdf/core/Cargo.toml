@@ -19,6 +19,12 @@ lopdf = "0.48"
 sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
+openssl = { version = "0.10.82", optional = true }
+openssl-sys = { version = "0.9", optional = true }
+foreign-types = { version = "0.3", optional = true }
+
+[features]
+pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
