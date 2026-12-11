@@ -48,7 +48,8 @@ const css = readPreviewStyleSource();
 
 describe('repeat panel wiring', () => {
 	test('markup: explicit repeat controls, count input, data + template editors', () => {
-		for (const id of ['repeatEnabled', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorJsonHl', 'dataEditorCallback', 'dataEditorCallbackHl', 'countField', 'dataFields', 'dataPresetPreview', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
+		// The rendered preset overlay IDs are verified in the browser design suite.
+		for (const id of ['repeatEnabled', 'repeatOrderSequential', 'repeatOrderInterleaved', 'repeatCount', 'repeatPreset', 'repeatData', 'repeatDataHl', 'repeatTemplate', 'repeatTemplateHl', 'dataEditorJson', 'dataEditorCallback', 'countField', 'dataFields', 'dataPresetPreview', 'projectionValidation', 'runProjection', 'dataDialog', 'dataPresetList', 'manageData', 'mediaFile', 'dataItemControls']) {
 			expect(html).toContain(`id="${id}"`);
 		}
 		expect(html).toContain('data-i18n="dataSection">Data & Projections');
