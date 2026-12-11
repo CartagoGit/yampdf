@@ -7,8 +7,9 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync, copyFileSync, chmodSync, rmSync, readlinkSync } from 'node:fs';
+import { existsSync, copyFileSync, chmodSync, rmSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { orphanEnginePids, orphanEnginePidsForScope, processExecutable } from './engine-process.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
@@ -29,7 +30,8 @@ if (!existsSync(join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/c
 	if (fe.status !== 0) fail('fetch-engine');
 }
 
-const env = { ...process.env, YAMPDF_WORKER: WORKER };
+const ENGINE_SCOPE = `worker-parity-${process.pid}-${Date.now()}`;
+const env = { ...process.env, YAMPDF_WORKER: WORKER, YAMPDF_TEST_ENGINE_SCOPE: ENGINE_SCOPE };
 
 console.log('· corruption fixtures are the ones the generator writes (no drift)');
 const fx = sh('bun', ['tools/scripts/bindings/make-corruption-fixtures.script.ts', '--check']);
@@ -54,6 +56,7 @@ console.log('· PHP binding contract suite against the native worker (toolbox)')
 const php = sh('/usr/bin/docker', ['run', '--rm',
 	'-v', `${ROOT}:/work`, '-w', '/work',
 	'-e', `YAMPDF_WORKER=/work/${ROOT_REL(WORKER)}`,
+	'-e', `YAMPDF_TEST_ENGINE_SCOPE=${ENGINE_SCOPE}`,
 	'-e', 'YAMPDF_NO_SANDBOX=1',
 	'--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
 	'yampdf-toolbox', 'php', `/work/${ROOT_REL(join(PRODUCT.bindings.php, 'tests/contract.php'))}`], { timeout: 300000 });
@@ -61,48 +64,33 @@ if (php.status !== 0) fail(`PHP suite:\n${(php.stdout + php.stderr).slice(-1500)
 const phpPass = Number(((php.stdout + php.stderr).match(/(\d+) (?:pass|PASS|ok)/) ?? [])[1] ?? 0);
 console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 
-// zero orphan engines after all suites: the processes whose EXECUTABLE is
-// the engine. The check reads /proc/<pid>/exe, not the command line: a
-// command that merely MENTIONS the engine (a reviewer's own command, a
-// grep, a log line) is not an engine, and counting it would fail a
-// healthy run. The same processes are found a second way, through the NAME
-// of the executable (`ps -eo comm`, which the kernel truncates to fifteen
-// characters), so a leftover engine is still found on a machine where the
-// exe symlink cannot be resolved. That second way also sees the ZOMBIES a
-// dead engine leaves behind — a process that is already dead, waiting for
-// its parent to reap it, holding no memory and no CPU — so the state is
-// asked for and a zombie is NOT a leftover engine. The check REPORTS THE
-// PIDS, one per line: an empty answer means there is no leftover engine,
-// and the PIDs are what a proof needs.
-const ORPHAN_CHECK =
-	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
-	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
-const orphanPids = (): number[] =>
-	sh('sh', ['-c', ORPHAN_CHECK])
-		.stdout.split('\n')
-		.map((line) => line.trim())
-		.filter((line) => line !== '')
-		.map(Number)
-		.filter((pid) => Number.isFinite(pid));
-const ps = orphanPids();
-if (ps.length > 0) fail(`orphan engines: ${ps.join(', ')}`);
-console.log('· zero orphan engine processes');
+// This is the authoritative aggregate leak check after all Tier-1 suites.
+// Enumerate engine-shaped processes globally, then fail only on engine
+// processes that inherited this run's unique marker. A concurrent Preview
+// browser has no marker and cannot make this suite red. Binding-local checks
+// use the same marker for import-inert and direct-run proofs.
+const leaked = orphanEnginePidsForScope(ENGINE_SCOPE);
+if (leaked.length > 0) fail(`orphan engines owned by this worker-parity run: ${leaked.join(', ')}`);
+console.log('· zero orphan engines owned by this worker-parity run');
 
-// The check is not vacuous: a REAL leftover engine — a process whose
-// EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
-// found by the very check the gate uses, so that a leftover engine still
-// FAILS the gate. The leftover's own executable is read back first, so a
-// failure says whether the process never started or the check never saw it.
+// The check is not vacuous: the detector must find a harmless synthetic
+// process with the engine executable name, plus an unrelated concurrent
+// process, then scope only the one owned by this run.
 const fakeEngine = join(ROOT, '.cache/yampdf/orphan-proof-chrome-headless-shell');
-// The leftover is a COPY OF THE WORKER: a YamPdf binary that waits for a
-// job on its stdin. It is not a system binary, so nothing about it
-// depends on how the machine's `sleep` or `cat` behaves, and it does not
-// end by itself. It reads NOTHING: a process that waits on its input ends
-// when the runtime closes the input.
-copyFileSync(WORKER, fakeEngine);
-chmodSync(fakeEngine, 0o755);
-const leftover = Bun.spawn([fakeEngine], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
+const unrelatedFakeEngine = join(ROOT, '.cache/yampdf/orphan-proof-unrelated-chrome-headless-shell');
+const unrelatedScope = `${ENGINE_SCOPE}-unrelated`;
+// Copies of sleep are inert and stay alive until explicitly killed.
+const syntheticProcesses: ReturnType<typeof Bun.spawn>[] = [];
+let proofError: string | undefined;
 try {
+	copyFileSync('/bin/sleep', fakeEngine);
+	chmodSync(fakeEngine, 0o755);
+	copyFileSync('/bin/sleep', unrelatedFakeEngine);
+	chmodSync(unrelatedFakeEngine, 0o755);
+	const leftover = Bun.spawn([fakeEngine, '300'], { env, stdout: 'ignore', stderr: 'ignore' });
+	syntheticProcesses.push(leftover);
+	const unrelated = Bun.spawn([unrelatedFakeEngine, '300'], { env: { ...env, YAMPDF_TEST_ENGINE_SCOPE: unrelatedScope }, stdout: 'ignore', stderr: 'ignore' });
+	syntheticProcesses.push(unrelated);
 	// The leftover is a FORK of the gate until it execs, and until then its
 	// own /proc/<pid>/exe still points at the gate's binary. The proof
 	// waits for the exec, so it never reads the executable of a process
@@ -111,35 +99,46 @@ try {
 	const execDeadline = Date.now() + 2000;
 	while (Date.now() < execDeadline) {
 		try {
-			exe = readlinkSync(`/proc/${leftover.pid}/exe`, 'utf8');
+		exe = processExecutable(leftover.pid);
 		} catch {
 			exe = '';
 		}
 		if (exe.includes('chrome-headless-shell')) break;
 		await new Promise((r) => setTimeout(r, 20));
 	}
-	if (!exe.includes('chrome-headless-shell')) fail(`the leftover engine never became the engine: /proc/${leftover.pid}/exe is ${exe || 'unreadable'}`);
+	if (!exe.includes('chrome-headless-shell')) {
+		proofError = `the leftover engine never became the engine: /proc/${leftover.pid}/exe is ${exe || 'unreadable'}`;
+	} else {
 	const deadline = Date.now() + 2000;
 	let pids: number[] = [];
 	while (Date.now() < deadline) {
-		pids = orphanPids();
-		if (pids.includes(leftover.pid)) break;
+		pids = orphanEnginePids();
+		if (pids.includes(leftover.pid) && pids.includes(unrelated.pid)) break;
 		await new Promise((r) => setTimeout(r, 50));
 	}
 	// The leftover's OWN pid must be among them: a count would also be
 	// satisfied by an engine that has nothing to do with the one this gate
 	// started.
-	if (!pids.includes(leftover.pid)) {
+	if (!pids.includes(leftover.pid) || !pids.includes(unrelated.pid)) {
 		// A leftover that ENDED is a fact about the machine, not about the
 		// check: the authoritative proof — the check finds the REAL engine
 		// while it renders — lives in the core's engine_orphan_spec.
 		const facts = `state=${leftover.exitCode ?? '?'}`;
-		console.warn(`· the leftover engine ended before the check ran (${facts}); the check itself is proved by core/tests/engine_orphan_spec.rs, which finds the REAL engine`);
+		proofError = `the orphan detector did not find both synthetic engines (owned pid=${leftover.pid}, unrelated pid=${unrelated.pid}; ${facts})`;
 	} else {
-		console.log('· the orphan check finds a real leftover engine');
+		const owned = orphanEnginePidsForScope(ENGINE_SCOPE);
+		if (!owned.includes(leftover.pid) || owned.includes(unrelated.pid)) {
+			proofError = `scope filtering failed: global pids=${JSON.stringify(pids)}, owned pids=${JSON.stringify(owned)}`;
+		}
+	}
 	}
 } finally {
-	leftover.kill('SIGKILL');
+	for (const child of syntheticProcesses) child.kill('SIGKILL');
+	await Promise.all(syntheticProcesses.map((child) => child.exited));
 	rmSync(fakeEngine, { force: true });
+	rmSync(unrelatedFakeEngine, { force: true });
 }
+if (proofError) fail(proofError);
+const finalOwned = orphanEnginePidsForScope(ENGINE_SCOPE);
+if (finalOwned.length > 0) fail(`owned synthetic engine remained after cleanup: ${finalOwned.join(', ')}`);
 console.log(`WORKER PARITY PASS (native worker; TS ${tsPass}, Python ${pyPass}, PHP green)`);
