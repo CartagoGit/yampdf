@@ -61,6 +61,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - ledger: {"activeMs":470626,"agent":"mai-code-2","at":"2026-12-10T14:12:12.626Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation","wallMs":470626}
+- shipped-in: `598e13cab32e`
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
