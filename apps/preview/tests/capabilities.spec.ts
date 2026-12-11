@@ -78,9 +78,10 @@ test('the preview serves the exact compiled library capability catalog without a
 	const expected = await compileCapabilityCatalog(ROOT);
 	expect(received).toEqual(expected);
 	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
-	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'java', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 	expect(expected.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
 	expect(expected.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
+	expect(expected.languages.find((language) => language.id === 'java')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'mergeBytes' } });
 });
 
 test('operation and language records are catalog-derived and a synthetic operation needs no Preview edit', () => {
@@ -111,7 +112,7 @@ test('operation and language records are catalog-derived and a synthetic operati
 test('SDK-only worker languages stay out of executable projection runtime choices', async () => {
 	const catalog = await compileCapabilityCatalog(ROOT);
 	expect(projectionLanguageRecords(catalog).map(({ id }) => id).sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
-	expect(projectionLanguageRecords(catalog).some(({ id }) => id === 'go' || id === 'dotnet')).toBe(false);
+	expect(projectionLanguageRecords(catalog).some(({ id }) => id === 'go' || id === 'dotnet' || id === 'java')).toBe(false);
 });
 
 for (const width of [1440, 390] as const) {

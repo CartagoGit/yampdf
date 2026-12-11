@@ -1,5 +1,6 @@
 import cDescriptor from '../../product/yampdf/bindings/c/capability.json';
 import dotnetDescriptor from '../../product/yampdf/bindings/dotnet/capability.json';
+import javaDescriptor from '../../product/yampdf/bindings/java/capability.json';
 import goDescriptor from '../../product/yampdf/bindings/go/capability.json';
 import phpDescriptor from '../../product/yampdf/bindings/php/capability.json';
 import pythonDescriptor from '../../product/yampdf/bindings/python/capability.json';
@@ -10,7 +11,7 @@ import type { BindingLanguageCapability } from './capability.model.ts';
 
 export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c'] as const;
 export type SdkLanguage = typeof SDK_LANGUAGES[number];
-export const SDK_EXAMPLE_ONLY_LANGUAGES = ['go', 'dotnet'] as const;
+export const SDK_EXAMPLE_ONLY_LANGUAGES = ['go', 'dotnet', 'java'] as const;
 export type SdkMergeBytesLanguage = typeof SDK_EXAMPLE_ONLY_LANGUAGES[number];
 export type SdkSourceMode = 'inline' | 'files';
 export type SdkFileLanguage = SdkLanguage | 'json' | 'html' | 'css';
@@ -60,7 +61,7 @@ interface SdkRegistryEntry {
 	operations: Readonly<Record<string, string>>;
 }
 
-const descriptors = [cDescriptor, dotnetDescriptor, goDescriptor, phpDescriptor, pythonDescriptor, tsDescriptor];
+const descriptors = [cDescriptor, dotnetDescriptor, goDescriptor, javaDescriptor, phpDescriptor, pythonDescriptor, tsDescriptor];
 const supportedTransport = (id: string, value: string): BindingLanguageCapability['transport'] => {
 	if (value !== 'server' && value !== 'local-http' && value !== 'c-abi' && value !== 'local-worker') {
 		throw new Error(`Unknown SDK transport for ${id}: ${value}`);
@@ -108,7 +109,9 @@ export function buildMergeBytesExample(language: SdkMergeBytesLanguage, inputPat
 	const paths = quotedPaths(inputPaths);
 	const source = language === 'go'
 		? `package main\n\nimport (\n\t"context"\n\t"fmt"\n\t"os"\n\tyampdf ${JSON.stringify(metadata.packageRef)}\n)\n\nfunc main() {\n\tclient, err := yampdf.New(yampdf.Config{})\n\tif err != nil { panic(err) }\n\tpaths := []string{${paths}}\n\tinputs := make([][]byte, 0, len(paths))\n\tfor _, path := range paths {\n\t\tpdf, readErr := os.ReadFile(path)\n\t\tif readErr != nil { panic(readErr) }\n\t\tinputs = append(inputs, pdf)\n\t}\n\tmerged, err := client.${method}(context.Background(), inputs)\n\tif err != nil { panic(err) }\n\tif err := os.WriteFile("merged.pdf", merged, 0o600); err != nil { panic(fmt.Errorf("write merged.pdf: %w", err)) }\n}\n`
-		: `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Threading.Tasks;\nusing ${metadata.packageRef};\n\nvar client = new YamPdfClient();\nvar paths = new[] { ${paths} };\nvar inputs = new List<ReadOnlyMemory<byte>>();\nforeach (var path in paths)\n{\n    inputs.Add(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path)));\n}\nvar merged = await client.${method}(inputs);\nawait File.WriteAllBytesAsync("merged.pdf", merged.ToArray());\n`;
+		: language === 'dotnet'
+			? `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Threading.Tasks;\nusing ${metadata.packageRef};\n\nvar client = new YamPdfClient();\nvar paths = new[] { ${paths} };\nvar inputs = new List<ReadOnlyMemory<byte>>();\nforeach (var path in paths)\n{\n    inputs.Add(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path)));\n}\nvar merged = await client.${method}(inputs);\nawait File.WriteAllBytesAsync("merged.pdf", merged.ToArray());\n`
+			: `import io.yampdf.YamPdfClient;\nimport java.nio.file.Files;\nimport java.nio.file.Path;\nimport java.util.ArrayList;\nimport java.util.List;\n\npublic final class Example {\n    public static void main(String[] args) throws Exception {\n        String configuredWorker = System.getenv("YAMPDF_WORKER");\n        YamPdfClient client = configuredWorker == null || configuredWorker.isBlank()\n            ? new YamPdfClient() : new YamPdfClient(Path.of(configuredWorker));\n        String[] paths = new String[] { ${paths} };\n        List<byte[]> inputs = new ArrayList<>(paths.length);\n        for (String path : paths) inputs.add(Files.readAllBytes(Path.of(path)));\n        byte[] merged = client.${method}(inputs);\n        Files.write(Path.of("merged.pdf"), merged);\n    }\n}\n`;
 	return { language, entrypoint: metadata.entrypoint, setup: [...metadata.setup], source };
 }
 

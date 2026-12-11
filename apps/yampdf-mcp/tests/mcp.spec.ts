@@ -44,9 +44,9 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 				expect(language.purpose).toBe('code-example');
 				expect(language.transport).toBe('local-worker');
 				expect(language.setup.join(' ')).toContain('extracted YamPdf archive');
-				expect(language.setup.join(' ')).not.toMatch(/dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf/);
+				expect(language.setup.join(' ')).not.toMatch(/dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf|mvn .*dependency:get/);
 				expect(guide.example?.entrypoint).toBe(language.entrypoint);
-				expect(guide.example?.source).toContain(workerExampleId === 'go' ? 'MergeBytes(context.Background(), inputs)' : 'MergeBytesAsync(inputs)');
+				expect(guide.example?.source).toContain(workerExampleId === 'go' ? 'MergeBytes(context.Background(), inputs)' : workerExampleId === 'dotnet' ? 'MergeBytesAsync(inputs)' : 'mergeBytes(inputs)');
 			}
 		}
 		await expect(client.readResource({ uri: 'yampdf://sdk/missing' })).rejects.toThrow();

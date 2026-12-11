@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { fileURLToPath } from 'node:url';
 
 const DOCKER = '/usr/bin/docker';
@@ -35,9 +36,7 @@ switch (cmd) {
 			archiveSha256: string;
 		};
 		const javaPom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
-		const jacksonVersion = /<jackson-core\.version>(\d+\.\d+\.\d+)<\/jackson-core\.version>/.exec(javaPom)?.[1];
-		const jacksonSha256 = /<jackson-core\.sha256>([a-f0-9]{64})<\/jackson-core\.sha256>/.exec(javaPom)?.[1];
-		if (!jacksonVersion || !jacksonSha256) throw new Error('Java POM must pin the Jackson Core version and SHA-256');
+		const { jacksonCoreVersion: jacksonVersion, jacksonCoreSha256: jacksonSha256 } = parseJavaToolchainPin(javaPom);
 		process.exit(run(['build', '-t', IMAGE,
 			'--build-arg', `SASS_VERSION=${pin.version}`,
 			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,

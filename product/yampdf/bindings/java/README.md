@@ -39,10 +39,6 @@ one payload allocation. On timeout it requests forced termination and waits up
 to 100 ms in a separate cleanup reserve; the timeout diagnostic says whether
 the worker was reaped in that interval. Worker stderr is drained and discarded in 4 KiB chunks. It is not included in
 public exceptions.
-The source build uses Jackson Core streaming JSON (Apache-2.0), pinned in the POM. This is a source-distribution prototype; no Maven Central publication
-or cross-platform support is claimed.
+The archive includes `lib/yampdf-java.jar`, the versioned Jackson Core JAR named in `pom.xml`, and Jackson Core's Apache-2.0 LICENSE/NOTICE. Compile consumer code against those local JARs; the smoke does not contact Maven Central. The POM records the same dependency version for source consumers. This is a source-distribution prototype; no Maven Central publication or cross-platform support is claimed. The POM and bundled JAR remain `0.1.0-SNAPSHOT`; Java is not yet a Release Engine component.
 
-In the repository, run `bun tools/scripts/package/java-sdk-smoke.script.ts
---source` after the pinned Java/Jackson toolchain has been added to the existing
-`yampdf-toolbox` image. The test compiles for Java 17 and exercises the real
-worker with network disabled.
+From the repository, run `bun tools/scripts/package/java-sdk-smoke.script.ts --source` for the worker client source contract. To prove the packaged artifact, run `bun tools/scripts/package/java-archive-smoke.script.ts`; it extracts the real TAR and compiles an external consumer with network disabled.
