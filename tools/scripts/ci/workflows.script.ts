@@ -35,12 +35,19 @@ function read(name: string): string | null {
 	return workflow;
 }
 
-const SCENARIOS = ['cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record'] as const;
+const SCENARIOS = ['cancelled-functional-then-docs', 'complete-functional-then-docs', 'missing-record', 'partial-surface-failure', 'gate-failure'] as const;
 type Scenario = typeof SCENARIOS[number];
 
-function scenario(name: Scenario): { readonly code: number; readonly output: string; readonly exactCandidate: boolean } {
+function scenario(name: Scenario): {
+	readonly code: number;
+	readonly output: string;
+	readonly exactCandidate: boolean;
+	readonly auditUpload: boolean;
+	readonly audit: Record<string, unknown> | null;
+} {
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-certification-'));
 	const report = join(directory, 'certification.json');
+	const outputFile = join(directory, 'outputs');
 	const adapter = join(ROOT, 'tools/scripts/ci/certification.script.ts');
 	function git(...args: string[]): string {
 		const result = Bun.spawnSync(['git', '-c', 'user.name=CI fixture', '-c', 'user.email=ci@example.invalid',
@@ -64,20 +71,26 @@ function scenario(name: Scenario): { readonly code: number; readonly output: str
 		const bases = name === 'missing-record'
 			? [] : SURFACES.map(({ name: surface }) => ({ name: surface, sha: certified, sourceRun: '1.1' }));
 		const jobs = Object.fromEntries(SURFACES.flatMap(({ requiredJobNames }) => requiredJobNames)
-			.map((job) => [job, { result: name === 'cancelled-functional-then-docs' ? 'cancelled' : 'skipped' }]));
+			.map((job) => [job, { result: name === 'cancelled-functional-then-docs' ? 'cancelled'
+				: name === 'partial-surface-failure' && job === 'preview-suite' ? 'failure'
+					: name === 'partial-surface-failure' ? 'success' : 'skipped' }]));
+		const gate = name === 'gate-failure' ? 'failure' : 'success';
 		const result = Bun.spawnSync([process.execPath, adapter, 'finish'], {
 			cwd: directory,
 			env: {
 				...process.env,
 				GITHUB_SHA: candidate, GITHUB_RUN_ID: '2', GITHUB_RUN_ATTEMPT: '1',
-				YAMPDF_BASES: JSON.stringify(bases), YAMPDF_CERTIFICATION_FILE: report,
-				YAMPDF_JOB_RESULTS: JSON.stringify({ ...jobs, changes: { result: 'success' }, gate: { result: 'success' } }),
+				YAMPDF_BASES: JSON.stringify(bases), YAMPDF_CERTIFICATION_FILE: report, GITHUB_OUTPUT: outputFile,
+				YAMPDF_JOB_RESULTS: JSON.stringify({ ...jobs, changes: { result: 'success' }, gate: { result: gate } }),
 			},
 		});
 		const evidence = existsSync(report) ? JSON.parse(readFileSync(report, 'utf8')) : null;
+		const outputs = existsSync(outputFile) ? readFileSync(outputFile, 'utf8') : '';
 		return {
 			code: result.exitCode,
 			output: result.stdout.toString() + result.stderr.toString(),
+			auditUpload: outputs.includes('audit_upload=true'),
+			audit: evidence,
 			exactCandidate: evidence?.candidateSha === candidate && evidence.surfaces.every(
 				(surface: { evidence?: { candidateSha: string; certifiedSha: string } }) =>
 					surface.evidence?.candidateSha === candidate && surface.evidence.certifiedSha === certified,
@@ -97,6 +110,16 @@ if (requestedScenario) {
 	const result = scenario(requestedScenario as Scenario);
 	console.log(result.output.trim());
 	if (requestedScenario === 'missing-record') process.exit(result.code === 1 ? 1 : 2);
+	if (requestedScenario === 'partial-surface-failure') {
+		const audit = result.audit as { candidateSha?: string; sourceRun?: string; covered?: boolean; advancedRecords?: { surface?: string; sha?: string; sourceRun?: string }[] } | null;
+		process.exit(result.code === 1 && result.auditUpload && audit?.candidateSha !== undefined
+			&& audit.sourceRun === '2.1' && audit.covered === false
+			&& audit.advancedRecords?.some((entry) => entry.surface === 'core' && entry.sha === audit.candidateSha && entry.sourceRun === '2.1') ? 0 : 1);
+	}
+	if (requestedScenario === 'gate-failure') {
+		const audit = result.audit as { diagnostics?: string[] } | null;
+		process.exit(result.code === 1 && !result.auditUpload && audit?.diagnostics?.includes('gate:failure') ? 0 : 1);
+	}
 	const passed = requestedScenario === 'complete-functional-then-docs'
 		? result.code === 0 && result.exactCandidate
 		: result.code === 1 && result.output.includes('candidate-job-not-success:core-suite:cancelled');
@@ -111,10 +134,26 @@ if (pr) {
 		'node tools/scripts/bindings/node-smoke.script.mjs',
 		'bun tools/scripts/ci/certification.script.ts select', 'bun tools/scripts/ci/certification.script.ts finish',
 		'yampdf-certification-v1-', 'YAMPDF_BASES:', 'if-no-files-found: error',
+		"steps.certification.outputs.audit_upload == 'true'",
 	]) {
 		if (!pr.includes(required)) fail(`pr.yml: missing certification requirement ${required}`);
 	}
-	const workflow = Bun.YAML.parse(pr) as { jobs: Record<string, { if?: string }> };
+	const certificationSource = readFileSync(join(ROOT, 'tools/scripts/ci/certification.script.ts'), 'utf8');
+	for (const required of ['writeFileSync(outputPath', 'audit_upload=true', 'downloadAuditArtifact', 'reusableSurfaceBases']) {
+		if (!certificationSource.includes(required)) fail(`certification.script.ts: missing partial-audit requirement ${required}`);
+	}
+	const workflow = Bun.YAML.parse(pr) as {
+		jobs: Record<string, {
+			if?: string;
+			name?: string;
+			needs?: string | string[];
+			strategy?: {
+				'fail-fast'?: boolean;
+				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
+			};
+			steps?: Array<{ name?: string; if?: string; run?: string }>;
+		}>;
+	};
 	for (const { name, requiredJobNames } of SURFACES) {
 		for (const job of requiredJobNames) {
 			const selection = `needs.changes.outputs.${name} == 'true'`;
@@ -126,9 +165,49 @@ if (pr) {
 			}
 		}
 	}
+	const offline = workflow.jobs['offline-platform-suite'];
+	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
+	const expectedPlatformRunners = [
+		'linux-arm64=ubuntu-24.04-arm',
+		'macos-arm64=macos-15',
+		'windows-x64=windows-2025',
+	];
+	const actualPlatformRunners = offlineMatrix
+		.map(({ platform, runner }) => `${platform ?? ''}=${runner ?? ''}`).sort();
+	if (offline?.if !== "needs.changes.outputs.offlinePlatform == 'true'") {
+		fail('pr.yml: offline-platform-suite must consume the cumulative offlinePlatform selection');
+	}
+	if (offline?.name !== 'Offline PDF-only worker (${{ matrix.platform }})') {
+		fail('pr.yml: offline-platform-suite must keep the display name aligned with exact matrix receipt matching');
+	}
+	const platformSurface = SURFACES.find(({ name }) => name === 'offlinePlatform') as { workflowJobNames?: readonly string[] } | undefined;
+	const declaredReceipts = platformSurface?.workflowJobNames ?? [];
+	const expectedReceipts = expectedPlatformRunners.map((entry) => `Offline PDF-only worker (${entry.split('=')[0]})`).sort();
+	if (declaredReceipts.join(',') !== expectedReceipts.join(',')) {
+		fail('certification.script.ts: offlinePlatform receipts must match all declared matrix names');
+	}
+	if (offline?.strategy?.['fail-fast'] !== false
+		|| actualPlatformRunners.join(',') !== expectedPlatformRunners.sort().join(',')) {
+		fail('pr.yml: offline-platform-suite must run all three declared native platform runners with fail-fast disabled');
+	}
+	const requiresAllLegs = offline?.steps?.some((step) =>
+		step.if === '${{ strategy.job-total != 3 }}' && step.run?.trim() === 'exit 1');
+	if (!requiresAllLegs) fail('pr.yml: offline-platform-suite must fail when a native matrix leg is missing');
+	const offlineCommand = 'cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
+	if (!offline?.steps?.some((step) => step.run?.trim() === offlineCommand)) {
+		fail('pr.yml: offline-platform-suite must run the exact PDF-only worker contract test');
+	}
+	const offlineText = jobsOf(pr).find(([name]) => name === 'offline-platform-suite')?.[1] ?? '';
+	if (['fetch-engine', 'toolbox build', 'upload-artifact'].some((token) => offlineText.toLowerCase().includes(token.toLowerCase()))) {
+		fail('pr.yml: offline-platform-suite must not provision renderers, Sass, Docker or artifacts');
+	}
+	const ciNeeds = workflow.jobs.ci?.needs;
+	if (!(Array.isArray(ciNeeds) && ciNeeds.includes('offline-platform-suite'))) {
+		fail('pr.yml: always-on ci aggregator must wait for offline-platform-suite');
+	}
 	for (const [path, expected] of [
 		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
-		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'preview']],
+		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'offlinePlatform', 'preview']],
 		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['preview']],
@@ -161,6 +240,20 @@ if (pr) {
 	if (missing.code !== 1 || !missing.output.includes('complete-ancestor-record-missing')) {
 		fail('missing-record: skipped jobs were allowed without ancestor evidence');
 	} else ok('missing-record requires the selected suites');
+	const partial = scenario('partial-surface-failure');
+	const partialAudit = partial.audit as { candidateSha?: string; sourceRun?: string; covered?: boolean; advancedRecords?: { surface?: string; sha?: string; sourceRun?: string }[] } | null;
+	const partialIsValid = partial.code === 1 && partial.auditUpload && partialAudit?.candidateSha !== undefined
+		&& partialAudit.sourceRun === '2.1' && partialAudit.covered === false
+		&& Boolean(partialAudit.advancedRecords?.some((entry) => entry.surface === 'core'
+			&& entry.sha === partialAudit.candidateSha && entry.sourceRun === '2.1'));
+	if (!partialIsValid) {
+		fail('partial-surface-failure: omitted exact partial audit evidence or overrode failed Preview');
+	} else ok('partial-surface-failure retains exact successful surface evidence while final CI stays failed');
+	const gateFailure = scenario('gate-failure');
+	if (gateFailure.code !== 1 || gateFailure.auditUpload
+		|| (gateFailure.audit as { diagnostics?: string[] } | null)?.diagnostics?.includes('gate:failure') !== true) {
+		fail('gate-failure: uploaded ineligible evidence or omitted partial failure audit');
+	} else ok('gate-failure records diagnostics but cannot upload/reuse any surface');
 }
 
 // 2. Nightly level: schedule + declared matrix + package smoke + bench.

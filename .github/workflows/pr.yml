@@ -26,6 +26,7 @@ jobs:
       core: ${{ steps.certification.outputs.core }}
       bindings: ${{ steps.certification.outputs.bindings }}
       preview: ${{ steps.certification.outputs.preview }}
+      offlinePlatform: ${{ steps.certification.outputs.offlinePlatform }}
       bases: ${{ steps.certification.outputs.bases }}
     steps:
       - uses: actions/checkout@v7
@@ -185,10 +186,44 @@ jobs:
         run: bun run fixtures:images
       - run: bun test apps/preview/tests/ --timeout 60000
 
+  # Relevant core/CI change → PDF-only worker contract on native public runners.
+  # This suite deliberately avoids the browser engine, Sass, Docker and artifacts.
+  offline-platform-suite:
+    needs: changes
+    if: needs.changes.outputs.offlinePlatform == 'true'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: linux-arm64
+            runner: ubuntu-24.04-arm
+          - platform: macos-arm64
+            runner: macos-15
+          - platform: windows-x64
+            runner: windows-2025
+    runs-on: ${{ matrix.runner }}
+    name: Offline PDF-only worker (${{ matrix.platform }})
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dtolnay/rust-toolchain@stable
+      - name: Require all declared platform legs
+        if: ${{ strategy.job-total != 3 }}
+        run: exit 1
+      - name: Cache Cargo build outputs per operating system and architecture
+        uses: actions/cache@v6
+        with:
+          path: |
+            product/yampdf/core/target
+            ~/.cargo/registry
+          key: cargo-offline-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/Cargo.lock') }}-stable
+      - name: Native PDF-only worker contract (no renderer)
+        run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1
+
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, gate, core-suite, bindings-tier1, preview-suite]
+    needs: [changes, gate, core-suite, bindings-tier1, preview-suite, offline-platform-suite]
     if: always()
     steps:
       - uses: actions/checkout@v7
@@ -199,12 +234,14 @@ jobs:
         with:
           bun-version: 1.4.3
       - name: Certify the selected surfaces
+        id: certification
         env:
           YAMPDF_BASES: ${{ needs.changes.outputs.bases }}
           YAMPDF_JOB_RESULTS: ${{ toJSON(needs) }}
           YAMPDF_CERTIFICATION_FILE: ${{ runner.temp }}/yampdf-certification.json
         run: bun tools/scripts/ci/certification.script.ts finish
       - uses: actions/upload-artifact@v7
+        if: always() && steps.certification.outputs.audit_upload == 'true'
         with:
           name: yampdf-certification-v1-${{ github.run_attempt }}
           path: ${{ runner.temp }}/yampdf-certification.json
