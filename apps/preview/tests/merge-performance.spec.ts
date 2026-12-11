@@ -1,12 +1,12 @@
 import { expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
 import { createPreviewServer } from '../src/server/preview.script.ts';
 import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { openOwnedPreviewBrowser, PreviewCdpClient, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -37,67 +37,13 @@ type BrowserSample = Record<(typeof TIMINGS)[number], number> & {
 	status: number;
 };
 
-type CdpResult = {
-	id?: number;
-	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
-	error?: { message?: string };
-};
+type MergeCdpClient = PreviewCdpClient;
+type MergeBrowser = OwnedPreviewBrowser;
 
-class MergeCdpClient {
-	private nextId = 1;
-	private readonly pending = new Map<number, { resolve: (value: CdpResult['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
-
-	constructor(readonly socket: WebSocket) {
-		socket.addEventListener('message', (event) => {
-			const message = JSON.parse(String(event.data)) as CdpResult;
-			if (!message.id) return;
-			const request = this.pending.get(message.id);
-			if (!request) return;
-			this.pending.delete(message.id);
-			clearTimeout(request.timer);
-			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
-			else request.resolve(message.result);
-		});
-	}
-
-	async ready(): Promise<void> {
-		if (this.socket.readyState === WebSocket.OPEN) return;
-		await new Promise<void>((resolve, reject) => {
-			this.socket.addEventListener('open', () => resolve(), { once: true });
-			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
-		});
-	}
-
-	async evaluate(expression: string): Promise<unknown> {
-		const id = this.nextId++;
-		const response = new Promise<CdpResult['result']>((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.pending.delete(id);
-				reject(new Error(`CDP evaluation timed out: ${expression.slice(0, 100)}`));
-			}, 300_000);
-			this.pending.set(id, { resolve, reject, timer });
-		});
-		this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-		const result = await response;
-		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
-		return result?.result?.value;
-	}
-
-	close(): void { this.socket.close(); }
-}
-
-interface MergeBrowser {
-	readonly client: MergeCdpClient;
-	readonly process: ReturnType<typeof Bun.spawn>;
-	readonly profile: string;
-	close(): Promise<void>;
-}
-
-async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, browserProcess?: ReturnType<typeof Bun.spawn>): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Promise<T> {
 	const deadline = Date.now() + timeout;
 	let lastError: unknown;
 	while (Date.now() < deadline) {
-		if (browserProcess && browserProcess.exitCode !== null) throw new Error(`Chrome exited with code ${browserProcess.exitCode}`);
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -108,34 +54,18 @@ async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, brows
 }
 
 async function openMergeBrowser(url: string): Promise<MergeBrowser> {
-	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/merge-performance-browser-'));
-	const browserProcess = Bun.spawn([
-		ENGINE, '--headless', '--no-sandbox', '--disable-dev-shm-usage', '--remote-debugging-port=0',
-		'--window-size=1440,900', `--user-data-dir=${profile}`, url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	let client: MergeCdpClient | undefined;
-	try {
-		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(url)), 30_000, browserProcess);
-		client = new MergeCdpClient(new WebSocket(target));
-		await client.ready();
-		return {
-			client,
-			process: browserProcess,
-			profile,
-			async close() {
-				client?.close();
-				browserProcess.kill();
-				await browserProcess.exited.catch(() => undefined);
-				rmSync(profile, { recursive: true, force: true });
-			},
-		};
-	} catch (error) {
-		client?.close();
-		browserProcess.kill();
-		await browserProcess.exited.catch(() => undefined);
-		rmSync(profile, { recursive: true, force: true });
-		throw error;
-	}
+	return await openOwnedPreviewBrowser({
+		root: ROOT,
+		enginePath: ENGINE,
+		url,
+		profilePrefix: 'merge-performance-browser-',
+		width: 1440,
+		height: 900,
+		defaultEvaluateTimeoutMs: 300_000,
+		evaluateTimeoutMessage: (expression) => `CDP evaluation timed out: ${expression.slice(0, 100)}`,
+		startupStderr: 'ignore',
+		startupError: (error) => String(error),
+	});
 }
 
 async function evaluateEventually<T>(client: MergeCdpClient, expression: string, timeout = 30_000): Promise<T> {
