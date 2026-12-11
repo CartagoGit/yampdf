@@ -2,7 +2,7 @@
 id: f-c731a815
 title: "Certify the same SDK artifact across consumer runtime and compiler versions"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-11
