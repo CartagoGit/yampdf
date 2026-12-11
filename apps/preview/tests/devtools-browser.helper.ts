@@ -47,17 +47,21 @@ export class PreviewCdpClient {
 	}
 
 	async evaluate(expression: string, timeoutMs = this.options.defaultEvaluateTimeoutMs): Promise<unknown> {
-		const id = this.nextId++;
-		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.pending.delete(id);
-				reject(new Error(this.options.evaluateTimeoutMessage(expression, timeoutMs)));
-			}, timeoutMs);
-			this.pending.set(id, { resolve, reject, timer });
-			this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-		});
+		const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs, expression);
 		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
 		return result?.result?.value;
+	}
+
+	async send(method: string, params: Record<string, unknown> = {}, timeoutMs = this.options.defaultEvaluateTimeoutMs, timeoutContext = method): Promise<CdpReply['result']> {
+		const id = this.nextId++;
+		return new Promise((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new Error(this.options.evaluateTimeoutMessage(timeoutContext, timeoutMs)));
+			}, timeoutMs);
+			this.pending.set(id, { resolve, reject, timer });
+			this.socket.send(JSON.stringify({ id, method, params }));
+		});
 	}
 
 	close(): void { this.socket.close(); }
