@@ -8,6 +8,7 @@ use std::io::{BufRead, Read, Write};
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 
+use super::bulk_merge_request;
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
@@ -180,6 +181,12 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         }
         if op != "inspect" && op != "save" && job.get("bytesBase64").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect and save"));
+        }
+        if op == bulk_merge_request::OPERATION {
+            return Ok(ok_json(&bulk_merge_request::execute(&job)?));
+        }
+        if job.get("filePaths").is_some() || job.get("outputPath").is_some() || job.get("deadlineMs").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "file merge fields require mergeFiles"));
         }
         if op == "capabilities" {
             return Ok(ok_json(&capability_catalog()?));

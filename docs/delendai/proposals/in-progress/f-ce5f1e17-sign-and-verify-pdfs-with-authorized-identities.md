@@ -42,11 +42,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:product/yampdf/core/src/pdf/pdf_signer.rs`, `new:product/yampdf/core/tests/pdf_signing_spec.rs`, `product/yampdf/core/src/lib.rs`
+- **Files**: `new:product/yampdf/core/src/pdf/pdf_signer.rs`, `new:product/yampdf/core/tests/pdf_signing_spec.rs`, `product/yampdf/core/src/pdf/mod.rs`, `product/yampdf/core/src/lib.rs`, `product/yampdf/core/src/io/save_service.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/README.md`
 - **Gate**: e2e
 - **Decisions**: Expose an explicit operator-provided signer boundary for key custody and approved selectors. Sign finalized bytes through an incremental PDF revision and a bounded reserved CMS field. Support one certification signature with explicit permitted changes and subsequent permitted approval signatures. A configured YamPdf identity is a separate authorized signer; missing credentials produce an explicit diagnostic. Preserve old signed revisions and atomically publish after verification.
 - acceptance:
-  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics."
 
 ### S3 — Expose signed-document operations through the same worker and SDK contracts
 - **Status**: pending
@@ -62,7 +62,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions.
-- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
 - `bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures.
 
