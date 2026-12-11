@@ -58,11 +58,14 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 - **Linux x64 glibc**: built and smoke-tested on this machine (WSL2 Debian
   bookworm family). The native binaries target the build host's platform.
-- **Linux ARM64 glibc / macOS ARM64 / Windows x64**: GitHub's native runners
-  compile and exercise offline merge, save, inspect, split and compose from
-  source. The [support matrix](planning/support-matrix.json) links the exact
-  job results. Archive installation, Chromium rendering, Sass, signing and
-  Preview retain separate verification requirements.
+- **Linux ARM64 glibc**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48893049441) installed the
+  same npm SDK as Linux x64 and selected its ARM64 worker. Chromium
+  158.0.8127.107 rendered a local HTML document in offline mode and released
+  its processes. The [support matrix](planning/support-matrix.json) records
+  both worker digests and the exact hosted revision.
+- **macOS ARM64 and Windows x64**: GitHub's native runners compile and exercise
+  offline merge, save, inspect, split and compose from source. The support
+  matrix links the exact job results.
 
 ## Layout resolution
 
