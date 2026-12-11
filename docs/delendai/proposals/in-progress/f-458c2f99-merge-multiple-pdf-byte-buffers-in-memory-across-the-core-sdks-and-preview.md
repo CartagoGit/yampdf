@@ -94,6 +94,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves inspect bytesBase64 reports page boxes and encryption metadata without a temporary PDF, and malformed/encrypted bytes fail with PDF_INVALID."
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves every graph-limit refusal returns no partial PDF/output frame, makes no temporary-file syscall and preserves byte/path merge behavior plus the established path-merge diagnostic contract."
   - "`bun tools/scripts/validate/validate.script.ts` exits 0 and validates the schema's mutually exclusive path and binary forms plus the documented limits."
+- shipped-in: `30400749a552`
 
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
