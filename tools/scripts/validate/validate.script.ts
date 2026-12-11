@@ -669,7 +669,14 @@ function checkReleaseEngine(): void {
 	}
 	const semver = /^\d+\.\d+\.\d+$/;
 	for (const [id, c] of Object.entries(componentRegistry.components)) {
-		if (!c.publishable) continue;
+		if (!c.publishable) {
+			const version = ledgerVersions[id];
+			if (version !== undefined && (!c.tagPrefix || !semver.test(version) || version === '0.0.0')) {
+				fail('releases', `${id}: invalid Git release version ${version}`);
+			}
+			if (ledgerPublished[id] !== undefined) fail('releases', `${id}: registry publication is not configured`);
+			continue;
+		}
 		if (!c.manifest || !c.versionField) { fail('releases', `${id}: publishable without manifest/versionField`); continue; }
 		const manifestPath = join(root, c.manifest);
 		if (!existsSync(manifestPath)) { fail('releases', `${id}: manifest missing: ${c.manifest}`); continue; }
@@ -705,7 +712,7 @@ function checkReleaseEngine(): void {
 
 	const changelogProblems = checkChangelogs(componentRegistry, ledgerVersions, root);
 	for (const c of changelogProblems) fail('releases', `${c.component}: ${c.problem}`);
-	if (!changelogProblems.length) ok('every publishable component has its own changelog');
+	if (!changelogProblems.length) ok('every released component has its own changelog');
 }
 
 const steps: Record<string, () => void> = {
