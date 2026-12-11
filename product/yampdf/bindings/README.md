@@ -72,3 +72,23 @@ reports the exact byte length of its signed revision, whether it covers the
 current revision, cryptographic validity and signer certificate fingerprints.
 Pass explicit public X.509 roots in PEM form to check chain trust. The trust
 result is unset when no roots are supplied.
+
+### Sign PDFs with configured aliases
+
+Signing is available only when the optional `pdf-signatures` worker was started
+with an authorized signer registry. The default worker advertises signing as
+unavailable. Requests name a signer alias; they never carry key bytes, signer
+configuration paths or commands. Approval signatures also name the configured
+certifier alias whose certification revision they extend.
+
+| SDK | Local path | Inline bytes |
+|---|---|---|
+| TypeScript or JavaScript | `signPdf(path, alias, options)` | `signPdfBytes(bytes, alias, options)` |
+| Python | `sign_pdf(path, alias, signature_kind=...)` | `sign_pdf_bytes(data, alias, signature_kind=...)` |
+| PHP | `YamPdf\signPdf($path, $alias, $kind)` | `YamPdf\signPdfBytes($bytes, $alias, $kind)` |
+
+Each function returns the signed PDF bytes. Set `outputPath` (TypeScript/PHP)
+or `output_path` (Python) to also ask the core to publish the result atomically;
+`overwrite` must be explicitly enabled to replace an existing file. Relative
+source and destination paths resolve from the caller's working directory. Inline
+PDF input is limited to 32 MiB; regular-file input is limited to 256 MiB.
