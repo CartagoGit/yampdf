@@ -2,7 +2,7 @@
 id: x-c0c84b66
 title: "Keep Preview design checks independent of SDK selector helper names"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
