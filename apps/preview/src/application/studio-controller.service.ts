@@ -25,6 +25,8 @@ import {
 	validateProjectionDraft,
 	validateServerProjection,
 } from '../client/projection-adapter.ui.ts';
+import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
+import { parseImageOptimization } from '../client/image-optimization.model.ts';
 import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
 import { PreviewCommandService, type PdfSessionInfo } from './preview-command.service.ts';
@@ -591,6 +593,7 @@ const repeatPresetSel = $<HTMLSelectElement>('repeatPreset');
 const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
 let dataFeature: DataFeatureService;
+const imageOptimization = bindImageOptimizationControl($<HTMLFieldSetElement>('imageOptimization'), markPreviewDirty);
 
 function documentStatePatch(): DocumentStatePatch {
 	const resolvedSize = sizeValue();
@@ -605,6 +608,7 @@ function documentStatePatch(): DocumentStatePatch {
 		styleType: styleType.value as DocumentStyleType,
 		size: resolvedSize ?? 'A4',
 		pageSizeValid: resolvedSize !== null,
+		imageOptimization: imageOptimization.read(),
 		dataJson: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
@@ -677,6 +681,7 @@ const templateFeature = new TemplateFeatureService({
 	markPreviewDirty,
 	cancelPendingFinalRender: () => previewCommand.cancelPending(),
 	applyPageSize,
+	applyImageOptimization: imageOptimization.write,
 	sizeValue,
 	renderTemplateIdentity,
 	setExpectedPublicationIdentity,
@@ -846,6 +851,7 @@ function hotReloadSnapshot(): void {
 		css: css.value,
 		styleType: styleType.value,
 		size: size.value,
+		imageOptimization: imageOptimization.read(),
 		customSizeWidth: customSizeWidth.value,
 		customSizeHeight: customSizeHeight.value,
 		customSizeUnit: customSizeUnit.value,
@@ -861,16 +867,18 @@ function hotReloadSnapshot(): void {
 	sessionStorage.setItem(HOT_RELOAD_SNAPSHOT_KEY, JSON.stringify(snapshot));
 }
 
-function restoreHotReloadSnapshot(): void {
+function restoreHotReloadSnapshot(): boolean {
 	const raw = sessionStorage.getItem(HOT_RELOAD_SNAPSHOT_KEY);
-	if (!raw) return;
+	if (!raw) return false;
 	sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
 	try {
 		const snapshot = JSON.parse(raw) as Record<string, unknown>;
+		if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot)) return false;
 		if (typeof snapshot.html === 'string') html.value = snapshot.html;
 		if (typeof snapshot.css === 'string') css.value = snapshot.css;
 		if (typeof snapshot.styleType === 'string') styleType.value = snapshot.styleType;
 		if (typeof snapshot.size === 'string') size.value = snapshot.size;
+		imageOptimization.write(parseImageOptimization(snapshot.imageOptimization) ?? undefined);
 		if (typeof snapshot.customSizeWidth === 'string') customSizeWidth.value = snapshot.customSizeWidth;
 		if (typeof snapshot.customSizeHeight === 'string') customSizeHeight.value = snapshot.customSizeHeight;
 		if (typeof snapshot.customSizeUnit === 'string') customSizeUnit.value = snapshot.customSizeUnit;
@@ -894,8 +902,9 @@ function restoreHotReloadSnapshot(): void {
 		syncSizeVisibility();
 		syncDocumentState();
 		setCodeState('hotReloadRestored', 'ok');
+		return true;
 	} catch {
-		sessionStorage.removeItem(HOT_RELOAD_SNAPSHOT_KEY);
+		return false;
 	}
 }
 
@@ -1031,11 +1040,11 @@ syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
 dataFeature.applyRepeatPreset('product-label', false);
-restoreHotReloadSnapshot();
+const hotReloadRestored = restoreHotReloadSnapshot();
 syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!html.value.trim() && !css.value.trim()) await templateFeature.loadEmptyTemplate(false);
+if (!hotReloadRestored && !html.value.trim() && !css.value.trim()) await templateFeature.loadEmptyTemplate(false);
 await previewCommand.bootstrapFinalSession();
 void health();

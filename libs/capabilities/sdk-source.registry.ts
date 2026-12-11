@@ -2,6 +2,7 @@ import cDescriptor from '../../product/yampdf/bindings/c/capability.json';
 import phpDescriptor from '../../product/yampdf/bindings/php/capability.json';
 import pythonDescriptor from '../../product/yampdf/bindings/python/capability.json';
 import tsDescriptor from '../../product/yampdf/bindings/ts/capability.json';
+import type { ImageOptimization } from '../../product/yampdf/bindings/ts/src/index.ts';
 import type { BindingLanguageCapability } from './capability.model.ts';
 
 export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c'] as const;
@@ -18,6 +19,7 @@ export interface NeutralJob {
 	styles?: readonly unknown[];
 	size?: string | [string, string];
 	network?: boolean;
+	imageOptimization?: ImageOptimization;
 	documents?: readonly unknown[];
 	repeat?: Record<string, unknown>;
 	repeatOrder?: 'sequential' | 'interleaved';

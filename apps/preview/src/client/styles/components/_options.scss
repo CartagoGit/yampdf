@@ -33,3 +33,46 @@
 	border-color: var(--focus);
 	box-shadow: 0 0 0 3px color-mix(in srgb, var(--focus) 25%, transparent);
 }
+
+
+.image-optimization {
+	display: grid;
+	gap: var(--space-2);
+	min-inline-size: 0;
+	margin: 0;
+	padding: var(--space-3);
+	border: 1px solid var(--line);
+	border-radius: var(--radius-md);
+
+	&__quality {
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) max-content;
+		gap: var(--space-2);
+		align-items: end;
+
+		&[hidden] { display: none; }
+	}
+
+	&__slider {
+		display: grid;
+		gap: var(--space-2);
+		min-inline-size: 0;
+
+		input { width: 100%; accent-color: var(--accent); }
+	}
+
+	&__percentage {
+		display: flex;
+		gap: var(--space-1);
+		align-items: center;
+
+		input { inline-size: 5ch; color: var(--ink); background: var(--panel); }
+	}
+
+	&__hint {
+		grid-column: 1 / -1;
+		margin: 0;
+		color: var(--muted);
+		font-size: .78rem;
+	}
+}

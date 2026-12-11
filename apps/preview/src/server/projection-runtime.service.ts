@@ -1,3 +1,5 @@
+import { parseImageOptimization } from '../client/image-optimization.model.ts';
+import { applyProjectionImageOptimization } from '../client/projection-adapter.ui.ts';
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -260,6 +262,10 @@ export async function executeServerProjection(
 ): Promise<ServerProjectionResult> {
 	try {
 		assertRequest(request);
+		const selectedPolicy = request.baseDocument.imageOptimization === undefined
+			? undefined
+			: parseImageOptimization(request.baseDocument.imageOptimization);
+		if (selectedPolicy === null) throw projectionError('INVALID_INPUT', 'Invalid projection image optimization');
 		const baseSize = pageSizeForItem('A4', { size: request.baseDocument.size });
 		const runtimeRequest = {
 			...request,
@@ -276,7 +282,7 @@ export async function executeServerProjection(
 			const encoded = Buffer.from(stdout, 'utf8');
 			assertDecodedOutputBytes(encoded);
 			const parsed = JSON.parse(stdout) as { job?: unknown };
-			const job = assertNeutralJob(parsed.job, request.data.length);
+			const job = applyProjectionImageOptimization(assertNeutralJob(parsed.job, request.data.length), selectedPolicy);
 			const pdf = nativeExecute(job);
 			assertDecodedOutputBytes(pdf);
 			return { runtime: request.runtime, job, pdfBase64: pdf.toString('base64') };
