@@ -67,6 +67,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains."
   - "`bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols."
   - "`bun run validate` exits 0."
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts @d910643
 
 ### S5 — Version Go and .NET through the shared Git release engine
 - **Status**: pending
