@@ -2,7 +2,7 @@
 id: x-c98e60c9
 title: "The orphan-engine check counts the engine, not any command line that mentions it"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-05
@@ -58,6 +58,8 @@ The three binding suites and the worker parity gate look for leftover engines wi
   - "The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive."
   - "Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass."
   - "With an unrelated Chrome-named process alive, `bun run test:fixtures` checks all native PDFs against qpdf and reports no suite-owned orphan. `bun run test:parity` reports the scoped cleanup proof."
+- ledger: {"activeMs":27222,"agent":"gpt-6.2-sol","at":"2026-12-11T16:18:13.222Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c98e60c9-S2/isolate-native-engine-proof-runs","wallMs":27222}
+- shipped-in: `5b3f1df2db4b`
 
 ## acceptance
 
