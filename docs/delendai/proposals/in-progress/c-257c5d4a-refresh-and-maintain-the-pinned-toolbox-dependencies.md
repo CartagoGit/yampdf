@@ -2,7 +2,7 @@
 id: c-257c5d4a
 title: "Refresh and maintain the pinned toolbox dependencies"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
