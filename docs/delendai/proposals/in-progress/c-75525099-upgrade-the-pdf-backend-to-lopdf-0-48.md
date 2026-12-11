@@ -2,7 +2,7 @@
 id: c-75525099
 title: "Upgrade the PDF backend to lopdf 0.48"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
