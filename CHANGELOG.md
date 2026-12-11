@@ -6,6 +6,31 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.11.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.5.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.6.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.6.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.5.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+
+### Added
+
+- Bound image optimization and keep the smaller safe PDF
+- Publish ordered local PDF merges through the native worker
+- Certify shared PDF corpus parity and report bounded work
+- Verify exact PDF signature revisions with explicit trust
+- Preserve explicit image optimization across studio exports
+
+### Changed
+
+- Reuse unchanged render buffers and source image identities
+
+### Fixed
+
+- Preserve the report size budget with an explicit template policy
+
 ## [0.10.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.

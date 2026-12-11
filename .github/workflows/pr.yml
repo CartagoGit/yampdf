@@ -92,6 +92,8 @@ jobs:
         run: bun run fetch-engine
       - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
         run: bun run toolbox build
+      - name: Prepare the shared PDF image corpus
+        run: bun run fixtures:images
       - name: Rust core tests (real renders + lopdf, sequential)
         run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
       - name: Engine status contract (no download — the cheap half of the parity gate)
@@ -145,6 +147,8 @@ jobs:
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Worker parity gate (TS/Python/PHP via toolbox)
         run: bun run test:worker
+      - name: Shared mixed-corpus worker and SDK merge parity
+        run: bun tools/scripts/bindings/parity-cross-binding.script.ts
 
   # Preview surface change → its design/editor/reader/repeat suites.
   preview-suite:
@@ -173,6 +177,8 @@ jobs:
       - run: bun run fetch-engine
       - name: Build projection toolbox
         run: bun run toolbox build
+      - name: Prepare the shared PDF image corpus
+        run: bun run fixtures:images
       - run: bun test apps/preview/tests/ --timeout 60000
 
   # Always run so missing or cancelled prerequisites cannot produce green.

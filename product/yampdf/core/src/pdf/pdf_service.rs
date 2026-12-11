@@ -8,11 +8,15 @@
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
-use crate::contract::job_contract::{inline_pdf_limits, InlinePdfLimits};
-use crate::pdf::image_dedup_service::{deduplicate_image_xobjects, reencode_rgb_image_xobjects};
+use crate::contract::job_contract::{inline_pdf_limits, ImageOptimization, InlinePdfLimits};
+use crate::pdf::image_dedup_service::{
+    deduplicate_image_xobjects, deduplicate_image_xobjects_observing, image_identity, is_image_xobject,
+    reencode_rgb_image_xobjects_at_quality_before,
+};
 
 #[path = "pdf_service/bounded_pdf_writer_service.rs"]
 pub(super) mod bounded_pdf_writer_service;
@@ -26,6 +30,10 @@ const PT_PER_MM: f64 = 72.0 / 25.4;
 /// is a page dictionary, so a job that asks for ten billion of them would
 /// ask for ten billion dictionaries.
 pub const MAX_REPEAT_PAGES: usize = 100_000;
+const MAX_OPTIMIZED_IMAGE_XOBJECTS: usize = 256;
+const MAX_OPTIMIZED_DECODED_PIXELS: u64 = 64_000_000;
+const MAX_OPTIMIZER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 
 /// The keys a page INHERITS from the page tree: the visible box, the turn
 /// and the scale. A repeated document has a FLAT page tree, so the
@@ -188,15 +196,16 @@ fn inspect_document(doc: &Document) -> InspectResult {
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
-fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
+fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) -> usize {
     match obj {
-        Object::Reference(id) => {
-            if let Some(n) = mapping.get(id) { *id = *n; }
-        }
-        Object::Array(arr) => { for o in arr.iter_mut() { remap(o, mapping); } }
-        Object::Dictionary(d) => { for (_, o) in d.iter_mut() { remap(o, mapping); } }
-        Object::Stream(s) => { for (_, o) in s.dict.iter_mut() { remap(o, mapping); } }
-        _ => {}
+        Object::Reference(id) => mapping.get(id).map_or(0, |new_id| {
+            *id = *new_id;
+            1
+        }),
+        Object::Array(items) => items.iter_mut().map(|item| remap(item, mapping)).sum(),
+        Object::Dictionary(dict) => dict.iter_mut().map(|(_, item)| remap(item, mapping)).sum(),
+        Object::Stream(stream) => stream.dict.iter_mut().map(|(_, item)| remap(item, mapping)).sum(),
+        _ => 0,
     }
 }
 
@@ -327,11 +336,13 @@ fn emit_merge_source<F>(
     plan: MergeSourceImportPlan,
     operation: &str,
     mut emit: F,
-) -> Result<Vec<ObjectId>, YamPdfError>
+) -> Result<MergeSourceImport, YamPdfError>
 where
     F: FnMut(ObjectId, Object) -> Result<(), YamPdfError>,
 {
     let MergeSourceImportPlan { mapping, mut inherited_pages, page_ids, selected_ids, alias_source_ids } = plan;
+    let mut objects = 0;
+    let mut references = 0;
     for (old_id, mut object) in src.objects {
         if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id))
             || alias_source_ids.contains(&old_id)
@@ -347,23 +358,182 @@ where
                 page.set(key, value);
             }
         }
-        remap(&mut object, &mapping);
+        references += remap(&mut object, &mapping);
         emit(new_id, object)?;
+        objects += 1;
     }
-    Ok(page_ids)
+    Ok(MergeSourceImport { page_ids, objects, references })
+}
+
+struct MergeSourceImport {
+    page_ids: Vec<ObjectId>,
+    objects: usize,
+    references: usize,
 }
 
 pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    // Keep the legacy entry point's lossy quality-98 intent for existing
+    // callers. New job contracts select a policy explicitly in the planner.
+    let lossy = optimize_rendered_pdf_with_policy(
+        bytes,
+        &ImageOptimization::Lossy { quality_percent: 98 },
+        op,
+    )?;
+    optimize_owned_rendered_pdf(lossy, &ImageOptimization::Lossless, op)
+}
+
+/// Apply the caller's validated render image policy. Lossy candidates are
+/// staged on a private document and committed only when the complete PDF is
+/// smaller and its page geometry is unchanged.
+pub fn optimize_rendered_pdf_with_policy(
+    bytes: &[u8], policy: &ImageOptimization, op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(bytes, policy, op)?.unwrap_or_else(|| bytes.to_vec()))
+}
+
+/// Retain the renderer's allocation when the requested policy keeps its output.
+pub(crate) fn optimize_owned_rendered_pdf(
+    bytes: Vec<u8>,
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(&bytes, policy, op)?.unwrap_or(bytes))
+}
+
+fn optimized_render_candidate(
+    bytes: &[u8],
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Option<Vec<u8>>, YamPdfError> {
+    let started = Instant::now();
+    if matches!(policy, ImageOptimization::None) {
+        return Ok(None);
+    }
+    if matches!(policy, ImageOptimization::Lossless) {
+        if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
+        let doc = load(bytes, op)?;
+        if doc.is_encrypted() {
+            return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+        }
+        let deadline = started + MAX_OPTIMIZER_TIME;
+        if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
+        let original_info = inspect_document(&doc);
+        let original_version = doc.version.clone();
+        let mut original_images = HashSet::new();
+        let mut candidate_doc = doc;
+        let dedup = deduplicate_image_xobjects_observing(&mut candidate_doc, |_, identity| {
+            original_images.insert(identity);
+        });
+        if dedup.deduplicated_images == 0 || Instant::now() >= deadline { return Ok(None); }
+        let mut candidate = Vec::new();
+        candidate_doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+        if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(None); }
+        let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(None); };
+        let after = inspect_document(&parsed_candidate);
+        if parsed_candidate.version != original_version
+            || after.pages != original_info.pages
+            || after.boxes_mm != original_info.boxes_mm
+            || after.encrypted != original_info.encrypted
+            || !image_identities(&parsed_candidate).iter().all(|identity| original_images.contains(identity))
+        {
+            return Ok(None);
+        }
+        return Ok(Some(candidate));
+    }
+    if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
     let mut doc = load(bytes, op)?;
     if doc.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
     }
-    deduplicate_image_xobjects(&mut doc);
-    reencode_rgb_image_xobjects(&mut doc);
-    deduplicate_image_xobjects(&mut doc);
-    let mut buffer = Vec::new();
-    doc.save_to(&mut buffer).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
-    Ok(buffer)
+    let original = inspect_document(&doc);
+    let original_version = doc.version.clone();
+    let original_image_metadata = image_metadata(&doc);
+    let original_page_resources = page_resources(&doc);
+    match policy {
+        ImageOptimization::None | ImageOptimization::Lossless => unreachable!(),
+        ImageOptimization::Lossy { quality_percent } => {
+            let deadline = started + MAX_OPTIMIZER_TIME;
+            if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
+            let result = reencode_rgb_image_xobjects_at_quality_before(&mut doc, *quality_percent, Some(deadline));
+            if result.images_encoded == 0 || result.deadline_exceeded || started.elapsed() > MAX_OPTIMIZER_TIME { return Ok(None); }
+        }
+    }
+    let mut candidate = Vec::new();
+    doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+    if Instant::now() >= started + MAX_OPTIMIZER_TIME { return Ok(None); }
+    if candidate.len() >= bytes.len() { return Ok(None); }
+    let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
+    let after = inspect_document(&candidate_doc);
+    if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
+        return Ok(None);
+    }
+    if candidate_doc.version != original_version
+        || image_metadata(&candidate_doc) != original_image_metadata
+        || page_resources(&candidate_doc) != original_page_resources
+    {
+        return Ok(None);
+    }
+    Ok(Some(candidate))
+}
+
+fn image_identities(doc: &Document) -> HashSet<[u8; 32]> {
+    doc.objects.keys().filter_map(|id| {
+        is_image_xobject(doc.objects.get(id)?)
+            .then(|| image_identity(doc, *id))
+            .flatten()
+    }).collect()
+}
+
+fn within_optimizer_budget(doc: &Document, source_bytes: usize, deadline: Instant) -> bool {
+    let mut count = 0usize;
+    let mut pixels = 0u64;
+    for object in doc.objects.values() {
+        if Instant::now() >= deadline { return false; }
+        let Ok(stream) = object.as_stream() else { continue };
+        if stream.dict.get(b"Subtype").ok().and_then(|v| v.as_name().ok()) != Some(b"Image" as &[u8]) { continue; }
+        count += 1;
+        if count > MAX_OPTIMIZED_IMAGE_XOBJECTS { return false; }
+        let Ok(width) = stream.dict.get(b"Width").and_then(Object::as_i64) else { return false };
+        let Ok(height) = stream.dict.get(b"Height").and_then(Object::as_i64) else { return false };
+        let (Ok(width), Ok(height)) = (u64::try_from(width), u64::try_from(height)) else { return false };
+        let Some(area) = width.checked_mul(height) else { return false };
+        let Some(total) = pixels.checked_add(area) else { return false };
+        pixels = total;
+        // Source bytes, working document and a serialized candidate can each
+        // coexist; per-image decoded and fidelity buffers add several bytes
+        // per pixel. Fall back before allocating the candidate when this
+        // conservative bound cannot fit.
+        let estimated_bytes = (source_bytes as u64).saturating_mul(4).saturating_add(pixels.saturating_mul(8));
+        if pixels > MAX_OPTIMIZED_DECODED_PIXELS || estimated_bytes > MAX_OPTIMIZER_MEMORY_BYTES { return false; }
+    }
+    true
+}
+
+fn image_metadata(doc: &Document) -> Vec<(ObjectId, Dictionary)> {
+    doc.objects.iter().filter_map(|(id, object)| {
+        let stream = object.as_stream().ok()?;
+        if stream.dict.get(b"Subtype").ok().and_then(|value| value.as_name().ok()) != Some(b"Image" as &[u8]) {
+            return None;
+        }
+        let mut metadata = stream.dict.clone();
+        metadata.remove(b"Filter");
+        metadata.remove(b"Length");
+        Some((*id, metadata))
+    }).collect()
+}
+
+fn page_resources(doc: &Document) -> Vec<(ObjectId, Object)> {
+    doc.get_pages().values().filter_map(|id| {
+        let mut current = Some(*id);
+        while let Some(current_id) = current {
+            let dict = doc.get_object(current_id).ok()?.as_dict().ok()?;
+            if let Ok(resources) = dict.get(b"Resources") {
+                return Some((*id, resources.clone()));
+            }
+            current = dict.get(b"Parent").ok().and_then(|parent| parent.as_reference().ok());
+        }
+        None
+    }).collect()
 }
 
 /// Concatenate PDFs in order; mixed sizes preserve source MediaBoxes.
@@ -379,14 +549,53 @@ pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, Ya
     save_merged_document(merge_document(inputs, op, false, None)?, op)
 }
 
+pub(crate) struct InlineMergeResult {
+    pub pdf: Vec<u8>,
+    pub inspection: Option<InspectResult>,
+    pub metrics: Option<InlineMergeMetrics>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InlineMergeMetrics {
+    decoded_documents: usize,
+    decoded_bytes: usize,
+    source_pages: usize,
+    source_object_ids: usize,
+    imported_objects: usize,
+    remapped_references: usize,
+    cumulative_estimated_parsed_graph_bytes: usize,
+    estimated_output_graph_bytes: usize,
+    // Conservative peak using graph-accounting weights. Excludes buffers, parser scratch, and RSS.
+    estimated_peak_retained_graph_bytes: usize,
+    output_bytes: usize,
+}
+
 pub(crate) fn merge_inline_bytes(
     inputs: &[Vec<u8>],
     inspect_merged: bool,
+    measure: bool,
     op: &str,
-) -> Result<(Vec<u8>, Option<InspectResult>), YamPdfError> {
-    let document = merge_document(inputs, op, false, Some(MergeGraphBudget::default()))?;
-    let info = inspect_merged.then(|| inspect_document(&document));
-    Ok((save_merged_document(document, op)?, info))
+) -> Result<InlineMergeResult, YamPdfError> {
+    let mut budget = MergeGraphBudget::default();
+    let document = merge_document(inputs, op, false, Some(&mut budget))?;
+    let inspection = inspect_merged.then(|| inspect_document(&document));
+    let estimated_output_graph_bytes =
+        measure.then(|| estimated_document_graph_bytes(&document, budget.pages));
+    let pdf = save_merged_document(document, op)?;
+    let metrics = estimated_output_graph_bytes.map(|output_graph_bytes| InlineMergeMetrics {
+        decoded_documents: budget.decoded_documents,
+        decoded_bytes: inputs.iter().map(Vec::len).sum(),
+        source_pages: budget.pages,
+        source_object_ids: budget.object_ids,
+        imported_objects: budget.imported_objects,
+        remapped_references: budget.remapped_references,
+        cumulative_estimated_parsed_graph_bytes: budget.estimated_parsed_graph_bytes,
+        estimated_output_graph_bytes: output_graph_bytes,
+        estimated_peak_retained_graph_bytes: budget.estimated_graph_bytes.max(output_graph_bytes),
+        output_bytes: pdf.len(),
+    });
+    Ok(InlineMergeResult { pdf, inspection, metrics })
 }
 
 /// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
@@ -401,6 +610,10 @@ struct MergeGraphBudget {
     pages: usize,
     object_ids: usize,
     estimated_graph_bytes: usize,
+    estimated_parsed_graph_bytes: usize,
+    decoded_documents: usize,
+    imported_objects: usize,
+    remapped_references: usize,
 }
 
 impl MergeGraphBudget {
@@ -425,6 +638,7 @@ impl MergeGraphBudget {
         if index == 0 {
             self.charge_bytes(Self::OUTPUT_ROOT_BYTES, index, op)?;
         }
+        let previous_charge = self.estimated_graph_bytes;
         for object in src.objects.values() {
             let mut cost = Self::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
             if matches!(object, Object::Stream(_)) {
@@ -438,6 +652,8 @@ impl MergeGraphBudget {
             self.charge_bytes(Self::PAGE_INDEX_AND_KID_BYTES, index, op)?;
             pages.push(page);
         }
+        self.estimated_parsed_graph_bytes += self.estimated_graph_bytes - previous_charge;
+        self.decoded_documents += 1;
         Ok(pages)
     }
 
@@ -486,7 +702,7 @@ fn merge_document<T: AsRef<[u8]>>(
     inputs: &[T],
     op: &str,
     interleaved: bool,
-    mut budget: Option<MergeGraphBudget>,
+    mut budget: Option<&mut MergeGraphBudget>,
 ) -> Result<Document, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
@@ -541,11 +757,15 @@ fn merge_document<T: AsRef<[u8]>>(
                 Ok(())
             },
         )?;
-        let input_pages = emit_merge_source(src, plan, op, |new_id, object| {
+        let imported = emit_merge_source(src, plan, op, |new_id, object| {
             out.objects.insert(new_id, object);
             Ok(())
         })?;
-        pages_by_input.push(input_pages);
+        if let Some(budget) = &mut budget {
+            budget.imported_objects += imported.objects;
+            budget.remapped_references += imported.references;
+        }
+        pages_by_input.push(imported.page_ids);
     }
 
     let page_ids = if interleaved {
@@ -895,6 +1115,39 @@ mod tests {
     use super::*;
 
     #[test]
+    fn lossless_image_identity_observer_visits_each_source_object_once() {
+        use lopdf::{dictionary, Stream};
+
+        let mut document = Document::with_version("1.4");
+        let image = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 1,
+                "Height" => 1,
+                "ColorSpace" => "DeviceGray",
+                "BitsPerComponent" => 8,
+            },
+            vec![128],
+        );
+        let first = document.add_object(image.clone());
+        let second = document.add_object(image);
+        let mut visits = Vec::new();
+        let result = deduplicate_image_xobjects_observing(&mut document, |id, _| visits.push(id));
+        assert_eq!(visits, vec![first, second]);
+        assert_eq!(result.deduplicated_images, 1);
+    }
+
+    #[test]
+    fn disabled_policy_reuses_the_owned_pdf_buffer() {
+        let input = vec![b'P', b'D', b'F'];
+        let original_allocation = input.as_ptr();
+        let result = optimize_owned_rendered_pdf(input, &ImageOptimization::None, "render").unwrap();
+        assert_eq!(result, b"PDF");
+        assert_eq!(result.as_ptr(), original_allocation);
+    }
+
+    #[test]
     fn rejects_non_pdf() {
         let e = inspect(b"hello world", "inspect").unwrap_err();
         assert_eq!(e.code, PDF_INVALID);
@@ -950,12 +1203,12 @@ mod tests {
         let inputs = [bytes];
 
         let limits = inline_pdf_limits().0;
-        for (field, budget) in [
+        for (field, mut budget) in [
             ("pages", MergeGraphBudget { pages: limits.pages, ..Default::default() }),
             ("objectIds", MergeGraphBudget { object_ids: limits.object_ids, ..Default::default() }),
             ("estimatedGraphBytes", MergeGraphBudget { estimated_graph_bytes: limits.estimated_graph_bytes, ..Default::default() }),
         ] {
-            let refusal = merge_document(&inputs, "merge", false, Some(budget)).unwrap_err();
+            let refusal = merge_document(&inputs, "merge", false, Some(&mut budget)).unwrap_err();
             assert_eq!(refusal.code, INVALID_INPUT);
             assert!(refusal.message.contains(&format!("inputsBase64[0] exceeds {field}")));
         }

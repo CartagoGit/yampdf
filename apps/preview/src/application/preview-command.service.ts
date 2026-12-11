@@ -419,6 +419,7 @@ export class PreviewCommandService {
 				html: resolveMediaSourceReferences(state.html, this.dependencies.dataFeature.mediaAssets),
 				styles: [baseStyle],
 				size: state.size,
+				imageOptimization: state.imageOptimization,
 			},
 			repeatOrder: state.repeatOrder,
 			final,
@@ -474,6 +475,7 @@ export class PreviewCommandService {
 			html: resolveMediaSourceReferences(state.html, this.dependencies.dataFeature.mediaAssets),
 			styles: [baseStyle],
 			size: state.size,
+			imageOptimization: state.imageOptimization,
 		};
 		if (mode === 'count') {
 			return {

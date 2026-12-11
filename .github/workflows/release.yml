@@ -44,6 +44,10 @@ jobs:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
       - run: bun run fetch-engine
+      - name: Prepare the shared PDF image corpus
+        run: |
+          cargo fetch --locked --manifest-path product/yampdf/core/Cargo.toml
+          bun run fixtures:images
       - name: Rust core tests
         run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
       - name: Build toolbox image (worker-parity PHP leg)

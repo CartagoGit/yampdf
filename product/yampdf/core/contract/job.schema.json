@@ -23,7 +23,8 @@
 		"outputBytes": 8589934592,
 		"xrefBytes": 24000000,
 		"decodedStreamBytes": 16777216,
-		"estimatedSourceGraphBytes": 134217728
+		"estimatedSourceGraphBytes": 134217728,
+		"transportGraceMs": 5000
 	},
 	"properties": {
 		"contractVersion": { "const": 0 },
@@ -103,6 +104,7 @@
 		"deadlineMs": { "type": "integer", "minimum": 1, "maximum": 600000, "description": "mergeFiles: optional shorter cooperative native deadline." },
 		"inputsBase64": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/definitions/inlinePdf" }, "description": "merge: PDF bytes in source order." },
 		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect: a single PDF supplied as bytes." },
+		"includeMergeMetrics": { "type": "boolean", "default": false, "description": "Include local work and graph estimates in binary merge inspection." },
 		"includeInspection": { "type": "boolean", "default": false, "description": "Binary merge: emit a JSON inspection frame after the PDF frame." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
@@ -127,6 +129,10 @@
 				"not": { "anyOf": [{ "required": ["inputs"] }, { "required": ["inputsBase64"] }, { "required": ["bytesBase64"] }] }
 			},
 			"else": { "not": { "anyOf": [{ "required": ["filePaths"] }, { "required": ["outputPath"] }, { "required": ["deadlineMs"] }] } }
+		},
+		{
+			"if": { "required": ["includeMergeMetrics"] },
+			"then": { "required": ["includeInspection", "inputsBase64"], "properties": { "operation": { "const": "merge" }, "includeInspection": { "const": true } } }
 		},
 		{
 			"if": { "required": ["includeInspection"] },

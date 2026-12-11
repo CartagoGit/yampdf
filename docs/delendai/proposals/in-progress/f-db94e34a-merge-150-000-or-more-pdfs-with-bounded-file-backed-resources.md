@@ -59,6 +59,18 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure."
   - "The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport."
 
+### S4 — Expose ordered atomic local file merge in the five SDKs
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `product/yampdf/bindings/README.md`, `product/yampdf/bindings/dotnet/smoke/Program.cs`, `product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`, `product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `product/yampdf/bindings/go/client.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/go/inline_limits.go`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/job.schema.json`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/package/smoke-install.script.ts`
+- **Gate**: e2e
+- **Decisions**: Keep path and byte APIs stable and add typed mergeFiles methods over the existing worker. Preserve raw caller-relative path semantics by invoking the pure file operation in the caller's working directory. Generate timeout defaults from the neutral contract and verify exact ordered page geometry, no-clobber, and installed consumers.
+- acceptance:
+  - "`bun test product/yampdf/bindings/ts --bail` proves typed path input, ordered atomic output, overwrite refusal and ESM/CommonJS declarations."
+  - "`bun tools/scripts/bindings/test-bindings.script.ts` proves Python and PHP file merge with stable errors and previous bytes preserved."
+  - "`bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge."
+  - "`bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema."
+
 ## acceptance
 
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters.
@@ -67,6 +79,10 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture` runs the seeded 160,000-file benchmark and independent qpdf validation.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure.
 - The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport.
+- `bun test product/yampdf/bindings/ts --bail` proves typed path input, ordered atomic output, overwrite refusal and ESM/CommonJS declarations.
+- `bun tools/scripts/bindings/test-bindings.script.ts` proves Python and PHP file merge with stable errors and previous bytes preserved.
+- `bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge.
+- `bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema.
 
 ## Ledger
 

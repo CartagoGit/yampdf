@@ -6,6 +6,8 @@ engine or an explicit engine_path. No downloads on import.
 from __future__ import annotations
 
 from .inline_pdf_limits_constant import (
+    FILE_MERGE_DEADLINE_MS,
+    FILE_MERGE_TRANSPORT_GRACE_MS,
     MAX_AGGREGATE_DECODED_BYTES,
     MAX_DECODED_PDF_BYTES,
     MAX_INPUTS,
@@ -114,14 +116,14 @@ class YamPdfError(Exception):
 
 
 def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
-         expected: Optional[int] = None) -> list:
+         expected: Optional[int] = None, *, working_directory: Optional[str] = None) -> list:
     env = dict(os.environ)
     if engine_path:
         env["YAMPDF_CHROME"] = engine_path
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
     try:
         r = subprocess.run(
-            _worker_cmd(), input=payload, cwd=str(_WORKING_DIRECTORY),
+            _worker_cmd(), input=payload, cwd=working_directory or str(_WORKING_DIRECTORY),
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=timeout, env=env,
         )
@@ -294,6 +296,25 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
 def merge(inputs: Sequence[str], *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     return _run([{"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}],
                 engine_path, timeout)[0]
+
+
+def merge_files(file_paths: Sequence[str], output_path: str, *, overwrite: bool = False,
+                deadline_ms: int = FILE_MERGE_DEADLINE_MS, timeout: Optional[float] = None) -> str:
+    """Merge ordered regular PDF files into an atomic destination."""
+    if type(deadline_ms) is not int or not 1 <= deadline_ms <= FILE_MERGE_DEADLINE_MS:
+        raise YamPdfError("INVALID_INPUT", "mergeFiles", "deadlineMs is outside the native file merge bounds")
+    if not isinstance(file_paths, Sequence) or isinstance(file_paths, (str, bytes, bytearray)):
+        raise YamPdfError("INVALID_INPUT", "mergeFiles", "filePaths must be an ordered sequence")
+
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "mergeFiles",
+           "filePaths": list(file_paths), "outputPath": output_path,
+           "overwrite": overwrite, "deadlineMs": deadline_ms}
+    seconds = (deadline_ms + FILE_MERGE_TRANSPORT_GRACE_MS) / 1000 if timeout is None else timeout
+    result = _run([job], None, seconds, working_directory=".")[0]
+    path = result.get("path") if isinstance(result, dict) else None
+    if not isinstance(path, str) or not path:
+        raise YamPdfError("IO_ERROR", "mergeFiles", "worker returned no published path")
+    return path
 
 
 def merge_bytes(inputs: Sequence[Union[bytes, bytearray]], *,

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -17,7 +17,7 @@ import {
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -37,46 +37,6 @@ const INTEGRATED_REGRESSION_CASES = [
 	{ id: 'studio-390-progress-nonblank', name: '390 studio progress and nonblank viewer' },
 	{ id: 'viewer-exact-width-scroll-retention', name: 'exact viewer width and scroll retention' },
 ] as const;
-
-interface CdpReply {
-	id?: number;
-	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
-	error?: { message?: string };
-}
-
-class PerformanceCdp {
-	private nextId = 1;
-	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
-
-	constructor(readonly socket: WebSocket) {
-		socket.addEventListener('message', (event) => {
-			const message = JSON.parse(String(event.data)) as CdpReply;
-			if (!message.id) return;
-			const request = this.pending.get(message.id);
-			if (!request) return;
-			this.pending.delete(message.id);
-			clearTimeout(request.timer);
-			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
-			else request.resolve(message.result);
-		});
-	}
-
-	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
-		const id = this.nextId++;
-		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
-			const timer = setTimeout(() => {
-				this.pending.delete(id);
-				reject(new Error(`CDP evaluation timed out after ${timeout} ms`));
-			}, timeout);
-			this.pending.set(id, { resolve, reject, timer });
-			this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
-		});
-		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
-		return result?.result?.value;
-	}
-
-	close(): void { this.socket.close(); }
-}
 
 async function waitFor<T>(
 	read: () => Promise<T | null>,
@@ -100,60 +60,32 @@ async function openPerformanceBrowser(
 	url: string,
 	width = 1440,
 	height = 900,
-): Promise<{ client: PerformanceCdp; process: ReturnType<typeof Bun.spawn>; profile: string }> {
+): Promise<PerformanceBrowser> {
 	if (!existsSync(engine)) {
 		const provision = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180_000 });
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
-	const profile = mkdtempSync(join(root, '.cache/yampdf/performance-browser-'));
-	const startupLog = join(profile, 'headless-shell.stderr');
-	let chrome: ReturnType<typeof Bun.spawn> | undefined;
-	let client: PerformanceCdp | undefined;
-	try {
-		const stderr = openSync(startupLog, 'w');
-		try {
-			chrome = Bun.spawn([
-				engine,
-				'--headless',
-				'--no-sandbox',
-				'--disable-dev-shm-usage',
-				'--remote-debugging-port=0',
-				`--window-size=${width},${height}`,
-				`--user-data-dir=${profile}`,
-				url,
-			], { stdout: 'ignore', stderr });
-		} finally {
-			closeSync(stderr);
-		}
-		const stillRunning = () => {
-			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
-		};
-		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(url)), 30_000, stillRunning);
-		const session = new PerformanceCdp(new WebSocket(target));
-		client = session;
-		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, stillRunning);
-		await waitFor(async () => {
-			const ready = await session.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))", 1_000);
-			return ready === true ? true : null;
-		}, 15_000, stillRunning);
-		return { client: session, process: chrome, profile };
-	} catch (error) {
-		client?.close();
-		chrome?.kill();
-		await chrome?.exited.catch(() => undefined);
-		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
-		rmSync(profile, { recursive: true, force: true });
-		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
-	}
+	return await openOwnedPreviewBrowser({
+		root,
+		enginePath: engine,
+		url,
+		profilePrefix: 'performance-browser-',
+		width,
+		height,
+		defaultEvaluateTimeoutMs: 180_000,
+		evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
+		readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('render'))",
+		readyEvaluationTimeoutMs: 1_000,
+		readyTimeoutMs: 15_000,
+		startupStderr: 'capture',
+		startupError: (error, browserWidth, browserHeight, diagnostic) => `Preview browser startup failed for ${browserWidth}×${browserHeight}: ${error}\n${diagnostic}`,
+	});
 }
 
-type PerformanceBrowser = Awaited<ReturnType<typeof openPerformanceBrowser>>;
+type PerformanceBrowser = OwnedPreviewBrowser;
 
 async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
-	browser.client.close();
-	browser.process.kill();
-	await browser.process.exited.catch(() => undefined);
-	rmSync(browser.profile, { recursive: true, force: true });
+	await browser.close();
 }
 
 const SEMANTIC_BROWSER_HELPERS = `
@@ -745,10 +677,7 @@ async function measurePdfImageFidelity(
 		}, 40_000);
 		return JSON.parse(serialized) as { page: number; width: number; height: number; psnr: number }[];
 	} finally {
-		browser.client.close();
-		browser.process.kill();
-		await browser.process.exited.catch(() => undefined);
-		rmSync(browser.profile, { recursive: true, force: true });
+		await browser.close();
 	}
 }
 
@@ -858,23 +787,30 @@ describe('integrated built-in viewport matrix', () => {
 });
 
 describe('2000-page preview performance truth', () => {
-	test('the report stays visually equivalent below twenty-five percent of its measured baseline', async () => {
+	test('the report template policy preserves fidelity below twenty-five percent of its measured baseline', async () => {
 		server = await createPreviewServer({ port: 0 });
-		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
-			templates: { id: string; html: string; css: string; styleType: 'css' | 'scss' | 'sass' | 'less'; size: string | string[]; mediaArchive: string }[];
-		};
-		const template = archive.templates.find((candidate) => candidate.id === 'report');
-		expect(template).toBeTruthy();
-		const assets = await parseMediaArchive(template!.mediaArchive);
+		const archive = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'));
+		const template = archive.find((candidate) => candidate.id === 'report');
+		if (!template || template.imageOptimization?.mode !== 'lossy') {
+			throw new Error('The report template must declare its image optimization policy');
+		}
+		const imageOptimization = template.imageOptimization;
+		const assets = await parseMediaArchive(template.mediaArchive ?? '');
 		const job = {
 			contractVersion: 0,
 			operation: 'render',
-			html: resolveMediaSourceReferences(template!.html, assets),
-			styles: [{ type: template!.styleType, content: resolveMediaSourceReferences(template!.css, assets) }],
-			size: template!.size,
+			html: resolveMediaSourceReferences(template.html, assets),
+			styles: [{ type: template.styleType, content: resolveMediaSourceReferences(template.css, assets) }],
+			size: template.size,
 		};
 		const headers = { 'content-type': 'application/json', origin: server.url };
-		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(job) });
+		const originalResponse = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers, body: JSON.stringify({ ...job, imageOptimization: { mode: 'none' } }),
+		});
+		expect(originalResponse.status).toBe(200);
+		const original = await originalResponse.arrayBuffer();
+		const optimizedJob = { ...job, imageOptimization };
+		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(optimizedJob) });
 		expect(finalResponse.status).toBe(200);
 		const optimized = Buffer.from(await finalResponse.arrayBuffer());
 		const session = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
@@ -882,6 +818,7 @@ describe('2000-page preview performance truth', () => {
 			info?: { pages: number; boxesMm: { w: number; h: number }[] };
 		};
 		expect(optimized.byteLength).toBeLessThanOrEqual(REPORT_MAX_BYTE_LENGTH);
+		expect(optimized.byteLength).toBeLessThan(original.byteLength);
 		expect(session.info?.pages).toBe(3);
 		expect(session.info?.boxesMm).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
 			w: expect.closeTo(210, 0),
@@ -889,7 +826,7 @@ describe('2000-page preview performance truth', () => {
 		})));
 		expect(session.generation).toMatchObject({
 			byteLength: optimized.byteLength,
-			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+			sourceByteLength: Buffer.byteLength(JSON.stringify(optimizedJob), 'utf8'),
 		});
 		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
 
@@ -900,6 +837,7 @@ describe('2000-page preview performance truth', () => {
 				html: `<main><img src="${asset.dataUrl}" alt="${asset.alias}"></main>`,
 				styles: [{ type: 'css', content: '@page{size:720pt 480pt;margin:0}html,body,main,img{width:720pt;height:480pt;margin:0;display:block}img{object-fit:fill}' }],
 				size: ['720pt', '480pt'],
+				imageOptimization,
 			})),
 			repeatOrder: 'sequential',
 		};
@@ -943,8 +881,9 @@ describe('2000-page preview performance truth', () => {
 		const once = await render(1);
 		const repeated = await render(64);
 		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
-		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
-		expect(dctImageObjects).toHaveLength(1);
+		for (const pdf of [once, repeated]) {
+			expect(pdf.toString('latin1').match(/\/Subtype\s*\/Image\b/g) ?? []).toHaveLength(1);
+		}
 	}, 200_000);
 
 	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
@@ -1230,10 +1169,7 @@ describe('2000-page preview performance truth', () => {
 			expect(String(restored.status)).toMatch(/\s·\s/);
 			expect(restored.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
 		} finally {
-			browser?.client.close();
-			browser?.process.kill();
-			if (browser) await browser.process.exited.catch(() => undefined);
-			if (browser?.profile) rmSync(browser.profile, { recursive: true, force: true });
+			await browser?.close();
 		}
 	}, 200_000);
 });

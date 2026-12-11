@@ -232,3 +232,38 @@ fn earlier_certification_checks_its_own_revision_when_approval_is_appended() {
     assert_eq!(fingerprints.len(), 2);
     assert_ne!(fingerprints[0], fingerprints[1]);
 }
+
+#[cfg(feature = "pdf-signatures")]
+#[test]
+fn discovers_document_signatures_and_reports_exact_current_revision_coverage() {
+    use yampdf::pdf::signature_cms_service::verify_document_signatures;
+    let signed = include_bytes!("fixtures/signatures/dual-signed.pdf");
+    let roots: &[&[u8]] = &[
+        include_bytes!("fixtures/signatures/operator-root.pem"),
+        include_bytes!("fixtures/signatures/product-root.pem"),
+    ];
+    let verification = verify_document_signatures(signed, roots).unwrap();
+    assert_eq!(verification.len(), 2);
+    assert_eq!(
+        verification[0].signed_revision_bytes,
+        include_bytes!("fixtures/signatures/certification.pdf").len()
+    );
+    assert!(!verification[0].covers_current_revision);
+    assert_eq!(verification[1].signed_revision_bytes, signed.len());
+    assert!(verification[1].covers_current_revision);
+    assert!(
+        verification
+            .iter()
+            .all(|report| report.cms.cryptographically_valid
+                && report.cms.trusted_chain == Some(true))
+    );
+    let fingerprints = verification
+        .iter()
+        .map(|report| &report.cms.signer_certificate_fingerprints)
+        .collect::<Vec<_>>();
+    assert_ne!(fingerprints[0], fingerprints[1]);
+    let mathematical = verify_document_signatures(signed, &[]).unwrap();
+    assert!(mathematical
+        .iter()
+        .all(|report| report.cms.cryptographically_valid && report.cms.trusted_chain.is_none()));
+}

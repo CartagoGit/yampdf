@@ -411,6 +411,7 @@ describe('examples gallery', () => {
 			css: '@page{size:100mm 50mm}main{color:#0A1E5E}',
 			styleType: 'css' as const,
 			size: ['100mm', '50mm'] as [string, string],
+			imageOptimization: { mode: 'lossy', qualityPercent: 50 } as const,
 			dataJson: '[{"name":"Ada"}]',
 			projection: 'return { html: `<main>${item.name}</main>` };',
 			projectionRuntime: 'web-ts' as const,
@@ -445,6 +446,7 @@ describe('examples gallery', () => {
 		expect(legacy.repeatOrder).toBeUndefined();
 		expect(legacy.repeatCount).toBeUndefined();
 		expect(legacy.mediaArchive).toBeUndefined();
+		expect(legacy.imageOptimization).toBeUndefined();
 	});
 	test('template names are Unicode- and case-insensitively unique unless overwrite is explicit', () => {
 		const storage = memoryStorage();

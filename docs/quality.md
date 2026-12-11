@@ -130,6 +130,14 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   workflow (owner-gated). The monolithic validate.yml is retired. Structural
   audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
 
+The image-led report template declares its own lossy policy at quality 98.
+The library default remains lossless. On WSL with the pinned Chrome 158
+engine, the report measured 1,055,782 bytes without optimization and 371,990
+bytes with its declared policy, below the 625,000-byte budget. Poppler's
+independent image extraction measured 49.41 dB and 49.10 dB against the
+unoptimized PDF for the two embedded images, both still 720 by 480 pixels.
+The Preview test checks whole-file shrinkage and the same three A4 pages.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
@@ -168,3 +176,28 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   0.3 mm absorbs rounding, NEVER scales content.
 - No benchmark validated as a guarantee; numbers are evidence on the
   described machine (S8-RESULTS).
+
+### In-memory merge and Preview publication
+
+The shared image corpus drives both native graph measurements and real
+browser publication checks. The browser first loaded one verified 62,967-byte
+corpus PDF, then exercised two (the same file twice), eight and thirty-two
+ordered inputs, three samples each. Every export matched the session PDF and
+SHA-256, with the expected page count and a visible first canvas.
+
+| Inputs | Peak client payload | Estimated peak retained graph | Median submit to first published canvas |
+|---:|---:|---:|---:|
+| 2 | 167,936 bytes | 146,980 bytes | 215 ms |
+| 8 | 671,690 bytes | 586,384 bytes | 297 ms |
+| 32 | 2,686,706 bytes | 2,344,000 bytes | 481 ms |
+
+Measured on WSL2 Linux x64 with pinned Chromium 158.0.8127.107, Bun 1.4.3
+and the native release worker. The maximum measured UI heartbeat gap was
+189 ms. The timing starts at submit and excludes previous intake and manually
+repeated selection. Graph values use fixed core accounting weights. Operating
+system RSS and other corpora require separate measurements.
+
+Run `bun tools/scripts/fixtures/image-corpus.script.ts --verify` to regenerate
+the reference files and `bun test apps/preview/tests/merge-performance.spec.ts --bail`
+to repeat the browser measurement. Native boundary accounting uses the exact
+schema limits in `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --lib pdf::pdf_service`.

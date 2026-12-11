@@ -134,3 +134,26 @@ operation can exceed a checkpoint interval. Source graph limits are evaluated
 after each source is parsed. The output is visible only after complete atomic
 publication. In-memory `merge` remains appropriate when the caller needs PDF
 bytes in its response.
+
+### In-memory PDF merge
+
+TypeScript and JavaScript accept `Buffer`, `Uint8Array`, or `ArrayBuffer`
+through `mergeBytes`. Python accepts `bytes` or `bytearray` through
+`merge_bytes`, and PHP takes binary strings through `mergeBytes`. Each
+adapter preserves caller order and sends one bounded `inputsBase64` job to the
+same core. The path-based `merge` API keeps its existing inputs and result.
+Preview reads browser `File` values before it calls the transport.
+
+The neutral schema defines the authoritative decoded, request, page, object
+and graph limits. Invalid inputs return an indexed diagnostic and no PDF.
+With `includeInspection`, the worker follows the PDF frame with a JSON frame
+containing page count, geometry and encryption state. Binary callers can also
+set `includeMergeMetrics` to record decoded document and byte counts, visited
+object IDs, imports, remapped references, request bytes and output bytes on
+that same inspection frame.
+
+Graph diagnostics report the cumulative parsed source estimate, the final
+normalized output estimate, and a conservative retained-graph estimate using
+the same accounting weights as the worker budget. The estimates cover modeled
+graph nodes and indexes. Input, output and request buffer lengths are reported
+separately. Parser scratch space and process RSS require separate measurement.

@@ -9,4 +9,6 @@ final class InlinePdfLimitsConstant
     public const MAX_INPUTS = 64;
     public const MAX_DECODED_PDF_BYTES = 33554432;
     public const MAX_AGGREGATE_DECODED_BYTES = 134217728;
+    public const FILE_MERGE_DEADLINE_MS = 600000;
+    public const FILE_MERGE_TRANSPORT_GRACE_MS = 5000;
 }

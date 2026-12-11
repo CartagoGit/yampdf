@@ -13,6 +13,7 @@
     "renderBatch": "render_batch",
     "repeat": "repeat",
     "merge": "merge",
+    "mergeFiles": "merge_files",
     "split": "split",
     "inspect": "inspect",
     "compose": "compose",

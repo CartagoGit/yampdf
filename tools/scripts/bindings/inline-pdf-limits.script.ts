@@ -7,12 +7,16 @@ const root = join(import.meta.dir, '../../..');
 const product = productPaths(root);
 const schema = JSON.parse(readFileSync(join(product.core, 'contract/job.schema.json'), 'utf8'));
 const limits = schema['x-yampdf-inline-pdf-limits'];
+const fileMergeSettings = [
+	['FILE_MERGE_DEADLINE_MS', schema.properties.deadlineMs.maximum],
+	['FILE_MERGE_TRANSPORT_GRACE_MS', schema['x-yampdf-file-merge-limits'].transportGraceMs],
+] as const;
 const settings = [
 	['MAX_INPUTS', schema.properties.inputsBase64.maxItems],
 	['MAX_DECODED_PDF_BYTES', limits.decodedPdfBytes],
 	['MAX_AGGREGATE_DECODED_BYTES', limits.aggregateDecodedBytes],
 ] as const;
-if (settings.some(([, value]) => !Number.isSafeInteger(value) || value <= 0)) {
+if ([...settings, ...fileMergeSettings].some(([, value]) => !Number.isSafeInteger(value) || value <= 0)) {
 	throw new Error('Invalid inline PDF limits in the neutral job schema');
 }
 
@@ -31,6 +35,8 @@ const workerSettings = [
 	['maxPdfBytes', 'MaxPdfBytes', maxPdfBytes],
 	['maxMergeBytes', 'MaxAggregateBytes', maxAggregateBytes],
 	['maxRequestBytes', 'MaxRequestBytes', maxRequestBytes],
+	['fileMergeDeadlineMs', 'FileMergeDeadlineMs', fileMergeSettings[0][1]],
+	['fileMergeTransportGraceMs', 'FileMergeTransportGraceMs', fileMergeSettings[1][1]],
 ] as const;
 
 const goNameWidth = Math.max(...workerSettings.map(([name]) => name.length));
@@ -38,12 +44,12 @@ const source = 'Generated from the neutral job schema by inline-pdf-limits.scrip
 const outputs: Array<readonly [string, string]> = [
 	[join(product.bindings.python, 'src/yampdf/inline_pdf_limits_constant.py'),
 		`"""Necessity: standalone Python SDK limits. ${source}"""\n\n`
-		+ settings.map(([key, value]) => `${key} = ${value}\n`).join('')],
+		+ [...settings, ...fileMergeSettings].map(([key, value]) => `${key} = ${value}\n`).join('')],
 	[join(product.bindings.php, 'src/InlinePdfLimitsConstant.php'),
 		`<?php\ndeclare(strict_types=1);\n\nnamespace YamPdf;\n\n`
 		+ `/** Necessity: standalone PHP SDK limits. ${source} */\n`
 		+ 'final class InlinePdfLimitsConstant\n{\n'
-		+ settings.map(([key, value]) => `    public const ${key} = ${value};\n`).join('')
+		+ [...settings, ...fileMergeSettings].map(([key, value]) => `    public const ${key} = ${value};\n`).join('')
 		+ '}\n'],
 ];
 if (product.bindings.go) {

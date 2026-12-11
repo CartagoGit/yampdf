@@ -1,3 +1,4 @@
+import type { ImageOptimizationPolicy } from './image-optimization.model.ts';
 import {
 	createNeutralPublicationIdentity,
 	createTemplatePublicationIdentity,
@@ -28,6 +29,7 @@ export interface TemplateRecord {
 	css: string;
 	styleType?: StyleLanguage;
 	size: string | [string, string];
+	imageOptimization?: ImageOptimizationPolicy;
 	dataJson?: string;
 	projection?: string;
 	projectionRuntime?: TemplateProjectionRuntime;

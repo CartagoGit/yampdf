@@ -15,6 +15,13 @@ The preview's TypeScript/JavaScript/PHP/Python/C examples are generated from one
 
 Browser TS/JS projections run in the page. Server TS/JS/PHP/Python projections run only after an explicit user action, through the optional loopback preview endpoint, with bounded temporary processes and the real language binding. C is job-only. Until a server projection has run, the SDK panel cannot represent it as a newly resolved job.
 
+The Options panel stores the image optimization policy with the document.
+Choose None to keep the renderer output, Lossless to share equivalent images,
+or Lossy to select a JPEG quality from 1 to 100. Quality 100 still allows
+pixel changes. Preview includes the selected policy in the exact rendered job
+and in the Summary after a successful publication. Older templates without
+an image option open with the library default of Lossless.
+
 ## Precision
 Authoritative view: the actually generated PDF, not approximate HTML. PDF.js candidate. Rulers computed from PDF boxes/rotation/scale/UserUnit; units mm/cm/pt/in. Zoom does not alter the document. 100 mm on the monitor is not required to physically measure 100 mm; the ruler and PDF geometry must correspond. Actual-size printing on suitable paper; the printer may modify scale. Internal element measurement only when reliable geometry and traceability are available, do not infer from computed CSS. Partial preview of a batch marked provisional. Regeneration with debounce/cancellation and engine version fixed during the session.
 
@@ -29,3 +36,17 @@ rendering without requiring a hard reload.
 
 ## Security and scope
 Editable files explicitly allowed within authorized roots, check paths and symlinks, atomic write and conflict; do not write unselected files. Arbitrary code execution only under explicit authorization: it may have the user's permissions, do not claim a universal sandbox. If a local UI server is used, bind loopback, origin/CSRF validation, bounded process groups, no remote access; stop on close. The loopback server is optional developer tooling, never a daemon required by YamPdf imports or calls. Tauri alternative only after checking distribution cost and security. Prioritize the inspector before a multi-language playground. If it does not add enough value, keep examples and an external PDF viewer.
+
+## Local merge and exact publication
+
+The PDF viewer accepts ordered local PDF files through its merge dialog.
+Reordering and duplicating inputs update the ordered list. A successful merge
+commits one PDF and its page metadata to the viewer session, while the
+document editor and its generated summaries keep their own state. The browser
+downloads the PDF from its acknowledged publication and reuses the same bytes
+for the visible result and export.
+
+The shared-corpus browser benchmark records request payload, stage timings,
+worker graph estimates and UI heartbeat gaps. It verifies the first canvas
+and compares the exported Blob with the exact bytes and SHA-256 served by the
+session. Run it with `bun test apps/preview/tests/merge-performance.spec.ts --bail`.

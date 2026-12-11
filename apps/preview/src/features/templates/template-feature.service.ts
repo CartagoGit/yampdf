@@ -21,6 +21,7 @@ import { createNeutralPublicationIdentity, type PublicationIdentity } from '../.
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, templateManagerEntries } from '../../client/template-manager.ui.ts';
 import { mediaArchivePreviewUrl, parseMediaArchive } from '../../client/media.ui.ts';
 import type { PageSize } from '../../client/page-size.ui.ts';
+import type { ImageOptimizationPolicy } from '../../client/image-optimization.model.ts';
 import { migrateRepeatState, type DocumentStatePatch, type DocumentStateStore } from '../../client/document-state.model.ts';
 import type { DataFeatureService } from '../data/data-feature.service.ts';
 
@@ -41,6 +42,7 @@ export interface TemplateFeatureDependencies {
 	readonly markPreviewDirty: () => void;
 	readonly cancelPendingFinalRender: () => void;
 	readonly applyPageSize: (value: PageSize) => void;
+	readonly applyImageOptimization: (policy?: ImageOptimizationPolicy) => void;
 	readonly sizeValue: () => PageSize | null;
 	readonly renderTemplateIdentity: () => void;
 	readonly setExpectedPublicationIdentity: (identity: PublicationIdentity) => void;
@@ -188,6 +190,7 @@ export class TemplateFeatureService {
 		this.css.value = formattedCss;
 		this.styleType.value = styleLanguage;
 		this.dependencies.applyPageSize(example.size);
+		this.dependencies.applyImageOptimization(example.imageOptimization);
 		if (typeof example.dataJson === 'string') this.repeatData.value = example.dataJson;
 		if (typeof example.projection === 'string') this.repeatProjection.value = example.projection;
 		if (example.projectionRuntime) this.projectionRuntime.value = example.projectionRuntime;
@@ -422,6 +425,7 @@ export class TemplateFeatureService {
 			css: entry.record.css,
 			styleType: entry.record.styleType ?? 'css',
 			size: entry.record.size,
+			imageOptimization: entry.record.imageOptimization,
 			dataJson: entry.record.dataJson ?? this.actualSnapshot.dataJson ?? '[]',
 			projection: entry.record.projection ?? this.actualSnapshot.projection ?? '',
 			projectionRuntime: entry.record.projectionRuntime ?? this.actualSnapshot.projectionRuntime ?? 'web-ts',
@@ -465,6 +469,7 @@ export class TemplateFeatureService {
 			repeatOrder: this.repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 			repeatCount: Math.max(1, Math.floor(Number(this.repeatCount.value) || 1)),
 			mediaArchive: this.dependencies.dataFeature.mediaArchive,
+			imageOptimization: this.dependencies.documentStatePatch().imageOptimization,
 		};
 		this.selectedId = ACTUAL_TEMPLATE_ID;
 		this.transferStatus.textContent = '';
