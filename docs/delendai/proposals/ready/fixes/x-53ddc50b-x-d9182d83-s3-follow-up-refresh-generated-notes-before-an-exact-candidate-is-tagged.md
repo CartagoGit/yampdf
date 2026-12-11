@@ -34,16 +34,19 @@ A proposal in review never returns to work: x-d9182d83 S3 is delegated here (fol
 
 ### S1 — Refresh generated notes before an exact candidate is tagged
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `new:tools/scripts/release/engine/changelog-block.helper.ts`
+- **Files**: `tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
-  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases. — proven by tools/scripts/release/engine/tests/project-changelog.spec.ts, tools/scripts/release/engine/tests/engine.spec.ts"
-  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent. — proven by tools/scripts/release/engine/tests/project-changelog.spec.ts, tools/scripts/release/engine/tests/engine.spec.ts"
-  - "`bun run validate` confirms versions, compatibility and publication records remain consistent. — proven by tools/scripts/release/engine/tests/project-changelog.spec.ts, tools/scripts/release/engine/tests/engine.spec.ts"
+  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases."
+  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent."
+  - "`bun run validate` confirms versions, compatibility and publication records remain consistent."
 
 ## acceptance
 
 - `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases.
 - `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent.
+- `bun run validate` confirms versions, compatibility and publication records remain consistent.
+- `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases.
+- `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent.
 - `bun run validate` confirms versions, compatibility and publication records remain consistent.
