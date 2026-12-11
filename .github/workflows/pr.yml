@@ -199,12 +199,14 @@ jobs:
         with:
           bun-version: 1.4.3
       - name: Certify the selected surfaces
+        id: certification
         env:
           YAMPDF_BASES: ${{ needs.changes.outputs.bases }}
           YAMPDF_JOB_RESULTS: ${{ toJSON(needs) }}
           YAMPDF_CERTIFICATION_FILE: ${{ runner.temp }}/yampdf-certification.json
         run: bun tools/scripts/ci/certification.script.ts finish
       - uses: actions/upload-artifact@v7
+        if: always() && steps.certification.outputs.audit_upload == 'true'
         with:
           name: yampdf-certification-v1-${{ github.run_attempt }}
           path: ${{ runner.temp }}/yampdf-certification.json
