@@ -2,7 +2,7 @@
 id: x-4fd388ab
 title: "Cancel an in-flight Preview merge without replacing the displayed PDF"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -38,6 +38,8 @@ Latest audit Y06 was confirmed: the bounded upload is asynchronous, but the subs
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts apps/preview/tests/merge-session.spec.ts --bail` verifies real worker metrics and merge order, active worker cancellation and reaping, no stale publication, and the unchanged previous generation bytes."
   - "`bun run typecheck` and `bun run validate` exit 0 in the exact implementation worktree."
 - criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @4b3620f
+- ledger: {"activeMs":289334,"agent":"gpt-6.2-sol","at":"2026-12-11T20:53:50.334Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-4fd388ab-S1/cancel-preview-merge-without-stale-publish","wallMs":2178334}
+- shipped-in: `c37074735f98`
 
 ## acceptance
 
