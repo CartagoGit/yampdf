@@ -2,7 +2,7 @@
 id: r-9c34774f
 title: "r-29021364 S5 follow-up: Adapt viewer raster work and release prior PDF ownership"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -34,7 +34,7 @@ A proposal in review never returns to work: r-29021364 S5 is delegated here (fol
 - global_gate: none
 
 ### S1 — Adapt viewer raster work and release prior PDF ownership
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/reader.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: none
