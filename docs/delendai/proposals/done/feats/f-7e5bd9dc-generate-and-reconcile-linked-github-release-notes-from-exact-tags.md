@@ -2,7 +2,7 @@
 id: f-7e5bd9dc
 title: "Generate and reconcile linked GitHub release notes from exact tags"
 kind: feat
-status: review
+status: done
 type: proposal
 track: releases
 date: 2026-12-11
@@ -29,7 +29,7 @@ The audited origin contains 85 annotated tags with title-only messages and zero 
 - global_gate: none
 
 ### S1 — Reuse the exact release matrix and changelogs for tag annotation and GitHub Releases
-- **Status**: pending
+- **Status**: done
 - **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/packaging.md`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `new:tools/scripts/release/engine/release-notes.service.ts`, `new:tools/scripts/release/engine/publish.script.ts`, `new:tools/scripts/release/engine/release-publication.service.ts`, `new:tools/scripts/release/engine/tests/release-notes.spec.ts`, `new:tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/changelog-section.service.ts`
 - **Gate**: e2e
 - **Decisions**: Derive release bodies from tagged Git trees, the component registry and the recorded exact version matrix. Link project and component releases bidirectionally and link fixed-revision changelogs. Treat historical missing component headings with an exact conservative Git-derived fallback. Publish metadata only after the remote tags peel to verified main history. Reconcile nonempty/missing/empty release entries idempotently; new release metadata never moves a tag.
