@@ -284,7 +284,7 @@ function finish(runner: CommandRunner, requestedVersion: string): void {
 	// The tag command is the single entry point for exact final certification.
 	invoke(runner, 'bun', ['tools/scripts/release/engine/tag.script.ts', `--revision=${mainSha}`,
 		`--candidate=${candidateSha}`, `--pr=${pr.number}`, `--version=${requestedVersion}`]);
-	console.log(`Tagged v${requestedVersion} on validated main commit ${mainSha}.`);
+	console.log(`Tagged v${requestedVersion} and published its GitHub release notes on validated main commit ${mainSha}.`);
 	console.log('No certified release-follow route is configured. Reconcile main into develop in a separate certified Delendai work unit, then record the tag there with the Release Engine.');
 	console.log('No registry or binary publication was performed.');
 }
@@ -293,7 +293,11 @@ export function runRelease(args: readonly string[], runner: CommandRunner = syst
 	const [command, version] = args;
 	if (command === 'open' && args.length <= 2) return open(runner, version);
 	if (command === 'finish' && version && args.length === 2) return finish(runner, version);
-	throw new Error('usage: release.script.ts open [engine-version] | finish <engine-version>');
+	if (command === 'reconcile' && args.slice(1).every((arg) => arg === '--apply' || arg === '--json')) {
+		console.log(invoke(runner, 'bun', ['tools/scripts/release/engine/publish.script.ts', '--all', ...args.slice(1)]));
+		return;
+	}
+	throw new Error('usage: release.script.ts open [engine-version] | finish <engine-version> | reconcile [--apply] [--json]');
 }
 
 if (import.meta.main) {
