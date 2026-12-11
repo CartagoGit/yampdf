@@ -174,6 +174,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the same shared corpus bytes produce identical ordered page count, boxes, resources and visual-identity metadata through TypeScript, Python, PHP, path merge and byte merge with no temp-file fallback."
   - "`bun test apps/preview/tests/merge-performance.spec.ts --bail` exits 0 and records end-to-end p50 duration, peak client payload, peak retained bytes and peak estimated merge-graph bytes for one unique shared PDF repeated to reach the Preview minimum, then 8 and 32 shared-corpus inputs plus near-cap synthetic counters, with every measurement below the S2 finite limits, /api/merge bytes equal to the final PDF, no temp file, and the first canvas nonblank without a frozen UI."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test product/yampdf/bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0."
+- shipped-in: `ea45a362d18b`
 
 ## dependency graph
 
