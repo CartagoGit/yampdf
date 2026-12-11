@@ -37,6 +37,7 @@ The Java worker SDK and merge example are in the shared catalog, but the Preview
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'merge dialog orders PDF inputs' --bail` proves Go, .NET and Java are selectable, Java stays out of the projection runtime picker, its generated code copies exactly, its Spanish setup mentions the offline JARs, and duplicate input names keep stable generated names."
   - "`javac --release 17 -Xlint:all -Werror` compiles the generated Example.java against the extracted SDK JARs, and running the compiled sample without network access preserves the ordered page boxes for filenames containing quotes and Unicode."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @64021a4
 
 ## acceptance
 
