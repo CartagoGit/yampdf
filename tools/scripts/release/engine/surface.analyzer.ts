@@ -108,27 +108,19 @@ export function tsSymbols(src: string): ApiSymbol[] {
 		const sig = normalizeSource(tail.split(/\nexport\s/)[0]!.slice(0, 220));
 		out.push({ name: `${kind}:${name}`, signature: sig, deprecated: /@deprecated/.test(tail.slice(0, 220)) });
 	}
-	// Re-exports are part of the published surface too:
-	//   export { version, type YamPdfVersion } from './version.service.ts';
-	//   export { a, b };
-	// Without them a binding that only re-exports its API would look empty.
-	const reExport = /export\s*(?:type\s*)?\{([^}]*)\}(?:\s*from\s*'[^']*')?/g;
-	while ((m = reExport.exec(src)) !== null) {
-		const tail = src.slice(m.index, m.index + 400);
-		for (const raw of (m[1] ?? '').split(',')) {
-			const piece = raw.trim().replace(/^type\s+/, '');
-			if (!piece) continue;
-			const alias = /\bas\s+([A-Za-z0-9_$]+)$/.exec(piece);
-			const name = alias ? alias[1]! : piece;
-			const kind = /^[A-Z]/.test(name) ? 'type' : 'value';
-			// A re-export is the SAME symbol as the declaration elsewhere:
-			// it must not be counted twice (a false "added" on every plan).
-			// Its signature is the RE-EXPORT STATEMENT ITSELF, never the
-			// text that follows it: capturing the surroundings would make an
-			// unchanged re-export look "changed" whenever a neighbouring
-			// export moved — a false breaking release.
-			const statement = normalizeSource(src.slice(m.index, m.index + m[0].length));
-			out.push({ name: `${kind}:${name}`, signature: statement, deprecated: false, reExport: true });
+	// Compare each named export independently of its siblings.
+	for (const node of sourceFile.statements) {
+		if (!ts.isExportDeclaration(node) || !node.exportClause || !ts.isNamedExports(node.exportClause)) continue;
+		const source = node.moduleSpecifier && ts.isStringLiteral(node.moduleSpecifier)
+			? ` from ${JSON.stringify(node.moduleSpecifier.text)}`
+			: '';
+		for (const specifier of node.exportClause.elements) {
+			const name = specifier.name.text;
+			const binding = specifier.propertyName?.text ?? name;
+			const typeOnly = node.isTypeOnly || specifier.isTypeOnly;
+			const kind = typeOnly || /^[A-Z]/.test(name) ? 'type' : 'value';
+			const signature = `${typeOnly ? 'type' : 'value'} ${binding} as ${name}${source}`;
+			out.push({ name: `${kind}:${name}`, signature, deprecated: false, reExport: true });
 		}
 	}
 	return out;
