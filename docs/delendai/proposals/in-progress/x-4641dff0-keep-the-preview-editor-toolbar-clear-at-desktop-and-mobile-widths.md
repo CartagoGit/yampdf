@@ -37,6 +37,8 @@ A real 1440 pixel render with the current stylesheet shows an editor icon at x28
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies pairwise separation and bounds of the actual rendered controls at 1440, 1280 and 390 CSS pixels in English and Spanish, with unchanged operation and template values and keyboard tab navigation."
   - "`bun test apps/preview/tests/design.spec.ts -t "editor heading, controls, tabs, and render" --bail` fails on the previous stylesheet with measured overlap and passes after the fix."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @48c33a6
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @48c33a6
 
 ## acceptance
 
