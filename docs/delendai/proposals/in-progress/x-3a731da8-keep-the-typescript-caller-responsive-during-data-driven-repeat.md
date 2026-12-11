@@ -38,6 +38,7 @@ Host callbacks are awaited sequentially today, but the final synchronous renderB
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --bail` proves timers continue during a benign delayed worker response, callbacks arrive in order, and timeout returns a stable diagnostic."
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves pinned Node 18 ESM and CommonJS package loading, callback order, and responsive data-driven repeat with existing synchronous entry points."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @81bed00
 
 ## acceptance
 
