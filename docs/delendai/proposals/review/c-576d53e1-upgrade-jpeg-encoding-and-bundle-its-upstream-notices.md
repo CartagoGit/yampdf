@@ -2,7 +2,7 @@
 id: c-576d53e1
 title: "Upgrade JPEG encoding and bundle its upstream notices"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: security
 date: 2026-12-11
@@ -38,6 +38,8 @@ The Rust toolchain accepts jpeg-encoder 0.7.1. The repository's six binary merge
   - "`cargo test --locked --manifest-path core/Cargo.toml --test render_image_dedup_spec --test merge_binary_spec` exits 0 and checks decoded quality and lossless/parity paths."
   - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0."
   - "`bun run package` and `bun run smoke` exit 0 and the slim archive includes the exact encoder version, SPDX expression and all upstream notice files in SHA256SUMS."
+- ledger: {"activeMs":37731,"agent":"gpt-6.2-sol","at":"2026-12-11T00:43:21.731Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-576d53e1-S1/jpeg-encoder-notices","wallMs":37731}
+- shipped-in: `1955086a49fe`
 
 ## acceptance
 
