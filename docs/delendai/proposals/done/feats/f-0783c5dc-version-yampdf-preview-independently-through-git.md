@@ -2,7 +2,7 @@
 id: f-0783c5dc
 title: "Version YamPdf Preview independently through Git"
 kind: feat
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-11
@@ -29,7 +29,7 @@ Preview is a user-facing product surface with its own validation. Its improvemen
 - global_gate: none
 
 ### S1 — Certify Preview releases from the shared registry and ledger
-- **Status**: pending
+- **Status**: done
 - **Files**: `releases/compatibility.json`, `releases/components.json`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: Give versioned Git products a tag prefix without enabling registry publication. Manifestless versions come from the existing release ledger. Reuse component fingerprints, exact tag validation, compatibility generation and component changelog writing. Include release-relevant Preview commits in its own notes.
