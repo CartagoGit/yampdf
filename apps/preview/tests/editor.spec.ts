@@ -12,6 +12,7 @@ import { buildSdkSourceSet } from '../src/client/sdk-source.registry.ts';
 import { formatHtml, formatCss, formatStyle } from '../src/client/format.ui.ts';
 import { pageSizeControlState, resolvePageSize } from '../src/client/page-size.ui.ts';
 import { compilePreviewStyle } from '../src/client/style-compiler.ui.ts';
+import { STRINGS } from '../src/client/i18n.ui.ts';
 import { mediaArchivePreviewUrl, parseMediaArchive, resolveMediaSourceReferences, type MediaAsset } from '../src/client/media.ui.ts';
 import { readPreviewStyleEntry } from './view-source.helper.ts';
 
@@ -23,6 +24,25 @@ function memoryStorage(): StorageAdapter & { dump(): Map<string, string> } {
 const appBootstrap = readFileSync(join(import.meta.dir, '../src/client/app.ui.tsx'), 'utf8');
 const studioController = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
 const previewCommand = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
+
+describe('authoring workflow labels', () => {
+	test('distinguishes a starting template, template library, capability fields, and final render in both languages', () => {
+		expect(STRINGS.templateSelectorLabel).toEqual({ en: 'Starting template', es: 'Plantilla inicial' });
+		expect(STRINGS.editorTabTemplates).toEqual({ en: 'Library', es: 'Biblioteca' });
+		expect(STRINGS.templateLibraryTabLabel).toEqual({ en: 'Template library', es: 'Biblioteca de plantillas' });
+		expect(STRINGS.operationInputReference).toEqual({ en: 'Fields', es: 'Campos' });
+		expect(STRINGS.operationInputReferenceTitle).toEqual({
+			en: 'Operation capability fields and defaults. Edit document data in the Data tab.',
+			es: 'Campos y valores predeterminados de la operación. Edita los datos del documento en la pestaña Datos.',
+		});
+		expect(STRINGS.renderBtn).toEqual({ en: 'Render final PDF', es: 'Generar PDF final' });
+		const editor = readFileSync(join(import.meta.dir, '../src/client/components/editor.component.tsx'), 'utf8');
+		const operation = readFileSync(join(import.meta.dir, '../src/client/operation-workspace.ui.ts'), 'utf8');
+		expect(editor).toContain('data-i18n="editorTabTemplates" data-i18n-title="templateLibraryTabLabel" data-i18n-aria-label="templateLibraryTabLabel"');
+		expect(editor).toContain('data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn"');
+		expect(operation).toContain("'data-i18n-title': 'operationInputReferenceTitle'");
+	});
+});
 
 describe('Preact application ownership', () => {
 	test('app entrypoint is a thin bootstrap and feature owners are checked in separately', () => {
