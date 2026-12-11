@@ -9,6 +9,14 @@ export function TemplateLibraryWorkspace() {
 				<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="manageTemplates" title="Manage templates" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="manageTemplates">Manage templates</span></button>
 			</div>
 			<div id="templateOperationGroups" className="template-operations" aria-label="Operation groups" />
+			<div className="template-library__search">
+				<label htmlFor="templateQuickSearch" data-i18n="templateSearch">Search templates</label>
+				<div className="template-library__search-controls">
+					<input id="templateQuickSearch" type="search" aria-controls="templateQuickList" />
+					<button id="templateQuickSearchClear" className="ghost" data-i18n="templateSearchClear" type="button" disabled>Clear</button>
+				</div>
+			</div>
+			<p id="templateQuickEmpty" className="template-library__empty" role="status" aria-live="polite" data-i18n="templateSearchEmpty" hidden>No templates match your search.</p>
 			<div id="templateQuickList" className="template-quick-list template-library__list" role="list" aria-labelledby="templateLibraryHeading" />
 		</section>
 	);
