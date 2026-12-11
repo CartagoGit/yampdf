@@ -104,6 +104,9 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "CSS hot reload preserves repeat preset identity" --timeout 60000 --bail` retains exact data and callback values, the selected identity while the selector is hidden, and the legacy custom state."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/template-operation.spec.ts @beed173
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @beed173
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
