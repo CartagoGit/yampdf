@@ -2,7 +2,7 @@
 id: x-62581bec
 title: "Keep keyboard focus on the PDF being reordered in Preview"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ A real 390-pixel browser interaction moved the PDF as requested, but the now-dis
 - global_gate: none
 
 ### S1 — Preserve the active reorder control or move focus to its enabled partner
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
