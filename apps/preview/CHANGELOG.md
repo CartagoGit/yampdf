@@ -17,6 +17,10 @@ nothing here is typed by hand.
 - Derive SDK examples and options from capabilities
 - Sort merge inputs and show their output pages
 
+### Fixed
+
+- Let the template selector fit the desktop toolbar
+
 ## 0.2.1 - 2026-12-11
 
 ### Compatibility
