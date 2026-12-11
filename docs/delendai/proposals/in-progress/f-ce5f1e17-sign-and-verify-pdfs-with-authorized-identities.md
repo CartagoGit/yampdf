@@ -48,23 +48,49 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics."
 
-### S3 — Expose signed-document operations through the same worker and SDK contracts
+### S3 — Verify each signature and its exact revision in a finalized PDF
 - **Status**: pending
-- **DependsOn**: [S2]
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/core/tests/pdf_signature_worker_spec.rs`
+- **DependsOn**: [S2, S1]
+- **Files**: `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/tests/pdf_signature_spec.rs`
 - **Gate**: e2e
-- **Decisions**: Keep private keys behind the approved native signer boundary. Adapt existing structured worker requests and SDK errors to signature inspection and explicit signing of an authorized finalized PDF. Track which revision was signed, which signer was verified, and which change permissions apply. Provide reference examples for an operator signer and a separately configured YamPdf signer without exporting private keys or selecting a trust anchor implicitly.
+- **Decisions**: Use the existing bounded ByteRange and CMS trust verification path for every signature present. Report cryptographic validity, chain trust, distinct signer identity and exact coverage separately, ordered by revision. Require caller-provided roots for trust. Keep native verification separately testable before worker and SDK exposure.
 - acceptance:
-  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration."
-  - "`bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` exits 0 and preserves portable bounds and unsigned or malformed document classification."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` exits 0 and reports exact current and earlier revision coverage, explicit caller trust and ordered signers for certificate and approval fixtures."
+
+### S4 — Expose optional signature verification through the worker and typed SDKs
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_capabilities_spec.rs`, `new:product/yampdf/core/tests/worker_signature_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/functions.php`
+- **Gate**: e2e
+- **Decisions**: Use the portable worker framing and advertise actual runtime feature availability. Accept bounded local path or inline bytes and only explicit caller trust roots. Reuse the native verification reports and stable errors without introducing key handling. Keep unsupported default worker behavior visible to callers and capability consumers.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_signature_spec` proves the default worker advertises the unavailable optional feature and returns a stable error."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signature_spec` proves verification parity for file and bytes, exact signed coverage, explicit caller trust and finite request fields."
+  - "`bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP."
+
+### S5 — Route certification and approval through explicitly configured local signers
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/pdf/pdf_signer.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/src/bin/yampdf_worker/main.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/core/tests/worker_signing_spec.rs`, `product/yampdf/bindings/README.md`
+- **Gate**: e2e
+- **Decisions**: Use operator-configured local signer aliases validated once by the trusted application. A signing request supplies the chosen authorized alias and finalized source, never private key material, signer configuration paths, arbitrary commands or implicit trust anchors. Reuse the native certification and approval boundary, exact incremental revisions and atomic optional output. Report capabilities only for authorized configured workers. Verify operator and distinct YamPdf approval with synthetic signers before any publication.
+- acceptance:
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves that unconfigured or unauthorized aliases cannot sign, that keys stay behind the configured local signer, and that certification followed by distinct approval verifies against the exact earlier and later revisions."
+  - "`bun run test:worker` verifies typed signer invocation, stable worker errors and compatibility with existing unsigned operations."
 
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics.
-- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
-- `bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` exits 0 and preserves portable bounds and unsigned or malformed document classification.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` exits 0 and reports exact current and earlier revision coverage, explicit caller trust and ordered signers for certificate and approval fixtures.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_signature_spec` proves the default worker advertises the unavailable optional feature and returns a stable error.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signature_spec` proves verification parity for file and bytes, exact signed coverage, explicit caller trust and finite request fields.
+- `bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves that unconfigured or unauthorized aliases cannot sign, that keys stay behind the configured local signer, and that certification followed by distinct approval verifies against the exact earlier and later revisions.
+- `bun run test:worker` verifies typed signer invocation, stable worker errors and compatibility with existing unsigned operations.
 
 ## Ledger
 
