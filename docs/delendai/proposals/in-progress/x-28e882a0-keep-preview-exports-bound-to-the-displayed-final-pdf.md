@@ -39,6 +39,8 @@ A live Chromium check with a held commit response proves the server can advance 
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` exits 0, including the deferred commit response regression, exact PDF equality for Open and Download, and reloading the current server publication."
   - "`bun test apps/preview/tests/preview.spec.ts --timeout 120000` exits 0 and checks the initial disabled controls."
   - "`bun run validate` exits 0."
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @4c6661e
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @4c6661e
 
 ## acceptance
 
