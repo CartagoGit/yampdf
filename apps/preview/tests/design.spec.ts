@@ -1864,6 +1864,12 @@ describe('browser acceptance at 1440px and 390px', () => {
 						tabs: rect(tabs),
 						render: rect(document.getElementById('render')),
 					};
+					const tabItems = [...tabs.querySelectorAll('[role="tab"]')];
+					const tabsFit = tabItems.length === 6 && tabItems.every((tab) => {
+						const tabBox = rect(tab);
+						return tabBox.left >= boxes.tabs.left - 1 && tabBox.right <= boxes.tabs.right + 1
+							&& tabBox.top >= boxes.tabs.top - 1 && tabBox.bottom <= boxes.tabs.bottom + 1;
+					});
 					const separated = (left, right) => left.right <= right.left + 1 || right.right <= left.left + 1
 						|| left.bottom <= right.top + 1 || right.bottom <= left.top + 1;
 					const names = Object.keys(boxes);
@@ -1872,9 +1878,13 @@ describe('browser acceptance at 1440px and 390px', () => {
 					const inToolbar = Object.values(boxes).every((box) => box.width > 0 && box.height > 0
 						&& box.left >= toolbar.left - 1 && box.right <= toolbar.right + 1
 						&& box.top >= toolbar.top - 1 && box.bottom <= toolbar.bottom + 1);
-					return { boxes, pairwiseSeparate, inToolbar };
+					const operationValue = operationControl.querySelector('.dd-value');
+					const operationControlReadable = operationValue !== null && operationValue.clientWidth > 0
+						&& operationValue.scrollWidth <= operationValue.clientWidth + 1;
+					return { boxes, pairwiseSeparate, inToolbar, tabsFit, operationControlReadable };
 				})()`) as { pairwiseSeparate: boolean; inToolbar: boolean } | null, 5000);
 				expect(layout).toMatchObject({ pairwiseSeparate: true, inToolbar: true });
+				if (width <= 640) expect(layout).toMatchObject({ tabsFit: true, operationControlReadable: true });
 				const selection = await browser!.evaluate(selectionExpression);
 				expect(selection).toEqual(initialSelection);
 				states.push({ width, language, layout: layout! });
