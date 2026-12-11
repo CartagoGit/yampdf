@@ -471,18 +471,24 @@ fn finalize_signature<S: ExternalCmsSigner + ?Sized>(
         return Err(invalid("incremental signing changed the predecessor bytes"));
     }
     let mut output = prepared.bytes;
-    let doc = Document::load_mem(&output)
-        .map_err(|_| invalid("signature placeholder revision cannot be parsed"))?;
-    let offset = match doc.reference_table.get(prepared.signature_id.0) {
-        Some(XrefEntry::Normal { offset, generation })
-            if *generation == prepared.signature_id.1 =>
-        {
-            usize::try_from(*offset).map_err(|_| invalid("signature object offset is invalid"))?
-        }
-        _ => {
-            return Err(invalid(
-                "signature object has no direct cross-reference entry",
-            ))
+    let offset = {
+        // The provisional parse is used only to validate and locate this
+        // revision's signature object. Release its full object graph before
+        // parsing the patched revision below for final ByteRange/CMS checks.
+        let doc = Document::load_mem(&output)
+            .map_err(|_| invalid("signature placeholder revision cannot be parsed"))?;
+        match doc.reference_table.get(prepared.signature_id.0) {
+            Some(XrefEntry::Normal { offset, generation })
+                if *generation == prepared.signature_id.1 =>
+            {
+                usize::try_from(*offset)
+                    .map_err(|_| invalid("signature object offset is invalid"))?
+            }
+            _ => {
+                return Err(invalid(
+                    "signature object has no direct cross-reference entry",
+                ))
+            }
         }
     };
     let object_end = output

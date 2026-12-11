@@ -11,7 +11,13 @@ import {
 	type StyleLanguage,
 	type TemplateRecord,
 } from './template-manager.ui.ts';
-import { BUILTIN_TEMPLATE_EXAMPLES, resolveBuiltinTemplateId } from './template-gallery.registry.ts';
+import {
+	BUILTIN_TEMPLATE_EXAMPLES,
+	isTemplateArchiveVersion,
+	resolveBuiltinTemplateId,
+	TEMPLATE_ARCHIVE_FORMAT,
+	TEMPLATE_ARCHIVE_VERSION,
+} from './template-gallery.registry.ts';
 import { parseImageOptimization } from './image-optimization.model.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
 import { createTemplatePublicationIdentity, type PublicationIdentity } from './publication-identity.model.ts';
@@ -23,8 +29,7 @@ export const BUILTIN_EXAMPLES: Example[] = [...BUILTIN_TEMPLATE_EXAMPLES] as Exa
 
 const KEY = 'yampdf-examples';
 const STYLE_TYPES = new Set<StyleLanguage>(['css', 'scss', 'sass', 'less']);
-export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
-export const TEMPLATE_ARCHIVE_VERSION = 3;
+export { TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION } from './template-gallery.registry.ts';
 const PROJECTION_RUNTIMES = new Set<NonNullable<TemplateRecord['projectionRuntime']>>(['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c']);
 const TEMPLATE_OPERATIONS = new Set<NonNullable<TemplateRecord['operation']>>(['off', 'count', 'data']);
 const TEMPLATE_REPEAT_ORDERS = new Set<NonNullable<TemplateRecord['repeatOrder']>>(['sequential', 'interleaved']);
@@ -180,16 +185,23 @@ export function exportUserExamples(storage: StorageAdapter): string {
 
 function parseTemplateCandidates(source: string): { candidates: unknown[]; templates: Example[] } {
 	const parsed = JSON.parse(source) as unknown;
-	const archiveVersion = parsed && !Array.isArray(parsed) && typeof parsed === 'object'
-		&& Number.isInteger((parsed as { version?: unknown }).version)
-		? (parsed as { version: number }).version
-		: TEMPLATE_ARCHIVE_VERSION;
-	const candidates = Array.isArray(parsed)
-		? parsed
-		: parsed && typeof parsed === 'object' && Array.isArray((parsed as { templates?: unknown }).templates)
-			? (parsed as { templates: unknown[] }).templates
-			: null;
-	if (!candidates) throw new Error('Invalid YamPdf template archive');
+	if (!parsed || typeof parsed !== 'object') throw new Error('Invalid YamPdf template archive');
+	let archiveVersion = TEMPLATE_ARCHIVE_VERSION;
+	let candidates: unknown[];
+	if (Array.isArray(parsed)) {
+		candidates = parsed;
+	} else {
+		const archive = parsed as { format?: unknown; version?: unknown; templates?: unknown };
+		if (archive.format !== undefined && archive.format !== TEMPLATE_ARCHIVE_FORMAT) {
+			throw new Error('Unsupported YamPdf template archive format');
+		}
+		if (archive.version !== undefined) {
+			if (!isTemplateArchiveVersion(archive.version)) throw new Error('Unsupported YamPdf template archive version');
+			archiveVersion = archive.version;
+		}
+		if (!Array.isArray(archive.templates)) throw new Error('Invalid YamPdf template archive');
+		candidates = archive.templates;
+	}
 	const templates = candidates
 		.map((candidate) => normalizeExample(candidate, archiveVersion))
 		.filter((example): example is Example => example !== null);
@@ -208,29 +220,34 @@ export function importUserExamples(
 ): { imported: number; skipped: number } {
 	const { candidates, templates } = parseTemplateCandidates(source);
 	const existing = loadUserExamples(storage);
-	const identities = new Set(existing.map(templateIdentity));
 	let imported = 0;
 	let skipped = candidates.length - templates.length;
 	for (const candidate of templates) {
-		candidate.builtin = false;
 		const identity = templateIdentity(candidate);
-		if (identities.has(identity)) { skipped++; continue; }
-		const collision = findRecordNameCollision([...BUILTIN_EXAMPLES, ...existing], candidate.name);
-		if (collision && (!options.overwrite || collision.builtin)) { skipped++; continue; }
-		if (collision) {
-			const index = existing.findIndex((record) => record.id === collision.id);
-			identities.delete(templateIdentity(existing[index]!));
-			candidate.id = collision.id;
-			candidate.templateId = existing[index]?.templateId ?? identity;
-			existing[index] = candidate;
-		} else {
-			candidate.id = createRecordId('user');
-			existing.push(candidate);
+		const matches = existing.filter((record) => templateIdentity(record) === identity);
+		const records = [...BUILTIN_EXAMPLES, ...existing];
+		const collision = findRecordNameCollision(records, candidate.name);
+		const previous = matches.find(({ id }) => id === candidate.id || id === collision?.id)
+			?? (matches.length === 1 ? matches[0] : undefined)
+			?? (matches.length === 0 ? collision : undefined);
+		const conflict = findRecordNameCollision(records, candidate.name, previous?.id);
+		if (conflict || (matches.length > 0 && !previous) || (previous && (previous.builtin || !options.overwrite))) {
+			skipped++;
+			continue;
 		}
-		identities.add(templateIdentity(candidate));
+		if (previous) {
+			const updated = { ...candidate, id: previous.id, templateId: templateIdentity(previous) };
+			if (JSON.stringify(updated) === JSON.stringify(previous)) {
+				skipped++;
+				continue;
+			}
+			existing[existing.indexOf(previous)] = updated;
+		} else {
+			existing.push({ ...candidate, id: createRecordId('user') });
+		}
 		imported++;
 	}
-	storage.set(KEY, JSON.stringify(existing));
+	if (imported > 0) storage.set(KEY, JSON.stringify(existing));
 	return { imported, skipped };
 }
 

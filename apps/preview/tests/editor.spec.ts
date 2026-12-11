@@ -615,6 +615,55 @@ describe('examples gallery', () => {
 		expect(importUserExamples(replacement, replacementArchive, { overwrite: true })).toEqual({ imported: 1, skipped: 0 });
 		expect(loadUserExamples(replacement)[0]!.html).toBe('<main>new</main>');
 	});
+	test('archive overwrite preserves record IDs for a changed template identity and skips unchanged imports', () => {
+		const source = memoryStorage();
+		const original = saveUserExample(source, {
+			name: { en: 'Stock tag', es: 'Etiqueta de stock' },
+			html: '<p>first version</p>',
+			css: '',
+			size: 'A4',
+		});
+		const target = memoryStorage();
+		expect(importUserExamples(target, exportUserExamples(source))).toEqual({ imported: 1, skipped: 0 });
+		const imported = loadUserExamples(target)[0]!;
+		const unchanged = target.get('yampdf-examples');
+		expect(importUserExamples(target, exportUserExamples(source), { overwrite: true })).toEqual({ imported: 0, skipped: 1 });
+		expect(target.get('yampdf-examples')).toBe(unchanged);
+		updateUserExample(source, original.id, {
+			name: { en: 'Inventory tag', es: 'Etiqueta de inventario' },
+			html: '<p>second version</p>',
+			css: '',
+			size: 'A5',
+		});
+		const changed = exportUserExamples(source);
+		expect(importUserExamples(target, changed)).toEqual({ imported: 0, skipped: 1 });
+		expect(target.get('yampdf-examples')).toBe(unchanged);
+		const blocker = saveUserExample(target, {
+			name: { en: 'Another layout', es: 'Etiqueta de inventario' },
+			html: '<p>other layout</p>',
+			css: '',
+			size: 'A3',
+		});
+		const conflicted = target.get('yampdf-examples');
+		expect(importUserExamples(target, changed, { overwrite: true })).toEqual({ imported: 0, skipped: 1 });
+		expect(target.get('yampdf-examples')).toBe(conflicted);
+		deleteUserExample(target, blocker.id);
+		expect(importUserExamples(target, changed, { overwrite: true })).toEqual({ imported: 1, skipped: 0 });
+		expect(loadUserExamples(target)).toEqual([expect.objectContaining({
+			id: imported.id, templateId: imported.templateId, html: '<p>second version</p>', size: 'A5',
+		})]);
+	});
+	test('archive formats and versions are explicit while legacy records still import', () => {
+		const templates = [{ name: { en: 'Archive', es: 'Archivo' }, html: '<p>test</p>', css: '', size: 'A4' }];
+		const read = (header: object) => parseTemplateArchive(JSON.stringify({ templates, ...header }));
+		expect(read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 1 })).toEqual([expect.objectContaining(templates[0]!)]);
+		expect(read({ version: 2 })).toHaveLength(1);
+		expect(read({})).toHaveLength(1);
+		expect(() => read({ format: 'other-archive', version: TEMPLATE_ARCHIVE_VERSION })).toThrow('Unsupported YamPdf template archive format');
+		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 0 })).toThrow('Unsupported YamPdf template archive version');
+		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 4 })).toThrow('Unsupported YamPdf template archive version');
+		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: '3' })).toThrow('Unsupported YamPdf template archive version');
+	});
 	test('invalid archive shape throws; corrupt storage stays empty', () => {
 		const s = memoryStorage();
 		s.set('yampdf-examples', '{oops');

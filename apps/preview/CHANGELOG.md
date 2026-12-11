@@ -4,6 +4,16 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.1 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.7.1.
+
+### Fixed
+
+- Preserve exact template archive import identity
+- Preserve version-one template archive imports
+
 ## 0.2.0 - 2026-12-11
 
 ### Compatibility

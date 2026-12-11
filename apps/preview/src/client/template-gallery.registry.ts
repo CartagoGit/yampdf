@@ -18,6 +18,13 @@ import shippingLabel from '../../templates/shipping-label.template.json';
 import unicode from '../../templates/unicode.template.json';
 import type { TemplateRecord } from './template-manager.ui.ts';
 
+export const TEMPLATE_ARCHIVE_FORMAT = 'yampdf-templates';
+export const TEMPLATE_ARCHIVE_VERSION = 3;
+
+export function isTemplateArchiveVersion(value: unknown): value is 1 | 2 | typeof TEMPLATE_ARCHIVE_VERSION {
+	return value === 1 || value === 2 || value === TEMPLATE_ARCHIVE_VERSION;
+}
+
 export const BUILTIN_TEMPLATE_IDS = [
 	'badge',
 	'case-study',
@@ -83,7 +90,7 @@ const BUILTIN_SOURCES: readonly (readonly [BuiltinTemplateId, unknown])[] = [
 
 function immutableArchive(source: unknown, expectedId: BuiltinTemplateId): Readonly<TemplateArchive> {
 	const parsed = structuredClone(source) as TemplateArchive;
-	if (parsed.format !== 'yampdf-templates' || parsed.version !== 3 || parsed.templates.length !== 1) {
+	if (parsed.format !== TEMPLATE_ARCHIVE_FORMAT || parsed.version !== TEMPLATE_ARCHIVE_VERSION || parsed.templates.length !== 1) {
 		throw new Error(`Invalid built-in YamPdf template archive: ${expectedId}`);
 	}
 	const record = parsed.templates[0]!;
@@ -125,15 +132,15 @@ function normalizedTemplateToken(value: unknown): string | null {
 	return normalized || null;
 }
 
-export function resolveBuiltinTemplateId(value: unknown, archiveVersion = 3): BuiltinTemplateId | null {
+export function resolveBuiltinTemplateId(value: unknown, archiveVersion: number = TEMPLATE_ARCHIVE_VERSION): BuiltinTemplateId | null {
 	const token = normalizedTemplateToken(value);
-	if (!token || !Number.isInteger(archiveVersion) || (archiveVersion !== 2 && archiveVersion !== 3)) return null;
+	if (!token || !isTemplateArchiveVersion(archiveVersion)) return null;
 	if (BUILTIN_TEMPLATE_IDS.includes(token as BuiltinTemplateId)) return token as BuiltinTemplateId;
 	const aliases = LEGACY_TEMPLATE_ALIASES[archiveVersion as keyof typeof LEGACY_TEMPLATE_ALIASES];
-	return aliases?.[token as keyof typeof aliases] ?? null;
+	return aliases && Object.hasOwn(aliases, token) ? aliases[token as keyof typeof aliases] : null;
 }
 
-export function resolveBuiltinTemplateEntry(value: unknown, archiveVersion = 3): BuiltinTemplateEntry | null {
+export function resolveBuiltinTemplateEntry(value: unknown, archiveVersion: number = TEMPLATE_ARCHIVE_VERSION): BuiltinTemplateEntry | null {
 	const templateId = resolveBuiltinTemplateId(value, archiveVersion);
 	return templateId ? BUILTIN_TEMPLATE_REGISTRY.get(templateId) ?? null : null;
 }

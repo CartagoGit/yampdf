@@ -81,7 +81,9 @@
     {
       "id": "jvm",
       "registry": "maven-central",
-      "priority": 2
+      "priority": 2,
+      "stage": "experimental-source-distribution",
+      "verifiedSdk": "Java"
     },
     {
       "id": "go",
@@ -140,6 +142,13 @@
         "stable (cargo build --release)"
       ],
       "notes": "the core itself; C ABI header for any native consumer"
+    },
+    "java": {
+      "minimum": "Java 17 bytecode target",
+      "tested": [
+        "Eclipse Temurin JDK 21.0.13.1 (toolbox)"
+      ],
+      "notes": "Extracted SDK JAR and Jackson Core JAR use the archive-local native worker for ordered merge and PDF inspection"
     }
   },
   "verifiedCombinations": [
@@ -178,6 +187,15 @@
       "binding": "php worker",
       "evidence": "php bindings/php/tests/contract.php ALL PASS (8.0-compatible syntax)",
       "date": "2026-12-03"
+    },
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "Eclipse Temurin JDK 21.0.13.1",
+      "binding": "Java worker SDK, compiled for Java 17",
+      "evidence": "bun run smoke verifies a standalone consumer of the extracted JARs, ordered PDF merge and inspection",
+      "date": "2026-12-11"
     }
   ],
   "notes": "Linux x64 glibc verified per runtime above; macOS/Windows unverified (no native runners). Minimums are adapter syntax floors — the native worker is the same binary for every language and version. Do not generate a Cartesian matrix; add combinations only with real install→import→render→cleanup evidence.",
