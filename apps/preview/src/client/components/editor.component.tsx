@@ -3,6 +3,7 @@ import { DataWorkspaceComponent } from './data-workspace.component.tsx';
 import { SummaryWorkspaceComponent } from './summary-workspace.component.tsx';
 import { TemplateLibraryWorkspace } from './template-workspace.component.tsx';
 import { OperationWorkspaceComponent } from '../operation-workspace.ui.ts';
+import { ImageOptimizationComponent } from './image-optimization.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 type EditorTab = 'html' | 'styles' | 'data' | 'templates' | 'options' | 'summary';
@@ -110,6 +111,7 @@ export function EditorComponent() {
 							<label className="toggle-field"><input id="livePreview" type="checkbox" checked /><span className="toggle-track" aria-hidden="true" /><span data-i18n="livePreview">Live preview</span></label>
 						</div>
 						<div id="customSizeFields" className="custom-size-fields" hidden><label className="field"><span className="field-label" data-i18n="sizeWidth">Width</span><input id="customSizeWidth" type="number" min="0.1" step="0.1" value="100" data-i18n-aria-label="sizeWidth" /></label><label className="field"><span className="field-label" data-i18n="sizeHeight">Height</span><input id="customSizeHeight" type="number" min="0.1" step="0.1" value="50" data-i18n-aria-label="sizeHeight" /></label><label className="field"><span className="field-label" data-i18n="sizeUnit">Unit</span><select id="customSizeUnit"><option value="mm">mm</option><option value="cm">cm</option><option value="in">in</option><option value="pt">pt</option></select></label></div>
+						<ImageOptimizationComponent />
 						<section className="repeat-options" aria-labelledby="repeatOptionsHeading">
 							<div className="repeat-options-head"><h3 id="repeatOptionsHeading" data-i18n="repeatOptionsLabel">Repetition</h3><label className="toggle-field"><input id="repeatEnabled" type="checkbox" /><span className="toggle-track" aria-hidden="true" /><span data-i18n="repeatEnabled">Repeat content</span></label></div>
 							<label className="field" id="countField"><span className="field-label" data-i18n="repeatCountLabel">Copies</span><input type="number" id="repeatCount" min="1" max="2000" value="3" /></label>

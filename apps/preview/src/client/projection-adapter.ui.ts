@@ -1,3 +1,4 @@
+import type { ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
 import { pageSizeForItem, type PageSize } from './page-size.ui.ts';
 
@@ -26,12 +27,14 @@ export interface ProjectionDocument {
 	js?: boolean;
 	network?: boolean;
 	waitForNetwork?: boolean;
+	imageOptimization?: ImageOptimizationPolicy;
 }
 
 export interface ProjectionBaseDocument {
 	html?: string;
 	styles?: ProjectionStyle[];
 	size?: string | [string, string];
+	imageOptimization?: ImageOptimizationPolicy;
 }
 
 export interface RenderBatchJob {
@@ -81,6 +84,14 @@ export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: st
 		}
 	}
 	return { ok: true, data: parsed };
+}
+
+export function applyProjectionImageOptimization(
+	job: RenderBatchJob,
+	policy: ImageOptimizationPolicy | undefined,
+): RenderBatchJob {
+	if (!policy) return job;
+	return { ...job, documents: job.documents.map((document) => ({ ...document, imageOptimization: policy })) };
 }
 
 function projectionBaseSize(baseDocument: ProjectionBaseDocument): PageSize {
@@ -157,7 +168,7 @@ export function resolveBrowserProjection(
 			size: pageSizeForItem(baseSize, item, index),
 		};
 	});
-	return neutralJob(documents, options.repeatOrder);
+	return applyProjectionImageOptimization(neutralJob(documents, options.repeatOrder), options.baseDocument.imageOptimization);
 }
 
 function escapeHtml(value: string): string {

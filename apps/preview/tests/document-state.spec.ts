@@ -24,7 +24,40 @@ import {
 	validateProjectionDraft,
 } from '../src/client/projection-adapter.ui.ts';
 
+import { parseImageOptimization } from '../src/client/image-optimization.model.ts';
+
 describe('preview document state', () => {
+	test('image optimization is schema-bounded and participates in the final publication identity', () => {
+		const store = new DocumentStateStore();
+		expect(store.read().imageOptimization).toEqual({ mode: 'lossless' });
+		const previous = store.capture();
+		const policy = { mode: 'lossy', qualityPercent: 50 } as const;
+		store.update({ imageOptimization: policy });
+		expect(store.isCurrent(previous)).toBe(false);
+		expect(store.read().imageOptimization).toEqual(policy);
+		expect(store.read().imageOptimization).not.toBe(policy);
+		for (const qualityPercent of [1, 50, 95, 100]) {
+			expect(parseImageOptimization({ mode: 'lossy', qualityPercent })).toEqual({ mode: 'lossy', qualityPercent });
+		}
+		for (const qualityPercent of [0, 1.5, 101, undefined]) {
+			expect(parseImageOptimization({ mode: 'lossy', qualityPercent })).toBe(null);
+		}
+		expect(parseImageOptimization({ mode: 'lossless', qualityPercent: 100 })).toBe(null);
+	});
+
+	test('browser and job-only batches retain the explicitly selected image policy on each document', () => {
+		const options = {
+			data: [{ title: 'One' }, { title: 'Two' }],
+			code: "return { html: '<p>Projected</p>', imageOptimization: { mode: 'none' } };",
+			baseDocument: { imageOptimization: { mode: 'lossy', qualityPercent: 50 } as const },
+		};
+		for (const job of [resolveBrowserProjection('browser-ts', options), resolveJobOnlyProjection(options)]) {
+			expect(job.documents.map((document) => document.imageOptimization)).toEqual([
+				options.baseDocument.imageOptimization, options.baseDocument.imageOptimization,
+			]);
+		}
+	});
+
 	test('fingerprints the same PDF and source identities only once and normalizes source keys', () => {
 		let hashCalls = 0;
 		const service = new DocumentFingerprintService((bytes) => {

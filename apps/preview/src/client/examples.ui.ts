@@ -12,6 +12,7 @@ import {
 	type TemplateRecord,
 } from './template-manager.ui.ts';
 import { BUILTIN_TEMPLATE_EXAMPLES, resolveBuiltinTemplateId } from './template-gallery.registry.ts';
+import { parseImageOptimization } from './image-optimization.model.ts';
 import { MAX_PREVIEW_REPEAT_COUNT } from './document-state.model.ts';
 import { createTemplatePublicationIdentity, type PublicationIdentity } from './publication-identity.model.ts';
 
@@ -79,6 +80,8 @@ function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERS
 		? Math.min(raw.repeatCount, MAX_PREVIEW_REPEAT_COUNT)
 		: undefined;
 	const dataVariants = normalizedDataVariants(raw.dataVariants);
+	const imageOptimization = parseImageOptimization(raw.imageOptimization);
+	if (imageOptimization === null) return null;
 	return {
 		id: recordId,
 		templateId,
@@ -87,6 +90,7 @@ function normalizeExample(value: unknown, archiveVersion = TEMPLATE_ARCHIVE_VERS
 		css: raw.css,
 		styleType,
 		size: Array.isArray(raw.size) ? [...raw.size] as [string, string] : raw.size,
+		...(raw.imageOptimization === undefined ? {} : { imageOptimization }),
 		...(dataJson !== undefined ? { dataJson } : {}),
 		...(typeof raw.projection === 'string' ? { projection: raw.projection } : {}),
 		...(projectionRuntime ? { projectionRuntime } : {}),

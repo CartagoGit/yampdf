@@ -266,15 +266,16 @@ describe('projection adapter', () => {
 
 	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
 		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
-			['server-ts', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
-			['server-js', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles };'],
-			['server-python', "return {'html': base['html'].replace('{{title}}', item['name']), 'styles': base['styles']}"],
-			['server-php', "return ['html' => str_replace('{{title}}', $item['name'], $base['html']), 'styles' => $base['styles']];"],
+			['server-ts', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles, imageOptimization: { mode: "none" } };'],
+			['server-js', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles, imageOptimization: { mode: "none" } };'],
+			['server-python', "return {'html': base['html'].replace('{{title}}', item['name']), 'styles': base['styles'], 'imageOptimization': {'mode': 'none'}}"],
+			['server-php', "return ['html' => str_replace('{{title}}', $item['name'], $base['html']), 'styles' => $base['styles'], 'imageOptimization' => ['mode' => 'none']];"],
 		];
 		const sharedBase = {
 			html: '<main><h1>{{title}}</h1></main>',
 			styles: [{ type: 'css', content: 'main{font:12pt sans-serif}' }],
 			size: 'A4',
+			imageOptimization: { mode: 'lossy', qualityPercent: 50 } as const,
 		};
 		const data = [{ name: 'Same document', size: '100x50' }];
 		const browser = resolveBrowserProjection('browser-ts', {
@@ -289,6 +290,7 @@ describe('projection adapter', () => {
 			expect(result.job.documents[0]).toMatchObject({
 				html: '<main><h1>Same document</h1></main>',
 				styles: sharedBase.styles,
+				imageOptimization: sharedBase.imageOptimization,
 				size: ['100mm', '50mm'],
 				operation: 'render',
 			});
