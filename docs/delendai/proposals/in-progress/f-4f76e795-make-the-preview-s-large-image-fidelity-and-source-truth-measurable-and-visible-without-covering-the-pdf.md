@@ -99,6 +99,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 1 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- ledger: {"activeMs":82310,"agent":"gpt-6.2-sol","at":"2026-12-11T12:28:53.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S3/freeze-image-evidence-with-session","wallMs":82310}
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: pending
