@@ -3,8 +3,25 @@ import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
+const CORE_CATALOG = join(productPaths(ROOT).core, 'contract/capability.registry.json');
+
+function capabilityTestRoot(prefix: string): string {
+	const root = mkdtempSync(join(tmpdir(), prefix));
+	mkdirSync(join(root, 'releases'), { recursive: true });
+	writeFileSync(join(root, 'releases/components.json'), JSON.stringify({
+		components: {
+			core: { path: 'core' },
+			ts: { path: 'bindings/ts' },
+			python: { path: 'bindings/python' },
+			php: { path: 'bindings/php' },
+		},
+	}));
+	return root;
+}
+
 
 test('the checked-in bindings compile to one deterministic seven-language catalog', async () => {
 	const first = await compileCapabilityCatalog(ROOT);
@@ -19,10 +36,10 @@ test('the checked-in bindings compile to one deterministic seven-language catalo
 });
 
 test('a new binding descriptor is discovered without editing a central language list', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-capabilities-'));
+	const root = capabilityTestRoot('yampdf-capabilities-');
 	mkdirSync(join(root, 'core/contract'), { recursive: true });
 	mkdirSync(join(root, 'bindings/ruby/src'), { recursive: true });
-	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(join(ROOT, 'core/contract/capability.registry.json')));
+	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(CORE_CATALOG));
 	writeFileSync(join(root, 'bindings/ruby/src/client.rb'), 'def render(job)\n  job\nend\n');
 	writeFileSync(join(root, 'bindings/ruby/capability.json'), JSON.stringify({
 		format: 'yampdf-binding-capabilities',
@@ -41,10 +58,10 @@ test('a new binding descriptor is discovered without editing a central language 
 });
 
 test('a descriptor cannot announce an export absent from its implementation', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-capabilities-invalid-'));
+	const root = capabilityTestRoot('yampdf-capabilities-invalid-');
 	mkdirSync(join(root, 'core/contract'), { recursive: true });
 	mkdirSync(join(root, 'bindings/rust/src'), { recursive: true });
-	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(join(ROOT, 'core/contract/capability.registry.json')));
+	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(CORE_CATALOG));
 	writeFileSync(join(root, 'bindings/rust/src/lib.rs'), 'pub fn save() {}\n');
 	writeFileSync(join(root, 'bindings/rust/capability.json'), JSON.stringify({
 		format: 'yampdf-binding-capabilities',
@@ -61,9 +78,9 @@ test('a descriptor cannot announce an export absent from its implementation', as
 });
 
 test('duplicate binding and language IDs fail closed', async () => {
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-capabilities-duplicates-'));
+	const root = capabilityTestRoot('yampdf-capabilities-duplicates-');
 	mkdirSync(join(root, 'core/contract'), { recursive: true });
-	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(join(ROOT, 'core/contract/capability.registry.json')));
+	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(CORE_CATALOG));
 	for (const directory of ['first', 'second']) {
 		mkdirSync(join(root, 'bindings', directory, 'src'), { recursive: true });
 		writeFileSync(join(root, 'bindings', directory, 'src/client.ts'), `export const render = () => null;\n`);
@@ -89,10 +106,10 @@ test('malformed descriptor values and duplicate language IDs fail closed', async
 		{ label: 'unknown-property', mutate: (descriptor) => { descriptor.untrusted = true; }, message: /unknown field untrusted/ },
 	];
 	for (const scenario of invalidDescriptors) {
-		const root = mkdtempSync(join(tmpdir(), `yampdf-capabilities-${scenario.label}-`));
+		const root = capabilityTestRoot(`yampdf-capabilities-${scenario.label}-`);
 		mkdirSync(join(root, 'core/contract'), { recursive: true });
 		mkdirSync(join(root, 'bindings/invalid/src'), { recursive: true });
-		writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(join(ROOT, 'core/contract/capability.registry.json')));
+		writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(CORE_CATALOG));
 		writeFileSync(join(root, 'bindings/invalid/src/client.ts'), 'export const render = () => null;\n');
 		const descriptor: Record<string, unknown> = {
 			format: 'yampdf-binding-capabilities',
@@ -109,9 +126,9 @@ test('malformed descriptor values and duplicate language IDs fail closed', async
 		await expect(compileCapabilityCatalog(root), scenario.label).rejects.toThrow(scenario.message);
 	}
 
-	const root = mkdtempSync(join(tmpdir(), 'yampdf-capabilities-duplicate-languages-'));
+	const root = capabilityTestRoot('yampdf-capabilities-duplicate-languages-');
 	mkdirSync(join(root, 'core/contract'), { recursive: true });
-	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(join(ROOT, 'core/contract/capability.registry.json')));
+	writeFileSync(join(root, 'core/contract/capability.registry.json'), readFileSync(CORE_CATALOG));
 	for (const bindingId of ['first-language-owner', 'second-language-owner']) {
 		mkdirSync(join(root, 'bindings', bindingId, 'src'), { recursive: true });
 		writeFileSync(join(root, 'bindings', bindingId, 'src/client.ts'), 'export const render = () => null;\n');
@@ -136,10 +153,10 @@ test('the core catalog rejects malformed versions, enums and duplicate operation
 		{ label: 'duplicate-operation', mutate: (registry) => { const operations = registry.operations as Record<string, unknown>[]; operations.push({ ...operations[0] }); }, message: /duplicate core operation id/ },
 	];
 	for (const scenario of scenarios) {
-		const root = mkdtempSync(join(tmpdir(), `yampdf-core-capabilities-${scenario.label}-`));
+		const root = capabilityTestRoot(`yampdf-core-capabilities-${scenario.label}-`);
 		mkdirSync(join(root, 'core/contract'), { recursive: true });
 		mkdirSync(join(root, 'bindings/valid/src'), { recursive: true });
-		const registry = JSON.parse(readFileSync(join(ROOT, 'core/contract/capability.registry.json'), 'utf8')) as Record<string, unknown>;
+		const registry = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as Record<string, unknown>;
 		scenario.mutate(registry);
 		writeFileSync(join(root, 'core/contract/capability.registry.json'), JSON.stringify(registry));
 		writeFileSync(join(root, 'bindings/valid/src/client.ts'), 'export const render = () => null;\n');

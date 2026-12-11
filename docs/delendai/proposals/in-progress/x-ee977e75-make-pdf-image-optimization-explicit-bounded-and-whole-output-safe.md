@@ -51,41 +51,41 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 ### S1 — Add a neutral optional optimization policy across render surfaces and bindings
 - **Status**: pending
-- **Files**: `core/contract/job.schema.json`, `core/src/contract/job_contract.rs`, `core/tests/job_contract_spec.rs`, `bindings/ts/src/index.ts`, `bindings/ts/test/contract.test.ts`, `bindings/python/src/yampdf/client.py`, `bindings/python/tests/test_contract.py`, `bindings/php/src/functions.php`, `bindings/php/tests/contract.php`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: Add one optional neutral job field named imageOptimization. It accepts none, lossless or lossy. none performs no image candidate rewrite; lossless is the deterministic default for omitted configuration; lossy requires qualityPercent from 1 through 100 and records that fidelity loss is explicitly authorized. A normalized utility type is exported identically by TypeScript, Python and PHP bindings: TypeScript uses { mode: 'none' | 'lossless' | 'lossy'; qualityPercent?: number }, Python uses the same JSON object shape, and PHP forwards the same associative array. 100 means highest quality, not a mathematical no-loss guarantee; no-loss behavior is selected only by lossless. Existing calls need no migration and the worker rejects unknown/mistyped modes, an out-of-range percentage and a qualityPercent on a mode where it has no effect.
 - acceptance:
-  - "`cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT."
-  - "`bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls."
-  - "`python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API."
-  - "`php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
+  - "`cd product/yampdf/core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT."
+  - "`bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls."
+  - "`python3 product/yampdf/bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API."
+  - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":62652,"agent":"mai-code-2","at":"2026-12-10T13:48:43.652Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and","wallMs":892652}
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `core/src/pdf/pdf_service.rs`, `core/src/pdf/image_dedup_service.rs`, `core/src/render/planner_service.rs`, `core/tests/render_image_dedup_spec.rs`, `new:core/tests/render_image_policy_spec.rs`
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/render_image_dedup_spec.rs`, `new:product/yampdf/core/tests/render_image_policy_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The optimizer owns one cumulative budget and a normalized ImageOptimization policy. none performs no candidate rewrite; lossless permits only proven byte/image-equivalent transforms; lossy authorizes a measured re-encode at the caller's qualityPercent (1-100). Quality is mapped once at the optimizer boundary and never reinterpreted by a binding or Preview. Lossy candidates additionally carry a per-image fidelity result and must satisfy the declared minimum safety policy from the shared corpus before whole-PDF comparison. Each saved candidate is parsed and inspected; output is committed only when the whole PDF is strictly smaller and preserves page count/boxes, version, resources, image dimensions/roles, masks and required color semantics; otherwise original bytes are returned. The in-process budget remains at most 256 image XObjects, 64 million cumulative decoded pixels, 256 MiB estimated decoded/transient bytes and a 10-second monotonic deadline.
 - acceptance:
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence."
-  - "`cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted."
-  - "`cd core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted."
+  - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green."
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:fixtures/image-corpus/manifest.json`, `new:fixtures/image-corpus/README.md`, `new:tools/scripts/fixtures/image-corpus.script.ts`, `new:core/tests/image_corpus_spec.rs`
+- **Files**: `new:fixtures/image-corpus/manifest.json`, `new:fixtures/image-corpus/README.md`, `new:tools/scripts/fixtures/image-corpus.script.ts`, `new:product/yampdf/core/tests/image_corpus_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Create one deterministic, independently generated corpus with manifest hashes and declared licenses for: high-contrast QR and one-dimensional barcodes, transparent PNG, soft-mask and hard-mask image graphs, a real ICC profile with declared channel count, mixed RGB/gray/CMYK color samples, and PDFs spanning mixed 1.4/1.7 versions plus Flate, DCT and mixed filter combinations. The corpus generator writes fixtures into owned test/cache paths and never downloads unverified artifacts. Measurements include decoded pixels, embedded dimensions, masks, color vectors, PDF version and page geometry. f-4f76e795 S1/S2/S7 consume these fixtures for evidence/fidelity, this proposal consumes them for optimization policy, and f-458c2f99 S8 consumes them for merge; no second corpus or duplicate fixture family is created.
 - acceptance:
   - "`bun tools/scripts/fixtures/image-corpus.script.ts --verify` exits 0 and proves every manifest fixture is reproducible, hash-stable, licensed/provenanced and generated inside the owned cache without network access."
-  - "`cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions."
-  - "`cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
+  - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions."
+  - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
 
 ### S4 — Expose adjustable image optimization in Preview and preserve library defaults
@@ -128,20 +128,20 @@ graph LR
 
 ## acceptance
 
-- `cd core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT.
-- `bun test bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls.
-- `python3 bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API.
-- `php bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs.
+- `cd product/yampdf/core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT.
+- `bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls.
+- `python3 product/yampdf/bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API.
+- `php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs.
 - `bunx tsc --noEmit` exits 0.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence.
-- `cd core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted.
-- `cd core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted.
+- `cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green.
 - `bun tools/scripts/fixtures/image-corpus.script.ts --verify` exits 0 and proves every manifest fixture is reproducible, hash-stable, licensed/provenanced and generated inside the owned cache without network access.
-- `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions.
-- `cd core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color.
+- `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions.
+- `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color.
 - `bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals.
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 at 1440 and 390 and proves the segmented control, qualityPercent slider/number and bilingual warning appear only in valid combinations, remain keyboard-accessible and preserve the last final PDF on errors.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand/light/dark at 1280 by 640 and 390 by 844 and proves optimization controls, labels and percentage values fit without overlap, with reduced-motion and focus preserved.

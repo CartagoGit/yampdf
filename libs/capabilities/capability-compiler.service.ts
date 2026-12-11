@@ -6,6 +6,7 @@ import type {
 	CompiledCapabilityCatalog,
 	CoreCapabilityCatalog,
 } from './capability.model.ts';
+import { productPaths } from '../native/product-path.helper.ts';
 
 export interface CapabilityCompilerOptions {
 	bindingsDirectory?: string;
@@ -169,8 +170,9 @@ export async function compileCapabilityCatalog(
 	options: CapabilityCompilerOptions = {},
 ): Promise<CompiledCapabilityCatalog> {
 	const rootPath = resolve(root);
-	const bindingsDirectory = resolve(options.bindingsDirectory ?? join(rootPath, 'bindings'));
-	const core = parseCoreCatalog(JSON.parse(await readFile(join(rootPath, 'core/contract/capability.registry.json'), 'utf8')));
+	const paths = productPaths(rootPath);
+	const bindingsDirectory = resolve(options.bindingsDirectory ?? join(paths.bindings.ts, '..'));
+	const core = parseCoreCatalog(JSON.parse(await readFile(join(paths.core, 'contract/capability.registry.json'), 'utf8')));
 	const operationsById = new Map(core.operations.map((operation) => [operation.id, operation]));
 	const descriptors = await loadDescriptors(bindingsDirectory);
 	const bindingIds = new Set<string>();

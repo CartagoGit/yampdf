@@ -8,6 +8,7 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 // Recorded pin baseline (the verified engine release this project pins):
 const ENGINE_PIN = {
 	version: '158.0.8127.107',
@@ -18,7 +19,7 @@ const ENGINE_PIN = {
 };
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 const BIN = join(CRATE, 'target/release/yampdf-engine');
 function fail(msg: string): never { console.error(`ENGINE PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>

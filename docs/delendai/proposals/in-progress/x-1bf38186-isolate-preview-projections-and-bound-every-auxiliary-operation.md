@@ -91,12 +91,12 @@ Current server projection code copies all of process.env into Bun, Python and PH
 ### S3 — Apply deadlines and cancel-safe cleanup to engine auxiliary operations
 - **Status**: review
 - **DependsOn**: [S2]
-- **Files**: `tools/scripts/rust/native.helper.ts`, `core/src/engine/engine_manager_service.rs`, `core/tests/engine_trust_spec.rs`, `core/tests/worker_engine_trust_spec.rs`, `apps/preview/tests/preview.spec.ts`
+- **Files**: `tools/scripts/rust/native.helper.ts`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Worker build/resolve, engine verification/status, digest checks and native auxiliary execution inherit explicit operation budgets rather than only the outer projection deadline. Each long-running auxiliary operation has a monotonic deadline, bounded stdout/stderr, a process-group guard and cancel-safe owned-directory cleanup; verification never reads unbounded output or trusts a process after its deadline. The same trust/digest result is preserved after the deadline wrapper. A cancelled build or verification is classified with the existing stable operation diagnostic and removes temporary/build-helper files owned by the operation without deleting the pinned engine or repository cache wholesale.
 - acceptance:
-  - "`cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact."
-  - "`cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification."
+  - "`cd product/yampdf/core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact."
+  - "`cd product/yampdf/core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification."
   - "`bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves projection cannot enter its render step until the worker/engine auxiliary checks have passed within their own budgets."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 - review-state: in_review
@@ -151,8 +151,8 @@ graph LR
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves stdin, stdout and stderr over-limit fixtures are terminated with stable diagnostics and do not freeze or leak unbounded content.
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and proves timeout, rejection and cancellation remove the container/temp directory/process group, including descendants that hold pipes open.
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 with the existing cross-runtime immutable base and page-size behavior preserved.
-- `cd core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact.
-- `cd core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification.
+- `cd product/yampdf/core && cargo test --release --test engine_trust_spec -- --test-threads=1` exits 0 and a delayed verifier/digest reader reaches its declared deadline, is terminated with descendants and leaves the prior verified engine state intact.
+- `cd product/yampdf/core && cargo test --release --test worker_engine_trust_spec -- --test-threads=1` exits 0 and proves bounded auxiliary output, stable diagnostics and cancel-safe cleanup for worker/engine verification.
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves projection cannot enter its render step until the worker/engine auxiliary checks have passed within their own budgets.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 - `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves server imported-code execution is disabled until explicit consent, while changing code or runtime revokes consent without changing document state.

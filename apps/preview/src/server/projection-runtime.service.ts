@@ -1,6 +1,7 @@
 import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../../libs/native/product-path.helper.ts';
 import { nativeExecute } from '../../../../tools/scripts/rust/native.helper.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import type {
@@ -25,8 +26,8 @@ export { ProjectionRuntimeError } from './projection-resource.service.ts';
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../../..');
 const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
-const LOCAL_WORKER = join(ROOT, 'core/target/release/yampdf-worker');
-const SHARED_WORKER = join(TOP, 'core/target/release/yampdf-worker');
+const LOCAL_WORKER = join(productPaths(ROOT).core, 'target/release/yampdf-worker');
+const SHARED_WORKER = join(productPaths(TOP).core, 'target/release/yampdf-worker');
 const WORKER = existsSync(LOCAL_WORKER) ? LOCAL_WORKER : SHARED_WORKER;
 const LOCAL_ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const SHARED_ENGINE = join(TOP, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');

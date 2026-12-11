@@ -7,13 +7,14 @@
 // stdin/stdout) — no server, no daemon, no port, no FFI requirement.
 // Usage: node tools/scripts/bindings/node-smoke.script.mjs
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { join, dirname, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { tmpdir } from 'node:os';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const WORKER = process.env.YAMPDF_WORKER ?? join(ROOT, 'core/target/release/yampdf-worker');
+const components = JSON.parse(readFileSync(join(ROOT, 'releases/components.json'), 'utf8')).components;
+const WORKER = process.env.YAMPDF_WORKER ?? join(resolve(ROOT, components.core.path), 'target/release/yampdf-worker');
 if (!existsSync(WORKER)) {
 	console.error('native worker not built: run `cargo build --release` in core/');
 	process.exit(1);

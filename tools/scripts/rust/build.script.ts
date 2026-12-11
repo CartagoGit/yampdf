@@ -7,9 +7,10 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 
 if (!existsSync(join(CRATE, 'Cargo.toml'))) {
 	console.error('core/ missing — nothing to build');

@@ -26,7 +26,8 @@
 		"tools/**/*.ts",
 		"apps/**/*.ts",
 		"apps/**/*.tsx",
-		"bindings/ts/**/*.ts"
+		"libs/**/*.ts",
+		"product/yampdf/bindings/ts/**/*.ts"
 	],
 	"exclude": [
 		"node_modules",
@@ -34,6 +35,7 @@
 		"dist",
 		".cache",
 		"core/target",
+		"product/yampdf/core/target",
 		"**/target"
 	]
 }
