@@ -87,6 +87,7 @@
 		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/inspect/compose: explicit PDF paths." },
 		"inputsBase64": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/definitions/inlinePdf" }, "description": "merge: PDF bytes in source order." },
 		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect: a single PDF supplied as bytes." },
+		"includeInspection": { "type": "boolean", "default": false, "description": "Binary merge: emit a JSON inspection frame after the PDF frame." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
 			"oneOf": [
@@ -103,6 +104,10 @@
 		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
 	"allOf": [
+		{
+			"if": { "required": ["includeInspection"] },
+			"then": { "required": ["inputsBase64"], "properties": { "operation": { "const": "merge" } } }
+		},
 		{
 			"if": { "properties": { "operation": { "const": "render" } } },
 			"then": {
