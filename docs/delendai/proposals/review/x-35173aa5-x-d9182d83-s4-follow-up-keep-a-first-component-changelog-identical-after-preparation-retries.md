@@ -2,7 +2,7 @@
 id: x-35173aa5
 title: "x-d9182d83 S4 follow-up: Keep a first component changelog identical after preparation retries"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-11
@@ -52,6 +52,8 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 - acceptance:
   - "The regression in `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` proves that only a crate own version bump in Cargo.lock preserves the dependency fingerprint, while a genuine dependency change still alters it. Version preparation for v0.14.1 is byte-idempotent with exact component versions."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/fingerprint.spec.ts @38cbfc3
+- ledger: {"activeMs":31291,"agent":"gpt-6.2-sol","at":"2026-12-11T15:32:32.291Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-35173aa5-S2/normalize-crate-own-lock-version","wallMs":31291}
+- shipped-in: `38cbfc36606a`
 
 ## acceptance
 
