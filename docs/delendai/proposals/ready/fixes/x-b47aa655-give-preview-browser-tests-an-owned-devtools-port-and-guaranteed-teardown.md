@@ -30,7 +30,7 @@ On the exact corrected v0.10.0 commit cba174df, GitHub push run 48717200842 spen
 
 ### S1 — Share target discovery and clean up failed browser startup
 - **Status**: pending
-- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `new:apps/preview/tests/devtools-target.helper.ts`
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/devtools-target.helper.ts`
 - **Gate**: e2e
 - **Decisions**: Use Chrome's existing port-zero profile mechanism with one shared bounded target discovery helper. Give the primary browser harness ownership from spawn through teardown, and capture only bounded local startup diagnostics. Prove cleanup on timeout with a separate local redirect fixture.
 - acceptance:
