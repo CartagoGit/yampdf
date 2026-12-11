@@ -2,7 +2,7 @@
 id: x-0f3b522b
 title: "Preserve the TypeScript public inspection type and compare exported names independently"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -29,7 +29,7 @@ The first v0.10.0 plan attributes several breaking API changes to a compatible i
 - global_gate: none
 
 ### S1 — Keep the public type and classify independent named exports
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the existing public InspectResult interface declaration and consume its type in the worker client. Extract one re-export signature per TypeScript named export. Keep the existing re-export deduplication and independently test sibling, alias and source changes.
