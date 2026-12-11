@@ -2,7 +2,7 @@
 id: f-d840cad6
 title: "Add one-click exact code copying to Preview source panels"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-10
@@ -43,6 +43,8 @@ Preview currently exposes multiple HTML, stylesheet, data JSON, projection and S
 - criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @3f9cd6d
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @3f9cd6d
 - criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @3f9cd6d
+- ledger: {"activeMs":671787,"agent":"gpt-6.2-sol","at":"2026-12-11T00:53:33.787Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-d840cad6-S1/preview-code-copy","wallMs":671787}
+- shipped-in: `c9d7f34f6b2a`
 
 ## acceptance
 
