@@ -66,6 +66,28 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
 - **Benchmark**: 1/100/1000 labels on the described reference machine; both
   roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
   zero orphans; direct-CLI cold baseline compared.
+- **Bulk merge benchmark**: `cargo test --locked --test
+  bulk_merge_benchmark_spec` runs a deterministic 32-document correctness
+  profile. `cargo test --release --locked --test
+  bulk_merge_benchmark_spec -- --ignored --nocapture` opts into 160,000
+  one-page PDFs. The corpus seed is fixed; every document has a unique page
+  width/height, a deterministic 2×2 RGB image, and content that paints that
+  image. Output records input/output bytes, generation/merge/inspection/wall
+  time, peak RSS where `/proc` provides it, OS, architecture and `rustc`.
+  On the opt-in invocation, set `YAMPDF_BULK_MERGE_OUTPUT` to a new path inside the repository (for
+  example `$PWD/.cache/bulk-merge.pdf`) to retain a successful output; then
+  independently run `bun tools/scripts/toolbox/toolbox.script.ts run qpdf
+  --check /work/.cache/bulk-merge.pdf` and `bun
+  tools/scripts/toolbox/toolbox.script.ts run qpdf --show-npages
+  /work/.cache/bulk-merge.pdf`.
+  The ordinary test also checks that image samples survive merge exactly.
+  Measurements depend on the machine and input profile. On WSL2 Linux x86_64
+  with rustc 1.99.0, seed `0x59414d5044460001` produced 160,000 inputs
+  (96,960,000 bytes) and 65,150,662 output bytes. Generation took 3.78 s,
+  merge 9.31 s, inspection 3.17 s, and the complete profile took 16.91 s
+  with 2,907,376 KiB peak RSS. qpdf reported no syntax or stream encoding
+  errors and counted 160,000 pages. An earlier image-free vector profile
+  recorded 4.94 s for merge and 1,442,412 KiB peak RSS for the same count.
 - **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
   PR (`pr.yml`): the documents gate, typecheck and workflow audit always
   run. Each functional suite examines accumulated changes since its own
