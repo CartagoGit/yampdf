@@ -2,7 +2,7 @@
 id: x-fd5d11f2
 title: "Certify the current Preview export and copy controls"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -40,6 +40,8 @@ Hosted v0.8.0 certification at 2927fba rejected two legacy static assertions. Op
   - "`bun run test:preview` and `bun run validate` exit 0."
 - criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @c29ad4e
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @c29ad4e
+- ledger: {"activeMs":41310,"agent":"gpt-6.2-sol","at":"2026-12-11T01:21:51.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-fd5d11f2-S1/preview-release-assertions","wallMs":41310}
+- shipped-in: `f4a012cb965e`
 
 ## acceptance
 
