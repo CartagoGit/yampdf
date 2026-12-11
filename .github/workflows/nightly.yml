@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build native core
         run: bun run build
@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build toolbox for the pinned Sass runtime
         run: bun run toolbox build
@@ -133,7 +133,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build toolbox image (qpdf oracle for the parity bench)
         run: bun run toolbox build

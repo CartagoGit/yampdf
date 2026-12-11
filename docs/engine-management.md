@@ -5,7 +5,7 @@
 Phase 1 is a **verified fixed version**, exactly as the security doc phases it
 (`docs/planning/05-runtime-security.md`): the pin is an exact Chrome for
 Testing headless-shell version + its SHA-256 digest
-(`product/yampdf/core/src/engine/engine_manager_service.rs`, `ENGINE_PIN`). The digest is the trust anchor;
+recorded in `product/yampdf/core/toolchain/chrome-headless-shell.json`. The digest is the trust anchor;
 there is **no signature verification yet** and this document does not claim
 otherwise. Phase 2 (auto / latest-compatible policies, signed metadata, TUF
 or an audited updater library, revocation feeds) is **deferred** and will
@@ -50,7 +50,14 @@ land as its own proposal with CI-validated upstream candidates.
 
 ## Cache layout
 
-`.cache/yampdf/engine/` (gitignored): `chrome-headless-shell-linux64/`,
+The managed Linux GNU targets are x64 and ARM64; each target records its
+versioned official archive URL, SHA-256, archive root and executable. Linux x64
+keeps its existing cache path, `chrome-headless-shell-linux64/`. Linux ARM64 uses
+`chrome-headless-shell-linux-arm64/`. Unsupported OS/ABI targets have no managed
+pin and require an explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override. An
+ARM64 archive pin is not evidence of a native ARM64 runtime test.
+
+`.cache/yampdf/engine/` (gitignored): the target-specific binary directory,
 `engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.
 
 ## What this is NOT

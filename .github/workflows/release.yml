@@ -45,7 +45,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Prepare the shared PDF image corpus
         run: |

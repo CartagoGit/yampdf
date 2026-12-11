@@ -7,18 +7,30 @@
 //! covers what a CONSUMER of the crate can see and rely on.
 //!
 //! cargo test --release --test engine_spec -- --test-threads=1
-use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, ENGINE_SHA256, ENGINE_VERSION};
+use yampdf::engine_manager_service::{engine_status, ensure_engine_managed, ENGINE_ARCHIVE_ROOT, ENGINE_SHA256, ENGINE_VERSION};
 use yampdf::errors_constant::ENGINE_UNAVAILABLE;
 
 /// The pin the manager enforces is public and stable: the version and the
 /// archive digest it verifies are part of the contract with the operator.
 #[test]
 fn the_pin_is_public_and_stable() {
-    assert_eq!(ENGINE_VERSION, "158.0.8127.107");
-    assert_eq!(
-        ENGINE_SHA256,
-        "a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af"
-    );
+    let manifest: serde_json::Value = serde_json::from_str(include_str!(
+        "../toolchain/chrome-headless-shell.json"
+    ))
+    .expect("parse the checked-in browser manifest");
+    assert_eq!(manifest["version"].as_str(), Some(ENGINE_VERSION));
+    let target = manifest["targets"]
+        .as_object()
+        .expect("target records")
+        .values()
+        .find(|target| target["archiveRoot"].as_str() == Some(ENGINE_ARCHIVE_ROOT));
+    match target {
+        Some(record) => assert_eq!(record["sha256"].as_str(), Some(ENGINE_SHA256)),
+        None => {
+            assert!(ENGINE_ARCHIVE_ROOT.is_empty());
+            assert!(ENGINE_SHA256.is_empty());
+        }
+    }
 }
 
 /// The status of a cache that holds nothing is the honest "not available",
@@ -56,7 +68,9 @@ fn the_offline_policy_never_downloads() {
             // Nothing to use: the honest answer is the stable code.
             assert_eq!(e.code, ENGINE_UNAVAILABLE);
             assert!(
-                e.message.contains("offline") || e.message.contains("activation record"),
+                e.message.contains("offline")
+                    || e.message.contains("activation record")
+                    || e.message.contains("no verified managed browser pin"),
                 "the diagnostic must name the reason: {}",
                 e.message
             );
