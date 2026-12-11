@@ -79,6 +79,16 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a negative mutation that adds the repository-root mount is rejected by the exact-mount audit and names the offending source mount."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 
+### S3 — Carry the same projection deadline through HTTP publication
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview-security.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Capture the absolute request deadline before reading the HTTP body. Use the same remaining budget in bounded request reading, isolated projection, managed native render and inspection, and the final pre-commit publication check. Use the existing native worker and owned cancellation facilities. Release the response only after verifying the current request and keeping all previously committed PDF data coherent. Use deterministic delay injection and benign documents to verify phase deadlines and cleanup.
+- acceptance:
+  - "`bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline."
+  - "`bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running."
+
 ## dependency graph
 
 ```mermaid
@@ -112,6 +122,8 @@ graph LR
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and cancellation or expiry removes the container, detached descendants, inherited-pipe holders and owned run/source/data directories, with before/after process, container and filesystem sets equal.
 - `bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and a negative mutation that adds the repository-root mount is rejected by the exact-mount audit and names the offending source mount.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline.
+- `bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running.
 
 ## Ledger
 
