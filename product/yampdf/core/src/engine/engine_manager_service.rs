@@ -379,17 +379,17 @@ impl CapturedPipe {
 }
 
 #[cfg(unix)]
-struct PipeReader {
-    pipe: Option<Box<dyn Read>>,
+struct PipeReader<R> {
+    pipe: Option<R>,
     captured: CapturedPipe,
 }
 
 #[cfg(unix)]
-impl PipeReader {
+impl<R: Read> PipeReader<R> {
     fn poll(&mut self) {
         let mut chunk = [0; 8192];
         while let Some(pipe) = &mut self.pipe {
-            match self.captured.read_chunk(pipe.as_mut(), &mut chunk) {
+            match self.captured.read_chunk(pipe, &mut chunk) {
                 Ok(length) if length == 0 || self.captured.overflow => self.pipe = None,
                 Ok(_) => {}
                 Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => return,
@@ -423,7 +423,7 @@ impl PipeReader {
 }
 
 #[cfg(unix)]
-fn capture_pipe<R: Read + AsRawFd + 'static>(pipe: Option<R>) -> PipeReader {
+fn capture_pipe<R: Read + AsRawFd>(pipe: Option<R>) -> PipeReader<R> {
     let mut captured = CapturedPipe::default();
     let pipe = pipe.and_then(|pipe| {
         let fd = pipe.as_raw_fd();
@@ -434,7 +434,7 @@ fn capture_pipe<R: Read + AsRawFd + 'static>(pipe: Option<R>) -> PipeReader {
             captured.failed = true;
             return None;
         }
-        Some(Box::new(pipe) as Box<dyn Read>)
+        Some(pipe)
     });
     PipeReader { pipe, captured }
 }
