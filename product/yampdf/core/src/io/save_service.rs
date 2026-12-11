@@ -84,6 +84,34 @@ fn link_into_place(tmp: &Path, target: &Path, bytes: &[u8]) -> Result<(), YamPdf
     }
 }
 
+/// Publish an already-complete same-filesystem staging file without buffering
+/// its contents in memory. This shares the same atomic no-overwrite
+/// primitives as `save`; unlike the byte-slice path, it does not fall back to
+/// copying into a visible target.
+pub(crate) fn publish_staged_file(
+    tmp: &Path,
+    target: &Path,
+    overwrite: bool,
+) -> Result<(), YamPdfError> {
+    if overwrite {
+        return std::fs::rename(tmp, target)
+            .map_err(|error| YamPdfError::new(IO_ERROR, "save", format!("rename: {error}")));
+    }
+    match rename_noreplace(tmp, target) {
+        Publish::Done => Ok(()),
+        Publish::Exists => Err(refusal(target)),
+        Publish::Failed(error) => Err(error),
+        Publish::Unsupported => match std::fs::hard_link(tmp, target) {
+            Ok(()) => {
+                let _ = std::fs::remove_file(tmp);
+                Ok(())
+            }
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Err(refusal(target)),
+            Err(error) => Err(YamPdfError::new(IO_ERROR, "save", format!("publish: {error}"))),
+        },
+    }
+}
+
 /// Publish the staged file with `renameat2(RENAME_NOREPLACE)` (Linux x64).
 ///
 /// Atomic and exclusive in ONE step: the target appears whole, and only when
