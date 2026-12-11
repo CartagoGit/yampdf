@@ -2,7 +2,7 @@
 id: f-7e5bd9dc
 title: "Generate and reconcile linked GitHub release notes from exact tags"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: releases
 date: 2026-12-11
