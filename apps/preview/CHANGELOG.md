@@ -12,6 +12,7 @@ nothing here is typed by hand.
 ### Fixed
 
 - Preserve exact template archive import identity
+- Preserve version-one template archive imports
 
 ## 0.2.0 - 2026-12-11
 
