@@ -2,7 +2,7 @@
 id: c-576d53e1
 title: "Upgrade JPEG encoding and bundle its upstream notices"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
