@@ -140,8 +140,8 @@ export function buildCompatibility(
 		// The core itself needs no core; a component that is never published
 		// (a developer tool) ships no package and declares nothing.
 		const isCore = def.kind === 'rust' && def.dependsOn.length === 0;
-		const ships = def.publishable;
-		const req = (isCore || !ships) ? { range: null, source: isCore ? '(core)' : '(never published)' } : readCoreRequirement(root, id, def.kind, def.manifest);
+		const ships = def.tagPrefix !== null;
+		const req = (isCore || !ships) ? { range: null, source: isCore ? '(core)' : '(unversioned)' } : readCoreRequirement(root, id, def.kind, def.manifest);
 		components[id] = {
 			component: id,
 			title: def.title,

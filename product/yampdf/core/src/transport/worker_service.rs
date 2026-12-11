@@ -305,7 +305,7 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             if path.is_empty() {
                 return Err(YamPdfError::new("INVALID_INPUT", &op, "save requires a path"));
             }
-            let overwrite = job.get("overwrite").and_then(|v| v.as_bool()).unwrap_or(false);
+            let overwrite = super::overwrite_flag(&job, &op)?;
             let encoded = job.get("bytesBase64").and_then(|v| v.as_str()).ok_or_else(|| {
                 YamPdfError::new("INVALID_INPUT", &op, "save requires the bytes to write (bytesBase64)")
             })?;

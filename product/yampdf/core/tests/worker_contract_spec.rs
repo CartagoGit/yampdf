@@ -277,6 +277,43 @@ fn the_save_is_a_transport_operation_and_declares_no_version() {
 }
 
 #[test]
+fn save_requires_a_boolean_overwrite_when_present() {
+    let root = std::env::temp_dir().join(format!("yampdf-save-worker-{}", std::process::id()));
+    std::fs::create_dir(&root).expect("create save fixture directory");
+    let path = root.join("unchanged.pdf");
+    std::fs::write(&path, b"original bytes").unwrap();
+    let pdf = minimal_pdf();
+
+    for value in [json!("false"), json!(null), json!(0)] {
+        let request = json!({
+            "operation": "save",
+            "path": path,
+            "bytesBase64": STANDARD.encode(&pdf),
+            "overwrite": value,
+        });
+        assert_eq!(
+            refusal(&request.to_string()),
+            ("INVALID_INPUT".to_string(), "overwrite must be boolean".to_string())
+        );
+        assert_eq!(std::fs::read(&path).unwrap(), b"original bytes");
+    }
+
+    let mut request = json!({
+        "operation": "save",
+        "path": path,
+        "bytesBase64": STANDARD.encode(&pdf),
+    });
+    let missing = refusal(&request.to_string());
+    request["overwrite"] = json!(false);
+    assert_eq!(refusal(&request.to_string()), missing);
+    assert_eq!(std::fs::read(&path).unwrap(), b"original bytes");
+    request["overwrite"] = json!(true);
+    successful_payload(request, "json");
+    assert_eq!(std::fs::read(&path).unwrap(), pdf);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
 fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default() {
     let root = std::env::temp_dir().join(format!("yampdf-file-worker-{}", std::process::id()));
     std::fs::create_dir(&root).expect("create file merge fixture directory");

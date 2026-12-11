@@ -186,6 +186,12 @@ export class TemplateFeatureService {
 			this.dependencies.renderTemplateIdentity();
 			return false;
 		}
+		const mediaApplied = await this.dependencies.dataFeature.applyTemplateMedia(
+			loadedMedia,
+			typeof example.mediaArchive === 'string',
+			() => applyRevision === this.applyRevision && this.dependencies.documentState.isCurrent(inputToken),
+		);
+		if (!mediaApplied || applyRevision !== this.applyRevision || !this.dependencies.documentState.isCurrent(inputToken)) return false;
 		this.html.value = formattedHtml;
 		this.css.value = formattedCss;
 		this.styleType.value = styleLanguage;
@@ -204,9 +210,7 @@ export class TemplateFeatureService {
 		this.repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
 		this.repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
 		this.repeatCount.value = String(migratedRepeat.repeatCount);
-		this.dependencies.dataFeature.setMediaAssets(loadedMedia);
 		if (example.dataJson !== undefined || example.projection !== undefined) this.presetSelect.value = 'custom';
-		this.dependencies.dataFeature.persistMediaArchive();
 		this.dependencies.syncHighlight(this.html, this.element('htmlHl'), highlightHtml);
 		this.dependencies.syncHighlight(this.css, this.element('cssHl'), highlightCss);
 		this.dependencies.syncHighlight(this.repeatData, this.element('repeatDataHl'), highlightJson);
@@ -255,7 +259,7 @@ export class TemplateFeatureService {
 		if (this.dialog.open) this.renderTemplateManager();
 	}
 
-	async loadEmptyTemplate(dirty = true): Promise<void> {
+	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
 		this.dependencies.cancelPendingFinalRender();
 		this.applyRevision++;
 		await this.applyTemplateToActual({
@@ -271,7 +275,7 @@ export class TemplateFeatureService {
 			repeatEnabled: false,
 			repeatOrder: 'sequential',
 			repeatCount: 1,
-			mediaArchive: '',
+			mediaArchive: preserveMedia ? undefined : '',
 		}, dirty);
 		this.examples.value = '';
 		this.dependencies.documentState.clearTemplate();
