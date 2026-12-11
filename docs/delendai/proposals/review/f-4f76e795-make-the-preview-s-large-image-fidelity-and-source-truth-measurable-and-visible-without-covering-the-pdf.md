@@ -73,7 +73,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `4b5381ff4eb8`
 
 ### S2 — Capture per-image fidelity evidence at the real render boundary
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `new:product/yampdf/core/src/render/image_evidence_service.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_image_evidence_spec.rs`, `new:tools/scripts/rust/native.helper.spec.ts`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
