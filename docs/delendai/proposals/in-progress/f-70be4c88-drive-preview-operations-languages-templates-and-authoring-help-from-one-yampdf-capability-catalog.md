@@ -77,17 +77,17 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - ledger: {"activeMs":69487,"agent":"mai-code-2","at":"2026-12-10T14:46:50.487Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces","wallMs":1532487}
 
-### S4 — Generate callback presets, lint rules and IntelliSense from capability metadata
+### S4 — Show catalog inputs and offer runtime-specific callback suggestions
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/tests/authoring-assistance.spec.ts`
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/domain/projection-callback.contract.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `new:apps/preview/tests/authoring-assistance.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-completion.spec.ts`, `new:apps/preview/tests/projection-callback-contract.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.ts`
 - **Gate**: e2e
-- **Decisions**: Completion is a capability consumer, not a parser replacement. The selected language gets syntax/parser validators from existing project dependencies, while operation names, argument names, field defaults and examples come from the catalog. Suggestions remain keyboard-accessible and bounded; invalid source never executes to validate.
+- **Decisions**: Read field types, alternatives and explicit defaults from the canonical job schema and the selected compiled operation. Use one app-local callback signature for the browser adapter, diagnostics and the Node, Python and PHP projection request wrappers. Suggestions preserve the active editor selection, support keyboard navigation and regular Tab, and do not initiate projection execution. Example-only SDKs and C neutral jobs have no runnable callback guidance.
 - acceptance:
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable."
+  - "The authoring and metadata tests verify schema-driven field options and explicit defaults, no fabricated options, and a synthetic field discovered without a Preview property list."
+  - "At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions."
+  - "The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes."
+  - "Strict TypeScript and the declared project validation pass."
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
@@ -127,10 +127,10 @@ A versioned capability catalog built from the core contract plus binding package
 - `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit.
 - `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes.
 - `bunx tsc --noEmit` exits 0.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable.
+- The authoring and metadata tests verify schema-driven field options and explicit defaults, no fabricated options, and a synthetic field discovered without a Preview property list.
+- At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions.
+- The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes.
+- Strict TypeScript and the declared project validation pass.
 - `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven.
 - `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor.
 - `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable.
