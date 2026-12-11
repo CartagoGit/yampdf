@@ -3,22 +3,27 @@
 // the certified develop-to-main PR and atomically pushes all release tags.
 // Registry and binary publication are deliberately absent.
 import { spawnSync } from 'node:child_process';
-import { loadRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { loadTargetRegistry, ROOT, topoOrder } from './registry.helper.ts';
+import { githubRepository, readRemoteMainRevision } from './release-publication.service.ts';
 import { componentVersionAt } from './planner.service.ts';
+import { buildReleaseNotes } from './release-notes.service.ts';
+import { publishExistingTags } from './publish.script.ts';
 import { assertMergedPromotion, assertSameTree, verifyHostedCertification, verifyPrChecks } from '../release.script.ts';
 import type { CommandResult, CommandRunner, Promotion } from '../release.script.ts';
 
 const SHA = /^[a-f0-9]{40}$/u;
-const args = process.argv.slice(2);
-const flag = (name: string): string | undefined => args.find((arg) => arg.startsWith(`--${name}=`))?.slice(name.length + 3);
+const TAG_ARGUMENT = /^--(?:(revision|candidate|pr|version)=(.+)|(dry-run))$/u;
 
 const runner: CommandRunner = (command, argv, cwd = ROOT): CommandResult => {
 	const result = spawnSync(command, [...argv], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 	return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
 };
 
-function execute(command: string, argv: readonly string[]): string {
-	const result = runner(command, argv);
+function execute(command: string, argv: readonly string[], runCommand = runner): string {
+	const result = runCommand(command, argv, ROOT);
 	if (result.status !== 0) throw new Error(`${command} ${argv.join(' ')} failed: ${result.stderr.trim()}`);
 	return result.stdout.trim();
 }
@@ -72,12 +77,13 @@ function localTag(tag: string): string | null {
 }
 
 export interface PlannedTag { readonly tag: string; readonly message: string }
+type TagAction = PlannedTag & { readonly action: ReturnType<typeof resolveTag> };
 
 export function planTags(
 	projectVersion: string,
 	componentVersions: Readonly<Record<string, string>>,
 	previousVersions: Readonly<Record<string, string>>,
-	registry: ReturnType<typeof loadRegistry>,
+	registry: ReturnType<typeof loadTargetRegistry>,
 ): PlannedTag[] {
 	if (!/^\d+\.\d+\.\d+$/u.test(projectVersion)) throw new Error(`Invalid project version ${projectVersion}`);
 	const components = topoOrder(registry).flatMap((id) => {
@@ -90,18 +96,61 @@ export function planTags(
 	return [{ tag: `v${projectVersion}`, message: `YamPdf v${projectVersion} (BSD-3-Clause)` }, ...components];
 }
 
-function run(): void {
-	const revision = flag('revision');
-	const candidate = flag('candidate');
-	const prNumber = Number(flag('pr'));
-	const expectedVersion = flag('version');
-	if (!revision || !candidate || !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !/^\d+\.\d+\.\d+$/u.test(expectedVersion)) {
+export function parseTagArguments(args: readonly string[]) {
+	const values = new Map<string, string>();
+	for (const arg of args) {
+		const match = TAG_ARGUMENT.exec(arg);
+		const name = match?.[1] ?? match?.[3];
+		if (!name || values.has(name)) throw new Error(`Unknown or duplicate tag option: ${arg}`);
+		values.set(name, match?.[2] ?? 'true');
+	}
+	const revision = values.get('revision');
+	const candidate = values.get('candidate');
+	const pr = values.get('pr');
+	const prNumber = Number(pr);
+	const expectedVersion = values.get('version');
+	if (!revision || !SHA.test(revision) || !candidate || !SHA.test(candidate) || !pr || !/^\d+$/u.test(pr)
+		|| !Number.isSafeInteger(prNumber) || prNumber < 1 || !expectedVersion || !/^\d+\.\d+\.\d+$/u.test(expectedVersion)) {
 		throw new Error('usage: tag.script.ts --revision=<main-merge-sha> --candidate=<certified-develop-sha> --pr=<merged-pr-number> --version=<engine-version> [--dry-run]');
 	}
+	return { revision, candidate, prNumber, expectedVersion, dryRun: values.has('dry-run') };
+}
+
+export function writeVerifiedTags(actions: readonly TagAction[], revision: string, runCommand: CommandRunner): void {
+	const verifyLiveMain = (): void => {
+		const liveMain = readRemoteMainRevision(runCommand, ROOT);
+		if (liveMain !== revision) throw new Error(`Release target ${revision} is not exact live origin/main ${liveMain}`);
+	};
+	verifyLiveMain();
+
+	// Call only after every local and remote tag has passed the target check.
+	const pending = actions.filter(({ action }) => action !== 'skip');
+	if (pending.length > 0) {
+		const notesDirectory = mkdtempSync(join(tmpdir(), 'yampdf-release-notes-'));
+		try {
+			for (const [index, item] of pending.entries()) {
+				if (item.action !== 'create') continue;
+				const path = join(notesDirectory, `${index}.md`);
+				writeFileSync(path, `${item.message.trim()}\n`, { encoding: 'utf8', flag: 'wx' });
+				execute('git', ['tag', '--cleanup=verbatim', '-a', item.tag, revision, '-F', path], runCommand);
+			}
+			verifyLiveMain();
+			const refs = pending.map(({ tag }) => `refs/tags/${tag}`);
+			execute('git', ['push', '--atomic', 'origin', ...refs], runCommand);
+		} finally {
+			rmSync(notesDirectory, { recursive: true, force: true });
+		}
+	}
+	for (const { tag, action } of actions) console.log(`${action} ${tag} at ${revision}`);
+	console.log(pending.length === 0 ? 'All release tags already point at the validated main merge.' : `Atomically pushed ${pending.length} release tag(s).`);
+}
+
+async function run(args: readonly string[]): Promise<void> {
+	const { revision, candidate, prNumber, expectedVersion, dryRun } = parseTagArguments(args);
 	execute('git', ['fetch', 'origin', '--tags']);
 	validateTarget(revision, candidate, prNumber);
 
-	const registry = loadRegistry(ROOT);
+	const registry = loadTargetRegistry(revision, ROOT);
 	const ledger = readJson<{
 		versions: Record<string, string>;
 		lastRelease?: { versions?: Record<string, string> };
@@ -117,31 +166,35 @@ function run(): void {
 	}
 	if (!projectManifest.version) throw new Error('Project manifest at main merge has no version');
 	if (projectManifest.version !== expectedVersion) throw new Error(`Main merge carries v${projectManifest.version}, expected validated v${expectedVersion}`);
-	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry);
+	const notes = buildReleaseNotes({
+		root: ROOT,
+		revision,
+		repositoryUrl: `https://github.com/${githubRepository(execute('git', ['remote', 'get-url', 'origin']))}`,
+		projectTag: `v${projectManifest.version}`,
+	});
+	const tags = planTags(projectManifest.version, componentVersions, ledger.lastRelease?.versions ?? {}, registry)
+		.map(({ tag, message }) => {
+			const body = notes.byTag[tag];
+			if (body === undefined) throw new Error(`No deterministic release notes were generated for ${tag}`);
+			return { tag, message: `${message}\n\n${body}` };
+		});
 	const actions = tags.map(({ tag, message }) => {
 		const local = localTag(tag);
 		const remote = remoteTag(tag);
 		return { tag, message, action: resolveTag(local, remote, revision) };
 	});
 
-	if (args.includes('--dry-run')) {
+	if (dryRun) {
 		for (const { tag, action } of actions) console.log(`would ${action} ${tag} at ${revision}`);
 		return;
 	}
 
-	// Validate every existing local and remote ref before creating or pushing
-	// anything. A conflicting component tag cannot leave the project tag half-cut.
-	for (const item of actions) {
-		if (item.action === 'create') execute('git', ['tag', '-a', item.tag, revision, '-m', item.message]);
-		console.log(`${item.action} ${item.tag} at ${revision}`);
-	}
-	const refs = actions.filter((item) => item.action !== 'skip').map((item) => `refs/tags/${item.tag}`);
-	if (refs.length > 0) execute('git', ['push', '--atomic', 'origin', ...refs]);
-	console.log(refs.length === 0 ? 'All release tags already point at the validated main merge.' : `Atomically pushed ${refs.length} release tag(s).`);
+	writeVerifiedTags(actions, revision, runner);
+	await publishExistingTags([`--revision=${revision}`, `--version=${expectedVersion}`, '--apply'], ROOT, runner);
 }
 
 if (import.meta.main) {
-	try { run(); }
+	try { await run(process.argv.slice(2)); }
 	catch (error) {
 		console.error(`TAG REFUSED: ${error instanceof Error ? error.message : String(error)}`);
 		process.exitCode = 1;
