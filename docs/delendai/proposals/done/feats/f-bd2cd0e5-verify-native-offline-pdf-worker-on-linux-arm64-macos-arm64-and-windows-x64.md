@@ -2,7 +2,7 @@
 id: f-bd2cd0e5
 title: "Verify native offline PDF worker on Linux ARM64, macOS ARM64, and Windows x64"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -58,7 +58,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 - shipped-in: `8412d39dbba5`
 
 ### S3 — Record hosted offline proof without expanding install support
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/planning/support-matrix.json`, `docs/planning/es/support-matrix.json`, `docs/packaging.md`
 - **Gate**: type
