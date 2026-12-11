@@ -75,7 +75,7 @@ export function renderChangelog(
 	const firstVersion = previous.indexOf('\n## ');
 	const body = firstVersion >= 0 ? previous.slice(firstVersion + 1) : '';
 	const heading = `## ${plan.nextVersion} - ${new Date().toISOString().slice(0, 10)}`;
-	return `${head}\n${formatReleaseSection(heading, changelogBody(plan, adoptedCore))}${body}`;
+	return `${head}\n${formatReleaseSection(heading, changelogBody(plan, adoptedCore))}${body ? `\n${body}` : ''}`;
 }
 
 /**

@@ -123,6 +123,7 @@ test('the first component changelog is byte-identical after refreshing the same 
 		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([relativePath]);
 		const first = readFileSync(path, 'utf8');
 		expect(first).toContain('## 0.1.0 - ');
+		expect(first.endsWith('\n\n')).toBe(false);
 		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([]);
 		expect(readFileSync(path, 'utf8')).toBe(first);
 	} finally {

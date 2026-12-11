@@ -12,8 +12,7 @@ function headings(source: string): Heading[] {
 
 export function formatReleaseSection(heading: string, body: string, lineBreak = '\n'): string {
 	const content = body.trim().replace(/\r?\n/gu, lineBreak);
-	const section = `${heading}${lineBreak}${lineBreak}`;
-	return content ? `${section}${content}${lineBreak}${lineBreak}` : section;
+	return content ? `${heading}${lineBreak}${lineBreak}${content}${lineBreak}` : `${heading}${lineBreak}`;
 }
 
 /** Replace one section's body, keeping its heading and all following history intact. */
@@ -30,7 +29,7 @@ export function replaceReleaseSection(
 	const end = next?.index ?? source.length;
 	const lineBreak = source.includes('\r\n') ? '\r\n' : '\n';
 	const replacement = formatReleaseSection(section.text, body, lineBreak);
-	return `${source.slice(0, section.index)}${replacement}${source.slice(next ? end : source.length)}`;
+	return `${source.slice(0, section.index)}${replacement}${next ? lineBreak + source.slice(end) : ''}`;
 }
 
 /** Insert a release section after the anchor section, preserving anchor content and later sections. */
