@@ -2,7 +2,7 @@
 id: x-1c611ac3
 title: "Make the concurrent Preview image-import proof deterministic"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,8 @@ The exact S4-S6 regression run at 369d7e1b timed out waiting for the two file in
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'concurrent image imports from two tabs' --timeout 60000 --bail` verifies the two live tabs, busy-state observations and exact merged local archive on repeated runs."
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @85f9cb8
+- ledger: {"activeMs":48328,"agent":"gpt-6.2-sol","at":"2026-12-11T16:45:50.328Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1c611ac3-S1/gate-concurrent-tab-media-reads","wallMs":48328}
+- shipped-in: `1bbad996c2d4`
 
 ## acceptance
 
