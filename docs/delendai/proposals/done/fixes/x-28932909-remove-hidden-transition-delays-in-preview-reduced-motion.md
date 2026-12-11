@@ -2,7 +2,7 @@
 id: x-28932909
 title: "Remove hidden transition delays in Preview reduced motion"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ The shared reduced-motion rule shortens transition durations but preserves delay
 - global_gate: none
 
 ### S1 — Reset animation and transition delays in the existing motion override
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/styles/components/_responsive.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: lint
 - **Decisions**: Reuse the shared reduced-motion media query for immediate visibility and animation. Preserve the existing normal-motion treatments and verify the computed delays using the measurement rail in the current browser test.
