@@ -166,6 +166,14 @@ mkdirSync(join(STAGE, jpegNotices), { recursive: true });
 for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
 	copyFileSync(join(dirname(jpeg.manifest_path), notice), join(STAGE, jpegNotices, notice));
 }
+const jpegDecoderId = coreDeps?.find((dep) => dep.name === 'jpeg_decoder')?.pkg;
+const jpegDecoder = cargo.packages.find((dep) => dep.id === jpegDecoderId);
+if (!jpegDecoder?.license) throw new Error('Locked JPEG decoder license metadata is missing');
+const jpegDecoderNotices = 'licenses/jpeg-decoder';
+mkdirSync(join(STAGE, jpegDecoderNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE']) {
+	copyFileSync(join(dirname(jpegDecoder.manifest_path), notice), join(STAGE, jpegDecoderNotices, notice));
+}
 
 const THIRD_PARTY = `# Third-party components (slim package)
 
@@ -176,13 +184,14 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 | chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
 | lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
+| jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
 | Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
 | Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
 lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
-MIT, base64 MIT/Apache-2.0, jpeg-encoder, whose license is listed above). This software is based in part on the
+MIT, base64 MIT/Apache-2.0, jpeg-encoder and jpeg-decoder, whose licenses are listed above). This software is based in part on the
 work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. Engine/license review
 for a FULL package (bundled runtime) is tracked in docs/packaging.md.
 `;
