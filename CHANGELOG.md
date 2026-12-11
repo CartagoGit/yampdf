@@ -6,6 +6,27 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.15.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf TypeScript/JavaScript binding 0.8.2. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.8.2. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.7.2. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Preview 0.2.2. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Added
+
+- Animate copy feedback and ordered merge updates
+- Derive authoring help from the capability catalog
+- Group templates and presets by operation
+- Derive SDK examples and options from capabilities
+- Sort merge inputs and show their output pages
+
+### Fixed
+
+- Resolve PDF paths from the caller working directory
+
 ## [0.14.1] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
