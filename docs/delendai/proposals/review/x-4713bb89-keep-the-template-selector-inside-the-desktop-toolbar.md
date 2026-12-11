@@ -2,7 +2,7 @@
 id: x-4713bb89
 title: "Keep the template selector inside the desktop toolbar"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -36,6 +36,9 @@ The settled 1280px toolbar in exact GitHub run 48832822185 had a template contro
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px."
   - "`bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite certifies the real runner layout."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @157606e
+- ledger: {"activeMs":44683,"agent":"gpt-6.2-sol","at":"2026-12-11T17:26:47.683Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-4713bb89-S1/prevent-template-toolbar-overlap","wallMs":44683}
+- shipped-in: `b7356c6a9788`
 
 ## acceptance
 
