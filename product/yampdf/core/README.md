@@ -91,8 +91,9 @@ requires the expected predecessor SHA-256, the certifier fingerprint and
 explicit trust anchors. The caller supplies both identities and their external
 CMS callbacks and keeps private keys under its own custody.
 
-The native API accepts source PDFs up to 256 MiB and reserves 4–64 KiB for
-CMS. `SignedPdf::save` atomically publishes the verified result and uses the
+The native API limits each signed revision to 256 MiB and reserves 4–64 KiB
+for CMS. Certification leaves room for the later approval revision.
+`SignedPdf::save` atomically publishes the verified result and uses the
 regular save overwrite policy. Verification checks the exact signed ranges,
 explicit certificate trust and the expected signer fingerprint.
 

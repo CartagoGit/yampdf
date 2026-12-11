@@ -14,12 +14,17 @@ use sha2::{Digest, Sha256};
 use crate::{
     contract::errors_constant::YamPdfError,
     io::save_service::{save_atomic, SaveOptions},
-    pdf::{signature_cms_service::verify_detached_cms, signature_service::DetachedPdfSignature},
+    pdf::{
+        signature_cms_service::{verify_detached_cms, MAX_VERIFIED_CONTENT},
+        signature_service::DetachedPdfSignature,
+    },
 };
 
-const MAX_SOURCE_PDF_BYTES: usize = 256 * 1024 * 1024;
 const MIN_RESERVED_CMS_BYTES: usize = 4096;
 const MAX_RESERVED_CMS_BYTES: usize = 64 * 1024;
+// The approval revision appends one bounded CMS slot and its signature data.
+const APPROVAL_REVISION_HEADROOM: usize = 2 * MAX_RESERVED_CMS_BYTES + 64 * 1024;
+const CERTIFICATION_REVISION_LIMIT: usize = MAX_VERIFIED_CONTENT - APPROVAL_REVISION_HEADROOM;
 const BYTE_RANGE_SENTINEL: i64 = 9_876_543_210;
 const APPROVAL_FIELD: &[u8] = b"YamPdfApproval";
 const CERTIFICATION_FIELD: &[u8] = b"YamPdfCertification";
@@ -88,6 +93,11 @@ pub fn sign_certification<S: ExternalCmsSigner>(
     signer: &mut S,
 ) -> Result<SignedPdf, YamPdfError> {
     require_trust_anchors(authorization.trust_anchors_pem)?;
+    check_revision_budget(
+        input.len(),
+        authorization.reserved_cms_bytes,
+        CERTIFICATION_REVISION_LIMIT,
+    )?;
     let doc = parse_signable_pdf(input)?;
     reject_existing_signatures(&doc)?;
     let root = root_id(&doc)?;
@@ -97,6 +107,7 @@ pub fn sign_certification<S: ExternalCmsSigner>(
         root,
         SignatureRevision::Certification,
         authorization.reserved_cms_bytes,
+        CERTIFICATION_REVISION_LIMIT,
     )?;
     finalize_signature(input, prepared, authorization, signer)
 }
@@ -116,6 +127,11 @@ pub fn sign_predeclared_approval<S: ExternalCmsSigner>(
     if prior.expected_certifier_sha256_fingerprint == authorization.expected_sha256_fingerprint {
         return Err(policy("approval requires a different authorized signer"));
     }
+    check_revision_budget(
+        certified_pdf.len(),
+        authorization.reserved_cms_bytes,
+        MAX_VERIFIED_CONTENT,
+    )?;
     if Sha256::digest(certified_pdf).as_slice() != prior.expected_certified_pdf_sha256 {
         return Err(policy(
             "certified predecessor bytes differ from the authorized revision",
@@ -165,12 +181,30 @@ pub fn sign_predeclared_approval<S: ExternalCmsSigner>(
             approval_field: approval_id,
         },
         authorization.reserved_cms_bytes,
+        MAX_VERIFIED_CONTENT,
     )?;
     finalize_signature(certified_pdf, prepared, authorization, signer)
 }
 
+fn check_revision_budget(
+    source_bytes: usize,
+    reserved_cms_bytes: usize,
+    max_bytes: usize,
+) -> Result<(), YamPdfError> {
+    if !(MIN_RESERVED_CMS_BYTES..=MAX_RESERVED_CMS_BYTES).contains(&reserved_cms_bytes) {
+        return Err(invalid("CMS placeholder reservation must be 4 to 64 KiB"));
+    }
+    let contents_token_bytes = 2 * reserved_cms_bytes + 2;
+    if source_bytes > max_bytes - contents_token_bytes {
+        return Err(invalid(
+            "there is no room for the signature within the revision limit",
+        ));
+    }
+    Ok(())
+}
+
 fn parse_signable_pdf(pdf: &[u8]) -> Result<Document, YamPdfError> {
-    if pdf.len() < 8 || !pdf.starts_with(b"%PDF-") || pdf.len() > MAX_SOURCE_PDF_BYTES {
+    if pdf.len() < 8 || !pdf.starts_with(b"%PDF-") || pdf.len() > MAX_VERIFIED_CONTENT {
         return Err(invalid(
             "source must be a complete PDF no larger than 256 MiB",
         ));
@@ -321,12 +355,8 @@ fn allocate_signature_revision(
     root: ObjectId,
     revision: SignatureRevision,
     reserved_cms_bytes: usize,
+    revision_limit: usize,
 ) -> Result<PreparedRevision, YamPdfError> {
-    if !(MIN_RESERVED_CMS_BYTES..=MAX_RESERVED_CMS_BYTES).contains(&reserved_cms_bytes) {
-        return Err(invalid(
-            "CMS reservation must be between 4096 and 65536 bytes",
-        ));
-    }
     let mut incremental = IncrementalDocument::create_from(input.to_vec(), doc);
     let signature_id = incremental.new_document.new_object_id();
     let mut signature = signature_dictionary(reserved_cms_bytes);
@@ -389,9 +419,7 @@ fn allocate_signature_revision(
             "incremental PDF revision could not be serialized",
         )
     })?;
-    if !provisional.starts_with(input)
-        || provisional.len() > MAX_SOURCE_PDF_BYTES + MAX_RESERVED_CMS_BYTES * 4 + 1024 * 1024
-    {
+    if !provisional.starts_with(input) || provisional.len() > revision_limit {
         return Err(invalid(
             "incremental revision changed the predecessor or exceeded its output bound",
         ));
@@ -582,4 +610,38 @@ fn policy(message: &'static str) -> YamPdfError {
 }
 fn error(code: &'static str, message: &'static str) -> YamPdfError {
     YamPdfError::new(code, "signPdf", message)
+}
+
+#[cfg(test)]
+mod size_tests {
+    use super::*;
+
+    #[test]
+    fn byte_budgets_leave_space_for_approval_and_remain_within_the_cms_ceiling() {
+        let source = CERTIFICATION_REVISION_LIMIT - (2 * MIN_RESERVED_CMS_BYTES + 2);
+        assert!(check_revision_budget(
+            source,
+            MIN_RESERVED_CMS_BYTES,
+            CERTIFICATION_REVISION_LIMIT
+        )
+        .is_ok());
+        assert!(check_revision_budget(
+            source + 1,
+            MIN_RESERVED_CMS_BYTES,
+            CERTIFICATION_REVISION_LIMIT
+        )
+        .is_err());
+        assert!(check_revision_budget(
+            CERTIFICATION_REVISION_LIMIT,
+            MAX_RESERVED_CMS_BYTES,
+            MAX_VERIFIED_CONTENT
+        )
+        .is_ok());
+        assert!(check_revision_budget(
+            MAX_VERIFIED_CONTENT,
+            MAX_RESERVED_CMS_BYTES,
+            MAX_VERIFIED_CONTENT
+        )
+        .is_err());
+    }
 }
