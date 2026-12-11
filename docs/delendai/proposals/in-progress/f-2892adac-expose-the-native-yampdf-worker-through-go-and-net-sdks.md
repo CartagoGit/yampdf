@@ -68,6 +68,17 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols."
   - "`bun run validate` exits 0."
 
+### S5 — Version Go and .NET through the shared Git release engine
+- **Status**: pending
+- **DependsOn**: [S4]
+- **Files**: `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/release/engine/tests/source-only-versions.spec.ts`, `docs/packaging.md`
+- **Gate**: e2e
+- **Decisions**: Use the existing planner, snapshots, state, changelogs and exact main promotion proof. Internal Git component tags go/v and dotnet/v advance using the existing lifecycle rules. Registry remains null until separately authorized. Do not generate the nested Go module release tag, invoke NuGet publishing, or infer a registry milestone from a Git-only tag. Build and verify local package versions from the single prepared plan.
+- acceptance:
+  - "`bun test tools/scripts/release/engine/tests --bail` proves release planning, changelogs, tag selection and reconciliation for registry-null components, without any registry commands or nested Go publication tag."
+  - "`bun run release:plan --json` shows deterministic component Git versions derived from reviewed API snapshots and honors the same product lifecycle rules."
+  - "`bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions."
+
 ## acceptance
 
 - `go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned.
@@ -78,6 +89,9 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains.
 - `bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols.
 - `bun run validate` exits 0.
+- `bun test tools/scripts/release/engine/tests --bail` proves release planning, changelogs, tag selection and reconciliation for registry-null components, without any registry commands or nested Go publication tag.
+- `bun run release:plan --json` shows deterministic component Git versions derived from reviewed API snapshots and honors the same product lifecycle rules.
+- `bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions.
 
 ## Ledger
 
