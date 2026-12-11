@@ -43,13 +43,13 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:product/yampdf/bindings/java/CHANGELOG.md`, `new:product/yampdf/bindings/java/capability.json`, `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `libs/capabilities/sdk-source.registry.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `new:tools/scripts/package/java-archive-smoke.script.ts`
+- **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
-- **Decisions**: Build a versioned archive-local Java source/distribution path. Reuse package-owned descriptor and offline worker example selection from Go and .NET. Declare the Java component Git-only in the Release Engine until external publication is approved.
+- **Decisions**: Build the archive-local SNAPSHOT JAR and preserve the package-owned MCP descriptor. Supply validated POM values to a fixed toolbox build script through explicit variables. Git component versioning and public API checks are in S3.
 - acceptance:
-  - "`bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs."
-  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example."
-  - "`bun run validate` passes and registry publication remains absent."
+  - "`bun tools/scripts/package/java-archive-smoke.script.ts` builds an external Java consumer from the real extracted slim TAR with the network disabled and verifies the packaged worker merges the same expected ordered PDFs. The Java artifact remains an explicitly versioned source snapshot until S3."
+  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` verifies package-owned Java MCP guidance and keeps Java code examples out of Preview projection choices."
+  - "`bun run typecheck`, `bun run validate`, and `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` pass with Git-only Java registration still deferred to its API snapshot in S3."
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
@@ -68,9 +68,9 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - `bun run validate` passes and the worker contract remains the sole source of operation field limits.
 - `bun tools/scripts/bindings/inline-pdf-limits.script.ts --check` verifies Java shares generated worker limits. The offline source smoke verifies Java 17-targeted bytecode on the checksum-pinned JDK 21 toolbox and checks that raw worker output stays out of SDK exceptions.
 - `bun run toolbox build` obtains the checksum-pinned Jackson Core artifact at the sole version declared in the Java POM. Weekly Dependabot checks cover the Maven package.
-- `bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs.
-- `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example.
-- `bun run validate` passes and registry publication remains absent.
+- `bun tools/scripts/package/java-archive-smoke.script.ts` builds an external Java consumer from the real extracted slim TAR with the network disabled and verifies the packaged worker merges the same expected ordered PDFs. The Java artifact remains an explicitly versioned source snapshot until S3.
+- `bun test apps/yampdf-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` verifies package-owned Java MCP guidance and keeps Java code examples out of Preview projection choices.
+- `bun run typecheck`, `bun run validate`, and `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` pass with Git-only Java registration still deferred to its API snapshot in S3.
 - `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` reproduces the checked-in Java public symbol data from the pinned offline toolbox. The snapshot reports public types, fields, methods and constructors, with overload identities and deprecation flags.
 - `bun test tools/scripts/release/engine/tests --bail` proves Java is independently versioned through the one Git release matrix, classifies public API changes, prepares and records the Java changelog and tag idempotently and keeps registry publication empty.
 - `bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes.
