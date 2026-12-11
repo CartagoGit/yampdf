@@ -36,6 +36,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - **Decisions**: Use Go standard libraries with context deadlines, exact frame parsing, stable errors and explicit worker discovery. Generate byte request guard constants from the neutral schema when wiring the common adapter generator. Test both path and binary forms with exact ordered outputs and no hidden network or binary discovery on import.
 - acceptance:
   - "`go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned."
+- ledger: {"activeMs":323507,"agent":"gpt-6.2-sol","at":"2026-12-11T04:16:55.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S1/go-native-worker-sdk","wallMs":323507}
 
 ### S2 — Implement the .NET adapter over the native framed worker
 - **Status**: pending
