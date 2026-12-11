@@ -33,6 +33,8 @@ import { DataPresetDialog } from '../client/components/data-workspace.component.
 import { FooterStatusComponent } from '../client/components/footer-status.component.tsx';
 import { TemplateWorkspaceComponent } from '../client/components/template-workspace.component.tsx';
 import { ViewerProgressComponent } from '../client/components/viewer-progress.component.tsx';
+import { PdfMergeComponent } from '../client/components/pdf-merge.component.tsx';
+import { inspectUploadPageCount } from '../client/pdfview.ui.ts';
 
 const appShellMount = document.querySelector<HTMLElement>('.app-shell');
 const exampleDialogMount = document.getElementById('exampleDialog');
@@ -318,7 +320,17 @@ function applyI18n(): void {
 	if (dataFeature.isDialogOpen) dataFeature.renderDataPresetManager();
 	syncDropdowns();
 	renderAppFooter();
+	renderMergeControl();
 	void health();
+}
+
+function renderMergeControl(): void {
+	const mount = document.getElementById('pdfMergeMount');
+	if (mount) render(h(PdfMergeComponent, {
+		lang,
+		countPages: inspectUploadPageCount,
+		merge: (entries, signal) => previewCommand.mergePdfs(entries, signal),
+	}), mount);
 }
 function applyTheme(animate = false): void {
 	const root = document.documentElement;
@@ -895,6 +907,8 @@ function wirePreviewHotReload(): void {
 			window.location.reload();
 		} else if (event.data === 'rebuild-error') {
 			setCodeState('hotReloadFailed', 'error');
+		} else if (event.data === 'session-merge') {
+			void previewCommand.refreshMergedSession();
 		}
 	};
 	window.addEventListener('pagehide', () => events.close(), { once: true });

@@ -147,9 +147,10 @@ const MEASUREMENT_RAIL_TRANSITION_MS = 300;
 const measurementRailCollapseTimers = new WeakMap<HTMLElement, number>();
 
 export function toggleMeasurementRail(command: HTMLButtonElement): void {
-	const resultBody = command.closest<HTMLElement>('.result-body');
 	const railId = command.getAttribute('aria-controls');
 	const rail = railId ? document.getElementById(railId) : null;
+	const resultBody = command.closest<HTMLElement>('.result-body')
+		?? rail?.closest<HTMLElement>('.result-body');
 	if (!resultBody || !rail) return;
 
 	const expanded = command.getAttribute('aria-expanded') !== 'true';

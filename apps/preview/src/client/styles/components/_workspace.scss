@@ -1,6 +1,9 @@
 /* ---------- workspace layout ---------- */
 .workspace {
 	display: grid;
+	--workbench-heading-row-height: 32px;
+	--workbench-controls-row-height: 48px;
+	--workbench-header-row-gap: var(--space-2);
 	grid-template-columns: minmax(360px, .78fr) minmax(560px, 1.32fr);
 	gap: 0;
 	align-items: stretch;
@@ -72,11 +75,14 @@
 .editor-panel-head {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: var(--workbench-heading-row-height) var(--workbench-controls-row-height);
+	gap: var(--workbench-header-row-gap);
 	min-height: 108px;
 	align-content: start;
 	align-items: center;
 	flex-wrap: nowrap;
-	gap: var(--space-2);
+
+	.editor-tabs { align-self: start; }
 
 	.panel-actions {
 		grid-column: 2;
@@ -86,11 +92,16 @@
 	}
 }
 .result-panel > .panel-head {
-	min-height: 46px;
-	height: 46px;
-	margin-bottom: -7px;
-	align-content: center;
+	display: grid;
+	grid-template-columns: minmax(0, 1fr) auto;
+	grid-template-rows: var(--workbench-heading-row-height) var(--workbench-controls-row-height);
+	gap: var(--workbench-header-row-gap);
+	min-height: 108px;
+	height: 108px;
+	align-content: start;
 	align-items: center;
+
+	.viewer-bar { grid-column: 1 / -1; grid-row: 2; }
 }
 .panel-actions {
 	display: flex;
@@ -144,5 +155,10 @@
 @media (max-width: 960px) {
 	.workspace { grid-template-columns: 1fr; height: auto; flex: none; }
 	.panel { height: auto; }
+	.result-panel > .panel-head {
+		grid-template-rows: 32px auto;
+		height: auto;
+		min-height: 0;
+	}
 }
 
