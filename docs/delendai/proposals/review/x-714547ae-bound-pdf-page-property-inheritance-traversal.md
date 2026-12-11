@@ -2,7 +2,7 @@
 id: x-714547ae
 title: "Bound PDF page property inheritance traversal"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-11
@@ -37,6 +37,8 @@ Static inspection found repeated ancestor loops without a hop bound or repeated-
   - "`cargo test --release --locked --lib inherited_` proves ordinary valid inheritance and the finite depth boundary."
   - "`cargo test --release --locked --test inspect_geometry_spec --test merge_geometry_spec --test repeat_spec` proves existing geometry and inherited Resources behavior."
   - "`bun run validate` passes."
+- ledger: {"activeMs":89145,"agent":"gpt-6.2-sol","at":"2026-12-11T08:12:10.145Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-714547ae-S1/bound-inherited-pdf-page-lookups","wallMs":89145}
+- shipped-in: `c572aece7155`
 
 ## acceptance
 
