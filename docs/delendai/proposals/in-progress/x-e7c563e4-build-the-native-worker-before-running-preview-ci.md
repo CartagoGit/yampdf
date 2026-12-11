@@ -2,7 +2,7 @@
 id: x-e7c563e4
 title: "Build the native worker before running Preview CI"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
