@@ -75,18 +75,14 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 ### S4 — apps/yampdf/ is the app of the repo
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/yampdf/package.json`, `new:apps/yampdf/src/yampdf.script.ts`, `new:apps/yampdf/src/host.service.ts`, `new:apps/yampdf/tests/host.spec.ts`, `releases/components.json`, `package.json`, `tsconfig.json`, `docs/versioning.md`
+- **Files**: `new:apps/yampdf/CHANGELOG.md`, `new:apps/yampdf/package.json`, `new:apps/yampdf/src/host.service.ts`, `new:apps/yampdf/src/yampdf.script.ts`, `new:apps/yampdf/tests/host.spec.ts`, `bun.lock`, `docs/versioning.md`, `package.json`, `releases/compatibility.json`, `releases/components.json`
 - **Gate**: type
-- **Decisions**: The repo's own application is the thing that RUNS YamPdf for you: a local command that takes a consumer's script, runs it against the real core through the public binding and produces the PDF - the surface the product doc calls the script runner, and the one the preview is NOT (the preview is a developer studio for inspecting documents; this app is the product's own command surface). It is a LOCAL app that is never published, exactly like the preview, so the product promise of no global CLI and no resident daemon is untouched: it is launched explicitly and it exits. It lives in its own folder with its own manifest and its own tests, and the preview is not moved. The component registry declares it like the preview (publishable false, its own path), so the release engine knows an app is a component of its own. If the owner prefers a different shape for the app of the repo, the folder and the manifest stay and only the command inside changes. The root `package.json` is also the workspace authority for the layout: both `apps/*` and `libs/*` are discovered as workspaces, while `tsconfig.json` includes `libs/**/*.ts` so shared libraries participate in the root typecheck. x-b9199d6f remains the sole owner of `.github/workflows/pr.yml` and `tools/scripts/ci/workflows.script.ts`; this slice consumes that audit rather than duplicating or overlapping those files. A synthetic library-only change must select the currently declared direct and transitive consumers, including the preview suite, through the x-b9199d6f classifier/audit contract. S2's delivered layout-gate implementation and evidence are consumed unchanged.
+- **Decisions**: The explicitly launched trusted local script runner calls the public TypeScript render, save and inspect APIs. It retains caller-relative paths and writes output only after successful inspection. Its workspace is private and the shared release registry records a Git-only runner version. The certification workflow is owned by x-b9199d6f and covers the runner in the existing bindings job.
 - acceptance:
-  - "`bun run yampdf -- render <script> <out.pdf>` exits 0 and produces a real PDF whose page boxes are measured by the core's own inspect, so the app renders through the real core and keeps no second implementation."
-  - "`bun test apps/yampdf/tests/*.spec.ts` exits 0 and proves the app refuses a failing script with a stable diagnostic and writes nothing when it fails."
-  - "`bun run validate` exits 0 and the component registry declares the yampdf app as an app that is never published, with its own path, like the preview."
-  - "the preview is untouched: `git diff --name-only` for this slice lists no file under apps/preview/src/client/ and no file under apps/preview/tests/."
-  - "`bun run validate` exits 0 and `docs/versioning.md` lists the yampdf app as its own component, so an app can never be forgotten by the release engine."
-  - "`bun install --frozen-lockfile` exits 0 and root workspace discovery includes both `apps/*` and `libs/*`; a synthetic package under `libs/` is listed as a root workspace."
-  - "`bun run typecheck` exits 0 and proves a synthetic TypeScript file under `libs/*` is included; the same command exits non-zero and names that file after a negative type-error mutation is inserted."
-  - "`bun tools/scripts/ci/workflows.script.ts` Scenario libs-only-change exits 0 and proves a synthetic library-only change selects every currently declared direct and transitive suite consumer, including `preview-suite`, and the aggregate requires those jobs."
+  - "`bun test apps/yampdf/tests/ --bail` proves that `bun run yampdf -- render` renders a real core-inspected A5 document and that failed scripts preserve existing or missing output paths."
+  - "`bun install --frozen-lockfile` resolves apps and libraries. A temporary synthetic library package participates in the lockfile and `bun run typecheck` reports a deliberate incompatible assignment in that library."
+  - "`bun run validate` confirms the private runner is versioned by the shared registry and compatibility manifest and docs/versioning.md names it."
+  - "`bun tools/scripts/ci/workflows.script.ts` proves the runner-only binding job and native shared helper consumer selection via the separate CI owner."
 
 ### S5 — The structure is written down where a reader looks first
 - **Status**: pending
@@ -111,14 +107,10 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - The app imports no module under tools, and validation rejects a synthetic app-to-tool import.
 - Native and Preview auxiliary tests prove framed results, deadlines, child cleanup and exact diagnostics through the shared library and the thin monitor tool.
 - Native fixtures, PDF parity and TypeScript validation run after the paths move.
-- `bun run yampdf -- render <script> <out.pdf>` exits 0 and produces a real PDF whose page boxes are measured by the core's own inspect, so the app renders through the real core and keeps no second implementation.
-- `bun test apps/yampdf/tests/*.spec.ts` exits 0 and proves the app refuses a failing script with a stable diagnostic and writes nothing when it fails.
-- `bun run validate` exits 0 and the component registry declares the yampdf app as an app that is never published, with its own path, like the preview.
-- the preview is untouched: `git diff --name-only` for this slice lists no file under apps/preview/src/client/ and no file under apps/preview/tests/.
-- `bun run validate` exits 0 and `docs/versioning.md` lists the yampdf app as its own component, so an app can never be forgotten by the release engine.
-- `bun install --frozen-lockfile` exits 0 and root workspace discovery includes both `apps/*` and `libs/*`; a synthetic package under `libs/` is listed as a root workspace.
-- `bun run typecheck` exits 0 and proves a synthetic TypeScript file under `libs/*` is included; the same command exits non-zero and names that file after a negative type-error mutation is inserted.
-- `bun tools/scripts/ci/workflows.script.ts` Scenario libs-only-change exits 0 and proves a synthetic library-only change selects every currently declared direct and transitive suite consumer, including `preview-suite`, and the aggregate requires those jobs.
+- `bun test apps/yampdf/tests/ --bail` proves that `bun run yampdf -- render` renders a real core-inspected A5 document and that failed scripts preserve existing or missing output paths.
+- `bun install --frozen-lockfile` resolves apps and libraries. A temporary synthetic library package participates in the lockfile and `bun run typecheck` reports a deliberate incompatible assignment in that library.
+- `bun run validate` confirms the private runner is versioned by the shared registry and compatibility manifest and docs/versioning.md names it.
+- `bun tools/scripts/ci/workflows.script.ts` proves the runner-only binding job and native shared helper consumer selection via the separate CI owner.
 - `grep -n 'apps/' README.md` shows the README stating the layout (an application under apps/, a library under libs/, a utility under tools/) and what a new app has to bring
 - `grep -n 'apps/' docs/planning/02-architecture.md` shows the architecture document with the same map, so the README and the architecture agree on where each thing lives
 - `bun run validate` exits 0 and the three statements name the same folders: the README, the architecture document and the policy agree (the gate compares them)
