@@ -63,7 +63,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by gpt-6-luna
 
 ### S3 — Verify each signature and its exact revision in a finalized PDF
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2, S1]
 - **Files**: `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/tests/pdf_signature_spec.rs`
 - **Gate**: e2e
@@ -72,6 +72,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` exits 0 and preserves portable bounds and unsigned or malformed document classification."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` exits 0 and reports exact current and earlier revision coverage, explicit caller trust and ordered signers for certificate and approval fixtures."
 - shipped-in: `a50c479882ca`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 74558e6b02c3, validate exit 0 and tests 9/11 claimed, no recorded run cited; acceptance 2/2: (1) Candidate worktree result: 3 passed, 1 ignored, 0 failed. (2) Candidate worktree result: 6 passed, 1 ignored, 0 failed; tests verify exact current/earlier revision coverage and explicit trust. — Verified both S3 acceptance commands from the claimed gpt-6-luna review worktree; the ignored pyHanko/OpenSSL interoperability test is separately opt-in and not part of either default command.
+- review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by gpt-6-luna
 
 ### S4 — Expose optional signature verification through the worker and typed SDKs
 - **Status**: pending
