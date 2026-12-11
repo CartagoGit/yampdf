@@ -43,6 +43,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
 - ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
+- shipped-in: `d84b397cfbf0`
 
 ### S2 — Share managed Linux GNU browser pins across the engine and tooling
 - **Status**: pending
@@ -56,6 +57,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun run test:fixtures`, `bun run test:worker` and `bun run validate` pass with a provisioned managed x64 engine; record the exact upstream ARM64 archive URL, SHA-256 and executable architecture."
 - criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
 - ledger: {"activeMs":111507,"agent":"gpt-6.2-sol","at":"2026-12-11T22:47:30.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S2/resolve-pinned-chromium-by-linux-target","wallMs":111507}
+- shipped-in: `824864a405ec`
 
 ### S3 — Certify local npm installation and managed rendering on native Linux ARM64
 - **Status**: pending
@@ -79,6 +81,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves that Node ESM and CJS find the matching optional macOS ARM64 package in a real local npm install, including a symlinked system temporary path."
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux and macOS ARM64."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
+- shipped-in: `55dd42963c45`
 
 ### S5 — Qualify native macOS Intel and Windows browser ownership
 - **Status**: pending
