@@ -7,7 +7,6 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const CORE_CATALOG = join(productPaths(ROOT).core, 'contract/capability.registry.json');
-const BINDING_SCHEMA = join(ROOT, 'product/yampdf/bindings/capability.schema.json');
 
 function capabilityTestRoot(prefix: string): string {
 	const root = mkdtempSync(join(tmpdir(), prefix));
@@ -24,26 +23,15 @@ function capabilityTestRoot(prefix: string): string {
 }
 
 
-test('the checked-in bindings compile to one deterministic catalog of projection and SDK-example languages', async () => {
+test('the checked-in bindings compile to one deterministic seven-language catalog', async () => {
 	const first = await compileCapabilityCatalog(ROOT);
 	const second = await compileCapabilityCatalog(ROOT);
 	expect(JSON.stringify(first)).toBe(JSON.stringify(second));
 	const canonical = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as typeof first;
 	expect(first.operations.map(({ id }) => id).sort()).toEqual(canonical.operations.map(({ id }) => id).sort());
-	expect(first.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
-	expect(first.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
-	expect(first.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
+	expect(first.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('merge', 'merge');
 	expect(first.languages.find((language) => language.id === 'python')?.operations).toHaveProperty('renderBatch', 'render_batch');
-});
-
-test('binding descriptor schema admits local-worker code examples without widening projection runtimes', () => {
-	const schema = JSON.parse(readFileSync(BINDING_SCHEMA, 'utf8')) as {
-		properties: { languages: { items: { properties: Record<string, { enum?: string[] }> } } };
-	};
-	expect(schema.properties.languages.items.properties.transport?.enum).toContain('local-worker');
-	expect(schema.properties.languages.items.properties.purpose?.enum).toEqual(['projection', 'code-example']);
-	expect(schema.properties.languages.items.properties.packageRef).toBeDefined();
 });
 
 test('a new binding descriptor is discovered without editing a central language list', async () => {

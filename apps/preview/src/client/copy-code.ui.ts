@@ -7,12 +7,10 @@ export interface CopyCodeControlBinding {
 	readonly language: () => Lang;
 }
 
-export function bindCopyCodeControl(binding: CopyCodeControlBinding): () => void {
-	const onClick = () => {
+export function bindCopyCodeControl(binding: CopyCodeControlBinding): void {
+	binding.button.addEventListener('click', () => {
 		void copyCode(binding.source(), binding.status, binding.language());
-	};
-	binding.button.addEventListener('click', onClick);
-	return () => binding.button.removeEventListener('click', onClick);
+	});
 }
 
 export async function writeCodeToClipboard(source: string): Promise<void> {

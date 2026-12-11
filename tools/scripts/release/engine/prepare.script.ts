@@ -14,7 +14,6 @@ import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
-import { tagRevision } from './git.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
@@ -88,30 +87,28 @@ function adoptCore(def: ComponentDef, id: string, manifest: string, version: str
 
 function prepareProject(): void {
 	const { currentVersion, nextVersion, stage } = plan.project;
+	if (currentVersion === nextVersion) return;
 	const path = join(ROOT, 'package.json');
 	const raw = readFileSync(path, 'utf8');
 	const manifest = JSON.parse(raw) as { version: string };
 	if (manifest.version !== currentVersion && manifest.version !== nextVersion) {
 		throw new Error(`package.json carries ${manifest.version}; expected ${currentVersion} or ${nextVersion}`);
 	}
-	if (!tagRevision(`v${nextVersion}`, ROOT)) {
-		const changelogPath = join(ROOT, 'CHANGELOG.md');
-		const changelog = readFileSync(changelogPath, 'utf8');
-		const historical = loadRegistryAt(plan.baseline)?.components ?? {};
-		const paths = [
-			...Object.values(registry.components).map((component) => component.path),
-			...Object.values(historical).map((component) => component.path),
-			'tools/scripts/package', 'docker/toolbox', '.github/dependabot.yml',
-		];
-		const components = plan.components.filter((component) => component.publish)
-			.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
-		const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
-			`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, paths, ROOT),
-		]);
-		if (updated !== changelog) writeFileSync(changelogPath, updated);
-	}
-	const versioned = raw.replace(/("version"\s*:\s*")[^"]+("\s*)/u, `$1${nextVersion}$2`);
-	if (versioned !== raw) writeFileSync(path, versioned);
+	const changelogPath = join(ROOT, 'CHANGELOG.md');
+	const changelog = readFileSync(changelogPath, 'utf8');
+	const historical = loadRegistryAt(plan.baseline)?.components ?? {};
+	const paths = [
+		...Object.values(registry.components).map((component) => component.path),
+		...Object.values(historical).map((component) => component.path),
+		'tools/scripts/package', 'docker/toolbox', '.github/dependabot.yml',
+	];
+	const components = plan.components.filter((component) => component.publish)
+		.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
+	const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
+		`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, paths, ROOT),
+	]);
+	if (updated !== changelog) writeFileSync(changelogPath, updated);
+	writeFileSync(path, raw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${nextVersion}$2`));
 }
 
 const coreVersion = plan.components.find((c) => c.component === 'core')?.nextVersion;

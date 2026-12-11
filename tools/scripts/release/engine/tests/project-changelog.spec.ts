@@ -30,16 +30,12 @@ test('project notes use the requested Git revision range and product paths', () 
 	}
 });
 
-test('refreshing project notes preserves the release date and historical text and is byte-idempotent', () => {
-	const previous = '# Changelog\n\n## [Unreleased]\n\nUpcoming note.\n\n## [0.8.0] - 2026-12-11\n\nPrior release.\n';
+test('inserting project notes preserves historical text and is byte-idempotent', () => {
+	const previous = '# Changelog\n\n## [Unreleased]\n\n## [0.8.0] - 2026-12-11\n\nPrior release.\n';
 	const prepared = insertProjectRelease(previous, '0.8.1', '2026-12-11', [
 		'Lifecycle stage: pre-alpha.', '', '### Fixed\n\n- Copy exact source.',
 	]);
 	expect(prepared).toContain('## [0.8.1] - 2026-12-11\n\nLifecycle stage: pre-alpha.\n\n### Fixed\n\n- Copy exact source.');
-	expect(prepared).toContain('## [Unreleased]\n\nUpcoming note.');
 	expect(prepared.endsWith('## [0.8.0] - 2026-12-11\n\nPrior release.\n')).toBe(true);
-	const refreshed = insertProjectRelease(prepared, '0.8.1', '2026-12-12', ['Updated candidate notes.']);
-	expect(refreshed).toContain('## [0.8.1] - 2026-12-11\n\nUpdated candidate notes.');
-	expect(refreshed).toContain('## [0.8.0] - 2026-12-11\n\nPrior release.');
-	expect(insertProjectRelease(refreshed, '0.8.1', '2026-12-13', ['Updated candidate notes.'])).toBe(refreshed);
+	expect(insertProjectRelease(prepared, '0.8.1', '2026-12-12', ['Unexpected change.'])).toBe(prepared);
 });

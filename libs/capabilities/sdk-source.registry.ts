@@ -1,17 +1,12 @@
 import cDescriptor from '../../product/yampdf/bindings/c/capability.json';
-import dotnetDescriptor from '../../product/yampdf/bindings/dotnet/capability.json';
-import goDescriptor from '../../product/yampdf/bindings/go/capability.json';
 import phpDescriptor from '../../product/yampdf/bindings/php/capability.json';
 import pythonDescriptor from '../../product/yampdf/bindings/python/capability.json';
 import tsDescriptor from '../../product/yampdf/bindings/ts/capability.json';
-import jobSchema from '../../product/yampdf/core/contract/job.schema.json';
 import type { ImageOptimization } from '../../product/yampdf/bindings/ts/src/index.ts';
 import type { BindingLanguageCapability } from './capability.model.ts';
 
 export const SDK_LANGUAGES = ['ts', 'js', 'web-ts', 'web-js', 'php', 'python', 'c'] as const;
 export type SdkLanguage = typeof SDK_LANGUAGES[number];
-export const SDK_EXAMPLE_ONLY_LANGUAGES = ['go', 'dotnet'] as const;
-export type SdkMergeBytesLanguage = typeof SDK_EXAMPLE_ONLY_LANGUAGES[number];
 export type SdkSourceMode = 'inline' | 'files';
 export type SdkFileLanguage = SdkLanguage | 'json' | 'html' | 'css';
 
@@ -45,72 +40,24 @@ export interface SdkSourceSet {
 	job: NeutralJob;
 }
 
-export interface SdkMergeBytesExample {
-	language: SdkMergeBytesLanguage;
-	entrypoint: string;
-	setup: string[];
-	source: string;
-}
-
 interface SdkRegistryEntry {
 	kind: BindingLanguageCapability['transport'];
 	entrypoint: string;
-	setup: readonly string[];
-	packageRef?: string;
-	operations: Readonly<Record<string, string>>;
+	setup: string[];
 }
 
-const descriptors = [cDescriptor, dotnetDescriptor, goDescriptor, phpDescriptor, pythonDescriptor, tsDescriptor];
-const supportedTransport = (id: string, value: string): BindingLanguageCapability['transport'] => {
-	if (value !== 'server' && value !== 'local-http' && value !== 'c-abi' && value !== 'local-worker') {
-		throw new Error(`Unknown SDK transport for ${id}: ${value}`);
-	}
-	return value;
-};
-const registryByLanguage = new Map<string, SdkRegistryEntry>();
-for (const descriptor of descriptors) {
-	for (const language of descriptor.languages) {
-		registryByLanguage.set(language.id, {
-			kind: supportedTransport(language.id, language.transport),
-			entrypoint: language.entrypoint,
-			setup: language.setup,
-			...('packageRef' in language ? { packageRef: language.packageRef } : {}),
-			operations: descriptor.operations,
-		});
-	}
-}
+const descriptors = [cDescriptor, phpDescriptor, pythonDescriptor, tsDescriptor];
+const metadataByLanguage = new Map(descriptors.flatMap(({ languages }) => languages.map((language) => [language.id, language] as const)));
 
-const sdkSourceRegistry = {} as Record<SdkLanguage | SdkMergeBytesLanguage, SdkRegistryEntry>;
-for (const id of [...SDK_LANGUAGES, ...SDK_EXAMPLE_ONLY_LANGUAGES]) {
-	const metadata = registryByLanguage.get(id);
+export const SDK_SOURCE_REGISTRY = Object.fromEntries(SDK_LANGUAGES.map((id) => {
+	const metadata = metadataByLanguage.get(id);
 	if (!metadata) throw new Error(`Missing SDK source descriptor for ${id}`);
-	sdkSourceRegistry[id] = metadata;
-}
-export const SDK_SOURCE_REGISTRY = sdkSourceRegistry;
-
-const MAX_MERGE_INPUTS = jobSchema.properties.inputsBase64.maxItems;
-
-function quotedPaths(paths: readonly string[]): string {
-	if (paths.length === 0 || paths.length > MAX_MERGE_INPUTS
-		|| paths.some((path) => typeof path !== 'string' || path.length === 0 || /[\0\uD800-\uDFFF]/u.test(path))) {
-		throw new Error(`MergeBytes examples need 1 to ${MAX_MERGE_INPUTS} valid Unicode PDF paths`);
+	const { transport, entrypoint, setup } = metadata;
+	if (transport !== 'server' && transport !== 'local-http' && transport !== 'c-abi') {
+		throw new Error(`Unknown SDK transport for ${id}: ${transport}`);
 	}
-	// Regular C# literals forbid Unicode line separators, and Go source may reject a bare BOM.
-	return paths.map((path) => JSON.stringify(path).replace(/[\u0085\u2028\u2029\uFEFF]/gu, (character) =>
-		`\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)).join(', ');
-}
-
-/** Generate worker-backed MergeBytes samples for SDKs that are not Preview projection runtimes. */
-export function buildMergeBytesExample(language: SdkMergeBytesLanguage, inputPaths: readonly string[] = ['first.pdf', 'second.pdf']): SdkMergeBytesExample {
-	const metadata = SDK_SOURCE_REGISTRY[language];
-	const method = metadata.operations.merge;
-	if (!method || !metadata.packageRef) throw new Error(`The ${language} descriptor has no MergeBytes package export`);
-	const paths = quotedPaths(inputPaths);
-	const source = language === 'go'
-		? `package main\n\nimport (\n\t"context"\n\t"fmt"\n\t"os"\n\tyampdf ${JSON.stringify(metadata.packageRef)}\n)\n\nfunc main() {\n\tclient, err := yampdf.New(yampdf.Config{})\n\tif err != nil { panic(err) }\n\tpaths := []string{${paths}}\n\tinputs := make([][]byte, 0, len(paths))\n\tfor _, path := range paths {\n\t\tpdf, readErr := os.ReadFile(path)\n\t\tif readErr != nil { panic(readErr) }\n\t\tinputs = append(inputs, pdf)\n\t}\n\tmerged, err := client.${method}(context.Background(), inputs)\n\tif err != nil { panic(err) }\n\tif err := os.WriteFile("merged.pdf", merged, 0o600); err != nil { panic(fmt.Errorf("write merged.pdf: %w", err)) }\n}\n`
-		: `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Threading.Tasks;\nusing ${metadata.packageRef};\n\nvar client = new YamPdfClient();\nvar paths = new[] { ${paths} };\nvar inputs = new List<ReadOnlyMemory<byte>>();\nforeach (var path in paths)\n{\n    inputs.Add(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path)));\n}\nvar merged = await client.${method}(inputs);\nawait File.WriteAllBytesAsync("merged.pdf", merged.ToArray());\n`;
-	return { language, entrypoint: metadata.entrypoint, setup: [...metadata.setup], source };
-}
+	return [id, { kind: transport, entrypoint, setup } satisfies SdkRegistryEntry];
+})) as Record<SdkLanguage, SdkRegistryEntry>;
 
 function cloneJob(job: NeutralJob): NeutralJob {
 	return JSON.parse(JSON.stringify(job)) as NeutralJob;

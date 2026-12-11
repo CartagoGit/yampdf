@@ -37,10 +37,6 @@ export function languageOptionRecords(catalog: CompiledCapabilityCatalog): Compi
 	});
 }
 
-export function projectionLanguageRecords(catalog: CompiledCapabilityCatalog): CompiledLanguageCapability[] {
-	return languageOptionRecords(catalog).filter((language) => language.purpose !== 'code-example');
-}
-
 export function operationJob(
 	catalog: CompiledCapabilityCatalog,
 	operationId: string,

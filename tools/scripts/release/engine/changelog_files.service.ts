@@ -11,7 +11,6 @@ import { join } from 'node:path';
 import type { Registry } from './registry.helper.ts';
 import { projectChangeNotes } from './project-changelog.service.ts';
 import { tagRevision } from './git.helper.ts';
-import { replaceReleaseSection } from './changelog-section.service.ts';
 
 /** The changelog of a component lives next to it. */
 export function changelogPath(componentPath: string): string {
@@ -101,11 +100,11 @@ export function writeComponentChangelogs(
 		if (!def?.tagPrefix) continue;
 		const version = versions[entry.component];
 		if (!version) continue;
-		// A Git release tag freezes the published notes byte-for-byte.
-		if (tagRevision(`${def.tagPrefix}${version}`, root)) continue;
 		const path = changelogPath(def.path);
 		const abs = join(root, path);
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
+		// Already documented? Then the changelog is already in step.
+		if (existing && existing.includes(`## ${version}`)) continue;
 		const componentBaseline = plan.componentBaselines?.[entry.component];
 		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
 		const notes = !def.publishable ? projectChangeNotes(baseline, plan.target, [def.path], root) : undefined;
@@ -113,19 +112,6 @@ export function writeComponentChangelogs(
 		// The core does not adopt a core: it IS the core. Only a component
 		// that depends on it mentions the core version.
 		const adopts = def.dependsOn.includes('core') ? coreVersion : null;
-		if (existing) {
-			const generated = changelogEntry(facts, adopts);
-			const firstBreak = generated.indexOf('\n');
-			const body = firstBreak < 0 ? '' : generated.slice(firstBreak + 1);
-			const refreshed = replaceReleaseSection(existing, (heading) => heading.startsWith(`## ${version} - `), body);
-			if (refreshed !== null) {
-				if (refreshed !== existing) {
-					writeFileSync(abs, refreshed);
-					written.push(path);
-				}
-				continue;
-			}
-		}
 		const text = renderChangelog(existing, facts, def.title, def.registry, adopts);
 		writeFileSync(abs, text);
 		written.push(path);

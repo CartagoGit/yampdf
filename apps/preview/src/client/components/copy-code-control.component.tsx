@@ -1,20 +1,14 @@
-import { t, type Lang } from '../i18n.ui.ts';
-
 export interface CopyCodeControlComponentProps {
 	readonly id: string;
 	readonly statusId: string;
-	readonly lang?: Lang;
 }
 
-export function CopyCodeControlComponent({ id, statusId, lang }: CopyCodeControlComponentProps) {
-	const title = lang ? t('copyCodeTitle', lang) : 'Copy source code';
+export function CopyCodeControlComponent({ id, statusId }: CopyCodeControlComponentProps) {
 	return (
 		<span className="copy-code-control">
-			<button id={id} className="mini icon-text-btn copy-code-control__button" type="button"
-				{...(lang ? {} : { 'data-i18n-title': 'copyCodeTitle', 'data-i18n-aria-label': 'copyCodeTitle' })}
-				title={title} aria-label={title}>
+			<button id={id} className="mini icon-text-btn copy-code-control__button" type="button" data-i18n-title="copyCodeTitle" data-i18n-aria-label="copyCodeTitle" title="Copy source code" aria-label="Copy source code">
 				<span className="button-icon" data-ui-icon="code" aria-hidden="true" />
-				<span {...(lang ? {} : { 'data-i18n': 'copy' })}>{lang ? t('copy', lang) : 'Copy'}</span>
+				<span data-i18n="copy">Copy</span>
 			</button>
 			<span id={statusId} className="copy-code-control__status" role="status" aria-live="polite" aria-atomic="true" />
 		</span>

@@ -13,7 +13,7 @@ import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from '../client/icons.ui.ts';
 import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
-import { operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../client/capability-catalog.model.ts';
+import { languageOptionRecords, operationOptionRecords, parseCapabilityCatalog } from '../client/capability-catalog.model.ts';
 import { DataFeatureService } from '../features/data/data-feature.service.ts';
 import { SummaryFeatureService } from '../features/summary/summary-feature.service.ts';
 import { TemplateFeatureService } from '../features/templates/template-feature.service.ts';
@@ -199,7 +199,6 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
 	if (transport === 'local-http') return t('sdkBrowserGroup', lang);
 	if (transport === 'c-abi') return t('sdkAbiGroup', lang);
-	if (transport === 'local-worker') return t('sdkBackendGroup', lang);
 	return t('sdkBackendGroup', lang);
 }
 
@@ -230,8 +229,7 @@ function populateCapabilityLanguages(
 	browser.label = t('sdkBrowserGroup', lang);
 	const abi = document.createElement('optgroup');
 	abi.label = t('sdkAbiGroup', lang);
-	const projectionLanguages = projectionLanguageRecords(catalog);
-	for (const language of projectionLanguages) {
+	for (const language of languageOptionRecords(catalog)) {
 		const option = document.createElement('option');
 		option.value = language.id;
 		option.textContent = `${language.title} · ${languageGroupLabel(language.transport)}`;
@@ -242,8 +240,8 @@ function populateCapabilityLanguages(
 		else backend.append(option);
 	}
 	select.replaceChildren(backend, abi, browser);
-	select.disabled = projectionLanguages.length === 0;
-	select.value = projectionLanguages.some((language) => language.id === selected) ? selected : projectionLanguages[0]?.id ?? '';
+	select.disabled = catalog.languages.length === 0;
+	select.value = catalog.languages.some((language) => language.id === selected) ? selected : catalog.languages[0]?.id ?? '';
 }
 
 function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void {

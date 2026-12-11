@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { buildSdkSourceSet, SDK_LANGUAGES } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { installedCapabilityCatalog, SDK_EXAMPLE_JOB } from '../src/catalog.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
@@ -33,20 +33,10 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 		for (const language of catalog.languages) {
 			const result = await client.readResource({ uri: `yampdf://sdk/${encodeURIComponent(language.id)}` });
 			const id = SDK_LANGUAGES.find((candidate) => candidate === language.id);
-			const workerExampleId = SDK_EXAMPLE_ONLY_LANGUAGES.find((candidate) => candidate === language.id);
 			expect(JSON.parse(resourceText(result))).toEqual({
 				...language,
-				example: workerExampleId ? buildMergeBytesExample(workerExampleId) : id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null,
+				example: id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null,
 			});
-			if (workerExampleId) {
-				const guide = JSON.parse(resourceText(result)) as { example: { entrypoint: string; source: string } | null };
-				expect(language.purpose).toBe('code-example');
-				expect(language.transport).toBe('local-worker');
-				expect(language.setup.join(' ')).toContain('extracted YamPdf archive');
-				expect(language.setup.join(' ')).not.toMatch(/dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf/);
-				expect(guide.example?.entrypoint).toBe(language.entrypoint);
-				expect(guide.example?.source).toContain(workerExampleId === 'go' ? 'MergeBytes(context.Background(), inputs)' : 'MergeBytesAsync(inputs)');
-			}
 		}
 		await expect(client.readResource({ uri: 'yampdf://sdk/missing' })).rejects.toThrow();
 		await expect(client.readResource({ uri: 'file:///etc/hosts' })).rejects.toThrow();

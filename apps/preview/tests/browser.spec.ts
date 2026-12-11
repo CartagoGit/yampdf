@@ -803,21 +803,8 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 			html: document.getElementById('html').value,
 			css: document.getElementById('css').value,
 			summary: document.getElementById('summaryFiles').textContent,
-			summarySource: document.getElementById('summarySource').textContent,
-			summaryFile: document.getElementById('summaryFileLabel').textContent,
-			summaryLanguage: document.getElementById('summaryLanguage').value,
 			publication: document.documentElement.dataset.committedPublicationId ?? null
 		})`);
-		await author.client.evaluate(`document.querySelector('#pdfMergeMount button').click()`);
-		expect(await author.client.evaluate(`document.querySelector('.pdf-merge').contains(document.activeElement)`)).toBe(true);
-		await author.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-		await author.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Tab', code: 'Tab', windowsVirtualKeyCode: 9 });
-		expect(await author.client.evaluate(`document.querySelector('.pdf-merge').contains(document.activeElement)
-			&& document.activeElement.matches(':focus-visible') && getComputedStyle(document.activeElement).boxShadow !== 'none'`)).toBe(true);
-		await author.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-		await author.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Escape', code: 'Escape', windowsVirtualKeyCode: 27 });
-		await evaluateEventually(author.client, `!document.querySelector('.pdf-merge').open
-			&& document.activeElement.matches('#pdfMergeMount .pdf-merge__trigger')`);
 		await author.client.evaluate(`(() => {
 			document.querySelector('#pdfMergeMount button').click();
 			window.mergeInitialHint = document.querySelector('.pdf-merge__status')?.textContent?.trim() || '';
@@ -825,142 +812,27 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 				name, {type: 'application/pdf'});
 			const picker = document.querySelector('.pdf-merge input[type=file]');
 			const selected = new DataTransfer();
-			selected.items.add(pdf(${JSON.stringify(onePagePdf(400))}, 'merge-input-1.pdf'));
+			selected.items.add(pdf(${JSON.stringify(onePagePdf(400))}, 'narrow.pdf'));
 			picker.files = selected.files;
 			picker.dispatchEvent(new Event('change', {bubbles: true}));
 			window.deliverMergeDrop = () => {
 				const drop = new DataTransfer();
-				drop.items.add(pdf(${JSON.stringify(onePagePdf(612))}, 'wide "draft".pdf'));
+				drop.items.add(pdf(${JSON.stringify(onePagePdf(612))}, 'wide.pdf'));
 				document.querySelector('.pdf-merge__drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
 			};
 		})()`);
 		expect(await author.client.evaluate('window.mergeInitialHint')).toMatch(/two PDFs|dos PDF/i);
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 1');
-		expect(await author.client.evaluate('document.querySelector(".pdf-merge__examples") === null')).toBe(true);
 		await evaluateEventually(author.client, '/one more PDF|otro PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('window.deliverMergeDrop()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
 		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
-		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "wide.pdf"');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
-		const mobileExamples = await author.client.evaluate(`(() => {
-			const dialog = document.querySelector('.pdf-merge');
-			const body = dialog.querySelector('.pdf-merge__body');
-			const code = dialog.querySelector('.pdf-merge__example-source');
-			const copy = document.getElementById('copyMergeSdkExample');
-			const footer = dialog.querySelector('.pdf-merge__footer');
-			const cancel = footer.querySelector('button:not(.btn.primary)');
-			const merge = footer.querySelector('button.btn.primary');
-			const visible = (element) => {
-				const rect = element.getBoundingClientRect();
-				return rect.width > 0 && rect.height > 0 && rect.left >= 0 && rect.right <= innerWidth
-					&& rect.top >= 0 && rect.bottom <= innerHeight;
-			};
-			const mergeVisibleWithoutScrolling = visible(merge);
-			const cancelVisibleWithoutScrolling = visible(cancel);
-			const footerFollowsBody = footer.getBoundingClientRect().top >= body.getBoundingClientRect().bottom - 1;
-			const bodyScrolls = body.scrollHeight > body.clientHeight && getComputedStyle(body).overflowY === 'auto';
-			body.scrollTop = body.scrollHeight;
-			copy.scrollIntoView({block: 'nearest'});
-			copy.focus({preventScroll: true});
-			const codeAndCopyReachable = visible(copy) && code.getBoundingClientRect().height > 0 && code.scrollWidth > code.clientWidth
-				&& getComputedStyle(code).overflowX === 'auto';
-			return {
-				viewportWidth: innerWidth,
-				codeAndCopyReachable,
-				copyFocusable: document.activeElement === copy,
-				bodyScrolls,
-				mergeVisibleWithoutScrolling,
-				cancelVisibleWithoutScrolling,
-				footerFollowsBody,
-				cancelStaysVisibleWhileBodyScrolls: visible(cancel),
-				mergeStaysVisibleWhileBodyScrolls: visible(merge),
-				mergeEnabled: !merge.disabled,
-			};
-		})()`);
-		expect(mobileExamples).toMatchObject({
-			viewportWidth: 390,
-			codeAndCopyReachable: true,
-			copyFocusable: true,
-			bodyScrolls: true,
-			mergeVisibleWithoutScrolling: true,
-			cancelVisibleWithoutScrolling: true,
-			footerFollowsBody: true,
-			cancelStaysVisibleWhileBodyScrolls: true,
-			mergeStaysVisibleWhileBodyScrolls: true,
-			mergeEnabled: true,
-		});
-		const goExample = await author.client.evaluate(`(() => ({
-			source: document.querySelector('.pdf-merge__example-source').textContent,
-			languages: [...document.getElementById('mergeSdkLanguage').options].map(option => option.value),
-			runtimeLanguages: [...document.getElementById('sdkLang').options].map(option => option.value),
-		}))()`) as { source: string; languages: string[]; runtimeLanguages: string[] };
-		expect(goExample.source).toContain(`paths := []string{${JSON.stringify('wide "draft".pdf')}, "merge-input-1.pdf"}`);
-		expect(goExample.source).toContain('client.MergeBytes(context.Background(), inputs)');
-		expect(goExample.source).not.toContain('render(');
-		expect(goExample.languages).toEqual(['go', 'dotnet']);
-		expect(goExample.runtimeLanguages).not.toContain('go');
-		expect(goExample.runtimeLanguages).not.toContain('dotnet');
-		const dotnet = await author.client.evaluate(`(() => {
-			const select = document.getElementById('mergeSdkLanguage');
-			select.value = 'dotnet';
-			select.dispatchEvent(new Event('change', {bubbles: true}));
-			return true;
-		})()`);
-		expect(dotnet).toBe(true);
-		await evaluateEventually(author.client, `document.querySelector('.pdf-merge__example-source').textContent.includes('client.MergeBytesAsync(inputs)')`);
-		const exactCopy = await author.client.evaluate(`(async () => {
-			window.__mergeSdkCopied = null;
-			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
-				writeText: async (text) => { window.__mergeSdkCopied = text; },
-			} });
-			const language = document.getElementById('lang');
-			language.value = 'es';
-			language.dispatchEvent(new Event('change', {bubbles: true}));
-			await new Promise(resolve => setTimeout(resolve, 0));
-			const source = document.querySelector('.pdf-merge__example-source').textContent;
-			document.getElementById('copyMergeSdkExample').click();
-			const deadline = Date.now() + 5000;
-			while (Date.now() < deadline && (window.__mergeSdkCopied !== source
-				|| document.getElementById('mergeSdkExampleCopyStatus').textContent !== 'Copiado')) {
-				await new Promise(resolve => setTimeout(resolve, 10));
-			}
-			return {
-				exact: window.__mergeSdkCopied === source,
-				localizedStatus: document.getElementById('mergeSdkExampleCopyStatus').textContent,
-				localizedName: document.getElementById('copyMergeSdkExample').getAttribute('aria-label'),
-				localizedSetup: document.querySelector('.pdf-merge__example-setup').textContent,
-			};
-		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; localizedSetup: string };
-		expect(exactCopy).toMatchObject({ exact: true, localizedStatus: 'Copiado', localizedName: 'Copiar código fuente' });
-		expect(exactCopy.localizedSetup).toContain('YAMPDF_WORKER');
-		expect(exactCopy.localizedSetup).toContain('No requiere motor de renderizado');
-		await author.client.evaluate(`(() => {
-			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))], name, {type: 'application/pdf'});
-			const selected = new DataTransfer();
-			selected.items.add(pdf(${JSON.stringify(onePagePdf(500))}, 'wide "draft".pdf'));
-			const picker = document.querySelector('.pdf-merge input[type=file]');
-			picker.files = selected.files;
-			picker.dispatchEvent(new Event('change', {bubbles: true}));
-		})()`);
-		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
-		const duplicateNameExample = await author.client.evaluate(`({
-			source: document.querySelector('.pdf-merge__example-source').textContent,
-			note: document.querySelector('.pdf-merge__example-note')?.textContent,
-		})`) as { source: string; note: string };
-		expect(duplicateNameExample.source).toContain('var paths = new[] { "merge-input-1.pdf", "merge-input-2.pdf", "merge-input-3.pdf" };');
-		expect(duplicateNameExample.note).toContain('cada entrada usa una ruta de ejemplo merge-input-N.pdf distinta');
-		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
-		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
-		await author.client.evaluate(`(() => {
-			const language = document.getElementById('lang');
-			language.value = 'en';
-			language.dispatchEvent(new Event('change', {bubbles: true}));
-		})()`);
 		const overflows = await author.client.evaluate(`(() => {
 			const node = document.querySelector('.pdf-merge');
 			const root = document.documentElement;
@@ -975,16 +847,12 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		expect(overflows).toEqual([0, 0, 0]);
 		await author.client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
 		await evaluateEventually(author.client, `!document.querySelector('.pdf-merge').open
-			&& document.getElementById('openPdf').href.startsWith('blob:')
-			&& document.activeElement.matches('#pdfMergeMount .pdf-merge__trigger')`, 30_000);
+			&& document.getElementById('openPdf').href.startsWith('blob:')`, 30_000);
 		await evaluateEventually(observer.client, 'document.getElementById("openPdf").href.startsWith("blob:")', 30_000);
 		const after = await author.client.evaluate(`({
 			html: document.getElementById('html').value,
 			css: document.getElementById('css').value,
 			summary: document.getElementById('summaryFiles').textContent,
-			summarySource: document.getElementById('summarySource').textContent,
-			summaryFile: document.getElementById('summaryFileLabel').textContent,
-			summaryLanguage: document.getElementById('summaryLanguage').value,
 			publication: document.documentElement.dataset.committedPublicationId ?? null
 		})`);
 		expect(after).toEqual(before);

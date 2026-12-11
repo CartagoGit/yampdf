@@ -61,19 +61,6 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun run release:plan -- --json` exits 0 and no registry publication is triggered."
 - shipped-in: `5ea293be389f`
 
-### S3 — Refresh generated notes before an exact candidate is tagged
-- **Status**: done
-- **DependsOn**: [S1]
-- **Files**: `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`, `tools/scripts/release/engine/tests/engine.spec.ts`, `new:tools/scripts/release/engine/changelog-block.helper.ts`
-- **Gate**: lint
-- **Decisions**: Use the existing project and component tag rules to distinguish a prepared but untagged entry. Replace only the matching pending version block with mechanically generated notes; retain tagged sections, older history, author Unreleased text, computed versions, compatibility and publication state. Reuse section boundaries for both formats.
-- acceptance:
-  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases."
-  - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent."
-  - "`bun run validate` confirms versions, compatibility and publication records remain consistent."
-- review-state: delegated
-- follow-up: x-53ddc50b
-
 ## acceptance
 
 - `bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions.
@@ -82,9 +69,6 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 - `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves exact candidate/main checks, idempotent tag handling, failure refusal, and no direct develop write.
 - `bun run validate` exits 0 and the release policy identifies the verified promotion/tag/rehydration sequence.
 - `bun run release:plan -- --json` exits 0 and no registry publication is triggered.
-- `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases.
-- `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent.
-- `bun run validate` confirms versions, compatibility and publication records remain consistent.
 
 ## Ledger
 
