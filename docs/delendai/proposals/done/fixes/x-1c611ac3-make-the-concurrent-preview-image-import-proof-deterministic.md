@@ -2,7 +2,7 @@
 id: x-1c611ac3
 title: "Make the concurrent Preview image-import proof deterministic"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ The exact S4-S6 regression run at 369d7e1b timed out waiting for the two file in
 - global_gate: none
 
 ### S1 — Observe both busy inputs before releasing the two real image reads
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Hold each tab’s own synthetic PNG read behind a test gate. Verify both file inputs are disabled, release both reads, and confirm the stored archive names and alias uniqueness after concurrent persistence.
