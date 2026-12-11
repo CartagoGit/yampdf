@@ -4,16 +4,19 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../../libs/native/product-path.helper.ts';
-import { nativeExecute } from '../../../../tools/scripts/rust/native.helper.ts';
+import { parseFrames, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
+import { NativeError, runNativeAuxiliaryAsync } from '../../../../tools/scripts/rust/native.helper.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import type {
 	ProjectionBaseDocument,
 	RenderBatchJob,
 } from '../client/projection-adapter.ui.ts';
 import {
+	PROJECTION_BOUNDARY_POLICY,
 	validateProjectionCode,
 	validateProjectionDecodedOutputBytes,
 	validateProjectionInputBytes,
+	createProjectionEnvironment,
 } from './projection-boundary.model.ts';
 import type { ProjectionDeadline, ProjectionServerRuntime } from './projection-boundary.model.ts';
 import {
@@ -36,6 +39,7 @@ const SHARED_WORKER = join(productPaths(TOP).core, 'target/release/yampdf-worker
 const WORKER = existsSync(LOCAL_WORKER) ? LOCAL_WORKER : SHARED_WORKER;
 const LOCAL_ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const SHARED_ENGINE = join(TOP, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const NATIVE_WORKER_CLEANUP_RESERVE_MS = 500;
 const ENGINE = existsSync(LOCAL_ENGINE) ? LOCAL_ENGINE : SHARED_ENGINE;
 
 
@@ -51,7 +55,14 @@ export interface ServerProjectionRequest {
 export interface ServerProjectionResult {
 	runtime: ServerProjectionRequest['runtime'];
 	job: RenderBatchJob;
+	info: ProjectionInspection;
 	pdfBase64: string;
+}
+
+export interface ProjectionInspection {
+	readonly pages: number;
+	readonly boxesMm: readonly { readonly w: number; readonly h: number }[];
+	readonly encrypted: boolean;
 }
 
 export interface ServerProjectionOptions {
@@ -77,6 +88,69 @@ function assertInputBytes(serialized: string): void {
 function assertDecodedOutputBytes(bytes: Uint8Array): void {
 	const validation = validateProjectionDecodedOutputBytes(bytes.byteLength);
 	if (!validation.ok) throw projectionError('RUNTIME_OUTPUT_LIMIT', validation.message);
+}
+
+function parseWorkerFrame<T>(bytes: Uint8Array, operation: string): T {
+	try {
+		const [frame] = parseFrames(Buffer.from(bytes), 1);
+		if (frame === undefined) throw projectionError('IO_ERROR', `Projection ${operation} worker returned no frame`);
+		return frame as T;
+	} catch (error) {
+		if (error instanceof YamPdfBindingError) {
+			throw projectionError(error.diagnostic.code, error.diagnostic.message);
+		}
+		if (error instanceof ProjectionRuntimeError) throw error;
+		throw projectionError('IO_ERROR', `Projection ${operation} worker returned an invalid frame`);
+	}
+}
+
+function assertProjectionInspection(value: unknown): ProjectionInspection {
+	if (!value || typeof value !== 'object' || Array.isArray(value)) {
+		throw projectionError('IO_ERROR', 'Projection inspect worker returned invalid metadata');
+	}
+	const candidate = value as Partial<ProjectionInspection>;
+	if (!Number.isSafeInteger(candidate.pages) || !Array.isArray(candidate.boxesMm)
+		|| candidate.pages !== candidate.boxesMm.length || typeof candidate.encrypted !== 'boolean'
+		|| candidate.boxesMm.some((box) => !box || !Number.isFinite(box.w) || !Number.isFinite(box.h))) {
+		throw projectionError('IO_ERROR', 'Projection inspect worker returned invalid metadata');
+	}
+	return candidate as ProjectionInspection;
+}
+
+async function runProjectionWorker(
+	job: unknown,
+	operation: string,
+	options: ServerProjectionOptions & { readonly deadline: ProjectionDeadline },
+	stdinLimitBytes = PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes,
+): Promise<unknown> {
+	if (!existsSync(WORKER)) throw projectionError('RUNTIME_UNAVAILABLE', 'The native worker is not available');
+	const timeoutMs = remainingProjectionTime(options.deadline, `${operation} worker startup`, NATIVE_WORKER_CLEANUP_RESERVE_MS);
+	const input = Buffer.from(`${JSON.stringify(job)}\n`, 'utf8');
+	if (input.byteLength > stdinLimitBytes) {
+		throw projectionError('RUNTIME_OUTPUT_LIMIT', `Projection ${operation} worker request exceeds its finite ${stdinLimitBytes} byte limit`);
+	}
+	const environment = Object.fromEntries(
+		Object.entries(createProjectionEnvironment(process.env)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
+	) as NodeJS.ProcessEnv;
+	let result: { stdout: Buffer; stderr: Buffer };
+	try {
+		result = await runNativeAuxiliaryAsync(`projection.${operation}`, WORKER, [], {
+			cwd: ROOT,
+			input,
+			timeoutMs,
+			outputBytes: PROJECTION_BOUNDARY_POLICY.limits.stdoutBytes,
+			stderrBytes: PROJECTION_BOUNDARY_POLICY.limits.stderrBytes,
+			environment,
+			signal: options.signal,
+		});
+	} catch (error) {
+		if (error instanceof NativeError) {
+			const code = error.diagnostic.code === 'RENDER_TIMEOUT' ? 'RUNTIME_TIMEOUT' : error.diagnostic.code;
+			throw projectionError(code, error.diagnostic.message);
+		}
+		throw error;
+	}
+	return parseWorkerFrame(result.stdout, operation);
 }
 
 
@@ -285,9 +359,19 @@ export async function executeServerProjection(
 			const parsed = JSON.parse(stdout) as { job?: unknown };
 			const job = applyProjectionImageOptimization(assertNeutralJob(parsed.job, request.data.length), selectedPolicy);
 			remainingProjectionTime(deadline, 'projection normalization');
-			const pdf = nativeExecute(job);
+			const rendered = await runProjectionWorker(job, 'render', { ...options, deadline });
+			if (!Buffer.isBuffer(rendered)) throw projectionError('IO_ERROR', 'Projection render worker returned no PDF bytes');
+			const pdf = rendered;
 			assertDecodedOutputBytes(pdf);
-			return { runtime: request.runtime, job, pdfBase64: pdf.toString('base64') };
+			remainingProjectionTime(deadline, 'projection inspection');
+			const inspected = await runProjectionWorker({
+				contractVersion: 0,
+				operation: 'inspect',
+				bytesBase64: pdf.toString('base64'),
+			}, 'inspect', { ...options, deadline }, 20 * 1024 * 1024);
+			const info = assertProjectionInspection(inspected);
+			remainingProjectionTime(deadline, 'projection completion');
+			return { runtime: request.runtime, job, info, pdfBase64: pdf.toString('base64') };
 		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;
