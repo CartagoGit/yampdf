@@ -73,7 +73,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 ### S2 — Capture per-image fidelity evidence at the real render boundary
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:product/yampdf/core/src/render/render_evidence_model.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_evidence_spec.rs`, `tools/scripts/rust/native.helper.ts`
+- **Files**: `new:product/yampdf/core/src/render/render_evidence_model.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_evidence_spec.rs`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/src/render/image_evidence_service.rs`
 - **Gate**: e2e
 - **Decisions**: The existing CDP render session observes loaded images after print-media layout and immediately before Page.printToPDF. One internal render-evidence model records each image's stable source id, safe provenance label, source MIME type, SHA-256 checksum, natural source width and height, printed CSS width and height, printed points, effective pixels-per-inch in both axes, target density, embedded PDF width and height, retained-pixel ratio and measured PSNR. Evidence is carried as an optional worker-frame metadata field and consumed by the preview native helper; the public PDF result remains the exact same byte payload. No HTML/CSS parser is invented, no data URL is logged, no remote source is fetched, and missing evidence is reported explicitly rather than estimated.
 - acceptance:
@@ -81,6 +81,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves renderBatch and repeat evidence preserves source order, page association and stable per-image checksums without serializing data URLs into diagnostics or metadata."
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves the evidence is optional frame metadata: existing render consumers still receive one valid PDF frame with no protocol break."
   - "`cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` proves a 720 by 480 pixel source printed across a 720 by 480 point page retains its measured embedded dimensions and reports lower pixel density when the target cannot be reached."
+  - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` distinguishes same-size different decoded pixel data and leaves repeated or ambiguous image invocations unmatched."
 
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: pending
@@ -189,6 +190,7 @@ graph LR
 - `cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves renderBatch and repeat evidence preserves source order, page association and stable per-image checksums without serializing data URLs into diagnostics or metadata.
 - `cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves the evidence is optional frame metadata: existing render consumers still receive one valid PDF frame with no protocol break.
 - `cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` proves a 720 by 480 pixel source printed across a 720 by 480 point page retains its measured embedded dimensions and reports lower pixel density when the target cannot be reached.
+- `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` distinguishes same-size different decoded pixel data and leaves repeated or ambiguous image invocations unmatched.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves staged and committed sessions return identical byte count, duration, image checksums, dimensions, density and fidelity fields for the exact PDF bytes served by /api/pdf.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a compiler error, malformed PDF, stale token and failed commit leave the previous PDF bytes, exact duration, evidence and final Summary snapshot unchanged.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a source with two identical images records each placement separately but deduplicates the repeated checksum/provenance descriptor.
