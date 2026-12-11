@@ -32,7 +32,7 @@ function run(cmd: string, args: string[], cwd = ROOT): void {
 }
 
 function capture(cmd: string, args: string[]): string {
-	const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8' });
+	const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
 	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr}`);
 	return r.stdout.trim();
 }
@@ -102,6 +102,23 @@ copyFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), join(STAGE, 
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
+const cargo = JSON.parse(capture('cargo', [
+	'metadata', '--locked', '--format-version', '1',
+	'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', 'core/Cargo.toml',
+])) as {
+	packages: { id: string; version: string; license: string | null; manifest_path: string }[];
+	resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
+};
+const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
+const jpegId = coreDeps?.find((dep) => dep.name === 'jpeg_encoder')?.pkg;
+const jpeg = cargo.packages.find((dep) => dep.id === jpegId);
+if (!jpeg?.license) throw new Error('Locked JPEG encoder license metadata is missing');
+const jpegNotices = 'licenses/jpeg-encoder';
+mkdirSync(join(STAGE, jpegNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
+	copyFileSync(join(dirname(jpeg.manifest_path), notice), join(STAGE, jpegNotices, notice));
+}
+
 const THIRD_PARTY = `# Third-party components (slim package)
 
 This slim distribution contains the pinned Dart Sass compiler runtime. It declares:
@@ -110,14 +127,14 @@ This slim distribution contains the pinned Dart Sass compiler runtime. It declar
 |---|---|---|---|
 | chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
 | lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
-| jpeg-encoder 0.6.1 | rendered RGB image encoding, statically linked | (MIT OR Apache-2.0) AND IJG | crates.io dependency, locked in core/Cargo.lock |
+| jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
 | Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
 lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
-MIT, base64 MIT/Apache-2.0, jpeg-encoder (MIT/Apache-2.0 + IJG)). This software is based in part on the
+MIT, base64 MIT/Apache-2.0, jpeg-encoder, whose license is listed above). This software is based in part on the
 work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. Engine/license review
 for a FULL package (bundled runtime) is tracked in docs/packaging.md.
 `;
@@ -132,7 +149,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, c
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
 - runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
-- LICENSE, THIRD-PARTY.md, SHA256SUMS
+- LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 
 ## Requirements (slim = no bundled HTML runtime)
 - Engine: provision chrome-headless-shell explicitly and point YAMPDF_ENGINE

@@ -20,6 +20,8 @@ The one project toolbox is a build dependency.
   runtime and its MIT license; the toolbox pin is copied to
   `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
+  The archive also carries the JPEG encoder's upstream MIT, Apache and IJG
+  notices under `licenses/jpeg-encoder/`. Its inventory uses locked Cargo metadata.
 
 `bun run smoke` extracts the TAR outside the repository. It verifies checksums,
 `ENGINE_UNAVAILABLE` without an approved engine, and render and inspect with
