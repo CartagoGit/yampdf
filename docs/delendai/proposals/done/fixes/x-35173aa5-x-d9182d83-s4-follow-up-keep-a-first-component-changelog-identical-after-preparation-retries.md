@@ -2,7 +2,7 @@
 id: x-35173aa5
 title: "x-d9182d83 S4 follow-up: Keep a first component changelog identical after preparation retries"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-11
@@ -32,7 +32,7 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 - global_gate: none
 
 ### S1 — Keep a first component changelog identical after preparation retries
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: type
 - **Decisions**: none
