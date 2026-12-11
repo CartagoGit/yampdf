@@ -2,7 +2,7 @@
 id: f-d8513a27
 title: "f-78dbb354 S3 follow-up: Verify explicit consent across saved template publications"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-78dbb354 S3 is delegated here (fol
 - global_gate: none
 
 ### S1 — Verify explicit consent across saved template publications
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
