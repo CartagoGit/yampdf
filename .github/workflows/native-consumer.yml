@@ -1,0 +1,67 @@
+name: native-consumer
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [develop]
+    paths:
+      - '.github/workflows/native-consumer.yml'
+      - 'libs/native/platform-package.service.ts'
+      - 'product/yampdf/core/toolchain/chrome-headless-shell.json'
+      - 'product/yampdf/core/src/engine/**'
+      - 'product/yampdf/core/src/render/**'
+      - 'product/yampdf/core/Cargo.lock'
+      - 'product/yampdf/bindings/ts/package.json'
+      - 'product/yampdf/bindings/ts/src/client.service.ts'
+      - 'tools/scripts/package/*native*.script.ts'
+      - 'tools/scripts/package/managed-renderer-smoke.script.ts'
+      - 'tools/scripts/rust/chrome-toolchain.helper.ts'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: native-consumer-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  linux-arm64:
+    name: Linux ARM64 npm and managed renderer
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: '24.24.0'
+          package-manager-cache: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
+      - run: test "$(uname -m)" = aarch64
+      - run: bun install --frozen-lockfile
+      - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
+      - run: bun run fetch-engine
+      - name: Install local npm SDK and matching worker
+        run: |
+          mkdir -p "$RUNNER_TEMP/yampdf-native-consumer"
+          bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
+      - name: Render with the verified offline ARM64 engine
+        env:
+          YAMPDF_NO_SANDBOX: '1'
+        run: bun tools/scripts/package/managed-renderer-smoke.script.ts "$RUNNER_TEMP/yampdf-native-consumer/npm.json" > "$RUNNER_TEMP/yampdf-native-consumer/render.json"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yampdf-linux-arm64-consumer-${{ github.sha }}
+          path: ${{ runner.temp }}/yampdf-native-consumer/*.json
+          retention-days: 7
