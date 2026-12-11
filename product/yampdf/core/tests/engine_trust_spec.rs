@@ -157,7 +157,7 @@ fn verified_engine_archive(repaired_marker: &Path) -> Vec<u8> {
     let mut archive = ZipWriter::new(Cursor::new(Vec::new()));
     archive
         .start_file(
-            "chrome-headless-shell-linux64/chrome-headless-shell",
+            format!("{}/{}", yampdf::engine_manager_service::ENGINE_ARCHIVE_ROOT, yampdf::engine_manager_service::ENGINE_EXECUTABLE),
             SimpleFileOptions::default()
                 .compression_method(zip::CompressionMethod::Stored)
                 .unix_permissions(0o755),
@@ -225,7 +225,7 @@ impl ManagedCache {
         ));
         fs::create_dir_all(home.join("core")).unwrap();
         let engine_dir = home.join(".cache/yampdf/engine");
-        let tree = engine_dir.join("chrome-headless-shell-linux64");
+        let tree = engine_dir.join(yampdf::engine_manager_service::ENGINE_ARCHIVE_ROOT);
         fs::create_dir_all(&tree).unwrap();
         let bin = tree.join("chrome-headless-shell");
         let marker = home.join("ran.marker");

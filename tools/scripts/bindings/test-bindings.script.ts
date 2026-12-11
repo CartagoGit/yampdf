@@ -8,18 +8,14 @@ import { existsSync, mkdirSync, writeFileSync, chmodSync, statSync } from 'node:
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { ensureTestChrome } from '../rust/chrome-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
 const ROOT_REL = (path: string) => relative(ROOT, path).replaceAll('\\', '/');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const which = process.argv[2] ?? 'all';
 
-if (!existsSync(ENGINE)) {
-	console.log('engine missing — fetching pinned headless-shell…');
-	const r = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit' });
-	if (r.status !== 0) process.exit(r.status ?? 1);
-}
+ensureTestChrome(ROOT);
 
 const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
 // Worktree repos live under another checkout's .cache: mount the top root at
