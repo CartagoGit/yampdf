@@ -37,6 +37,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - acceptance:
   - "`cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters."
   - "`cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
+- ledger: {"activeMs":411851,"agent":"gpt-6.2-sol","at":"2026-12-11T00:21:21.851Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-db94e34a-S1/bulk-merge-benchmark","wallMs":2569851}
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
 - **Status**: pending
