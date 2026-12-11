@@ -2,7 +2,7 @@
 id: f-14d5dcc0
 title: "f-e129f55e S5 follow-up: Document the verified archive-local Java SDK and MCP discovery"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-11
