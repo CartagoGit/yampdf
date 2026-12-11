@@ -36,6 +36,7 @@ Exact v0.10.0 hosted Preview found six stale assertions after the new core opera
 - acceptance:
   - "`bun run test:preview` passes all Preview browser and server tests, including the hosted failures."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` passes canonical compiler regressions."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @4d11459
 
 ## acceptance
 
