@@ -131,6 +131,8 @@
     "js": {
       "minimum": "node 18 (spawnSync with argv array, ESM)",
       "tested": [
+        "node 24.24.0 (extracted archive and local MCP)",
+        "node 18.20.8 (offline npm compatibility)",
         "node 24.16.0 (zero-dep smoke)",
         "bun 1.4.3 (binding suite)"
       ],
@@ -152,6 +154,15 @@
     }
   },
   "verifiedCombinations": [
+    {
+      "os": "linux",
+      "arch": "x64",
+      "libc": "glibc",
+      "runtime": "node 24.24.0",
+      "binding": "extracted TS ESM/CJS package and local MCP",
+      "evidence": "bun run smoke on the v0.14.1 standard archive performs installed Sass, PDF merge and offline MCP examples",
+      "date": "2026-12-11"
+    },
     {
       "os": "linux",
       "arch": "x64",

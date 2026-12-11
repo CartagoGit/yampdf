@@ -891,8 +891,20 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 			button.focus();
 			return document.activeElement === button;
 		})()`)).toBe(true);
+		await author.client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+		await evaluateEventually(author.client, `matchMedia('(prefers-reduced-motion: reduce)').matches`);
+		await author.client.evaluate(`(() => {
+			window.mergeRowGeometryReads = 0;
+			window.mergeOriginalBounds = HTMLElement.prototype.getBoundingClientRect;
+			HTMLElement.prototype.getBoundingClientRect = function() {
+				if (this.matches('.pdf-merge__row')) window.mergeRowGeometryReads++;
+				return window.mergeOriginalBounds.call(this);
+			};
+		})()`);
 		await author.client.evaluate(`document.querySelector('.pdf-merge__row button[aria-label="Move down: merge-input-1.pdf"]').click()`);
 		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		expect(await author.client.evaluate('window.mergeRowGeometryReads')).toBe(0);
+		await author.client.evaluate(`HTMLElement.prototype.getBoundingClientRect = window.mergeOriginalBounds`);
 		const movedFocus = await author.client.evaluate(`(() => {
 			const active = document.activeElement;
 			return {

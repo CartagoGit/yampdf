@@ -38,6 +38,25 @@ const LOCKFILES = ['Cargo.lock', 'package-lock.json', 'bun.lock', 'bun.lockb', '
 /** Build configuration: it is read by the build, so it is a build input. */
 const BUILD_CONFIG = /(Cargo\.toml|tsconfig[^/]*\.json|composer\.json|pyproject\.toml|setup\.py|setup\.cfg|Makefile|\.cargo\/config[^/]*)$/i;
 
+/** Ignore a Rust component's own version while keeping every locked dependency. */
+function rustDependencyLock(lock: string, manifest: string): string {
+	try {
+		const declared = Bun.TOML.parse(manifest) as { package?: { name?: unknown; version?: unknown } };
+		const identity = declared.package;
+		if (typeof identity?.name !== 'string' || typeof identity.version !== 'string') return lock;
+		const resolved = Bun.TOML.parse(lock) as { package?: unknown };
+		if (!Array.isArray(resolved.package)) return lock;
+		const candidates = (resolved.package as Array<Record<string, unknown> | null>).filter((entry) =>
+			entry && entry.name === identity.name && entry.version === identity.version && !Object.hasOwn(entry, 'source'));
+		const self = candidates[0];
+		if (candidates.length !== 1 || !self) return lock;
+		self.version = '<self-version>';
+		return hashJson(resolved);
+	} catch {
+		return lock;
+	}
+}
+
 function inComponent(def: ComponentDef, file: string): boolean {
 	return def.path === '' || file === def.path || file.startsWith(`${def.path}/`);
 }
@@ -81,13 +100,16 @@ export function contractHash(revision: string, def: ComponentDef, root?: Root): 
  */
 export function dependenciesHash(revision: string, def: ComponentDef, root?: Root): string {
 	const files: Array<{ path: string; content: string }> = [];
-	if (def.manifest) {
-		const c = readFile(revision, def.manifest, root);
-		if (c !== null) files.push({ path: canonicalRepositoryPath(def.manifest), content: stripVersion(c, def) });
+	const manifest = def.manifest ? readFile(revision, def.manifest, root) : null;
+	if (def.manifest && manifest !== null) {
+		files.push({ path: canonicalRepositoryPath(def.manifest), content: stripVersion(manifest, def) });
 	}
 	for (const lock of ownLockfiles(revision, def, root)) {
-		const c = readFile(revision, lock, root);
-		if (c !== null) files.push({ path: canonicalRepositoryPath(lock), content: c });
+		const raw = readFile(revision, lock, root);
+		if (raw === null) continue;
+		const isCargoLock = lock === 'Cargo.lock' || lock.endsWith('/Cargo.lock');
+		const content = def.kind === 'rust' && isCargoLock && manifest !== null ? rustDependencyLock(raw, manifest) : raw;
+		files.push({ path: canonicalRepositoryPath(lock), content });
 	}
 	return hashFiles(files);
 }
