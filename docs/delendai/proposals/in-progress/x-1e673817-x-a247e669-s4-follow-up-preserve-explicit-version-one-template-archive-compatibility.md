@@ -37,6 +37,7 @@ A proposal in review never returns to work: x-a247e669 S4 is delegated here (fol
 - **Decisions**: none
 - acceptance:
   - "The editor archive tests reject invalid headers and accept explicit v1, and `bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio" --timeout 60000` imports and deletes a real legacy archive at all three supported viewports. — proven by apps/preview/tests/editor.spec.ts, apps/preview/tests/design.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @2c42344
 
 ## acceptance
 
