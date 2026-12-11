@@ -7,9 +7,15 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync, copyFileSync, chmodSync, rmSync } from 'node:fs';
+import { existsSync, rmSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { orphanEnginePids, orphanEnginePidsForScope, processExecutable } from './engine-process.helper.ts';
+import {
+	collectProcessStderr,
+	createSyntheticEngineFixture,
+	orphanEnginePids,
+	orphanEnginePidsForScope,
+	processExecutable,
+} from './engine-process.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
@@ -76,21 +82,20 @@ console.log('· zero orphan engines owned by this worker-parity run');
 // The check is not vacuous: the detector must find a harmless synthetic
 // process with the engine executable name, plus an unrelated concurrent
 // process, then scope only the one owned by this run.
-const fakeEngine = join(ROOT, '.cache/yampdf/orphan-proof-chrome-headless-shell');
-const unrelatedFakeEngine = join(ROOT, '.cache/yampdf/orphan-proof-unrelated-chrome-headless-shell');
 const unrelatedScope = `${ENGINE_SCOPE}-unrelated`;
-// Copies of sleep are inert and stay alive until explicitly killed.
 const syntheticProcesses: ReturnType<typeof Bun.spawn>[] = [];
+let fakeFixture: ReturnType<typeof createSyntheticEngineFixture> | undefined;
+let syntheticStderr: Promise<string>[] = [];
 let proofError: string | undefined;
 try {
-	copyFileSync('/bin/sleep', fakeEngine);
-	chmodSync(fakeEngine, 0o755);
-	copyFileSync('/bin/sleep', unrelatedFakeEngine);
-	chmodSync(unrelatedFakeEngine, 0o755);
-	const leftover = Bun.spawn([fakeEngine, '300'], { env, stdout: 'ignore', stderr: 'ignore' });
+	fakeFixture = createSyntheticEngineFixture(WORKER);
+	const leftover = Bun.spawn([fakeFixture.executablePath, ...fakeFixture.args], { env, stdin: 'pipe', stdout: 'ignore', stderr: 'pipe' });
 	syntheticProcesses.push(leftover);
-	const unrelated = Bun.spawn([unrelatedFakeEngine, '300'], { env: { ...env, YAMPDF_TEST_ENGINE_SCOPE: unrelatedScope }, stdout: 'ignore', stderr: 'ignore' });
+	const unrelated = Bun.spawn([fakeFixture.executablePath, ...fakeFixture.args], {
+		env: { ...env, YAMPDF_TEST_ENGINE_SCOPE: unrelatedScope }, stdin: 'pipe', stdout: 'ignore', stderr: 'pipe',
+	});
 	syntheticProcesses.push(unrelated);
+	syntheticStderr = [collectProcessStderr(leftover.stderr), collectProcessStderr(unrelated.stderr)];
 	// The leftover is a FORK of the gate until it execs, and until then its
 	// own /proc/<pid>/exe still points at the gate's binary. The proof
 	// waits for the exec, so it never reads the executable of a process
@@ -135,10 +140,10 @@ try {
 } finally {
 	for (const child of syntheticProcesses) child.kill('SIGKILL');
 	await Promise.all(syntheticProcesses.map((child) => child.exited));
-	rmSync(fakeEngine, { force: true });
-	rmSync(unrelatedFakeEngine, { force: true });
+	await Promise.all(syntheticStderr);
+	if (fakeFixture) rmSync(fakeFixture.directory, { recursive: true, force: true });
 }
-if (proofError) fail(proofError);
+if (proofError) fail(`${proofError}; synthetic stderr=${JSON.stringify(await Promise.all(syntheticStderr))}`);
 const finalOwned = orphanEnginePidsForScope(ENGINE_SCOPE);
 if (finalOwned.length > 0) fail(`owned synthetic engine remained after cleanup: ${finalOwned.join(', ')}`);
 console.log(`WORKER PARITY PASS (native worker; TS ${tsPass}, Python ${pyPass}, PHP green)`);
