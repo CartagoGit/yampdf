@@ -3,15 +3,16 @@
 //! Diagnostics travel INSIDE frames. Host callbacks never cross the boundary.
 //! Pure std I/O with write-all loops (no async runtime, no truncation).
 
-use std::io::{Read, Write};
+use std::io::{BufRead, Read, Write};
 
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 
 use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
-use crate::contract::job_contract::CONTRACT_VERSION;
+use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{inspect, merge, split};
+use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split};
 use crate::render::planner_service::{execute, PlannerOptions};
 
 fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
@@ -77,8 +78,69 @@ fn kind_of(value: &Value) -> &'static str {
 
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
-/// Handle one job line → response frame bytes (same dispatch as the TS worker).
+fn inline_pdf_size(encoded: &str, field: &str, op: &str) -> Result<usize, YamPdfError> {
+    let padding = if encoded.ends_with("==") { 2 } else { usize::from(encoded.ends_with('=')) };
+    if encoded.is_empty() || encoded.len() % 4 != 0 {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} must be standard padded base64")));
+    }
+    let size = encoded.len() / 4 * 3 - padding;
+    let (limits, _) = inline_pdf_limits();
+    if size > limits.decoded_pdf_bytes {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} exceeds decodedPdfBytes ({})", limits.decoded_pdf_bytes)));
+    }
+    Ok(size)
+}
+
+fn inline_pdf_text<'a>(value: &'a Value, field: &str, op: &str) -> Result<&'a str, YamPdfError> {
+    value.as_str().ok_or_else(|| {
+        YamPdfError::new("INVALID_INPUT", op, format!("{field} must be a base64 string"))
+    })
+}
+
+fn decode_inline_pdf(encoded: &str, field: &str, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    STANDARD.decode(encoded).map_err(|_| {
+        YamPdfError::new("INVALID_INPUT", op, format!("{field} must be standard padded base64"))
+    })
+}
+
+fn merge_inline_pdfs(value: &Value, op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    let inputs = value.as_array().filter(|items| !items.is_empty()).ok_or_else(|| {
+        YamPdfError::new("INVALID_INPUT", op, "inputsBase64 must be a non-empty array")
+    })?;
+    preflight_inline_pdfs(inputs.iter(), op)?
+        .into_iter()
+        .map(|(field, encoded)| decode_inline_pdf(encoded, &field, op))
+        .collect()
+}
+
+fn preflight_inline_pdfs<'a>(
+    inputs: impl ExactSizeIterator<Item = &'a Value>,
+    op: &str,
+) -> Result<Vec<(String, &'a str)>, YamPdfError> {
+    let (limits, max_inputs) = inline_pdf_limits();
+    if inputs.len() > max_inputs {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("inputsBase64[{max_inputs}] exceeds the {max_inputs}-input limit")));
+    }
+    let mut total = 0;
+    let mut encoded_pdfs = Vec::with_capacity(inputs.len());
+    for (index, input) in inputs.enumerate() {
+        let field = format!("inputsBase64[{index}]");
+        let encoded = inline_pdf_text(input, &field, op)?;
+        total += inline_pdf_size(encoded, &field, op)?;
+        if total > limits.aggregate_decoded_bytes {
+            return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} exceeds aggregateDecodedBytes ({})", limits.aggregate_decoded_bytes)));
+        }
+        encoded_pdfs.push((field, encoded));
+    }
+    Ok(encoded_pdfs)
+}
+
+/// Dispatch an already-buffered job. Stdio applies the same byte ceiling before
+/// reading a complete request into memory.
 pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
+    if line.len() > inline_pdf_limits().0.request_bytes {
+        return err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit");
+    }
     let job: Value = match serde_json::from_str(line) {
         Ok(v) => v,
         Err(_) => return err_frame("INVALID_INPUT", "worker", "request is not valid JSON"),
@@ -105,6 +167,12 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         }
     }
     let result: Result<Vec<u8>, YamPdfError> = (|| {
+        if op != "merge" && job.get("inputsBase64").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "inputsBase64 is only valid for merge"));
+        }
+        if op != "inspect" && op != "save" && job.get("bytesBase64").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect and save"));
+        }
         if op == "capabilities" {
             return Ok(ok_json(&capability_catalog()?));
         }
@@ -116,17 +184,36 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             }
         }
         if op == "inspect" {
-            let inputs = job.get("inputs").and_then(|v| v.as_array());
-            let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
-                return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
+            let inline = job.get("bytesBase64");
+            let bytes = if let Some(value) = inline {
+                if job.get("inputs").is_some() {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect accepts either inputs or bytesBase64"));
+                }
+                let encoded = inline_pdf_text(value, "bytesBase64", &op)?;
+                inline_pdf_size(encoded, "bytesBase64", &op)?;
+                decode_inline_pdf(encoded, "bytesBase64", &op)?
+            } else {
+                let inputs = job.get("inputs").and_then(|v| v.as_array());
+                let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
+                };
+                let path = path_of(&inputs[0], "inputs[0]", &op)?;
+                std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
             };
-            let p = path_of(&inputs[0], "inputs[0]", &op)?;
-            let bytes = std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
             let info = inspect(&bytes, &op)?;
+            if inline.is_some() && info.encrypted {
+                return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
+            }
             let boxes: Vec<Value> = info.boxes_mm.iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
             return Ok(ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})));
         }
         if op == "merge" {
+            if let Some(value) = job.get("inputsBase64") {
+                if job.get("inputs").is_some() {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "merge accepts either inputs or inputsBase64"));
+                }
+                return Ok(ok_pdf(&merge_inline_bytes(&merge_inline_pdfs(value, &op)?, &op)?));
+            }
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;
             let mut bufs = Vec::new();
@@ -173,7 +260,6 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             // The bytes travel base64-encoded in the job line: the worker's
             // input is JSON lines, and a PDF as a JSON array of numbers would
             // cost more than the document itself.
-            use base64::Engine as _;
             let path = job.get("path").and_then(|v| v.as_str()).unwrap_or("");
             if path.is_empty() {
                 return Err(YamPdfError::new("INVALID_INPUT", &op, "save requires a path"));
@@ -182,7 +268,7 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             let encoded = job.get("bytesBase64").and_then(|v| v.as_str()).ok_or_else(|| {
                 YamPdfError::new("INVALID_INPUT", &op, "save requires the bytes to write (bytesBase64)")
             })?;
-            let buf = base64::engine::general_purpose::STANDARD.decode(encoded).map_err(|e| {
+            let buf = STANDARD.decode(encoded).map_err(|e| {
                 YamPdfError::new("INVALID_INPUT", &op, format!("save received bytes that are not base64: {e}"))
             })?;
             let saved = crate::io::save_service::save(&buf, path, &crate::io::save_service::SaveOptions { overwrite })?;
@@ -212,8 +298,36 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
     }
 }
 
-/// stdin loop: read all, split lines, handle each, write frames with a
-/// write-all loop (large PDFs never truncate), then exit 0.
+fn exchange(input: &mut impl BufRead, output: &mut impl Write, request_limit: usize) -> std::io::Result<()> {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        // Two additional bytes distinguish the limit itself from a CRLF terminator.
+        if input.take((request_limit + 2) as u64).read_until(b'\n', &mut line)? == 0 {
+            return Ok(());
+        }
+        let terminated = line.last() == Some(&b'\n');
+        let contents = if terminated {
+            let contents = &line[..line.len() - 1];
+            contents.strip_suffix(b"\r").unwrap_or(contents)
+        } else {
+            line.as_slice()
+        };
+        if contents.len() > request_limit {
+            output.write_all(&err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit"))?;
+            return output.flush();
+        }
+        let frame = match std::str::from_utf8(contents) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => handle(text, None),
+            Err(_) => err_frame("INVALID_INPUT", "worker", "request must be valid UTF-8"),
+        };
+        output.write_all(&frame)?;
+        output.flush()?;
+    }
+}
+
+/// Read bounded lines and emit complete response frames.
 pub fn run() -> ! {
     // The engine is NOT resolved here. It is resolved by the job that needs
     // it, through the trust boundary: the managed cache is VERIFIED against
@@ -225,22 +339,58 @@ pub fn run() -> ! {
     // merges paid for the verification of a 216 MB binary it never ran, and
     // an engine that could not be proven refused EVERY job — including the
     // ones that do not need Chromium at all.
-    let mut input = String::new();
-    let _ = std::io::stdin().read_to_string(&mut input);
-    let stdout = std::io::stdout();
-    let mut lock = stdout.lock();
-    for line in input.lines().filter(|l| !l.trim().is_empty()) {
-        let frame = handle(line, None);
-        let mut off = 0;
-        while off < frame.len() {
-            match lock.write(&frame[off..]) {
-                Ok(0) => break,
-                Ok(n) => off += n,
-                Err(ref e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-                Err(_) => break,
-            }
-        }
-    }
-    let _ = lock.flush();
+    let _ = exchange(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+        inline_pdf_limits().0.request_bytes,
+    );
     std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdin_respects_the_request_limit_before_dispatch_and_accepts_crlf() {
+        let job = br#"{"contractVersion":0,"operation":"capabilities"}"#;
+        let mut line = [job.as_slice(), b"\r\n"].concat();
+        let mut output = Vec::new();
+        exchange(&mut line.as_slice(), &mut output, job.len()).unwrap();
+        assert_eq!(output, handle(std::str::from_utf8(job).unwrap(), None));
+
+        line.insert(job.len(), b' ');
+        line.extend_from_slice(job);
+        output.clear();
+        exchange(&mut line.as_slice(), &mut output, job.len()).unwrap();
+        assert_eq!(output, err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit"));
+    }
+
+    #[test]
+    fn base64_preflights_the_exact_decoded_size_without_decoding() {
+        let decoded_limit = inline_pdf_limits().0.decoded_pdf_bytes;
+        let mut boundary = "A".repeat(decoded_limit.div_ceil(3) * 4);
+        boundary.replace_range(boundary.len() - 1.., "=");
+        assert_eq!(inline_pdf_size(&boundary, "inputsBase64[0]", "merge").unwrap(), decoded_limit);
+        boundary.replace_range(boundary.len() - 1.., "A");
+        let refusal = inline_pdf_size(&boundary, "inputsBase64[0]", "merge").unwrap_err();
+        assert_eq!(refusal.code, "INVALID_INPUT");
+        assert!(refusal.message.contains("inputsBase64[0] exceeds decodedPdfBytes"));
+    }
+
+    #[test]
+    fn aggregate_preflight_refuses_the_triggering_index_before_decoding() {
+        // JSON Value owns each string. Use the same borrowed input for each
+        // position to prove the real limit without allocating several PDFs.
+        let limits = inline_pdf_limits().0;
+        let mut item = "A".repeat(limits.decoded_pdf_bytes.div_ceil(3) * 4);
+        item.replace_range(item.len() - 1.., "=");
+        let item = Value::String(item);
+        let fits = limits.aggregate_decoded_bytes / limits.decoded_pdf_bytes;
+        let exact = preflight_inline_pdfs(std::iter::repeat_n(&item, fits), "merge").unwrap();
+        assert_eq!(exact.len(), fits);
+        let refusal = preflight_inline_pdfs(std::iter::repeat_n(&item, fits + 1), "merge").unwrap_err();
+        assert_eq!(refusal.code, "INVALID_INPUT");
+        assert!(refusal.message.contains(&format!("inputsBase64[{fits}] exceeds aggregateDecodedBytes")));
+    }
 }

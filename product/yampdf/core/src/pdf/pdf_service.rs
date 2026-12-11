@@ -11,6 +11,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::BTreeMap;
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
+use crate::contract::job_contract::{inline_pdf_limits, InlinePdfLimits};
 use crate::pdf::image_dedup_service::{deduplicate_image_xobjects, reencode_rgb_image_xobjects};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
@@ -152,13 +153,13 @@ fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64
 /// The value a page INHERITS for a key: its own, or the closest
 /// ancestor's. The merged tree is flat, so an inherited value has to be
 /// written on the page itself.
-fn inherited_value(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
+fn inherited_value<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
     let mut current = Some(page_id);
     while let Some(id) = current {
         let Ok(obj) = doc.get_object(id) else { break };
         let Ok(dict) = obj.as_dict() else { break };
         if let Ok(value) = dict.get(key) {
-            return Some(value.clone());
+            return Some(value);
         }
         current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
     }
@@ -209,17 +210,97 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
 
 /// Merge owned or borrowed PDF byte buffers without touching the filesystem.
 pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    merge_pages(inputs, op, false)
+    merge_pages(inputs, op, false, None)
+}
+
+pub(crate) fn merge_inline_bytes(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_pages(inputs, op, false, Some(MergeGraphBudget::default()))
 }
 
 /// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
 /// continue with the documents that have extra pages. Source objects are
 /// copied once per document, just like a normal merge.
 pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    merge_pages(inputs, op, true)
+    merge_pages(inputs, op, true, None)
 }
 
-fn merge_pages<T: AsRef<[u8]>>(inputs: &[T], op: &str, interleaved: bool) -> Result<Vec<u8>, YamPdfError> {
+#[derive(Default)]
+struct MergeGraphBudget {
+    pages: usize,
+    object_ids: usize,
+    estimated_graph_bytes: usize,
+}
+
+impl MergeGraphBudget {
+    // Both temporary page lists and the final flat page-tree reference.
+    const PAGE_INDEX_AND_KID_BYTES: usize = 128;
+    // The indirect-object record, source-to-output mapping, and prune/xref indexes.
+    const OBJECT_INDEX_BYTES: usize = 96;
+    // Work lists and hash entries used if a stream becomes a dedup candidate.
+    const STREAM_INDEX_BYTES: usize = 128;
+    const OUTPUT_ROOT_BYTES: usize = 512;
+
+    fn charge(counter: &mut usize, amount: usize, limit: usize, field: &str, index: usize, op: &str) -> Result<(), YamPdfError> {
+        *counter = match counter.checked_add(amount) {
+            Some(total) if total <= limit => total,
+            _ => return Err(YamPdfError::new(INVALID_INPUT, op, format!("inputsBase64[{index}] exceeds {field} ({limit})"))),
+        };
+        Ok(())
+    }
+
+    fn source_pages(&mut self, src: &Document, index: usize, op: &str, limits: &InlinePdfLimits) -> Result<Vec<ObjectId>, YamPdfError> {
+        Self::charge(&mut self.object_ids, src.objects.len(), limits.object_ids, "objectIds", index, op)?;
+        if index == 0 {
+            self.charge_bytes(Self::OUTPUT_ROOT_BYTES, index, op)?;
+        }
+        for object in src.objects.values() {
+            let mut cost = Self::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
+            if matches!(object, Object::Stream(_)) {
+                cost = cost.saturating_add(Self::STREAM_INDEX_BYTES);
+            }
+            self.charge_bytes(cost, index, op)?;
+        }
+        let mut pages = Vec::new();
+        for page in src.page_iter() {
+            Self::charge(&mut self.pages, 1, limits.pages, "pages", index, op)?;
+            self.charge_bytes(Self::PAGE_INDEX_AND_KID_BYTES, index, op)?;
+            pages.push(page);
+        }
+        Ok(pages)
+    }
+
+    fn charge_bytes(&mut self, amount: usize, index: usize, op: &str) -> Result<(), YamPdfError> {
+        Self::charge(&mut self.estimated_graph_bytes, amount, inline_pdf_limits().0.estimated_graph_bytes, "estimatedGraphBytes", index, op)
+    }
+}
+
+/// Platform-independent accounting weights for retained object nodes, map entries,
+/// PDF byte strings, stream bodies, and copied inherited dictionaries. This is a
+/// graph estimate. Input bytes, PDF parser scratch, serialized output and allocator
+/// RSS are distinct.
+fn estimated_object_bytes(object: &Object) -> usize {
+    fn dictionary_bytes(dict: &Dictionary) -> usize {
+        dict.iter().fold(0usize, |cost, (key, value)| {
+            cost.saturating_add(32).saturating_add(key.len()).saturating_add(estimated_object_bytes(value))
+        })
+    }
+
+    let payload = match object {
+        Object::Name(bytes) | Object::String(bytes, _) => bytes.len(),
+        Object::Array(items) => items.iter().map(estimated_object_bytes).fold(0usize, usize::saturating_add),
+        Object::Dictionary(dict) => dictionary_bytes(dict),
+        Object::Stream(stream) => dictionary_bytes(&stream.dict).saturating_add(stream.content.len()),
+        _ => 0,
+    };
+    64usize.saturating_add(payload)
+}
+
+fn merge_pages<T: AsRef<[u8]>>(
+    inputs: &[T],
+    op: &str,
+    interleaved: bool,
+    mut budget: Option<MergeGraphBudget>,
+) -> Result<Vec<u8>, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
@@ -246,7 +327,14 @@ fn merge_pages<T: AsRef<[u8]>>(inputs: &[T], op: &str, interleaved: bool) -> Res
                 format!("input {input_index} is encrypted; decrypt first"),
             ));
         }
-        validate_merge_source(&src, op, input_index)?;
+        let source_pages = if let Some(budget) = &mut budget {
+            let pages = budget.source_pages(&src, input_index, op, inline_pdf_limits().0)?;
+            validate_merge_source(&src, op, input_index)?;
+            pages
+        } else {
+            validate_merge_source(&src, op, input_index)?;
+            src.page_iter().collect()
+        };
         preserve_pdf_version(&mut out, &src.version);
 
         let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
@@ -256,7 +344,7 @@ fn merge_pages<T: AsRef<[u8]>>(inputs: &[T], op: &str, interleaved: bool) -> Res
 
         let mut materialized_pages = Vec::new();
         let mut input_pages = Vec::new();
-        for old_page_id in src.get_pages().values().copied() {
+        for old_page_id in source_pages {
             let source_page = src
                 .get_object(old_page_id)
                 .and_then(Object::as_dict)
@@ -278,7 +366,11 @@ fn merge_pages<T: AsRef<[u8]>>(inputs: &[T], op: &str, interleaved: bool) -> Res
             for key in MERGE_INHERITED_PAGE_KEYS {
                 if source_page.get(key).is_err() {
                     if let Some(value) = inherited_value(&src, old_page_id, key) {
-                        inherited.push((key, value));
+                        if let Some(budget) = &mut budget {
+                            let cost = 32usize.saturating_add(key.len()).saturating_add(estimated_object_bytes(value));
+                            budget.charge_bytes(cost, input_index, op)?;
+                        }
+                        inherited.push((key, value.clone()));
                     }
                 }
             }
@@ -564,7 +656,8 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
                 // flat tree has no ancestor left to inherit it from.
                 for key in INHERITED_PAGE_KEYS {
                     if d.get(key).is_err() {
-                        if let Some(mut value) = inherited_value(&src, old_page_id, key) {
+                        if let Some(value) = inherited_value(&src, old_page_id, key) {
+                            let mut value = value.clone();
                             remap(&mut value, &mapping);
                             d.set(key, value);
                         }
@@ -678,6 +771,63 @@ mod tests {
     fn merge_empty_rejected() {
         let e = merge(&[], "merge").unwrap_err();
         assert_eq!(e.code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn inline_graph_counters_accept_the_declared_caps_and_reject_one_more() {
+        let limits = inline_pdf_limits().0;
+        for (field, limit) in [
+            ("pages", limits.pages),
+            ("objectIds", limits.object_ids),
+            ("estimatedGraphBytes", limits.estimated_graph_bytes),
+        ] {
+            let mut used = limit - 1;
+            MergeGraphBudget::charge(&mut used, 1, limit, field, 2, "merge").unwrap();
+            assert_eq!(used, limit);
+            let refusal = MergeGraphBudget::charge(&mut used, 1, limit, field, 3, "merge").unwrap_err();
+            assert_eq!(used, limit);
+            assert_eq!(refusal.code, INVALID_INPUT);
+            assert!(refusal.message.contains(&format!("inputsBase64[3] exceeds {field}")));
+        }
+    }
+
+    #[test]
+    fn inline_graph_caps_reach_the_merge_loop_and_preserve_unbounded_callers() {
+        use lopdf::dictionary;
+
+        let mut document = Document::with_version("1.4");
+        let pages = document.new_object_id();
+        let page = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 400.into()],
+        });
+        document.objects.insert(pages, dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page)],
+            "Count" => 1,
+        }.into());
+        let root = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages,
+        });
+        document.trailer.set("Root", root);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let inputs = [bytes];
+
+        let limits = inline_pdf_limits().0;
+        for (field, budget) in [
+            ("pages", MergeGraphBudget { pages: limits.pages, ..Default::default() }),
+            ("objectIds", MergeGraphBudget { object_ids: limits.object_ids, ..Default::default() }),
+            ("estimatedGraphBytes", MergeGraphBudget { estimated_graph_bytes: limits.estimated_graph_bytes, ..Default::default() }),
+        ] {
+            let refusal = merge_pages(&inputs, "merge", false, Some(budget)).unwrap_err();
+            assert_eq!(refusal.code, INVALID_INPUT);
+            assert!(refusal.message.contains(&format!("inputsBase64[0] exceeds {field}")));
+        }
+        let pdf = merge_bytes(&inputs, "merge").unwrap();
+        assert_eq!(inspect(&pdf, "inspect").unwrap().pages, 1);
     }
 
     #[test]
