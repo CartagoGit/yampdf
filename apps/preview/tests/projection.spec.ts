@@ -1,8 +1,8 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -25,7 +25,6 @@ import {
 	withProjectionRunDirectory,
 } from '../src/server/projection-resource.service.ts';
 import {
-	createNativeProjectionEnvironment,
 	executeServerProjection,
 	validateServerProjectionSource,
 	type ServerProjectionRequest,
@@ -43,7 +42,8 @@ function projectionRunDirectories(): Set<string> {
 }
 
 function projectionContainerStarting(): boolean {
-	return [...projectionRunDirectories()].some((directory) => existsSync(join(tmpdir(), directory, 'container.id')));
+	return [...projectionRunDirectories()].some((directory) => readdirSync(join(tmpdir(), directory))
+		.some((name) => name.startsWith(`container-yampdf-projection-${process.pid}-`) && name.endsWith('.id')));
 }
 
 async function waitForProjectionContainer(timeoutMs: number): Promise<void> {
@@ -65,7 +65,7 @@ async function waitForProjectionCleanup(beforeRuns: Set<string>, timeoutMs: numb
 }
 
 async function projectionContainers(): Promise<Set<string>> {
-	const child = Bun.spawn(['/usr/bin/docker', 'ps', '-a', '--filter', 'name=yampdf-projection-', '--format', '{{.Names}}'], {
+	const child = Bun.spawn(['/usr/bin/docker', 'ps', '-a', '--filter', `name=yampdf-projection-${process.pid}-`, '--format', '{{.Names}}'], {
 		stdin: 'ignore',
 		stdout: 'pipe',
 		stderr: 'ignore',
@@ -143,24 +143,6 @@ describe('projection adapter', () => {
 		}
 	});
 
-	test('keeps explicit renderer settings local to the trusted native projection worker', () => {
-		const environment = {
-			LANG: 'C.UTF-8',
-			YAMPDF_CHROME: '/operator/chrome',
-			YAMPDF_ENGINE: '/operator/engine',
-			YAMPDF_NO_SANDBOX: '1',
-			YAMPDF_SYNTHETIC_SECRET: 'example-only',
-		};
-		expect(createNativeProjectionEnvironment(environment)).toEqual({
-			LANG: environment.LANG,
-			YAMPDF_CHROME: environment.YAMPDF_CHROME,
-			YAMPDF_ENGINE: environment.YAMPDF_ENGINE,
-			YAMPDF_NO_SANDBOX: '1',
-		});
-		expect(createNativeProjectionEnvironment({ YAMPDF_NO_SANDBOX: '0' })).toEqual({});
-		expect(createNativeProjectionEnvironment({})).toEqual({});
-	});
-
 	test('plans every server runtime with exact read-only host files and bounded tmpfs scratch', async () => {
 		const root = join(import.meta.dir, '../../..');
 		await withProjectionRunDirectory(root, async (runDirectory) => {
@@ -168,7 +150,7 @@ describe('projection adapter', () => {
 			expect(statSync(runDirectory).mode & 0o777).toBe(PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
 			const inputFile = join(runDirectory, 'input.json');
 			const workerPath = join(productPaths(root).core, 'target/release/yampdf-worker');
-			const enginePath = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+			const enginePath = realpathSync(join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell'));
 			writeFileSync(inputFile, '{}');
 			for (const runtime of PROJECTION_SERVER_RUNTIMES) {
 				const scriptPath = join(runDirectory, runtime === 'server-php' ? 'projection.php' : runtime === 'server-python' ? 'projection.py' : 'projection.js');
@@ -225,6 +207,12 @@ describe('projection adapter', () => {
 				expect(plan.environment).not.toHaveProperty('YAMPDF_NO_SANDBOX');
 				expect(plan.environment.LANG).toBe('en_US.UTF-8');
 				expect(plan.environment.YAMPDF_TOOLBOX_IMAGE).toBe('yampdf-toolbox:policy-test');
+				const engineBundlePath = dirname(enginePath);
+				const bundled = buildProjectionContainerPlan({ ...input, enginePath: engineBundlePath, engineBundle: true });
+				const bundledMount = bundled.args.find((arg) => arg.includes('target=/runtime/chrome-headless-shell,readonly'));
+				expect(bundledMount).toBe(`type=bind,source=${realpathSync(engineBundlePath)},target=/runtime/chrome-headless-shell,readonly`);
+				expect(bundled.environment.YAMPDF_CHROME).toBe('/runtime/chrome-headless-shell/chrome-headless-shell');
+				expect(bundled.args).not.toContain(`type=bind,source=${root},target=/repository`);
 			}
 		});
 	});
@@ -348,6 +336,59 @@ describe('projection adapter', () => {
 		}
 	}, 30_000);
 
+	test('server projection renders with an external copy selected through either approved engine variable', async () => {
+		const root = join(import.meta.dir, '../../..');
+		const managedEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+		const copiedRoot = mkdtempSync(join(tmpdir(), 'yampdf-projection-external-engine-'));
+		const copiedBundle = join(copiedRoot, 'selected-bundle');
+		const copiedEngine = join(copiedBundle, 'chrome-headless-shell');
+		const previousEngine = process.env.YAMPDF_ENGINE;
+		const previousChrome = process.env.YAMPDF_CHROME;
+		try {
+			cpSync(dirname(managedEngine), copiedBundle, { recursive: true });
+			expect(realpathSync(copiedEngine)).not.toBe(realpathSync(managedEngine));
+			expect(statSync(copiedEngine).ino).not.toBe(statSync(managedEngine).ino);
+			for (const variable of ['YAMPDF_ENGINE', 'YAMPDF_CHROME'] as const) {
+				if (variable === 'YAMPDF_ENGINE') {
+					process.env.YAMPDF_ENGINE = copiedEngine;
+					delete process.env.YAMPDF_CHROME;
+				} else {
+					delete process.env.YAMPDF_ENGINE;
+					process.env.YAMPDF_CHROME = copiedEngine;
+				}
+				const result = await executeServerProjection({
+					runtime: 'server-ts',
+					data: [{}],
+					code: 'return { html: "<main>external renderer</main>" };',
+					assets: {},
+					baseDocument,
+				}, { timeoutMs: 30_000 });
+				expect(result.info.pages).toBe(1);
+				expect(result.job.documents[0]?.html).toContain('external renderer');
+				expect(Buffer.from(result.pdfBase64, 'base64').subarray(0, 5).toString()).toBe('%PDF-');
+			}
+		} finally {
+			restoreEnvironment('YAMPDF_ENGINE', previousEngine);
+			restoreEnvironment('YAMPDF_CHROME', previousChrome);
+			rmSync(copiedRoot, { recursive: true, force: true });
+		}
+	}, 45_000);
+
+	test('denied callback path fields stop before the contained render worker starts', async () => {
+		const beforeContainers = await projectionContainers();
+		const beforeRuns = projectionRunDirectories();
+		await expect(executeServerProjection({
+			runtime: 'server-js',
+			code: 'return { html: "<main>safe</main>", htmlFile: "/host/should-not-be-mounted.html" };',
+			data: [{}],
+			baseDocument,
+		}, { timeoutMs: 30_000 })).rejects.toMatchObject({
+			diagnostic: { code: 'IO_ERROR', message: expect.stringContaining('authorized') },
+		});
+		expect(await projectionContainers()).toEqual(beforeContainers);
+		expect(projectionRunDirectories()).toEqual(beforeRuns);
+	});
+
 	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
 		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
 			['server-ts', 'return { html: base.html.replace("{{title}}", item.name), styles: base.styles, imageOptimization: { mode: "none" } };'],
@@ -382,6 +423,27 @@ describe('projection adapter', () => {
 		}
 		expect(sharedBase.html).toContain('{{title}}');
 	}, 60_000);
+
+	test('JS, Python and PHP projections render selected media supplied as bounded data URLs', async () => {
+		const logo = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=';
+		const cases: Array<[ServerProjectionRequest['runtime'], string]> = [
+			['server-js', 'return { html: `<main><img src="${asset("logo")}"></main>` };'],
+			['server-python', "return {'html': '<main><img src=\"' + asset('logo') + '\"></main>'}"],
+			['server-php', "return ['html' => '<main><img src=\"' . $asset('logo') . '\"></main>'];"],
+		];
+		for (const [runtime, code] of cases) {
+			const result = await executeServerProjection({
+				runtime,
+				code,
+				data: [{}],
+				assets: { logo },
+				baseDocument: { imageOptimization: { mode: 'none' } },
+			}, { timeoutMs: 30_000 });
+			expect(result.job.documents[0]?.html).toContain(logo);
+			expect(result.info.pages).toBe(1);
+			expect(result.pdfBase64.startsWith('JVBERi')).toBe(true);
+		}
+	}, 90_000);
 
 	test('all child runtimes receive only allowlisted variables and closed stdin', async () => {
 		const secretKey = 'YAMPDF_SYNTHETIC_SECRET';
@@ -597,7 +659,7 @@ describe('projection adapter', () => {
 			data: [{}],
 			assets: {},
 			baseDocument,
-		}, { timeoutMs: 1_000 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
+		}, { timeoutMs: 3_000 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	});

@@ -1828,9 +1828,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				screenWidth: width,
 				screenHeight: height,
 			});
-			for (const [language, operationLabel, templateLabel] of [
-				['en', 'Operation', 'Template'],
-				['es', 'Operación', 'Plantilla'],
+			for (const [language, operationLabel, templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel] of [
+				['en', 'Operation', 'Starting template', 'Library', 'Template library', 'Data', 'Fields', 'Operation capability fields and defaults. Edit document data in the Data tab.', 'Render final PDF'],
+				['es', 'Operación', 'Plantilla inicial', 'Biblioteca', 'Biblioteca de plantillas', 'Datos', 'Campos', 'Campos y valores predeterminados de la operación. Edita los datos del documento en la pestaña Datos.', 'Generar PDF final'],
 			] as const) {
 				await browser!.evaluate(`(() => {
 					const language = document.getElementById('lang');
@@ -1842,14 +1842,30 @@ describe('browser acceptance at 1440px and 390px', () => {
 					const operation = bySelector('.operation-workspace');
 					const template = bySelector('.template-selector-field');
 					const tabs = bySelector('.editor-tabs');
+					const libraryTab = bySelector('#editorTabTemplates');
+					const dataTab = bySelector('#editorTabData');
+					const capabilityFields = bySelector('#operationInputReference summary');
+					const finalRender = bySelector('#render');
 					const operationControl = operation?.querySelector('.dd');
 					const templateControl = template?.querySelector('.dd');
 					if (!operation || !template
 						|| !tabs
+						|| !libraryTab
+						|| !dataTab
+						|| !capabilityFields
+						|| !finalRender
 						|| !operationControl
 						|| !templateControl
 						|| operation.querySelector('.operation-workspace__label')?.textContent.trim() !== ${JSON.stringify(operationLabel)}
-						|| template.querySelector('.template-selector-label')?.textContent.trim() !== ${JSON.stringify(templateLabel)}) return null;
+						|| template.querySelector('.template-selector-label')?.textContent.trim() !== ${JSON.stringify(templateLabel)}
+						|| libraryTab.textContent.trim() !== ${JSON.stringify(libraryText)}
+						|| libraryTab.getAttribute('aria-label') !== ${JSON.stringify(libraryName)}
+						|| libraryTab.title !== ${JSON.stringify(libraryName)}
+						|| dataTab.textContent.trim() !== ${JSON.stringify(dataTabText)}
+						|| capabilityFields.textContent.trim() !== ${JSON.stringify(fieldsText)}
+						|| capabilityFields.title !== ${JSON.stringify(fieldsHelp)}
+						|| finalRender.getAttribute('aria-label') !== ${JSON.stringify(finalRenderLabel)}
+						|| finalRender.title !== ${JSON.stringify(finalRenderLabel)}) return null;
 					const rect = (element) => {
 						const box = element.getBoundingClientRect();
 						return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
@@ -1881,10 +1897,23 @@ describe('browser acceptance at 1440px and 390px', () => {
 					const operationValue = operationControl.querySelector('.dd-value');
 					const operationControlReadable = operationValue !== null && operationValue.clientWidth > 0
 						&& operationValue.scrollWidth <= operationValue.clientWidth + 1;
-					return { boxes, pairwiseSeparate, inToolbar, tabsFit, operationControlReadable };
-				})()`) as { pairwiseSeparate: boolean; inToolbar: boolean } | null, 5000);
+					const templateValue = templateControl.querySelector('.dd-value');
+					const templateControlReadable = templateValue !== null && templateValue.clientWidth > 0
+						&& templateValue.scrollWidth <= templateValue.clientWidth + 1;
+					return { boxes, pairwiseSeparate, inToolbar, tabsFit, operationControlReadable,
+						templateControlReadable,
+						labels: { templateLabel: template.querySelector('.template-selector-label').textContent.trim(), libraryText: libraryTab.textContent.trim(), libraryName: libraryTab.getAttribute('aria-label'), dataTabText: dataTab.textContent.trim(), fieldsText: capabilityFields.textContent.trim(), fieldsHelp: capabilityFields.title, finalRenderLabel: finalRender.getAttribute('aria-label') } };
+				})()`) as {
+					pairwiseSeparate: boolean;
+					inToolbar: boolean;
+					tabsFit: boolean;
+					operationControlReadable: boolean;
+					templateControlReadable: boolean;
+					labels: { templateLabel: string; libraryText: string; libraryName: string | null; dataTabText: string; fieldsText: string; fieldsHelp: string; finalRenderLabel: string | null };
+				} | null, 5000);
 				expect(layout).toMatchObject({ pairwiseSeparate: true, inToolbar: true });
-				if (width <= 640) expect(layout).toMatchObject({ tabsFit: true, operationControlReadable: true });
+				expect(layout?.labels).toEqual({ templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel });
+				if (width <= 640) expect(layout).toMatchObject({ tabsFit: true, operationControlReadable: true, templateControlReadable: true });
 				const selection = await browser!.evaluate(selectionExpression);
 				expect(selection).toEqual(initialSelection);
 				states.push({ width, language, layout: layout! });
