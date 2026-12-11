@@ -8,7 +8,7 @@ const catalog = await compileCapabilityCatalog(resolve(import.meta.dir, '../..')
 describe('shared SDK operation examples', () => {
 	test('generates only descriptor-backed non-render examples with operation-specific results', () => {
 		for (const language of ['ts', 'js', 'python', 'php']) {
-			for (const operationId of ['merge', 'mergeFiles', 'split', 'inspect', 'compose', 'save']) {
+			for (const operationId of ['merge', 'mergeFiles', 'split', 'arrangePages', 'inspect', 'compose', 'save']) {
 				const example = buildSdkOperationExample(catalog, language, operationId);
 				expect(example).not.toBeNull();
 				expect(example?.language).toBe(language);
@@ -29,6 +29,24 @@ describe('shared SDK operation examples', () => {
 		expect(buildSdkOperationExample(catalog, 'php', 'save')?.source).toContain("save($pdf, __DIR__ . '/saved.pdf')");
 		expect(buildSdkOperationExample(catalog, 'ts', 'inspect')?.resultKind).toBe('json');
 		expect(buildSdkOperationExample(catalog, 'python', 'split')?.resultKind).toBe('pdf-list');
+	});
+
+	test('arranges the same pages and writes a PDF from each server SDK', () => {
+		for (const language of ['ts', 'js', 'python', 'php']) {
+			const example = buildSdkOperationExample(catalog, language, 'arrangePages');
+			expect(example?.resultKind).toBe('pdf');
+			expect(example?.source).toContain(language === 'python' ? 'arrange_pages(' : 'arrangePages(');
+			expect(example?.source).toContain('arranged.pdf');
+			const source = example!.source;
+			const secondInput = language === 'php' ? "'sourceIndex' => 1" : '"sourceIndex":1';
+			const firstInput = language === 'php' ? "'sourceIndex' => 0" : '"sourceIndex":0';
+			expect(source.indexOf(secondInput)).toBeGreaterThan(-1);
+			expect(source.indexOf(firstInput)).toBeGreaterThan(source.indexOf(secondInput));
+			expect(source).toContain(language === 'php' ? "'rotation' => 90" : '"rotation":90');
+		}
+		for (const language of ['web-ts', 'web-js', 'go', 'dotnet', 'java']) {
+			expect(buildSdkOperationExample(catalog, language, 'arrangePages')).toBeNull();
+		}
 	});
 
 	test('fails closed for unavailable, unsupported, or signing operations', () => {
