@@ -2,7 +2,7 @@
 id: f-0783c5dc
 title: "Version YamPdf Preview independently through Git"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-11
