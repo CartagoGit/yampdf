@@ -2,7 +2,7 @@
 id: f-5f37066f
 title: "Ship a clean Node 18 binding and a native Sass consumer path"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: packaging
 date: 2026-12-09
