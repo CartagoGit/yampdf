@@ -110,7 +110,7 @@ Current server projection code copies all of process.env into Bun, Python and PH
 ### S4 — Require visible bilingual consent for imported-code execution
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/app.ui.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The server projection controls carry a bilingual trust label that names imported TS/JS/Python/PHP source, states which container/resource boundary applies and requires an explicit one-run consent control before validation/execution. No generic run button silently opts the user into imported code. Browser TS/JS is labeled as browser-local, not server-isolated. Brand, light and dark themes, keyboard focus, reduced motion, 1280 by 640 and 390 by 844 preserve reachability. Consent resets on changed code/runtime and never becomes a persistent authorization flag.
 - acceptance:
