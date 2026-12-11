@@ -3,7 +3,7 @@ import type { SdkLanguage } from '../client/sdk-examples.ui.ts';
 import { formatByteSize } from '../client/file-size.ui.ts';
 import { formatRenderDuration } from '../client/document-metrics.ui.ts';
 import { createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
-import { destroyPdfRenderCache } from '../client/pdfview.ui.ts';
+import { destroyPdfRenderCache, pdfBytesSha256 } from '../client/pdfview.ui.ts';
 import type { PdfViewerController, ViewerCandidate } from '../client/components/pdf-viewer.controller.ts';
 import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
 import {
@@ -276,7 +276,7 @@ export class PreviewCommandService {
 				|| generation.finalPageCount !== session.info.pages
 				|| pdfResponse.headers.get('x-yampdf-publication-id') !== generation.publicationId
 				|| pdfResponse.headers.get('x-yampdf-pdf-sha256') !== generation.pdfSha256
-				|| await this.sha256Hex(pdf) !== generation.pdfSha256) return;
+				|| await pdfBytesSha256(pdf) !== generation.pdfSha256) return;
 			const confirmedResponse = await fetch('/api/session', { cache: 'no-store' });
 			if (!confirmedResponse.ok) return;
 			const confirmed = await confirmedResponse.json() as { revision: number; generation?: SessionGeneration | null };
@@ -582,11 +582,6 @@ export class PreviewCommandService {
 			if (leftBytes[index] !== rightBytes[index]) return false;
 		}
 		return true;
-	}
-
-	private async sha256Hex(bytes: ArrayBuffer): Promise<string> {
-		const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
-		return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 	}
 
 	private publishCommittedSnapshot(
