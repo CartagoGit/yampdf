@@ -2,7 +2,7 @@
 id: x-32b71396
 title: "Measure the template toolbar after its gallery and styling settle"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -36,6 +36,9 @@ GitHub run 48829483807 failed `templateLibraryVisible` at 1280 CSS pixels on 31b
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies the same gallery assets, toolbar ownership and spacing at 1440, 1280 and 390 CSS pixels."
   - "`bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite exercises the same test."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @f0257bc
+- ledger: {"activeMs":54098,"agent":"gpt-6.2-sol","at":"2026-12-11T17:07:45.098Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-32b71396-S1/measure-settled-template-toolbar","wallMs":54098}
+- shipped-in: `ac3876ec765a`
 
 ## acceptance
 
