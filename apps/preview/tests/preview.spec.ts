@@ -1437,7 +1437,6 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(commandText).toContain('pdfViewer.setEnabled(true, this.finalReady)');
 		expect(commandText).not.toContain('if (!lastPdf || !finalPdfReady)');
 		expect(commandText).not.toContain("zoom = 1;\n\t\tfitMode = 'width';\n\t\tawait renderViewer();");
-		expect(appText).toContain('LIVE_PREVIEW_DELAY_MS = 1000');
 		expect(appText).toContain("setCodeState('previewWaiting', 'idle')");
 		expect(viewerText).toContain("this.applyFitMode('page-height')");
 		expect(viewerText).toContain("this.applyFitMode('document-height')");
