@@ -36,6 +36,7 @@ Preview is a user-facing product surface with its own validation. Its improvemen
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` proves synthetic prepare and record are idempotent and produce an independent Preview tag and changelog with empty registry publication state."
   - "`bun test tools/scripts/release/engine/tests`, `bun run typecheck` and `bun run validate --only=releases` pass."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/baseline.spec.ts @8b64252
 
 ## acceptance
 
