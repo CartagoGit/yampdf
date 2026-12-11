@@ -443,6 +443,60 @@ fn file_merge_diagnoses_malformed_requests_before_io() {
 }
 
 #[test]
+fn arrange_pages_runs_offline_from_explicit_input_paths() {
+    let root = std::env::temp_dir().join(format!("yampdf-arrange-worker-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&root);
+    std::fs::create_dir_all(&root).unwrap();
+    let _guard = WorkerTestDirectory(root.clone());
+    let input = root.join("source.pdf");
+    std::fs::write(&input, minimal_pdf()).unwrap();
+
+    let output = successful_payload(json!({
+        "contractVersion": 0,
+        "operation": "arrangePages",
+        "inputs": [input.to_string_lossy(), input.to_string_lossy()],
+        "selections": [
+            { "sourceIndex": 0, "from": 1, "to": 1 },
+            { "sourceIndex": 1, "from": 1, "to": 1, "rotation": 90 }
+        ]
+    }), "pdf");
+    let document = lopdf::Document::load_mem(&output).unwrap();
+    let pages = document.get_pages();
+    assert_eq!(pages.len(), 2);
+    assert_ne!(pages[&1], pages[&2], "duplicate selection has independent page dictionaries");
+    assert_eq!(document.get_object(pages[&1]).unwrap().as_dict().unwrap().get(b"Rotate").unwrap().as_i64().unwrap(), 0);
+    assert_eq!(document.get_object(pages[&2]).unwrap().as_dict().unwrap().get(b"Rotate").unwrap().as_i64().unwrap(), 90);
+
+    let (code, _) = refusal(&json!({
+        "contractVersion": 0,
+        "operation": "arrangePages",
+        "inputs": [root.join("missing.pdf").to_string_lossy()],
+        "selections": [{ "sourceIndex": 0, "from": 1 }]
+    }).to_string());
+    assert_eq!(code, "RESOURCE_MISSING");
+
+    let (code, message) = refusal(&json!({
+        "contractVersion": 0,
+        "operation": "arrangePages",
+        "inputs": [root.join("missing-index.pdf").to_string_lossy()],
+        "selections": [{ "sourceIndex": 1, "from": 1 }]
+    }).to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("sourceIndex"));
+
+    let oversized = root.join("oversized.pdf");
+    std::fs::File::create(&oversized).unwrap().set_len(64 * 1024 * 1024 + 1).unwrap();
+    let (code, message) = refusal(&json!({
+        "contractVersion": 0,
+        "operation": "arrangePages",
+        "inputs": [oversized.to_string_lossy()],
+        "selections": [{ "sourceIndex": 0, "from": 1 }]
+    }).to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("file limit"));
+}
+
+#[test]
 fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     let nonce = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)

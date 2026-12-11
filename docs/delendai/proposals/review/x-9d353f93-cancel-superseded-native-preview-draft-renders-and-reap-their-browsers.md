@@ -2,7 +2,7 @@
 id: x-9d353f93
 title: "Cancel superseded native Preview draft renders and reap their browsers"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -36,6 +36,10 @@ The current DraftRenderService rejects an active request when the browser cancel
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --bail -t 'cancelling an active draft|draft queue rejects|report draft leaves'` proves an observed live browser is cancelled with no lingering request profile, replacement PDF geometry is correct, and the previous committed PDF is unchanged."
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --bail`, `bun run typecheck` and `bun run validate` preserve other worker ownership behavior."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @e44539a
+- criterion-evidence: 2 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @e44539a
+- ledger: {"activeMs":44446,"agent":"gpt-6.2-sol","at":"2026-12-11T21:29:31.446Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-9d353f93-S1/own-and-cancel-across-draft-worker-and-browser","wallMs":44446}
+- shipped-in: `7921b94f3dc6`
 
 ## acceptance
 

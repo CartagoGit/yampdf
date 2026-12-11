@@ -12,7 +12,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::time::{Duration, Instant};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
-use crate::contract::job_contract::{inline_pdf_limits, ImageOptimization, InlinePdfLimits};
+use crate::contract::job_contract::{inline_pdf_limits, page_arrangement_limits, ImageOptimization, InlinePdfLimits};
 use crate::pdf::image_dedup_service::{
     deduplicate_image_xobjects, deduplicate_image_xobjects_observing, image_identity, is_image_xobject,
     reencode_rgb_image_xobjects_at_quality_before,
@@ -56,6 +56,29 @@ pub struct InspectResult {
     pub pages: usize,
     pub boxes_mm: Vec<(f64, f64)>,
     pub encrypted: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PageParity { All, Odd, Even }
+
+/// One ordered, 1-based selection from `inputs[source_index]`.
+/// `to: None` means the last source page. Rotation is clockwise degrees.
+#[derive(Debug, Clone, Copy)]
+pub struct PageSelection {
+    pub source_index: usize,
+    pub from: usize,
+    pub to: Option<usize>,
+    pub parity: PageParity,
+    pub reverse: bool,
+    pub rotation_degrees: u16,
+}
+
+struct PreparedArrangementSource {
+    document: Document,
+    page_ids: Vec<ObjectId>,
+    selected_page_ids: Vec<ObjectId>,
+    page_positions: BTreeMap<ObjectId, usize>,
+    input_index: usize,
 }
 
 fn load(bytes: &[u8], op: &str) -> Result<Document, YamPdfError> {
@@ -138,6 +161,13 @@ fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64
 /// written on the page itself.
 fn inherited_value<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
     walk_page_ancestors(doc, page_id, |dict| dict.get(key).ok())
+}
+
+/// Normalize a public 1-based inclusive range, resolving an open end against
+/// the source page count. Both split's string form and arrangePages use this.
+fn normalize_page_range(from: usize, to: Option<usize>, page_count: usize) -> Option<(usize, usize)> {
+    let to = to.unwrap_or(page_count);
+    (from >= 1 && from <= to && to <= page_count).then_some((from, to))
 }
 
 /// Find the closest page-tree property while bounding depth and refusing to
@@ -791,7 +821,17 @@ fn merge_document<T: AsRef<[u8]>>(
     };
 
     let pages_id = out.new_object_id();
-    for page_id in &page_ids {
+    write_flat_page_tree(&mut out, &page_ids, pages_id);
+
+    deduplicate_image_xobjects(&mut out);
+    out.prune_objects();
+    out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
+    validate_merge_output(&out, op)?;
+    Ok(out)
+}
+
+fn write_flat_page_tree(out: &mut Document, page_ids: &[ObjectId], pages_id: ObjectId) {
+    for page_id in page_ids {
         if let Some(Object::Dictionary(dictionary)) = out.objects.get_mut(page_id) {
             dictionary.set("Parent", Object::Reference(pages_id));
         }
@@ -799,7 +839,7 @@ fn merge_document<T: AsRef<[u8]>>(
     let count = page_ids.len() as i64;
     out.objects.insert(pages_id, Object::Dictionary(Dictionary::from_iter(vec![
         ("Type", Object::Name(b"Pages".to_vec())),
-        ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
+        ("Kids", Object::Array(page_ids.iter().copied().map(Object::Reference).collect())),
         ("Count", Object::Integer(count)),
     ])));
     let catalog_id = out.new_object_id();
@@ -808,12 +848,330 @@ fn merge_document<T: AsRef<[u8]>>(
         ("Pages", Object::Reference(pages_id)),
     ])));
     out.trailer.set("Root", Object::Reference(catalog_id));
+}
 
+/// Select, reorder and quarter-turn pages while parsing each source once.
+/// Repeated selections become distinct page dictionaries sharing the
+/// imported content/resources. Document-level catalog features outside the
+/// page tree are rejected instead of being silently dropped.
+pub fn arrange_pages<T: AsRef<[u8]>>(
+    inputs: &[T],
+    selections: &[PageSelection],
+    merge_limits: BulkMergeLimits,
+    discard_tagged_structure: bool,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    let limits = page_arrangement_limits();
+    if inputs.is_empty() || inputs.len() > limits.inputs {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "arrangePages requires 1 to {} inputs", limits.inputs
+        )));
+    }
+    if selections.is_empty() || selections.len() > limits.selections {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "arrangePages requires 1 to {} selections", limits.selections
+        )));
+    }
+    for (selection_index, selection) in selections.iter().enumerate() {
+        if selection.source_index >= inputs.len() || selection.from == 0
+            || selection.to.is_some_and(|to| to < selection.from)
+            || !matches!(selection.rotation_degrees, 0 | 90 | 180 | 270)
+        {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "selections[{selection_index}] has an invalid source, range, or rotation"
+            )));
+        }
+    }
+    let used_sources: std::collections::BTreeSet<usize> = selections.iter()
+        .map(|selection| selection.source_index).collect();
+    if let Some(unused) = (0..inputs.len()).find(|index| !used_sources.contains(index)) {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "inputs[{unused}] is not referenced by any selection"
+        )));
+    }
+
+    // Keep source bytes bounded, then parse only one source at a time. The
+    // prepared documents retain selected reachable objects, not whole inputs.
+    let mut total_input_bytes = 0usize;
+    let mut total_source_pages = 0usize;
+    let mut total_staged_objects = 0usize;
+    let mut total_staged_graph_bytes = 0usize;
+    let mut output_page_count = 0usize;
+    let mut selection_pages: Vec<Vec<(usize, u16)>> = vec![Vec::new(); selections.len()];
+    let mut prepared_sources = Vec::with_capacity(inputs.len());
+    let max_output_pages = merge_limits.max_pages.min(inline_pdf_limits().0.pages);
+
+    for (source_index, bytes) in inputs.iter().enumerate() {
+        let source_bytes = bytes.as_ref();
+        if source_bytes.len() as u64 > merge_limits.max_input_file_bytes {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "input {source_index} exceeds the {}-byte file limit", merge_limits.max_input_file_bytes
+            )));
+        }
+        total_input_bytes = total_input_bytes.checked_add(source_bytes.len()).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, "arrangePages input byte count overflow")
+        })?;
+        if total_input_bytes > inline_pdf_limits().0.aggregate_decoded_bytes {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "arrangePages inputs exceed the {}-byte aggregate decoded PDF limit",
+                inline_pdf_limits().0.aggregate_decoded_bytes
+            )));
+        }
+
+        let document = load_merge_source(source_bytes, op, source_index, merge_limits.max_decompressed_stream_bytes)?;
+        validate_merge_source(&document, op, source_index)?;
+        validate_arrangement_catalog(&document, op, source_index, discard_tagged_structure)?;
+        if document.objects.len() > merge_limits.max_objects {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "input {source_index} exceeds the {}-object source limit", merge_limits.max_objects
+            )));
+        }
+        let mut source_budget = MergeGraphBudget::default();
+        let page_ids = source_budget.source_pages(&document, source_index, op, inline_pdf_limits().0)?;
+        let source_graph_bytes = estimated_document_graph_bytes(&document, page_ids.len());
+        if source_graph_bytes > merge_limits.max_source_graph_bytes {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "input {source_index} parsed source graph estimate {source_graph_bytes} exceeds configured limit {}",
+                merge_limits.max_source_graph_bytes
+            )));
+        }
+        total_source_pages = total_source_pages.checked_add(page_ids.len()).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, "source page count overflow")
+        })?;
+        if total_source_pages > inline_pdf_limits().0.pages.min(merge_limits.max_pages) {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "arrangePages source page count exceeds {}", inline_pdf_limits().0.pages.min(merge_limits.max_pages)
+            )));
+        }
+        let page_positions: BTreeMap<ObjectId, usize> = page_ids.iter()
+            .enumerate().map(|(index, id)| (*id, index)).collect();
+        let mut selected_page_set = std::collections::BTreeSet::new();
+
+        for (selection_index, selection) in selections.iter().enumerate()
+            .filter(|(_, selection)| selection.source_index == source_index)
+        {
+            let last = page_ids.len();
+            let (from, to) = normalize_page_range(selection.from, selection.to, last).ok_or_else(|| {
+                YamPdfError::new(INVALID_INPUT, op, format!(
+                    "selections[{selection_index}] range must be within 1..={last}"
+                ))
+            })?;
+            let mut selected: Vec<usize> = (from..=to).filter(|page_number| match selection.parity {
+                PageParity::All => true,
+                PageParity::Odd => page_number % 2 == 1,
+                PageParity::Even => page_number % 2 == 0,
+            }).collect();
+            if selected.is_empty() {
+                return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                    "selections[{selection_index}] selects no pages"
+                )));
+            }
+            if selection.reverse { selected.reverse(); }
+            output_page_count = output_page_count.checked_add(selected.len()).ok_or_else(|| {
+                YamPdfError::new(INVALID_INPUT, op, "arranged page count overflow")
+            })?;
+            if output_page_count > max_output_pages {
+                return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                    "arrangePages output exceeds {max_output_pages} pages"
+                )));
+            }
+            for page_number in selected {
+                let page_id = page_ids[page_number - 1];
+                let source_page = document.get_object(page_id).and_then(Object::as_dict).map_err(|_| YamPdfError::new(
+                    PDF_INVALID, op, format!("input {source_index} page {page_number} is not a dictionary"),
+                ))?;
+                if source_page.get(b"Annots").is_ok() || source_page.get(b"AA").is_ok() {
+                    return Err(YamPdfError::new(
+                        "UNSUPPORTED_CAPABILITY", op,
+                        format!("input {source_index} page {page_number} has annotations or page actions that arrangePages does not preserve"),
+                    ));
+                }
+                if inherited_box(&document, page_id, b"MediaBox").is_none() {
+                    return Err(YamPdfError::new(PDF_INVALID, op, format!(
+                        "input {source_index} page {page_number} has no valid effective MediaBox"
+                    )));
+                }
+                let inherited_rotation = match inherited_value(&document, page_id, b"Rotate") {
+                    None => 0.0,
+                    Some(value) => document.dereference(value).map_err(|_| YamPdfError::new(
+                        PDF_INVALID, op, format!("input {source_index} page {page_number} has invalid inherited rotation"),
+                    ))?.1.as_float_f64().map_err(|_| YamPdfError::new(
+                        PDF_INVALID, op, format!("input {source_index} page {page_number} has invalid inherited rotation"),
+                    ))?,
+                };
+                if !inherited_rotation.is_finite() || inherited_rotation.fract() != 0.0
+                    || inherited_rotation.rem_euclid(90.0) != 0.0
+                {
+                    return Err(YamPdfError::new(PDF_INVALID, op, format!(
+                        "input {source_index} page {page_number} has unsupported inherited rotation"
+                    )));
+                }
+                selection_pages[selection_index].push((page_number - 1, selection.rotation_degrees));
+                selected_page_set.insert(page_id);
+            }
+        }
+
+        let selected_page_ids: Vec<ObjectId> = page_ids.iter()
+            .filter(|page_id| selected_page_set.contains(page_id)).copied().collect();
+        let selected_ids = bulk_merge_service::reachable_page_ids(&document, &selected_page_ids, source_index, op)?;
+        total_staged_objects = total_staged_objects.checked_add(selected_ids.len()).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, "selected object count overflow")
+        })?;
+        if total_staged_objects.checked_add(output_page_count + 2)
+            .is_none_or(|count| count > merge_limits.max_objects)
+        {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "selected page graph exceeds the {}-object output limit", merge_limits.max_objects
+            )));
+        }
+
+        let mut staged = Document::with_version(&document.version);
+        for source_id in &selected_ids {
+            let object = document.objects.get(source_id).ok_or_else(|| YamPdfError::new(
+                PDF_INVALID, op, format!("input {source_index} selected missing object {source_id:?}"),
+            ))?;
+            staged.objects.insert(*source_id, object.clone());
+        }
+        for page_id in &selected_page_ids {
+            let page = staged.objects.get_mut(page_id).and_then(|object| object.as_dict_mut().ok())
+                .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?;
+            for key in MERGE_INHERITED_PAGE_KEYS {
+                if key == b"Rotate" {
+                    if let Some(value) = inherited_value(&document, *page_id, key) {
+                        let resolved = document.dereference(value).map_err(|_| YamPdfError::new(
+                            PDF_INVALID, op, "selected page has invalid inherited rotation",
+                        ))?.1;
+                        page.set(key, resolved.clone());
+                    }
+                } else if page.get(key).is_err() {
+                    if let Some(value) = inherited_value(&document, *page_id, key) {
+                        page.set(key, value.clone());
+                    }
+                }
+            }
+        }
+        staged.max_id = staged.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
+        let staged_graph_bytes = estimated_document_graph_bytes(&staged, selected_page_ids.len());
+        total_staged_graph_bytes = total_staged_graph_bytes.checked_add(staged_graph_bytes).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, "selected graph estimate overflow")
+        })?;
+        if total_staged_graph_bytes > merge_limits.max_source_graph_bytes {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+                "selected staged graph estimate {total_staged_graph_bytes} exceeds configured limit {}",
+                merge_limits.max_source_graph_bytes
+            )));
+        }
+        prepared_sources.push(PreparedArrangementSource {
+            document: staged,
+            page_ids,
+            selected_page_ids,
+            page_positions,
+            input_index: source_index,
+        });
+    }
+
+    // Every source/range is now validated. Build the final output from the
+    // bounded selected closures, then emit pages in the original selection order.
+    let mut out = Document::with_version("1.0");
+    let mut source_page_maps = Vec::with_capacity(prepared_sources.len());
+    for source in prepared_sources {
+        preserve_pdf_version(&mut out, &source.document.version);
+        let plan = prepare_merge_source_import(
+            &source.document,
+            source.selected_page_ids.clone(),
+            op,
+            source.input_index,
+            None,
+            |_| Ok((out.new_object_id(), false)),
+            |_, _| Ok(()),
+        )?;
+        let imported = emit_merge_source(source.document, plan, op, |new_id, object| {
+            out.objects.insert(new_id, object);
+            Ok(())
+        })?;
+        let mut imported_by_index = vec![None; source.page_ids.len()];
+        for (source_page_id, output_page_id) in source.selected_page_ids.iter().copied().zip(imported.page_ids) {
+            imported_by_index[source.page_positions[&source_page_id]] = Some(output_page_id);
+        }
+        source_page_maps.push(imported_by_index);
+    }
+
+    let pages_id = out.new_object_id();
+    let mut output_page_ids = Vec::with_capacity(output_page_count);
+    for (selection_index, selection) in selections.iter().enumerate() {
+        for (page_index, rotation_delta) in &selection_pages[selection_index] {
+            let source_page_id = source_page_maps[selection.source_index][*page_index].ok_or_else(|| YamPdfError::new(
+                PDF_INVALID, op, "selected source page was not imported",
+            ))?;
+            let mut page = out.objects.get(&source_page_id)
+                .and_then(|object| object.as_dict().ok()).ok_or_else(|| YamPdfError::new(
+                    PDF_INVALID, op, "imported page is not a dictionary",
+                ))?.clone();
+            let inherited_rotation = page.get(b"Rotate").ok()
+                .map(Object::as_float_f64)
+                .transpose()
+                .map_err(|_| YamPdfError::new(PDF_INVALID, op, "imported page has invalid rotation"))?
+                .unwrap_or(0.0)
+                .rem_euclid(360.0) as i64;
+            page.set("Rotate", Object::Integer((inherited_rotation + i64::from(*rotation_delta)).rem_euclid(360)));
+            if discard_tagged_structure { page.remove(b"StructParents"); }
+            let output_page_id = out.new_object_id();
+            out.objects.insert(output_page_id, Object::Dictionary(page));
+            output_page_ids.push(output_page_id);
+        }
+    }
+    write_flat_page_tree(&mut out, &output_page_ids, pages_id);
+    if out.objects.len() > merge_limits.max_objects {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "arrangePages output exceeds the {}-object limit", merge_limits.max_objects
+        )));
+    }
+    let output_graph_bytes = estimated_document_graph_bytes(&out, output_page_ids.len());
+    if output_graph_bytes > merge_limits.max_source_graph_bytes {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "arrangePages output graph estimate {output_graph_bytes} exceeds configured limit {}",
+            merge_limits.max_source_graph_bytes
+        )));
+    }
     deduplicate_image_xobjects(&mut out);
     out.prune_objects();
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
     validate_merge_output(&out, op)?;
-    Ok(out)
+    let mut buffer = Vec::new();
+    out.save_to(&mut buffer).map_err(|error| YamPdfError::new(IO_ERROR, op, format!(
+        "arrangePages save: {error}"
+    )))?;
+    if buffer.len() as u64 > merge_limits.max_output_bytes {
+        return Err(YamPdfError::new(INVALID_INPUT, op, format!(
+            "arrangePages output exceeds the {}-byte limit", merge_limits.max_output_bytes
+        )));
+    }
+    Ok(buffer)
+}
+
+fn validate_arrangement_catalog(
+    document: &Document,
+    operation: &str,
+    input_index: usize,
+    discard_tagged_structure: bool,
+) -> Result<(), YamPdfError> {
+    let catalog = document.catalog().map_err(|error| YamPdfError::new(
+        PDF_INVALID, operation, format!("input {input_index} has an invalid catalog: {error}"),
+    ))?;
+    // Tagged structure is accepted only with the explicit discard option.
+    // Forms, outlines, named destinations, signatures, and other catalog data
+    // remain unsupported because this page-only operation does not preserve them.
+    if let Some((key, _)) = catalog.iter().find(|(key, _)| {
+        !matches!(key.as_slice(), b"Type" | b"Pages")
+            && !(discard_tagged_structure && matches!(key.as_slice(), b"Lang" | b"MarkInfo" | b"StructTreeRoot"))
+    }) {
+        return Err(YamPdfError::new(
+            "UNSUPPORTED_CAPABILITY",
+            operation,
+            format!("input {input_index} uses unsupported document-level catalog feature /{}", String::from_utf8_lossy(key)),
+        ));
+    }
+    Ok(())
 }
 
 fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
@@ -1083,18 +1441,18 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
     for r in ranges {
         let (from, to) = if let Some(rest) = r.strip_suffix('-') {
             let a: usize = rest.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
-            (a, info.pages)
+            (a, None)
         } else if let Some((a, b)) = r.split_once('-') {
             let a: usize = a.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
             let b: usize = b.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
-            (a, b)
+            (a, Some(b))
         } else {
             let a: usize = r.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
-            (a, a)
+            (a, Some(a))
         };
-        if from < 1 || to > info.pages || from > to {
-            return Err(YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={})", info.pages)));
-        }
+        let (from, to) = normalize_page_range(from, to, info.pages).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={})", info.pages))
+        })?;
         parsed.push((from, to));
     }
     // Extract each range by deleting the other pages from a fresh copy.
