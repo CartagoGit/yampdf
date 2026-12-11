@@ -2,7 +2,7 @@
 id: f-5c043f25
 title: "Expose the YamPdf capability and SDK guide through local MCP"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: packaging
 date: 2026-12-10
@@ -31,12 +31,14 @@ Agents currently have to infer which operation, runtime and SDK example match th
 
 ### S1 — Serve installed core and SDK capability facts over local stdio
 - **Status**: pending
-- **Files**: `package.json`, `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`
+- **Files**: `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`, `libs/capabilities/capability-compiler.service.ts`
 - **Gate**: e2e
 - **Decisions**: Use the official stable TypeScript MCP SDK over stdio. Launch only the configured package-local worker. Serve engine-free core facts from its embedded capabilities command and binding facts from the same package descriptors that feed Preview. Accept only declared resources and catalog identifiers. Validate startup configuration and bound request size, output size and worker lifetime. Return language guidance backed by descriptors, with executable generated examples handled in S2.
 - acceptance:
   - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup."
   - "`bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery."
+- criterion-evidence: 1 fail apps/yampdf-mcp/tests/mcp.spec.ts @f23d8a4
+- ledger: {"activeMs":483202,"agent":"gpt-6.2-sol","at":"2026-12-11T02:54:23.202Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S1/local-capability-stdio","wallMs":483202}
 
 ### S2 — Package the local guide and execute the same examples in external SDKs
 - **Status**: pending
