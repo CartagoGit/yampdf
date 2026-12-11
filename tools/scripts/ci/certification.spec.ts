@@ -115,6 +115,18 @@ test('failed-attempt reuse rejects gate failures and non-success or mismatched e
 	expect(select(FAILED_RUN_JOBS, { ...FAILED_RUN_AUDIT, advancedRecords: [] })).toEqual([]);
 });
 
+const OFFLINE_PLATFORM_SURFACE: ICertificationSurface = {
+	name: 'offlinePlatform',
+	pathPatterns: ['core/**'],
+	requiredJobNames: ['offline-platform-suite'],
+	inheritFromSurface: 'core',
+	workflowJobNames: [
+		'Offline PDF-only worker (linux-arm64)',
+		'Offline PDF-only worker (macos-arm64)',
+		'Offline PDF-only worker (windows-x64)',
+	],
+};
+
 function job(
 	name: string,
 	sha: string,
@@ -166,6 +178,190 @@ test('a docs-only descendant retains a cancelled functional selection', () => {
 	expect(result.advancedRecords).toEqual([]);
 });
 
+const PLATFORM_RUN_SHA = 'd'.repeat(40);
+const PLATFORM_CANDIDATE_SHA = 'e'.repeat(40);
+const PLATFORM_RUN = {
+	id: 48832855678,
+	run_attempt: 2,
+	head_sha: PLATFORM_RUN_SHA,
+	head_branch: 'develop',
+	event: 'push',
+	status: 'completed',
+	conclusion: 'success',
+} as const;
+const PLATFORM_COMMITS: ICertificationCommit[] = [
+	{ sha: BASE_SHA, parents: [], changedPaths: [] },
+	{ sha: PLATFORM_RUN_SHA, parents: [BASE_SHA], changedPaths: ['core/src/pdf/worker.rs'] },
+	{ sha: PLATFORM_CANDIDATE_SHA, parents: [PLATFORM_RUN_SHA], changedPaths: ['docs/quality.md'] },
+];
+const PLATFORM_JOB_NAMES = OFFLINE_PLATFORM_SURFACE.workflowJobNames!;
+const PLATFORM_RUN_JOBS = [
+	...['changes', 'gate', 'core-suite'].map((name) => ({
+		name, sha: PLATFORM_RUN_SHA, head_sha: PLATFORM_RUN_SHA,
+		run_id: PLATFORM_RUN.id, run_attempt: PLATFORM_RUN.run_attempt, conclusion: 'success',
+	})),
+	...PLATFORM_JOB_NAMES.map((name) => ({
+		name, sha: PLATFORM_RUN_SHA, head_sha: PLATFORM_RUN_SHA,
+		run_id: PLATFORM_RUN.id, run_attempt: PLATFORM_RUN.run_attempt, conclusion: 'success',
+	})),
+];
+
+test('docs-only descendants inherit offline-platform applicability without dispatching a matrix', () => {
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'docs',
+		sourceRun: 'docs-run',
+		commits: [
+			{ sha: 'core-base', parents: [], changedPaths: [] },
+			{ sha: 'docs', parents: ['core-base'], changedPaths: ['docs/quality.md'] },
+		],
+		surfaces: [CORE_SURFACE, OFFLINE_PLATFORM_SURFACE],
+		jobResults: [job('offline-platform-suite', 'docs', 'skipped', 'docs-run')],
+		retainedRecords: [record(CORE_SURFACE, 'core-base')],
+	});
+
+	const offline = result.surfaces.find(({ name }) => name === 'offlinePlatform');
+	expect(offline?.selected).toBeFalse();
+	expect(offline?.covered).toBeTrue();
+	expect(offline?.retainedSha).toBe('core-base');
+	expect(offline?.reasons).toContain('inherited-baseline:core');
+	expect(result.covered).toBeTrue();
+	expect(result.advancedRecords).toEqual([]);
+});
+
+test('applicable offline-platform coverage requires the exact native matrix result', () => {
+	for (const resultValue of ['missing', 'failure', 'cancelled', 'skipped'] as const) {
+		const jobResults = resultValue === 'missing'
+			? [job('core-suite', 'candidate', 'success', 'candidate-run')]
+			: [
+				job('core-suite', 'candidate', 'success', 'candidate-run'),
+				job('offline-platform-suite', 'candidate', resultValue, 'candidate-run'),
+			];
+		const result = evaluateCumulativeCertification({
+			candidateSha: 'candidate',
+			sourceRun: 'candidate-run',
+			commits: [
+				{ sha: 'core-base', parents: [], changedPaths: [] },
+				{ sha: 'candidate', parents: ['core-base'], changedPaths: ['core/engine.rs'] },
+			],
+			surfaces: [CORE_SURFACE, OFFLINE_PLATFORM_SURFACE],
+			jobResults,
+			retainedRecords: [record(CORE_SURFACE, 'core-base')],
+		});
+
+		const offline = result.surfaces.find(({ name }) => name === 'offlinePlatform');
+		expect(offline?.selected).toBeTrue();
+		expect(offline?.covered).toBeFalse();
+		expect(result.covered).toBeFalse();
+	}
+});
+
+test('reuses an offline-platform receipt only when all three exact matrix jobs match its run', () => {
+	const sourceRun = `${PLATFORM_RUN.id}.${PLATFORM_RUN.run_attempt}`;
+	const audit = {
+		candidateSha: PLATFORM_RUN_SHA,
+		sourceRun,
+		advancedRecords: [
+			record(CORE_SURFACE, PLATFORM_RUN_SHA, 'success', [BASE_SHA, PLATFORM_RUN_SHA], sourceRun),
+			record(OFFLINE_PLATFORM_SURFACE, PLATFORM_RUN_SHA, 'success', [BASE_SHA, PLATFORM_RUN_SHA], sourceRun),
+		],
+		surfaces: [{ name: 'offlinePlatform', selected: true, covered: true }],
+	};
+	const select = (
+		jobs: Parameters<typeof reusableSurfaceBases>[1],
+		proof = audit,
+	) => reusableSurfaceBases(
+		PLATFORM_RUN, jobs, proof, PLATFORM_CANDIDATE_SHA, PLATFORM_COMMITS,
+		[CORE_SURFACE, OFFLINE_PLATFORM_SURFACE], 'develop',
+	);
+	expect(select(PLATFORM_RUN_JOBS)).toContainEqual({ name: 'offlinePlatform', sha: PLATFORM_RUN_SHA, sourceRun });
+	for (const index of [3, 4, 5]) {
+		expect(select(PLATFORM_RUN_JOBS.filter((_, jobIndex) => jobIndex !== index))
+			.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+	}
+	expect(select(PLATFORM_RUN_JOBS.map((job, index) => index === 4 ? { ...job, run_attempt: 1 } : job))
+		.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+	expect(select(PLATFORM_RUN_JOBS.map((job, index) => index === 3 ? { ...job, head_sha: BASE_SHA } : job))
+		.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+	expect(select(PLATFORM_RUN_JOBS.map((job, index) => index === 3 ? { ...job, run_id: PLATFORM_RUN.id + 1 } : job))
+		.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+	expect(select(PLATFORM_RUN_JOBS, { ...audit, candidateSha: PLATFORM_CANDIDATE_SHA })
+		.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+	expect(select(PLATFORM_RUN_JOBS.map((job, index) => index === 5 ? { ...job, conclusion: 'failure' } : job))
+		.some(({ name }) => name === 'offlinePlatform')).toBeFalse();
+});
+
+test('an unverified platform attempt cannot advance its inherited core applicability baseline', () => {
+	const failedRun = { ...PLATFORM_RUN, conclusion: 'failure' as const };
+	const sourceRun = `${failedRun.id}.${failedRun.run_attempt}`;
+	const failedJobs = PLATFORM_RUN_JOBS.map((job, index) => index === 5
+		? { ...job, conclusion: 'failure' }
+		: job);
+	const failedAudit = {
+		candidateSha: PLATFORM_RUN_SHA,
+		sourceRun,
+		advancedRecords: [record(CORE_SURFACE, PLATFORM_RUN_SHA, 'success', [BASE_SHA, PLATFORM_RUN_SHA], sourceRun)],
+		surfaces: [{ name: 'offlinePlatform', selected: true, covered: false }],
+	};
+	const bases = reusableSurfaceBases(
+		failedRun, failedJobs, failedAudit, PLATFORM_CANDIDATE_SHA, PLATFORM_COMMITS,
+		[CORE_SURFACE, OFFLINE_PLATFORM_SURFACE], 'develop',
+	);
+	expect(bases).toEqual([]);
+	const docs = evaluateCumulativeCertification({
+		candidateSha: PLATFORM_CANDIDATE_SHA,
+		sourceRun: 'docs-run',
+		commits: PLATFORM_COMMITS,
+		surfaces: [CORE_SURFACE, OFFLINE_PLATFORM_SURFACE],
+		jobResults: [job('core-suite', PLATFORM_CANDIDATE_SHA, 'skipped', 'docs-run'),
+			job('offline-platform-suite', PLATFORM_CANDIDATE_SHA, 'skipped', 'docs-run')],
+		retainedRecords: [record(CORE_SURFACE, BASE_SHA, 'success', [BASE_SHA], 'older-core-run')],
+	});
+	expect(docs.surfaces.find(({ name }) => name === 'offlinePlatform')?.selected).toBeTrue();
+	expect(docs.surfaces.find(({ name }) => name === 'offlinePlatform')?.covered).toBeFalse();
+	expect(docs.covered).toBeFalse();
+});
+
+test('successful offline-platform coverage is recorded and inherited on later docs-only commits', () => {
+	const first = evaluateCumulativeCertification({
+		candidateSha: 'portable',
+		sourceRun: 'portable-run',
+		commits: [
+			{ sha: 'core-base', parents: [], changedPaths: [] },
+			{ sha: 'portable', parents: ['core-base'], changedPaths: ['core/engine.rs'] },
+		],
+		surfaces: [CORE_SURFACE, OFFLINE_PLATFORM_SURFACE],
+		jobResults: [
+			job('core-suite', 'portable', 'success', 'portable-run'),
+			job('offline-platform-suite', 'portable', 'success', 'portable-run'),
+		],
+		retainedRecords: [record(CORE_SURFACE, 'core-base')],
+	});
+	const offlineRecord = first.advancedRecords.find(({ surface }) => surface === 'offlinePlatform');
+	expect(offlineRecord?.requiredJobNames).toEqual(['offline-platform-suite']);
+	expect(first.covered).toBeTrue();
+
+	const later = evaluateCumulativeCertification({
+		candidateSha: 'docs',
+		sourceRun: 'docs-run',
+		commits: [
+			{ sha: 'core-base', parents: [], changedPaths: [] },
+			{ sha: 'portable', parents: ['core-base'], changedPaths: ['core/engine.rs'] },
+			{ sha: 'docs', parents: ['portable'], changedPaths: ['docs/quality.md'] },
+		],
+		surfaces: [CORE_SURFACE, OFFLINE_PLATFORM_SURFACE],
+		jobResults: [],
+		retainedRecords: [
+			record(CORE_SURFACE, 'portable', 'success', ['core-base', 'portable']),
+			offlineRecord,
+		],
+	});
+	const inherited = later.surfaces.find(({ name }) => name === 'offlinePlatform');
+	expect(inherited?.selected).toBeFalse();
+	expect(inherited?.covered).toBeTrue();
+	expect(inherited?.retainedSha).toBe('portable');
+	expect(later.covered).toBeTrue();
+});
+
 test('moved product paths require core, binding and preview surfaces', () => {
 	const result = evaluateCumulativeCertification({
 		candidateSha: 'candidate',
@@ -179,7 +375,7 @@ test('moved product paths require core, binding and preview surfaces', () => {
 		retainedRecords: [],
 	});
 	expect(result.surfaces.filter((surface) => surface.selected).map((surface) => surface.name).sort())
-		.toEqual(['bindings', 'core', 'preview']);
+		.toEqual(['bindings', 'core', 'offlinePlatform', 'preview']);
 });
 
 test('classifies functional changes from every merged ancestry path', () => {
