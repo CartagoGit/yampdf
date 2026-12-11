@@ -29,7 +29,7 @@ One Rust core (`product/yampdf/core/`) compiled once per platform, exposed throu
 
 ## Target languages
 
-Use the SDK adapters for **TS/JS on Node 18 or Bun, PHP, and Python**. The Linux x64 slim archive also includes local SDKs for [Go](product/yampdf/bindings/go/README.md), [.NET](product/yampdf/bindings/dotnet/src/README.md), and [Java](product/yampdf/bindings/java/README.md). Java supports ordered merge and PDF inspection through the packaged worker. The [support matrix](docs/planning/support-matrix.json) records the verified runtimes and platforms.
+Use the SDK adapters for **TS/JS on Node 24 LTS or Bun, PHP, and Python**. Node 18 remains a legacy compatibility check. The Linux x64 slim archive also includes local SDKs for [Go](product/yampdf/bindings/go/README.md), [.NET](product/yampdf/bindings/dotnet/src/README.md), and [Java](product/yampdf/bindings/java/README.md). Java supports ordered merge and PDF inspection through the packaged worker. The [support matrix](docs/planning/support-matrix.json) records the verified runtimes and platforms.
 
 For agent-assisted onboarding, the included [local MCP guide](apps/yampdf-mcp/README.md) provides the native operation catalog, SDK setup instructions, and runnable examples.
 
