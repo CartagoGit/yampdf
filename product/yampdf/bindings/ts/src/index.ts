@@ -31,12 +31,12 @@ export type NeutralRenderJob = {
 
 /** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
 export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
-	return callWorker([job], opts)[0] as Buffer;
+	return callWorker([job], opts, 1, '.')[0] as Buffer;
 }
 
 /** Render one resolved HTML document to PDF bytes. */
 export function render(job: RenderFields, opts?: ClientOptions): Buffer {
-	return callWorker([{ ...job, contractVersion: 0, operation: 'render' }], opts)[0] as Buffer;
+	return callWorker([{ ...job, contractVersion: 0, operation: 'render' }], opts, 1, '.')[0] as Buffer;
 }
 
 function renderBatchJob(documents: RenderFields[]) {
@@ -45,7 +45,7 @@ function renderBatchJob(documents: RenderFields[]) {
 
 /** Render independent documents and concatenate in order. */
 export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Buffer {
-	return callWorker([renderBatchJob(documents)], opts)[0] as Buffer;
+	return callWorker([renderBatchJob(documents)], opts, 1, '.')[0] as Buffer;
 }
 
 /** Repeat: identical source count times, or a HOST callback per data item.
@@ -57,7 +57,7 @@ export function repeat(
 	const rep = job.repeat as Record<string, unknown>;
 	if ('count' in rep) {
 		const { count, ...source } = rep as { count: number } & RenderFields;
-		return callWorker([{ ...source, contractVersion: 0, operation: 'repeat', repeat: { count } }], opts)[0] as Buffer;
+		return callWorker([{ ...source, contractVersion: 0, operation: 'repeat', repeat: { count } }], opts, 1, '.')[0] as Buffer;
 	}
 	const { data, template } = rep as { data: unknown[]; template: (item: unknown, i: number) => RenderFields | Promise<RenderFields> };
 	return (async () => {
@@ -66,13 +66,13 @@ export function repeat(
 			try { docs.push(await template(data[i], i)); }
 			catch (e) { throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${String((e as Error).message ?? e).slice(0, 200)}` }); }
 		}
-		return (await callWorkerAsync([renderBatchJob(docs)], opts))[0] as Buffer;
+		return (await callWorkerAsync([renderBatchJob(docs)], opts, 1, '.'))[0] as Buffer;
 	})();
 }
 
 /** Concatenate PDF files (explicit paths) in order. */
 export function merge(inputs: string[], opts?: ClientOptions): Buffer {
-	return callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts)[0] as Buffer;
+	return callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts, 1, '.')[0] as Buffer;
 }
 
 export interface FileMergeOptions extends ClientOptions {
@@ -137,13 +137,13 @@ export function mergeBytes(inputs: readonly PdfBytes[], opts?: ClientOptions): B
 
 /** Split a PDF by 1-based ranges; one Buffer per range. */
 export function split(pdfPath: string, ranges: string[], opts?: ClientOptions): Buffer[] {
-	return callSplit({ contractVersion: 0, operation: 'split', inputs: [pdfPath], ranges }, ranges.length, opts);
+	return callSplit({ contractVersion: 0, operation: 'split', inputs: [pdfPath], ranges }, ranges.length, opts, '.');
 }
 
 export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: ClientOptions): InspectResult {
-	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }], opts)[0] as InspectResult;
+	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }], opts, 1, '.')[0] as InspectResult;
 }
 
 export interface VerifiedSignature {
@@ -248,7 +248,7 @@ export function verifySignaturesBytes(pdf: PdfBytes, opts?: SignatureVerificatio
 /** Impose PDF pages onto physical sheets; no implicit scaling, OVERFLOW explicit. */
 export function compose(inputs: string[], sheet: string | [string, string], opts?: ClientOptions & { margin?: string; gap?: string }): Buffer {
 	const { margin, gap, ...client } = opts ?? {};
-	return callWorker([{ contractVersion: 0, operation: 'compose', inputs, sheet, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}) }], client)[0] as Buffer;
+	return callWorker([{ contractVersion: 0, operation: 'compose', inputs, sheet, ...(margin !== undefined ? { margin } : {}), ...(gap !== undefined ? { gap } : {}) }], client, 1, '.')[0] as Buffer;
 }
 
 /** Explicit atomic write; refuses overwrite unless opts.overwrite. */
