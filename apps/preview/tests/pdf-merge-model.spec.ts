@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import jobSchema from '../../../product/yampdf/core/contract/job.schema.json';
-import { PdfMergeInputError, PdfMergeModel, type PdfMergeErrorCode } from '../src/client/pdf-merge.model.ts';
+import { PdfMergeInputError, PdfMergeModel, planOutputPageRanges, type PdfMergeErrorCode } from '../src/client/pdf-merge.model.ts';
 
 function file(name: string, values: number[], declaredSize?: number): File {
 	const result = new File([Uint8Array.from(values)], name, { type: 'application/pdf' });
@@ -19,6 +19,31 @@ function expectCode(action: () => unknown, code: PdfMergeErrorCode): void {
 }
 
 describe('ordered PDF merge intake model', () => {
+	test('sorts names with locale-aware numeric order and stable ties, and plans ranges in visible order', async () => {
+		const model = new PdfMergeModel();
+		await model.addFiles([
+			file('zeta.pdf', [1]), file('Alpha.pdf', [2]), file('alpha.pdf', [3]),
+			file('item10.pdf', [4]), file('item2.pdf', [5]),
+		], (bytes) => bytes[0]!);
+		const original = model.read().entries;
+		model.sortByName('ascending', 'en');
+		expect(model.read().entries.map((entry) => entry.name))
+			.toEqual(['Alpha.pdf', 'alpha.pdf', 'item2.pdf', 'item10.pdf', 'zeta.pdf']);
+		model.sortByName('descending', 'en');
+		expect(model.read().entries.map((entry) => entry.name))
+			.toEqual(['zeta.pdf', 'item10.pdf', 'item2.pdf', 'Alpha.pdf', 'alpha.pdf']);
+		const duplicateId = model.duplicate(original[1]!.id);
+		model.sortByName('ascending', 'en');
+		const sorted = model.read().entries;
+		const ranges = planOutputPageRanges(sorted);
+		expect(ranges.map(({ firstPage, lastPage }) => [firstPage, lastPage]))
+			.toEqual([[1, 2], [3, 5], [6, 7], [8, 12], [13, 16], [17, 17]]);
+		expect(sorted.filter((entry) => entry.name === 'Alpha.pdf').map((entry) => entry.id))
+			.toEqual([original[1]!.id, duplicateId]);
+		expect(model.copyInputs().map((bytes) => bytes[0]))
+			.toEqual(sorted.map((entry) => entry.bytes.copy()[0]));
+	});
+
 	test('owns selected bytes and preserves source order, page counts, and stable entry ids', async () => {
 		const model = new PdfMergeModel();
 		const source = [file('first.pdf', [1, 2]), file('second.pdf', [3, 4, 5])];

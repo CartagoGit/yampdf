@@ -7,6 +7,7 @@ import { productPaths } from '../../../../libs/native/product-path.helper.ts';
 import { parseFrames, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { NativeError, runNativeAuxiliaryAsync } from '../../../../tools/scripts/rust/native.helper.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
+import { projectionCallbackContract } from '../domain/projection-callback.contract.ts';
 import type {
 	ProjectionBaseDocument,
 	RenderBatchJob,
@@ -214,9 +215,12 @@ function assertNeutralJob(value: unknown, documentCount: number): RenderBatchJob
 }
 
 function nodeScript(): string {
+	const callback = projectionCallbackContract('server-js')!;
+	const argumentParameters = callback.argumentNames.map((name) => JSON.stringify(name)).join(', ');
+	const argumentValues = callback.argumentNames.join(', ');
 	return `const fs = require('node:fs');
 const request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'utf8'));
-const project = new Function('item', 'index', 'asset', 'base', request.code);
+const project = new Function(${argumentParameters}, request.code);
 const asset = (reference) => request.assets?.[reference] ?? reference;
 const freezeDeep = (value) => {
   if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
@@ -225,7 +229,7 @@ const freezeDeep = (value) => {
 };
 const documents = request.data.map((item, index) => {
   const base = freezeDeep(structuredClone(request.baseDocument));
-  const generated = project(item, index, asset, base);
+  const generated = project(${argumentValues});
   if (!generated || typeof generated !== 'object' || Array.isArray(generated)) throw new Error('Projection ' + index + ' did not return a document object');
   return { ...request.baseDocument, ...generated, size: request.itemSizes[index] };
 });
@@ -236,12 +240,14 @@ process.stdout.write(JSON.stringify({ job }));
 }
 
 function pythonScript(): string {
+	const callback = projectionCallbackContract('server-python')!;
+	const argumentsList = callback.argumentNames.join(', ');
 	return `import json
 with open(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'r', encoding='utf-8') as handle:
     request = json.load(handle)
 namespace = {}
 body = request['code'].splitlines() or ['return None']
-source = 'def project(item, index, asset, base):\\n' + '\\n'.join('    ' + line for line in body)
+source = 'def project(${argumentsList}):\\n' + '\\n'.join('    ' + line for line in body)
 exec(compile(source, '<projection>', 'exec'), namespace)
 project = namespace['project']
 assets = request.get('assets', {})
@@ -276,7 +282,7 @@ def freeze(value):
 documents = []
 for index, item in enumerate(request['data']):
     base = freeze(request['baseDocument'])
-    generated = project(item, index, asset, base)
+    generated = project(${argumentsList})
     if not isinstance(generated, dict):
         raise TypeError(f'Projection {index} did not return a document object')
     documents.append({**request['baseDocument'], **generated, 'size': request['itemSizes'][index]})
@@ -287,6 +293,8 @@ print(json.dumps({'job': job}))
 }
 
 function phpScript(): string {
+	const callback = projectionCallbackContract('server-php')!;
+	const argumentLabels = callback.displayLabels.join(', ');
 	return `<?php
 declare(strict_types=1);
 final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, IteratorAggregate, JsonSerializable
@@ -312,12 +320,12 @@ final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, Itera
 $request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
 $assets = is_array($request['assets'] ?? null) ? $request['assets'] : [];
 $asset = static fn (string $reference): string => $assets[$reference] ?? $reference;
-$project = eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
+$project = eval('return static function (${argumentLabels}) {' . $request['code'] . '};');
 if (!is_callable($project)) throw new RuntimeException('Projection did not compile');
 $documents = [];
 foreach ($request['data'] as $index => $item) {
     $base = YamPdfFrozenProjectionArray::from($request['baseDocument']);
-    $generated = $project($item, $index, $asset, $base);
+    $generated = $project(${argumentLabels});
     if (!is_array($generated)) throw new TypeError("Projection {$index} did not return an array");
     $document = array_merge($request['baseDocument'], $generated);
     $document['size'] = $request['itemSizes'][$index];
@@ -388,22 +396,25 @@ export async function executeServerProjection(
 
 function validationScript(runtime: ServerProjectionRequest['runtime']): string {
 	if (runtime === 'server-ts' || runtime === 'server-js') {
-		return `const fs = require('node:fs');\nconst request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'utf8'));\nnew Function('item', 'index', 'asset', 'base', request.code);\nprocess.stdout.write('ok');\n`;
+		const argumentParameters = projectionCallbackContract(runtime)!.argumentNames.map((name) => JSON.stringify(name)).join(', ');
+		return `const fs = require('node:fs');\nconst request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'utf8'));\nnew Function(${argumentParameters}, request.code);\nprocess.stdout.write('ok');\n`;
 	}
 	if (runtime === 'server-python') {
+		const argumentsList = projectionCallbackContract(runtime)!.argumentNames.join(', ');
 		return `import json
 with open(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'r', encoding='utf-8') as handle:
     request = json.load(handle)
 body = request['code'].splitlines() or ['return None']
-source = 'def project(item, index, asset, base):\\n' + '\\n'.join('    ' + line for line in body)
+source = 'def project(${argumentsList}):\\n' + '\\n'.join('    ' + line for line in body)
 compile(source, '<projection>', 'exec')
 print('ok')
 `;
 	}
+	const argumentLabels = projectionCallbackContract(runtime)!.displayLabels.join(', ');
 	return `<?php
 declare(strict_types=1);
 $request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
-eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
+eval('return static function (${argumentLabels}) {' . $request['code'] . '};');
 echo 'ok';
 `;
 }

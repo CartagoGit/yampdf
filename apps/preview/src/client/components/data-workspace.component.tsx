@@ -26,6 +26,7 @@ export function DataWorkspaceComponent() {
 							</label>
 							<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 						</div>
+						<p id="dataPresetOperationNotice" className="data-workspace__operation-notice" role="status" aria-live="polite" hidden />
 						<p id="dataPresetSummary" className="repeat-hint" />
 						<div className="data-preset-preview data-workspace__preset" aria-labelledby="dataPresetPreviewLabel">
 							<div className="data-workspace__preset-head"><span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span><CopyCodeControlComponent id="copyDataPresetPreview" statusId="copyDataPresetPreviewStatus" /></div>
@@ -44,7 +45,7 @@ export function DataWorkspaceComponent() {
 								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="repeatDataErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 							<div className="editor-block projection-editor data-workspace__editor">
-								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label><CopyCodeControlComponent id="copyRepeatProjection" statusId="copyRepeatProjectionStatus" /></div>
+								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label><div className="editor-label-actions"><ProjectionSuggestionsControl id="repeatSuggestion" /><CopyCodeControlComponent id="copyRepeatProjection" statusId="copyRepeatProjectionStatus" /></div></div>
 								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /><span id="repeatTemplateErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 						</div>
@@ -134,7 +135,8 @@ function PresetEditorComponent({ id, label, labelKey, copyId, expandId }: {
 			<div className="editor-label-row">
 				<label htmlFor={id} data-i18n={labelKey}>{label}</label>
 				<div className="editor-label-actions">
-					<CopyCodeControlComponent id={copyId} statusId={`${copyId}Status`} />
+					{id === 'dataEditorCallback' && <ProjectionSuggestionsControl id="managedSuggestion" />}
+				<CopyCodeControlComponent id={copyId} statusId={`${copyId}Status`} />
 					<button id={expandId} className="mini icon-text-btn" type="button" aria-controls={id} aria-expanded={false}>
 						<span className="button-icon" data-ui-icon="fullscreen" aria-hidden="true" />
 						<span data-i18n="expandEditor">Enlarge editor</span>
@@ -146,6 +148,15 @@ function PresetEditorComponent({ id, label, labelKey, copyId, expandId }: {
 				<textarea id={id} spellcheck={false} />
 				<span id={`${id}ErrorMarker`} className="editor-error-marker" hidden />
 			</div>
+		</div>
+	);
+}
+
+function ProjectionSuggestionsControl({ id }: { id: string }) {
+	return (
+		<div id={id} className="capability-completion" hidden>
+			<button id={`${id}Trigger`} className="mini" type="button" aria-expanded={false} aria-controls={`${id}List`} data-i18n="callbackSuggestions">Suggestions</button>
+			<div id={`${id}List`} className="capability-completion__list" data-i18n-aria-label="callbackSuggestions" hidden />
 		</div>
 	);
 }
