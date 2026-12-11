@@ -192,7 +192,7 @@ fn count_image_xobjects(doc: &Document) -> usize {
         .count()
 }
 
-fn is_image_xobject(object: &Object) -> bool {
+pub(crate) fn is_image_xobject(object: &Object) -> bool {
     object
         .as_stream()
         .ok()
@@ -201,7 +201,7 @@ fn is_image_xobject(object: &Object) -> bool {
         == Some(b"Image" as &[u8])
 }
 
-fn image_identity(doc: &Document, id: ObjectId) -> Option<[u8; 32]> {
+pub(crate) fn image_identity(doc: &Document, id: ObjectId) -> Option<[u8; 32]> {
     let object = doc.objects.get(&id)?;
     let mut hasher = Sha256::new();
     let mut visiting = HashSet::new();
