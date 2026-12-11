@@ -150,6 +150,8 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/pdf-merge-model.spec.ts` verifies ordered bounded browser file ownership, input validation, duplicate handling and base64 request preparation."
   - "`bun run test:preview` verifies picker and drop, page counts, keyboard and translated responsive controls, ordered PDF replacement, failure stability, retained editor and Summary state, and exact exports across two tabs."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` proves staged-order Go/.NET local merge examples, exact clipboard text, unique placeholders for ambiguous filenames, and preservation of render Summary and PDF publication identity across language changes and merge."
+- criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @b111df0
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
 
 ### S8 — Prove cross-language parity, graph-linear performance and document the binary API
 - **Status**: pending
