@@ -3,7 +3,7 @@
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { profileIcon } from '../src/client/icons.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -106,10 +107,11 @@ async function freshBrowserEvaluate(expression: string): Promise<unknown> {
 	}
 }
 
-async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000, verify?: () => void): Promise<T> {
 	const deadline = Date.now() + timeoutMs;
 	let last: unknown;
 	while (Date.now() < deadline) {
+		verify?.();
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -117,6 +119,34 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Pro
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	}
 	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+async function waitForOwnedNavigation(client: OwnedPreviewBrowser['client'], previous: OwnedNavigation) {
+	return waitFor(async () => {
+		const current = client.navigation.snapshot();
+		return current && current.generation > previous.generation && client.navigation.isReady(current) ? current : null;
+	}, 30_000, () => {
+		if (!client.navigation.isAttached || client.socket.readyState !== WebSocket.OPEN) {
+			throw new Error(`Owned CDP target ${client.targetId} detached during navigation`);
+		}
+	});
+}
+
+async function evaluateAtOwnedNavigation(
+	client: OwnedPreviewBrowser['client'],
+	navigation: OwnedNavigation,
+	expression: string,
+	timeoutMs = 30_000,
+): Promise<unknown> {
+	return waitFor(async () => {
+		if (!client.navigation.isReady(navigation)) return null;
+		const value = await client.evaluate(expression, timeoutMs);
+		return client.navigation.isReady(navigation) && value !== null && value !== false ? value : null;
+	}, timeoutMs, () => {
+		if (!client.navigation.isAttached || client.socket.readyState !== WebSocket.OPEN) {
+			throw new Error(`Owned CDP target ${client.targetId} detached while evaluating navigation`);
+		}
+	});
 }
 
 beforeAll(async () => {
@@ -1712,6 +1742,72 @@ test('projection trust and one-run consent stay reachable across themes and view
 		}
 	}
 }, 90_000);
+
+test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
+	const stylePath = join(HERE, '../src/client/styles/style.scss');
+	const originalStyle = statSync(stylePath);
+	try {
+		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
+			let ownedBrowser: OwnedPreviewBrowser | null = null;
+			try {
+				ownedBrowser = await openOwnedPreviewBrowser({
+					root: ROOT,
+					enginePath: ENGINE,
+					url: browserServer!.url,
+					profilePrefix: 'design-owned-navigation-',
+					width,
+					height,
+					defaultEvaluateTimeoutMs: 15_000,
+					evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
+					readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('saveExample'))",
+					startupStderr: 'ignore',
+					startupError: (error, browserWidth, browserHeight) => `Preview browser startup failed for ${browserWidth}×${browserHeight}: ${error}`,
+				});
+				const beforeReload = ownedBrowser.client.navigation.snapshot();
+				if (!beforeReload) throw new Error('Owned page navigation was not initialized');
+				await ownedBrowser.client.send('Page.reload');
+				const reloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeReload);
+				const afterReload = await evaluateAtOwnedNavigation(ownedBrowser.client, reloaded, `(() => {
+					const controls = ['saveExample', 'render', 'operationType'].map((id) => document.getElementById(id));
+					return { ready: document.readyState === 'complete', controlsVisible: controls.every((node) => node && !node.hidden),
+						viewport: [innerWidth, innerHeight] };
+				})()`);
+				expect(ownedBrowser.client.navigation.isReady(reloaded)).toBe(true);
+				expect(afterReload).toMatchObject({ ready: true, controlsVisible: true, viewport: [width, height] });
+
+				const beforeStyleReload = ownedBrowser.client.navigation.snapshot();
+				if (!beforeStyleReload) throw new Error('Owned page navigation disappeared before stylesheet reload');
+				await ownedBrowser.client.evaluate(`window.__ownedReloadMarker = 'before-style-reload';
+					const input = document.getElementById('html'); input.value += '\\n<!-- owned style reload -->';
+					input.dispatchEvent(new Event('input', { bubbles: true }));`);
+				utimesSync(stylePath, originalStyle.atime, new Date(originalStyle.mtimeMs + 2_000));
+				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
+				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
+					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
+					draftRetained: document.getElementById('html').value.includes('owned style reload'),
+					viewport: [innerWidth, innerHeight], unreachableControls: [...document.querySelectorAll('button, input, select')]
+						.filter((node) => !node.hidden && getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility !== 'hidden' && node.getBoundingClientRect().width > 0)
+						.filter((node) => {
+							const box = node.getBoundingClientRect();
+							if (box.left >= -1 && box.right <= innerWidth + 1 && box.bottom >= 0) return false;
+							for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+								const style = getComputedStyle(parent);
+								if (parent.scrollWidth > parent.clientWidth && ['auto', 'scroll'].includes(style.overflowX)) return false;
+							}
+							return true;
+						})
+						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
+				}))()`);
+				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
+				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, viewport: [width, height], unreachableControls: [] });
+			} finally {
+				await ownedBrowser?.close();
+			}
+		}
+	} finally {
+		utimesSync(stylePath, originalStyle.atime, originalStyle.mtime);
+	}
+}, 120_000);
 
 describe('browser acceptance at 1440px and 390px', () => {
 	test('editor heading, controls, tabs, and render stay distinct at desktop/tablet/mobile widths in both languages', async () => {

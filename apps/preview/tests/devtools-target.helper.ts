@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
 export interface DevToolsTarget {
+	readonly id: string;
 	readonly type: string;
 	readonly title: string;
 	readonly url: string;
