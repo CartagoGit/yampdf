@@ -88,6 +88,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions."
   - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
+- shipped-in: `af99da0601ec`
 
 ### S4 — Expose adjustable image optimization in Preview and preserve library defaults
 - **Status**: pending
