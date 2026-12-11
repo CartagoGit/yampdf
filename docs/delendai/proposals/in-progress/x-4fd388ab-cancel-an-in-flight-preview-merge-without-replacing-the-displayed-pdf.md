@@ -37,6 +37,7 @@ Latest audit Y06 was confirmed: the bounded upload is asynchronous, but the subs
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts apps/preview/tests/merge-session.spec.ts --bail` verifies real worker metrics and merge order, active worker cancellation and reaping, no stale publication, and the unchanged previous generation bytes."
   - "`bun run typecheck` and `bun run validate` exit 0 in the exact implementation worktree."
+- criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @4b3620f
 
 ## acceptance
 
