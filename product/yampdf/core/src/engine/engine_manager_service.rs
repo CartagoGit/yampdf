@@ -236,15 +236,30 @@ impl Drop for Lock {
 }
 
 fn pid_alive(pid: u32) -> bool {
-    // kill(pid, 0) via libc-free syscall (Linux x64: 62)
+    // `kill(pid, 0)` checks process existence without signaling it. EPERM
+    // means the process exists but is not ours to inspect; do not break a
+    // lock held by that live process.
     #[cfg(target_os = "linux")]
-    unsafe {
-        let ret: i64;
-        std::arch::asm!("syscall", inlateout("rax") 62i64 => ret, in("rdi") pid as i64, in("rsi") 0i64, lateout("rcx") _, lateout("r11") _, options(nostack));
-        ret == 0
+    {
+        let Ok(pid) = libc::pid_t::try_from(pid) else {
+            return false;
+        };
+        if pid <= 0 {
+            return false;
+        }
+        let result = unsafe { libc::kill(pid, 0) };
+        let error = (result != 0)
+            .then(|| std::io::Error::last_os_error().raw_os_error())
+            .flatten();
+        kill_probe_means_alive(result, error)
     }
     #[cfg(not(target_os = "linux"))]
     { let _ = pid; true }
+}
+
+#[cfg(target_os = "linux")]
+fn kill_probe_means_alive(result: libc::c_int, error: Option<libc::c_int>) -> bool {
+    result == 0 || error == Some(libc::EPERM)
 }
 
 fn acquire_lock(timeout: Duration) -> Result<Lock, YamPdfError> {
@@ -1146,6 +1161,22 @@ pub fn home() -> PathBuf { package_home() }
 mod tests {
     use super::*;
     use std::path::PathBuf;
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_pid_probe_treats_permission_denied_as_alive() {
+        assert!(kill_probe_means_alive(0, None));
+        assert!(kill_probe_means_alive(-1, Some(libc::EPERM)));
+        assert!(!kill_probe_means_alive(-1, Some(libc::ESRCH)));
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn linux_pid_probe_rejects_non_positive_and_nonexistent_processes() {
+        assert!(!pid_alive(0));
+        assert!(pid_alive(std::process::id()));
+        assert!(!pid_alive(u32::MAX));
+    }
 
     fn temp_dir(tag: &str) -> PathBuf {
         let dir = std::env::temp_dir().join(format!(
