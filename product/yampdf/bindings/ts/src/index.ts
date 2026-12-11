@@ -2,12 +2,12 @@
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
-import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
+import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic, type InspectResult } from './client.service.ts';
 import { resolve } from 'node:path';
 import { types } from 'node:util';
 import jobSchema from '../../../core/contract/job.schema.json';
 
-export { YamPdfBindingError, type ClientOptions, type Diagnostic };
+export { YamPdfBindingError, type ClientOptions, type Diagnostic, type InspectResult };
 export { version, type YamPdfVersion } from './version.service.ts';
 
 export type ImageOptimization = {
@@ -98,7 +98,6 @@ export function split(pdfPath: string, ranges: string[], opts?: ClientOptions): 
 	return callSplit({ contractVersion: 0, operation: 'split', inputs: [pdfPath], ranges }, ranges.length, opts);
 }
 
-export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: ClientOptions): InspectResult {
 	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }], opts)[0] as InspectResult;
