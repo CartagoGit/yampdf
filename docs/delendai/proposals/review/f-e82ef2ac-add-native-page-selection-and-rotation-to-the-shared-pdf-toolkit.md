@@ -2,7 +2,7 @@
 id: f-e82ef2ac
 title: "Add native page selection and rotation to the shared PDF toolkit"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: pdf-toolkit
 date: 2026-12-11
@@ -40,16 +40,21 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` verifies local page selection, source order, geometry, resources, rotation, repeated and invalid selections, bounded native execution, and opt-in refusal or stripping of document tags."
   - "`qpdf --check` validates an ordered synthetic output and an opt-in arrangement of an actual tagged YamPdf-rendered document. Compare its MediaBox and prove tags are retained by default through refusal."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test merge_geometry_spec --test merge_binary_spec --test merge_binary_performance_spec -- --test-threads=1` and `bun run validate` preserve existing merge and split contracts."
+- ledger: {"activeMs":39531,"agent":"gpt-6.2-sol","at":"2026-12-11T21:25:26.531Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e82ef2ac-S1/select-and-rotate-ordered-pdf-pages","wallMs":39531}
+- shipped-in: `28f36adc513d`
 
 ### S2 — Expose the operation through supported SDKs and the capability catalog
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/capability.json`, `tools/scripts/rust/worker-parity.script.ts`
+- **Files**: `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/capability.model.ts`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/capabilities.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `tools/scripts/capabilities/capabilities.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Send the same neutral operation from existing clients. Publish literal capability metadata and examples only for proven entry points. Run public SDK parity against the native output and keep MCP/Preview generated snippets derived from this catalog. Subsequent Go, .NET and Java support follows independently certified offline packaging and may reuse the same fixture.
+- **Decisions**: Use the existing framed worker path from TypeScript, Python and PHP. Keep one operation transport declaration in the core capability registry and enforce it in the compiler and schema so local HTTP does not advertise an operation that needs filesystem paths. Verify ordered native geometry and typed input errors on each SDK, and keep the npm declaration portable to TypeScript 3.8. Go, .NET and Java support follows independently certified packaging.
 - acceptance:
   - "`bun run test:worker` verifies the same ordered geometry and typed input errors in the supported public SDKs through the shared native worker."
-  - "`bun run validate` verifies catalog and example generation without duplicating implementation logic."
+  - "`bun test tools/scripts/capabilities/capabilities.spec.ts` verifies the canonical server-only mapping and `bun run validate` verifies catalog and example generation."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @f8a3d4b
+- ledger: {"activeMs":35034,"agent":"gpt-6.2-sol","at":"2026-12-11T21:39:30.034Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e82ef2ac-S2/expose-portable-page-arrangement-sdk-functions","wallMs":35034}
+- shipped-in: `f8a3d4b0cb59`
 
 ## acceptance
 
