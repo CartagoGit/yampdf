@@ -30,7 +30,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - global_gate: none
 
 ### S1 — Implement the Go adapter over the native framed worker
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/bindings/go/go.mod`, `new:product/yampdf/bindings/go/client.go`, `new:product/yampdf/bindings/go/inline_limits.go`, `new:product/yampdf/bindings/go/process_posix.go`, `new:product/yampdf/bindings/go/process_other.go`, `new:product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/README.md`
 - **Gate**: e2e
 - **Decisions**: Use Go standard libraries with context deadlines, exact frame parsing, stable errors and explicit worker discovery. Generate byte request guard constants from the neutral schema when wiring the common adapter generator. Test both path and binary forms with exact ordered outputs and no hidden network or binary discovery on import.
