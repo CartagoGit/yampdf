@@ -47,6 +47,12 @@ describe('Preact application ownership', () => {
 	test('repeat/projection commands reuse publication identity without a second PDF byte digest', () => {
 		expect(previewCommand).not.toContain('crypto.subtle.digest');
 		expect(previewCommand).not.toMatch(/pdfSha256\s*\(/);
+		const bootstrap = previewCommand.slice(
+			previewCommand.indexOf('async bootstrapFinalSession('),
+			previewCommand.indexOf('async serverProjectionPayload('),
+		);
+		expect(bootstrap).toContain('await pdfBytesSha256(pdf) !== generation.pdfSha256');
+		expect(previewCommand.match(/pdfBytesSha256\(/g)).toHaveLength(1);
 		expect(previewCommand).toContain('this.samePdfBytes(committedPdf, pdf)');
 		expect(previewCommand).toContain('generation.generationRevision !== committed.revision');
 		expect(previewCommand).toContain('session.generation?.publicationId !== generation.publicationId');
@@ -69,6 +75,21 @@ describe('Preact application ownership', () => {
 			expect(source, partial).toContain('&__');
 			expect(source, partial).toContain('&--');
 		}
+	});
+
+	test('every Preview source surface shares the exact-source copy control', () => {
+		const copyComponent = readFileSync(join(import.meta.dir, '../src/client/components/copy-code-control.component.tsx'), 'utf8');
+		const copyHelper = readFileSync(join(import.meta.dir, '../src/client/copy-code.ui.ts'), 'utf8');
+		const templateService = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
+		const dataService = readFileSync(join(import.meta.dir, '../src/features/data/data-feature.service.ts'), 'utf8');
+		const summaryService = readFileSync(join(import.meta.dir, '../src/features/summary/summary-feature.service.ts'), 'utf8');
+		expect(copyComponent).toContain('role="status" aria-live="polite"');
+		expect(copyHelper).toContain('navigator.clipboard.writeText(source)');
+		expect(templateService).toContain("() => this.html.value");
+		expect(templateService).toContain("() => this.htmlPreview.dataset.copySource ?? ''");
+		expect(dataService).toContain("() => this.repeatData.value");
+		expect(dataService).toContain("() => this.presetPreview.textContent ?? ''");
+		expect(summaryService).toContain("this.currentSet?.files.find((file) => file.path === this.selectedPath)?.content");
 	});
 });
 

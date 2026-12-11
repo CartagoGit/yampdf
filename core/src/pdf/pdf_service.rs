@@ -47,14 +47,6 @@ fn load(bytes: &[u8], op: &str) -> Result<Document, YamPdfError> {
         .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("damaged PDF: {e}").chars().take(300).collect::<String>()))
 }
 
-fn num(obj: &Object) -> Option<f64> {
-    match obj {
-        Object::Integer(i) => Some(*i as f64),
-        Object::Real(r) => Some(*r as f64),
-        _ => None,
-    }
-}
-
 /// Page MediaBox in mm, inheriting from /Pages ancestors when absent.
 fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     let mut current = Some(page_id);
@@ -64,8 +56,11 @@ fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
         if let Ok(mb) = dict.get(b"MediaBox") {
             if let Ok(arr) = mb.as_array() {
                 if arr.len() == 4 {
-                    if let (Some(x0), Some(y0), Some(x1), Some(y1)) =
-                        (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3]))
+                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
+                        (
+                        arr[0].as_float_f64(), arr[1].as_float_f64(),
+                        arr[2].as_float_f64(), arr[3].as_float_f64(),
+                    )
                     {
                         return (
                             ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
@@ -119,8 +114,11 @@ fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, 
         if let Ok(value) = dict.get(key) {
             if let Ok(arr) = value.as_array() {
                 if arr.len() == 4 {
-                    if let (Some(x0), Some(y0), Some(x1), Some(y1)) =
-                        (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3]))
+                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
+                        (
+                        arr[0].as_float_f64(), arr[1].as_float_f64(),
+                        arr[2].as_float_f64(), arr[3].as_float_f64(),
+                    )
                     {
                         return Some((
                             ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
@@ -142,7 +140,7 @@ fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64
         let Ok(obj) = doc.get_object(id) else { break };
         let Ok(dict) = obj.as_dict() else { break };
         if let Ok(value) = dict.get(key) {
-            if let Some(n) = num(value) {
+            if let Ok(n) = value.as_float_f64() {
                 return Some(n);
             }
         }
@@ -551,7 +549,7 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
                 if d.get(b"MediaBox").is_err() {
                     d.set("MediaBox", Object::Array(vec![
                         Object::Integer(0), Object::Integer(0),
-                        Object::Real((w * PT_PER_MM) as f32), Object::Real((h * PT_PER_MM) as f32),
+                        Object::Real(w * PT_PER_MM), Object::Real(h * PT_PER_MM),
                     ]));
                 }
                 if d.get(b"Resources").is_err() {

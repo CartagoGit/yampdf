@@ -211,6 +211,22 @@ const INITIAL_SCENARIO = `
   });
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
+  window.__copyFailure = false;
+  window.__copiedSource = null;
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => {
+      if (window.__copyFailure) throw new Error('Clipboard unavailable');
+      window.__copiedSource = text;
+    } },
+  });
+  const copyExact = async (buttonId, statusId, source) => {
+    window.__copiedSource = null;
+    click(buttonId);
+    await wait(() => window.__copiedSource === source
+      && byId(statusId).textContent === (byId('lang').value === 'es' ? 'Copiado' : 'Copied'), 5000);
+    return window.__copiedSource === source;
+  };
   const selectTab = (id) => new Promise((resolve, reject) => {
     const button = byId(id);
     if (button.getAttribute('aria-selected') === 'true') return resolve(button);
@@ -254,6 +270,55 @@ const INITIAL_SCENARIO = `
     return session && !byId('render').disabled
       && !byId('openPdf').classList.contains('disabled') && document.querySelector('#pages canvas');
   });
+  window.__s11Step = 'copy-html';
+  byId('copyHtml').focus();
+  const copyControlKeyboardFocusable = document.activeElement === byId('copyHtml') && byId('copyHtml').tabIndex >= 0;
+  const copyButtonAccessibleName = byId('copyHtml').getAttribute('aria-label') === 'Copy source code';
+  const htmlCopyExact = await copyExact('copyHtml', 'copyHtmlStatus', byId('html').value);
+  const clipboardApi = navigator.clipboard;
+  const originalExecCommand = document.execCommand;
+  let fallbackSource = null;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+  document.execCommand = (command) => {
+    if (command === 'copy') {
+      const field = document.querySelector('textarea[readonly]');
+      fallbackSource = field instanceof HTMLTextAreaElement ? field.value : null;
+      return true;
+    }
+    return originalExecCommand.call(document, command);
+  };
+  byId('copyHtml').focus();
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'Copied', 5000);
+  const fallbackCopyExact = fallbackSource === byId('html').value;
+  const fallbackFocusRetained = document.activeElement === byId('copyHtml');
+  byId('lang').value = 'es';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  document.execCommand = () => false;
+  byId('copyHtml').focus();
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'No se pudo copiar', 5000);
+  const fallbackFailureLocalized = byId('copyHtmlStatus').textContent === 'No se pudo copiar';
+  const fallbackFailureFocusRetained = document.activeElement === byId('copyHtml');
+  document.execCommand = originalExecCommand;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboardApi });
+  byId('lang').value = 'en';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  window.__copyFailure = true;
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'Copy failed', 5000);
+  const copyFailureAnnounced = byId('copyHtmlStatus').getAttribute('role') === 'status'
+    && byId('copyHtmlStatus').getAttribute('aria-live') === 'polite';
+  window.__copyFailure = false;
+  await selectTab('editorTabStyles');
+  byId('lang').value = 'es';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  const stylesCopyExact = await copyExact('copyStyles', 'copyStylesStatus', byId('css').value);
+  const localizedCopyFeedback = byId('copyStylesStatus').textContent === 'Copiado';
+  const localizedCopyName = byId('copyStyles').getAttribute('aria-label') === 'Copiar código fuente';
+  byId('lang').value = 'en';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  await selectTab('editorTabHtml');
   const canvas = document.querySelector('#pages canvas');
   const initialNonBlank = nonBlank(canvas);
   let initialCanvas = canvas;
@@ -278,6 +343,10 @@ const INITIAL_SCENARIO = `
   window.__s11Step = 'studio-template-manager';
   click('saveExample');
   await wait(() => byId('exampleDialog').open, 5000);
+  const templateHtmlCopyExact = await copyExact('copyTemplateHtml', 'copyTemplateHtmlStatus', byId('templateHtmlPreview').dataset.copySource);
+  const templateStylesCopyExact = await copyExact('copyTemplateStyles', 'copyTemplateStylesStatus', byId('templateStylePreview').dataset.copySource);
+  const templateDataCopyExact = await copyExact('copyTemplateData', 'copyTemplateDataStatus', byId('templateDataPreview').dataset.copySource);
+  const templateProjectionCopyExact = await copyExact('copyTemplateProjection', 'copyTemplateProjectionStatus', byId('templateProjectionPreview').dataset.copySource);
   const managedTemplateKinds = [...byId('templateList').querySelectorAll('[data-template-id]')].map((row) => row.dataset.templateId);
   const managerExcludesBuiltins = managedTemplateKinds.length === 1 && managedTemplateKinds[0] === 'actual';
   click('exampleCancel');
@@ -289,6 +358,14 @@ const INITIAL_SCENARIO = `
     byId('repeatPreset').value = compatiblePreset.value;
     byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
   }
+  const repeatDataCopyExact = await copyExact('copyRepeatData', 'copyRepeatDataStatus', byId('repeatData').value);
+  const repeatProjectionCopyExact = await copyExact('copyRepeatProjection', 'copyRepeatProjectionStatus', byId('repeatTemplate').value);
+  const dataPresetCopyExact = await copyExact('copyDataPresetPreview', 'copyDataPresetPreviewStatus', byId('dataPresetPreview').textContent);
+  click('manageData');
+  await wait(() => byId('dataDialog').open, 5000);
+  const managedDataCopyExact = await copyExact('copyManagedData', 'copyManagedDataStatus', byId('dataEditorJson').value);
+  const managedProjectionCopyExact = await copyExact('copyManagedProjection', 'copyManagedProjectionStatus', byId('dataEditorCallback').value);
+  click('dataCancel');
   await wait(() => byId('dataItemControls').children.length > 0, 5000);
   const dataOwnsWorkspaceTools = Boolean(byId('mediaFile').closest('#editorDataPanel'))
     && Boolean(byId('dataItemControls').closest('#editorDataPanel'))
@@ -340,8 +417,8 @@ const INITIAL_SCENARIO = `
   });
   window.__s11Step = 'studio-copy';
   click('copySummary');
-  await wait(() => window.__summaryCopied === byId('summarySource').textContent, 5000);
-  const summaryCopyExact = window.__summaryCopied === byId('summarySource').textContent;
+  await wait(() => window.__summaryCopied === downloadedDocument, 5000);
+  const summaryCopyExact = window.__summaryCopied === downloadedDocument;
   window.__s11Step = 'studio-inline';
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
@@ -427,10 +504,30 @@ const INITIAL_SCENARIO = `
     studioTabsSeparated,
     templateLibraryCount,
     templateVariantsVisible,
+    htmlCopyExact,
+    stylesCopyExact,
+    copyControlKeyboardFocusable,
+    copyButtonAccessibleName,
+    fallbackCopyExact,
+    fallbackFocusRetained,
+    fallbackFailureLocalized,
+    fallbackFailureFocusRetained,
+    copyFailureAnnounced,
+    localizedCopyFeedback,
+    localizedCopyName,
+    templateHtmlCopyExact,
+    templateStylesCopyExact,
+    templateDataCopyExact,
+    templateProjectionCopyExact,
     manageTemplatesLabel,
     managerExcludesBuiltins,
     dataOwnsWorkspaceTools,
     editedSize,
+    repeatDataCopyExact,
+    repeatProjectionCopyExact,
+    dataPresetCopyExact,
+    managedDataCopyExact,
+    managedProjectionCopyExact,
     summaryInlineAvailable,
     summaryUsesItemSize,
     summaryDocumentExact,
@@ -500,7 +597,9 @@ test('zoom during final verification preserves the verified publication', async 
 				}
 				throw new Error('Final verification did not finish in the viewer');
 			};
-			await wait(() => byId('examples')?.closest('.dd') && !byId('zoomIn').disabled);
+			await wait(() => byId('examples')?.closest('.dd') && !byId('render').disabled);
+			byId('render').click();
+			await wait(async () => !byId('zoomIn').disabled && await semanticPublication(null));
 			const browserFetch = window.fetch.bind(window);
 			let committed = false;
 			let zoomChanged = false;
@@ -539,6 +638,129 @@ test('zoom during final verification preserves the verified publication', async 
 	}
 }, 60_000);
 
+test('lost commit acknowledgement keeps visible final exports on the acknowledged browser snapshot', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Lost acknowledgement scenario timed out');
+			};
+			await wait(() => byId('html') && !byId('render').disabled);
+			const initiallyDisabled = byId('openPdf').getAttribute('aria-disabled') === 'true'
+				&& byId('downloadPdf').getAttribute('aria-disabled') === 'true'
+				&& !byId('openPdf').hasAttribute('href') && !byId('downloadPdf').hasAttribute('href');
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const previous = await wait(async () => {
+				const session = await semanticPublication('recipe');
+				return session && !byId('render').disabled && !byId('openPdf').classList.contains('disabled') ? session : null;
+			});
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			const previousPdf = await fetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer());
+			const previousSummary = byId('summarySource').textContent;
+			const previousViewer = byId('pages').dataset.renderedPublicationId;
+			let releaseAck;
+			let notifyCommit;
+			const ackGate = new Promise((resolve) => { releaseAck = resolve; });
+			const commitSignal = new Promise((resolve) => { notifyCommit = resolve; });
+			const browserFetch = window.fetch.bind(window);
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/session/commit' && response.ok) {
+					notifyCommit();
+					await ackGate;
+				}
+				return response;
+			};
+			let serverAdvanced = false;
+			let viewerStayedAcknowledged = false;
+			let summaryStayedAcknowledged = false;
+			let previousFinalLabel = false;
+			let bothExportsUsePreviousBytes = false;
+			let exportUrlLifecycle = false;
+			try {
+				byId('html').value = '<main>Committed on server before acknowledgement</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				await Promise.race([
+					commitSignal,
+					new Promise((_, reject) => setTimeout(() => reject(new Error('Commit did not reach server')), 30000)),
+				]);
+				const serverSession = await browserFetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const serverPdf = await browserFetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer());
+				serverAdvanced = serverSession.generation?.publicationId !== previous.generation.publicationId
+					&& new Uint8Array(serverPdf).some((byte, index) => byte !== new Uint8Array(previousPdf)[index]);
+				byId('html').value = '<main>Editor moved on before acknowledgement</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+				viewerStayedAcknowledged = byId('pages').dataset.renderedPublicationId === previousViewer
+					&& document.documentElement.dataset.committedPublicationId === previous.generation.publicationId;
+				summaryStayedAcknowledged = byId('summarySource').textContent === previousSummary;
+				previousFinalLabel = byId('measurementState').textContent.includes('Previous final');
+				const openBytes = await browserFetch(byId('openPdf').href).then((response) => response.arrayBuffer());
+				const downloadBytes = await browserFetch(byId('downloadPdf').href).then((response) => response.arrayBuffer());
+				const exact = (left, right) => left.byteLength === right.byteLength
+					&& new Uint8Array(left).every((byte, index) => byte === new Uint8Array(right)[index]);
+				bothExportsUsePreviousBytes = exact(openBytes, previousPdf) && exact(downloadBytes, previousPdf)
+					&& byId('openPdf').href === byId('downloadPdf').href
+					&& byId('openPdf').href.startsWith('blob:');
+				const pagehideUrl = byId('openPdf').href;
+				window.dispatchEvent(new PageTransitionEvent('pagehide', { persisted: true }));
+				const revokedOnPagehide = await browserFetch(pagehideUrl).then(() => false, () => true);
+				window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+				const restoredUrl = byId('openPdf').href;
+				const restoredBytes = await browserFetch(restoredUrl).then((response) => response.arrayBuffer());
+				exportUrlLifecycle = revokedOnPagehide && restoredUrl !== pagehideUrl && exact(restoredBytes, previousPdf);
+			} finally {
+				releaseAck();
+				window.fetch = browserFetch;
+			}
+			await wait(() => !byId('render').disabled, 5000);
+			return { initiallyDisabled, serverAdvanced, viewerStayedAcknowledged, summaryStayedAcknowledged, previousFinalLabel, bothExportsUsePreviousBytes, exportUrlLifecycle };
+		})()`, 60_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			initiallyDisabled: true,
+			serverAdvanced: true,
+			viewerStayedAcknowledged: true,
+			summaryStayedAcknowledged: true,
+			previousFinalLabel: true,
+			bothExportsUsePreviousBytes: true,
+			exportUrlLifecycle: true,
+		});
+		await browser.client.evaluate('location.reload(); true');
+		const bootstrap = await evaluateEventually(browser.client, `(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const session = await semanticPublication(undefined, false);
+			const open = document.getElementById('openPdf');
+			const download = document.getElementById('downloadPdf');
+			if (!session || open.classList.contains('disabled') || download.classList.contains('disabled')) return null;
+			const [exported, api] = await Promise.all([
+				fetch(open.href).then((response) => response.arrayBuffer()),
+				fetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer()),
+			]);
+			const exact = exported.byteLength === api.byteLength
+				&& new Uint8Array(exported).every((byte, index) => byte === new Uint8Array(api)[index]);
+			return { publicationId: session.generation.publicationId, exact, blobUrl: open.href.startsWith('blob:') };
+		})()`, 45_000) as Record<string, unknown>;
+		expect(bootstrap).toMatchObject({ exact: true, blobUrl: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
+
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
 		const server = await createPreviewServer({ port: 0 });
@@ -552,9 +774,29 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				studioTabsSeparated: true,
 				templateLibraryCount: 18,
 				templateVariantsVisible: true,
+				htmlCopyExact: true,
+				stylesCopyExact: true,
+				copyControlKeyboardFocusable: true,
+				copyButtonAccessibleName: true,
+				fallbackCopyExact: true,
+				fallbackFocusRetained: true,
+				fallbackFailureLocalized: true,
+				fallbackFailureFocusRetained: true,
+				copyFailureAnnounced: true,
+				localizedCopyFeedback: true,
+				localizedCopyName: true,
+				templateHtmlCopyExact: true,
+				templateStylesCopyExact: true,
+				templateDataCopyExact: true,
+				templateProjectionCopyExact: true,
 				managerExcludesBuiltins: true,
 				dataOwnsWorkspaceTools: true,
 				editedSize: ['74mm', '52mm'],
+				repeatDataCopyExact: true,
+				repeatProjectionCopyExact: true,
+				dataPresetCopyExact: true,
+				managedDataCopyExact: true,
+				managedProjectionCopyExact: true,
 				summaryInlineAvailable: true,
 				summaryUsesItemSize: true,
 				summaryDocumentExact: true,

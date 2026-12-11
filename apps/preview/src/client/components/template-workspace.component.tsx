@@ -1,4 +1,5 @@
 import { ModalActionsComponent } from './modal-actions.component.tsx';
+import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 export function TemplateLibraryWorkspace() {
 	return (
@@ -25,14 +26,14 @@ export function TemplateWorkspaceComponent() {
 				</aside>
 				<section className="record-editor-pane">
 					<label><span data-i18n="templateNameLabel">Template name</span><input type="text" id="exampleName" maxLength={60} /></label>
-					<div className="template-code-summary" aria-live="polite">
-						<div><span data-i18n="htmlLabel">HTML</span><strong id="templateHtmlCount">0</strong><pre id="templateHtmlPreview" /></div>
-						<div><span data-i18n="styleLabel">Stylesheet</span><strong id="templateStyleCount">0</strong><pre id="templateStylePreview" /></div>
+					<div className="template-code-summary">
+						<div><div className="template-code-summary__head"><span data-i18n="htmlLabel">HTML</span><strong id="templateHtmlCount">0</strong><CopyCodeControlComponent id="copyTemplateHtml" statusId="copyTemplateHtmlStatus" /></div><pre id="templateHtmlPreview" /></div>
+						<div><div className="template-code-summary__head"><span data-i18n="styleLabel">Stylesheet</span><strong id="templateStyleCount">0</strong><CopyCodeControlComponent id="copyTemplateStyles" statusId="copyTemplateStylesStatus" /></div><pre id="templateStylePreview" /></div>
 						<div className="template-data-summary">
 							<div className="template-data-head"><span data-i18n="dataSection">Data & Projections</span><strong id="templateDataCount">0</strong><small id="templateRuntimeLabel">web-ts · off</small></div>
 							<div className="template-projection-grid">
-								<div><span data-i18n="repeatDataLabel">Data (JSON)</span><pre id="templateDataPreview" /></div>
-								<div><span data-i18n="repeatTemplateLabel">Projection</span><pre id="templateProjectionPreview" /></div>
+								<div><div className="template-code-summary__head"><span data-i18n="repeatDataLabel">Data (JSON)</span><CopyCodeControlComponent id="copyTemplateData" statusId="copyTemplateDataStatus" /></div><pre id="templateDataPreview" /></div>
+								<div><div className="template-code-summary__head"><span data-i18n="repeatTemplateLabel">Projection</span><CopyCodeControlComponent id="copyTemplateProjection" statusId="copyTemplateProjectionStatus" /></div><pre id="templateProjectionPreview" /></div>
 							</div>
 						</div>
 					</div>

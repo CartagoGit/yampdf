@@ -1,4 +1,5 @@
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
+import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCallback, highlightCss, highlightHtml, highlightJson } from '../../client/highlight.ui.ts';
 import { formatHtml, formatStyle } from '../../client/format.ui.ts';
 import {
@@ -135,7 +136,25 @@ export class TemplateFeatureService {
 		this.loadButton = this.element('templateLoad');
 		this.deleteButton = this.element('templateDelete');
 		this.overwrite = this.element('templateOverwrite');
+		this.bindCopyControls();
 		this.wireEvents();
+	}
+
+	private bindCopyControls(): void {
+		const bind = (id: string, statusId: string, source: () => string): void => {
+			bindCopyCodeControl({
+				button: this.element<HTMLButtonElement>(id),
+				status: this.element<HTMLElement>(statusId),
+				source,
+				language: this.dependencies.language,
+			});
+		};
+		bind('copyHtml', 'copyHtmlStatus', () => this.html.value);
+		bind('copyStyles', 'copyStylesStatus', () => this.css.value);
+		bind('copyTemplateHtml', 'copyTemplateHtmlStatus', () => this.htmlPreview.dataset.copySource ?? '');
+		bind('copyTemplateStyles', 'copyTemplateStylesStatus', () => this.stylePreview.dataset.copySource ?? '');
+		bind('copyTemplateData', 'copyTemplateDataStatus', () => this.dataPreview.dataset.copySource ?? '');
+		bind('copyTemplateProjection', 'copyTemplateProjectionStatus', () => this.projectionPreview.dataset.copySource ?? '');
 	}
 
 	get isDialogOpen(): boolean {
@@ -386,6 +405,10 @@ export class TemplateFeatureService {
 		this.stylePreview.innerHTML = highlightCss(snapshot.css) + '\n';
 		this.dataPreview.innerHTML = highlightJson(dataJson) + '\n';
 		this.projectionPreview.innerHTML = highlightCallback(snapshot.projection ?? '') + '\n';
+		this.htmlPreview.dataset.copySource = snapshot.html;
+		this.stylePreview.dataset.copySource = snapshot.css;
+		this.dataPreview.dataset.copySource = dataJson;
+		this.projectionPreview.dataset.copySource = snapshot.projection ?? '';
 	}
 
 	private selectTemplateRecord(id: string): void {

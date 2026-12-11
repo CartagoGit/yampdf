@@ -1322,7 +1322,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(cssText).toContain('.viewer-workspace');
 		expect(cssText).toContain('.app-footer');
 		expect(cssText).toContain('.f-session-status');
-		expect(cssText).toContain('.template-code-summary > div > span, .template-code-summary strong');
+		expect(cssText).toMatch(/\.template-code-summary\s*\{[\s\S]*?&__head\s*\{[^}]*>\s*span,\s*>\s*strong\s*\{[^}]*letter-spacing:\s*0;/);
 		expect(cssText).not.toContain('.template-code-summary span, .template-code-summary strong');
 		expect(cssText).not.toContain('.f-link--docker');
 		expect(cssText).toMatch(/\.f-link .profile-icon\s*\{[^}]*width:\s*19px;[^}]*height:\s*19px;/s);
@@ -1379,7 +1379,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
-		expect(renderHandler).toContain('this.finalPdf = committedPdf.slice(0)');
+		expect(renderHandler).toContain('pdfViewer.setFinalPdf(committedPdf)');
 		expect(renderHandler.indexOf('pdfViewer.prepare({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
 		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('pdfViewer.publish({'));
 		expect(renderHandler.indexOf('pdfViewer.publish({')).toBeLessThan(renderHandler.indexOf('this.finalReady = true'));

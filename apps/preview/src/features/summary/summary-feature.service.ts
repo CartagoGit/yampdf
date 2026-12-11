@@ -1,4 +1,5 @@
 import { t, type Lang } from '../../client/i18n.ui.ts';
+import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCss, highlightHtml, highlightJson, highlightSdk } from '../../client/highlight.ui.ts';
 import { uiIcon } from '../../client/icons.ui.ts';
 import type { DocumentStateStore } from '../../client/document-state.model.ts';
@@ -21,6 +22,7 @@ export class SummaryFeatureService {
 	private readonly state: HTMLElement;
 	private readonly source: HTMLPreElement;
 	private readonly copyButton: HTMLButtonElement;
+	private readonly copyStatus: HTMLElement;
 	private currentSet: SdkSourceSet | null = null;
 	private selectedPath = '';
 
@@ -34,10 +36,16 @@ export class SummaryFeatureService {
 		this.state = this.element('summaryState');
 		this.source = this.element('summarySource');
 		this.copyButton = this.element('copySummary');
+		this.copyStatus = this.element('summaryCopyStatus');
 		this.language.addEventListener('change', () => this.render());
 		this.mode.addEventListener('change', () => this.render());
 		this.files.addEventListener('click', (event) => this.handleFileAction(event));
-		this.copyButton.addEventListener('click', () => this.copyCurrentFile());
+		bindCopyCodeControl({
+			button: this.copyButton,
+			status: this.copyStatus,
+			source: () => this.currentSet?.files.find((file) => file.path === this.selectedPath)?.content ?? '',
+			language: this.dependencies.language,
+		});
 	}
 
 	get languageSelect(): HTMLSelectElement {
@@ -60,6 +68,7 @@ export class SummaryFeatureService {
 			this.source.textContent = '';
 			this.state.textContent = t('summaryUnavailable', this.dependencies.language());
 			this.copyButton.disabled = true;
+			this.copyStatus.textContent = '';
 			return;
 		}
 		const sourceSet = sdkSourceSet(
@@ -83,6 +92,7 @@ export class SummaryFeatureService {
 			this.dependencies.language(),
 		);
 		this.copyButton.disabled = false;
+		this.copyStatus.textContent = '';
 	}
 
 	private element<T extends HTMLElement>(id: string): T {
@@ -113,6 +123,7 @@ export class SummaryFeatureService {
 
 	private renderFile(file: SdkSourceFile): void {
 		this.selectedPath = file.path;
+		this.copyStatus.textContent = '';
 		this.fileLabel.textContent = file.path;
 		let highlighted = file.content;
 		if (file.language === 'html') highlighted = highlightHtml(file.content);
@@ -159,24 +170,4 @@ export class SummaryFeatureService {
 		return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
 	}
 
-	private async copyText(source: string): Promise<void> {
-		if (navigator.clipboard?.writeText) {
-			await navigator.clipboard.writeText(source);
-			return;
-		}
-		const field = document.createElement('textarea');
-		field.value = source;
-		field.style.position = 'fixed';
-		field.style.opacity = '0';
-		document.body.append(field);
-		field.select();
-		if (!document.execCommand('copy')) throw new Error(t('summaryCopyFailed', this.dependencies.language()));
-		field.remove();
-	}
-
-	private copyCurrentFile(): void {
-		void this.copyText(this.source.textContent ?? '')
-			.then(() => { this.state.textContent = t('summaryCopied', this.dependencies.language()); })
-			.catch(() => { this.state.textContent = t('summaryCopyFailed', this.dependencies.language()); });
-	}
 }

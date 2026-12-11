@@ -38,11 +38,29 @@ button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--dan
 .data-editor-grid .editor pre { height: auto; }
 .file-button { display: inline-flex !important; align-items: center; flex: 0 0 auto; min-height: 36px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel-soft); color: var(--ink) !important; cursor: pointer; }
 .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
-.template-code-summary { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); margin: var(--space-3) 0; }
-.template-code-summary > div { min-width: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
-.template-code-summary > div > span, .template-code-summary strong { font-size: .68rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
-.template-code-summary strong { margin-left: var(--space-1); color: var(--accent); }
-.template-code-summary pre { max-height: 110px; overflow: auto; margin: var(--space-2) 0 0; padding: var(--space-2); background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line-soft); border-radius: var(--radius-md); font: 11px/1.45 var(--font-code); white-space: pre; }
+.template-code-summary {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--space-3);
+	margin: var(--space-3) 0;
+
+	> div { min-width: 0; border-top: 1px solid var(--line-soft); padding-top: var(--space-2); }
+
+	&__head {
+		display: flex;
+		align-items: center;
+		gap: var(--space-1);
+		min-width: 0;
+
+		> span,
+		> strong { font-size: .68rem; text-transform: uppercase; letter-spacing: 0; color: var(--muted); }
+
+		> strong { flex: 0 0 auto; color: var(--accent); }
+		.copy-code-control { margin-left: auto; }
+	}
+
+	pre { max-height: 110px; overflow: auto; margin: var(--space-2) 0 0; padding: var(--space-2); background: var(--code-bg); color: var(--code-ink); border: 1px solid var(--line-soft); border-radius: var(--radius-md); font: 11px/1.45 var(--font-code); white-space: pre; }
+}
 .template-data-summary { grid-column: 1 / -1; }
 .template-data-head { display: flex; align-items: baseline; gap: var(--space-2); }
 .template-data-head small { margin-left: auto; color: var(--muted); font-size: .66rem; }

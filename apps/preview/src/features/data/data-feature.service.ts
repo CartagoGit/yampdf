@@ -1,4 +1,5 @@
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
+import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
 import { highlightCallback, highlightJson } from '../../client/highlight.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
@@ -104,7 +105,24 @@ export class DataFeatureService {
 		this.mediaFile = this.element('mediaFile');
 		this.mediaAssetsElement = this.element('mediaAssets');
 		this.itemControls = this.element('dataItemControls');
+		this.bindCopyControls();
 		this.wireEvents();
+	}
+
+	private bindCopyControls(): void {
+		const bind = (id: string, statusId: string, source: () => string): void => {
+			bindCopyCodeControl({
+				button: this.element<HTMLButtonElement>(id),
+				status: this.element<HTMLElement>(statusId),
+				source,
+				language: this.dependencies.language,
+			});
+		};
+		bind('copyDataPresetPreview', 'copyDataPresetPreviewStatus', () => this.presetPreview.textContent ?? '');
+		bind('copyRepeatData', 'copyRepeatDataStatus', () => this.repeatData.value);
+		bind('copyRepeatProjection', 'copyRepeatProjectionStatus', () => this.repeatProjection.value);
+		bind('copyManagedData', 'copyManagedDataStatus', () => this.editorData.value);
+		bind('copyManagedProjection', 'copyManagedProjectionStatus', () => this.editorProjection.value);
 	}
 
 	get mediaAssets(): MediaAsset[] {

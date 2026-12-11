@@ -1,4 +1,5 @@
 import { ModalActionsComponent } from './modal-actions.component.tsx';
+import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 export function DataWorkspaceComponent() {
 	return (
@@ -25,7 +26,7 @@ export function DataWorkspaceComponent() {
 						</div>
 						<p id="dataPresetSummary" className="repeat-hint" />
 						<div className="data-preset-preview data-workspace__preset" aria-labelledby="dataPresetPreviewLabel">
-							<span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span>
+							<div className="data-workspace__preset-head"><span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span><CopyCodeControlComponent id="copyDataPresetPreview" statusId="copyDataPresetPreviewStatus" /></div>
 							<pre id="dataPresetPreview" tabIndex={0} />
 						</div>
 						<label className="field data-runtime-field data-workspace__runtime">
@@ -37,11 +38,11 @@ export function DataWorkspaceComponent() {
 						</label>
 						<div className="projection-editors data-workspace__editors">
 							<div className="editor-block projection-editor data-workspace__editor">
-								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label></div>
+								<div className="editor-label-row"><label htmlFor="repeatData" data-i18n="repeatDataLabel">Data (JSON)</label><CopyCodeControlComponent id="copyRepeatData" statusId="copyRepeatDataStatus" /></div>
 								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="repeatDataErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 							<div className="editor-block projection-editor data-workspace__editor">
-								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label></div>
+								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label><CopyCodeControlComponent id="copyRepeatProjection" statusId="copyRepeatProjectionStatus" /></div>
 								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /><span id="repeatTemplateErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 						</div>
@@ -78,11 +79,11 @@ export function DataPresetDialog() {
 					<label><span data-i18n="dataPresetName">Data preset name</span><input type="text" id="dataPresetName" maxLength={60} /></label>
 					<div className="data-editor-grid">
 						<div className="editor-block compact-block">
-							<div className="editor-label-row"><label htmlFor="dataEditorJson" data-i18n="repeatDataLabel">Data (JSON)</label></div>
+						<div className="editor-label-row"><label htmlFor="dataEditorJson" data-i18n="repeatDataLabel">Data (JSON)</label><CopyCodeControlComponent id="copyManagedData" statusId="copyManagedDataStatus" /></div>
 							<div className="editor compact"><pre id="dataEditorJsonHl" aria-hidden="true" /><textarea id="dataEditorJson" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="dataEditorJsonErrorMarker" className="editor-error-marker" hidden /></div>
 						</div>
 						<div className="editor-block compact-block">
-							<div className="editor-label-row"><label htmlFor="dataEditorCallback" data-i18n="repeatTemplateLabel">Browser callback (JS)</label></div>
+						<div className="editor-label-row"><label htmlFor="dataEditorCallback" data-i18n="repeatTemplateLabel">Browser callback (JS)</label><CopyCodeControlComponent id="copyManagedProjection" statusId="copyManagedProjectionStatus" /></div>
 							<div className="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true" /><textarea id="dataEditorCallback" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS" /><span id="dataEditorCallbackErrorMarker" className="editor-error-marker" hidden /></div>
 						</div>
 					</div>

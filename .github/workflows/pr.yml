@@ -129,8 +129,16 @@ jobs:
         run: bun run build
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
         run: bun run toolbox build
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
       - name: TS binding contract suite (native worker)
         run: bun test bindings/ts --timeout 60000
+      - name: Offline Node 18 npm install
+        run: |
+          export YAMPDF_CHROME="$PWD/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
+          node tools/scripts/package/node18-smoke.script.mjs
       - name: Python binding contract suite (host python3, stdlib only)
         run: python3 bindings/python/tests/test_contract.py
       - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
