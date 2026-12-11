@@ -2,7 +2,7 @@
 id: f-c965bed3
 title: "f-ce5f1e17 S8 follow-up: Release provisional PDF objects before validating a signed revision"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-11
@@ -39,6 +39,8 @@ A proposal in review never returns to work: f-ce5f1e17 S8 is delegated here (fol
 - acceptance:
   - "The focused optional signing and worker tests pass for certification, distinct approval and trusted verification. — proven by a spec `delendai work deliver` runs"
   - "The exact 160000-file profile preserves all page geometry, signature trust, byte prefixes and independent qpdf validity and records the worker memory high-water mark with the same input/output sizes. — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":36710,"agent":"gpt-6.2-sol","at":"2026-12-11T15:00:42.710Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c965bed3-S1/reduce-signing-memory-high-water","wallMs":36710}
+- shipped-in: `b7dd8cdb8872`
 
 ## acceptance
 
