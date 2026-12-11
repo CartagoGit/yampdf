@@ -2,7 +2,7 @@
 id: x-e3576ac5
 title: "Fetch the pinned Jackson JAR from the Maven Central mirror"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: ci
 date: 2026-12-11
