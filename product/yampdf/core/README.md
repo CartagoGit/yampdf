@@ -104,3 +104,12 @@ The worker reads ordered regular PDFs in the local filesystem, merges through th
 file-backed native path, and returns a framed JSON object with the published
 path. See the [neutral API contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
 for the request fields, overwrite policy and resource limits.
+
+### In-memory PDF merges
+
+Call `merge_bytes` with ordered byte slices to produce one PDF without
+filesystem staging. The worker's binary `merge` form accepts ordered
+`inputsBase64` within the neutral schema limits. Opt into the inspection frame
+for final page geometry and into merge metrics for bounded work counters.
+See the [neutral API contract](../../../docs/planning/03-api-contract.md#in-memory-pdf-merge)
+for supported inputs and the graph accounting model.

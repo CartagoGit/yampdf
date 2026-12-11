@@ -134,6 +134,59 @@ fn binary_merge_can_emit_inspection_after_the_exact_pdf() {
     assert_eq!(&second[info_header_end..], inspection);
 }
 
+#[test]
+fn binary_merge_reports_work_only_when_requested() {
+    let source = minimal_pdf();
+    let mut job = json!({
+        "contractVersion": 0,
+        "operation": "merge",
+        "inputsBase64": [STANDARD.encode(&source)],
+    });
+    let pdf = successful_payload(job.clone(), "pdf");
+    job["includeMergeMetrics"] = json!(true);
+    let (code, message) = refusal(&job.to_string());
+    assert_eq!(code, "INVALID_INPUT");
+    assert!(message.contains("includeInspection"));
+
+    job["includeInspection"] = json!(true);
+    let read = |job: &Value| {
+        let request = job.to_string();
+        let response = handle(&request, None);
+        let mut frames = response.as_slice();
+        let mut payload = |kind| {
+            let header_len = u32::from_be_bytes(frames[..4].try_into().unwrap()) as usize;
+            let header: Value = serde_json::from_slice(&frames[4..4 + header_len]).unwrap();
+            assert_eq!(header["kind"], kind, "{header}");
+            let length = header["payloadLength"].as_u64().unwrap() as usize;
+            let (bytes, remaining) = frames[4 + header_len..].split_at(length);
+            frames = remaining;
+            bytes
+        };
+        let merged = payload("pdf");
+        let inspection: Value = serde_json::from_slice(payload("json")).unwrap();
+        assert!(frames.is_empty());
+        (request.len(), merged.to_vec(), inspection)
+    };
+    let (request_bytes, merged, mut inspection) = read(&job);
+    assert_eq!(merged, pdf);
+    let metrics = inspection.as_object_mut().unwrap().remove("mergeMetrics").unwrap();
+    assert_eq!(metrics["requestBytes"], request_bytes);
+    assert_eq!(metrics["outputBytes"], merged.len());
+    assert_eq!(metrics["decodedBytes"], source.len());
+    assert_eq!(metrics["decodedDocuments"], 1);
+    assert_eq!(metrics["sourcePages"], 1);
+    assert_eq!(metrics["sourceObjectIds"], 3);
+    assert_eq!(metrics["importedObjects"], 3);
+    assert_eq!(metrics["remappedReferences"], 3);
+    let graph = |field: &str| metrics[field].as_u64().unwrap();
+    let retained = graph("estimatedPeakRetainedGraphBytes");
+    for field in ["cumulativeEstimatedParsedGraphBytes", "estimatedOutputGraphBytes"] {
+        assert!(graph(field) > 0 && graph(field) <= retained, "{metrics}");
+    }
+    job["includeMergeMetrics"] = json!(false);
+    assert_eq!(read(&job).2, inspection);
+}
+
 /// The operations that answer on their own, with a body that does not need
 /// the engine: the inspection of a file that exists.
 fn a_job_per_operation() -> Vec<(&'static str, String)> {

@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on packagist);
 nothing here is typed by hand.
 
+## 0.5.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/php/src/functions.php::function:mergeFiles.
+- Changed: bindings/php/src/Client.php::function:call.
+
 ## 0.4.0 - 2026-12-11
 
 ### Changed

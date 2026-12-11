@@ -196,15 +196,16 @@ fn inspect_document(doc: &Document) -> InspectResult {
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
-fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
+fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) -> usize {
     match obj {
-        Object::Reference(id) => {
-            if let Some(n) = mapping.get(id) { *id = *n; }
-        }
-        Object::Array(arr) => { for o in arr.iter_mut() { remap(o, mapping); } }
-        Object::Dictionary(d) => { for (_, o) in d.iter_mut() { remap(o, mapping); } }
-        Object::Stream(s) => { for (_, o) in s.dict.iter_mut() { remap(o, mapping); } }
-        _ => {}
+        Object::Reference(id) => mapping.get(id).map_or(0, |new_id| {
+            *id = *new_id;
+            1
+        }),
+        Object::Array(items) => items.iter_mut().map(|item| remap(item, mapping)).sum(),
+        Object::Dictionary(dict) => dict.iter_mut().map(|(_, item)| remap(item, mapping)).sum(),
+        Object::Stream(stream) => stream.dict.iter_mut().map(|(_, item)| remap(item, mapping)).sum(),
+        _ => 0,
     }
 }
 
@@ -335,11 +336,13 @@ fn emit_merge_source<F>(
     plan: MergeSourceImportPlan,
     operation: &str,
     mut emit: F,
-) -> Result<Vec<ObjectId>, YamPdfError>
+) -> Result<MergeSourceImport, YamPdfError>
 where
     F: FnMut(ObjectId, Object) -> Result<(), YamPdfError>,
 {
     let MergeSourceImportPlan { mapping, mut inherited_pages, page_ids, selected_ids, alias_source_ids } = plan;
+    let mut objects = 0;
+    let mut references = 0;
     for (old_id, mut object) in src.objects {
         if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id))
             || alias_source_ids.contains(&old_id)
@@ -355,10 +358,17 @@ where
                 page.set(key, value);
             }
         }
-        remap(&mut object, &mapping);
+        references += remap(&mut object, &mapping);
         emit(new_id, object)?;
+        objects += 1;
     }
-    Ok(page_ids)
+    Ok(MergeSourceImport { page_ids, objects, references })
+}
+
+struct MergeSourceImport {
+    page_ids: Vec<ObjectId>,
+    objects: usize,
+    references: usize,
 }
 
 pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
@@ -539,14 +549,53 @@ pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, Ya
     save_merged_document(merge_document(inputs, op, false, None)?, op)
 }
 
+pub(crate) struct InlineMergeResult {
+    pub pdf: Vec<u8>,
+    pub inspection: Option<InspectResult>,
+    pub metrics: Option<InlineMergeMetrics>,
+}
+
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InlineMergeMetrics {
+    decoded_documents: usize,
+    decoded_bytes: usize,
+    source_pages: usize,
+    source_object_ids: usize,
+    imported_objects: usize,
+    remapped_references: usize,
+    cumulative_estimated_parsed_graph_bytes: usize,
+    estimated_output_graph_bytes: usize,
+    // Conservative peak using graph-accounting weights. Excludes buffers, parser scratch, and RSS.
+    estimated_peak_retained_graph_bytes: usize,
+    output_bytes: usize,
+}
+
 pub(crate) fn merge_inline_bytes(
     inputs: &[Vec<u8>],
     inspect_merged: bool,
+    measure: bool,
     op: &str,
-) -> Result<(Vec<u8>, Option<InspectResult>), YamPdfError> {
-    let document = merge_document(inputs, op, false, Some(MergeGraphBudget::default()))?;
-    let info = inspect_merged.then(|| inspect_document(&document));
-    Ok((save_merged_document(document, op)?, info))
+) -> Result<InlineMergeResult, YamPdfError> {
+    let mut budget = MergeGraphBudget::default();
+    let document = merge_document(inputs, op, false, Some(&mut budget))?;
+    let inspection = inspect_merged.then(|| inspect_document(&document));
+    let estimated_output_graph_bytes =
+        measure.then(|| estimated_document_graph_bytes(&document, budget.pages));
+    let pdf = save_merged_document(document, op)?;
+    let metrics = estimated_output_graph_bytes.map(|output_graph_bytes| InlineMergeMetrics {
+        decoded_documents: budget.decoded_documents,
+        decoded_bytes: inputs.iter().map(Vec::len).sum(),
+        source_pages: budget.pages,
+        source_object_ids: budget.object_ids,
+        imported_objects: budget.imported_objects,
+        remapped_references: budget.remapped_references,
+        cumulative_estimated_parsed_graph_bytes: budget.estimated_parsed_graph_bytes,
+        estimated_output_graph_bytes: output_graph_bytes,
+        estimated_peak_retained_graph_bytes: budget.estimated_graph_bytes.max(output_graph_bytes),
+        output_bytes: pdf.len(),
+    });
+    Ok(InlineMergeResult { pdf, inspection, metrics })
 }
 
 /// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
@@ -561,6 +610,10 @@ struct MergeGraphBudget {
     pages: usize,
     object_ids: usize,
     estimated_graph_bytes: usize,
+    estimated_parsed_graph_bytes: usize,
+    decoded_documents: usize,
+    imported_objects: usize,
+    remapped_references: usize,
 }
 
 impl MergeGraphBudget {
@@ -585,6 +638,7 @@ impl MergeGraphBudget {
         if index == 0 {
             self.charge_bytes(Self::OUTPUT_ROOT_BYTES, index, op)?;
         }
+        let previous_charge = self.estimated_graph_bytes;
         for object in src.objects.values() {
             let mut cost = Self::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
             if matches!(object, Object::Stream(_)) {
@@ -598,6 +652,8 @@ impl MergeGraphBudget {
             self.charge_bytes(Self::PAGE_INDEX_AND_KID_BYTES, index, op)?;
             pages.push(page);
         }
+        self.estimated_parsed_graph_bytes += self.estimated_graph_bytes - previous_charge;
+        self.decoded_documents += 1;
         Ok(pages)
     }
 
@@ -646,7 +702,7 @@ fn merge_document<T: AsRef<[u8]>>(
     inputs: &[T],
     op: &str,
     interleaved: bool,
-    mut budget: Option<MergeGraphBudget>,
+    mut budget: Option<&mut MergeGraphBudget>,
 ) -> Result<Document, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
@@ -701,11 +757,15 @@ fn merge_document<T: AsRef<[u8]>>(
                 Ok(())
             },
         )?;
-        let input_pages = emit_merge_source(src, plan, op, |new_id, object| {
+        let imported = emit_merge_source(src, plan, op, |new_id, object| {
             out.objects.insert(new_id, object);
             Ok(())
         })?;
-        pages_by_input.push(input_pages);
+        if let Some(budget) = &mut budget {
+            budget.imported_objects += imported.objects;
+            budget.remapped_references += imported.references;
+        }
+        pages_by_input.push(imported.page_ids);
     }
 
     let page_ids = if interleaved {
@@ -1143,12 +1203,12 @@ mod tests {
         let inputs = [bytes];
 
         let limits = inline_pdf_limits().0;
-        for (field, budget) in [
+        for (field, mut budget) in [
             ("pages", MergeGraphBudget { pages: limits.pages, ..Default::default() }),
             ("objectIds", MergeGraphBudget { object_ids: limits.object_ids, ..Default::default() }),
             ("estimatedGraphBytes", MergeGraphBudget { estimated_graph_bytes: limits.estimated_graph_bytes, ..Default::default() }),
         ] {
-            let refusal = merge_document(&inputs, "merge", false, Some(budget)).unwrap_err();
+            let refusal = merge_document(&inputs, "merge", false, Some(&mut budget)).unwrap_err();
             assert_eq!(refusal.code, INVALID_INPUT);
             assert!(refusal.message.contains(&format!("inputsBase64[0] exceeds {field}")));
         }

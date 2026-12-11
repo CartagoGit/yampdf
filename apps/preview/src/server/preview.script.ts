@@ -20,7 +20,7 @@ import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
-import { mergeEncodedWithInspection, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { mergeEncodedWithInspection, YamPdfBindingError, type MergeWork } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
@@ -177,7 +177,10 @@ interface StagedSession {
 	readonly createdAt: number;
 }
 
-export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
+export async function createPreviewServer(opts: {
+	port?: number;
+	onMergeMetrics?: (metrics: MergeWork) => void;
+} = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
@@ -399,7 +402,9 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 
 	function publishMerge(inputsBase64: readonly string[]): Response {
 		const started = performance.now();
-		const { pdf, info } = mergeEncodedWithInspection(inputsBase64);
+		const { pdf, info, mergeMetrics } = mergeEncodedWithInspection(inputsBase64,
+			opts.onMergeMetrics ? { includeMergeMetrics: true } : undefined);
+		if (mergeMetrics) opts.onMergeMetrics?.(mergeMetrics);
 		const sourceHash = createHash('sha256');
 		let inputBytes = 0;
 		for (const encoded of inputsBase64) {

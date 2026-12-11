@@ -79,9 +79,9 @@ fn kind_of(value: &Value) -> &'static str {
 
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
 
-fn inspection_frame(info: InspectResult) -> Vec<u8> {
+fn inspection_json(info: InspectResult) -> Value {
     let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
-    ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted}))
+    json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})
 }
 
 fn inline_pdf_size(encoded: &str, field: &str, op: &str) -> Result<usize, YamPdfError> {
@@ -176,6 +176,15 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         if op != "merge" && job.get("inputsBase64").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "inputsBase64 is only valid for merge"));
         }
+        let include_metrics = match job.get("includeMergeMetrics") {
+            None => false,
+            Some(Value::Bool(value))
+                if op == "merge"
+                    && job.get("inputsBase64").is_some()
+                    && job.get("includeInspection").and_then(Value::as_bool) == Some(true) => *value,
+            Some(Value::Bool(_)) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeMergeMetrics requires binary merge with includeInspection true")),
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeMergeMetrics must be a boolean")),
+        };
         if op != "merge" && job.get("includeInspection").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
         }
@@ -219,7 +228,7 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }
-            return Ok(inspection_frame(info));
+            return Ok(ok_json(&inspection_json(info)));
         }
         if op == "merge" {
             if let Some(value) = job.get("inputsBase64") {
@@ -231,10 +240,15 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
                     None => false,
                     _ => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection must be a boolean")),
                 };
-                let (pdf, info) = merge_inline_bytes(&merge_inline_pdfs(value, &op)?, include_inspection, &op)?;
-                let mut frames = ok_pdf(&pdf);
-                if let Some(info) = info {
-                    frames.extend_from_slice(&inspection_frame(info));
+                let merged = merge_inline_bytes(&merge_inline_pdfs(value, &op)?, include_inspection, include_metrics, &op)?;
+                let mut frames = ok_pdf(&merged.pdf);
+                if let Some(info) = merged.inspection {
+                    let mut inspection = inspection_json(info);
+                    if let Some(metrics) = merged.metrics {
+                        inspection["mergeMetrics"] = json!(metrics);
+                        inspection["mergeMetrics"]["requestBytes"] = json!(line.len());
+                    }
+                    frames.extend_from_slice(&ok_json(&inspection));
                 }
                 return Ok(frames);
             }
