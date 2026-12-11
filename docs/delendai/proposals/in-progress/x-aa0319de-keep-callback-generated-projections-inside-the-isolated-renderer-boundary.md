@@ -2,7 +2,7 @@
 id: x-aa0319de
 title: "Keep callback-generated projections inside the isolated renderer boundary"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
