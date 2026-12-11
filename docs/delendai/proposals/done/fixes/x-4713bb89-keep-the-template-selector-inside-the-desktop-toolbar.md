@@ -2,7 +2,7 @@
 id: x-4713bb89
 title: "Keep the template selector inside the desktop toolbar"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ The settled 1280px toolbar in exact GitHub run 48832822185 had a template contro
 - global_gate: none
 
 ### S1 — Let the template field shrink within the toolbar
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Allow the shell to shrink within its flex field while the render control remains fixed. Reproduce the overflow with a 160px field budget in the browser, assert real bounding boxes, then restore style attributes and retain existing toolbar/gallery assertions.
