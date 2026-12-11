@@ -36,6 +36,7 @@ Native browser QA observed that Template and Templates appeared next to each oth
 - acceptance:
   - "`bun test apps/preview/tests/editor.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/design.spec.ts --bail` proves copy, accessibility and native responsive layout."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @c034da4
 
 ## acceptance
 
