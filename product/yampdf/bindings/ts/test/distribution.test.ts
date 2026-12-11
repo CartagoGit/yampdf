@@ -8,7 +8,7 @@ const packageRoot = resolve(import.meta.dir, '..');
 const productRoot = resolve(packageRoot, '../..');
 const repoRoot = resolve(productRoot, '../..');
 const names = [
-	'YamPdfBindingError', 'compose', 'inspect', 'merge', 'mergeBytes', 'mergeFiles', 'nativeVersion',
+	'YamPdfBindingError', 'arrangePages', 'compose', 'inspect', 'merge', 'mergeBytes', 'mergeFiles', 'nativeVersion',
 	'render', 'renderBatch', 'renderJob', 'renderNative', 'repeat', 'save', 'signPdf', 'signPdfBytes', 'split', 'version',
 	'verifySignatures', 'verifySignaturesBytes',
 ].sort();
@@ -16,9 +16,11 @@ const names = [
 const typedConsumer = `
 import {
 	compose, inspect, merge, mergeBytes, mergeFiles, render, renderBatch, renderJob, repeat, save, signPdf, signPdfBytes, split,
-	verifySignatures, verifySignaturesBytes,
-	type ClientOptions, type FileMergeOptions, type ImageOptimization, type InspectResult, type NeutralRenderJob, type PdfBytes,
-	type SignatureSigningOptions, type SignatureVerificationOptions, type VerifySignaturesResult,
+	verifySignatures, verifySignaturesBytes, arrangePages,
+} from 'yampdf';
+import type {
+	ClientOptions, FileMergeOptions, ImageOptimization, InspectResult, NeutralRenderJob, PdfBytes,
+	PageSelection, PageArrangementOptions, SignatureSigningOptions, SignatureVerificationOptions, VerifySignaturesResult,
 } from 'yampdf';
 const options: ClientOptions = { timeoutMs: 2000 };
 const imageOptimization: ImageOptimization = { mode: 'lossless' };
@@ -34,6 +36,9 @@ const mergedBytes: Uint8Array = mergeBytes(sources, options);
 const fileOptions: FileMergeOptions = { ...options, overwrite: true, deadlineMs: 1500 };
 const fileMergePath: string = mergeFiles(['a.pdf', 'b.pdf'], 'merged.pdf', fileOptions);
 const pages: Uint8Array[] = split('a.pdf', ['1'], options);
+const selections: PageSelection[] = [{ sourceIndex: 0, from: 1, to: 2, parity: 'odd', reverse: true, rotation: 90 }];
+const arrangeOptions: PageArrangementOptions = { ...options, discardTaggedStructure: true };
+const arranged: Uint8Array = arrangePages(['a.pdf'], selections, arrangeOptions);
 const geometry: InspectResult = inspect('a.pdf', options);
 const composed: Uint8Array = compose(['a.pdf'], 'A4', options);
 const filepath: string = save(Buffer.from(one), 'test.pdf');
@@ -49,12 +54,12 @@ merge([one], options);
 mergeBytes(['a.pdf'], options);
 // @ts-expect-error file merge requires a path destination
 mergeFiles(['a.pdf'], one, fileOptions);
-void [batch, exact, repeated, merged, mergedBytes, fileMergePath, pages, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
+void [batch, exact, repeated, merged, mergedBytes, fileMergePath, pages, arranged, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
 `;
 
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {
 	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
-	const build = spawnSync('bun', ['tools/scripts/package/build-ts-binding.script.ts'], { cwd: repoRoot, encoding: 'utf8' });
+	const build = spawnSync('bun', ['tools/scripts/package/build-ts-binding.script.ts'], { cwd: repoRoot, encoding: 'utf8', timeout: 15_000 });
 	if (build.status !== 0) throw new Error(build.stderr || build.stdout || String(build.error));
 	const consumer = mkdtempSync(join(tmpdir(), 'yampdf-node-binding-'));
 	try {
@@ -85,7 +90,7 @@ process.stdin.on('end', () => {
 });
 `);
 		chmodSync(worker, 0o755);
-		const version = spawnSync(node, ['--version'], { encoding: 'utf8' });
+		const version = spawnSync(node, ['--version'], { encoding: 'utf8', timeout: 5_000 });
 		expect(version.status).toBe(0);
 		const major = Number(version.stdout.trim().replace(/^v/, '').split('.')[0]);
 		expect(major).toBeGreaterThanOrEqual(18);
@@ -124,9 +129,9 @@ process.stdin.on('end', () => {
 				.catch((error) => { console.error(error); process.exitCode = 1; });
 		`;
 		const esm = spawnSync(node, ['--input-type=module', '-e', `const fs = await import('node:fs'); const api = await import('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', env: { ...process.env, YAMPDF_WORKER: worker } });
+			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker } });
 		const cjs = spawnSync(node, ['-e', `const fs = require('node:fs'); const api = require('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', env: { ...process.env, YAMPDF_WORKER: worker } });
+			{ cwd: consumer, encoding: 'utf8', timeout: 5_000, env: { ...process.env, YAMPDF_WORKER: worker } });
 		for (const result of [esm, cjs]) {
 			if (result.status !== 0) throw new Error(result.stderr || String(result.error));
 			expect(JSON.parse(result.stdout.trim())).toEqual({ names, diagnostic: 'UNSUPPORTED_CAPABILITY', repeat: true });
@@ -137,9 +142,9 @@ process.stdin.on('end', () => {
 		const types = spawnSync('bun', [join(repoRoot, 'node_modules/typescript/bin/tsc'), '--noEmit', '--strict',
 			'--skipLibCheck', '--module', 'Node18', '--typeRoots', join(repoRoot, 'node_modules/@types'), '--types', 'bun',
 			...modules,
-		], { cwd: consumer, encoding: 'utf8' });
+		], { cwd: consumer, encoding: 'utf8', timeout: 15_000 });
 		if (types.status !== 0) throw new Error(types.stdout || types.stderr || String(types.error));
 	} finally {
 		rmSync(consumer, { recursive: true, force: true });
 	}
-});
+}, 45_000);

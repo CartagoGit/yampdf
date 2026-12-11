@@ -1,5 +1,6 @@
 import { readdir, readFile } from 'node:fs/promises';
 import { join, relative, resolve } from 'node:path';
+import { CAPABILITY_TRANSPORTS } from './capability.model.ts';
 import type {
 	BindingCapabilityDescriptor,
 	BindingLanguageCapability,
@@ -69,7 +70,7 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	const operationIds = new Set<string>();
 	const operations = array(input.operations, 'core operations').map((operation, index) => {
 		const item = record(operation, `core operation ${index}`);
-		ownFields(item, ['id', 'source', 'group', 'title', 'description', 'resultKind', 'bindingExport', 'requiredFields', 'optionalFields', 'requiredFeature', 'available', 'examples'], `core operation ${index}`);
+		ownFields(item, ['id', 'source', 'group', 'title', 'description', 'resultKind', 'bindingExport', 'requiredFields', 'optionalFields', 'requiredFeature', 'available', 'supportedTransports', 'examples'], `core operation ${index}`);
 		const id = identifier(item.id, `core operation ${index}.id`, /^[A-Za-z][A-Za-z0-9]*$/u);
 		if (operationIds.has(id)) throw new Error(`duplicate core operation id: ${id}`);
 		operationIds.add(id);
@@ -80,6 +81,11 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 		if (available !== undefined && (requiredFeature === undefined || typeof available !== 'boolean')) {
 			throw new Error(`core operation ${index}.available must be a boolean for a feature-dependent operation`);
 		}
+		const supportedTransports = item.supportedTransports === undefined
+			? undefined
+			: array(item.supportedTransports, `core operation ${index}.supportedTransports`).map((transport, transportIndex) =>
+				choice(transport, `core operation ${index}.supportedTransports[${transportIndex}]`, CAPABILITY_TRANSPORTS));
+		if (supportedTransports && (supportedTransports.length === 0 || new Set(supportedTransports).size !== supportedTransports.length)) throw new Error(`core operation ${index}.supportedTransports must be unique and nonempty`);
 		return {
 			id,
 			source: choice(item.source, `core operation ${index}.source`, ['job', 'transport'] as const),
@@ -91,6 +97,7 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 			requiredFields: parseStringArray(item.requiredFields, `core operation ${index}.requiredFields`),
 			optionalFields: parseStringArray(item.optionalFields, `core operation ${index}.optionalFields`),
 			...(requiredFeature === undefined ? {} : { requiredFeature, available: available === true }),
+			...(supportedTransports === undefined ? {} : { supportedTransports }),
 			examples: array(item.examples, `core operation ${index}.examples`).map((example, exampleIndex) => {
 				const source = record(example, `core operation ${index}.examples[${exampleIndex}]`);
 				ownFields(source, ['id', 'title'], `core operation ${index}.examples[${exampleIndex}]`);
@@ -117,7 +124,7 @@ function parseLanguage(value: unknown, bindingId: string, index: number): Bindin
 	const purpose = language.purpose === undefined
 		? 'projection'
 		: choice(language.purpose, `${label}.purpose`, ['projection', 'code-example'] as const);
-	const transport = choice(language.transport, `${label}.transport`, ['server', 'local-http', 'c-abi', 'local-worker'] as const);
+	const transport = choice(language.transport, `${label}.transport`, CAPABILITY_TRANSPORTS);
 	if (purpose === 'projection' && transport === 'local-worker') {
 		throw new Error(`${label}.transport local-worker requires purpose code-example`);
 	}
@@ -222,9 +229,11 @@ export async function compileCapabilityCatalog(
 		for (const language of descriptor.languages) {
 			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
 			languageIds.add(language.id);
-			const languageOperations = language.transport === 'local-http'
-				? Object.fromEntries(Object.entries(operations).filter(([id]) => !operationsById.get(id)?.requiredFeature))
-				: operations;
+			const languageOperations = Object.fromEntries(Object.entries(operations).filter(([id]) => {
+				const operation = operationsById.get(id)!;
+				if (operation.supportedTransports && !operation.supportedTransports.includes(language.transport)) return false;
+				return language.transport !== 'local-http' || !operation.requiredFeature;
+			}));
 			languages.push({ ...language, purpose: language.purpose ?? 'projection', bindingId: descriptor.bindingId, operations: languageOperations });
 		}
 	}

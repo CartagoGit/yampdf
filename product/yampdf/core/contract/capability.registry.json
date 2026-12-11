@@ -77,6 +77,19 @@
       "examples": [{ "id": "split-ranges", "title": "Separate selected pages" }]
     },
     {
+      "id": "arrangePages",
+      "source": "job",
+      "group": "pdf",
+      "title": "Arrange PDF pages",
+      "description": "Select, reorder and rotate pages from local PDF files into one PDF.",
+      "resultKind": "pdf",
+      "bindingExport": "arrangePages",
+      "requiredFields": ["contractVersion", "operation", "inputs", "selections"],
+      "optionalFields": ["discardTaggedStructure"],
+      "supportedTransports": ["server"],
+      "examples": [{ "id": "arrange-pages", "title": "Reorder and rotate selected pages" }]
+    },
+    {
       "id": "inspect",
       "source": "job",
       "group": "inspect",
