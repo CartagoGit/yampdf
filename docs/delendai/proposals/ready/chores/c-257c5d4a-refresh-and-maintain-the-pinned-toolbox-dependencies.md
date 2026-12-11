@@ -30,7 +30,7 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
 
 ### S1 — Build the toolbox with pinned base and security-maintained runtimes
 - **Status**: pending
-- **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`
+- **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Pin the exact locally verified official Debian image index used by the current toolbox. Set a weekly Docker updater on docker/toolbox, with one open maintenance PR. Keep normal tests and dependency gates in charge of accepting future digests. Use Node 22.24.0 on the current toolbox Node major and pypdf 7.3.1 on its compatible Python 3.11 interpreter. Verify exact upstream binary and wheel hashes. Keep documentation linked to the operational pins and check the deterministic PDF oracle on representative valid fixtures.
 - acceptance:
@@ -38,6 +38,7 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
   - "`bun run validate` passes and the Dependabot YAML parses with exactly one Docker ecosystem entry scoped to `/docker/toolbox`."
   - "`bun run toolbox build` verifies both artifact checksums and a local instance reports the pinned Node and pypdf versions."
   - "`bun run test:fixtures` and `bun run validate` pass and a representative worker-backed archive or runtime smoke works through the updated toolbox."
+  - "`YAMPDF_TOOLBOX_IMAGE=yampdf-toolbox:security-verify-c257c5d4a bun run toolbox build` uses the ordinary build path and exact pinned Sass/Jackson metadata. The combined build image ID must match the one used for the offline compose, Java and projection checks without changing the existing local default toolbox tag."
 
 ## acceptance
 
@@ -45,3 +46,4 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
 - `bun run validate` passes and the Dependabot YAML parses with exactly one Docker ecosystem entry scoped to `/docker/toolbox`.
 - `bun run toolbox build` verifies both artifact checksums and a local instance reports the pinned Node and pypdf versions.
 - `bun run test:fixtures` and `bun run validate` pass and a representative worker-backed archive or runtime smoke works through the updated toolbox.
+- `YAMPDF_TOOLBOX_IMAGE=yampdf-toolbox:security-verify-c257c5d4a bun run toolbox build` uses the ordinary build path and exact pinned Sass/Jackson metadata. The combined build image ID must match the one used for the offline compose, Java and projection checks without changing the existing local default toolbox tag.
