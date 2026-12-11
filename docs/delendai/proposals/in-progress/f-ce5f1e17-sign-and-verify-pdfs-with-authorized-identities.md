@@ -68,6 +68,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_signature_spec` proves the default worker advertises the unavailable optional feature and returns a stable error."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signature_spec` proves verification parity for file and bytes, exact signed coverage, explicit caller trust and finite request fields."
   - "`bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP."
+- ledger: {"activeMs":1784175,"agent":"gpt-6.2-sol","at":"2026-12-11T12:09:17.175Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S4/verify-signatures-in-worker-and-sdks","wallMs":10125175}
 
 ### S5 — Route native certification and approval through configured aliases
 - **Status**: pending
