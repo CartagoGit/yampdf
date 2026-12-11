@@ -57,10 +57,6 @@ pub fn sheet_to_pt(sheet: &serde_json::Value) -> Result<[f64; 2], YamPdfError> {
     Err(YamPdfError::new(INVALID_INPUT, "compose", "compose sheet needs two dimensions (named format or [w,h])"))
 }
 
-fn num(o: &Object) -> Option<f64> {
-    match o { Object::Integer(i) => Some(*i as f64), Object::Real(r) => Some(*r as f64), _ => None }
-}
-
 /// Effective MediaBox [x0,y0,x1,y1] of a page, inheriting from ancestors.
 fn page_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
     let mut cur = Some(page_id);
@@ -68,7 +64,10 @@ fn page_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
         let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
         if let Ok(arr) = dict.get(b"MediaBox").and_then(|m| m.as_array()) {
             if arr.len() == 4 {
-                if let (Some(a), Some(b), Some(c), Some(d)) = (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3])) {
+                if let (Ok(a), Ok(b), Ok(c), Ok(d)) = (
+                    arr[0].as_float_f64(), arr[1].as_float_f64(),
+                    arr[2].as_float_f64(), arr[3].as_float_f64(),
+                ) {
                     return [a, b, c, d];
                 }
             }
@@ -216,7 +215,10 @@ fn page_visible_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
         let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
         if let Ok(arr) = dict.get(b"CropBox").and_then(|m| m.as_array()) {
             if arr.len() == 4 {
-                if let (Some(a), Some(b), Some(c), Some(d)) = (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3])) {
+                if let (Ok(a), Ok(b), Ok(c), Ok(d)) = (
+                    arr[0].as_float_f64(), arr[1].as_float_f64(),
+                    arr[2].as_float_f64(), arr[3].as_float_f64(),
+                ) {
                     return [a, b, c, d];
                 }
             }
@@ -252,7 +254,7 @@ fn page_user_unit(doc: &Document, page_id: ObjectId) -> f64 {
     let mut cur = Some(page_id);
     while let Some(id) = cur {
         let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Some(u) = dict.get(b"UserUnit").ok().and_then(num) {
+        if let Ok(u) = dict.get(b"UserUnit").and_then(Object::as_float_f64) {
             if u > 0.0 && u.is_finite() {
                 return u;
             }
@@ -462,7 +464,7 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
                 // it. The transform lives in ONE place, so the space the
                 // page is reserved and the size its content is drawn can
                 // never disagree.
-                ("BBox", Object::Array(raw.iter().map(|v| Object::Real(*v as f32)).collect())),
+                ("BBox", Object::Array(raw.iter().copied().map(Object::Real).collect())),
                 ("Resources", res_obj),
             ]);
             xdict.set("Length", Object::Integer(content_bytes.len() as i64));
@@ -503,7 +505,7 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         out.objects.insert(*sid, Object::Dictionary(Dictionary::from_iter(vec![
             ("Type", Object::Name(b"Page".to_vec())),
             ("Parent", Object::Reference(pages_id)),
-            ("MediaBox", Object::Array(vec![Object::Integer(0), Object::Integer(0), Object::Real(sheet_w as f32), Object::Real(sheet_h as f32)])),
+            ("MediaBox", Object::Array(vec![Object::Integer(0), Object::Integer(0), Object::Real(sheet_w), Object::Real(sheet_h)])),
             ("Contents", Object::Reference(content_id)),
             ("Resources", resources),
         ])));

@@ -3,16 +3,22 @@
 // only marshalling + memory ownership + error mapping. The worker transport
 // (client.service.ts) spawns the SAME core as a framed-protocol binary.
 // Importing this module starts NOTHING (no engine, no downloads).
-import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
-import { YamPdfBindingError, type Diagnostic } from './client.service.ts';
+import { join } from 'node:path';
+import { packageRequire, packageRoot, slimRoot, YamPdfBindingError, type Diagnostic } from './client.service.ts';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-// repo: bindings/ts/src → root; packaged layout resolves via YAMPDF_NATIVE.
-const ROOT = join(HERE, '../../..');
-const DEFAULT_LIB = join(ROOT, 'core/target/release/libyampdf.so');
+// Direct C-ABI calls load Bun FFI on demand. The worker API can be imported by Node.
+type BunFfi = typeof import('bun:ffi');
+let bunFfi: BunFfi | undefined;
+function ffi(): BunFfi {
+	try { return bunFfi ??= packageRequire('bun:ffi') as BunFfi; }
+	catch {
+		throw new YamPdfBindingError({
+			code: 'UNSUPPORTED_CAPABILITY', operation: 'native',
+			message: 'direct native calls require Bun bun:ffi; use the worker-backed API on Node',
+		});
+	}
+}
 
 export interface NativeOptions {
 	/** Explicit native library path (packaged installs set YAMPDF_NATIVE). */
@@ -25,6 +31,7 @@ type NativeLib = ReturnType<typeof loadLib>;
 let cached: { path: string; lib: NativeLib } | null = null;
 
 function loadLib(path: string) {
+	const { dlopen, FFIType } = ffi();
 	return dlopen(path, {
 		yampdf_render_json: { args: [FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr, FFIType.ptr], returns: FFIType.i32 },
 		yampdf_free: { args: [FFIType.ptr, FFIType.u64], returns: FFIType.void },
@@ -33,7 +40,10 @@ function loadLib(path: string) {
 }
 
 function resolveLib(opts?: NativeOptions): string {
-	const p = opts?.libPath ?? process.env.YAMPDF_NATIVE ?? DEFAULT_LIB;
+	const candidates = [join(packageRoot, 'libyampdf.so')];
+	if (slimRoot) candidates.push(join(slimRoot, 'libyampdf.so'), join(slimRoot, 'core/target/release/libyampdf.so'));
+	const p = opts?.libPath ?? process.env.YAMPDF_NATIVE
+		?? candidates.find((candidate) => existsSync(candidate)) ?? candidates[0]!;
 	if (!existsSync(p)) {
 		throw new YamPdfBindingError({
 			code: 'ENGINE_UNAVAILABLE', operation: 'render',
@@ -51,6 +61,7 @@ function lib(opts?: NativeOptions): NativeLib {
 
 /** Native core version (static string from the library). */
 export function nativeVersion(opts?: NativeOptions): string {
+	ffi();
 	return String(lib(opts).symbols.yampdf_version());
 }
 
@@ -61,6 +72,7 @@ export function renderNative(
 	job: { html?: string; htmlFile?: string; baseDir?: string; styles?: { type: 'css'; content?: string; file?: string }[]; size?: string | [string, string]; js?: boolean; network?: boolean; waitForNetwork?: boolean },
 	opts?: NativeOptions,
 ): Buffer {
+	const { ptr, read, CString } = ffi();
 	const l = lib(opts);
 	const neutral = { ...job, contractVersion: 0, operation: 'render' };
 	const jobBuf = Buffer.from(JSON.stringify(neutral) + '\0');

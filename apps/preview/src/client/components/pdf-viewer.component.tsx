@@ -28,8 +28,8 @@ export function PdfViewerComponent() {
 							<span className="vsep" aria-hidden="true" />
 							<button id="measurementRailToggle" className="icon-btn measurement-rail-toggle" type="button" data-i18n-title="measurements" data-i18n-aria-label="measurements" title="Measurements" aria-label="Measurements" aria-controls="measurementRail" aria-expanded="false" onClick={(event) => toggleMeasurementRail(event.currentTarget)}><span className="button-icon" data-ui-icon="eye" /></button>
 							<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
-							<a id="openPdf" className="icon-btn disabled" href="/api/pdf" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
-							<a id="downloadPdf" className="icon-btn disabled" href="/api/pdf?download=1" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
+							<a id="openPdf" className="icon-btn disabled" aria-disabled="true" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
+							<a id="downloadPdf" className="icon-btn disabled" aria-disabled="true" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
 						</div>
 					</div>
 					<div id="viewer" className="frame-wrap result-viewer__surface" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
