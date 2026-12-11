@@ -2,7 +2,7 @@
 id: x-543b2853
 title: "Use culinary photographs in the menu and recipe templates"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ The current two primary images are separate crops of a picture of a golf ball an
 - global_gate: none
 
 ### S1 — Embed distinct attributed WebP photographs in the two existing archive slots
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/templates/menu.template.json`, `apps/preview/templates/recipe.template.json`, `apps/preview/public/template-assets/provenance.json`, `apps/preview/public/template-assets/README.md`
 - **Gate**: e2e
 - **Decisions**: Keep the existing 720×480 and 48 KiB archive limits. Store complete attribution and input and output checksums in the provenance ledger. Put readable creator and license text in the standalone exported documents. Reuse the canonical media archive serializer and the same aliases, with no downloaded image URL in renderable templates.
