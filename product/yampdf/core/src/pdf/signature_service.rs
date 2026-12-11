@@ -55,7 +55,14 @@ impl<'a> DetachedPdfSignature<'a> {
         let [Ok(first), Ok(first_len), Ok(second), Ok(second_len)] = positions else {
             return Err(invalid("Signature must declare a four-integer ByteRange"));
         };
-        Self::from_token(pdf, [first, first_len, second, second_len], token, contents)
+        let extracted = Self::from_token(pdf, [first, first_len, second, second_len], token, contents)?;
+        let revision = &pdf[..extracted.signed_revision_len];
+        let last = revision.iter().rposition(|&byte| !pdf_space(byte))
+            .ok_or_else(|| invalid("Signed revision is empty"))?;
+        if !revision[..=last].ends_with(b"%%EOF") {
+            return Err(invalid("Signature ByteRange does not end at a PDF revision boundary"));
+        }
+        Ok(extracted)
     }
 
     /// `contents_token` identifies the location of the parsed signature's own
