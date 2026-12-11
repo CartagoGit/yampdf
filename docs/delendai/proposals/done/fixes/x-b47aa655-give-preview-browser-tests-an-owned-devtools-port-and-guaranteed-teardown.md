@@ -2,7 +2,7 @@
 id: x-b47aa655
 title: "Give Preview browser tests an owned DevTools port and guaranteed teardown"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -29,7 +29,7 @@ On the exact corrected v0.10.0 commit cba174df, GitHub push run 48717200842 spen
 - global_gate: none
 
 ### S1 — Share target discovery and clean up failed browser startup
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/devtools-target.helper.ts`
 - **Gate**: e2e
 - **Decisions**: Use Chrome's existing port-zero profile mechanism with one shared bounded target discovery helper. Give the primary browser harness ownership from spawn through teardown, and capture only bounded local startup diagnostics. Prove cleanup on timeout with a separate local redirect fixture.
