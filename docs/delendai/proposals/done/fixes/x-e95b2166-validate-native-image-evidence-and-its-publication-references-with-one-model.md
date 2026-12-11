@@ -2,7 +2,7 @@
 id: x-e95b2166
 title: "Validate native image evidence and its publication references with one model"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ Latest audit Y12 identified shallow shape checks. The native worker metadata and
 - global_gate: none
 
 ### S1 — Reuse one native placement model and verify fields and publication ownership
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:libs/native/image-evidence.model.ts`, `tools/scripts/rust/native.helper.ts`, `apps/preview/src/domain/image-evidence.model.ts`, `new:apps/preview/tests/image-evidence-shape.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one TypeScript model for the native placement shape and validation. Browser-published fields extend the native evidence, check publication and ordinal identity, and match the exact referenced descriptor before freezing. Keep worker frame byte caps and preserve the typed metadata limit variant. Legacy native names are re-exported for existing callers.
