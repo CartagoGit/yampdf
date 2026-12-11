@@ -124,15 +124,22 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
 		}
 	};
+	const samplePaths = ['first\u2028draft.pdf', 'second\ufeff"é.pdf'];
+	const stageExampleInputs = (consumer: string): void => {
+		mkdirSync(consumer);
+		for (const [index, fixture] of ['first.pdf', 'second.pdf'].entries()) {
+			writeFileSync(join(consumer, samplePaths[index]!), readFileSync(join(inputDir, fixture)));
+		}
+	};
 	if (components.go) {
 		docker(join(packageRoot, 'bindings/go'), ['go', 'test', '-count=1', './...']);
 		check(true, 'extracted Go SDK renders, merges and inspects with the offline worker');
 		const consumer = join(tmp, 'go-generated-merge-example');
-		mkdirSync(consumer);
-		writeFileSync(join(consumer, 'first.pdf'), readFileSync(join(inputDir, 'first.pdf')));
-		writeFileSync(join(consumer, 'second.pdf'), readFileSync(join(inputDir, 'second.pdf')));
-		writeFileSync(join(consumer, 'main.go'), buildMergeBytesExample('go').source);
-		const module = 'github.com/CartagoGit/yampdf/product/yampdf/bindings/go';
+		stageExampleInputs(consumer);
+		writeFileSync(join(consumer, 'main.go'), buildMergeBytesExample('go', samplePaths).source);
+		const manifest = readFileSync(join(packageRoot, 'bindings/go/go.mod'), 'utf8');
+		const module = /^module\s+(\S+)$/mu.exec(manifest)?.[1];
+		if (!module) throw new Error('Extracted Go module has no declared import path');
 		writeFileSync(join(consumer, 'go.mod'), `module yampdf-merge-example\n\ngo 1.26\n\nrequire ${module} v0.0.0\n\nreplace ${module} => ${join(packageRoot, 'bindings/go')}\n`);
 		docker(consumer, ['go', 'run', '.']);
 		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'generated Go MergeBytes example merges the extracted archive PDFs in order without an engine');
@@ -153,10 +160,8 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		docker(consumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);
 		check(true, 'externally installed NuGet SDK renders, merges and inspects with the offline worker');
 		const generatedConsumer = join(tmp, 'nuget-generated-merge-example');
-		mkdirSync(generatedConsumer);
-		writeFileSync(join(generatedConsumer, 'first.pdf'), readFileSync(join(inputDir, 'first.pdf')));
-		writeFileSync(join(generatedConsumer, 'second.pdf'), readFileSync(join(inputDir, 'second.pdf')));
-		writeFileSync(join(generatedConsumer, 'Program.cs'), buildMergeBytesExample('dotnet').source);
+		stageExampleInputs(generatedConsumer);
+		writeFileSync(join(generatedConsumer, 'Program.cs'), buildMergeBytesExample('dotnet', samplePaths).source);
 		writeFileSync(join(generatedConsumer, 'Consumer.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="YamPdf" Version="${components.dotnet.version}" /></ItemGroup></Project>`);
 		docker(generatedConsumer, ['dotnet', 'restore', 'Consumer.csproj', '--source', packages, '--packages', join(tmp, 'installed-nuget'), version]);
 		docker(generatedConsumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);

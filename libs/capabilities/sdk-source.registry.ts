@@ -91,10 +91,13 @@ export const SDK_SOURCE_REGISTRY = sdkSourceRegistry;
 const MAX_MERGE_INPUTS = jobSchema.properties.inputsBase64.maxItems;
 
 function quotedPaths(paths: readonly string[]): string {
-	if (paths.length === 0 || paths.length > MAX_MERGE_INPUTS || paths.some((path) => typeof path !== 'string' || path.length === 0 || path.includes('\0'))) {
-		throw new Error(`MergeBytes examples need 1 to ${MAX_MERGE_INPUTS} non-empty PDF paths`);
+	if (paths.length === 0 || paths.length > MAX_MERGE_INPUTS
+		|| paths.some((path) => typeof path !== 'string' || path.length === 0 || /[\0\uD800-\uDFFF]/u.test(path))) {
+		throw new Error(`MergeBytes examples need 1 to ${MAX_MERGE_INPUTS} valid Unicode PDF paths`);
 	}
-	return paths.map((path) => JSON.stringify(path)).join(', ');
+	// Regular C# literals forbid Unicode line separators, and Go source may reject a bare BOM.
+	return paths.map((path) => JSON.stringify(path).replace(/[\u0085\u2028\u2029\uFEFF]/gu, (character) =>
+		`\\u${character.charCodeAt(0).toString(16).padStart(4, '0')}`)).join(', ');
 }
 
 /** Generate worker-backed MergeBytes samples for SDKs that are not Preview projection runtimes. */
@@ -105,7 +108,7 @@ export function buildMergeBytesExample(language: SdkMergeBytesLanguage, inputPat
 	const paths = quotedPaths(inputPaths);
 	const source = language === 'go'
 		? `package main\n\nimport (\n\t"context"\n\t"fmt"\n\t"os"\n\tyampdf ${JSON.stringify(metadata.packageRef)}\n)\n\nfunc main() {\n\tclient, err := yampdf.New(yampdf.Config{})\n\tif err != nil { panic(err) }\n\tpaths := []string{${paths}}\n\tinputs := make([][]byte, 0, len(paths))\n\tfor _, path := range paths {\n\t\tpdf, readErr := os.ReadFile(path)\n\t\tif readErr != nil { panic(readErr) }\n\t\tinputs = append(inputs, pdf)\n\t}\n\tmerged, err := client.${method}(context.Background(), inputs)\n\tif err != nil { panic(err) }\n\tif err := os.WriteFile("merged.pdf", merged, 0o600); err != nil { panic(fmt.Errorf("write merged.pdf: %w", err)) }\n}\n`
-		: `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Threading.Tasks;\nusing YamPdf;\n\nvar client = new YamPdfClient();\nvar paths = new[] { ${paths} };\nvar inputs = new List<ReadOnlyMemory<byte>>();\nforeach (var path in paths)\n{\n    inputs.Add(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path)));\n}\nvar merged = await client.${method}(inputs);\nawait File.WriteAllBytesAsync("merged.pdf", merged.ToArray());\n`;
+		: `using System;\nusing System.Collections.Generic;\nusing System.IO;\nusing System.Threading.Tasks;\nusing ${metadata.packageRef};\n\nvar client = new YamPdfClient();\nvar paths = new[] { ${paths} };\nvar inputs = new List<ReadOnlyMemory<byte>>();\nforeach (var path in paths)\n{\n    inputs.Add(new ReadOnlyMemory<byte>(await File.ReadAllBytesAsync(path)));\n}\nvar merged = await client.${method}(inputs);\nawait File.WriteAllBytesAsync("merged.pdf", merged.ToArray());\n`;
 	return { language, entrypoint: metadata.entrypoint, setup: [...metadata.setup], source };
 }
 

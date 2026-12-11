@@ -114,6 +114,11 @@ describe('truthful SDK source registry', () => {
 		expect(dotnet.source).toContain('File.ReadAllBytesAsync(path)');
 		expect(dotnet.source).toContain('File.WriteAllBytesAsync("merged.pdf", merged.ToArray())');
 		expect(dotnet.source).not.toContain('chrom');
+		const unicodePath = 'café\u0085draft\u2028page\u2029appendix\ufeff.pdf';
+		const portableLiteral = '"café\\u0085draft\\u2028page\\u2029appendix\\ufeff.pdf"';
+		expect(buildMergeBytesExample('go', [unicodePath]).source).toContain(portableLiteral);
+		expect(buildMergeBytesExample('dotnet', [unicodePath]).source).toContain(portableLiteral);
+		expect(() => buildMergeBytesExample('go', ['broken\ud800.pdf'])).toThrow(/valid Unicode/);
 		expect(() => buildMergeBytesExample('go', [])).toThrow(/1 to 64/);
 		expect(() => buildMergeBytesExample('dotnet', Array.from({ length: 65 }, (_, index) => `${index}.pdf`))).toThrow(/1 to 64/);
 	});
