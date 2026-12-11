@@ -37,6 +37,7 @@ Independent native-browser QA at the current Preview showed the generic panel ac
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies all tab bounds stay visible, the operation label has usable space at 390px in both locales, and previous non-overlap contracts remain intact at 1280 and 1440 pixels."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @8c2b40e
 
 ## acceptance
 
