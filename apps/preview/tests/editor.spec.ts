@@ -47,6 +47,12 @@ describe('Preact application ownership', () => {
 	test('repeat/projection commands reuse publication identity without a second PDF byte digest', () => {
 		expect(previewCommand).not.toContain('crypto.subtle.digest');
 		expect(previewCommand).not.toMatch(/pdfSha256\s*\(/);
+		const bootstrap = previewCommand.slice(
+			previewCommand.indexOf('async bootstrapFinalSession('),
+			previewCommand.indexOf('async serverProjectionPayload('),
+		);
+		expect(bootstrap).toContain('await pdfBytesSha256(pdf) !== generation.pdfSha256');
+		expect(previewCommand.match(/pdfBytesSha256\(/g)).toHaveLength(1);
 		expect(previewCommand).toContain('this.samePdfBytes(committedPdf, pdf)');
 		expect(previewCommand).toContain('generation.generationRevision !== committed.revision');
 		expect(previewCommand).toContain('session.generation?.publicationId !== generation.publicationId');
