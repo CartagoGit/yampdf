@@ -2,7 +2,7 @@
 id: x-3a731da8
 title: "Keep the TypeScript caller responsive during data-driven repeat"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -30,7 +30,7 @@ Host callbacks are awaited sequentially today, but the final synchronous renderB
 - global_gate: none
 
 ### S1 — Reuse the worker framing with a bounded asynchronous exchange
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/test/async-repeat.spec.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`
 - **Gate**: e2e
 - **Decisions**: Share command resolution, the wire representation and frame parsing. Use an owned on-demand child with output and time limits. Await each template in input order, then await the asynchronous renderBatch exchange.
