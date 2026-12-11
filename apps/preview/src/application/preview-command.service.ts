@@ -24,6 +24,7 @@ import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, to
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
+import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
 export interface PreviewCommandDependencies {
 	readonly documentState: DocumentStateStore;
@@ -42,7 +43,7 @@ export interface PreviewCommandDependencies {
 	readonly pdfViewer: PdfViewerController;
 	readonly renderSummary: () => void;
 	readonly markMeasurementsPrevious: () => void;
-	readonly publishMeasurements: (info: PdfSessionInfo) => void;
+	readonly publishMeasurements: (info: PdfSessionInfo, imageEvidence: PublishedImageEvidence | null) => void;
 	readonly friendlyError: (error: unknown) => string;
 	readonly health: () => Promise<void>;
 }
@@ -73,6 +74,7 @@ interface CommittedStagedPdf {
 	readonly info: PdfSessionInfo;
 	readonly job: Record<string, unknown>;
 	readonly generation: SessionGeneration;
+	readonly imageEvidence: PublishedImageEvidence | null;
 }
 
 type RepeatDocument = ProjectionDocument;
@@ -171,7 +173,7 @@ export class PreviewCommandService {
 				finalJob = response.job;
 				finalInfo = response.info ?? null;
 			} else {
-				const response = await fetch('/api/render?staged=1', {
+				const response = await fetch('/api/render?staged=1&imageEvidence=1', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
 					body: JSON.stringify({
@@ -244,9 +246,11 @@ export class PreviewCommandService {
 				}
 			}
 			this.finalReady = true;
+			const imageEvidence = imageEvidenceForPublication(committed.imageEvidence, committed.generation.publicationId);
 			const publication = this.dependencies.documentState.publishFinal(token, {
 				neutralJob: committed.job,
 				selectedStyleSource: committed.generation.selectedStyleSource ?? null,
+				imageEvidence,
 				generation: {
 					byteLength: committed.generation.byteLength,
 					humanByteLength: formatByteSize(committed.generation.byteLength),
@@ -267,7 +271,7 @@ export class PreviewCommandService {
 				'ok',
 				` (${publication.generation.humanByteLength} · ${formatRenderDuration(publication.generation.renderDurationMs)})`,
 			);
-			this.dependencies.publishMeasurements(committed.info);
+			this.dependencies.publishMeasurements(committed.info, imageEvidence);
 			this.dependencies.renderSummary();
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return;
@@ -333,6 +337,7 @@ export class PreviewCommandService {
 				sourceKind?: 'render' | 'merge' | null;
 				job?: Record<string, unknown> | null;
 				generation?: SessionGeneration | null;
+				imageEvidence?: unknown;
 			};
 			if (!session.hasPdf || !session.info || !session.generation) {
 				if (!mergeOnly) this.dependencies.scheduleLivePreview();
@@ -355,11 +360,13 @@ export class PreviewCommandService {
 				|| await pdfBytesSha256(pdf) !== generation.pdfSha256) return false;
 			const confirmedResponse = await fetch('/api/session', request);
 			if (!confirmedResponse.ok) return false;
-			const confirmed = await confirmedResponse.json() as { revision: number; generation?: SessionGeneration | null };
+			const confirmed = await confirmedResponse.json() as { revision: number; generation?: SessionGeneration | null; imageEvidence?: unknown };
+			const imageEvidence = imageEvidenceForPublication(session.imageEvidence, generation.publicationId);
 			if (confirmed.revision !== session.revision
 				|| confirmed.generation?.publicationId !== generation.publicationId
 				|| confirmed.generation?.pdfSha256 !== generation.pdfSha256
 				|| JSON.stringify(confirmed.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+				|| JSON.stringify(imageEvidence) !== JSON.stringify(imageEvidenceForPublication(confirmed.imageEvidence, generation.publicationId))
 				|| !isCurrent()) return false;
 			if (merged) {
 				const viewer = await this.prepareFinalViewer({ pdf, info: session.info, publicationId: generation.publicationId }, isCurrent);
@@ -372,7 +379,7 @@ export class PreviewCommandService {
 			this.finalReady = true;
 			this.displayedRevision = session.revision;
 			this.displayedMerge = merged;
-			this.dependencies.publishMeasurements(session.info);
+			this.dependencies.publishMeasurements(session.info, imageEvidence);
 			this.dependencies.pdfViewer.setFinalPdf(pdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			if (!merged) await this.dependencies.pdfViewer.render();
@@ -387,11 +394,13 @@ export class PreviewCommandService {
 					info: session.info,
 					job: session.job,
 					generation: session.generation,
+					imageEvidence,
 				}, publicationIdentity);
 				const restoreToken = this.dependencies.documentState.capture();
 				this.dependencies.documentState.publishFinal(restoreToken, {
 					neutralJob: session.job,
 					selectedStyleSource: session.generation.selectedStyleSource ?? null,
+					imageEvidence,
 					generation: {
 						byteLength: session.generation.byteLength,
 						humanByteLength: formatByteSize(session.generation.byteLength),
@@ -624,6 +633,7 @@ export class PreviewCommandService {
 			info?: PdfSessionInfo;
 			job?: Record<string, unknown>;
 			generation?: SessionGeneration;
+			imageEvidence?: PublishedImageEvidence | null;
 		};
 		if (!response.ok || !result.ok || typeof result.revision !== 'number' || !result.info || !result.job || !result.generation) {
 			throw new Error(result.message ?? result.code ?? 'Cannot commit the staged PDF');
@@ -633,6 +643,7 @@ export class PreviewCommandService {
 			info: result.info,
 			job: result.job,
 			generation: result.generation,
+			imageEvidence: imageEvidenceForPublication(result.imageEvidence, result.generation.publicationId),
 		};
 	}
 
@@ -655,7 +666,7 @@ export class PreviewCommandService {
 		]);
 		if (!sessionResponse.ok || !pdfResponse.ok) return null;
 		const [session, committedPdf] = await Promise.all([
-			sessionResponse.json() as Promise<{ revision: number; info: PdfSessionInfo; generation: SessionGeneration }>,
+			sessionResponse.json() as Promise<{ revision: number; info: PdfSessionInfo; generation: SessionGeneration; imageEvidence?: unknown }>,
 			pdfResponse.arrayBuffer(),
 		]);
 		if (session.revision !== committed.revision
@@ -665,6 +676,7 @@ export class PreviewCommandService {
 			|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
 			|| session.generation?.generationRevision !== committed.revision
 			|| JSON.stringify(session.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
+			|| JSON.stringify(imageEvidenceForPublication(session.imageEvidence, generation.publicationId)) !== JSON.stringify(committed.imageEvidence)
 			|| session.info?.pages !== committed.info.pages
 			|| !this.samePdfBytes(committedPdf, pdf)) return null;
 		return committedPdf;

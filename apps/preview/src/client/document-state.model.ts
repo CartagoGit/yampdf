@@ -1,5 +1,6 @@
 import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
+import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
 export type { GenerationMetadata } from './document-metrics.ui.ts';
 
@@ -38,6 +39,7 @@ export interface DocumentStateToken {
 export interface FinalDocumentPublication {
 	readonly neutralJob: unknown;
 	readonly selectedStyleSource: { readonly language: DocumentStyleType; readonly content: string } | null;
+	readonly imageEvidence?: PublishedImageEvidence | null;
 	readonly generation: GenerationMetadata;
 }
 
@@ -52,6 +54,11 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		fingerprint: snapshot.fingerprint,
 		neutralJob: structuredClone(snapshot.neutralJob),
 		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
+		...(snapshot.imageEvidence === undefined ? {} : {
+			imageEvidence: snapshot.imageEvidence?.publicationId
+				? imageEvidenceForPublication(snapshot.imageEvidence, snapshot.imageEvidence.publicationId)
+				: null,
+		}),
 		generation: Object.freeze({ ...snapshot.generation }),
 	});
 }
