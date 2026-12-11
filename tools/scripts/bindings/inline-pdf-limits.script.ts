@@ -46,9 +46,22 @@ const workerSettings = [
 	['fileMergeTransportGraceMs', 'FileMergeTransportGraceMs', fileMergeSettings[1][1]],
 ] as const;
 
+const javaSettings = [
+	['CONTRACT_VERSION', contractVersion],
+	['MAX_INPUTS', maxInputs],
+	['MAX_PDF_BYTES', maxPdfBytes],
+	['MAX_AGGREGATE_BYTES', maxAggregateBytes],
+	['MAX_REQUEST_BYTES', maxRequestBytes],
+] as const;
+
 const goNameWidth = Math.max(...workerSettings.map(([name]) => name.length));
 const source = 'Generated from the neutral job schema by inline-pdf-limits.script.ts.';
 const outputs: Array<readonly [string, string]> = [
+	[join(root, 'product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java'),
+		`// ${source} DO NOT EDIT.\npackage io.yampdf;\n\n`
+		+ 'final class InlinePdfLimitsConstant\n{\n'
+		+ javaSettings.map(([name, value]) => `    static final int ${name} = ${value};\n`).join('')
+		+ '    private InlinePdfLimitsConstant() {}\n}\n'],
 	[join(product.bindings.python, 'src/yampdf/inline_pdf_limits_constant.py'),
 		`"""Necessity: standalone Python SDK limits. ${source}"""\n\n`
 		+ [...settings, ...fileMergeSettings, ...signatureSettings].map(([key, value]) => `${key} = ${value}\n`).join('')],
