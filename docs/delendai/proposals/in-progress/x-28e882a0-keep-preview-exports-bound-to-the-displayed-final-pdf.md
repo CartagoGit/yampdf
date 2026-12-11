@@ -2,7 +2,7 @@
 id: x-28e882a0
 title: "Keep Preview exports bound to the displayed final PDF"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
