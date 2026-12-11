@@ -1,5 +1,6 @@
 import type { StyleLanguage } from './examples.ui.ts';
 import { formatHtml, formatStyle } from './format.ui.ts';
+import { projectionCallbackContract } from '../domain/projection-callback.contract.ts';
 
 export interface SourceDiagnostic {
 	message: string;
@@ -122,7 +123,9 @@ export function validateJsonArraySource(source: string): SourceDiagnostic | null
 
 export function validateBrowserProjectionSource(source: string): SourceDiagnostic | null {
 	try {
-		new Function('item', 'index', 'asset', 'base', source);
+		const callback = projectionCallbackContract('browser-js');
+		if (!callback) return { message: 'This runtime has no projection callback' };
+		new Function(...callback.argumentNames, source);
 		return null;
 	} catch (error) {
 		return sourceDiagnosticFromError(source, error);

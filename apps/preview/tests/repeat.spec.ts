@@ -78,8 +78,9 @@ describe('repeat panel wiring', () => {
 		expect(previewCommand).toContain('repeat: { count: state.repeatCount }');
 		expect(previewCommand).toContain('resolveBrowserProjection(runtime');
 		expect(previewCommand).toContain('resolveJobOnlyProjection({');
-		expect(previewCommand).not.toContain("new Function('item', 'index', 'asset', 'base', repeatTemplateTa.value)");
-		expect(projectionAdapter).toContain("new Function('item', 'index', 'asset', 'base'");
+		expect(previewCommand).not.toContain('new Function(');
+		expect(projectionAdapter).toContain('projectionCallbackContract(runtime)');
+		expect(projectionAdapter).toContain('new Function(...callback.argumentNames, options.code)');
 		expect(previewCommand).toContain('resolveMediaReferences(validation.data, this.dependencies.dataFeature.mediaAssets)');
 		expect(projectionAdapter).toContain('pageSizeForItem(baseSize, item, index)');
 		expect(previewCommand).toContain("operation: 'renderBatch'");

@@ -3,6 +3,8 @@
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
+import { authoringFields, projectionSuggestions } from '../client/authoring-assistance.service.ts';
+import { bindCapabilityCompletion } from '../client/capability-completion.ui.ts';
 import { formatHtml, formatStyle } from '../client/format.ui.ts';
 import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
@@ -27,6 +29,7 @@ import {
 	validateServerProjection,
 } from '../client/projection-adapter.ui.ts';
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
+import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
 import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
@@ -87,6 +90,7 @@ const operationType = $<HTMLSelectElement>('operationType');
 const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
+let imageOptimizationOperationIds: readonly string[] = [];
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -191,14 +195,32 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	const operation = installedCapabilityCatalog.operations.find((candidate) => candidate.id === operationId);
 	if (!operation) return;
 	operationType.value = operation.id;
+	imageOptimization.setSupported(operation.available !== false && imageOptimizationOperationIds.includes(operation.id));
 	const capabilitySummary = operationFieldText(operation);
 	operationCapabilitySummary.textContent = capabilitySummary;
 	operationType.title = capabilitySummary;
+	const fields = authoringFields(operation);
+	const reference = $<HTMLDetailsElement>('operationInputReference');
+	reference.hidden = fields.length === 0;
+	if (reference.hidden) reference.open = false;
+	$<HTMLElement>('operationInputFields').replaceChildren(...fields.map((field) => {
+		const row = document.createElement('div');
+		const name = document.createElement('dt');
+		const details = document.createElement('dd');
+		name.textContent = field.name;
+		const description = field.alternatives?.join(' / ') ?? '';
+		const defaultValue = Object.hasOwn(field, 'defaultValue') ? `${t('operationDefault', lang)} ${JSON.stringify(field.defaultValue)}` : '';
+		details.textContent = [field.types.join(' / '), description, defaultValue].filter(Boolean).join(' · ');
+		row.append(name, details);
+		return row;
+	}));
 	document.documentElement.dataset.selectedOperation = operation.id;
 	if (persist) localStorage.setItem('yampdf-operation', operation.id);
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
 		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
 	}
+	if (typeof dataFeature !== 'undefined') dataFeature.fillDataPresets();
+	templateFeature?.syncOperationWorkspace();
 }
 
 function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
@@ -287,6 +309,7 @@ async function installPreviewCapabilities(): Promise<void> {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
 		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
@@ -726,6 +749,7 @@ const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
 let dataFeature: DataFeatureService;
 const imageOptimization = bindImageOptimizationControl($<HTMLFieldSetElement>('imageOptimization'), markPreviewDirty);
+imageOptimization.setSupported(false);
 
 function documentStatePatch(): DocumentStatePatch {
 	const resolvedSize = sizeValue();
@@ -745,7 +769,7 @@ function documentStatePatch(): DocumentStatePatch {
 		projection: repeatTemplateTa.value,
 		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
 		templateId: examplesSel.value || null,
-		dataPresetId: repeatPresetSel.value !== 'custom' ? repeatPresetSel.value : null,
+		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
 		mediaArchive: dataFeature?.mediaArchive ?? '',
 		...repeat,
 		livePreview: livePreview.checked,
@@ -763,6 +787,11 @@ dataFeature = new DataFeatureService({
 	scheduleProjectionValidation,
 	markPreviewDirty,
 	setStatus,
+	// The Data workspace prepares repeat content while composing a regular render.
+	selectedOperation: () => {
+		const selected = operationType.value === 'render' ? 'repeat' : operationType.value;
+		return installedCapabilityCatalog?.operations.find(({ id }) => id === selected) ?? null;
+	},
 	downloadSource,
 });
 const summaryFeature = new SummaryFeatureService({
@@ -826,6 +855,9 @@ const templateFeature = new TemplateFeatureService({
 	setExpectedPublicationIdentity,
 	renderFinalDocument: () => previewCommand.renderFinalDocument(),
 	setStatus,
+	selectedOperation: () => installedCapabilityCatalog?.operations.find(({ id }) => id === operationType.value) ?? null,
+	compiledCatalog: () => installedCapabilityCatalog,
+	openMergeDialog: () => document.querySelector<HTMLButtonElement>('#pdfMergeMount .pdf-merge__trigger')?.click(),
 });
 
 function currentDataProjectionEnabled(): boolean {
@@ -970,8 +1002,12 @@ repeatEnabledInput.addEventListener('change', () => {
 for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
-repeatDataTa.addEventListener('input', () => scheduleProjectionValidation());
+repeatDataTa.addEventListener('input', () => {
+	dataFeature.markActualDataCustom();
+	scheduleProjectionValidation();
+});
 repeatTemplateTa.addEventListener('input', () => {
+	dataFeature.markActualDataCustom();
 	clearProjectionConsent();
 	scheduleProjectionValidation();
 });
@@ -1015,7 +1051,7 @@ function hotReloadSnapshot(): void {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 		repeatCount: repeatCountInput.value,
-		repeatPreset: repeatPresetSel.value,
+		repeatPreset: dataFeature.selectedRepeatPresetId() ?? 'custom',
 		data: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		sdkLanguage: sdkLangSel.value,
@@ -1045,7 +1081,7 @@ function restoreHotReloadSnapshot(): boolean {
 			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
 		}
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
-		if (typeof snapshot.repeatPreset === 'string') repeatPresetSel.value = snapshot.repeatPreset;
+		if (typeof snapshot.repeatPreset === 'string') dataFeature.restoreRepeatPresetSelection(snapshot.repeatPreset);
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
 		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
 		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;
@@ -1192,6 +1228,28 @@ void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 await installPreviewCapabilities();
+for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
+	const runtimeOptions = $<HTMLElement>(id);
+	const updateVisibility = () => {
+		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+		runtimeOptions.hidden = !installedCapabilityCatalog || runtime === 'c-job';
+	};
+	bindCapabilityCompletion({
+		editor,
+		trigger: $<HTMLButtonElement>(`${id}Trigger`),
+		list: $<HTMLElement>(`${id}List`),
+		listLabel: t('callbackSuggestions', lang),
+		getSnapshot: () => {
+			const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+			return {
+				revision: `${runtime}:${lang}`,
+				items: installedCapabilityCatalog ? projectionSuggestions(runtime, editor.value, lang) : [],
+			};
+		},
+	});
+	sdkLangSel.addEventListener('change', updateVisibility);
+	updateVisibility();
+}
 summaryFeature.languageSelect.value = sdkLangSel.value;
 summaryFeature.modeSelect.value = 'files';
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {
