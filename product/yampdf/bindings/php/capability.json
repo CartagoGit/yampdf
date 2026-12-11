@@ -24,6 +24,7 @@
     "merge": "merge",
     "mergeFiles": "mergeFiles",
     "split": "split",
+    "arrangePages": "arrangePages",
     "inspect": "inspect",
     "verifySignatures": "verifySignatures",
     "signPdf": "signPdf",

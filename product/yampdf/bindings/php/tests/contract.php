@@ -321,6 +321,34 @@ save($a5, $a5Path);
 $info = inspect($a5Path, $client);
 check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
 
+$arrangeSource = renderBatch([
+    ['html' => '<main>A</main>', 'size' => ['100mm', '60mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:100mm 60mm;margin:0}']]],
+    ['html' => '<main>B</main>', 'size' => ['70mm', '120mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:70mm 120mm;margin:0}']]],
+    ['html' => '<main>C</main>', 'size' => ['150mm', '80mm'], 'styles' => [['type' => 'css', 'content' => '@page{size:150mm 80mm;margin:0}']]],
+], $client);
+$arrangeSourcePath = $dir . '/arrange-source.pdf';
+$arrangeOutputPath = $dir . '/arrange-output.pdf';
+file_put_contents($arrangeSourcePath, $arrangeSource);
+$arrangePlan = [
+    ['sourceIndex' => 0, 'from' => 1, 'to' => 3, 'parity' => 'odd', 'reverse' => true, 'rotation' => 90],
+    ['sourceIndex' => 1, 'from' => 1],
+];
+$arrangedPdf = arrangePages([$arrangeSourcePath, $labelPath], $arrangePlan, discardTaggedStructure: true, client: $client);
+save($arrangedPdf, $arrangeOutputPath, client: $client);
+$arrangedBoxes = inspect($arrangeOutputPath, $client)['boxesMm'];
+$expectedArrangeBoxes = [[80, 150], [60, 100], [100, 50]];
+check(count($arrangedBoxes) === count($expectedArrangeBoxes), 'arrangePages returns the shared ordered page count');
+foreach ($expectedArrangeBoxes as $index => [$width, $height]) {
+    check(abs($arrangedBoxes[$index]['w'] - $width) < 1 && abs($arrangedBoxes[$index]['h'] - $height) < 1,
+        "arrangePages page {$index} has shared ordered geometry and rotation");
+}
+try {
+    arrangePages([$arrangeSourcePath], [['sourceIndex' => 0, 'from' => 99]], client: $client);
+    check(false, 'arrangePages rejects invalid source range');
+} catch (YamPdfException $e) {
+    check($e->errorCode === 'INVALID_INPUT' && $e->operation === 'arrangePages', 'arrangePages preserves typed native input error');
+}
+
 $relativeDir = $dir . '/relative-path-consumer';
 mkdir($relativeDir);
 copy($labelPath, $relativeDir . '/input.pdf');

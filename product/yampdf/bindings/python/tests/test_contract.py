@@ -338,6 +338,31 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(yampdf.inspect(p1, **OPTS)["pages"], 1)
         self.assertEqual(yampdf.inspect(p2, **OPTS)["pages"], 2)
 
+    def test_arrange_pages_shared_geometry_rotation_and_native_error(self):
+        source = yampdf.render_batch([
+            {"html": "<main>A</main>", "size": ["100mm", "60mm"], "styles": [{"type": "css", "content": "@page{size:100mm 60mm;margin:0}"}]},
+            {"html": "<main>B</main>", "size": ["70mm", "120mm"], "styles": [{"type": "css", "content": "@page{size:70mm 120mm;margin:0}"}]},
+            {"html": "<main>C</main>", "size": ["150mm", "80mm"], "styles": [{"type": "css", "content": "@page{size:150mm 80mm;margin:0}"}]},
+        ], **OPTS)
+        source_path = str(Path(self.dir.name) / "arrange-source.pdf")
+        output_path = str(Path(self.dir.name) / "arrange-output.pdf")
+        Path(source_path).write_bytes(source)
+        plan: list[yampdf.PageSelection] = [
+            {"sourceIndex": 0, "from": 1, "to": 3, "parity": "odd", "reverse": True, "rotation": 90},
+            {"sourceIndex": 1, "from": 1},
+        ]
+        arranged = yampdf.arrange_pages([source_path, self.label_path], plan, discard_tagged_structure=True, **OPTS)
+        yampdf.save(arranged, output_path)
+        boxes = yampdf.inspect(output_path, **OPTS)["boxesMm"]
+        expected = [(80, 150), (60, 100), (100, 50)]
+        self.assertEqual(len(boxes), len(expected))
+        for box, (width, height) in zip(boxes, expected):
+            self.assertAlmostEqual(box["w"], width, delta=1)
+            self.assertAlmostEqual(box["h"], height, delta=1)
+        with self.assertRaises(yampdf.YamPdfError) as caught:
+            yampdf.arrange_pages([source_path], [{"sourceIndex": 0, "from": 99}], **OPTS)
+        self.assertEqual((caught.exception.code, caught.exception.operation), ("INVALID_INPUT", "arrangePages"))
+
     def test_relative_pdf_paths_use_the_callers_working_directory(self):
         consumer = Path(self.dir.name) / "relative-path-consumer"
         consumer.mkdir()

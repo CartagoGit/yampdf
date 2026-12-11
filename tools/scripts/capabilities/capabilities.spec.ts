@@ -48,7 +48,12 @@ test('the checked-in bindings compile to one deterministic catalog of projection
 	expect(first.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
 	expect(first.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
 	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('merge', 'merge');
+	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('arrangePages', 'arrangePages');
+	expect(first.operations.find((operation) => operation.id === 'arrangePages')?.supportedTransports).toEqual(['server']);
 	expect(first.languages.find((language) => language.id === 'python')?.operations).toHaveProperty('renderBatch', 'render_batch');
+	for (const id of ['web-ts', 'web-js']) {
+		expect(first.languages.find((language) => language.id === id)?.operations.arrangePages).toBeUndefined();
+	}
 });
 
 test('binding descriptor schema admits local-worker code examples without widening projection runtimes', () => {

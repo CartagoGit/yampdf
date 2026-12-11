@@ -143,6 +143,36 @@ export function split(pdfPath: string, ranges: string[], opts?: ClientOptions): 
 	return callSplit({ contractVersion: 0, operation: 'split', inputs: [pdfPath], ranges }, ranges.length, opts, '.');
 }
 
+/** One ordered, 1-based selection from a source in `arrangePages` inputs. */
+export interface PageSelection {
+	sourceIndex: number;
+	from: number;
+	to?: number;
+	parity?: 'all' | 'odd' | 'even';
+	reverse?: boolean;
+	rotation?: 0 | 90 | 180 | 270;
+}
+
+export interface PageArrangementOptions extends ClientOptions {
+	discardTaggedStructure?: boolean;
+}
+
+/** Select, reorder and rotate pages from local PDF files into one PDF. */
+export function arrangePages(
+	inputs: readonly string[],
+	selections: readonly PageSelection[],
+	opts: PageArrangementOptions = {},
+): Buffer {
+	const { discardTaggedStructure = false, ...client } = opts;
+	return callWorker([{
+		contractVersion: jobSchema.properties.contractVersion.const,
+		operation: 'arrangePages',
+		inputs,
+		selections,
+		discardTaggedStructure,
+	}], client, 1, '.')[0] as Buffer;
+}
+
 export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: ClientOptions): InspectResult {
