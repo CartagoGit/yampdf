@@ -66,6 +66,7 @@ export const STRINGS = {
 	templateOperationGroupLabel: { en: 'Capability group', es: 'Grupo de capacidad' },
 	templateOperationSourceLabel: { en: 'Capability source', es: 'Origen de capacidad' },
 	templateOperationInputsLabel: { en: 'Required inputs', es: 'Entradas requeridas' },
+	operationSdkExampleHint: { en: 'Put the example PDFs next to the script or replace their paths.', es: 'Coloca los PDF de ejemplo junto al script o sustituye sus rutas.' },
 	templateOpenMerge: { en: 'Open PDF merge', es: 'Abrir combinación de PDF' },
 	templateSourceJob: { en: 'PDF job', es: 'Tarea PDF' },
 	templateSourceTransport: { en: 'Transport', es: 'Transporte' },

@@ -11,7 +11,7 @@ Local document laboratory/inspector, not a universal IDE, not a framework interp
 Optional catalog of views and associated files explicitly defined by the user, no mandatory schema for the library. Save voluntary definitions/fixtures outside the cache if they are to be versioned. The cache is not a source store. Do not import data automatically, do not save results without permission except essential temporaries.
 
 ## SDK and projection source truth
-The preview's TypeScript/JavaScript/PHP/Python/C examples are generated from one resolved neutral YamPdf job. Inline and file modes are views of that job: `job.json` is identical in every file set, and the entrypoint only adapts it to the language's checked-in binding or ABI. The TypeScript/JavaScript client mode is a loopback HTTP consumer (`POST /api/render`) and must be labelled as such; YamPdf has no browser-native SDK.
+Preview generates TypeScript, JavaScript, PHP, Python and C examples from one resolved neutral YamPdf job. Inline mode embeds its input values. The exported file set separates HTML, styles and repeat data where applicable, and its entrypoint reconstructs the same job for the selected binding or C ABI. The TypeScript/JavaScript client mode is a loopback HTTP consumer (`POST /api/render`) and must be labelled as such; YamPdf has no browser-native SDK.
 
 Browser TS/JS projections run in the page. Server TS/JS/PHP/Python projections run only after an explicit user action, through the optional loopback preview endpoint, with bounded temporary processes and the real language binding. C is job-only. Until a server projection has run, the SDK panel cannot represent it as a newly resolved job.
 
@@ -21,6 +21,8 @@ or Lossy to select a JPEG quality from 1 to 100. Quality 100 still allows
 pixel changes. Preview includes the selected policy in the exact rendered job
 and in the Summary after a successful publication. Older templates without
 an image option open with the library default of Lossless.
+
+The PDF operation workspace keeps the current publication visible and offers copyable local SDK examples for supported operations. The language choices follow the compiled binding descriptors. The image optimization controls follow operation availability, mode defaults and quality limits in the neutral job schema. Switching workspaces preserves the selected image policy.
 
 ## Precision
 Authoritative view: the actually generated PDF, not approximate HTML. PDF.js candidate. Rulers computed from PDF boxes/rotation/scale/UserUnit; units mm/cm/pt/in. Zoom does not alter the document. 100 mm on the monitor is not required to physically measure 100 mm; the ruler and PDF geometry must correspond. Actual-size printing on suitable paper; the printer may modify scale. Internal element measurement only when reliable geometry and traceability are available, do not infer from computed CSS. Partial preview of a batch marked provisional. Regeneration with debounce/cancellation and engine version fixed during the session.

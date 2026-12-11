@@ -46,5 +46,9 @@ export function bindImageOptimizationControl(panel: HTMLFieldSetElement, onChang
 	});
 	percentage.addEventListener('blur', refresh);
 	refresh();
-	return { read, write };
+	function setSupported(supported: boolean): void {
+		panel.hidden = !supported;
+	}
+
+	return { read, write, setSupported };
 }

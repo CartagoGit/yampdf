@@ -22,7 +22,8 @@ import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, temp
 import { mediaArchivePreviewUrl, parseMediaArchive } from '../../client/media.ui.ts';
 import type { PageSize } from '../../client/page-size.ui.ts';
 import type { ImageOptimizationPolicy } from '../../client/image-optimization.model.ts';
-import type { CoreOperationCapability } from '../../../../../libs/capabilities/capability.model.ts';
+import type { CompiledCapabilityCatalog, CoreOperationCapability } from '../../../../../libs/capabilities/capability.model.ts';
+import { bindOperationSdkExample } from '../../client/operation-sdk-example.ui.ts';
 import { templateOperationWorkspaceState } from '../../client/template-operation.model.ts';
 import { migrateRepeatState, type DocumentStatePatch, type DocumentStateStore } from '../../client/document-state.model.ts';
 import type { DataFeatureService } from '../data/data-feature.service.ts';
@@ -51,6 +52,7 @@ export interface TemplateFeatureDependencies {
 	readonly renderFinalDocument: () => Promise<void>;
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
 	readonly selectedOperation: () => CoreOperationCapability | null;
+	readonly compiledCatalog: () => CompiledCapabilityCatalog | null;
 	readonly openMergeDialog: () => void;
 }
 
@@ -76,6 +78,7 @@ export class TemplateFeatureService {
 	private readonly openMergeButton: HTMLButtonElement;
 	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
 	private operationTemplateIds = new Set<string>();
+	private readonly operationExample: ReturnType<typeof bindOperationSdkExample>;
 	private readonly dirtyBadge: HTMLElement;
 	private readonly dialog: HTMLDialogElement;
 	private readonly name: HTMLInputElement;
@@ -137,6 +140,7 @@ export class TemplateFeatureService {
 		this.operationGroup = this.element('templateOperationGroup');
 		this.operationSource = this.element('templateOperationSource');
 		this.operationInputs = this.element('templateOperationInputs');
+		this.operationExample = bindOperationSdkExample(dependencies.language);
 		this.openMergeButton = this.element<HTMLButtonElement>('templateOpenMergeDialog');
 		this.dirtyBadge = this.element('templateDirtyBadge');
 		this.dialog = this.element('exampleDialog');
@@ -333,6 +337,7 @@ export class TemplateFeatureService {
 			this.operationInputs.textContent = '';
 		}
 		this.openMergeButton.hidden = !state.showMergeAction;
+		this.operationExample(this.dependencies.compiledCatalog(), usesTemplates ? null : operation?.id ?? null);
 		this.filterQuickItems();
 	}
 

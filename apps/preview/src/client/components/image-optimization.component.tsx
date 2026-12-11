@@ -1,17 +1,29 @@
 import {
+	DEFAULT_IMAGE_OPTIMIZATION,
 	IMAGE_QUALITY_MAX,
 	IMAGE_QUALITY_MIN,
+	IMAGE_OPTIMIZATION_MODES,
 	INITIAL_LOSSY_QUALITY,
 } from '../image-optimization.model.ts';
+import type { ImageOptimization } from '../../../../../product/yampdf/bindings/ts/src/index.ts';
+import type { StringKey } from '../i18n.ui.ts';
+
+const MODE_COPY: Record<ImageOptimization['mode'], { key: StringKey; en: string; es: string }> = {
+	none: { key: 'imageOptimizationNone', en: 'None', es: 'Ninguna' },
+	lossless: { key: 'imageOptimizationLossless', en: 'Lossless', es: 'Sin pérdida' },
+	lossy: { key: 'imageOptimizationLossy', en: 'Lossy', es: 'Con pérdida' },
+};
 
 export function ImageOptimizationComponent() {
 	return (
 		<fieldset id="imageOptimization" className="image-optimization">
 			<legend data-i18n="imageOptimizationLabel">Image optimization</legend>
 			<div className="segmented-control">
-				<label><input name="imageOptimizationMode" type="radio" value="none" /><span data-i18n="imageOptimizationNone">None</span></label>
-				<label><input name="imageOptimizationMode" type="radio" value="lossless" defaultChecked /><span data-i18n="imageOptimizationLossless">Lossless</span></label>
-				<label><input name="imageOptimizationMode" type="radio" value="lossy" /><span data-i18n="imageOptimizationLossy">Lossy</span></label>
+				{IMAGE_OPTIMIZATION_MODES.map((mode) => {
+					const label = MODE_COPY[mode];
+					if (!label) throw new Error(`Missing localized image optimization label for ${mode}`);
+					return <label key={mode}><input name="imageOptimizationMode" type="radio" value={mode} defaultChecked={DEFAULT_IMAGE_OPTIMIZATION.mode === mode} /><span data-i18n={label.key}>{label.en}</span></label>;
+				})}
 			</div>
 			<p id="imageOptimizationNoneHint" className="image-optimization__hint" data-i18n="imageOptimizationNoneHint" hidden>
 				Keep the renderer’s original PDF without an optimization pass.

@@ -1,4 +1,35 @@
 .template-library {
+	&__example {
+		display: grid;
+		animation: fade-in var(--speed) var(--motion-standard) both;
+		gap: var(--space-3);
+		padding: var(--space-3);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+		background: var(--panel-soft);
+		min-width: 0;
+	}
+	&__example-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: end;
+		gap: var(--space-3);
+		& h4, & p { margin: 0; }
+		& p { color: var(--muted); }
+		& label { display: grid; gap: var(--space-1); }
+	}
+	&__example-source {
+		margin: 0;
+		padding: var(--space-3);
+		max-height: 36vh;
+		overflow: auto;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-sm);
+		background: var(--code-bg);
+		color: var(--code-ink);
+		white-space: pre;
+	}
+
 	display: flex;
 	flex-direction: column;
 	gap: var(--space-3);
