@@ -845,14 +845,25 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 
 		checkpoint('template');
 		click('editorTabTemplates');
-		await wait(30);
 		const templateControl = byId('examples');
+		const templateToolbar = templateControl.closest('.editor-header-actions');
+		const templateGallery = byId('templateQuickList');
+		const readTemplateGallery = () => ({
+			items: [...templateGallery.querySelectorAll('button')],
+			images: [...templateGallery.querySelectorAll('img')],
+		});
+		await waitFor(() => {
+			const { items, images } = readTemplateGallery();
+			return items.length === 18 && images.length >= 12
+				&& images.every((image) => image.complete && image.naturalWidth > 0);
+		}, 5000, 'template-gallery-ready');
+		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
+			&& templateToolbar.getAnimations({ subtree: true }).every((animation) =>
+				animation.effect?.getTiming().iterations === Infinity || (!animation.pending && animation.playState !== 'running')),
+		5000, 'template-toolbar-settled');
+		const { items: templateGalleryItems, images: templateGalleryImages } = readTemplateGallery();
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
-		const templateGalleryItems = [...byId('templateQuickList').querySelectorAll('button')];
-		const templateGalleryImages = [...byId('templateQuickList').querySelectorAll('img')];
-		await waitFor(() => templateGalleryItems.length === 18 && templateGalleryImages.length >= 12
-			&& templateGalleryImages.every((image) => image.complete && image.naturalWidth > 0), 5000);
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
 		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
 		const templateGalleryRenderable = templateGalleryItems.every((button) => {
@@ -861,10 +872,14 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const copy = button.querySelector('.template-quick-copy').getBoundingClientRect();
 			return rect.width > 0 && rect.height >= 76 && preview.width >= 88 && copy.right <= rect.right + 0.5;
 		});
-		const templateLibraryVisible = !templateControl.hidden
-			&& templateControl.closest('.editor-header-actions')
-			&& templateGalleryRenderable
-			&& templateControlRect.right <= renderRect.left + 0.5;
+		const templateLibraryVisible = !templateControl.hidden && Boolean(templateToolbar)
+			&& templateGalleryRenderable && templateControlRect.right <= renderRect.left + 0.5;
+		const templateLibraryGeometry = {
+			controlRight: templateControlRect.right,
+			renderLeft: renderRect.left,
+			controlHidden: templateControl.hidden,
+			toolbarOwnsControl: Boolean(templateToolbar),
+		};
 		const templateFrameBefore = byId('render').getBoundingClientRect();
 		const templateSnapshot = {
 			data: byId('repeatData').value,
@@ -1511,6 +1526,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateGalleryUniqueVisuals,
 			templateGalleryRenderable,
 			templateLibraryVisible,
+			templateLibraryGeometry,
 			templateDirtyVisible,
 			templateDirtyNoShift,
 			templateModalComplete,
@@ -1775,7 +1791,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
 					: key === 'alignedWorkbenchHeaders'
 						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
-						: key;
+						: key === 'templateLibraryVisible'
+							? `${key}: ${JSON.stringify((result as { templateLibraryGeometry: unknown }).templateLibraryGeometry)}`
+							: key;
 				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
