@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{interleave, merge, optimize_rendered_pdf_with_policy};
+use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf};
 use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
@@ -59,12 +59,12 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
         Job::Render(doc) => {
             let policy = doc.image_optimization.clone();
             let parts = run_documents(&[doc], recycle, opts)?;
-            optimize_rendered_pdf_with_policy(&parts.into_iter().next().unwrap(), &policy, "render")
+            optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &policy, "render")
         }
         Job::Batch(docs) => {
             let parts = run_documents(&docs, recycle, opts)?;
             let parts = parts.into_iter().zip(&docs).map(|(bytes, doc)| {
-                optimize_rendered_pdf_with_policy(&bytes, &doc.image_optimization, "renderBatch")
+                optimize_owned_rendered_pdf(bytes, &doc.image_optimization, "renderBatch")
             }).collect::<Result<Vec<_>, _>>()?;
             let rendered = if input.get("repeatOrder").and_then(|value| value.as_str()) == Some("interleaved") {
                 interleave(&parts, "renderBatch")?
@@ -112,7 +112,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
                 ));
             }
             let parts = run_documents(&[source], recycle, opts)?;
-            let single = optimize_rendered_pdf_with_policy(&parts.into_iter().next().unwrap(), &source_policy, "repeat")?;
+            let single = optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &source_policy, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
             if total > MAX_REPEAT_PAGES {

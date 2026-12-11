@@ -14,7 +14,7 @@ use std::time::{Duration, Instant};
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
 use crate::contract::job_contract::{inline_pdf_limits, ImageOptimization, InlinePdfLimits};
 use crate::pdf::image_dedup_service::{
-    deduplicate_image_xobjects, image_identity, is_image_xobject,
+    deduplicate_image_xobjects, deduplicate_image_xobjects_observing, image_identity, is_image_xobject,
     reencode_rgb_image_xobjects_at_quality_before,
 };
 
@@ -369,7 +369,7 @@ pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfEr
         &ImageOptimization::Lossy { quality_percent: 98 },
         op,
     )?;
-    optimize_rendered_pdf_with_policy(&lossy, &ImageOptimization::Lossless, op)
+    optimize_owned_rendered_pdf(lossy, &ImageOptimization::Lossless, op)
 }
 
 /// Apply the caller's validated render image policy. Lossy candidates are
@@ -378,28 +378,47 @@ pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfEr
 pub fn optimize_rendered_pdf_with_policy(
     bytes: &[u8], policy: &ImageOptimization, op: &str,
 ) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(bytes, policy, op)?.unwrap_or_else(|| bytes.to_vec()))
+}
+
+/// Retain the renderer's allocation when the requested policy keeps its output.
+pub(crate) fn optimize_owned_rendered_pdf(
+    bytes: Vec<u8>,
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(&bytes, policy, op)?.unwrap_or(bytes))
+}
+
+fn optimized_render_candidate(
+    bytes: &[u8],
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Option<Vec<u8>>, YamPdfError> {
     let started = Instant::now();
     if matches!(policy, ImageOptimization::None) {
-        return Ok(bytes.to_vec());
+        return Ok(None);
     }
     if matches!(policy, ImageOptimization::Lossless) {
-        if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(bytes.to_vec()); }
+        if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
         let doc = load(bytes, op)?;
         if doc.is_encrypted() {
             return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
         }
         let deadline = started + MAX_OPTIMIZER_TIME;
-        if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(bytes.to_vec()); }
+        if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
         let original_info = inspect_document(&doc);
         let original_version = doc.version.clone();
-        let original_images = image_identities(&doc);
+        let mut original_images = HashSet::new();
         let mut candidate_doc = doc;
-        let dedup = deduplicate_image_xobjects(&mut candidate_doc);
-        if dedup.deduplicated_images == 0 || Instant::now() >= deadline { return Ok(bytes.to_vec()); }
+        let dedup = deduplicate_image_xobjects_observing(&mut candidate_doc, |_, identity| {
+            original_images.insert(identity);
+        });
+        if dedup.deduplicated_images == 0 || Instant::now() >= deadline { return Ok(None); }
         let mut candidate = Vec::new();
         candidate_doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
-        if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(bytes.to_vec()); }
-        let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(bytes.to_vec()); };
+        if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(None); }
+        let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(None); };
         let after = inspect_document(&parsed_candidate);
         if parsed_candidate.version != original_version
             || after.pages != original_info.pages
@@ -407,11 +426,11 @@ pub fn optimize_rendered_pdf_with_policy(
             || after.encrypted != original_info.encrypted
             || !image_identities(&parsed_candidate).iter().all(|identity| original_images.contains(identity))
         {
-            return Ok(bytes.to_vec());
+            return Ok(None);
         }
-        return Ok(candidate);
+        return Ok(Some(candidate));
     }
-    if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(bytes.to_vec()); }
+    if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
     let mut doc = load(bytes, op)?;
     if doc.is_encrypted() {
         return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
@@ -424,27 +443,27 @@ pub fn optimize_rendered_pdf_with_policy(
         ImageOptimization::None | ImageOptimization::Lossless => unreachable!(),
         ImageOptimization::Lossy { quality_percent } => {
             let deadline = started + MAX_OPTIMIZER_TIME;
-            if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(bytes.to_vec()); }
+            if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
             let result = reencode_rgb_image_xobjects_at_quality_before(&mut doc, *quality_percent, Some(deadline));
-            if result.images_encoded == 0 || result.deadline_exceeded || started.elapsed() > MAX_OPTIMIZER_TIME { return Ok(bytes.to_vec()); }
+            if result.images_encoded == 0 || result.deadline_exceeded || started.elapsed() > MAX_OPTIMIZER_TIME { return Ok(None); }
         }
     }
     let mut candidate = Vec::new();
     doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
-    if Instant::now() >= started + MAX_OPTIMIZER_TIME { return Ok(bytes.to_vec()); }
-    if candidate.len() >= bytes.len() { return Ok(bytes.to_vec()); }
-    let Ok(after) = inspect(&candidate, op) else { return Ok(bytes.to_vec()); };
+    if Instant::now() >= started + MAX_OPTIMIZER_TIME { return Ok(None); }
+    if candidate.len() >= bytes.len() { return Ok(None); }
+    let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
+    let after = inspect_document(&candidate_doc);
     if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
-        return Ok(bytes.to_vec());
+        return Ok(None);
     }
-    let Ok(candidate_doc) = load(&candidate, op) else { return Ok(bytes.to_vec()); };
     if candidate_doc.version != original_version
         || image_metadata(&candidate_doc) != original_image_metadata
         || page_resources(&candidate_doc) != original_page_resources
     {
-        return Ok(bytes.to_vec());
+        return Ok(None);
     }
-    Ok(candidate)
+    Ok(Some(candidate))
 }
 
 fn image_identities(doc: &Document) -> HashSet<[u8; 32]> {
@@ -1034,6 +1053,39 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn lossless_image_identity_observer_visits_each_source_object_once() {
+        use lopdf::{dictionary, Stream};
+
+        let mut document = Document::with_version("1.4");
+        let image = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 1,
+                "Height" => 1,
+                "ColorSpace" => "DeviceGray",
+                "BitsPerComponent" => 8,
+            },
+            vec![128],
+        );
+        let first = document.add_object(image.clone());
+        let second = document.add_object(image);
+        let mut visits = Vec::new();
+        let result = deduplicate_image_xobjects_observing(&mut document, |id, _| visits.push(id));
+        assert_eq!(visits, vec![first, second]);
+        assert_eq!(result.deduplicated_images, 1);
+    }
+
+    #[test]
+    fn disabled_policy_reuses_the_owned_pdf_buffer() {
+        let input = vec![b'P', b'D', b'F'];
+        let original_allocation = input.as_ptr();
+        let result = optimize_owned_rendered_pdf(input, &ImageOptimization::None, "render").unwrap();
+        assert_eq!(result, b"PDF");
+        assert_eq!(result.as_ptr(), original_allocation);
+    }
 
     #[test]
     fn rejects_non_pdf() {

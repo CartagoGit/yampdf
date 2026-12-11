@@ -46,6 +46,13 @@ pub struct ImageDeduplicationResult {
 }
 
 pub fn deduplicate_image_xobjects(doc: &mut Document) -> ImageDeduplicationResult {
+    deduplicate_image_xobjects_observing(doc, |_, _| {})
+}
+
+pub(super) fn deduplicate_image_xobjects_observing(
+    doc: &mut Document,
+    mut observe_identity: impl FnMut(ObjectId, [u8; 32]),
+) -> ImageDeduplicationResult {
     let images: Vec<(ObjectId, [u8; 32])> = doc
         .objects
         .iter()
@@ -53,7 +60,10 @@ pub fn deduplicate_image_xobjects(doc: &mut Document) -> ImageDeduplicationResul
             if !is_image_xobject(object) {
                 return None;
             }
-            image_identity(doc, *id).map(|identity| (*id, identity))
+            image_identity(doc, *id).map(|identity| {
+                observe_identity(*id, identity);
+                (*id, identity)
+            })
         })
         .collect();
     let images_before = images.len();
