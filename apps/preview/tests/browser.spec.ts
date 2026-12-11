@@ -3,6 +3,7 @@ import { existsSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -453,10 +454,31 @@ const INITIAL_SCENARIO = `
   const tabsRenderStable = sameRect(initialRender, rect(byId('render')));
   const tabsStable = tabsCanvasNonBlank && tabsHeaderStable && tabsRenderStable;
   const fitResults = {};
+  const fitExpectedRatios = {};
+  const fitExpectedRatio = (id) => {
+    const pages = [...document.querySelectorAll('#pages canvas')];
+    const currentRatio = Number(byId('pages').dataset.zoomRatio);
+    const sizes = pages.map((canvas) => ({
+      width: Number.parseFloat(canvas.style.width) / currentRatio,
+      height: Number.parseFloat(canvas.style.height) / currentRatio,
+    }));
+    const activeIndex = Math.max(0, Math.min(sizes.length - 1, Number(byId('pageJump').value) - 1));
+    const active = sizes[activeIndex];
+    const viewer = byId('viewer');
+    const style = getComputedStyle(viewer);
+    const width = Math.max(180, viewer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    const height = Math.max(100, viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    const widthBase = id === 'fitAllPages' ? Math.max(...sizes.map((page) => page.width)) : active.width;
+    const widthRatio = width / widthBase;
+    if (id === 'fitWidth') return Math.min(8, Math.max(0.02, widthRatio));
+    const heightBase = id === 'fitPageHeight' ? active.height : sizes.reduce((total, page) => total + page.height, 0);
+    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
+  };
   for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
-    const previousRatio = byId('pages').dataset.zoomRatio;
+    const expectedRatio = fitExpectedRatio(id);
     click(id);
-    await wait(() => byId('pages').dataset.zoomRatio !== previousRatio);
+    await wait(() => Math.abs(Number(byId('pages').dataset.zoomRatio) - expectedRatio) < 0.02);
+    fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
   let zoomIn = 0;
@@ -471,8 +493,9 @@ const INITIAL_SCENARIO = `
     zoomOut++;
   }
   const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
+  const fitGeometryMatches = Object.values(fitExpectedRatios)
+    .every((fit) => Math.abs(fit.actual - fit.expected) < 0.02);
   const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
-    && new Set(Object.values(fitResults).map((box) => Math.round(box[2]) + ':' + Math.round(box[3]))).size > 1
     && nonBlank(document.querySelector('#pages canvas'));
   const measuresBefore = [...document.querySelectorAll('#measures tr')].map((row) => row.textContent);
   const html = byId('html');
@@ -541,6 +564,8 @@ const INITIAL_SCENARIO = `
     tabsHeaderStable,
     tabsRenderStable,
     fitBounded,
+    fitGeometryMatches,
+    fitExpectedRatios,
     zoomMaxBounded,
     zoomMinBounded,
     draftKeepsMeasurements,
@@ -579,6 +604,92 @@ test('browser leak checks isolate each suite by its exact profile argument', () 
 	const other = '789 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser-other';
 	expect(ownedBrowserProcesses(`${other}\n${own}`, new Set(['/tmp/yampdf-browser']))).toEqual([own]);
 });
+
+test('merge dialog orders PDF inputs and updates another tab without changing editor state', async () => {
+	const preview = await createPreviewServer({ port: 0 });
+	let author: BrowserHarness | undefined;
+	let observer: BrowserHarness | undefined;
+	try {
+		author = await openBrowser(preview.url, 390, 844);
+		observer = await openBrowser(preview.url, 1440, 900);
+		await evaluateEventually(observer.client, 'Boolean(document.querySelector("#pdfMergeMount button"))');
+		await evaluateEventually(author.client, 'Boolean(document.querySelector("#pdfMergeMount button"))');
+		await author.client.evaluate(`(() => {
+			const html = document.getElementById('html');
+			html.value = '<p>Editor source before merging</p>';
+			html.dispatchEvent(new Event('input', {bubbles: true}));
+			document.getElementById('render').click();
+		})()`);
+		await evaluateEventually(author.client, 'Boolean(document.documentElement.dataset.committedPublicationId)', 30_000);
+		const before = await author.client.evaluate(`({
+			html: document.getElementById('html').value,
+			css: document.getElementById('css').value,
+			summary: document.getElementById('summaryFiles').textContent,
+			publication: document.documentElement.dataset.committedPublicationId ?? null
+		})`);
+		await author.client.evaluate(`(() => {
+			document.querySelector('#pdfMergeMount button').click();
+			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))],
+				name, {type: 'application/pdf'});
+			const picker = document.querySelector('.pdf-merge input[type=file]');
+			const selected = new DataTransfer();
+			selected.items.add(pdf(${JSON.stringify(onePagePdf(400))}, 'narrow.pdf'));
+			picker.files = selected.files;
+			picker.dispatchEvent(new Event('change', {bubbles: true}));
+			window.deliverMergeDrop = () => {
+				const drop = new DataTransfer();
+				drop.items.add(pdf(${JSON.stringify(onePagePdf(612))}, 'wide.pdf'));
+				document.querySelector('.pdf-merge__drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
+			};
+		})()`);
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 1');
+		await author.client.evaluate('window.deliverMergeDrop()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "wide.pdf"');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		const overflows = await author.client.evaluate(`(() => {
+			const node = document.querySelector('.pdf-merge');
+			const root = document.documentElement;
+			const original = root.dataset.theme;
+			const dimensions = ['brand', 'light', 'dark'].map(theme => {
+				root.dataset.theme = theme;
+				return node.scrollWidth - node.clientWidth;
+			});
+			root.dataset.theme = original;
+			return dimensions;
+		})()`);
+		expect(overflows).toEqual([0, 0, 0]);
+		await author.client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
+		await evaluateEventually(author.client, `!document.querySelector('.pdf-merge').open
+			&& document.getElementById('openPdf').href.startsWith('blob:')`, 30_000);
+		await evaluateEventually(observer.client, 'document.getElementById("openPdf").href.startsWith("blob:")', 30_000);
+		const after = await author.client.evaluate(`({
+			html: document.getElementById('html').value,
+			css: document.getElementById('css').value,
+			summary: document.getElementById('summaryFiles').textContent,
+			publication: document.documentElement.dataset.committedPublicationId ?? null
+		})`);
+		expect(after).toEqual(before);
+		const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
+		expect(session).toMatchObject({ sourceKind: 'merge', job: null, info: { pages: 2, boxesMm: [{ w: 215.9 }, { w: 141.111 }] } });
+		for (const browser of [author, observer]) {
+			expect(await browser.client.evaluate(`(async () => {
+				const href = document.getElementById('openPdf').href;
+				const pdf = await fetch(href).then((response) => response.arrayBuffer());
+				const digest = await crypto.subtle.digest('SHA-256', pdf);
+				return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+			})()`)).toBe(session.generation.pdfSha256);
+		}
+	} finally {
+		await author?.close();
+		await observer?.close();
+		preview.stop();
+	}
+}, 120_000);
 
 test('zoom during final verification preserves the verified publication', async () => {
 	const server = await createPreviewServer({ port: 0 });
@@ -806,6 +917,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				initialNonBlank: true,
 				tabsStable: true,
 				fitBounded: true,
+				fitGeometryMatches: true,
 				zoomMaxBounded: true,
 				zoomMinBounded: true,
 				draftKeepsMeasurements: true,
