@@ -10,8 +10,12 @@ export interface CoreOperationCapability {
 	optionalFields: string[];
 	requiredFeature?: string;
 	available?: boolean;
+	supportedTransports?: CapabilityTransport[];
 	examples: { id: string; title: string }[];
 }
+
+export const CAPABILITY_TRANSPORTS = ['server', 'local-http', 'c-abi', 'local-worker'] as const;
+export type CapabilityTransport = (typeof CAPABILITY_TRANSPORTS)[number];
 
 export interface CoreCapabilityCatalog {
 	format: 'yampdf-capabilities';
@@ -26,7 +30,7 @@ export interface BindingLanguageCapability {
 	title: string;
 	entrypoint: string;
 	fileExtension: string;
-	transport: 'server' | 'local-http' | 'c-abi' | 'local-worker';
+	transport: CapabilityTransport;
 	/** `code-example` bindings generate SDK samples but are not Preview projection runtimes. */
 	purpose?: 'projection' | 'code-example';
 	packageRef?: string;
