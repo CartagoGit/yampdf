@@ -62,7 +62,7 @@ function parseStringArray(value: unknown, label: string): string[] {
 	return array(value, label).map((item, index) => text(item, `${label}[${index}]`));
 }
 
-function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
+export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	const input = record(value, 'core capability catalog');
 	ownFields(input, ['format', 'catalogVersion', 'contractVersion', 'sourceSchema', 'operations'], 'core capability catalog');
 	if (input.format !== 'yampdf-capabilities') throw new Error('core capability catalog has an invalid format');
@@ -98,7 +98,7 @@ function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 		catalogVersion: integer(input.catalogVersion, 'catalogVersion', 1),
 		contractVersion: integer(input.contractVersion, 'contractVersion', 0),
 		sourceSchema: text(input.sourceSchema, 'sourceSchema'),
-		operations,
+		operations: operations.sort((left, right) => left.id.localeCompare(right.id)),
 	};
 }
 
@@ -211,7 +211,6 @@ export async function compileCapabilityCatalog(
 	if (languages.length === 0) throw new Error('no binding capability descriptors were found');
 	return {
 		...core,
-		operations: [...core.operations].sort((left, right) => left.id.localeCompare(right.id)),
 		languages: languages.sort((left, right) => left.id.localeCompare(right.id)),
 	};
 }

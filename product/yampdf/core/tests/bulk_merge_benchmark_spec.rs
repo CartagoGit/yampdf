@@ -2,19 +2,24 @@
 //!
 //! Run the ordinary fixture with:
 //! `cargo test --locked --test bulk_merge_benchmark_spec`
-//! Run the 160,000-document profile with:
-//! `cargo test --release --locked --test bulk_merge_benchmark_spec -- --ignored --nocapture`
+//! Run the 160,000-document in-memory profile with:
+//! `cargo test --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_documents -- --ignored --nocapture`
+//! Run the 160,000 regular-file profile with:
+//! `cargo test --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture`
 //!
-//! On the opt-in invocation, retain its PDF for independent inspection with
-//! `YAMPDF_BULK_MERGE_OUTPUT=$PWD/.cache/output.pdf` (the path must be new).
-//! Run qpdf --check and --show-npages on the output through the toolbox.
+//! Both modes use the same deterministic fixture generator. The in-memory
+//! profile can retain its PDF with `YAMPDF_BULK_MERGE_OUTPUT=$PWD/.cache/output.pdf`
+//! (the path must be new); the regular-file profile validates and removes its
+//! temporary output after qpdf and ordered geometry checks pass.
 
 use std::{
-    time::Instant,
+    fs,
+    path::PathBuf,
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 
 use lopdf::{Dictionary, Document, Object, Stream};
-use yampdf::pdf_service::{inspect, merge_bytes};
+use yampdf::pdf_service::{inspect, merge_bytes, merge_files_to_path, BulkMergeLimits};
 use yampdf::save_service::{save, SaveOptions};
 
 const SMALL_COUNT: usize = 32;
@@ -153,4 +158,83 @@ fn small_bulk_merge_is_reproducible_ordered_and_keeps_image_samples() {
 #[ignore = "opt-in 160,000-document benchmark; requires substantial RAM and time"]
 fn bulk_merge_160000_documents() {
     save_requested_output(&run_profile(BULK_COUNT));
+}
+
+fn benchmark_directory() -> PathBuf {
+    let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let directory = std::env::temp_dir().join(format!("yampdf-bulk-file-profile-{}-{stamp:x}", std::process::id()));
+    fs::create_dir(&directory).expect("create benchmark directory");
+    directory
+}
+
+fn run_file_profile(count: usize) {
+    let started = Instant::now();
+    let directory = benchmark_directory();
+    let inputs_dir = directory.join("inputs");
+    fs::create_dir(&inputs_dir).expect("create input directory");
+    let mut inputs = Vec::with_capacity(count);
+    let mut input_bytes = 0_u64;
+    let generation_started = Instant::now();
+    for index in 0..count {
+        let path = inputs_dir.join(format!("{index:06}.pdf"));
+        let bytes = fixture(index);
+        input_bytes += bytes.len() as u64;
+        fs::write(&path, bytes).expect("write deterministic fixture");
+        inputs.push(path);
+    }
+    let generation = generation_started.elapsed();
+
+    let output = directory.join("merged.pdf");
+    let limits = BulkMergeLimits::conservative(
+        count,
+        4096,
+        1024 * 1024 * 1024,
+        1_000_000,
+        count,
+        1024 * 1024 * 1024,
+        16_000_000,
+        1024 * 1024,
+        64 * 1024,
+    );
+    let merge_started = Instant::now();
+    merge_files_to_path(&inputs, &output, false, limits, &std::sync::atomic::AtomicBool::new(false))
+        .expect("file-backed merge");
+    let merge = merge_started.elapsed();
+    let output_bytes = fs::metadata(&output).expect("output metadata").len();
+    // Capture the merge RSS before independent structural verification loads the output.
+    let peak = peak_rss_kib();
+
+    let document = Document::load(&output).expect("load merged output for geometry verification");
+    let pages = document.get_pages();
+    assert_eq!(pages.len(), count, "merged page count");
+    for (index, page_id) in pages.values().copied().enumerate() {
+        let page = document.get_object(page_id).unwrap().as_dict().unwrap();
+        let media = page.get(b"MediaBox").unwrap().as_array().unwrap();
+        assert_eq!(media[2].as_i64().unwrap(), (360 + index % 400) as i64, "width/order mismatch at {index}");
+        assert_eq!(media[3].as_i64().unwrap(), (420 + index / 400) as i64, "height/order mismatch at {index}");
+    }
+
+    let mount = format!("{}:/scratch:ro", directory.display());
+    let checked = std::process::Command::new("docker").args([
+        "run", "--rm", "--network", "none", "-v", &mount, "-w", "/scratch", "yampdf-toolbox",
+        "qpdf", "--check", "merged.pdf",
+    ]).output().expect("run toolbox qpdf --check");
+    assert!(checked.status.success(), "qpdf --check: {}", String::from_utf8_lossy(&checked.stderr));
+    let pages = std::process::Command::new("docker").args([
+        "run", "--rm", "--network", "none", "-v", &mount, "-w", "/scratch", "yampdf-toolbox",
+        "qpdf", "--show-npages", "merged.pdf",
+    ]).output().expect("run toolbox qpdf --show-npages");
+    assert!(pages.status.success(), "qpdf page count: {}", String::from_utf8_lossy(&pages.stderr));
+    assert_eq!(String::from_utf8_lossy(&pages.stdout).trim(), count.to_string());
+
+    eprintln!("bulk_file_merge_profile seed={CORPUS_SEED:#x} count={count} input_bytes={input_bytes} output_bytes={output_bytes} generation_ms={} merge_ms={} elapsed_ms={} peak_rss_kib={peak:?} os={} arch={} rustc={}",
+        generation.as_millis(), merge.as_millis(), started.elapsed().as_millis(),
+        std::env::consts::OS, std::env::consts::ARCH, rustc_version());
+    fs::remove_dir_all(directory).expect("remove benchmark files");
+}
+
+#[test]
+#[ignore = "opt-in 160,000 regular-file benchmark; shares the deterministic S1 fixture generator"]
+fn bulk_merge_160000_regular_files() {
+    run_file_profile(BULK_COUNT);
 }
