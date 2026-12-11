@@ -2,7 +2,7 @@
 id: c-42f43d79
 title: "Export governance evidence and reconcile landed proposal status"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: governance
 date: 2026-12-09
