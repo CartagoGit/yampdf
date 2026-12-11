@@ -2,7 +2,7 @@
 id: f-3b4f3907
 title: "Generate copyable SDK examples for arranging PDF pages"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
