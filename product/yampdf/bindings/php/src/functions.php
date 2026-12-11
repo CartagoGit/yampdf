@@ -4,6 +4,7 @@ declare(strict_types=1);
 namespace YamPdf;
 
 require_once __DIR__ . '/Client.php';
+require_once __DIR__ . '/InlinePdfLimitsConstant.php';
 require_once __DIR__ . '/VersionConstant.php';
 
 /**
@@ -94,6 +95,40 @@ function merge(array $inputs, ?Client $client = null): string
 {
     $c = $client ?? new Client();
     return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]])[0];
+}
+
+/** Concatenate in-memory PDF strings in input order. @param list<string> $inputs */
+function mergeBytes(array $inputs, ?Client $client = null): string
+{
+    if ($inputs === []) {
+        throw new YamPdfException('INVALID_INPUT', 'merge', 'inputsBase64 must be a non-empty array');
+    }
+    $maxInputs = InlinePdfLimitsConstant::MAX_INPUTS;
+    if (count($inputs) > $maxInputs) {
+        throw new YamPdfException('INVALID_INPUT', 'merge', "inputsBase64[{$maxInputs}] exceeds the input limit");
+    }
+    $decodedBytes = 0;
+    $ordered = array_values($inputs);
+    foreach ($ordered as $index => $input) {
+        $field = "inputsBase64[{$index}]";
+        if (!is_string($input) || $input === '') {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} requires a non-empty binary string");
+        }
+        $size = strlen($input);
+        $perInput = InlinePdfLimitsConstant::MAX_DECODED_PDF_BYTES;
+        if ($size > $perInput) {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} exceeds decodedPdfBytes ({$perInput})");
+        }
+        $decodedBytes += $size;
+        $aggregate = InlinePdfLimitsConstant::MAX_AGGREGATE_DECODED_BYTES;
+        if ($decodedBytes > $aggregate) {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} exceeds aggregateDecodedBytes ({$aggregate})");
+        }
+    }
+    $job = ['contractVersion' => 0, 'operation' => 'merge',
+        'inputsBase64' => array_map('base64_encode', $ordered)];
+    $c = $client ?? new Client();
+    return $c->call([$job])[0];
 }
 
 /** @param list<string> $ranges @return list<string> */

@@ -291,6 +291,32 @@ try {
 }
 
 $merged = merge([$labelPath, $labelPath, $labelPath], $client);
+// The generated label contains binary stream bytes, including NUL.
+$labelSource = file_get_contents($labelPath);
+check(is_string($labelSource) && str_contains($labelSource, "\0"), 'binary fixture contains a NUL byte');
+check(mergeBytes([$labelSource, $labelSource, $labelSource], $client) === $merged, 'byte and path merge return identical PDFs');
+foreach ([[42, 'INVALID_INPUT', 'inputsBase64[1]'], ["broken\0pdf", 'PDF_INVALID', 'input 1']] as [$input, $code, $field]) {
+    try {
+        mergeBytes([$labelSource, $input], $client);
+        check(false, "binary merge refusal {$code}");
+    } catch (YamPdfException $error) {
+        check($error->errorCode === $code && str_contains($error->getMessage(), $field), "binary merge refusal {$code}");
+    }
+}
+$inlineCap = str_repeat("\0", 32 * 1024 * 1024);
+foreach ([
+    [array_fill(0, 65, 'x'), 'inputsBase64[64]'],
+    [[str_repeat('x', strlen($inlineCap) + 1)], 'decodedPdfBytes'],
+    [[...array_fill(0, 4, $inlineCap), 'x'], 'aggregateDecodedBytes'],
+] as [$inputs, $field]) {
+    try {
+        mergeBytes($inputs, $client);
+        check(false, "binary merge preflight {$field}");
+    } catch (YamPdfException $error) {
+        check($error->errorCode === 'INVALID_INPUT' && str_contains($error->getMessage(), $field), "binary merge preflight {$field}");
+    }
+}
+unset($inlineCap, $inputs);
 $mergedPath = $dir . '/merged.pdf';
 save($merged, $mergedPath);
 $parts = split($mergedPath, ['1', '2-3'], $client);
