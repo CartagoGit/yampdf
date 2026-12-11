@@ -91,15 +91,14 @@ A versioned capability catalog built from the core contract plus binding package
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/templates/README.md`, `new:apps/preview/tests/operation-templates.spec.ts`
+- **DependsOn**: [S3, S4]
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/template-operation.model.ts`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/templates/README.md`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/template-operation.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Templates and data variants point at operation IDs and capability-required inputs; the Preview no longer assumes every selection produces HTML/styles. Binary/document operations get focused examples, and selecting an operation loads only compatible presets and authoring controls.
+- **Decisions**: Derive operation workspaces and no-source states from the compiled catalog. Existing HTML/style templates retain render compatibility and archive identity. The existing JSON/callback presets belong to Repeat, including validated legacy presets. Switching workspaces preserves source, final PDF and untouched Repeat selection. Editing the input explicitly changes its identity to custom. Merge opens only on user action and returns focus to that action.
 - acceptance:
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven."
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor."
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable."
-  - "`bun run validate` exits 0."
+  - "`bun test apps/preview/tests/template-operation.spec.ts --bail` proves that the workspace derives from the catalog, all 18 render archive records stay portable, and legacy Repeat presets and custom selection retain their exact state."
+  - "`bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication."
+  - "`bun run typecheck` and `bun run validate` pass."
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
@@ -131,10 +130,9 @@ A versioned capability catalog built from the core contract plus binding package
 - At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions.
 - The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes.
 - Strict TypeScript and the declared project validation pass.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable.
-- `bun run validate` exits 0.
+- `bun test apps/preview/tests/template-operation.spec.ts --bail` proves that the workspace derives from the catalog, all 18 render archive records stay portable, and legacy Repeat presets and custom selection retain their exact state.
+- `bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication.
+- `bun run typecheck` and `bun run validate` pass.
 - `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file.
 - `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch.
 - `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs.
