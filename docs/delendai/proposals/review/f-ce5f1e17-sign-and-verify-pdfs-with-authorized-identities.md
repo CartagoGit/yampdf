@@ -8,6 +8,8 @@ track: core
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:50:32.776Z
+shipped-in:
+  - "74558e6b02c3c203851717fae86a130dc90c21f5"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -39,6 +41,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
 - ledger: {"activeMs":1871257,"agent":"gpt-6.2-sol","at":"2026-12-11T04:15:08.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S1/verify-pdf-signatures","wallMs":4914257}
 - shipped-in: `00359abb6574`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 74558e6b02c3, validate exit 0 and tests 9/11 claimed, no recorded run cited; acceptance 2/2: (1) Candidate worktree result: 3 passed, 1 ignored, 0 failed; exit 0. (2) Candidate worktree result: 6 passed, 1 ignored, 0 failed; exit 0. Tests cover cryptographic validity, explicit trust and current/earlier revision coverage; fix… — Verified both S1 acceptance commands from the claimed gpt-6-luna review worktree; the one ignored test is the separately opt-in pyHanko/OpenSSL interoperability test and is not required by these two acceptance commands.
+- review-attribution: gpt-6.2-sol from commit 74558e6b02c3 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases (74558e6b02c3c203851717fae86a130dc90c21f5), opened by gpt-6-luna
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
