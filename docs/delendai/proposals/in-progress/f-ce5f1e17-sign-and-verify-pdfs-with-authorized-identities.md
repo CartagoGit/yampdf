@@ -94,7 +94,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 ### S7 — Build and validate a separate opt-in signing archive
 - **Status**: pending
 - **DependsOn**: [S5, S6]
-- **Files**: `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`, `package.json`, `docs/packaging.md`
+- **Files**: `docs/packaging.md`, `package.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`, `product/yampdf/core/tests/worker_signing_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Keep the default slim bundle signerless. Assemble the existing checked slim staging tree with a separately built feature-enabled worker into a distinctly named signing archive and regenerate its checksum manifest. Include no key or certificate configuration. Runtime capability reports actual configured availability. Document local startup configuration and scope the test to synthetic authority and offline operation.
 - acceptance:
