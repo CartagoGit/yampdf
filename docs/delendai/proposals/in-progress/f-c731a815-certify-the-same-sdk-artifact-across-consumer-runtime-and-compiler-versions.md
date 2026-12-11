@@ -39,6 +39,7 @@ The published compatibility manifests identify one version per adapter. Current 
   - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` verifies deterministic artifacts and explicit supported-runtime selection."
   - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts` runs both module formats and real offline worker operations on the same package and checks that reinstallation and declaration compilation preserve the artifact. The receipt includes exact Node/npm/TypeScript versions and archive SHA-256."
 - criterion-evidence: 1 fail tools/scripts/package/consumer-runtime-smoke.spec.ts @495fcea
+- ledger: {"activeMs":458125,"agent":"gpt-6.2-sol","at":"2026-12-11T20:43:29.125Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S1/prove-identical-sdk-across-consumer-runtimes","wallMs":3266125}
 
 ### S2 — Verify one Java, Python and PHP adapter on multiple versions
 - **Status**: pending
