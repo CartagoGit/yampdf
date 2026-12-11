@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: in-progress
+status: done
 type: proposal
 track: preview
 date: 2026-12-09
@@ -60,7 +60,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - global_gate: e2e
 
 ### S1 — Make PDF image optimization preserve visible fidelity
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/tests/render_image_policy_spec.rs`, `product/yampdf/core/tests/image_corpus_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The final PDF optimizer is dimension-preserving and consumes the explicit optimization policy/whole-output gate defined by x-ee977e75 S1-S2. Omitted library policy resolves to the proposal's deterministic lossless default; the canonical Preview report explicitly selects lossy at quality 98 and never changes this evidence authority. Every accepted re-encode keeps the exact embedded width and height, color components and source image role; masks, soft masks, alpha/transparency graphs, decode parameters, real ICC profiles and oversized decode graphs remain untouched unless x-ee977e75 proves the graph-safe path. No image is upscaled: a 2400 by 1600 source remains 2400 by 1600, and a 720 by 480 image printed across a full page remains 720 by 480 while evidence records its lower effective density and rejection/retain outcome. QR and one-dimensional barcode cases use decoded-pixel/color comparisons with no module erosion. The whole saved PDF, not one stream, must be strictly smaller and valid before publication; equal/larger or less-safe output returns original bytes. Deduplication remains based on the complete decoded image graph and the shared x-ee977e75 corpus. The 625000-byte report budget is enforced by integrated S7 and never by reducing dimensions or invented pixels.
@@ -70,9 +70,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun tools/scripts/fixtures/image-corpus.script.ts --verify` and `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` use the shared x-ee977e75 fixture authority for QR/barcode, ICC, mask/transparency and color fidelity without new corpus files."
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` preserves the full native rendering and merge suite."
 - ledger: {"activeMs":806240,"agent":"gpt-6.2-sol","at":"2026-12-11T11:01:10.240Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy","wallMs":2626240}
+- shipped-in: `4b5381ff4eb8`
 
 ### S2 — Capture per-image fidelity evidence at the real render boundary
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `new:product/yampdf/core/src/render/image_evidence_service.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_image_evidence_spec.rs`, `new:tools/scripts/rust/native.helper.spec.ts`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
@@ -84,9 +85,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
 - ledger: {"activeMs":66089,"agent":"gpt-6.2-sol","at":"2026-12-11T12:26:16.089Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S2/match-bounded-images-to-rendered-pages","wallMs":66089}
+- shipped-in: `9c30a4d94eab`
 
 ### S3 — Make image evidence part of the immutable final session publication
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
 - **Gate**: e2e
@@ -100,9 +102,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 - ledger: {"activeMs":82310,"agent":"gpt-6.2-sol","at":"2026-12-11T12:28:53.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S3/freeze-image-evidence-with-session","wallMs":82310}
+- shipped-in: `d6a33346cca2`
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/domain/selected-style.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
@@ -117,9 +120,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @20a2153
 - criterion-evidence: 4 fail apps/preview/tests/editor.spec.ts @20a2153
 - ledger: {"activeMs":307037,"agent":"gpt-6.2-sol","at":"2026-12-11T12:48:47.037Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S4/keep-exact-final-stylesheet-source","wallMs":307037}
+- shipped-in: `21fc14e1b52d`
 
 ### S5 — Reconstruct separate-file Summary without job.json
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4, S6]
 - **Files**: `apps/preview/package.json`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/styles/components/_summary.scss`, `new:apps/preview/src/features/summary/project-archive.service.ts`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `new:apps/preview/tests/sdk-language-files.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `new:apps/preview/tests/summary-c-files.spec.ts`, `new:apps/preview/tests/summary-files.spec.ts`, `bun.lock`, `new:libs/capabilities/sdk-c-source.service.ts`, `libs/capabilities/sdk-source.registry.ts`, `product/yampdf/bindings/php/README.md`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/python/README.md`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/network-contract.spec.ts`, `product/yampdf/core/include/yampdf.h`
 - **Gate**: e2e
@@ -135,9 +139,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @7b1b5df
 - criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
 - ledger: {"activeMs":369518,"agent":"gpt-6.2-sol","at":"2026-12-11T13:13:08.518Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles","wallMs":369518}
+- shipped-in: `3c8a6f4b31c9`
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S4, S2]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `new:apps/preview/src/domain/image-evidence.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `tools/scripts/rust/native.helper.spec.ts`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
@@ -152,9 +157,10 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @de5cfe9
 - criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @de5cfe9
 - ledger: {"activeMs":265261,"agent":"gpt-6.2-sol","at":"2026-12-11T13:20:01.261Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail","wallMs":265261}
+- shipped-in: `514bb76879cd`
 
 ### S7 — Prove the integrated fidelity, budget and error-preservation truth
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1, S2, S3, S4, S5, S6]
 - **Files**: `apps/preview/tests/performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
@@ -166,6 +172,8 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "The Preview performance suite covers all 18 canonical archives at 1440 by 900 and 390 by 844 with semantic publication IDs, exact PDF bytes, duration, measurements and Summary reconstruction. It separately exercises the five P0 regressions for alias, recipe synchronization, 1280 by 640 geometry, 390 studio progress and exact viewer-width recovery."
   - "The Preview browser and server suites prove CSS, SCSS, Sass and Less failure preserves the previous final PDF, measurements and Summary with the owning editor diagnostic, and checks exact staged and committed publication evidence."
   - "The full Preview suite, strict TypeScript check and declared repository validation pass."
+- ledger: {"activeMs":51989,"agent":"gpt-6.2-sol","at":"2026-12-11T13:28:13.989Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S7/prove-report-image-fidelity","wallMs":51989}
+- shipped-in: `0aead2631e8b`
 
 ## dependency graph
 
