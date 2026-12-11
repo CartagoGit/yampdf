@@ -20,6 +20,9 @@ sha2 = "0.11"
 zip = { version = "9", default-features = false, features = ["deflate"] }
 ureq = { version = "2", default-features = false, features = ["tls"] }
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [[bin]]
 name = "yampdf-worker"
 path = "src/bin/yampdf_worker/main.rs"
