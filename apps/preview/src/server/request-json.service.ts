@@ -10,6 +10,7 @@ export async function readBoundedJson(
 	operation: string,
 	limit: number,
 	timeoutMs = PREVIEW_REQUEST_BODY_TIMEOUT_MS,
+	timeoutCode = 'RENDER_TIMEOUT',
 ): Promise<unknown> {
 	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message });
 	const declared = request.headers.get('content-length');
@@ -40,14 +41,14 @@ export async function readBoundedJson(
 			buffer.set(read.value, bytes);
 			bytes = required;
 		}
-		if (timedOut) throw new YamPdfBindingError({ code: 'RENDER_TIMEOUT', operation, message: 'request upload exceeded its deadline' });
+		if (timedOut) throw new YamPdfBindingError({ code: timeoutCode, operation, message: 'request upload exceeded its deadline' });
 		if (request.signal.aborted) throw invalid('request was cancelled');
 		const text = new TextDecoder('utf-8', { fatal: true }).decode(buffer.subarray(0, bytes));
 		return JSON.parse(text);
 	} catch (error) {
 		cancel();
 		if (error instanceof YamPdfBindingError) throw error;
-		if (timedOut) throw new YamPdfBindingError({ code: 'RENDER_TIMEOUT', operation, message: 'request upload exceeded its deadline' });
+		if (timedOut) throw new YamPdfBindingError({ code: timeoutCode, operation, message: 'request upload exceeded its deadline' });
 		throw invalid('request body must be valid UTF-8 JSON');
 	} finally {
 		clearTimeout(timeout);

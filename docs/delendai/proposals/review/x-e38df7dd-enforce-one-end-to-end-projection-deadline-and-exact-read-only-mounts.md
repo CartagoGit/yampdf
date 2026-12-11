@@ -2,7 +2,7 @@
 id: x-e38df7dd
 title: "Enforce one end-to-end projection deadline and exact read-only mounts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-10
@@ -51,7 +51,7 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 - global_gate: e2e
 
 ### S1 — Define one monotonic deadline and a shared exact mount policy
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/tests/projection-boundary.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Extend the existing x-1bf38186 boundary model with one immutable monotonic deadline and one shared allowed-path policy consumed by every projection phase. The deadline is captured before toolbox discovery and is never renewed; discovery, container startup, source/data preparation, execution and cleanup receive only the same remaining absolute budget. The mount policy names each permitted role explicitly: required runtime/tooling, worker, engine when needed, source, data and the owned writable scratch/output area. Every mounted host path is canonical, exact, non-overlapping and classified by the policy; required inputs are read-only, only owned scratch is writable, and repository-root, ancestor, home-directory and glob mounts are invalid. Missing or non-monotonic deadlines, unavailable or ambiguous paths, symlink escapes and plans that cannot prove the exact allowlisted set fail closed before spawn and never degrade to the host. The policy reuses x-1bf38186's existing finite resource values instead of declaring parallel values.
@@ -79,16 +79,22 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 - criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @a358ed3
 - criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @a358ed3
 - ledger: {"activeMs":31233,"agent":"gpt-6.2-sol","at":"2026-12-11T08:30:35.233Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S2/enforce-exact-projection-mounts","wallMs":2111233}
+- shipped-in: `4c3bad782d9b`
 
 ### S3 — Carry the same projection deadline through HTTP publication
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview-security.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/05-runtime-security.md`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
-- **Decisions**: Capture the absolute request deadline before reading the HTTP body. Use the same remaining budget in bounded request reading, isolated projection, managed native render and inspection, and the final pre-commit publication check. Use the existing native worker and owned cancellation facilities. Release the response only after verifying the current request and keeping all previously committed PDF data coherent. Use deterministic delay injection and benign documents to verify phase deadlines and cleanup.
+- **Decisions**: Capture one absolute deadline before reading each projection request body. Keep the existing default upload cap. Use the same remaining budget in bounded reading, isolated source execution, owned asynchronous native render and inspection, and final staging and commit. Reserve time for cleanup. If the monitor does not return, finish within a bounded grace period and reclaim PID- and owner-verified native children and pipes. Preserve the previous committed PDF and invalidate stale stages using the existing request and publication identities.
 - acceptance:
-  - "`bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline."
-  - "`bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` proves both routes charge body intake to the shared deadline, all supported server runtimes keep ordered PDF output, and cancellation or expiry leave no owned work running or new final revision."
+  - "`bun test apps/preview/tests/preview-security.spec.ts --bail` preserves loopback origin checks and the previous committed PDF."
+  - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @4ea8776
+- criterion-evidence: 2 fail apps/preview/tests/preview-security.spec.ts @4ea8776
+- ledger: {"activeMs":71788,"agent":"gpt-6.2-sol","at":"2026-12-11T09:44:37.788Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S3/carry-one-projection-deadline-to-publication","wallMs":3395788}
+- shipped-in: `56c24e161109`
 
 ## dependency graph
 
@@ -120,8 +126,9 @@ graph LR
 - `bun test apps/preview/tests/projection.spec.ts --bail` proves exact read-only mounts, size-limited tmpfs scratch, real TS/JS/Python/PHP parity, and expiry or cancellation leave no owned containers or run directories.
 - `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the monotonic deadline cannot reset between phases and the workspace policy has no writable host mount.
 - `bun run typecheck` and `bun run validate` pass.
-- `bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline.
-- `bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running.
+- `bun test apps/preview/tests/projection.spec.ts --bail` proves both routes charge body intake to the shared deadline, all supported server runtimes keep ordered PDF output, and cancellation or expiry leave no owned work running or new final revision.
+- `bun test apps/preview/tests/preview-security.spec.ts --bail` preserves loopback origin checks and the previous committed PDF.
+- `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger
 
