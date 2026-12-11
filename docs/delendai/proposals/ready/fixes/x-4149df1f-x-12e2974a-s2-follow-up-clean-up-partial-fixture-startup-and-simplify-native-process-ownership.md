@@ -35,9 +35,9 @@ A proposal in review never returns to work: x-12e2974a S2 is delegated here (fol
 
 ### S1 — Clean up partial fixture startup and simplify native process ownership
 - **Status**: pending
-- **Files**: `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `product/yampdf/core/src/render/render_service.rs`
+- **Files**: `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/engine_orphan_spec.rs`, `product/yampdf/core/src/transport/worker_service.rs`
 - **Gate**: e2e
-- **Decisions**: none
+- **Decisions**: Clean up partially installed fixtures, attach the actual renderer child with its existing ownership transfer, and verify renderer orphan collection after positive engine readiness from the exact parent. Align the worker startup doc with the shipped standard empty registry and optional Linux operator-configured signing worker.
 - acceptance:
   - "`bun test tools/scripts/rust/engine-process.helper.test.ts --bail` proves failed fixture copy leaves no directory and the two live markers remain isolated. — proven by a spec `delendai work deliver` runs"
   - "`cargo check --manifest-path product/yampdf/core/Cargo.toml --all-targets --locked` has no warnings from native render startup. — proven by a spec `delendai work deliver` runs"
