@@ -40,6 +40,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` exercises the real worker executable through merge, save, inspect, split and compose while the renderer is unavailable."
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib linux_pid_probe -- --test-threads=1` proves a stale Linux lock is distinguished from a live process, including permission denial and invalid PID values."
   - "`cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2."
+- ledger: {"activeMs":74049,"agent":"gpt-6.2-sol","at":"2026-12-11T19:27:39.049Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bd2cd0e5-S1/run-worker-offline-across-platforms","wallMs":74049}
 
 ### S2 — Certify the offline worker on native GitHub runners
 - **Status**: pending
