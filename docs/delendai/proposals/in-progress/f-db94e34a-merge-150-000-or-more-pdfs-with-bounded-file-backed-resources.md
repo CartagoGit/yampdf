@@ -60,6 +60,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure."
   - "The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport."
+- shipped-in: `8bc4995023f4`
 
 ### S4 — Expose ordered atomic local file merge in the five SDKs
 - **Status**: pending
