@@ -2,7 +2,7 @@
 id: x-4641dff0
 title: "Keep the Preview editor toolbar clear at desktop and mobile widths"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -39,6 +39,8 @@ A real 1440 pixel render with the current stylesheet shows an editor icon at x28
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @48c33a6
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @48c33a6
+- ledger: {"activeMs":56992,"agent":"gpt-6.2-sol","at":"2026-12-11T18:45:41.992Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-4641dff0-S1/separate-editor-toolbar-controls","wallMs":56992}
+- shipped-in: `9e9d1eeba254`
 
 ## acceptance
 
