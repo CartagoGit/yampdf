@@ -2,7 +2,7 @@
 id: x-fbc6098b
 title: "Align C ABI documentation and worker save validation with their contracts"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -36,6 +36,8 @@ On the audited release, the Rust ABI comment promises worker operations and save
 - acceptance:
   - "`cargo test --locked --offline --test worker_contract_spec` verifies save rejects invalid overwrite values, leaves the original bytes intact and preserves omitted/false and true behavior; existing file merge assertions remain green."
   - "`bun run validate` and the C ABI checks in the normal Rust tests succeed."
+- ledger: {"activeMs":451353,"agent":"gpt-6.2-sol","at":"2026-12-11T07:54:29.353Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-fbc6098b-S1/align-worker-save-validation-and-c-surface","wallMs":451353}
+- shipped-in: `803a167b473a`
 
 ## acceptance
 
