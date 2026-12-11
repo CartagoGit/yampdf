@@ -2,7 +2,7 @@
 id: x-e7c563e4
 title: "Build the native worker before running Preview CI"
 kind: fix
-status: ready
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -30,7 +30,7 @@ Protected v0.9.0 PR #28 at be10a2a3 failed ten server projection tests with the 
 - global_gate: none
 
 ### S1 — Provision the existing release worker ahead of all Preview tests
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`
 - **Gate**: e2e
 - **Decisions**: Use the same bun run build entry point as the existing hosted core and binding jobs. Place it before the Preview suite so the load-before-run contract remains explicit under warm and cold caches.
@@ -38,6 +38,9 @@ Protected v0.9.0 PR #28 at be10a2a3 failed ten server projection tests with the 
   - "`bun run build` produces the native worker and library before the Preview suite in the hosted workflow."
   - "`bun test apps/preview/tests/projection.spec.ts --timeout 60000 --bail` validates the original server projection behavior with the provisioned native worker."
   - "`bun run validate` passes and the protected PR reruns every required check on the corrected candidate."
+- criterion-evidence: 2 fail apps/preview/tests/projection.spec.ts @fdb799e
+- ledger: {"activeMs":48454,"agent":"gpt-6.2-sol","at":"2026-12-11T03:45:29.454Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e7c563e4-S1/provision-preview-worker","wallMs":48454}
+- shipped-in: `e8c9161bcfef`
 
 ## acceptance
 
