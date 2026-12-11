@@ -47,21 +47,23 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10."
   - "`dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout."
 
-### S3 — Register and package both SDKs with shared compatibility evidence
+### S3 — Verify Go and .NET SDKs from a clean offline distribution
 - **Status**: pending
 - **DependsOn**: [S1, S2]
-- **Files**: `releases/components.json`, `releases/state.json`, `releases/compatibility.json`, `docs/planning/support-matrix.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/bindings/test-bindings.script.ts`, `new:product/yampdf/bindings/go/capability.json`, `new:product/yampdf/bindings/dotnet/capability.json`, `new:product/yampdf/bindings/go/CHANGELOG.md`, `new:product/yampdf/bindings/dotnet/CHANGELOG.md`
+- **Files**: `releases/components.json`, `releases/compatibility.json`, `docs/planning/support-matrix.json`, `libs/native/product-path.helper.ts`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `docker/toolbox/Dockerfile`, `product/yampdf/bindings/go/inline_limits.go`, `product/yampdf/bindings/go/client_test.go`, `product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`
 - **Gate**: e2e
-- **Decisions**: Follow the existing Release Engine as the sole version owner and expand registry support only where necessary. Test from an extracted package with the committed shared runtime corpus, align capability metadata with actual exports, and provision maintained runtime toolchains through the existing toolbox.
+- **Decisions**: Register the adapter roots as source-distribution candidates alongside existing languages. Generate their request limits from the same neutral worker schema. Exercise Go and a fresh installed NuGet consumer using one pinned offline toolbox. Keep publication channels inactive until the mechanical adapter release and capability work is complete in a follow-up slice.
 - acceptance:
-  - "`bun run validate` verifies consistent release and capability metadata, and the isolated installed-package test proves language parity with no source-checkout dependency or network."
+  - "`bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters."
+  - "`bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox."
 
 ## acceptance
 
 - `go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned.
 - `dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10.
 - `dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout.
-- `bun run validate` verifies consistent release and capability metadata, and the isolated installed-package test proves language parity with no source-checkout dependency or network.
+- `bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters.
+- `bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox.
 
 ## Ledger
 

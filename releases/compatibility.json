@@ -22,6 +22,42 @@
         0
       ]
     },
+    "dotnet": {
+      "component": "dotnet",
+      "title": "YamPdf .NET SDK (source distribution candidate)",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "product/yampdf/bindings/dotnet",
+      "coreVersion": null,
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
+    "go": {
+      "component": "go",
+      "title": "YamPdf Go SDK (source distribution candidate)",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "product/yampdf/bindings/go",
+      "coreVersion": null,
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
