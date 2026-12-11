@@ -39,6 +39,10 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
   - "`bun run typecheck` and `bun test apps/preview/tests/editor.spec.ts` pass."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "template gallery"` proves search, clearing and template selection across desktop and mobile."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @fe52515
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @fe52515
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @fe52515
+- criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @fe52515
 
 ## acceptance
 
