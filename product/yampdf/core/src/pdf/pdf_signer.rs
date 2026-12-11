@@ -87,7 +87,7 @@ impl SignedPdf {
 /// Append a certification signature to an unsigned PDF. A blank approval
 /// field is created in the same revision, so one later authorized approval
 /// signature can be appended without changing existing signed bytes.
-pub fn sign_certification<S: ExternalCmsSigner>(
+pub fn sign_certification<S: ExternalCmsSigner + ?Sized>(
     input: &[u8],
     authorization: &SignerAuthorization<'_>,
     signer: &mut S,
@@ -116,7 +116,7 @@ pub fn sign_certification<S: ExternalCmsSigner>(
 /// an exact, trusted YamPdf certification revision. Any predecessor byte
 /// change, prior approval, external incremental update, or non-P=2 DocMDP
 /// certification is rejected before the callback receives signed bytes.
-pub fn sign_predeclared_approval<S: ExternalCmsSigner>(
+pub fn sign_predeclared_approval<S: ExternalCmsSigner + ?Sized>(
     certified_pdf: &[u8],
     prior: &ApprovalAuthorization<'_>,
     authorization: &SignerAuthorization<'_>,
@@ -451,7 +451,7 @@ struct PreparedRevision {
     reserved_cms_bytes: usize,
 }
 
-fn finalize_signature<S: ExternalCmsSigner>(
+fn finalize_signature<S: ExternalCmsSigner + ?Sized>(
     input: &[u8],
     prepared: PreparedRevision,
     authorization: &SignerAuthorization<'_>,

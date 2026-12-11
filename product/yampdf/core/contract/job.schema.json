@@ -2,7 +2,7 @@
 	"$schema": "http://json-schema.org/draft-07/schema#",
 	"$id": "https://yampdf.dev/schemas/job/v0.json",
 	"title": "YamPdf render job (provisional neutral contract v0)",
-	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Merge and inspect support bounded inline PDF bytes using standard padded base64.",
+	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Merge and inspect support bounded inline PDF bytes; optional signature verification uses the shared inline PDF limit for bytes and a separate limit for regular files.",
 	"x-yampdf-inline-pdf-limits": {
 		"decodedPdfBytes": 33554432,
 		"aggregateDecodedBytes": 134217728,
@@ -10,6 +10,13 @@
 		"pages": 100000,
 		"objectIds": 1000000,
 		"estimatedGraphBytes": 268435456
+	},
+	"x-yampdf-signature-verification-limits": {
+		"filePdfBytes": 268435456,
+		"trustAnchors": 16,
+		"trustAnchorPemBytes": 65536,
+		"aggregateTrustAnchorPemBytes": 262144,
+		"pathBytes": 4096
 	},
 	"type": "object",
 	"required": ["contractVersion", "operation"],
@@ -26,9 +33,23 @@
 		"estimatedSourceGraphBytes": 134217728,
 		"transportGraceMs": 5000
 	},
+	"x-yampdf-signing-limits": {
+		"pdfBytes": 268435456,
+		"pathBytes": 4096,
+		"configBytes": 65536,
+		"pkcs12Bytes": 262144,
+		"passphraseBytes": 4096,
+		"signerAliasBytes": 64,
+		"maxSignerAliases": 16,
+		"trustAnchors": 16,
+		"trustAnchorPemBytes": 65536,
+		"aggregateTrustAnchorPemBytes": 262144,
+		"minimumReservedCmsBytes": 4096,
+		"maximumReservedCmsBytes": 65536
+	},
 	"properties": {
 		"contractVersion": { "const": 0 },
-		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "mergeFiles", "split", "inspect", "compose"] },
+		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "mergeFiles", "split", "inspect", "verifySignatures", "signPdf", "compose"] },
 		"html": { "type": "string", "description": "Already-resolved HTML text. Mutually exclusive with htmlFile." },
 		"htmlFile": { "type": "string", "description": "Path to HTML read verbatim; no syntax interpretation." },
 		"baseDir": { "type": "string", "description": "Explicit resource root; relative paths resolve against the source file for imports." },
@@ -97,14 +118,18 @@
 				"data": { "type": "array" }
 			}
 		},
-		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/inspect/compose: explicit PDF paths." },
+		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/inspect/verifySignatures/signPdf/compose: explicit PDF paths." },
 		"filePaths": { "type": "array", "minItems": 1, "maxItems": 200000, "items": { "type": "string", "minLength": 1 }, "description": "mergeFiles: paths of existing regular PDFs in source order." },
-		"outputPath": { "type": "string", "minLength": 1, "description": "mergeFiles: local destination path for atomic publication." },
-		"overwrite": { "type": "boolean", "default": false, "description": "mergeFiles: explicitly replace an existing destination." },
+		"outputPath": { "type": "string", "minLength": 1, "description": "mergeFiles/signPdf: local destination path for atomic publication." },
+		"overwrite": { "type": "boolean", "default": false, "description": "mergeFiles/signPdf: explicitly replace an existing destination." },
 		"deadlineMs": { "type": "integer", "minimum": 1, "maximum": 600000, "description": "mergeFiles: optional shorter cooperative native deadline." },
 		"inputsBase64": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/definitions/inlinePdf" }, "description": "merge: PDF bytes in source order." },
-		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect: a single PDF supplied as bytes." },
+		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect/verifySignatures/signPdf: one inline PDF. Signing paths are also bounded by x-yampdf-signing-limits.pdfBytes." },
+		"trustedRootsPem": { "type": "array", "maxItems": 16, "items": { "type": "string", "maxLength": 65536 }, "description": "verifySignatures: optional explicit public X.509 trust anchors in PEM form; no system roots or network lookup are used." },
 		"includeMergeMetrics": { "type": "boolean", "default": false, "description": "Include local work and graph estimates in binary merge inspection." },
+		"signatureKind": { "enum": ["certification", "approval"], "description": "signPdf: append a certification or the predeclared later approval revision." },
+		"signerAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf: alias authorized in the trusted worker startup registry." },
+		"certifierAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf approval: configured identity expected on the existing certification revision." },
 		"includeInspection": { "type": "boolean", "default": false, "description": "Binary merge: emit a JSON inspection frame after the PDF frame." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
@@ -128,7 +153,7 @@
 				"required": ["filePaths", "outputPath"],
 				"not": { "anyOf": [{ "required": ["inputs"] }, { "required": ["inputsBase64"] }, { "required": ["bytesBase64"] }] }
 			},
-			"else": { "not": { "anyOf": [{ "required": ["filePaths"] }, { "required": ["outputPath"] }, { "required": ["deadlineMs"] }] } }
+			"else": { "not": { "anyOf": [{ "required": ["filePaths"] }, { "required": ["deadlineMs"] }] } }
 		},
 		{
 			"if": { "required": ["includeMergeMetrics"] },
@@ -170,7 +195,7 @@
 			"else": { "not": { "required": ["inputsBase64"] } }
 		},
 		{
-			"if": { "properties": { "operation": { "const": "inspect" } } },
+			"if": { "properties": { "operation": { "enum": ["inspect", "verifySignatures", "signPdf"] } } },
 			"then": {
 				"oneOf": [
 					{ "required": ["inputs"], "properties": { "inputs": { "minItems": 1, "maxItems": 1 } }, "not": { "required": ["bytesBase64"] } },
@@ -178,6 +203,31 @@
 				]
 			},
 			"else": { "not": { "required": ["bytesBase64"] } }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "verifySignatures" } } },
+			"then": {},
+			"else": { "not": { "required": ["trustedRootsPem"] } }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "signPdf" } } },
+			"then": {
+				"required": ["signatureKind", "signerAlias"],
+				"allOf": [
+					{
+						"if": { "properties": { "signatureKind": { "const": "approval" } } },
+						"then": { "required": ["certifierAlias"] },
+						"else": { "not": { "required": ["certifierAlias"] } }
+					}
+				]
+			},
+			"else": { "not": { "anyOf": [{ "required": ["signatureKind"] }, { "required": ["signerAlias"] }, { "required": ["certifierAlias"] }] }
+			}
+		},
+		{
+			"if": { "properties": { "operation": { "enum": ["mergeFiles", "signPdf"] } } },
+			"else": { "not": { "anyOf": [{ "required": ["outputPath"] }, { "required": ["overwrite"] }] }
+			}
 		},
 		{
 			"if": { "properties": { "operation": { "const": "compose" } } },

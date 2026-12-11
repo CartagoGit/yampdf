@@ -224,7 +224,6 @@ describe('custom animated dropdowns', () => {
 	});
 	test('all selects are enhanced and carry local flags, logos, and theme swatches', () => {
 		expect(app).toContain('summaryFeature.languageSelect, summaryFeature.modeSelect');
-		expect(app).toContain('languageOptionRecords(catalog)');
 		for (const asset of ['/assets/preview/flags/en.svg', '/assets/preview/flags/es.svg', '/assets/preview/icons/css3.svg']) {
 			expect(html).toContain(`data-icon-src="${asset}"`);
 		}

@@ -15,7 +15,7 @@ use openssl::{
 
 use crate::{pdf::signature_service::DetachedPdfSignature, YamPdfError};
 
-pub(super) const MAX_VERIFIED_CONTENT: usize = 256 * 1024 * 1024;
+pub const MAX_VERIFIED_CONTENT: usize = 256 * 1024 * 1024;
 const MAX_DOCUMENT_SIGNATURES: usize = 64;
 const MAX_DOCUMENT_SIGNED_BYTES: usize = 2 * MAX_VERIFIED_CONTENT;
 
@@ -249,4 +249,14 @@ fn error(code: &'static str, message: &'static str) -> YamPdfError {
 
 fn unavailable() -> YamPdfError {
     error("IO_ERROR", "CMS verification resources are unavailable")
+}
+
+#[cfg(all(test, feature = "pdf-signatures"))]
+#[test]
+fn the_worker_file_limit_matches_the_native_signed_content_cap() {
+    use crate::contract::job_contract::{inline_pdf_limits, signature_verification_limits};
+
+    let limits = signature_verification_limits();
+    assert_eq!(limits.file_pdf_bytes, MAX_VERIFIED_CONTENT);
+    assert!(inline_pdf_limits().0.decoded_pdf_bytes < limits.file_pdf_bytes);
 }

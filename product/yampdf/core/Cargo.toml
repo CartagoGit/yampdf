@@ -23,9 +23,10 @@ ureq = { version = "2", default-features = false, features = ["tls"] }
 openssl = { version = "0.10.82", optional = true }
 openssl-sys = { version = "0.9", optional = true }
 foreign-types = { version = "0.3", optional = true }
+zeroize = { version = "1.9", optional = true }
 
 [features]
-pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types"]
+pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types", "dep:zeroize"]
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
