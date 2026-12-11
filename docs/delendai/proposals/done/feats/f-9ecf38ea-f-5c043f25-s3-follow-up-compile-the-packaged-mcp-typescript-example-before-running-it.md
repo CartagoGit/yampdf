@@ -2,7 +2,7 @@
 id: f-9ecf38ea
 title: "f-5c043f25 S3 follow-up: Compile the packaged MCP TypeScript example before running it"
 kind: feat
-status: review
+status: done
 type: proposal
 track: packaging
 date: 2026-12-11
@@ -31,7 +31,7 @@ A proposal in review never returns to work: f-5c043f25 S3 is delegated here (fol
 - global_gate: none
 
 ### S1 — Compile the packaged MCP TypeScript example before running it
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `package.json`
 - **Gate**: bun run validate
 - **Decisions**: none
