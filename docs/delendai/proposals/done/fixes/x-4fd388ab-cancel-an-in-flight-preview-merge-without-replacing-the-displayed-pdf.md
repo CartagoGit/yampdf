@@ -2,7 +2,7 @@
 id: x-4fd388ab
 title: "Cancel an in-flight Preview merge without replacing the displayed PDF"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ Latest audit Y06 was confirmed: the bounded upload is asynchronous, but the subs
 - global_gate: none
 
 ### S1 — Await the existing framed worker and protect merge publication ownership
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/async-repeat.spec.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/merge-session.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the direct bounded async TypeScript worker and one merge request and frame-validator implementation for both routes. Stop only the owned local native worker on request cancellation and verify it closes. Keep the one merge admission reservation through upload, work and publish. Recheck both the signal and expected displayed revision before native work and after the awaited result and before publication. Keep the previously published PDF and its source when a merge is cancelled, stale or invalid.
