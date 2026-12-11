@@ -19,7 +19,8 @@ import {
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
 import { repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
-import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences } from '../client/media.ui.ts';
+import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
+import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
 
 export interface PreviewCommandDependencies {
@@ -75,6 +76,10 @@ export class PreviewCommandService {
 	private projectionController: AbortController | null = null;
 	private finalController: AbortController | null = null;
 	private finalReady = false;
+	private displayedRevision = 0;
+	private displayedMerge = false;
+	private mergePending = false;
+	private sessionAttempt = 0;
 	private readonly runButton: HTMLButtonElement;
 	private readonly renderButton: HTMLButtonElement;
 	private readonly renderLabel: HTMLSpanElement;
@@ -97,7 +102,7 @@ export class PreviewCommandService {
 
 	canShowDraft(token: DocumentStateToken): boolean {
 		const state = this.dependencies.documentState;
-		return this.finalController === null && state.isCurrent(token) && !state.hasFinalFor(token);
+		return !this.displayedMerge && this.finalController === null && state.isCurrent(token) && !state.hasFinalFor(token);
 	}
 
 	cancelPendingProjection(): void {
@@ -226,6 +231,8 @@ export class PreviewCommandService {
 			});
 			if (!publication) return;
 			this.publishCommittedSnapshot(committed, publicationIdentity);
+			this.displayedRevision = committed.revision;
+			this.displayedMerge = false;
 			this.dependencies.pdfViewer.setFinalPdf(committedPdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
 			this.dependencies.setCodeState('previewApplied', 'ok');
@@ -253,22 +260,58 @@ export class PreviewCommandService {
 	}
 
 	async bootstrapFinalSession(): Promise<void> {
+		await this.restorePublishedSession();
+	}
+
+	async mergePdfs(entries: readonly PdfMergeEntry[], signal: AbortSignal): Promise<void> {
+		this.mergePending = true;
 		try {
-			const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
-			if (!sessionResponse.ok) return;
+			const revision = this.displayedRevision;
+			const response = await fetch('/api/merge', {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', 'x-yampdf-expected-revision': String(revision) },
+				body: JSON.stringify({ inputsBase64: entries.map((entry) => toBase64(entry.bytes.copy())) }),
+				signal,
+			});
+			if (!response.ok || !(await this.restorePublishedSession({ response, signal }))) {
+				throw new Error('Merge publication could not be verified');
+			}
+		} finally {
+			this.mergePending = false;
+			if (!signal.aborted) void this.refreshMergedSession();
+		}
+	}
+
+	async refreshMergedSession(): Promise<void> {
+		if (!this.mergePending) await this.restorePublishedSession({});
+	}
+
+	private async restorePublishedSession(mergeOnly?: { response?: Response; signal?: AbortSignal }): Promise<boolean> {
+		const attempt = ++this.sessionAttempt;
+		const request = { cache: 'no-store' as const, signal: mergeOnly?.signal };
+		const isCurrent = () => attempt === this.sessionAttempt && !mergeOnly?.signal?.aborted;
+		try {
+			const sessionResponse = await fetch('/api/session', request);
+			if (!sessionResponse.ok) return false;
 			const session = await sessionResponse.json() as {
 				revision: number;
 				hasPdf: boolean;
 				info: PdfSessionInfo | null;
+				sourceKind?: 'render' | 'merge' | null;
 				job?: Record<string, unknown> | null;
 				generation?: SessionGeneration | null;
 			};
 			if (!session.hasPdf || !session.info || !session.generation) {
-				this.dependencies.scheduleLivePreview();
-				return;
+				if (!mergeOnly) this.dependencies.scheduleLivePreview();
+				return false;
 			}
-			const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
-			if (!pdfResponse.ok) return;
+			const merged = session.sourceKind === 'merge';
+			if (mergeOnly && (!merged || session.revision < this.displayedRevision)) return false;
+			if (mergeOnly && !mergeOnly.response && merged && this.displayedMerge && session.revision === this.displayedRevision) {
+				return true;
+			}
+			const pdfResponse = mergeOnly?.response ?? await fetch('/api/pdf', request);
+			if (!pdfResponse.ok) return false;
 			const pdf = await pdfResponse.arrayBuffer();
 			const generation = session.generation;
 			if (generation.generationRevision !== session.revision
@@ -276,19 +319,29 @@ export class PreviewCommandService {
 				|| generation.finalPageCount !== session.info.pages
 				|| pdfResponse.headers.get('x-yampdf-publication-id') !== generation.publicationId
 				|| pdfResponse.headers.get('x-yampdf-pdf-sha256') !== generation.pdfSha256
-				|| await pdfBytesSha256(pdf) !== generation.pdfSha256) return;
-			const confirmedResponse = await fetch('/api/session', { cache: 'no-store' });
-			if (!confirmedResponse.ok) return;
+				|| await pdfBytesSha256(pdf) !== generation.pdfSha256) return false;
+			const confirmedResponse = await fetch('/api/session', request);
+			if (!confirmedResponse.ok) return false;
 			const confirmed = await confirmedResponse.json() as { revision: number; generation?: SessionGeneration | null };
 			if (confirmed.revision !== session.revision
 				|| confirmed.generation?.publicationId !== generation.publicationId
-				|| confirmed.generation?.pdfSha256 !== generation.pdfSha256) return;
-			this.dependencies.pdfViewer.setPdf(pdf, session.info, generation.publicationId);
+				|| confirmed.generation?.pdfSha256 !== generation.pdfSha256
+				|| !isCurrent()) return false;
+			if (merged) {
+				const viewer = await this.prepareFinalViewer({ pdf, info: session.info, publicationId: generation.publicationId }, isCurrent);
+				if (!viewer || !isCurrent() || !this.dependencies.pdfViewer.publish(viewer)) return false;
+				this.dependencies.cancelAutoPreview();
+				this.cancelPendingProjection();
+			} else {
+				this.dependencies.pdfViewer.setPdf(pdf, session.info, generation.publicationId);
+			}
 			this.finalReady = true;
+			this.displayedRevision = session.revision;
+			this.displayedMerge = merged;
 			this.dependencies.publishMeasurements(session.info);
 			this.dependencies.pdfViewer.setFinalPdf(pdf);
 			this.dependencies.pdfViewer.setEnabled(true, true);
-			await this.dependencies.pdfViewer.render();
+			if (!merged) await this.dependencies.pdfViewer.render();
 			if (session.job) {
 				const publicationIdentity = createPublicationIdentity(
 					session.generation.templateId,
@@ -314,15 +367,17 @@ export class PreviewCommandService {
 				});
 				this.dependencies.renderSummary();
 			}
-			this.dependencies.setCodeState('previewApplied', 'ok');
+			if (!merged) this.dependencies.setCodeState('previewApplied', 'ok');
 			const byteLength = session.generation.byteLength;
 			const duration = session.generation.renderDurationMs;
 			this.dependencies.setStatus(
-				'rendered',
+				merged ? 'mergePdfReady' : 'rendered',
 				'ok',
 				` (${formatByteSize(byteLength)}${duration === undefined ? '' : ` · ${formatRenderDuration(duration)}`})`,
 			);
+			return true;
 		} catch (error) {
+			if (mergeOnly || !isCurrent()) return false;
 			if (this.finalReady) {
 				this.dependencies.setCodeState('previewBlocked', 'error');
 				this.dependencies.setStatus('errorPrefix', 'error', `: ${this.dependencies.friendlyError(error)}`);
@@ -331,6 +386,7 @@ export class PreviewCommandService {
 				this.dependencies.scheduleLivePreview();
 				void this.dependencies.health();
 			}
+			return false;
 		}
 	}
 

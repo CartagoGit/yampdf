@@ -1,0 +1,58 @@
+.pdf-merge {
+	width: min(660px, calc(100vw - 2 * var(--space-4)));
+	max-height: calc(100dvh - 2 * var(--space-4));
+
+	&__drop {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		padding: var(--space-3);
+		border: 1px dashed var(--line);
+		border-radius: var(--radius-md);
+		background: var(--panel-soft);
+
+		p { margin: 0; color: var(--muted); }
+	}
+
+	&__list {
+		display: grid;
+		gap: var(--space-2);
+		padding-inline-start: var(--space-5);
+	}
+
+	&__row {
+		padding: var(--space-2);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+	}
+
+	&__file {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-1) var(--space-2);
+		justify-content: space-between;
+		overflow-wrap: anywhere;
+
+		span { color: var(--muted); }
+	}
+
+	&__row-actions, &__footer {
+		display: flex;
+		flex-wrap: wrap;
+		gap: var(--space-2);
+		margin-block-start: var(--space-2);
+	}
+
+	&__footer { justify-content: flex-end; }
+	&__status { margin-block-start: var(--space-2); color: var(--muted); }
+	&__error { color: var(--danger); }
+	&__trigger {
+		min-height: 32px;
+		padding: 6px 10px;
+		font-size: .74rem;
+		white-space: normal;
+	}
+	&--busy &__drop { opacity: .76; }
+}
