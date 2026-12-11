@@ -142,7 +142,18 @@ if (pr) {
 	for (const required of ['writeFileSync(outputPath', 'audit_upload=true', 'downloadAuditArtifact', 'reusableSurfaceBases']) {
 		if (!certificationSource.includes(required)) fail(`certification.script.ts: missing partial-audit requirement ${required}`);
 	}
-	const workflow = Bun.YAML.parse(pr) as { jobs: Record<string, { if?: string }> };
+	const workflow = Bun.YAML.parse(pr) as {
+		jobs: Record<string, {
+			if?: string;
+			name?: string;
+			needs?: string | string[];
+			strategy?: {
+				'fail-fast'?: boolean;
+				matrix?: { include?: Array<{ platform?: string; runner?: string }> };
+			};
+			steps?: Array<{ name?: string; if?: string; run?: string }>;
+		}>;
+	};
 	for (const { name, requiredJobNames } of SURFACES) {
 		for (const job of requiredJobNames) {
 			const selection = `needs.changes.outputs.${name} == 'true'`;
@@ -154,9 +165,49 @@ if (pr) {
 			}
 		}
 	}
+	const offline = workflow.jobs['offline-platform-suite'];
+	const offlineMatrix = offline?.strategy?.matrix?.include ?? [];
+	const expectedPlatformRunners = [
+		'linux-arm64=ubuntu-24.04-arm',
+		'macos-arm64=macos-15',
+		'windows-x64=windows-2025',
+	];
+	const actualPlatformRunners = offlineMatrix
+		.map(({ platform, runner }) => `${platform ?? ''}=${runner ?? ''}`).sort();
+	if (offline?.if !== "needs.changes.outputs.offlinePlatform == 'true'") {
+		fail('pr.yml: offline-platform-suite must consume the cumulative offlinePlatform selection');
+	}
+	if (offline?.name !== 'Offline PDF-only worker (${{ matrix.platform }})') {
+		fail('pr.yml: offline-platform-suite must keep the display name aligned with exact matrix receipt matching');
+	}
+	const platformSurface = SURFACES.find(({ name }) => name === 'offlinePlatform') as { workflowJobNames?: readonly string[] } | undefined;
+	const declaredReceipts = platformSurface?.workflowJobNames ?? [];
+	const expectedReceipts = expectedPlatformRunners.map((entry) => `Offline PDF-only worker (${entry.split('=')[0]})`).sort();
+	if (declaredReceipts.join(',') !== expectedReceipts.join(',')) {
+		fail('certification.script.ts: offlinePlatform receipts must match all declared matrix names');
+	}
+	if (offline?.strategy?.['fail-fast'] !== false
+		|| actualPlatformRunners.join(',') !== expectedPlatformRunners.sort().join(',')) {
+		fail('pr.yml: offline-platform-suite must run all three declared native platform runners with fail-fast disabled');
+	}
+	const requiresAllLegs = offline?.steps?.some((step) =>
+		step.if === '${{ strategy.job-total != 3 }}' && step.run?.trim() === 'exit 1');
+	if (!requiresAllLegs) fail('pr.yml: offline-platform-suite must fail when a native matrix leg is missing');
+	const offlineCommand = 'cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --exact --test-threads=1';
+	if (!offline?.steps?.some((step) => step.run?.trim() === offlineCommand)) {
+		fail('pr.yml: offline-platform-suite must run the exact PDF-only worker contract test');
+	}
+	const offlineText = jobsOf(pr).find(([name]) => name === 'offline-platform-suite')?.[1] ?? '';
+	if (['fetch-engine', 'toolbox build', 'upload-artifact'].some((token) => offlineText.toLowerCase().includes(token.toLowerCase()))) {
+		fail('pr.yml: offline-platform-suite must not provision renderers, Sass, Docker or artifacts');
+	}
+	const ciNeeds = workflow.jobs.ci?.needs;
+	if (!(Array.isArray(ciNeeds) && ciNeeds.includes('offline-platform-suite'))) {
+		fail('pr.yml: always-on ci aggregator must wait for offline-platform-suite');
+	}
 	for (const [path, expected] of [
 		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
-		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'preview']],
+		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'offlinePlatform', 'preview']],
 		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['preview']],

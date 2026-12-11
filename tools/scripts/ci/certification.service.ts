@@ -10,6 +10,10 @@ export interface ICertificationSurface {
 	readonly name: string;
 	readonly pathPatterns: readonly string[];
 	readonly requiredJobNames: readonly string[];
+	/** Use another surface's last certified SHA as a migration baseline. */
+	readonly inheritFromSurface?: string;
+	/** Expanded GitHub Actions job display names when a logical result is a matrix. */
+	readonly workflowJobNames?: readonly string[];
 }
 
 export interface ICertificationJobResult {
@@ -217,6 +221,14 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 			diagnostics.push(`surface:${raw.name}:empty-contract`);
 			continue;
 		}
+		if (raw.inheritFromSurface !== undefined && !isNonEmptyString(raw.inheritFromSurface)) {
+			diagnostics.push(`surface:${raw.name}:invalid-inheritance`);
+			continue;
+		}
+		if (raw.workflowJobNames !== undefined && !isStringArray(raw.workflowJobNames)) {
+			diagnostics.push(`surface:${raw.name}:invalid-workflow-job-names`);
+			continue;
+		}
 		if (names.has(raw.name)) {
 			diagnostics.push(`surface:${raw.name}:duplicate`);
 			continue;
@@ -231,7 +243,20 @@ function parseSurfaces(input: readonly ICertificationSurface[]): {
 			name: raw.name,
 			pathPatterns: [...raw.pathPatterns],
 			requiredJobNames: [...raw.requiredJobNames],
+			...(raw.inheritFromSurface === undefined ? {} : { inheritFromSurface: raw.inheritFromSurface }),
+			...(raw.workflowJobNames === undefined ? {} : { workflowJobNames: [...raw.workflowJobNames] }),
 		});
+	}
+	for (const surface of surfaces) {
+		if (surface.workflowJobNames !== undefined
+			&& (surface.workflowJobNames.length === 0 || new Set(surface.workflowJobNames).size !== surface.workflowJobNames.length)) {
+			diagnostics.push(`surface:${surface.name}:invalid-workflow-job-names`);
+		}
+		if (surface.inheritFromSurface !== undefined
+			&& (!isNonEmptyString(surface.inheritFromSurface) || surface.inheritFromSurface === surface.name
+				|| !names.has(surface.inheritFromSurface))) {
+			diagnostics.push(`surface:${surface.name}:invalid-inheritance`);
+		}
 	}
 	if (surfaces.length === 0) diagnostics.push('surfaces:empty');
 	return { surfaces, diagnostics };
@@ -502,12 +527,20 @@ export function evaluateCumulativeCertification(
 	const advancedRecords: ICertificationRecord[] = [];
 	for (const surface of [...parsedSurfaces.surfaces].sort((left, right) => left.name.localeCompare(right.name))) {
 		const nearest = nearestCompleteRecord(surface, graph, retainedRecords);
-		const retained = nearest.parsed?.record ?? null;
+		const inheritedBaseline = !nearest.parsed && surface.inheritFromSurface
+			? nearestCompleteRecord(
+				parsedSurfaces.surfaces.find(({ name }) => name === surface.inheritFromSurface)!,
+				graph,
+				retainedRecords,
+			)
+			: null;
+		const retained = nearest.parsed?.record ?? inheritedBaseline?.parsed?.record ?? null;
 		const range = classifyRange(graph, retained?.sha ?? null);
-	const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
+		const selected = !retained || range.paths.some((path) => pathMatchesSurface(path, surface));
 		const reasons = [...nearest.reasons];
+		if (!nearest.parsed && inheritedBaseline?.parsed) reasons.push(`inherited-baseline:${surface.inheritFromSurface}`);
 		if (!retained) reasons.push('complete-ancestor-record-missing');
-	if (retained && !selected) {
+		if (retained && !selected) {
 			reasons.push('complete-ancestor-record-inherited');
 			decisions.push({
 				name: surface.name,
