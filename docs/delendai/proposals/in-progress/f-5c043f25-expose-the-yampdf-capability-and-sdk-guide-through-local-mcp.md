@@ -43,12 +43,13 @@ Agents currently have to infer which operation, runtime and SDK example match th
 ### S2 — Package the local guide and execute the same examples in external SDKs
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/yampdf-mcp/package.json`, `apps/yampdf-mcp/src/server.script.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `new:apps/yampdf-mcp/README.md`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/sdk-source.registry.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/mcp-smoke.script.ts`, `bun.lock`, `new:apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-frame.service.ts`
+- **Files**: `apps/yampdf-mcp/package.json`, `apps/yampdf-mcp/src/server.script.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `new:apps/yampdf-mcp/README.md`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/sdk-source.registry.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/mcp-smoke.script.ts`, `bun.lock`, `new:apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `new:product/yampdf/bindings/ts/src/worker-frame.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/capability-catalog.model.ts`, `apps/preview/tests/capabilities.spec.ts`, `libs/capabilities/capability.model.ts`, `product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/dotnet/capability.json`, `new:product/yampdf/bindings/go/capability.json`, `tools/scripts/capabilities/capabilities.spec.ts`, `tools/scripts/package/smoke-install.script.ts`
 - **Gate**: e2e
 - **Decisions**: Move SDK source generation behind the existing shared capability library and retain Preview as its caller. Derive published setup and entrypoint metadata from package-owned descriptors. Build the optional guide into the Linux archive without starting it or fetching an engine on install. Resolve C export evidence from the header actually shipped under include. Verify archive checksums, load only installed package files and execute a minimal generated example for each SDK labeled verified. Describe web entries as optional clients of Preview HTTP and label their separately tested use.
 - acceptance:
   - "`bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata."
   - "`bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs."
+  - "`bun tools/scripts/package/smoke-install.script.ts` proves generated Go and .NET local-worker merge examples against the extracted SDK in the network-isolated toolbox and verifies the resulting two page boxes remain ordered."
 
 ## acceptance
 
@@ -56,6 +57,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - `bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery.
 - `bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata.
 - `bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs.
+- `bun tools/scripts/package/smoke-install.script.ts` proves generated Go and .NET local-worker merge examples against the extracted SDK in the network-isolated toolbox and verifies the resulting two page boxes remain ordered.
 
 ## Ledger
 
