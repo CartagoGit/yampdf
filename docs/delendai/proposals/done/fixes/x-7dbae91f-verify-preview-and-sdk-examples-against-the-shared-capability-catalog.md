@@ -2,7 +2,7 @@
 id: x-7dbae91f
 title: "Verify Preview and SDK examples against the shared capability catalog"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -29,7 +29,7 @@ Exact v0.10.0 hosted Preview found six stale assertions after the new core opera
 - global_gate: none
 
 ### S1 — Check canonical operation lists and shared SDK examples in the browser suite
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`, `tools/scripts/capabilities/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Compare rendered capabilities with the generated catalog and exercise the shared SDK example generator through its existing Preview export. Continue testing explicit Preview startup and Composer compatibility and add an assertion for the packaged PHP override.
