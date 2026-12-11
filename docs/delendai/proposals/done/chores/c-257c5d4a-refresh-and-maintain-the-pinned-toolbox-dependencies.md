@@ -2,7 +2,7 @@
 id: c-257c5d4a
 title: "Refresh and maintain the pinned toolbox dependencies"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
@@ -29,7 +29,7 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
 - global_gate: none
 
 ### S1 — Build the toolbox with pinned base and security-maintained runtimes
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Pin the locally verified official Debian image index used by the current toolbox and keep one weekly Docker updater for /docker/toolbox. Manage the root bun.lock through the native Bun ecosystem and retain npm updates for the standalone TS package. Update Node 22.24.0 and pypdf 7.3.1 with upstream integrity pins, preserving consumer version floors. Use YAMPDF_TOOLBOX_IMAGE consistently for the same build and runner so a candidate can be tested locally without pushing or changing the default image tag.
