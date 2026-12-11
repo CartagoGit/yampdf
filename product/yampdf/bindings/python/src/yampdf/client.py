@@ -56,6 +56,18 @@ class VerifySignaturesResult(TypedDict):
     signatures: list[VerifiedSignature]
 
 
+_PageSelectionRequired = TypedDict(
+    "_PageSelectionRequired", {"sourceIndex": int, "from": int}
+)
+
+
+class PageSelection(_PageSelectionRequired, total=False):
+    to: int
+    parity: Literal["all", "odd", "even"]
+    reverse: bool
+    rotation: Literal[0, 90, 180, 270]
+
+
 # The cap on a frame header: JSON metadata, never a document.
 HEADER_CAP = 64 * 1024
 
@@ -376,6 +388,21 @@ def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = 
     return _run([{"contractVersion": 0, "operation": "split",
                   "inputs": [pdf_path], "ranges": list(ranges)}],
                 engine_path, timeout, expected=len(ranges), working_directory=".")
+
+
+def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
+                  discard_tagged_structure: bool = False,
+                  engine_path: Optional[str] = None,
+                  timeout: float = 120.0) -> bytes:
+    """Select, reorder and rotate pages from local PDF files into one PDF."""
+    job = {
+        "contractVersion": CONTRACT_VERSION,
+        "operation": "arrangePages",
+        "inputs": list(inputs),
+        "selections": [dict(selection) for selection in selections],
+        "discardTaggedStructure": discard_tagged_structure,
+    }
+    return _run([job], engine_path, timeout, working_directory=".")[0]
 
 
 def inspect(pdf_path: str, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> dict:

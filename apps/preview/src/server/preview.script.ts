@@ -280,9 +280,10 @@ export async function createPreviewServer(opts: {
 	port?: number;
 	onMergeMetrics?: (metrics: MergeWork) => void;
 	projectionTimeoutMs?: number;
+	draftScratchRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
-	const drafts = new DraftRenderService();
+	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StageEntry>();
@@ -580,7 +581,7 @@ export async function createPreviewServer(opts: {
 		projectionBudget?: { readonly deadline: ReturnType<typeof startProjectionDeadline>; readonly signal: AbortSignal },
 		imageEvidence: NativeProjectionEvidence | null = null,
 		selectedStyleSource: SelectedStyleSource | null = null,
-	): { token: string; info: SessionInfo; byteLength: number; publicationId: string } {
+	): { token: string; info: SessionInfo; byteLength: number; publicationId: string; imageEvidence: PublishedImageEvidence | null } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
 		const serializedJob = JSON.stringify(job);
@@ -611,7 +612,7 @@ export async function createPreviewServer(opts: {
 			retainedBytes -= staged.metadata.byteLength;
 			stagedSessions.set(stagedToken, { kind: 'superseded', metadata: null });
 		}
-		return { token, info, byteLength: pdf.byteLength, publicationId };
+		return { token, info, byteLength: pdf.byteLength, publicationId, imageEvidence: next.imageEvidence };
 	}
 	function commitSession(
 		token: unknown,
@@ -784,6 +785,8 @@ export async function createPreviewServer(opts: {
 					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
 					}
+					const final = body.final === true;
+					const stageFinal = body.stageFinal === true;
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
@@ -795,16 +798,16 @@ export async function createPreviewServer(opts: {
 						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
 						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
-					}, { deadline, signal: req.signal });
+					}, { deadline, signal: req.signal, includeImageEvidence: final || stageFinal });
 					const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
 					const pdf = Buffer.from(result.pdfBase64, 'base64');
-					const final = body.final === true;
 					let revision: number | undefined;
 					let stagedToken: string | undefined;
 					let info: SessionInfo | null = null;
-					if (body.stageFinal === true) {
+					let publishedEvidence: PublishedImageEvidence | null = null;
+					if (stageFinal) {
 						ensureProjectionRequestActive(req.signal, deadline, 'staging');
-						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal }, null, selectedStyleSource);
+						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal }, result.imageEvidence, selectedStyleSource);
 						try {
 							ensureProjectionRequestActive(req.signal, deadline, 'staging');
 						} catch (error) {
@@ -814,8 +817,10 @@ export async function createPreviewServer(opts: {
 						}
 						stagedToken = staged.token;
 						info = staged.info;
+						publishedEvidence = staged.imageEvidence;
 					} else if (final) {
 						ensureProjectionRequestActive(req.signal, deadline, 'commit');
+						publishedEvidence = deepFreeze(publishImageEvidence(result.imageEvidence, nextPublicationId('direct')));
 						const snapshot = createFinalSessionSnapshot(
 							pdf,
 							{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
@@ -823,7 +828,7 @@ export async function createPreviewServer(opts: {
 							renderDurationMs,
 							'direct',
 							publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
-							null,
+							publishedEvidence,
 							selectedStyleSource,
 						);
 						ensureProjectionRequestActive(req.signal, deadline, 'commit');
@@ -832,11 +837,12 @@ export async function createPreviewServer(opts: {
 						finalSession = snapshot;
 						revision = snapshot.revision;
 						info = snapshot.info;
+						publishedEvidence = snapshot.imageEvidence;
 					} else {
 						ensureProjectionRequestActive(req.signal, deadline, 'response');
 						info = result.info;
 					}
-					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
+					return json({ ok: true, ...result, imageEvidence: publishedEvidence, final, revision, stagedToken, info }, 200);
 				}
 				if (url.pathname === '/api/templates/export' && req.method === 'POST') {
 					const form = await req.formData();

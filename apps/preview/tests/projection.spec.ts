@@ -1,11 +1,13 @@
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
 import { createHash } from 'node:crypto';
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
-import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { decodeNativeImageEvidenceResult, nativeImageEvidenceMetadataLimit, nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
+import { createPreviewServer, publishImageEvidence, type PreviewServer } from '../src/server/preview.script.ts';
+import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
+import { imageEvidenceForPublication } from '../src/domain/image-evidence.model.ts';
 import {
 	projectionRuntimeForSdk,
 	resolveBrowserProjection,
@@ -34,6 +36,9 @@ const baseDocument = {
 	styles: [{ type: 'css', content: 'pre{font:12pt monospace}' }],
 	size: 'A4',
 };
+const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(import.meta.dir, '../../../product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
+const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
+if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 
 function projectionRunDirectories(): Set<string> {
 	return new Set(readdirSync(tmpdir(), { withFileTypes: true })
@@ -756,21 +761,22 @@ describe('projection adapter', () => {
 
 		const request: ServerProjectionRequest & { final: boolean } = {
 			runtime: 'server-ts',
-			code: 'return { html: `<main>${item.name}</main>` };',
-			data: [{ name: 'Loopback', size: ['100mm', '50mm'] }],
+			code: `return { html: ${JSON.stringify(`<style>@page{size:720pt 480pt;margin:0}html,body{margin:0;width:960px;height:640px}img{display:block;width:960px;height:640px}</style><img alt="Synthetic evidence" src="data:image/png;base64,${IMAGE_EVIDENCE_PNG}">`)} };`,
+			data: [{ name: 'Loopback' }],
 			assets: {},
-			baseDocument,
+			baseDocument: { size: ['720pt', '480pt'] },
 			final: false,
 		};
 		const draft = await fetch(`${projectionServer.url}/api/projection`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', origin: projectionServer.url },
-			body: JSON.stringify(request),
+			body: JSON.stringify({ ...request, includeImageEvidence: true }),
 		});
 		expect(draft.status).toBe(200);
-		const draftResult = await draft.json() as { ok: boolean; final: boolean; job: { operation: string }; pdfBase64: string };
+		const draftResult = await draft.json() as { ok: boolean; final: boolean; job: { operation: string }; pdfBase64: string; imageEvidence: unknown };
 		expect(draftResult).toMatchObject({ ok: true, final: false, job: { operation: 'renderBatch' } });
 		expect(draftResult.pdfBase64.startsWith('JVBERi')).toBe(true);
+		expect(draftResult.imageEvidence).toBeNull();
 		const afterDraft = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
 		expect(afterDraft.hasPdf).toBe(false);
 
@@ -778,14 +784,124 @@ describe('projection adapter', () => {
 		const final = await fetch(`${projectionServer.url}/api/projection`, {
 			method: 'POST',
 			headers: { 'content-type': 'application/json', origin: projectionServer.url },
-			body: JSON.stringify(request),
+			body: JSON.stringify({ ...request, includeImageEvidence: false }),
 		});
 		expect(final.status).toBe(200);
-		const finalResult = await final.json() as { final: boolean; revision: number; info: { pages: number } };
+		const finalResult = await final.json() as { final: boolean; revision: number; info: { pages: number }; imageEvidence: unknown };
 		expect(finalResult.final).toBe(true);
 		expect(finalResult.revision).toBe(1);
 		expect(finalResult.info.pages).toBe(1);
-		const afterFinal = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json());
+		const afterFinal = await fetch(`${projectionServer.url}/api/session`).then((response) => response.json()) as { ok: boolean; revision: number; hasPdf: boolean; generation: { publicationId: string }; imageEvidence: unknown };
 		expect(afterFinal).toMatchObject({ ok: true, revision: 1, hasPdf: true });
+		const finalEvidence = imageEvidenceForPublication(finalResult.imageEvidence, afterFinal.generation.publicationId);
+		expect(finalEvidence?.documents[0]?.evidence?.placements[0]).toMatchObject({
+			pageIndex: 0,
+			natural: { widthPx: 720, heightPx: 480 },
+			embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480 },
+			publicationId: afterFinal.generation.publicationId,
+		});
+	}, 30_000);
+
+	test('staged server projections publish bounded image evidence against the committed publication', async () => {
+		const server = await createPreviewServer({ port: 0 });
+		const imageHtml = `<style>@page{size:720pt 480pt;margin:0}html,body{margin:0;width:960px;height:640px}img{display:block;width:960px;height:640px}</style><img alt="Synthetic evidence" src="data:image/png;base64,${IMAGE_EVIDENCE_PNG}">`;
+		const requestBody = {
+			runtime: 'server-ts',
+			code: `return { html: ${JSON.stringify(imageHtml)} };`,
+			data: [{}],
+			assets: {},
+			baseDocument: { size: ['720pt', '480pt'] },
+			stageFinal: true,
+			publicationIdentity: createPublicationIdentity('projection-image-evidence', 'projection-image-evidence-intent', 'projection-image-evidence-token'),
+		};
+		const headers = { 'content-type': 'application/json', origin: server.url };
+		try {
+			const stagedResponse = await fetch(`${server.url}/api/projection`, {
+				method: 'POST', headers, body: JSON.stringify(requestBody),
+			});
+			expect(stagedResponse.status).toBe(200);
+			const staged = await stagedResponse.json() as { stagedToken: string; imageEvidence: unknown; pdfBase64: string };
+			expect(staged.pdfBase64.startsWith('JVBERi')).toBe(true);
+			const stagedSessionResponse = await fetch(`${server.url}/api/session/stage?token=${encodeURIComponent(staged.stagedToken)}`);
+			expect(stagedSessionResponse.status).toBe(200);
+			const stagedSession = await stagedSessionResponse.json() as { publicationId: string; imageEvidence: unknown };
+			expect(staged.imageEvidence).toEqual(stagedSession.imageEvidence);
+			const stagedEvidence = imageEvidenceForPublication(stagedSession.imageEvidence, stagedSession.publicationId);
+			expect(stagedEvidence).not.toBeNull();
+			expect(Buffer.byteLength(JSON.stringify(stagedEvidence), 'utf8')).toBeLessThanOrEqual(nativeImageEvidenceMetadataLimit());
+			const stagedPlacement = stagedEvidence!.documents[0]?.evidence?.placements[0];
+			expect(stagedPlacement).toMatchObject({
+				pageIndex: 0,
+				natural: { widthPx: 720, heightPx: 480 },
+				embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480 },
+				publicationId: stagedSession.publicationId,
+				sourceId: `0:${stagedPlacement?.placementId}`,
+			});
+			const sourceDescriptor = stagedEvidence!.sourceDescriptors.find((item) => item.id === stagedPlacement?.sourceDescriptorId);
+			expect(sourceDescriptor).toMatchObject({ widthPx: 720, heightPx: 480, mime: 'image/png' });
+
+			const commitResponse = await fetch(`${server.url}/api/session/commit`, {
+				method: 'POST', headers, body: JSON.stringify({ token: staged.stagedToken, publicationIdentity: requestBody.publicationIdentity }),
+			});
+			expect(commitResponse.status).toBe(200);
+			const committed = await commitResponse.json() as { generation: { publicationId: string; templateId: string | null; applicationIntentId: string | null; publicationIndependentToken: string }; imageEvidence: unknown };
+			expect(committed.generation).toMatchObject(requestBody.publicationIdentity);
+			const committedEvidence = imageEvidenceForPublication(committed.imageEvidence, committed.generation.publicationId);
+			expect(committedEvidence).not.toBeNull();
+			expect(committedEvidence?.documents[0]?.evidence?.placements[0]?.publicationId).toBe(committed.generation.publicationId);
+			const committedSession = await fetch(`${server.url}/api/session`).then((response) => response.json()) as { generation: { publicationId: string }; imageEvidence: unknown };
+			expect(imageEvidenceForPublication(committedSession.imageEvidence, committedSession.generation.publicationId)).toEqual(committedEvidence);
+
+			const pdfResponse = await fetch(`${server.url}/api/pdf`, { cache: 'no-store' });
+			expect(pdfResponse.headers.get('cache-control')).toBe('no-store');
+			const runDirectory = mkdtempSync(join(tmpdir(), 'yampdf-projection-evidence-pdf-'));
+			try {
+				const pdfPath = join(runDirectory, 'final.pdf');
+				writeFileSync(pdfPath, Buffer.from(await pdfResponse.arrayBuffer()));
+				expect(nativeInspect(pdfPath).pages).toBe(1);
+			} finally {
+				rmSync(runDirectory, { recursive: true, force: true });
+			}
+		} finally {
+			server.stop();
+		}
+	}, 90_000);
+
+	test('projection evidence decoder rejects an omitted metadata frame and publication bounds typed metadata', () => {
+		const payload = Buffer.from('%PDF-1.7');
+		const header = Buffer.from(JSON.stringify({ ok: true, kind: 'pdf', payloadLength: payload.byteLength }));
+		const frame = Buffer.alloc(4 + header.byteLength + payload.byteLength);
+		frame.writeUInt32BE(header.byteLength, 0);
+		header.copy(frame, 4);
+		payload.copy(frame, 4 + header.byteLength);
+		expect(() => decodeNativeImageEvidenceResult(frame)).toThrow();
+
+		const oversized = publishImageEvidence({
+			schemaVersion: 1,
+			documents: [{ sourceOrdinal: 0, evidence: {
+				schemaVersion: 1,
+				complete: true,
+				truncated: false,
+				omittedPlacementCount: 0,
+				placements: Array.from({ length: 600 }, (_, index) => ({
+					placementId: `${index}-${'x'.repeat(300)}`,
+					pageIndex: 0,
+					source: { kind: 'unknown', mime: null, sha256: null, pixelSha256: null, byteLength: null },
+					natural: { widthPx: null, heightPx: null },
+					printed: { cssWidthPx: null, cssHeightPx: null, widthPt: null, heightPt: null },
+					embedded: { status: 'unmatched', widthPx: null, heightPx: null, colorComponents: null, retainedPixelRatio: null, psnrDb: null },
+				})),
+			} }],
+		}, 'projection-evidence-limit');
+		expect(oversized).toMatchObject({ available: false, reason: 'metadataLimit', documents: [], sourceDescriptors: [] });
+	});
+
+	test('projection callbacks cannot provide the host-only image evidence flag', async () => {
+		await expect(executeServerProjection({
+			runtime: 'server-ts',
+			code: 'return { html: "<main>callback</main>", includeImageEvidence: true };',
+			data: [{}],
+			baseDocument,
+		}, { includeImageEvidence: true })).rejects.toMatchObject({ diagnostic: { code: 'IO_ERROR' } });
 	}, 30_000);
 });
