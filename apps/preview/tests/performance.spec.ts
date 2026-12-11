@@ -789,6 +789,71 @@ describe('integrated built-in viewport matrix', () => {
 	}
 });
 
+const lifetimeStressTest = process.env.YAMPDF_PREVIEW_LONG_RUN === '1' ? test : test.skip;
+lifetimeStressTest('100 real publications release prior viewer resources and preserve the current PDF', async () => {
+	server = await createPreviewServer({ port: 0 });
+	let browser: PerformanceBrowser | null = null;
+	const publications: BrowserPublicationEvidence[] = [];
+	const lifetimeSamples: Array<{ publication: number; heapUsedBytes: number | null; domNodes: number | null; canvases: number; canvasPixels: number; livePdfUrls: number }> = [];
+	try {
+		browser = await openPerformanceBrowser(server.url, 1280, 800);
+		await browser.client.send('Performance.enable');
+		await browser.client.send('HeapProfiler.enable');
+		await browser.client.evaluate(`(() => {
+			const live = new Set();
+			const originalCreate = URL.createObjectURL.bind(URL);
+			const originalRevoke = URL.revokeObjectURL.bind(URL);
+			URL.createObjectURL = (value) => { const url = originalCreate(value); live.add(url); return url; };
+			URL.revokeObjectURL = (url) => { live.delete(url); originalRevoke(url); };
+			window.__publicationLifetime = { live };
+		})()`);
+		for (let index = 0; index < 100; index++) {
+			const templateId = index % 2 === 0 ? 'report' : 'recipe';
+			const publication = await publishBuiltinTemplate(browser, templateId);
+			expectExactPublication(publication, templateId, [1280, 800]);
+			publications.push(publication);
+			if ((index + 1) % 10 !== 0) continue;
+			await browser.client.send('HeapProfiler.collectGarbage');
+			const metrics = await browser.client.send('Performance.getMetrics') as { metrics?: Array<{ name: string; value: number }> };
+			const metric = (name: string) => metrics.metrics?.find((entry) => entry.name === name)?.value ?? null;
+			const viewer = await browser.client.evaluate(`(() => {
+				const canvases = [...document.querySelectorAll('#pages canvas')];
+				return {
+					canvases: canvases.length,
+					canvasPixels: canvases.reduce((total, canvas) => total + canvas.width * canvas.height, 0),
+					livePdfUrls: window.__publicationLifetime.live.size,
+				};
+			})()`) as { canvases: number; canvasPixels: number; livePdfUrls: number };
+			expect(viewer.canvases).toBeLessThanOrEqual(9);
+			expect(viewer.livePdfUrls).toBe(1);
+			expect(viewer.canvasPixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
+			lifetimeSamples.push({
+				publication: index + 1,
+				heapUsedBytes: metric('JSHeapUsedSize'),
+				domNodes: metric('Nodes'),
+				...viewer,
+			});
+		}
+		expect(new Set(publications.map((publication) => publication.publicationId)).size).toBe(100);
+		expect(new Set(publications.map((publication) => publication.applicationIntentId)).size).toBe(100);
+		const lastPublication = publications[publications.length - 1]!;
+		const finalPublication = await readCurrentPublication(browser, 'recipe');
+		expect(finalPublication.publicationId).toBe(lastPublication.publicationId);
+		expect(finalPublication.pdfSha256).toBe(lastPublication.pdfSha256);
+		expect(finalPublication.canvases.length).toBeGreaterThan(0);
+		console.info(`100-publication lifetime evidence: ${JSON.stringify({
+			publications: publications.length,
+			uniquePublicationIds: new Set(publications.map((publication) => publication.publicationId)).size,
+			uniqueApplicationIntentIds: new Set(publications.map((publication) => publication.applicationIntentId)).size,
+			pdfBytes: { minimum: Math.min(...publications.map((publication) => publication.byteLength)), maximum: Math.max(...publications.map((publication) => publication.byteLength)) },
+			checkpoints: lifetimeSamples,
+			finalPdfReadable: true,
+		})}`);
+	} finally {
+		if (browser) await closePerformanceBrowser(browser);
+	}
+}, 1_200_000);
+
 test('a report draft leaves session requests responsive and never publishes a final PDF', async () => {
 	server = await createPreviewServer({ port: 0 });
 	const template = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'))
