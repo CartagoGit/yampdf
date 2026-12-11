@@ -89,7 +89,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 ### S4 — Package the native artifacts and update release and license truth
 - **Status**: pending
 - **DependsOn**: [S2, S3]
-- **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `releases/components.json`, `docs/packaging.md`, `bindings/ts/README.md`, `bindings/README.md`
+- **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `new:tools/scripts/package/slim-tar-node18-smoke.script.mjs`, `releases/components.json`, `docs/packaging.md`, `bindings/ts/README.md`, `bindings/README.md`, `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `new:.github/.node-version`
 - **Gate**: e2e
 - **Decisions**: The Linux x64 slim package includes the built TypeScript ESM/CJS/declaration package, native worker and C ABI, and the pinned native Dart Sass executable in its package-local layout. The build records Dart Sass version, checksum, license and source URL in the generated third-party inventory; no runtime download occurs. Clean install smoke extracts outside the repo, removes Bun/Docker from the consumer PATH, imports/requires the TS package on Node 18 and compiles/render-tests SCSS/Sass through the packaged compiler. Release registry/docs list the exact artifact validation and keep registry publication owner-gated.
 - acceptance:
