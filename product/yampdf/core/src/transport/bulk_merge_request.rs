@@ -74,12 +74,7 @@ pub(super) fn execute(job: &Value) -> Result<Value, YamPdfError> {
         path(&job["outputPath"], resources.input_path_bytes).ok_or_else(|| {
             invalid("outputPath must be a non-empty local path within the byte limit")
         })?;
-    let overwrite = match job.get("overwrite") {
-        None => false,
-        Some(value) => value
-            .as_bool()
-            .ok_or_else(|| invalid("overwrite must be boolean"))?,
-    };
+    let overwrite = super::overwrite_flag(job, OPERATION)?;
     let deadline_ms = match job.get("deadlineMs") {
         None => limits.max_deadline_ms,
         Some(value) => value

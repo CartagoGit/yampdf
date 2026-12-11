@@ -19,6 +19,8 @@ extern "C" {
 /* Render a neutral contract-v0 job (JSON, UTF-8, NUL-terminated).
  * job_json:       {"contractVersion":0,"operation":"render","html":"…",
  *                  "size":["100mm","50mm"], "styles":[{"type":"css","content":"…"}]}
+ * Supported operations: render, renderBatch, repeat (count), and compose.
+ * For merge, split, inspect, and save, use the framed worker API.
  * chrome_override: NULL to resolve the pinned provisioned engine, or an
  *                  explicit approved binary path (never a PATH search).
  * On YAMPDF_OK:  *out_pdf/*out_len = PDF bytes (free: yampdf_free(p, len)),
