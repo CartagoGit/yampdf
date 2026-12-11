@@ -53,8 +53,8 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
-- **DependsOn**: [S2]
-- **Files**: `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `libs/native/product-path.helper.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `new:product/yampdf/bindings/java/api.snapshot.json`, `new:tools/java/api-snapshot/ApiSnapshot.java`, `tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/package/smoke-install.script.ts`, `docs/packaging.md`
+- **DependsOn**: [S2, S1]
+- **Files**: `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `libs/native/product-path.helper.ts`, `product/yampdf/bindings/java/CHANGELOG.md`, `new:product/yampdf/bindings/java/api.snapshot.json`, `new:tools/java/api-snapshot/ApiSnapshot.java`, `tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/package/java-archive-smoke.script.ts`, `product/yampdf/bindings/java/README.md`, `docs/packaging.md`
 - **Gate**: e2e
 - **Decisions**: Generate the public surface from compiled Java classes without executing their initializers. Reuse the manifestless Git version and API snapshot mechanisms used by Go and .NET. Leave the local Maven POM as a source snapshot until Maven publication has owner approval.
 - acceptance:
