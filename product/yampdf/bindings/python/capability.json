@@ -16,6 +16,7 @@
     "mergeFiles": "merge_files",
     "split": "split",
     "inspect": "inspect",
+    "verifySignatures": "verify_signatures",
     "compose": "compose",
     "save": "save"
   }

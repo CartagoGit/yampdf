@@ -173,6 +173,61 @@ function inspect(string $pdfPath, ?Client $client = null): array
     return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]])[0];
 }
 
+/** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */
+function verifySignatures(string $pdfPath, array $trustedRootsPem = [], ?Client $client = null): array
+{
+    $pathBytes = strlen($pdfPath);
+    if ($pdfPath === '' || $pathBytes > InlinePdfLimitsConstant::MAX_SIGNATURE_PATH_BYTES) {
+        throw new YamPdfException('INVALID_INPUT', 'verifySignatures', 'inputs[0] must be a non-empty path within the byte limit');
+    }
+    $roots = _signatureRoots($trustedRootsPem);
+    return ($client ?? new Client())->call([[
+        'contractVersion' => 0, 'operation' => 'verifySignatures', 'inputs' => [$pdfPath],
+        'trustedRootsPem' => $roots,
+    ]], workingDirectory: '.')[0];
+}
+
+/** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */
+function verifySignaturesBytes(string $pdf, array $trustedRootsPem = [], ?Client $client = null): array
+{
+    if ($pdf === '') {
+        throw new YamPdfException('INVALID_INPUT', 'verifySignatures', 'bytesBase64 requires non-empty PDF bytes');
+    }
+    $maxBytes = InlinePdfLimitsConstant::MAX_DECODED_PDF_BYTES;
+    if (strlen($pdf) > $maxBytes) {
+        throw new YamPdfException('INVALID_INPUT', 'verifySignatures', "PDF exceeds the {$maxBytes}-byte signature verification limit");
+    }
+    $roots = _signatureRoots($trustedRootsPem);
+    return ($client ?? new Client())->call([[
+        'contractVersion' => 0, 'operation' => 'verifySignatures',
+        'bytesBase64' => base64_encode($pdf), 'trustedRootsPem' => $roots,
+    ]])[0];
+}
+
+/** @param list<string> $roots @return list<string> */
+function _signatureRoots(array $roots): array
+{
+    $maxAnchors = InlinePdfLimitsConstant::MAX_SIGNATURE_TRUST_ANCHORS;
+    if (count($roots) > $maxAnchors) {
+        throw new YamPdfException('INVALID_INPUT', 'verifySignatures', "trustedRootsPem exceeds the {$maxAnchors}-anchor limit");
+    }
+    $total = 0;
+    foreach ($roots as $index => $pem) {
+        if (!is_string($pem) || $pem === '') {
+            throw new YamPdfException('INVALID_INPUT', 'verifySignatures', "trustedRootsPem[{$index}] must be a non-empty PEM string");
+        }
+        $size = strlen($pem);
+        if ($size > InlinePdfLimitsConstant::MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES) {
+            throw new YamPdfException('INVALID_INPUT', 'verifySignatures', "trustedRootsPem[{$index}] exceeds the PEM byte limit");
+        }
+        $total += $size;
+        if ($total > InlinePdfLimitsConstant::MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES) {
+            throw new YamPdfException('INVALID_INPUT', 'verifySignatures', 'trustedRootsPem exceeds the aggregate byte limit');
+        }
+    }
+    return array_values($roots);
+}
+
 /** @param list<string> $inputs */
 function compose(array $inputs, string|array $sheet, ?string $margin = null, ?string $gap = null, ?Client $client = null): string
 {

@@ -8,6 +8,8 @@ export interface CoreOperationCapability {
 	bindingExport: string;
 	requiredFields: string[];
 	optionalFields: string[];
+	requiredFeature?: string;
+	available?: boolean;
 	examples: { id: string; title: string }[];
 }
 
