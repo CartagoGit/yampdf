@@ -79,7 +79,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:fixtures/image-corpus/manifest.json`, `new:fixtures/image-corpus/README.md`, `new:tools/scripts/fixtures/image-corpus.script.ts`, `new:product/yampdf/core/tests/image_corpus_spec.rs`
+- **Files**: `new:fixtures/image-corpus/manifest.json`, `new:fixtures/image-corpus/README.md`, `new:fixtures/image-corpus/sources/icc/sRGB_v4_ICC_preference.icc`, `new:tools/scripts/fixtures/image-corpus.script.ts`, `new:product/yampdf/core/tests/image_corpus_spec.rs`, `package.json`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: e2e
 - **Decisions**: Create one deterministic, independently generated corpus with manifest hashes and declared licenses for: high-contrast QR and one-dimensional barcodes, transparent PNG, soft-mask and hard-mask image graphs, a real ICC profile with declared channel count, mixed RGB/gray/CMYK color samples, and PDFs spanning mixed 1.4/1.7 versions plus Flate, DCT and mixed filter combinations. The corpus generator writes fixtures into owned test/cache paths and never downloads unverified artifacts. Measurements include decoded pixels, embedded dimensions, masks, color vectors, PDF version and page geometry. f-4f76e795 S1/S2/S7 consume these fixtures for evidence/fidelity, this proposal consumes them for optimization policy, and f-458c2f99 S8 consumes them for merge; no second corpus or duplicate fixture family is created.
 - acceptance:
