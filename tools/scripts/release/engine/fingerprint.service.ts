@@ -19,7 +19,7 @@
 // Tools convention §3.1 (TS+Bun).
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import { hashFiles, hashJson } from './hash.helper.ts';
-import type { ComponentDef } from './registry.helper.ts';
+import { canonicalRepositoryPath, type ComponentDef } from './registry.helper.ts';
 
 /**
  * Files that never ship: tests, documentation (including the CHANGELOG the
@@ -68,7 +68,7 @@ export function contractHash(revision: string, def: ComponentDef, root?: Root): 
 	for (const path of contractPaths(def)) {
 		for (const f of listFiles(revision, path, root)) {
 			const c = readFile(revision, f, root);
-			if (c !== null) files.push({ path: f, content: c });
+			if (c !== null) files.push({ path: canonicalRepositoryPath(f), content: c });
 		}
 	}
 	return hashFiles(files);
@@ -83,11 +83,11 @@ export function dependenciesHash(revision: string, def: ComponentDef, root?: Roo
 	const files: Array<{ path: string; content: string }> = [];
 	if (def.manifest) {
 		const c = readFile(revision, def.manifest, root);
-		if (c !== null) files.push({ path: def.manifest, content: stripVersion(c, def) });
+		if (c !== null) files.push({ path: canonicalRepositoryPath(def.manifest), content: stripVersion(c, def) });
 	}
 	for (const lock of ownLockfiles(revision, def, root)) {
 		const c = readFile(revision, lock, root);
-		if (c !== null) files.push({ path: lock, content: c });
+		if (c !== null) files.push({ path: canonicalRepositoryPath(lock), content: c });
 	}
 	return hashFiles(files);
 }
@@ -126,7 +126,7 @@ export function implementationHash(revision: string, def: ComponentDef, root?: R
 	for (const f of sourceFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: f, content: stripVersion(c, def) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
 	}
 	return hashFiles(files);
 }
@@ -143,7 +143,7 @@ export function buildInputHash(revision: string, def: ComponentDef, root?: Root)
 		if (!BUILD_CONFIG.test(f) && !/\.(rs|ts|tsx|js|mjs|cjs|py|php|json|css|scss|sass|html)$/i.test(f)) continue;
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: f, content: stripVersion(c, def) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
 	}
 	return hashFiles(files);
 }
@@ -159,7 +159,7 @@ export function packageHash(revision: string, def: ComponentDef, root?: Root): s
 	for (const f of artifactFiles(revision, def, root)) {
 		const c = readFile(revision, f, root);
 		if (c === null) continue;
-		files.push({ path: f, content: stripVersion(c, def) });
+		files.push({ path: canonicalRepositoryPath(f), content: stripVersion(c, def) });
 	}
 	if (!files.length) return hashJson({ empty: true });
 	return hashFiles(files);

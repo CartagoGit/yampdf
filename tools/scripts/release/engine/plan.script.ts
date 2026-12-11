@@ -11,7 +11,7 @@
 // target = HEAD. With no published state yet, the baseline is the commit
 // before HEAD, so the first plan reports everything that shipped.
 // Tools convention §3.1 (TS+Bun).
-import { loadRegistry, ROOT } from './registry.helper.ts';
+import { loadTargetRegistry, ROOT } from './registry.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 
 const args = process.argv.slice(2);
@@ -21,12 +21,12 @@ const flag = (name: string): string | undefined => {
 };
 const asJson = args.includes('--json');
 
-const registry = loadRegistry(ROOT);
+const target = flag('target') ?? 'HEAD';
+const registry = loadTargetRegistry(target, ROOT);
 const policy = loadReleasePolicy(ROOT);
 
 const published = loadPublishedState(ROOT);
 
-const target = flag('target') ?? 'HEAD';
 // The baseline is the LAST RELEASE (recorded revision or last tag), never
 // the parent of the target commit: a diff against HEAD~1 would only see
 // the last commit and would miss every change since the release.
