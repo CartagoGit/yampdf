@@ -133,6 +133,29 @@ test('surface: typescript exports are detected', () => {
 	expect(names.some((n) => n.includes('internal'))).toBe(false);
 });
 
+test('surface: TypeScript overloads use declarations and exclude implementation bodies', () => {
+	const src = `export function merge(inputs: string[]): Buffer;
+export function merge(inputs: readonly Uint8Array[]): Buffer;
+export function merge(inputs: string[] | readonly Uint8Array[]): Buffer { throw new Error('implementation detail'); }
+export function mergeBytes(inputs: readonly Uint8Array[]): Buffer { return Buffer.alloc(0); }`;
+	const merge = tsSymbols(src).find((symbol) => symbol.name === 'function:merge');
+	expect(merge).toBeDefined();
+	expect(merge!.signature).toContain('merge(inputs:string[]):Buffer');
+	expect(merge!.signature).toContain('merge(inputs:readonly Uint8Array[]):Buffer');
+	expect(merge!.signature).not.toContain('implementation detail');
+	expect(merge!.signature).not.toContain('mergeBytes');
+});
+
+test('surface: adjacent TypeScript exports and function bodies do not change an unchanged signature', () => {
+	const before = tsSymbols('export function merge(inputs: string[], opts?: ClientOptions): Buffer { return Buffer.alloc(0); }');
+	const after = tsSymbols(`export function merge(inputs: string[], opts?: ClientOptions): Buffer { return Buffer.from('new body'); }
+/** added API */
+export function mergeBytes(inputs: readonly Uint8Array[]): Buffer { return Buffer.alloc(0); }`);
+	const change = diffApi({ component: 'ts', symbols: before }, { component: 'ts', symbols: after });
+	expect(change.changed).toEqual([]);
+	expect(change.added).toEqual(['function:mergeBytes']);
+});
+
 test('surface: php public methods are detected', () => {
 	const src = 'class Client { public function render(array $j) { return null; } private function hidden() {} }';
 	const names = phpSymbols(src).map((s) => s.name);
