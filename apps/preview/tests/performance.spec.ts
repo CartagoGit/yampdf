@@ -18,6 +18,7 @@ import {
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import { DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -785,6 +786,61 @@ describe('integrated built-in viewport matrix', () => {
 		}, 1_200_000);
 	}
 });
+
+test('a report draft leaves session requests responsive and never publishes a final PDF', async () => {
+	server = await createPreviewServer({ port: 0 });
+	const template = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'))
+		.find((entry) => entry.id === 'report');
+	if (!template || template.imageOptimization?.mode !== 'lossy') throw new Error('Missing canonical report policy');
+	const assets = await parseMediaArchive(template.mediaArchive ?? '');
+	const body = JSON.stringify({
+		operation: 'render',
+		html: resolveMediaSourceReferences(template.html, assets),
+		styles: [{ type: template.styleType, content: resolveMediaSourceReferences(template.css, assets) }],
+		size: template.size,
+		imageOptimization: template.imageOptimization,
+	});
+	const headers = { origin: server.url, 'content-type': 'application/json' };
+	const started = performance.now();
+	let draftFinished = false;
+	const draft = fetch(`${server.url}/api/preview`, { method: 'POST', headers, body })
+		.finally(() => { draftFinished = true; });
+	try {
+		await Bun.sleep(20);
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json());
+		expect(session).toMatchObject({ revision: 0, hasPdf: false });
+		expect(performance.now() - started).toBeLessThan(1_000);
+		expect(draftFinished).toBe(false);
+		const result = await draft;
+		expect(result.ok).toBe(true);
+		expect(result.headers.get('x-yampdf-pages')).toBe('3');
+		expect(new Uint8Array(await result.arrayBuffer()).byteLength).toBeGreaterThan(0);
+		expect(await fetch(`${server.url}/api/session`).then((response) => response.json()))
+			.toMatchObject({ revision: 0, hasPdf: false });
+	} finally {
+		await draft.catch(() => undefined);
+	}
+}, 60_000);
+
+test('draft queue rejects excess work and frees cancelled requests', async () => {
+	const drafts = new DraftRenderService();
+	const signaled = new AbortController();
+	const job = { contractVersion: 0, operation: 'render', html: '<main>Draft queue</main>' };
+	const active = drafts.render(job, new AbortController().signal);
+	const cancelled = drafts.render(job, signaled.signal);
+	const waiting = drafts.render(job, new AbortController().signal);
+	try {
+		await expect(drafts.render(job, new AbortController().signal)).rejects.toBeInstanceOf(DraftRenderUnavailable);
+		signaled.abort(new DOMException('Draft superseded', 'AbortError'));
+		await expect(cancelled).rejects.toHaveProperty('name', 'AbortError');
+		const replacement = drafts.render(job, new AbortController().signal);
+		const results = await Promise.all([active, waiting, replacement]);
+		expect(results.map(({ pages }) => pages)).toEqual([1, 1, 1]);
+	} finally {
+		drafts.close();
+		await Promise.allSettled([active, cancelled, waiting]);
+	}
+}, 60_000);
 
 describe('2000-page preview performance truth', () => {
 	test('the report template policy preserves fidelity below twenty-five percent of its measured baseline', async () => {
