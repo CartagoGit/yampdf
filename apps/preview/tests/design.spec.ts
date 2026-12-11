@@ -265,8 +265,8 @@ describe('real app logo + owner footer', () => {
 		expect(html).toContain('data-ui-icon="eye"');
 		expect(html).toContain('id="templateList"');
 		expect(html).toContain('id="dataPresetList"');
-		expect(html).toContain('id="dataEditorJsonHl"');
-		expect(html).toContain('id="dataEditorCallbackHl"');
+		expect(html).toContain('id="dataEditorJson"');
+		expect(html).toContain('id="dataEditorCallback"');
 		expect(html).toMatch(/class(?:Name)?="record-manager-layout"/);
 		expect(html).toContain('id="templateLoad"');
 		expect(html).toContain('id="templateDelete"');
@@ -991,6 +991,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			&& /undefined|sin definir/i.test(dataPresetRows[0].textContent.trim());
 		const modalDataRect = byId('dataEditorJson').getBoundingClientRect();
 		const modalProjectionRect = byId('dataEditorCallback').getBoundingClientRect();
+		const modalSyntaxOverlays = ['dataEditorJsonHl', 'dataEditorCallbackHl'].every((id) => {
+			const overlay = byId(id);
+			return overlay?.tagName === 'PRE' && overlay.getAttribute('aria-hidden') === 'true';
+		});
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
@@ -1503,6 +1507,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataSavedSelection,
 			dataFits,
 			modalProjectionEditorsStacked,
+			modalSyntaxOverlays,
 			expandedDataEditor,
 			expandedEditorRestored,
 			dataActionsReachable,
@@ -1723,6 +1728,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataSavedSelection: true,
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
+				modalSyntaxOverlays: true,
 				expandedDataEditor: true,
 				expandedEditorRestored: true,
 				dataActionsReachable: true,
