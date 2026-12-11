@@ -11,6 +11,8 @@ import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 
+import { nodeConsumerModuleFormats } from './consumer-runtime-smoke.script.ts';
+
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
 const NAME = `yampdf-linux-x64-${pkg.version}-slim`;
@@ -67,11 +69,7 @@ function smokeNodeArchive(packageRoot: string): void {
 		const published = yampdf.mergeFiles(['sass.pdf', 'sass.pdf'], 'file-merge.pdf', { overwrite: true });
 		assert.equal(yampdf.inspect(published).pages, 6, 'file merge publishes both ordered source files');
 	`;
-	const entrypoints = {
-		module: "import assert from 'node:assert/strict'; import { writeFileSync } from 'node:fs'; import * as yampdf from 'yampdf';",
-		commonjs: "const assert = require('node:assert/strict'); const { writeFileSync } = require('node:fs'); const yampdf = require('yampdf');",
-	};
-	for (const [format, imports] of Object.entries(entrypoints)) {
+	for (const [format, imports] of Object.entries(nodeConsumerModuleFormats)) {
 		const test = spawnSync(executable, [`--input-type=${format}`, '-e', imports + exercise], {
 			cwd: consumer, encoding: 'utf8', timeout: 120_000,
 			env: {
