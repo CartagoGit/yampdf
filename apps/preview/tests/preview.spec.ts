@@ -1470,7 +1470,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(dirty).not.toContain('lastMeasures = null');
 		expect(dirty).not.toContain("measures.innerHTML = ''");
 		expect(appText).toContain("measurementsCurrent ? 'measurementsFinal' : 'measurementsPreviousFinal'");
-		expect(commandText).toContain('publishMeasurements(committed.info)');
+		expect(commandText).toContain('publishMeasurements(committed.info, imageEvidence)');
 		expect(htmlText).toContain('id="measurementState"');
 		expect(STRINGS.measurementsPreviousFinal.en).toContain('Previous final');
 	});
@@ -1542,7 +1542,10 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 				expect(sample.length).toBeGreaterThan(80);
 				if (lang === 'ts' || lang === 'js') expect(sample).toContain("from 'yampdf'");
 				if (lang === 'web-ts' || lang === 'web-js') expect(sample).toContain("fetch('/api/render'");
-				if (lang === 'php') expect(sample).toContain('use function YamPdf\\');
+				if (lang === 'php') {
+					expect(sample).toContain('\\YamPdf\\renderJob($job)');
+					expect(sample).toContain('\\YamPdf\\save($pdf,');
+				}
 				if (lang === 'python') expect(sample).toContain('from yampdf import');
 				if (lang === 'c') expect(sample).toContain('#include "yampdf.h"');
 			}
