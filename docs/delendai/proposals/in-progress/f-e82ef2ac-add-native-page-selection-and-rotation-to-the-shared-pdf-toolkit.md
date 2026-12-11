@@ -40,6 +40,7 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` verifies local page selection, source order, geometry, resources, rotation, repeated and invalid selections, bounded native execution, and opt-in refusal or stripping of document tags."
   - "`qpdf --check` validates an ordered synthetic output and an opt-in arrangement of an actual tagged YamPdf-rendered document. Compare its MediaBox and prove tags are retained by default through refusal."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test merge_geometry_spec --test merge_binary_spec --test merge_binary_performance_spec -- --test-threads=1` and `bun run validate` preserve existing merge and split contracts."
+- ledger: {"activeMs":39531,"agent":"gpt-6.2-sol","at":"2026-12-11T21:25:26.531Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e82ef2ac-S1/select-and-rotate-ordered-pdf-pages","wallMs":39531}
 
 ### S2 — Expose the operation through supported SDKs and the capability catalog
 - **Status**: pending
