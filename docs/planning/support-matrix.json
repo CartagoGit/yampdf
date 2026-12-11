@@ -156,6 +156,33 @@
   "verifiedCombinations": [
     {
       "os": "linux",
+      "arch": "arm64",
+      "libc": "glibc",
+      "runtime": "Rust stable (ubuntu-24.04-arm)",
+      "binding": "native PDF-only worker",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48866161973/job/150270393354 verifies merge, save, inspect, split and compose without Chromium or Sass at 9d7bf974311f57d7f6ac5a43324bfc5e5eff10bf",
+      "date": "2026-12-11"
+    },
+    {
+      "os": "macos",
+      "arch": "arm64",
+      "libc": "system",
+      "runtime": "Rust stable (macos-15)",
+      "binding": "native PDF-only worker",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48866161973/job/150270393424 verifies merge, save, inspect, split and compose without Chromium or Sass at 9d7bf974311f57d7f6ac5a43324bfc5e5eff10bf",
+      "date": "2026-12-11"
+    },
+    {
+      "os": "windows",
+      "arch": "x64",
+      "libc": "msvc",
+      "runtime": "Rust stable (windows-2025)",
+      "binding": "native PDF-only worker",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48866161973/job/150270393311 verifies merge, save, inspect, split and compose without Chromium or Sass at 9d7bf974311f57d7f6ac5a43324bfc5e5eff10bf",
+      "date": "2026-12-11"
+    },
+    {
+      "os": "linux",
       "arch": "x64",
       "libc": "glibc",
       "runtime": "node 24.24.0",
@@ -209,7 +236,7 @@
       "date": "2026-12-11"
     }
   ],
-  "notes": "Linux x64 glibc verified per runtime above; macOS/Windows unverified (no native runners). Minimums are adapter syntax floors — the native worker is the same binary for every language and version. Do not generate a Cartesian matrix; add combinations only with real install→import→render→cleanup evidence.",
+  "notes": "Linux x64 glibc has verified release archives and adapters. Native PDF-only verification on the listed hosted runners covers the worker built from source. Archive installation, browser rendering, Sass, signing, SDK consumers and Preview require their own platform evidence. Adapter syntax floors and installed consumer tuples are tracked separately.",
   "ciTiers": {
     "pr": {
       "workflow": "pr.yml",
