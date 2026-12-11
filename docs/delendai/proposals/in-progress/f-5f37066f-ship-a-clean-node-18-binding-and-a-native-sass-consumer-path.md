@@ -59,6 +59,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`bun test bindings/ts/test/distribution.test.ts --bail` exits 0 and proves Node 18 can statically import and require the same package artifact without Bun globals or a TypeScript loader."
   - "`bun test bindings/ts/test/distribution.test.ts --bail` exits 0 and proves declaration resolution exposes the existing render, renderBatch, repeat, merge, split, inspect, compose and save signatures without a required source migration."
   - "`bunx tsc --noEmit` exits 0."
+- ledger: {"activeMs":513679,"agent":"gpt-6.2-sol","at":"2026-12-11T00:18:39.679Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S1/node18-distribution","wallMs":513679}
 
 ### S2 — Resolve the native worker from the installed package on Node 18
 - **Status**: pending
