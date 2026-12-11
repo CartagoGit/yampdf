@@ -10,7 +10,7 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
-import { join, dirname, relative, resolve, sep } from 'node:path';
+import { basename, join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
@@ -94,12 +94,19 @@ copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
 copyFileSync(join(CORE, 'contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
+copyFileSync(join(ROOT, 'releases/compatibility.json'), join(STAGE, 'core/contract/compatibility.json'));
 
 // 3. Bindings, including the built Node entrypoints and declarations.
 console.log('building TypeScript ESM/CJS package and declarations…');
 run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
 copyDir(PRODUCT.bindings.python, join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
 copyDir(PRODUCT.bindings.php, join(STAGE, 'bindings/php'));
+if (PRODUCT.bindings.go) {
+	copyDir(PRODUCT.bindings.go, join(STAGE, 'bindings/go'));
+}
+if (PRODUCT.bindings.dotnet) {
+	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
+}
 copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
 symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
 symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
@@ -189,6 +196,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, c
 - include/yampdf.h   C header for the ABI
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
+- bindings/go|dotnet     experimental source SDKs for the same worker
 - runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 
