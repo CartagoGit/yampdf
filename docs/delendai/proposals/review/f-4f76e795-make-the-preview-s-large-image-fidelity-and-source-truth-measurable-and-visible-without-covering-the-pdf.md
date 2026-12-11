@@ -60,7 +60,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - global_gate: e2e
 
 ### S1 — Make PDF image optimization preserve visible fidelity
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/tests/render_image_policy_spec.rs`, `product/yampdf/core/tests/image_corpus_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The final PDF optimizer is dimension-preserving and consumes the explicit optimization policy/whole-output gate defined by x-ee977e75 S1-S2. Omitted library policy resolves to the proposal's deterministic lossless default; the canonical Preview report explicitly selects lossy at quality 98 and never changes this evidence authority. Every accepted re-encode keeps the exact embedded width and height, color components and source image role; masks, soft masks, alpha/transparency graphs, decode parameters, real ICC profiles and oversized decode graphs remain untouched unless x-ee977e75 proves the graph-safe path. No image is upscaled: a 2400 by 1600 source remains 2400 by 1600, and a 720 by 480 image printed across a full page remains 720 by 480 while evidence records its lower effective density and rejection/retain outcome. QR and one-dimensional barcode cases use decoded-pixel/color comparisons with no module erosion. The whole saved PDF, not one stream, must be strictly smaller and valid before publication; equal/larger or less-safe output returns original bytes. Deduplication remains based on the complete decoded image graph and the shared x-ee977e75 corpus. The 625000-byte report budget is enforced by integrated S7 and never by reducing dimensions or invented pixels.
