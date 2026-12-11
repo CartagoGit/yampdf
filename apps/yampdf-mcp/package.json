@@ -1,0 +1,14 @@
+{
+	"name": "@yampdf/mcp",
+	"private": true,
+	"type": "module",
+	"scripts": {
+		"start": "bun src/server.script.ts"
+	},
+	"dependencies": {
+		"@modelcontextprotocol/server": "2.5.0"
+	},
+	"devDependencies": {
+		"@modelcontextprotocol/client": "2.5.0"
+	}
+}

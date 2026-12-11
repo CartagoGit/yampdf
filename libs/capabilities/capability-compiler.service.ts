@@ -10,6 +10,7 @@ import { productPaths } from '../native/product-path.helper.ts';
 
 export interface CapabilityCompilerOptions {
 	bindingsDirectory?: string;
+	coreCatalog?: unknown;
 }
 
 interface LoadedDescriptor {
@@ -172,7 +173,10 @@ export async function compileCapabilityCatalog(
 	const rootPath = resolve(root);
 	const paths = productPaths(rootPath);
 	const bindingsDirectory = resolve(options.bindingsDirectory ?? join(paths.bindings.ts, '..'));
-	const core = parseCoreCatalog(JSON.parse(await readFile(join(paths.core, 'contract/capability.registry.json'), 'utf8')));
+	const source = options.coreCatalog === undefined
+		? JSON.parse(await readFile(join(paths.core, 'contract/capability.registry.json'), 'utf8'))
+		: options.coreCatalog;
+	const core = parseCoreCatalog(source);
 	const operationsById = new Map(core.operations.map((operation) => [operation.id, operation]));
 	const descriptors = await loadDescriptors(bindingsDirectory);
 	const bindingIds = new Set<string>();
