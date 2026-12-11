@@ -2,7 +2,7 @@
 id: r-9c34774f
 title: "r-29021364 S5 follow-up: Adapt viewer raster work and release prior PDF ownership"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
