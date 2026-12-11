@@ -39,6 +39,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun run validate` passes and the worker contract remains the sole source of operation field limits."
   - "`bun tools/scripts/bindings/inline-pdf-limits.script.ts --check` verifies Java shares generated worker limits. The offline source smoke verifies Java 17-targeted bytecode on the checksum-pinned JDK 21 toolbox and checks that raw worker output stays out of SDK exceptions."
   - "`bun run toolbox build` obtains the checksum-pinned Jackson Core artifact at the sole version declared in the Java POM. Weekly Dependabot checks cover the Maven package."
+- ledger: {"activeMs":91222,"agent":"gpt-6.2-sol","at":"2026-12-11T12:21:26.222Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S1/implement-bounded-java-worker-sdk","wallMs":91222}
 
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
