@@ -2,7 +2,7 @@
 id: c-d9c43c7e
 title: "Keep the Node 18 package checks on setup-node v7"
 kind: chore
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -29,7 +29,7 @@ Dependabot PR #26 changes three setup-node uses and its exact workflow passed. U
 - global_gate: none
 
 ### S1 — Migrate the three existing setup-node actions together
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`
 - **Gate**: e2e
 - **Decisions**: Use the reviewed v7 action at the three existing call sites and retain explicit no-cache and fixed client Node settings. Verify the current packaged offline Node 18 consumer and exact hosted workflow properties.
