@@ -51,6 +51,7 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 - **Decisions**: Normalize only the local crate entry identified by the Rust component manifest. Preserve every actual dependency version, source, checksum and feature change. Repeating release preparation must not invent a dependency change for the new component version.
 - acceptance:
   - "The regression in `bun test tools/scripts/release/engine/tests/fingerprint.spec.ts` proves that only a crate own version bump in Cargo.lock preserves the dependency fingerprint, while a genuine dependency change still alters it. Version preparation for v0.14.1 is byte-idempotent with exact component versions."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/fingerprint.spec.ts @38cbfc3
 
 ## acceptance
 
