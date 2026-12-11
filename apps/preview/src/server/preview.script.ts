@@ -172,7 +172,7 @@ interface FinalSessionSnapshot {
 type SessionSource = { kind: 'render'; job: Record<string, unknown> }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 interface StagedSession {
-	readonly pdf: Buffer;
+	readonly pdf: Buffer | null;
 	readonly info: SessionInfo;
 	readonly job: Record<string, unknown>;
 	readonly renderDurationMs: number;
@@ -423,6 +423,12 @@ export async function createPreviewServer(opts: {
 	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: SessionInfo } {
 		const token = randomUUID();
 		const info = inspectPreviewPdf(pdf);
+		// A newer staged render makes every existing candidate uncommittable.
+		// Keep its metadata for the stale-token response and inspector route,
+		// but release the superseded PDF bytes immediately.
+		for (const [stagedToken, staged] of stagedSessions) {
+			stagedSessions.set(stagedToken, { ...staged, pdf: null });
+		}
 		stagedSessions.set(token, { pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now() });
 		latestStagedToken = token;
 		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
@@ -440,6 +446,7 @@ export async function createPreviewServer(opts: {
 			stagedSessions.delete(token);
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
+		if (!staged.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
