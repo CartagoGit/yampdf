@@ -2,7 +2,7 @@
 id: f-14d5dcc0
 title: "f-e129f55e S5 follow-up: Document the verified archive-local Java SDK and MCP discovery"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-11
@@ -39,6 +39,8 @@ A proposal in review never returns to work: f-e129f55e S5 is delegated here (fol
 - acceptance:
   - "The README entry links the included Java SDK and local MCP guide, and the support matrix distinguishes the Java compile target from the verified runtime. — proven by a spec `delendai work deliver` runs"
   - "Declared repository validation passes and links resolve; the external Java archive smoke is the named evidence for ordered merge and inspection. — proven by a spec `delendai work deliver` runs"
+- ledger: {"activeMs":29951,"agent":"gpt-6.2-sol","at":"2026-12-11T15:02:29.951Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-14d5dcc0-S1/document-verified-java-and-local-mcp","wallMs":29951}
+- shipped-in: `21d7600e3897`
 
 ## acceptance
 
