@@ -1,7 +1,7 @@
 {
 	"name": "yampdf",
 	"private": true,
-	"version": "0.12.0",
+	"version": "0.12.1",
 	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
 	"type": "module",
 	"workspaces": [

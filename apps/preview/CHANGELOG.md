@@ -4,6 +4,17 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.1.1 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.6.1.
+
+### Fixed
+
+- Carry one projection deadline from upload to publication
+- Clear delays when reduced motion is enabled
+- Preserve trusted native renderer configuration
+
 ## 0.1.0 - 2026-12-11
 
 ### Compatibility
