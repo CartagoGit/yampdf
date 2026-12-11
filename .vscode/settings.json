@@ -5,6 +5,7 @@
 	"files.watcherExclude": {
 		".cache/**": true,
 		"core/target/**": true,
+		"product/yampdf/core/target/**": true,
 		"dist/**": true,
 		"**/node_modules/**": true,
 		"**/.git/lfs/**": true,
@@ -13,6 +14,7 @@
 	"search.exclude": {
 		".cache/**": true,
 		"core/target/**": true,
+		"product/yampdf/core/target/**": true,
 		"dist/**": true,
 		"**/node_modules/**": true
 	},

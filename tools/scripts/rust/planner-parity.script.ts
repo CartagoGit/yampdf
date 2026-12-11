@@ -9,9 +9,10 @@ import { fileURLToPath } from 'node:url';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync } from 'node:fs';
 import { qpdfInspect } from './qpdf.helper.ts';
 import { ensureWorker, workerCall } from './worker.helper.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 function fail(msg: string): never { console.error(`PLANNER PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], cwd = ROOT) => spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
 

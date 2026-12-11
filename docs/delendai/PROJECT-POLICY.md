@@ -51,10 +51,10 @@ The top-level folders declare ownership:
   must not contain `*.script.ts` entrypoints.
 - **Utility under `tools/`**: a repository command that is run by people or
   automation, such as a validator, release utility or parity harness.
-- **Published libraries at the root**: `core/` is the Rust product library and
-  `bindings/` contains the published per-language SDK adapters. They remain at
-  the top level because these paths are part of the compatibility and package
-  contracts, not shared repository implementation.
+- **Product libraries under `product/yampdf/`**: `core/` holds the Rust core,
+  and `bindings/` contains the per-language SDK adapters. The component
+  registry declares their source paths. Distributed packages retain their
+  published names and documented archive layout.
 - **NEW app**: copy the application pattern under `apps/<name>/`; its manifest
   must be named `@yampdf/<name>` and it must bring its own tests. Adding an app
   therefore changes no ownership rule and needs no new layout decision.

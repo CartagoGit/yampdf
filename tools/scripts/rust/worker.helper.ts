@@ -13,14 +13,16 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-export const WORKER_BIN = join(ROOT, 'core/target/release/yampdf-worker');
+const PRODUCT = productPaths(ROOT);
+export const WORKER_BIN = join(PRODUCT.core, 'target/release/yampdf-worker');
 
 export function ensureWorker(): void {
 	if (existsSync(WORKER_BIN)) return;
 	const r = spawnSync('cargo', ['build', '--release', '--bin', 'yampdf-worker'], {
-		cwd: join(ROOT, 'core'), encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
+		cwd: PRODUCT.core, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024,
 	});
 	if (r.status !== 0 || !existsSync(WORKER_BIN)) {
 		throw new Error(`worker build failed: ${(r.stderr ?? '').slice(-400)}`);

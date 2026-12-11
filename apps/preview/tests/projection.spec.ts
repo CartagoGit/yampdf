@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { nativeInspect } from '../../../tools/scripts/rust/native.helper.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import {
@@ -134,7 +135,7 @@ describe('projection adapter', () => {
 				const plan = buildProjectionContainerPlan({
 					runtime,
 					repositoryPath: root,
-					workerPath: join(root, 'core/target/release/yampdf-worker'),
+					workerPath: join(productPaths(root).core, 'target/release/yampdf-worker'),
 					enginePath: join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell'),
 					runDirectory,
 					scriptPath: join(runDirectory, runtime === 'server-php' ? 'projection.php' : runtime === 'server-python' ? 'projection.py' : 'projection.js'),

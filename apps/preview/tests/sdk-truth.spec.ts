@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { SDK_SOURCE_REGISTRY, buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { SDK_LANGUAGES } from '../src/client/sdk-examples.ui.ts';
 
@@ -39,10 +40,11 @@ describe('truthful SDK source registry', () => {
 
 	test('server examples use checked-in public binding names', () => {
 		const root = join(import.meta.dir, '../../..');
-		const tsBinding = readFileSync(join(root, 'bindings/ts/src/index.ts'), 'utf8');
-		const phpBinding = readFileSync(join(root, 'bindings/php/src/functions.php'), 'utf8');
-		const pythonBinding = readFileSync(join(root, 'bindings/python/src/yampdf/__init__.py'), 'utf8');
-		const cHeader = readFileSync(join(root, 'core/include/yampdf.h'), 'utf8');
+		const { bindings, core } = productPaths(root);
+		const tsBinding = readFileSync(join(bindings.ts, 'src/index.ts'), 'utf8');
+		const phpBinding = readFileSync(join(bindings.php, 'src/functions.php'), 'utf8');
+		const pythonBinding = readFileSync(join(bindings.python, 'src/yampdf/__init__.py'), 'utf8');
+		const cHeader = readFileSync(join(core, 'include/yampdf.h'), 'utf8');
 		expect(tsBinding).toContain('export function renderBatch');
 		expect(phpBinding).toContain('function renderBatch');
 		expect(pythonBinding).toContain('render_batch');

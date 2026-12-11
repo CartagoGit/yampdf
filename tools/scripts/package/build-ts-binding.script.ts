@@ -2,9 +2,10 @@
 import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { dirname, join, resolve } from 'node:path';
 import { spawnSync } from 'node:child_process';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const root = resolve(import.meta.dir, '../../..');
-const packageRoot = join(root, 'bindings/ts');
+const packageRoot = productPaths(root).bindings.ts;
 const cache = join(root, '.cache/yampdf');
 const destination = join(packageRoot, 'dist');
 

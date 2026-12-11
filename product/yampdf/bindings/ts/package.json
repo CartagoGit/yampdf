@@ -1,0 +1,37 @@
+{
+	"name": "yampdf",
+	"version": "0.3.2",
+	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; explicit engine provisioning.",
+	"license": "BSD-3-Clause",
+	"yampdfCore": ">=0.2.0 <0.3.0",
+	"type": "module",
+	"main": "./dist/index.cjs",
+	"module": "./dist/index.js",
+	"types": "./dist/types/index.d.ts",
+	"engines": {
+		"node": ">=18"
+	},
+	"exports": {
+		".": {
+			"import": {
+				"types": "./dist/types/index.d.ts",
+				"default": "./dist/index.js"
+			},
+			"require": {
+				"types": "./dist/types/index.d.cts",
+				"default": "./dist/index.cjs"
+			}
+		}
+	},
+	"files": [
+		"dist",
+		"package.json",
+		"yampdf-worker"
+	],
+	"scripts": {
+		"test": "bun test test/"
+	},
+	"devDependencies": {
+		"@types/bun": "^1.4.0"
+	}
+}
