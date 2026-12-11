@@ -50,7 +50,7 @@ The pure environment transformation starts from an allowlist, not from `process.
 | Container CPU | 1.0 CPU maximum |
 | Network | `none`, with zero connections |
 
-The container receives read-only mounts for the generated source and data files, the approved native worker, and the engine when required. An owned scratch directory is the only writable bind mount. The server validates exact canonical sources and destinations before Docker starts. The repository and home directories stay outside the mount plan.
+The container receives read-only bind mounts for the generated source and data files, the approved native worker, and the engine when required. Its only writable workspace is `/tmp`, a no-exec tmpfs bounded by the existing container memory limit; no writable host directory is mounted. The server validates exact canonical sources and destinations before Docker starts. The repository and home directories stay outside the mount plan.
 
 Source setup, toolbox discovery, container startup, execution and cleanup share a monotonic deadline. The runner reserves cleanup time before starting a container and returns a timeout if the remaining budget cannot accommodate the next phase. Expiry and cancellation terminate owned work and discard its output. The projection HTTP flow also renders and inspects a PDF in the host process. The runtime deadline in this section covers the isolated container phases. The full HTTP budget is tracked by slice S3 of proposal `x-e38df7dd`.
 

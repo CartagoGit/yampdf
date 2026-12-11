@@ -17,6 +17,7 @@ import {
 	PROJECTION_BOUNDARY_POLICY,
 	PROJECTION_ENVIRONMENT_ALLOWLIST,
 	PROJECTION_SERVER_RUNTIMES,
+	createProjectionDeadline,
 } from '../src/server/projection-boundary.model.ts';
 import {
 	buildProjectionContainerPlan,
@@ -119,7 +120,7 @@ describe('projection adapter', () => {
 		}
 	});
 
-	test('plans every server runtime with exact read-only files and one writable scratch mount', async () => {
+	test('plans every server runtime with exact read-only host files and bounded tmpfs scratch', async () => {
 		const root = join(import.meta.dir, '../../..');
 		await withProjectionRunDirectory(root, async (runDirectory) => {
 			expect(runDirectory.startsWith(`${root}/`)).toBe(false);
@@ -170,8 +171,10 @@ describe('projection adapter', () => {
 					`type=bind,source=${realpathSync(enginePath)},target=/runtime/chrome-headless-shell,readonly`,
 					`type=bind,source=${scriptPath},target=/projection/source,readonly`,
 					`type=bind,source=${inputFile},target=/projection/data,readonly`,
-					`type=bind,source=${join(runDirectory, 'scratch')},target=/projection/scratch`,
 				]);
+				expect(args).toContain(`--tmpfs\n/tmp:rw,noexec,nosuid,nodev,size=${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
+				expect(args).toContain('--workdir\n/tmp');
+				expect(args).not.toContain('/projection/scratch');
 				expect(() => buildProjectionContainerPlan({ ...input, scriptPath: join(root, 'README.md') })).toThrow();
 				expect(Object.keys(plan.environment)).toEqual([...PROJECTION_ENVIRONMENT_ALLOWLIST]);
 				expect(JSON.stringify(plan.environment)).not.toContain('synthetic-secret');
@@ -179,6 +182,21 @@ describe('projection adapter', () => {
 				expect(plan.environment.YAMPDF_TOOLBOX_IMAGE).toBe('yampdf-toolbox:policy-test');
 			}
 		});
+	});
+
+	test('charges owned run-directory cleanup to the shared deadline', async () => {
+		const root = join(import.meta.dir, '../../..');
+		let now = 0;
+		const created = createProjectionDeadline(100, () => now);
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+		let runDirectory: string | undefined;
+		await expect(withProjectionRunDirectory(root, async (path) => {
+			runDirectory = path;
+			now = 100;
+		}, created.deadline)).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT', message: expect.stringContaining('run directory cleanup') } });
+		expect(runDirectory).toBeDefined();
+		expect(existsSync(runDirectory!)).toBe(false);
 	});
 
 	test('maps browser, server and C SDK modes to distinct honest runtimes', () => {

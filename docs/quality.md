@@ -60,8 +60,8 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   deadline rules. The policy requires the toolbox for every server runtime.
 - **Preview projection container enforcement**:
   `bun test apps/preview/tests/projection.spec.ts` exercises the four server
-  runtimes, the exact source/data/worker/engine mounts and one owned scratch
-  mount. The suite also checks request cancellation, runtime deadlines and
+  runtimes, the exact source/data/worker/engine mounts and a bounded tmpfs
+  scratch workspace. The suite also checks request cancellation, runtime deadlines and
   owned cleanup. The process shares the host Linux kernel. Read the
   [runtime security model](planning/05-runtime-security.md#preview-server-projection-boundary)
   for the declared isolation and deadline coverage.

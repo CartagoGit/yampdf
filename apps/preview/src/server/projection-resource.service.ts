@@ -1,5 +1,5 @@
 import { randomUUID } from 'node:crypto';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, realpathSync, rmSync, statSync } from 'node:fs';
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import {
@@ -21,9 +21,9 @@ const DOCKER = '/usr/bin/docker';
 const SETSID = '/usr/bin/setsid';
 const STDIN_CHUNK_BYTES = 64 * 1024;
 const HOST_INPUT_FILE = 'input.json';
-const HOST_SCRATCH_DIRECTORY = 'scratch';
 const PROJECTION_MIN_CLEANUP_MS = 250;
 const PROJECTION_MAX_CLEANUP_MS = 1_000;
+const PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS = 250;
 export const CONTAINER_PROJECTION_INPUT = PROJECTION_MOUNT_POLICY.data.containerPath;
 
 export interface ProjectionRuntimeDiagnostic {
@@ -95,6 +95,7 @@ export interface ProjectionProcessOptions {
 	readonly signal?: AbortSignal;
 	readonly containerName?: string;
 	readonly deadline?: ProjectionDeadline;
+	readonly afterCleanupReserveMs?: number;
 	readonly stdin?: Uint8Array;
 }
 
@@ -218,6 +219,7 @@ function assertResourcePolicy(timeoutMs: number): void {
 export async function withProjectionRunDirectory<T>(
 	repositoryPath: string,
 	callback: (runDirectory: string) => Promise<T>,
+	deadline?: ProjectionDeadline,
 ): Promise<T> {
 	const canonicalRepository = canonicalDirectory(repositoryPath, 'Projection repository path is unavailable');
 	const temporaryRoot = canonicalTemporaryRoot(tmpdir());
@@ -234,19 +236,24 @@ export async function withProjectionRunDirectory<T>(
 		} catch {
 			throw projectionError('IO_ERROR', 'Projection run directory could not be secured');
 		}
-		mkdirSync(join(runDirectory, HOST_SCRATCH_DIRECTORY), { mode: PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode });
 		const canonicalRunDirectory = canonicalDirectory(runDirectory, 'Projection run directory is unavailable');
 		assertOutsideRepository(canonicalRepository, canonicalRunDirectory);
 		return await callback(canonicalRunDirectory);
 	} finally {
-		rmSync(runDirectory, { recursive: true, force: true });
+		try {
+			rmSync(runDirectory, { recursive: true, force: true });
+		} catch {
+			throw projectionError('IO_ERROR', 'Projection run directory cleanup failed');
+		}
+		if (existsSync(runDirectory)) throw projectionError('IO_ERROR', 'Projection run directory cleanup failed');
+		if (deadline) remainingProjectionTime(deadline, 'run directory cleanup');
 	}
 }
 
 function resolveMount(role: ProjectionMountRole, candidate: string): ProjectionResolvedPath {
 	try {
 		const canonicalHostPath = realpathSync(candidate);
-		if (canonicalHostPath !== resolve(candidate) && (role === 'source' || role === 'data' || role === 'scratch')) {
+		if (canonicalHostPath !== resolve(candidate) && (role === 'source' || role === 'data')) {
 			throw projectionError('IO_ERROR', `Projection ${role} path may not use a symbolic link`);
 		}
 		const status = statSync(canonicalHostPath);
@@ -272,11 +279,11 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 			input.enginePath ? resolveMount('engine', input.enginePath) : { role: 'engine', availability: 'not-required' },
 			resolveMount('source', input.scriptPath),
 			resolveMount('data', join(canonicalRun, HOST_INPUT_FILE)),
-			resolveMount('scratch', join(canonicalRun, HOST_SCRATCH_DIRECTORY)),
 		],
 	});
 	if (!result.ok) throw projectionError(result.code, result.message);
 	const paths = Object.fromEntries(result.plan.mounts.map((mount) => [mount.role, mount.containerPath]));
+	const scratch = PROJECTION_BOUNDARY_POLICY.filesystem.scratch;
 	const inherited = createProjectionEnvironment(input.environment);
 	const image = inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 	const environment = Object.freeze(Object.assign({}, inherited, {
@@ -307,7 +314,7 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 		'--pids-limit',
 		String(PROJECTION_BOUNDARY_POLICY.limits.processCount),
 		'--tmpfs',
-		`/tmp:rw,noexec,nosuid,nodev,size=${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`,
+		`${scratch.containerPath}:rw,noexec,nosuid,nodev,size=${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`,
 		'--cap-drop=ALL',
 		'--security-opt=no-new-privileges',
 	];
@@ -321,7 +328,7 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 	}
 	runArgs.push(
 		'--workdir',
-		paths.scratch!,
+		scratch.containerPath,
 		image,
 		...runtimeCommand(input.runtime),
 		paths.source!,
@@ -482,7 +489,7 @@ export async function runProjectionProcess(
 	const removeOwnedContainer = (): Promise<void> => {
 		if (!options.containerName) return Promise.resolve();
 		const reading = readProjectionDeadline(options.deadline);
-		const remaining = reading.ok ? Math.floor(reading.remainingMs) : 0;
+		const remaining = reading.ok ? Math.floor(reading.remainingMs - (options.afterCleanupReserveMs ?? 0)) : 0;
 		const budget = remaining > 0 ? Math.min(remaining, PROJECTION_MAX_CLEANUP_MS) : PROJECTION_MAX_CLEANUP_MS;
 		removal ??= removeContainer(options.containerName, options.environment, budget);
 		return removal;
@@ -573,7 +580,8 @@ export async function runProjectionContainer(
 	const deadline = options.deadline ?? startProjectionDeadline(options.timeoutMs);
 	const total = deadline.expiresAtMs - deadline.startedAtMs;
 	const cleanupReserve = Math.min(PROJECTION_MAX_CLEANUP_MS, Math.max(PROJECTION_MIN_CLEANUP_MS, Math.floor(total / 4)));
-	remainingProjectionTime(deadline, 'mount planning', cleanupReserve);
+	const totalCleanupReserve = cleanupReserve + PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS;
+	remainingProjectionTime(deadline, 'mount planning', totalCleanupReserve);
 	const plan = buildProjectionContainerPlan({
 		...input,
 		containerName: `yampdf-projection-${randomUUID().slice(0, 12)}`,
@@ -581,15 +589,16 @@ export async function runProjectionContainer(
 		uid: process.getuid?.() ?? 1000,
 		gid: process.getgid?.() ?? 1000,
 	});
-	await assertToolboxAvailable(input, plan, remainingProjectionTime(deadline, 'toolbox discovery', cleanupReserve), options.signal);
+	await assertToolboxAvailable(input, plan, remainingProjectionTime(deadline, 'toolbox discovery', totalCleanupReserve), options.signal);
 	const result = await runProjectionProcess(plan.command, plan.args, {
 		environment: plan.environment,
-		timeoutMs: remainingProjectionTime(deadline, 'container startup', cleanupReserve),
+		timeoutMs: remainingProjectionTime(deadline, 'container startup', totalCleanupReserve),
 		signal: options.signal,
 		containerName: plan.containerName,
 		deadline,
+		afterCleanupReserveMs: PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS,
 	});
-	remainingProjectionTime(deadline, 'container cleanup');
+	remainingProjectionTime(deadline, 'container cleanup', PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS);
 	if (result.exitCode !== 0) {
 		if (!existsSync(join(input.runDirectory, 'container.id'))) {
 			throw projectionError('RUNTIME_UNAVAILABLE', `YamPdf toolbox ${plan.image} could not start`);

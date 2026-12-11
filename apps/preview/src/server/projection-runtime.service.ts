@@ -15,7 +15,7 @@ import {
 	validateProjectionDecodedOutputBytes,
 	validateProjectionInputBytes,
 } from './projection-boundary.model.ts';
-import type { ProjectionServerRuntime } from './projection-boundary.model.ts';
+import type { ProjectionDeadline, ProjectionServerRuntime } from './projection-boundary.model.ts';
 import {
 	ProjectionRuntimeError,
 	projectionError,
@@ -57,6 +57,7 @@ export interface ServerProjectionResult {
 export interface ServerProjectionOptions {
 	readonly timeoutMs?: number;
 	readonly signal?: AbortSignal;
+	readonly deadline?: ProjectionDeadline;
 }
 
 function assertRequest(request: ServerProjectionRequest): void {
@@ -259,7 +260,7 @@ export async function executeServerProjection(
 	options: ServerProjectionOptions = {},
 ): Promise<ServerProjectionResult> {
 	try {
-		const deadline = startProjectionDeadline(options.timeoutMs);
+		const deadline = options.deadline ?? startProjectionDeadline(options.timeoutMs);
 		assertRequest(request);
 		const selectedPolicy = request.baseDocument.imageOptimization === undefined
 			? undefined
@@ -287,7 +288,7 @@ export async function executeServerProjection(
 			const pdf = nativeExecute(job);
 			assertDecodedOutputBytes(pdf);
 			return { runtime: request.runtime, job, pdfBase64: pdf.toString('base64') };
-		});
+		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;
 		throw projectionError('PROJECTION_FAILED', String((error as Error).message ?? error));
@@ -321,7 +322,7 @@ export async function validateServerProjectionSource(
 	source: string,
 	options: ServerProjectionOptions = {},
 ): Promise<void> {
-	const deadline = startProjectionDeadline(options.timeoutMs);
+	const deadline = options.deadline ?? startProjectionDeadline(options.timeoutMs);
 	const codeValidation = validateProjectionCode(source);
 	if (!codeValidation.ok) throw projectionError(codeValidation.code, codeValidation.message);
 	const serializedInput = JSON.stringify({ code: source });
@@ -333,7 +334,7 @@ export async function validateServerProjectionSource(
 			writeRunFile(inputPath, serializedInput);
 			writeRunFile(scriptPath, validationScript(runtime));
 			await runProjectionRuntime(runtime, runDirectory, scriptPath, { ...options, deadline });
-		});
+		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) {
 			if (error.diagnostic.code === 'PROJECTION_FAILED') {
