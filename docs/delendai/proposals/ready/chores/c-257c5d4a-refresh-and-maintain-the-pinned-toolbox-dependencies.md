@@ -32,7 +32,7 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
 - **Status**: pending
 - **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
-- **Decisions**: Pin the exact locally verified official Debian image index used by the current toolbox. Set a weekly Docker updater on docker/toolbox, with one open maintenance PR. Keep normal tests and dependency gates in charge of accepting future digests. Use Node 22.24.0 on the current toolbox Node major and pypdf 7.3.1 on its compatible Python 3.11 interpreter. Verify exact upstream binary and wheel hashes. Keep documentation linked to the operational pins and check the deterministic PDF oracle on representative valid fixtures.
+- **Decisions**: Pin the locally verified official Debian image index used by the current toolbox and keep one weekly Docker updater for /docker/toolbox. Manage the root bun.lock through the native Bun ecosystem and retain npm updates for the standalone TS package. Update Node 22.24.0 and pypdf 7.3.1 with upstream integrity pins, preserving consumer version floors. Use YAMPDF_TOOLBOX_IMAGE consistently for the same build and runner so a candidate can be tested locally without pushing or changing the default image tag.
 - acceptance:
   - "`docker manifest inspect --verbose` verifies the declared Debian digest has the expected Linux amd64 platform, and `docker image inspect` resolves the same local platform image ID before and after the pin."
   - "`bun run validate` passes and the Dependabot YAML parses with exactly one Docker ecosystem entry scoped to `/docker/toolbox`."
