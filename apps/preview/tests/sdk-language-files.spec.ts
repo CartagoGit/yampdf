@@ -1,6 +1,6 @@
 import { afterAll, describe, expect, test } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, mkdirSync, mkdtempSync, readFileSync, rmSync, unlinkSync, writeFileSync } from 'node:fs';
 import { dirname, join, relative } from 'node:path';
 import { tmpdir } from 'node:os';
 import { sdkSourceSet } from '../src/client/sdk-files.ui.ts';
@@ -28,8 +28,8 @@ for line in raw.splitlines():
     sys.stdout.buffer.write(struct.pack('>I', len(header)) + header + payload)
 `;
 
-function writeBundle(directory: string, language: SdkLanguage, job: NeutralJob): string {
-	const set = sdkSourceSet(language, 'files', job);
+function writeBundle(directory: string, language: SdkLanguage, job: NeutralJob, mode: 'inline' | 'files' = 'files'): string {
+	const set = sdkSourceSet(language, mode, job);
 	for (const file of set.files) {
 		const path = join(directory, file.path);
 		mkdirSync(dirname(path), { recursive: true });
@@ -108,6 +108,21 @@ describe('generated PHP and Python files transport', () => {
 				}
 			}
 		}
+	});
+
+	test('generated PHP preserves literal dollar signs and rejects missing files before rendering', () => {
+		const job = { contractVersion: 0, operation: 'render', html: "<p>Sam's $value in \u03a9</p>" } satisfies NeutralJob;
+		const inline = join(runRoot, 'php-inline');
+		mkdirSync(inline);
+		const inlineEntry = writeBundle(inline, 'php', job, 'inline');
+		expect(runGenerated('php', inline, inlineEntry)[0]).toEqual(job);
+
+		const incomplete = join(runRoot, 'php-missing');
+		mkdirSync(incomplete);
+		const fileEntry = writeBundle(incomplete, 'php', job);
+		unlinkSync(join(incomplete, 'document.html'));
+		expect(() => runGenerated('php', incomplete, fileEntry)).toThrow('Could not read document.html');
+		expect(() => readFileSync(join(incomplete, 'capture.jsonl'))).toThrow();
 	});
 
 	test('generated TypeScript file entries typecheck against the checked-in binding for batch and repeat data', () => {

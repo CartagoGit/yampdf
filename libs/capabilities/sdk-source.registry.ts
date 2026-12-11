@@ -261,7 +261,7 @@ function sourceRebuildLines(assignments: SourceAssignment[], job: NeutralJob, la
 				: job.operation === 'renderBatch'
 					? `$job['documents'][${documentIndex}]->styles[${styleIndex}]->content`
 					: `$job['styles'][${styleIndex}]->content`;
-			return `${phpTarget} = file_get_contents(__DIR__ . '/' . ${JSON.stringify(path)});`;
+			return `${phpTarget} = read_project_file(${phpString(path)});`;
 		}
 		if (language === 'python') {
 			const pythonMember = field === 'html' ? "['html']" : `['styles'][${styleIndex}]['content']`;
@@ -286,13 +286,9 @@ function pythonValue(value: unknown, depth = 0): string {
 	return JSON.stringify(value);
 }
 
-function tsCall(language: 'ts' | 'js', operation: NeutralJob['operation']): { imports: string; call: string } {
-	void operation;
-	return { imports: `renderJob, save${language === 'ts' ? ', type NeutralRenderJob' : ''}`, call: 'const pdf = renderJob(job);' };
-}
-
 function tsSource(language: 'ts' | 'js', job: NeutralJob, files: boolean, template = job, assignments: SourceAssignment[] = []): string {
-	const { imports, call } = tsCall(language, job.operation);
+	const imports = language === 'ts' ? 'renderJob, save, type NeutralRenderJob' : 'renderJob, save';
+	const call = 'const pdf = renderJob(job);';
 	const satisfies = language === 'ts' ? ' satisfies NeutralRenderJob' : '';
 	if (!files) return `import { ${imports} } from 'yampdf';\n\nconst job = ${JSON.stringify(job, null, 2)}${satisfies};\n${call}\nsave(pdf, './output.pdf');`;
 	const reader = "import { readFile } from 'node:fs/promises';";
@@ -301,21 +297,34 @@ function tsSource(language: 'ts' | 'js', job: NeutralJob, files: boolean, templa
 }
 
 function webSource(job: NeutralJob, files: boolean, template = job, assignments: SourceAssignment[] = []): string {
-	const dataLine = Array.isArray(job.repeat?.data) ? "job.repeat.data = await fetch(new URL('./data.json', import.meta.url)).then((response) => response.json());" : '';
+	const dataLine = files && Array.isArray(job.repeat?.data)
+		? "const data = await fetch(new URL('./data.json', import.meta.url));\nif (!data.ok) throw new Error('Could not load data.json');\njob.repeat.data = await data.json();"
+		: '';
 	const load = files
 		? `const job = ${JSON.stringify(template, null, 2)};\n${sourceRebuildLines(assignments, job, 'web')}\n${dataLine}`
 		: `const job = ${JSON.stringify(job, null, 2)};`;
 	return `// local preview HTTP client; this is not a browser-native YamPdf SDK\n${load}\nconst response = await fetch('/api/render', {\n  method: 'POST',\n  headers: { 'content-type': 'application/json' },\n  body: JSON.stringify(job),\n});\nif (!response.ok) throw new Error(await response.text());\nconst pdfUrl = URL.createObjectURL(await response.blob());\nwindow.open(pdfUrl, '_blank', 'noopener');`;
 }
 
+function phpString(value: string): string {
+	return "'" + value.replaceAll('\\', '\\\\').replaceAll("'", "\\'") + "'";
+}
+
 function phpSource(job: NeutralJob, files: boolean, template = job, assignments: SourceAssignment[] = []): string {
 	const bootstrap = `<?php\nrequire (getenv('YAMPDF_PHP_AUTOLOAD') ?: __DIR__ . '/vendor/autoload.php');\n\n`;
-	const load = `$job = get_object_vars(json_decode(${JSON.stringify(JSON.stringify(files ? template : job))}, false, 512, JSON_THROW_ON_ERROR));`;
+	const load = `$job = get_object_vars(json_decode(${phpString(JSON.stringify(files ? template : job))}, false, 512, JSON_THROW_ON_ERROR));`;
 	const dataLine = files && Array.isArray(job.repeat?.data)
-		? "$job['repeat']->data = json_decode(file_get_contents(__DIR__ . '/data.json'), false, 512, JSON_THROW_ON_ERROR);"
+		? "$job['repeat']->data = json_decode(read_project_file('data.json'), false, 512, JSON_THROW_ON_ERROR);"
 		: '';
 	const rebuild = files ? sourceRebuildLines(assignments, job, 'php') : '';
-	return `${bootstrap}${load}\n${rebuild}\n${dataLine}\n$pdf = \\YamPdf\\renderJob($job);\n\\YamPdf\\save($pdf, __DIR__ . '/output.pdf');`;
+	const reader = rebuild || dataLine ? `function read_project_file(string $name): string {
+  $contents = file_get_contents(__DIR__ . '/' . $name);
+  if ($contents === false) throw new RuntimeException('Could not read ' . $name);
+  return $contents;
+}
+
+` : '';
+	return `${bootstrap}${reader}${load}\n${rebuild}\n${dataLine}\n$pdf = \\YamPdf\\renderJob($job);\n\\YamPdf\\save($pdf, __DIR__ . '/output.pdf');`;
 }
 
 function pythonSource(job: NeutralJob, files: boolean, template = job, assignments: SourceAssignment[] = []): string {

@@ -153,7 +153,7 @@ describe('truthful SDK source registry', () => {
 			const entry = set.files.find((file) => file.path === set.entrypoint)!.content;
 			expect(set.files.some((file) => file.path === 'job.json')).toBe(false);
 			expect(entry).toContain(language === 'php' ? 'YamPdf\\renderJob($job)' : 'render_job(job)');
-			expect(entry).toContain(language === 'php' ? "$job['documents'][0]->html = file_get_contents" : "job['documents'][0]['html'] = (Path(__file__).resolve().parent / \"document.html\")");
+			expect(entry).toContain(language === 'php' ? "$job['documents'][0]->html = read_project_file('document.html');" : "job['documents'][0]['html'] = (Path(__file__).resolve().parent / \"document.html\")");
 			expect(entry).toContain('interleaved');
 		}
 	});
