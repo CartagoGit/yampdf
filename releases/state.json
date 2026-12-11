@@ -9,40 +9,40 @@
   },
   "published": {},
   "lastRelease": {
-    "tag": "v0.9.0",
-    "revision": "fb9d52a181cd3056de6ee84e2ceb048d122069f2",
+    "tag": "v0.10.0",
+    "revision": "10be33c537489441787709adb313afa2d48288b9",
     "versions": {
-      "core": "0.3.0",
-      "ts": "0.4.0",
-      "python": "0.4.0",
-      "php": "0.3.0"
+      "core": "0.4.0",
+      "ts": "0.5.0",
+      "python": "0.5.0",
+      "php": "0.4.0"
     }
   },
   "publishedAt": "",
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.3.0",
-      "releasedCommit": "fb9d52a181cd3056de6ee84e2ceb048d122069f2",
+      "releasedVersion": "0.4.0",
+      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.4.0",
-      "releasedCommit": "fb9d52a181cd3056de6ee84e2ceb048d122069f2",
+      "releasedVersion": "0.5.0",
+      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.3.0"
+      "adoptedCoreVersion": "0.4.0"
     },
     "python": {
-      "releasedVersion": "0.4.0",
-      "releasedCommit": "fb9d52a181cd3056de6ee84e2ceb048d122069f2",
+      "releasedVersion": "0.5.0",
+      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.3.0"
+      "adoptedCoreVersion": "0.4.0"
     },
     "php": {
-      "releasedVersion": "0.3.0",
-      "releasedCommit": "fb9d52a181cd3056de6ee84e2ceb048d122069f2",
+      "releasedVersion": "0.4.0",
+      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.3.0"
+      "adoptedCoreVersion": "0.4.0"
     }
   }
 }
