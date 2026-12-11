@@ -2,7 +2,7 @@
 id: x-53ddc50b
 title: "x-d9182d83 S3 follow-up: Refresh generated notes before an exact candidate is tagged"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: release
 date: 2026-12-11
@@ -43,6 +43,8 @@ A proposal in review never returns to work: x-d9182d83 S3 is delegated here (fol
   - "`bun run validate` confirms versions, compatibility and publication records remain consistent."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @f5d547d
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @f5d547d
+- ledger: {"activeMs":48913,"agent":"gpt-6.2-sol","at":"2026-12-11T10:59:02.913Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-53ddc50b-S1/refresh-untagged-release-notes-mechanically","wallMs":48913}
+- shipped-in: `6ef3122388db`
 
 ## acceptance
 
