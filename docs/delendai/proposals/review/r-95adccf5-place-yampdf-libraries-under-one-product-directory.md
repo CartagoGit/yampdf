@@ -2,7 +2,7 @@
 id: r-95adccf5
 title: "Place YamPdf libraries under one product directory"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-10
@@ -40,6 +40,7 @@ The repository policy originally kept the published libraries at the root for co
   - "`bun test tools/scripts/release/engine/tests/ --bail` and `bun run validate` exit 0."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/path-migration.spec.ts @e013d20
 - ledger: {"activeMs":158968,"agent":"gpt-6.2-sol","at":"2026-12-11T01:54:33.968Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-95adccf5-S1/release-layout-history","wallMs":158968}
+- shipped-in: `41227e1db2a4`
 
 ### S2 — Move the product sources and update active consumers atomically
 - **Status**: pending
@@ -53,6 +54,8 @@ The repository policy originally kept the published libraries at the root for co
   - "`bun run test:worker` and `bun run test:fixtures` exit 0 with all three SDKs and independent qpdf."
   - "`bun run package` and `bun run smoke` exit 0 with the unchanged external archive layout and real Node 18."
   - "`bun tools/scripts/ci/workflows.script.ts` proves the current and historical paths still select the relevant suites."
+- ledger: {"activeMs":203321,"agent":"gpt-6.2-sol","at":"2026-12-11T01:59:49.321Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-95adccf5-S2/product-library-relocation","wallMs":203321}
+- shipped-in: `f08ddf35249b`
 
 ## acceptance
 
