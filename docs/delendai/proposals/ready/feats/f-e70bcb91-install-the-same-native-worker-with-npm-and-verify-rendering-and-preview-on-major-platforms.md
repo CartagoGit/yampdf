@@ -32,14 +32,15 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 
 ### S1 — Install a locally packed npm SDK with its matching native worker
 - **Status**: pending
-- **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
+- **Files**: `product/yampdf/bindings/ts/package.json`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `new:libs/native/platform-package.service.ts`, `tools/scripts/package/build-ts-binding.script.ts`, `new:tools/scripts/package/npm-native-pack.script.ts`, `new:tools/scripts/package/npm-native-smoke.script.ts`, `new:tools/scripts/package/npm-native-registry-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.script.ts`, `tools/scripts/package/consumer-runtime-smoke.spec.ts`, `tools/scripts/release/engine/compatibility.script.ts`, `new:tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one native target catalog for assembly, module resolution and platform package metadata. Generate root SDK optional dependencies from the core release ledger version. Keep pre-install imports side-effect-free, retain explicit and bundled fallback behavior, and test one packed SDK alone through a local-only synthetic registry. Verify actual runtime operations where locally available and require native evidence before announcing other targets.
 - acceptance:
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts tools/scripts/release/engine/tests/compatibility.spec.ts --bail` verifies deterministic cross-target metadata and compatibility-ledger dependency regeneration."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` installs local npm packs in an empty consumer directory with scripts and external network disabled, exercises ESM/CJS, then verifies merge, inspect and cleanup."
   - "`bun tools/scripts/package/npm-native-registry-smoke.script.ts` proves that installing the SDK name by itself auto-selects the matching optional native provider, skips a mismatching provider and never publishes to a registry."
-  - "`bun run typecheck` and `bun run validate` pass and the generated SDK declaration package compiles on the already certified historical TypeScript floor."
+  - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors."
+  - "`bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier."
 
 ### S2 — Provision and launch a verified renderer by native platform
 - **Status**: pending
@@ -66,7 +67,8 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - `bun test product/yampdf/bindings/ts/test/distribution.test.ts tools/scripts/release/engine/tests/compatibility.spec.ts --bail` verifies deterministic cross-target metadata and compatibility-ledger dependency regeneration.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` installs local npm packs in an empty consumer directory with scripts and external network disabled, exercises ESM/CJS, then verifies merge, inspect and cleanup.
 - `bun tools/scripts/package/npm-native-registry-smoke.script.ts` proves that installing the SDK name by itself auto-selects the matching optional native provider, skips a mismatching provider and never publishes to a registry.
-- `bun run typecheck` and `bun run validate` pass and the generated SDK declaration package compiles on the already certified historical TypeScript floor.
+- `bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors.
+- `bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier.
 - `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` verifies local integrity, corrupt-pin refusal, successful native launch and cleanup.
 - `bun test apps/preview/tests/design.spec.ts --bail` exercises the installed browser, published output, preset and both locales at real viewport sizes.
 - `bun tools/scripts/package/npm-native-smoke.script.ts` and `bun test apps/preview/tests/design.spec.ts --bail` pass on native platforms for every claimed stage, with exact hosted evidence linked.
