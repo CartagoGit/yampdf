@@ -142,7 +142,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `3c8a6f4b31c9`
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3, S4, S2]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_viewer.scss`, `new:apps/preview/src/domain/image-evidence.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `tools/scripts/rust/native.helper.spec.ts`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
