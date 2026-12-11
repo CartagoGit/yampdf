@@ -170,7 +170,11 @@ export class DocumentStateStore {
 	publishFinal(token: DocumentStateToken, publication: FinalDocumentPublication): Readonly<FinalDocumentSnapshot> | null {
 		if (!this.isCurrent(token) || publication.generation.revision !== token.revision) return null;
 		if (this.hasFinalFor(token)) {
-			return this.readFinal();
+			const nextSessionRevision = publication.generation.sessionRevision;
+			const currentSessionRevision = this.finalSnapshot?.generation.sessionRevision ?? 0;
+			if (nextSessionRevision === undefined || !Number.isSafeInteger(nextSessionRevision) || nextSessionRevision <= currentSessionRevision) {
+				return this.readFinal();
+			}
 		}
 		this.finalSnapshot = copyFinalSnapshot({
 			...publication,

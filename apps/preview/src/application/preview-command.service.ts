@@ -216,7 +216,8 @@ export class PreviewCommandService {
 			finalInfo = stagedBody.info;
 			if (!finalInfo) throw new Error(t('previewBlocked', this.dependencies.language()));
 			if (!this.isNeutralJob(finalJob)) throw new Error(t('previewBlocked', this.dependencies.language()));
-			const isCurrent = () => this.dependencies.documentState.isCurrent(token)
+			const isCurrent = () => this.finalController === controller && !controller.signal.aborted
+				&& this.dependencies.documentState.isCurrent(token)
 				&& this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity());
 			const stagedViewer = await this.prepareFinalViewer({
 				pdf: renderedPdf,
@@ -256,6 +257,7 @@ export class PreviewCommandService {
 					humanByteLength: formatByteSize(committed.generation.byteLength),
 					renderDurationMs: committed.generation.renderDurationMs,
 					revision: token.revision,
+					sessionRevision: committed.revision,
 					publicationId: committed.generation.publicationId,
 				},
 			});
@@ -406,6 +408,7 @@ export class PreviewCommandService {
 						humanByteLength: formatByteSize(session.generation.byteLength),
 						renderDurationMs: session.generation.renderDurationMs,
 						revision: restoreToken.revision,
+						sessionRevision: session.revision,
 						publicationId: session.generation.publicationId,
 					},
 				});

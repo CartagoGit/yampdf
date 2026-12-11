@@ -40,6 +40,7 @@ export interface GenerationMetadata {
 	readonly humanByteLength: string;
 	readonly renderDurationMs: number;
 	readonly revision: number;
+	readonly sessionRevision?: number;
 	readonly publicationId: string;
 	readonly pdfSha256?: string;
 	readonly sourceSha256?: string;
