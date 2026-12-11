@@ -51,19 +51,19 @@ The three binding suites and the worker parity gate look for leftover engines wi
 ### S2 — Verify only engine processes owned by the active SDK test run
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `new:tools/scripts/rust/engine-process.helper.test.ts`, `new:tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/worker-parity.script.ts`
+- **Files**: `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `new:tools/scripts/rust/engine-process.helper.test.ts`, `new:tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/worker-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: e2e
-- **Decisions**: Give each worker parity run one inherited process marker and use exact process environment matches. Standalone language checks retain a scoped import and cleanup proof without new binding dependencies. The aggregate verifies only its own markers and leaves unrelated live processes untouched.
+- **Decisions**: Each worker parity and native fixture run establishes one unique inherited process marker and verifies only its own engines through the shared scope detector. Standalone SDK tests retain a scoped import and cleanup proof without adding package dependencies. Unrelated running Preview and engine processes stay untouched.
 - acceptance:
-  - "The focused ownership test sees both engine-shaped candidates and reports only the matching process scope."
   - "The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive."
   - "Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass."
+  - "With an unrelated Chrome-named process alive, `bun run test:fixtures` checks all native PDFs against qpdf and reports no suite-owned orphan. `bun run test:parity` reports the scoped cleanup proof."
 
 ## acceptance
 
 - `bun run test:worker` exits 0 and the orphan check counts a process whose EXECUTABLE is the engine, not a process whose command line mentions it
 - `bun run test:worker` exits 0 and a command line that contains the engine path and the string yampdf- (a reviewer's own command, a grep, a log line) is not reported as an orphan engine
 - `bun run test:worker` exits 0 and the TypeScript, Python and PHP suites and the worker parity gate all use the SAME check, so the three bindings and the gate cannot drift apart
-- The focused ownership test sees both engine-shaped candidates and reports only the matching process scope.
 - The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive.
 - Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass.
+- With an unrelated Chrome-named process alive, `bun run test:fixtures` checks all native PDFs against qpdf and reports no suite-owned orphan. `bun run test:parity` reports the scoped cleanup proof.
