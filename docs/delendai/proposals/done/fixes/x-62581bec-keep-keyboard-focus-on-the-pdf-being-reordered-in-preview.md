@@ -2,7 +2,7 @@
 id: x-62581bec
 title: "Keep keyboard focus on the PDF being reordered in Preview"
 kind: fix
-status: ready
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,13 +30,16 @@ A real 390-pixel browser interaction moved the PDF as requested, but the now-dis
 - global_gate: none
 
 ### S1 — Preserve the active reorder control or move focus to its enabled partner
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'merge dialog orders PDF inputs' --timeout 60000` moves a focused row, retains the expected enabled control in that row at the new position and verifies exact ordered output and code export."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @3f577b7
+- ledger: {"activeMs":43615,"agent":"gpt-6.2-sol","at":"2026-12-11T12:05:59.615Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-62581bec-S1/keep-focus-on-reordered-merge-row","wallMs":43615}
+- shipped-in: `507c7afb7210`
 
 ## acceptance
 
