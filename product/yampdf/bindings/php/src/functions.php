@@ -41,14 +41,14 @@ function absolutePath(string $path): string
 function render(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([array_merge($job, ['contractVersion' => 0, 'operation' => 'render'])])[0];
+    return $c->call([array_merge($job, ['contractVersion' => 0, 'operation' => 'render'])], workingDirectory: '.')[0];
 }
 
 /** Send an already-formed neutral render job without adding or removing contract fields. */
 function renderJob(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([$job])[0];
+    return $c->call([$job], workingDirectory: '.')[0];
 }
 
 /** @param list<array<string,mixed>> $documents */
@@ -59,7 +59,7 @@ function renderBatch(array $documents, ?Client $client = null): string
         static fn (array $d): array => array_merge($d, ['contractVersion' => 0, 'operation' => 'render']),
         $documents,
     );
-    return $c->call([['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs]])[0];
+    return $c->call([['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs]], workingDirectory: '.')[0];
 }
 
 /**
@@ -80,7 +80,7 @@ function repeat(array $spec, ?Client $client = null): string
         }
         return $c->call([array_merge($spec['source'], [
             'contractVersion' => 0, 'operation' => 'repeat', 'repeat' => ['count' => $spec['count']],
-        ])])[0];
+        ])], workingDirectory: '.')[0];
     }
     if (!isset($spec['template']) || !is_callable($spec['template'])) {
         throw new YamPdfException('INVALID_INPUT', 'repeat', 'data requires a template callback');
@@ -101,7 +101,7 @@ function repeat(array $spec, ?Client $client = null): string
 function merge(array $inputs, ?Client $client = null): string
 {
     $c = $client ?? new Client();
-    return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]])[0];
+    return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]], workingDirectory: '.')[0];
 }
 
 /** Merge ordered regular PDF files into an atomic destination. @param list<string> $filePaths */
@@ -171,13 +171,13 @@ function split(string $pdfPath, array $ranges, ?Client $client = null): array
 {
     $c = $client ?? new Client();
     return $c->call([['contractVersion' => 0, 'operation' => 'split',
-        'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges));
+        'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges), workingDirectory: '.');
 }
 
 function inspect(string $pdfPath, ?Client $client = null): array
 {
     $c = $client ?? new Client();
-    return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]])[0];
+    return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]], workingDirectory: '.')[0];
 }
 
 /** @param list<string> $trustedRootsPem @return array{signatures:list<array{signedRevisionBytes:int,coversCurrentRevision:bool,cryptographicallyValid:bool,trustedChain:?bool,signerCertificateFingerprintsSha256:list<string>}>} */
@@ -290,7 +290,7 @@ function compose(array $inputs, string|array $sheet, ?string $margin = null, ?st
     $job = ['contractVersion' => 0, 'operation' => 'compose', 'inputs' => $inputs, 'sheet' => $sheet];
     if ($margin !== null) { $job['margin'] = $margin; }
     if ($gap !== null) { $job['gap'] = $gap; }
-    return $c->call([$job])[0];
+    return $c->call([$job], workingDirectory: '.')[0];
 }
 
 function save(string $pdf, string $path, bool $overwrite = false, ?Client $client = null): string

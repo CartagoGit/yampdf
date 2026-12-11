@@ -321,6 +321,52 @@ save($a5, $a5Path);
 $info = inspect($a5Path, $client);
 check(abs($info['boxesMm'][0]['w'] - 148) < 1, 'A5 width within 1mm');
 
+$relativeDir = $dir . '/relative-path-consumer';
+mkdir($relativeDir);
+copy($labelPath, $relativeDir . '/input.pdf');
+file_put_contents($relativeDir . '/source.html', '<main>relative render input</main>');
+file_put_contents($relativeDir . '/style.css', '@page{size:80mm 40mm;margin:0}');
+mkdir($relativeDir . '/assets');
+file_put_contents($relativeDir . '/assets/source.html', '<main>relative base directory</main>');
+file_put_contents($relativeDir . '/assets/style.css', '@page{size:80mm 40mm;margin:0}');
+$previousDirectory = getcwd();
+try {
+    chdir($relativeDir);
+    $renderSource = ['htmlFile' => 'source.html', 'styles' => [['type' => 'css', 'file' => 'style.css']]];
+    check(str_starts_with(render($renderSource, $client), '%PDF-'), 'relative render files use caller working directory');
+    check(str_starts_with(renderJob($renderSource + ['contractVersion' => 0, 'operation' => 'render'], $client), '%PDF-'), 'relative neutral render files use caller working directory');
+    check(str_starts_with(renderBatch([$renderSource], $client), '%PDF-'), 'relative renderBatch files use caller working directory');
+    check(str_starts_with(repeat(['count' => 1, 'source' => $renderSource], $client), '%PDF-'), 'relative repeat count files use caller working directory');
+    check(str_starts_with(repeat(['data' => [1], 'template' => static fn () => $renderSource], $client), '%PDF-'), 'relative repeat callback files use caller working directory');
+    check(str_starts_with(render($renderSource + ['baseDir' => 'assets'], $client), '%PDF-'), 'relative baseDir resolves from caller working directory');
+    $managedEnv = [];
+    foreach (['YAMPDF_HOME', 'YAMPDF_ENGINE', 'YAMPDF_CHROME', 'CARGO_MANIFEST_DIR', 'YAMPDF_WORKER'] as $name) {
+        $value = getenv($name);
+        if ($value !== false) { $managedEnv[$name] = $value; }
+        putenv($name);
+    }
+    try {
+        $managedSource = [
+            'htmlFile' => 'source.html', 'baseDir' => 'assets',
+            'styles' => [['type' => 'css', 'file' => 'style.css']],
+            'size' => ['80mm', '40mm'],
+        ];
+        check(str_starts_with(render($managedSource, new Client()), '%PDF-'), 'managed engine resolves from package home outside the checkout CWD');
+    } finally {
+        foreach (['YAMPDF_HOME', 'YAMPDF_ENGINE', 'YAMPDF_CHROME', 'CARGO_MANIFEST_DIR', 'YAMPDF_WORKER'] as $name) {
+            putenv($name);
+            if (array_key_exists($name, $managedEnv)) { putenv($name . '=' . $managedEnv[$name]); }
+        }
+    }
+    $relativeMerged = merge(['input.pdf', 'input.pdf'], $client);
+    file_put_contents('merged.pdf', $relativeMerged);
+    check(inspect('merged.pdf', $client)['pages'] === 2, 'relative merge and inspect use caller working directory');
+    check(count(split('merged.pdf', ['1', '2'], $client)) === 2, 'relative split uses caller working directory');
+    check(str_starts_with(compose(['input.pdf'], 'A4', client: $client), '%PDF-'), 'relative compose uses caller working directory');
+} finally {
+    chdir($previousDirectory);
+}
+
 $r30 = repeat(['count' => 30, 'source' => $label], $client);
 $r30Path = $dir . '/r30.pdf';
 save($r30, $r30Path);
