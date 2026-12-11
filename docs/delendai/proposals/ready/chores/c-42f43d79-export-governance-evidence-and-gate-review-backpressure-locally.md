@@ -1,6 +1,6 @@
 ---
 id: c-42f43d79
-title: "Export governance evidence and gate review backpressure locally"
+title: "Export governance evidence and reconcile landed proposal status"
 kind: chore
 status: ready
 type: proposal
@@ -10,21 +10,20 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T21:18:34.120Z
 ---
 
-# c-42f43d79 — Export governance evidence and gate review backpressure locally
+# c-42f43d79 — Export governance evidence and reconcile landed proposal status
 
 ## goal
 
-Add repository-visible, machine-readable governance scripts that report active implement/review units, per-surface certified SHA, and proposal status drift against Git merge evidence; automatically produce evidence-based reconciliation reports; and make the documented local work-entry wrapper refuse new claims when configured review debt exceeds its limit.
+Add read-only machine-readable reports for active implement and review units, per-surface certified SHAs, and proposal status drift against exact Git merge evidence.
 
 ## why
 
-DelendAI coordinates proposal units and reviews outside this repository's source tree, while this audit asks the project to expose useful backpressure facts locally. Today the repository has WIP refs, proposal folders and CI history but no one command that correlates active units, certified SHA and shipped merge evidence, and no repository-owned claim gate. A policy-only statement would be vague and a server-internal patch would exceed this repository's authority.
+The repository has separate WIP refs, proposal lifecycle evidence and CI certification records. An exact cross-check helps maintainers distinguish delivered work with stale metadata from genuinely pending implementation. Documented DelendAI tools still govern proposal lifecycle and work entry.
 
 ## why this design
 
 - The repository owns what it can prove: documented CLI JSON, Git refs/ancestry, proposal Markdown and CI certification records. Private server state is deliberately outside the contract.
 - Reconciliation is evidence generation plus a next tool call, not an invisible lifecycle side effect. Review, transition and close remain separate accountable operations.
-- A local wrapper is enforceable for the documented repository workflow. The proposal names direct CLI bypass honestly instead of pretending a source-controlled script can govern every external process.
 
 ## architecture
 
@@ -32,15 +31,12 @@ DelendAI coordinates proposal units and reviews outside this repository's source
 |---|---|
 | Evidence model | Versioned redacted schema for active implement/review units, WIP refs, certified surface SHA, origin/develop and staleness. |
 | Reconciliation engine | Compares proposal status/ledger/shipped evidence to exact Git merge ancestry and emits an advisory transition plan only. |
-| Claim gate | Evaluates configured finite debt limits from the same evidence model and either forwards work-enter arguments once or refuses with the oldest blocking item. |
-| Wrapper | Root `work:enter` script is the documented local entry point and spawns DelendAI only after a passing gate. |
-| Validation/docs | Synthetic fixtures prove failure behavior and policy wiring; real runtime exports remain ignored and secret-free. |
+| Validation/docs | Synthetic fixtures prove evidence and error handling; real runtime exports remain ignored and secret-free. |
 
 ## non-goals
 
 - Do not patch, publish or depend on private DelendAI server internals; consume only documented CLI/JSON outputs, Git evidence and proposal Markdown in this repository.
 - Do not automatically transition, review or close proposals. Evidence-based reconciliation reports only; lifecycle changes still use DelendAI review/transition tools.
-- Do not claim the wrapper blocks a caller who intentionally invokes delendai work enter directly; document and test the repository-local workflow it owns.
 - Do not duplicate x-b9199d6f CI certification logic or create a second certification ledger.
 - Do not store secrets, usernames, environment snapshots or `.cache` runtime state in committed evidence.
 
@@ -99,18 +95,14 @@ DelendAI coordinates proposal units and reviews outside this repository's source
 ```mermaid
 graph LR
   S1["S1 active-unit + certified-SHA export"] --> S2["S2 exact merge-evidence reconciliation"]
-  S1 --> S3["S3 configured claim gate"]
-  S2 --> S3
-  S3 --> S4["S4 validation + repository policy"]
+  S2 --> S4["S4 read-only report documentation"]
   CI["x-b9199d6f certification record"] -. single CI source .-> S1
 ```
 
 ## risks
 
-- **Incomplete external evidence:** unavailable or stale CLI/CI output fails closed, which can block local claims. The scripts distinguish unavailability from zero debt and preserve a human-readable recovery action.
-- **Wrapper bypass:** a caller can invoke DelendAI directly outside the package script. The policy, help and tests name that boundary rather than claim universal enforcement.
+- **Incomplete external evidence:** the reports label unavailable or stale CLI/CI inputs and preserve an actionable recovery hint.
 - **Over-aggressive reconciliation:** shared files can produce false status candidates. The engine requires exact proposal/slice file and shipped ancestry evidence and rejects ambiguous commit-message-only matches.
-- **Backpressure lock-in:** finite limits may need revision as the repository scales. Limits live in one versioned policy and any override is visible and time-scoped.
 
 ## notes
 
