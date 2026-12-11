@@ -83,12 +83,13 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 ### S3 — Carry the same projection deadline through HTTP publication
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/preview-security.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/tests/projection.spec.ts`, `docs/planning/05-runtime-security.md`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
-- **Decisions**: Capture the absolute request deadline before reading the HTTP body. Use the same remaining budget in bounded request reading, isolated projection, managed native render and inspection, and the final pre-commit publication check. Use the existing native worker and owned cancellation facilities. Release the response only after verifying the current request and keeping all previously committed PDF data coherent. Use deterministic delay injection and benign documents to verify phase deadlines and cleanup.
+- **Decisions**: Capture one absolute deadline before reading each projection request body. Keep the existing default upload cap. Use the same remaining budget in bounded reading, isolated source execution, owned asynchronous native render and inspection, and final staging and commit. Reserve time for cleanup. If the monitor does not return, finish within a bounded grace period and reclaim PID- and owner-verified native children and pipes. Preserve the previous committed PDF and invalidate stale stages using the existing request and publication identities.
 - acceptance:
-  - "`bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline."
-  - "`bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running."
+  - "`bun test apps/preview/tests/projection.spec.ts --bail` proves both routes charge body intake to the shared deadline, all supported server runtimes keep ordered PDF output, and cancellation or expiry leave no owned work running or new final revision."
+  - "`bun test apps/preview/tests/preview-security.spec.ts --bail` preserves loopback origin checks and the previous committed PDF."
+  - "`bun run typecheck` and `bun run validate` pass."
 
 ## dependency graph
 
@@ -120,8 +121,9 @@ graph LR
 - `bun test apps/preview/tests/projection.spec.ts --bail` proves exact read-only mounts, size-limited tmpfs scratch, real TS/JS/Python/PHP parity, and expiry or cancellation leave no owned containers or run directories.
 - `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the monotonic deadline cannot reset between phases and the workspace policy has no writable host mount.
 - `bun run typecheck` and `bun run validate` pass.
-- `bun test apps/preview/tests/projection.spec.ts` proves that time spent in request reading, native render, inspection and publication is charged to the same monotonic deadline.
-- `bun test apps/preview/tests/preview-security.spec.ts` proves cancelled and expired requests preserve the prior published revision and do not leave owned work running.
+- `bun test apps/preview/tests/projection.spec.ts --bail` proves both routes charge body intake to the shared deadline, all supported server runtimes keep ordered PDF output, and cancellation or expiry leave no owned work running or new final revision.
+- `bun test apps/preview/tests/preview-security.spec.ts --bail` preserves loopback origin checks and the previous committed PDF.
+- `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger
 
