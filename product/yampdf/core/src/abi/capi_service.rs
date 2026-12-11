@@ -32,9 +32,9 @@ fn c_string_lossy(s: &str) -> CString {
 /// yampdf_free), *out_pdf is NULL, returns YAMPDF_ERR.
 ///
 /// `chrome_override` may be NULL (resolve the pinned engine) or an explicit
-/// approved binary path. All operations (render / renderBatch / repeat-count
-/// / compose / merge / split / inspect) execute in the planner; repeat-count
-/// renders once and duplicates pages in-process.
+/// approved binary path. The planner accepts render, renderBatch, repeat
+/// (count), and compose. A count repeat renders once and duplicates pages
+/// in-process. The framed worker handles merge, split, inspect, and save.
 ///
 /// # Safety
 /// `job_json` must be a valid NUL-terminated UTF-8 string; out pointers must
