@@ -63,6 +63,7 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 - criterion-evidence: 1 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
 - criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
 - criterion-evidence: 3 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- ledger: {"activeMs":122559,"agent":"gpt-6.2-sol","at":"2026-12-11T07:40:56.559Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S1/exact-projection-deadline-and-mount-policy","wallMs":122559}
 
 ### S2 — Enforce exact projection mounts and the end-to-end deadline at runtime
 - **Status**: pending
