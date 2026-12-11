@@ -49,7 +49,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn supported_linux_pins_are_complete_and_keep_the_existing_x64_anchor() {
+    fn managed_pins_are_complete_and_keep_the_existing_x64_anchor() {
         let manifest = manifest();
         assert_eq!(manifest.version, ENGINE_VERSION);
         assert_eq!(manifest.max_archive_bytes, ENGINE_MAX_BYTES);
@@ -59,8 +59,9 @@ mod tests {
         for (key, expected_root) in [
             ("linux-x64-glibc", "chrome-headless-shell-linux64"),
             ("linux-arm64-glibc", "chrome-headless-shell-linux-arm64"),
+            ("macos-arm64", "chrome-headless-shell-mac-arm64"),
         ] {
-            let pin = target(key).expect("supported Linux target pin");
+            let pin = target(key).expect("supported native target pin");
             assert_eq!(pin.archive_root, expected_root);
             assert_eq!(pin.executable, "chrome-headless-shell");
             assert_eq!(pin.sha256.len(), 64);
@@ -75,6 +76,7 @@ mod tests {
         assert_eq!(ENGINE_TARGET_SUPPORTED, host_target().is_some());
         assert!(target("linux-x64-musl").is_none());
         assert!(target("linux-arm64-musl").is_none());
-        assert!(target("win-arm64").is_none());
+        assert!(target("macos-x64").is_none());
+        assert!(target("windows-arm64").is_none());
     }
 }

@@ -1,17 +1,28 @@
 import { chmodSync, copyFileSync, existsSync, mkdtempSync, readFileSync, readlinkSync, statSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 
-// This QA gate targets Linux/WSL, where /proc exposes executable and inherited
-// environment data needed to distinguish a suite-owned process from Preview.
 /** Global candidate detector; callers must apply the run marker before treating a PID as their leak. */
 const ORPHAN_ENGINE_CHECK =
 	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
 	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
 
+function darwinEnginePids(): number[] {
+	const uid = process.getuid?.();
+	if (uid === undefined) throw new Error('macOS engine candidate scan requires the current user ID');
+	const result = spawnSync('/bin/ps', ['-xww', '-U', String(uid), '-o', 'pid=,state=,comm='], { encoding: 'utf8' });
+	if (result.status !== 0) throw new Error(`macOS engine candidate scan failed: exit ${result.status}`);
+	return result.stdout.split('\n').flatMap((line) => {
+		const [, pid, state, executable] = /^\s*(\d+)\s+(\S+)\s+(.+)$/.exec(line) ?? [];
+		if (!pid || !state || !executable || state.startsWith('Z') || basename(executable) !== 'chrome-headless-shell') return [];
+		return [Number(pid)];
+	});
+}
+
 /** PIDs that look like the engine by executable or kernel process name. */
 export function orphanEnginePids(): number[] {
+	if (process.platform === 'darwin') return darwinEnginePids();
 	const result = spawnSync('bash', ['-c', ORPHAN_ENGINE_CHECK], { encoding: 'utf8' });
 	if (result.status !== 0) {
 		throw new Error(`engine candidate scan failed: exit ${result.status}; stderr=${JSON.stringify(result.stderr)}`);
@@ -26,10 +37,18 @@ export function orphanEnginePids(): number[] {
 
 /** Return candidate PIDs whose initial environment contains this suite's unique ownership marker. */
 export function orphanEnginePidsForScope(scope: string): number[] {
-	if (!scope || scope.includes('\0') || scope.includes('\n')) throw new Error('engine process scope must be a non-empty single-line value');
+	if (!/^[A-Za-z0-9_-]+$/.test(scope)) throw new Error('engine process scope must contain only letters, digits, underscores or hyphens');
 	const marker = `YAMPDF_TEST_ENGINE_SCOPE=${scope}`;
 	const owned: number[] = [];
 	for (const pid of orphanEnginePids()) {
+		if (process.platform === 'darwin') {
+			const result = spawnSync('/bin/ps', ['-Eww', '-p', String(pid), '-o', 'command='], { encoding: 'utf8' });
+			// A candidate may exit before the second snapshot. Preserve other scan failures.
+			if (result.status === 1 && !result.stdout && !result.stderr) continue;
+			if (result.status !== 0) throw new Error(`macOS engine scope scan failed for PID ${pid}: exit ${result.status}`);
+			if (result.stdout.split(/\s+/).includes(marker)) owned.push(pid);
+			continue;
+		}
 		let environment: string;
 		try {
 			environment = readFileSync(`/proc/${pid}/environ`, 'utf8');

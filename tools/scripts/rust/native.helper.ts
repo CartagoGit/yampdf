@@ -884,7 +884,6 @@ export interface NativeEngineStatus {
 }
 
 export function nativeEngineStatus(): NativeEngineStatus {
-	ensureNative();
 	if (!existsSync(ENGINE_BIN)) {
 		runNativeAuxiliary('engine.build', 'cargo', ['build', '--release', '--bin', 'yampdf-engine'], {
 			cwd: CRATE,

@@ -1,7 +1,7 @@
 #!/usr/bin/env bun
 // Installs local native-worker npm tarballs offline and exercises ESM/CJS with real PDFs.
 import { spawnSync } from 'node:child_process';
-import { copyFileSync, existsSync, mkdtempSync, mkdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, existsSync, mkdtempSync, mkdirSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { tmpdir } from 'node:os';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
@@ -41,7 +41,8 @@ const npmCli = process.env.YAMPDF_NPM_CLI;
 if (Boolean(npmRuntime) !== Boolean(npmCli)) throw new Error('set both YAMPDF_NPM_RUNTIME and YAMPDF_NPM_CLI to pin the npm client');
 const npmVersion = spawnSync(npmRuntime ?? 'npm', [...(npmCli ? [npmCli] : []), '--version'], { encoding: 'utf8' });
 if (npmVersion.status !== 0) throw new Error(`npm version probe failed: ${npmVersion.stderr || npmVersion.error}`);
-const consumer = mkdtempSync(join(tmpdir(), 'yampdf npm native consumer '));
+// Node resolves modules through symlinks such as macOS /var before reporting their paths.
+const consumer = realpathSync(mkdtempSync(join(tmpdir(), 'yampdf npm native consumer ')));
 const emptyPath = join(consumer, 'empty PATH');
 const inputs = join(consumer, 'input PDFs with spaces');
 mkdirSync(emptyPath);

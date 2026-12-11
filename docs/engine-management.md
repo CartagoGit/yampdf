@@ -50,12 +50,16 @@ land as its own proposal with CI-validated upstream candidates.
 
 ## Cache layout
 
-The managed Linux GNU targets are x64 and ARM64; each target records its
-versioned official archive URL, SHA-256, archive root and executable. Linux x64
-keeps its existing cache path, `chrome-headless-shell-linux64/`. Linux ARM64 uses
-`chrome-headless-shell-linux-arm64/`. Unsupported OS/ABI targets have no managed
-pin and require an explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override. An
-ARM64 archive pin is not evidence of a native ARM64 runtime test.
+Managed targets include Linux GNU x64, Linux GNU ARM64 and macOS ARM64.
+Each target records its versioned official archive URL, SHA-256, archive
+root and executable. Linux x64 retains the `chrome-headless-shell-linux64/`
+cache path. Linux ARM64 uses `chrome-headless-shell-linux-arm64/` and macOS
+ARM64 uses `chrome-headless-shell-mac-arm64/`. Other targets require an
+explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override.
+
+The [native ARM64 consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
+checks the SDK installation and the corresponding worker's offline render on
+both targets. The macOS run uses the default browser sandbox.
 
 `.cache/yampdf/engine/` (gitignored): the target-specific binary directory,
 `engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.

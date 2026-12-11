@@ -13,6 +13,7 @@ fn main() {
     let key = match (os.as_str(), arch.as_str(), target_env.as_str()) {
         ("linux", "x86_64", "gnu") => Some("linux-x64-glibc"),
         ("linux", "aarch64", "gnu") => Some("linux-arm64-glibc"),
+        ("macos", "aarch64", _) => Some("macos-arm64"),
         _ => None,
     };
     let target = key.map(|key| manifest["targets"].get(key).expect("managed engine target record"));
