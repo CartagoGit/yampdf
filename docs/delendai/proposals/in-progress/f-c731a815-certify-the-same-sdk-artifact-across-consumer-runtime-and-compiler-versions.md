@@ -38,6 +38,7 @@ The published compatibility manifests identify one version per adapter. Current 
 - acceptance:
   - "`bun test tools/scripts/package/consumer-runtime-smoke.spec.ts --bail` verifies deterministic artifacts and explicit supported-runtime selection."
   - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts` runs both module formats and real offline worker operations on the same package and checks that reinstallation and declaration compilation preserve the artifact. The receipt includes exact Node/npm/TypeScript versions and archive SHA-256."
+- criterion-evidence: 1 fail tools/scripts/package/consumer-runtime-smoke.spec.ts @495fcea
 
 ### S2 — Verify one Java, Python and PHP adapter on multiple versions
 - **Status**: pending
