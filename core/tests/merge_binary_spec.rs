@@ -17,7 +17,7 @@ struct Geometry {
     height_mm: f64,
     crop_mm: (f64, f64),
     rotate: i64,
-    user_unit: f32,
+    user_unit: f64,
 }
 
 #[derive(Clone, Copy)]
