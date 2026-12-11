@@ -2,7 +2,7 @@
 id: x-fc2a13e4
 title: "Bound Preview JSON upload time and staged PDF retention"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
