@@ -117,6 +117,15 @@ function assertProjectionInspection(value: unknown): ProjectionInspection {
 	return candidate as ProjectionInspection;
 }
 
+/** Host renderer settings stay separate from the callback container environment. */
+export function createNativeProjectionEnvironment(environment: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+	return {
+		...createProjectionEnvironment(environment),
+		...(environment.YAMPDF_ENGINE === undefined ? {} : { YAMPDF_ENGINE: environment.YAMPDF_ENGINE }),
+		...(environment.YAMPDF_NO_SANDBOX === '1' ? { YAMPDF_NO_SANDBOX: '1' } : {}),
+	};
+}
+
 async function runProjectionWorker(
 	job: unknown,
 	operation: string,
@@ -129,9 +138,7 @@ async function runProjectionWorker(
 	if (input.byteLength > stdinLimitBytes) {
 		throw projectionError('RUNTIME_OUTPUT_LIMIT', `Projection ${operation} worker request exceeds its finite ${stdinLimitBytes} byte limit`);
 	}
-	const environment = Object.fromEntries(
-		Object.entries(createProjectionEnvironment(process.env)).filter((entry): entry is [string, string] => typeof entry[1] === 'string'),
-	) as NodeJS.ProcessEnv;
+	const environment = createNativeProjectionEnvironment(process.env);
 	let result: { stdout: Buffer; stderr: Buffer };
 	try {
 		result = await runNativeAuxiliaryAsync(`projection.${operation}`, WORKER, [], {

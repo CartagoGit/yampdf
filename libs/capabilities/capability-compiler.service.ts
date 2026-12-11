@@ -105,13 +105,22 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 function parseLanguage(value: unknown, bindingId: string, index: number): BindingLanguageCapability {
 	const label = `${bindingId}.languages[${index}]`;
 	const language = record(value, label);
-	ownFields(language, ['id', 'title', 'entrypoint', 'fileExtension', 'transport', 'setup'], label);
+	ownFields(language, ['id', 'title', 'entrypoint', 'fileExtension', 'transport', 'purpose', 'packageRef', 'setup'], label);
+	const purpose = language.purpose === undefined
+		? 'projection'
+		: choice(language.purpose, `${label}.purpose`, ['projection', 'code-example'] as const);
+	const transport = choice(language.transport, `${label}.transport`, ['server', 'local-http', 'c-abi', 'local-worker'] as const);
+	if (purpose === 'projection' && transport === 'local-worker') {
+		throw new Error(`${label}.transport local-worker requires purpose code-example`);
+	}
 	return {
 		id: identifier(language.id, `${label}.id`),
 		title: text(language.title, `${label}.title`),
 		entrypoint: text(language.entrypoint, `${label}.entrypoint`),
 		fileExtension: identifier(language.fileExtension, `${label}.fileExtension`, /^[a-z0-9]+$/u),
-		transport: choice(language.transport, `${label}.transport`, ['server', 'local-http', 'c-abi'] as const),
+		transport,
+		purpose,
+		...(language.packageRef === undefined ? {} : { packageRef: text(language.packageRef, `${label}.packageRef`) }),
 		setup: parseStringArray(language.setup, `${label}.setup`),
 	};
 }
@@ -205,7 +214,7 @@ export async function compileCapabilityCatalog(
 		for (const language of descriptor.languages) {
 			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
 			languageIds.add(language.id);
-			languages.push({ ...language, bindingId: descriptor.bindingId, operations });
+			languages.push({ ...language, purpose: language.purpose ?? 'projection', bindingId: descriptor.bindingId, operations });
 		}
 	}
 	if (languages.length === 0) throw new Error('no binding capability descriptors were found');

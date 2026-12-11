@@ -13,6 +13,7 @@ nothing here is typed by hand.
 
 - Carry one projection deadline from upload to publication
 - Clear delays when reduced motion is enabled
+- Preserve trusted native renderer configuration
 
 ## 0.1.0 - 2026-12-11
 
