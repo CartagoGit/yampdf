@@ -70,6 +70,17 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - ledger: {"activeMs":57811,"agent":"gpt-6.2-sol","at":"2026-12-11T12:49:50.811Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix","wallMs":57811}
 - shipped-in: `7a0679251bc7`
 
+### S4 — Verify every SDK descriptor in the hosted capability catalog gate
+- **Status**: done
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/capabilities/capabilities.spec.ts`
+- **Gate**: type
+- **Decisions**: Compare catalog language identities to the package-owned descriptor files and explicitly verify Java remains a local-worker merge code example. Run the existing capability suite on hosted push and promotion checks.
+- acceptance:
+  - "The capability spec compares the complete catalog to package-owned descriptors, checks Java mergeBytes and excludes Java from projection runtimes."
+  - "The hosted PR workflow runs the capability compiler tests in its existing required gate."
+- review-state: delegated
+- follow-up: f-fee1cba4
+
 ## acceptance
 
 - `bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in deterministic order, verifies page boxes and covers missing worker, ordinary timeout, diagnostics and resource cleanup.
@@ -82,6 +93,8 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` reproduces the checked-in Java public symbol data from the pinned offline toolbox. The snapshot reports public types, fields, methods and constructors, with overload identities and deprecation flags.
 - `bun test tools/scripts/release/engine/tests --bail` proves Java is independently versioned through the one Git release matrix, classifies public API changes, prepares and records the Java changelog and tag idempotently and keeps registry publication empty.
 - `bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes.
+- The capability spec compares the complete catalog to package-owned descriptors, checks Java mergeBytes and excludes Java from projection runtimes.
+- The hosted PR workflow runs the capability compiler tests in its existing required gate.
 
 ## Ledger
 
