@@ -164,6 +164,19 @@ The preview's composition root still owns state, template/data workflows, render
 - review-state: delegated
 - follow-up: r-9c34774f
 
+### S6 — Correlate Preview test reloads with the owned CDP navigation
+- **Status**: done
+- **DependsOn**: [S5]
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/devtools-target.helper.ts`, `new:apps/preview/tests/navigation-ownership.helper.ts`
+- **Gate**: e2e
+- **Decisions**: Continue original S4 with a shared test-only target/frame/loader ownership model, stable initial readiness checks, prompt detach failure, and real retained publication assertions. Send CDP commands through the shared request dispatcher.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero."
+- review-state: delegated
+- follow-up: r-28ea5d22
+
 ## dependency graph
 
 ```mermaid
@@ -214,6 +227,9 @@ graph LR
 - `bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count.
 - `YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries.
 - `bun run typecheck` and `bun run validate` exit zero.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence.
+- `bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls.
+- `bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero.
 
 ## Ledger
 
