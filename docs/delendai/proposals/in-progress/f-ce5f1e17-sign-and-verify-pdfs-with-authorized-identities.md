@@ -2,7 +2,7 @@
 id: f-ce5f1e17
 title: "Sign and verify PDFs with authorized identities"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-10
@@ -31,11 +31,13 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 ### S1 — Define a signed PDF contract and verify exact signed byte ranges
 - **Status**: pending
-- **Files**: `new:product/yampdf/core/src/pdf/signature_service.rs`, `new:product/yampdf/core/tests/pdf_signature_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/src/pdf/mod.rs`
+- **Files**: `new:product/yampdf/core/src/pdf/signature_service.rs`, `new:product/yampdf/core/tests/pdf_signature_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/src/pdf/mod.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `new:product/yampdf/core/src/pdf/signature_cms_service.rs`, `new:product/yampdf/core/tests/fixtures/signatures/README.md`, `new:product/yampdf/core/tests/fixtures/signatures/certification.pdf`, `new:product/yampdf/core/tests/fixtures/signatures/dual-signed.pdf`, `new:product/yampdf/core/tests/fixtures/signatures/operator-root.pem`, `new:product/yampdf/core/tests/fixtures/signatures/product-root.pem`, `new:product/yampdf/core/tests/fixtures/signatures/attached-cms.der`, `new:product/yampdf/core/tests/fixtures/signatures/.gitattributes`
 - **Gate**: e2e
 - **Decisions**: Support documented PDF ByteRange and CMS detached signatures with explicit trust anchors. Distinguish cryptographic validity, chain trust, subject identity, document changes and DocMDP permissions. Test fixture certificates only; never use their identities outside tests. Verify independent pyHanko artifacts inside the existing toolbox for product parity.
 - acceptance:
-  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
+- ledger: {"activeMs":1871257,"agent":"gpt-6.2-sol","at":"2026-12-11T04:15:08.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S1/verify-pdf-signatures","wallMs":4914257}
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
@@ -58,7 +60,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 ## acceptance
 
-- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
 - `bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures.
