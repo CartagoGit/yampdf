@@ -44,16 +44,15 @@ The repository has separate WIP refs, proposal lifecycle evidence and CI certifi
 
 - global_gate: e2e
 
-### S1 — Export active units and certified surface evidence as stable JSON
+### S1 — Export verified work totals and per-surface certification evidence
 - **Status**: pending
 - **Files**: `new:tools/scripts/governance/evidence.model.ts`, `new:tools/scripts/governance/evidence-export.script.ts`, `new:tools/scripts/governance/governance.spec.ts`
 - **Gate**: e2e
-- **Decisions**: The exporter consumes only documented DelendAI work/proposal CLI JSON, current Git WIP refs and the machine-readable certification record owned by x-b9199d6f. It emits a versioned repository-visible schema containing active implement/review units, each proposal/slice/ref/topic, per-surface certified SHA, candidate origin/develop, evidence age and redacted absence/unavailable states. Missing external data is represented explicitly and yields a named exit code; it never invents counts by scraping prose or reading private server state. Committed examples contain only synthetic data; real runtime export is directed to ignored CI/cache artifacts.
+- **Decisions**: Read stable aggregate unit counts from documented work status JSON and exact local/remote-tracking work refs from Git. Report those as separate kinds of evidence. Read an optional explicit CI receipt and preserve verified per-surface SHA, the candidate SHA and overall covered status without a duplicate certification engine. The installed work progress command is reported separately in Delendai x-cb8ac47b; unavailable detailed live rows do not prevent an advisory export.
 - acceptance:
-  - "`bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and synthetic implement/review/lock/CI fixtures produce stable versioned JSON with exact proposal, slice, ref, unit kind and certified-SHA fields."
-  - "`bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and missing, malformed or stale DelendAI/CI inputs are named in machine-readable errors instead of becoming zero debt or a fabricated SHA."
-  - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` exits 0 and emits only synthetic non-secret fields while documenting the real export path as ignored/runtime evidence."
-  - "`bunx tsc --noEmit` exits 0."
+  - "`bun test tools/scripts/governance/governance.spec.ts --bail` verifies stable unit totals, exact Git work-ref inventory and per-surface certified SHA without labeling individual refs as live ownership."
+  - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` emits deterministic synthetic evidence. Live mode reports missing, malformed and stale sources explicitly, with an optional existing CI receipt."
+  - "`bun run typecheck` and `bun run validate` exit zero."
 
 ### S2 — Detect proposal status drift from merge and shipped evidence
 - **Status**: pending
@@ -112,9 +111,9 @@ graph LR
 
 ## acceptance
 
-- `bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and synthetic implement/review/lock/CI fixtures produce stable versioned JSON with exact proposal, slice, ref, unit kind and certified-SHA fields.
-- `bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and missing, malformed or stale DelendAI/CI inputs are named in machine-readable errors instead of becoming zero debt or a fabricated SHA.
-- `bun tools/scripts/governance/evidence-export.script.ts --fixture` exits 0 and emits only synthetic non-secret fields while documenting the real export path as ignored/runtime evidence.
+- `bun test tools/scripts/governance/governance.spec.ts --bail` verifies stable unit totals, exact Git work-ref inventory and per-surface certified SHA without labeling individual refs as live ownership.
+- `bun tools/scripts/governance/evidence-export.script.ts --fixture` emits deterministic synthetic evidence. Live mode reports missing, malformed and stale sources explicitly, with an optional existing CI receipt.
+- `bun run typecheck` and `bun run validate` exit zero.
 - `bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit zero using the read-only commands documented in the quality guide.
 - `bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations.
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a synthetic delivered merge with a stale pending slice produces one exact reconciliation item citing the landed SHA and expected pending evidence.
