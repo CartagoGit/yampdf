@@ -2,7 +2,7 @@
 id: x-b8bc6ea5
 title: "Keep Preview responsive during native draft rendering"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -36,6 +36,9 @@ On the canonical Report template, an unrelated session request scheduled after 2
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern "report draft leaves|draft queue rejects"` proves real draft responsiveness, unchanged session revision, bounded queue and cancellation."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @2996ee1
+- ledger: {"activeMs":373999,"agent":"gpt-6.2-sol","at":"2026-12-11T07:45:34.999Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b8bc6ea5-S1/render-preview-drafts-off-event-loop","wallMs":373999}
+- shipped-in: `e80e3523c485`
 
 ## acceptance
 
