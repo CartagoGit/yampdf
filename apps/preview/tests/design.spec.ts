@@ -1798,7 +1798,8 @@ describe('browser acceptance at 1440px and 390px', () => {
 			await browser!.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
 			const reducedMotionSafe = await browser!.evaluate(`(() => ['.editor-tabs button', '.template-operations__chip', '.viewer-progress-border'].every((selector) => {
 				const style = getComputedStyle(document.querySelector(selector));
-				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001;
+				return Number.parseFloat(style.animationDuration) <= .001 && Number.parseFloat(style.transitionDuration) <= .001
+					&& style.animationDelay.split(',').every((delay) => Number.parseFloat(delay) === 0);
 			}))()`);
 			const reducedMotionMeasurement = await browser!.evaluate(`(async () => {
 				const body = document.querySelector('.result-body');
@@ -1832,8 +1833,11 @@ describe('browser acceptance at 1440px and 390px', () => {
 					&& rail.getAttribute('aria-hidden') === 'true'
 					&& Math.abs(width - baselineWidth) <= 1);
 				return {
-					transitionSafe: [body, rail, command].every((element) =>
-						getComputedStyle(element).transitionDuration.split(',').every((duration) => Number.parseFloat(duration) <= .001)),
+					transitionSafe: [body, rail, command].every((element) => {
+						const style = getComputedStyle(element);
+						return style.transitionDuration.split(',').every((duration) => Number.parseFloat(duration) <= .001)
+							&& style.transitionDelay.split(',').every((delay) => Number.parseFloat(delay) === 0);
+					}),
 					focusRetained: expandedFocus && document.activeElement === command,
 					stateRestored: body.dataset.measurementRail === 'collapsed'
 						&& command.getAttribute('aria-expanded') === 'false'

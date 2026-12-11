@@ -381,7 +381,8 @@ pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfEr
 pub fn optimize_rendered_pdf_with_policy(
     bytes: &[u8], policy: &ImageOptimization, op: &str,
 ) -> Result<Vec<u8>, YamPdfError> {
-    Ok(optimized_render_candidate(bytes, policy, op)?.unwrap_or_else(|| bytes.to_vec()))
+    Ok(optimized_render_candidate(bytes, policy, op, Instant::now)?
+        .unwrap_or_else(|| bytes.to_vec()))
 }
 
 /// Retain the renderer's allocation when the requested policy keeps its output.
@@ -390,15 +391,25 @@ pub(crate) fn optimize_owned_rendered_pdf(
     policy: &ImageOptimization,
     op: &str,
 ) -> Result<Vec<u8>, YamPdfError> {
-    Ok(optimized_render_candidate(&bytes, policy, op)?.unwrap_or(bytes))
+    optimize_owned_rendered_pdf_with_commit_clock(bytes, policy, op, Instant::now)
+}
+
+fn optimize_owned_rendered_pdf_with_commit_clock(
+    bytes: Vec<u8>,
+    policy: &ImageOptimization,
+    op: &str,
+    commit_clock: impl FnOnce() -> Instant,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(&bytes, policy, op, commit_clock)?.unwrap_or(bytes))
 }
 
 fn optimized_render_candidate(
     bytes: &[u8],
     policy: &ImageOptimization,
     op: &str,
+    commit_clock: impl FnOnce() -> Instant,
 ) -> Result<Option<Vec<u8>>, YamPdfError> {
-    let started = Instant::now();
+    let deadline = Instant::now() + MAX_OPTIMIZER_TIME;
     if matches!(policy, ImageOptimization::None) {
         return Ok(None);
     }
@@ -408,7 +419,6 @@ fn optimized_render_candidate(
         if doc.is_encrypted() {
             return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
         }
-        let deadline = started + MAX_OPTIMIZER_TIME;
         if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
         let original_info = inspect_document(&doc);
         let original_version = doc.version.clone();
@@ -431,6 +441,7 @@ fn optimized_render_candidate(
         {
             return Ok(None);
         }
+        if commit_clock() >= deadline { return Ok(None); }
         return Ok(Some(candidate));
     }
     if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
@@ -445,16 +456,16 @@ fn optimized_render_candidate(
     match policy {
         ImageOptimization::None | ImageOptimization::Lossless => unreachable!(),
         ImageOptimization::Lossy { quality_percent } => {
-            let deadline = started + MAX_OPTIMIZER_TIME;
             if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
             let result = reencode_rgb_image_xobjects_at_quality_before(&mut doc, *quality_percent, Some(deadline));
-            if result.images_encoded == 0 || result.deadline_exceeded || started.elapsed() > MAX_OPTIMIZER_TIME { return Ok(None); }
+            if result.images_encoded == 0 || result.deadline_exceeded || Instant::now() >= deadline { return Ok(None); }
         }
     }
     let mut candidate = Vec::new();
     doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
-    if Instant::now() >= started + MAX_OPTIMIZER_TIME { return Ok(None); }
-    if candidate.len() >= bytes.len() { return Ok(None); }
+    if candidate.len() >= bytes.len() || Instant::now() >= deadline {
+        return Ok(None);
+    }
     let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
     let after = inspect_document(&candidate_doc);
     if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
@@ -464,6 +475,9 @@ fn optimized_render_candidate(
         || image_metadata(&candidate_doc) != original_image_metadata
         || page_resources(&candidate_doc) != original_page_resources
     {
+        return Ok(None);
+    }
+    if commit_clock() >= deadline {
         return Ok(None);
     }
     Ok(Some(candidate))
@@ -1101,6 +1115,71 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
 mod tests {
     use super::*;
 
+    fn duplicate_image_pdf() -> Vec<u8> {
+        use lopdf::{dictionary, Stream};
+
+        let mut document = Document::with_version("1.7");
+        let pages_id = document.new_object_id();
+        let page_id = document.new_object_id();
+        let first_image_id = document.new_object_id();
+        let second_image_id = document.new_object_id();
+        let content_id = document.new_object_id();
+        let catalog_id = document.new_object_id();
+        let image_dict = dictionary! {
+            "Type" => "XObject", "Subtype" => "Image", "Width" => 256, "Height" => 192,
+            "ColorSpace" => "DeviceRGB", "BitsPerComponent" => 8,
+        };
+        let mut pixels = Vec::with_capacity(256 * 192 * 3);
+        for y in 0..192 {
+            for x in 0..256 {
+                pixels.extend_from_slice(&[x as u8, y as u8, ((x + y) / 2) as u8]);
+            }
+        }
+        let mut first = Stream::new(image_dict.clone(), pixels.clone());
+        let mut second = Stream::new(image_dict, pixels);
+        first.compress().unwrap();
+        second.compress().unwrap();
+        document.objects.insert(first_image_id, Object::Stream(first));
+        document.objects.insert(second_image_id, Object::Stream(second));
+        document.objects.insert(content_id, Stream::new(Dictionary::new(), b"q 100 0 0 100 0 0 cm /A Do /B Do Q\n".to_vec()).into());
+        document.objects.insert(page_id, dictionary! {
+            "Type" => "Page", "Parent" => pages_id,
+            "MediaBox" => vec![0.into(), 0.into(), 612.into(), 792.into()],
+            "Resources" => dictionary! { "XObject" => dictionary! {
+                "A" => Object::Reference(first_image_id), "B" => Object::Reference(second_image_id),
+            }},
+            "Contents" => content_id,
+        }.into());
+        document.objects.insert(pages_id, dictionary! {
+            "Type" => "Pages", "Kids" => vec![Object::Reference(page_id)], "Count" => 1,
+        }.into());
+        document.objects.insert(catalog_id, dictionary! { "Type" => "Catalog", "Pages" => pages_id }.into());
+        document.trailer.set("Root", catalog_id);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        bytes
+    }
+
+    fn assert_expired_candidate_keeps_owned_pdf(policy: ImageOptimization) {
+        let original = duplicate_image_pdf();
+        let original_bytes = original.clone();
+        let original_allocation = original.as_ptr();
+        let mut reached_final_commit_boundary = false;
+        let result = optimize_owned_rendered_pdf_with_commit_clock(
+            original,
+            &policy,
+            "image-policy-test",
+            || {
+                reached_final_commit_boundary = true;
+                Instant::now() + MAX_OPTIMIZER_TIME + Duration::from_nanos(1)
+            },
+        ).unwrap();
+
+        assert!(reached_final_commit_boundary, "the real duplicate-image candidate passed final PDF validation");
+        assert_eq!(result, original_bytes);
+        assert_eq!(result.as_ptr(), original_allocation);
+    }
+
     fn page_with_ancestor_chain(ancestor_count: usize, property_at: usize) -> (Document, ObjectId) {
         use lopdf::dictionary;
 
@@ -1193,6 +1272,16 @@ mod tests {
         let result = optimize_owned_rendered_pdf(input, &ImageOptimization::None, "render").unwrap();
         assert_eq!(result, b"PDF");
         assert_eq!(result.as_ptr(), original_allocation);
+    }
+
+    #[test]
+    fn lossless_candidate_expiring_after_final_inspection_keeps_the_original_owned_pdf() {
+        assert_expired_candidate_keeps_owned_pdf(ImageOptimization::Lossless);
+    }
+
+    #[test]
+    fn lossy_candidate_expiring_after_final_inspection_keeps_the_original_owned_pdf() {
+        assert_expired_candidate_keeps_owned_pdf(ImageOptimization::Lossy { quality_percent: 95 });
     }
 
     #[test]
