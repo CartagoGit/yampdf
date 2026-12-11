@@ -1,0 +1,437 @@
+//! Worker transport — framed protocol v0: ONE JSON job per line on stdin;
+//! response frames = 4B BE header length + JSON header + optional payload.
+//! Diagnostics travel INSIDE frames. Host callbacks never cross the boundary.
+//! Pure std I/O with write-all loops (no async runtime, no truncation).
+
+use std::io::{BufRead, Read, Write};
+
+use base64::{engine::general_purpose::STANDARD, Engine as _};
+use serde_json::{json, Value};
+
+use super::bulk_merge_request;
+use crate::contract::capability_registry::capability_catalog;
+use crate::contract::errors_constant::YamPdfError;
+use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
+use crate::engine::engine_service::ApprovedEngine;
+use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split, InspectResult};
+use crate::render::planner_service::{execute, PlannerOptions};
+
+fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
+    let h = serde_json::to_vec(header).unwrap();
+    let mut out = Vec::with_capacity(4 + h.len() + payload.len());
+    out.extend_from_slice(&(h.len() as u32).to_be_bytes());
+    out.extend_from_slice(&h);
+    out.extend_from_slice(payload);
+    out
+}
+
+pub fn ok_pdf(pdf: &[u8]) -> Vec<u8> {
+    encode_frame(&json!({"ok":true,"kind":"pdf","payloadLength":pdf.len()}), pdf)
+}
+pub fn ok_json(v: &Value) -> Vec<u8> {
+    let p = serde_json::to_vec(v).unwrap();
+    encode_frame(&json!({"ok":true,"kind":"json","payloadLength":p.len()}), &p)
+}
+pub fn err_frame(code: &str, operation: &str, message: &str) -> Vec<u8> {
+    let msg: String = message.chars().take(500).collect();
+    encode_frame(&json!({"ok":false,"code":code,"operation":operation,"message":msg}), &[])
+}
+
+/// A path that is not a string is a job the caller wrote WRONG.
+///
+/// The empty string is not a path: reading it answers RESOURCE_MISSING and
+/// sends the caller looking for a file that was never named. The honest
+/// answer is INVALID_INPUT, and it NAMES the field.
+fn path_of(value: &Value, field: &str, op: &str) -> Result<String, YamPdfError> {
+    match value.as_str() {
+        Some(p) => Ok(p.to_string()),
+        None => Err(YamPdfError::new(
+            "INVALID_INPUT",
+            op,
+            format!("{field} must be a path (a string), not {}", kind_of(value)),
+        )),
+    }
+}
+
+/// A range, a margin or a gap that is not a string.
+fn string_of(value: &Value, field: &str, op: &str) -> Result<String, YamPdfError> {
+    match value.as_str() {
+        Some(s) => Ok(s.to_string()),
+        None => Err(YamPdfError::new(
+            "INVALID_INPUT",
+            op,
+            format!("{field} must be a string, not {}", kind_of(value)),
+        )),
+    }
+}
+
+/// The kind of a value, for the refusal: the caller sees what it sent.
+fn kind_of(value: &Value) -> &'static str {
+    match value {
+        Value::Null => "null",
+        Value::Bool(_) => "a boolean",
+        Value::Number(_) => "a number",
+        Value::String(_) => "a string",
+        Value::Array(_) => "an array",
+        Value::Object(_) => "an object",
+    }
+}
+
+fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
+
+fn inspection_json(info: InspectResult) -> Value {
+    let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
+    json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})
+}
+
+fn inline_pdf_size(encoded: &str, field: &str, op: &str) -> Result<usize, YamPdfError> {
+    let padding = if encoded.ends_with("==") { 2 } else { usize::from(encoded.ends_with('=')) };
+    if encoded.is_empty() || encoded.len() % 4 != 0 {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} must be standard padded base64")));
+    }
+    let size = encoded.len() / 4 * 3 - padding;
+    let (limits, _) = inline_pdf_limits();
+    if size > limits.decoded_pdf_bytes {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} exceeds decodedPdfBytes ({})", limits.decoded_pdf_bytes)));
+    }
+    Ok(size)
+}
+
+fn inline_pdf_text<'a>(value: &'a Value, field: &str, op: &str) -> Result<&'a str, YamPdfError> {
+    value.as_str().ok_or_else(|| {
+        YamPdfError::new("INVALID_INPUT", op, format!("{field} must be a base64 string"))
+    })
+}
+
+fn decode_inline_pdf(encoded: &str, field: &str, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    STANDARD.decode(encoded).map_err(|_| {
+        YamPdfError::new("INVALID_INPUT", op, format!("{field} must be standard padded base64"))
+    })
+}
+
+fn merge_inline_pdfs(value: &Value, op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    let inputs = value.as_array().filter(|items| !items.is_empty()).ok_or_else(|| {
+        YamPdfError::new("INVALID_INPUT", op, "inputsBase64 must be a non-empty array")
+    })?;
+    preflight_inline_pdfs(inputs.iter(), op)?
+        .into_iter()
+        .map(|(field, encoded)| decode_inline_pdf(encoded, &field, op))
+        .collect()
+}
+
+fn preflight_inline_pdfs<'a>(
+    inputs: impl ExactSizeIterator<Item = &'a Value>,
+    op: &str,
+) -> Result<Vec<(String, &'a str)>, YamPdfError> {
+    let (limits, max_inputs) = inline_pdf_limits();
+    if inputs.len() > max_inputs {
+        return Err(YamPdfError::new("INVALID_INPUT", op, format!("inputsBase64[{max_inputs}] exceeds the {max_inputs}-input limit")));
+    }
+    let mut total = 0;
+    let mut encoded_pdfs = Vec::with_capacity(inputs.len());
+    for (index, input) in inputs.enumerate() {
+        let field = format!("inputsBase64[{index}]");
+        let encoded = inline_pdf_text(input, &field, op)?;
+        total += inline_pdf_size(encoded, &field, op)?;
+        if total > limits.aggregate_decoded_bytes {
+            return Err(YamPdfError::new("INVALID_INPUT", op, format!("{field} exceeds aggregateDecodedBytes ({})", limits.aggregate_decoded_bytes)));
+        }
+        encoded_pdfs.push((field, encoded));
+    }
+    Ok(encoded_pdfs)
+}
+
+/// Dispatch an already-buffered job. Stdio applies the same byte ceiling before
+/// reading a complete request into memory.
+pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
+    if line.len() > inline_pdf_limits().0.request_bytes {
+        return err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit");
+    }
+    let job: Value = match serde_json::from_str(line) {
+        Ok(v) => v,
+        Err(_) => return err_frame("INVALID_INPUT", "worker", "request is not valid JSON"),
+    };
+    let op = job.get("operation").and_then(|v| v.as_str()).unwrap_or("unknown").to_string();
+    // The contract version is the promise that the caller and the core
+    // speak the same language. The render operations reach the planner,
+    // which checks it; the operations that answer on their own must check
+    // it too, or a client that speaks another version gets answers for
+    // requests it does not understand.
+    //
+    // The SAVE is a TRANSPORT operation, not a job: it carries bytes and
+    // a path, and it declares no version.
+    if op != "save" {
+        let version = job.get("contractVersion").and_then(|v| v.as_u64());
+        if version != Some(CONTRACT_VERSION) {
+            return err_frame(
+                "INVALID_INPUT",
+                &op,
+                &format!(
+                    "contractVersion must be {CONTRACT_VERSION} (contract v{CONTRACT_VERSION}), the job says {version:?}"
+                ),
+            );
+        }
+    }
+    let result: Result<Vec<u8>, YamPdfError> = (|| {
+        if op != "merge" && job.get("inputsBase64").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "inputsBase64 is only valid for merge"));
+        }
+        let include_metrics = match job.get("includeMergeMetrics") {
+            None => false,
+            Some(Value::Bool(value))
+                if op == "merge"
+                    && job.get("inputsBase64").is_some()
+                    && job.get("includeInspection").and_then(Value::as_bool) == Some(true) => *value,
+            Some(Value::Bool(_)) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeMergeMetrics requires binary merge with includeInspection true")),
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeMergeMetrics must be a boolean")),
+        };
+        if op != "merge" && job.get("includeInspection").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
+        }
+        if op != "inspect" && op != "save" && job.get("bytesBase64").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect and save"));
+        }
+        if op == bulk_merge_request::OPERATION {
+            return Ok(ok_json(&bulk_merge_request::execute(&job)?));
+        }
+        if job.get("filePaths").is_some() || job.get("outputPath").is_some() || job.get("deadlineMs").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "file merge fields require mergeFiles"));
+        }
+        if op == "capabilities" {
+            return Ok(ok_json(&capability_catalog()?));
+        }
+        if op == "repeat" {
+            if let Some(rep) = job.get("repeat") {
+                if rep.get("data").is_some() {
+                    return Err(YamPdfError::new("UNSUPPORTED_CAPABILITY", &op, "host callbacks cannot cross the worker transport; expand to renderBatch in the binding"));
+                }
+            }
+        }
+        if op == "inspect" {
+            let inline = job.get("bytesBase64");
+            let bytes = if let Some(value) = inline {
+                if job.get("inputs").is_some() {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect accepts either inputs or bytesBase64"));
+                }
+                let encoded = inline_pdf_text(value, "bytesBase64", &op)?;
+                inline_pdf_size(encoded, "bytesBase64", &op)?;
+                decode_inline_pdf(encoded, "bytesBase64", &op)?
+            } else {
+                let inputs = job.get("inputs").and_then(|v| v.as_array());
+                let Some(inputs) = inputs.filter(|a| a.len() == 1) else {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "inspect requires exactly one input path"));
+                };
+                let path = path_of(&inputs[0], "inputs[0]", &op)?;
+                std::fs::read(&path).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {path}")))?
+            };
+            let info = inspect(&bytes, &op)?;
+            if inline.is_some() && info.encrypted {
+                return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
+            }
+            return Ok(ok_json(&inspection_json(info)));
+        }
+        if op == "merge" {
+            if let Some(value) = job.get("inputsBase64") {
+                if job.get("inputs").is_some() {
+                    return Err(YamPdfError::new("INVALID_INPUT", &op, "merge accepts either inputs or inputsBase64"));
+                }
+                let include_inspection = match job.get("includeInspection") {
+                    Some(Value::Bool(value)) => *value,
+                    None => false,
+                    _ => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection must be a boolean")),
+                };
+                let merged = merge_inline_bytes(&merge_inline_pdfs(value, &op)?, include_inspection, include_metrics, &op)?;
+                let mut frames = ok_pdf(&merged.pdf);
+                if let Some(info) = merged.inspection {
+                    let mut inspection = inspection_json(info);
+                    if let Some(metrics) = merged.metrics {
+                        inspection["mergeMetrics"] = json!(metrics);
+                        inspection["mergeMetrics"]["requestBytes"] = json!(line.len());
+                    }
+                    frames.extend_from_slice(&ok_json(&inspection));
+                }
+                return Ok(frames);
+            }
+            if job.get("includeInspection").is_some() {
+                return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection requires inputsBase64"));
+            }
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = path_of(v, &format!("inputs[{i}]"), &op)?;
+                let name = p.clone();
+                bufs.push(std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {name} (input {i})")))?);
+            }
+            return Ok(ok_pdf(&merge(&bufs, &op)?));
+        }
+        if op == "split" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| a.len() == 1)
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?;
+            let ranges: Vec<String> = job.get("ranges").and_then(|v| v.as_array())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "split requires one input and ranges"))?
+                .iter().map(|v| string_of(v, "ranges", &op)).collect::<Result<Vec<_>, _>>()?;
+            let p = path_of(&inputs[0], "inputs[0]", &op)?;
+            let bytes = std::fs::read(&p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p}")))?;
+            let parts = split(&bytes, &ranges, &op)?;
+            let mut out = Vec::new();
+            for part in parts { out.extend_from_slice(&ok_pdf(&part)); }
+            return Ok(out);
+        }
+        if op == "compose" {
+            let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires inputs"))?;
+            let sheet = job.get("sheet").ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "compose requires a sheet"))?;
+            let sheet_pt = crate::pdf::compose_service::sheet_to_pt(sheet)?;
+            let margin_pt = match job.get("margin") { Some(v) => crate::contract::job_contract::length_to_mm(&string_of(v, "margin", &op)?)? * 72.0 / 25.4, None => 0.0 };
+            let gap_pt = match job.get("gap") { Some(v) => crate::contract::job_contract::length_to_mm(&string_of(v, "gap", &op)?)? * 72.0 / 25.4, None => 0.0 };
+            let mut bufs = Vec::new();
+            for (i, v) in inputs.iter().enumerate() {
+                let p = v.as_str().unwrap_or("");
+                bufs.push(std::fs::read(p).map_err(|_| YamPdfError::new("RESOURCE_MISSING", &op, format!("pdf not found: {p} (input {i})")))?);
+            }
+            let res = crate::pdf::compose_service::compose(&bufs, &crate::pdf::compose_service::ComposeOptions { sheet_pt, margin_pt, gap_pt }, &op)?;
+            return Ok(ok_pdf(&res.pdf));
+        }
+        if op == "save" {
+            // The save is a TRANSPORT operation, not a job: it takes bytes and
+            // a path. It calls the CORE's save, so there is one implementation
+            // of the atomic, no-overwrite guarantee in the whole project.
+            //
+            // The bytes travel base64-encoded in the job line: the worker's
+            // input is JSON lines, and a PDF as a JSON array of numbers would
+            // cost more than the document itself.
+            let path = job.get("path").and_then(|v| v.as_str()).unwrap_or("");
+            if path.is_empty() {
+                return Err(YamPdfError::new("INVALID_INPUT", &op, "save requires a path"));
+            }
+            let overwrite = super::overwrite_flag(&job, &op)?;
+            let encoded = job.get("bytesBase64").and_then(|v| v.as_str()).ok_or_else(|| {
+                YamPdfError::new("INVALID_INPUT", &op, "save requires the bytes to write (bytesBase64)")
+            })?;
+            let buf = STANDARD.decode(encoded).map_err(|e| {
+                YamPdfError::new("INVALID_INPUT", &op, format!("save received bytes that are not base64: {e}"))
+            })?;
+            let saved = crate::io::save_service::save(&buf, path, &crate::io::save_service::SaveOptions { overwrite })?;
+            return Ok(ok_json(&json!({"path": saved.to_string_lossy()})));
+        }
+        if op == "render" || op == "renderBatch" || op == "repeat" {
+            // The engine is resolved HERE, when the job asks for it. A save,
+            // a merge or an inspection must not pay for the verification of
+            // a 216 MB binary, and an engine that cannot be proven must not
+            // block the operations that do not need it.
+            let resolved = match engine {
+                Some(engine) => engine.clone(),
+                None => {
+                    crate::engine::engine_service::ensure_engine_with_source("pinned")
+                        .map_err(|e| YamPdfError::new(e.code, &op, e.message))?
+                }
+            };
+            let opts = PlannerOptions { chrome: Some(resolved), recycle_every: None };
+            return Ok(ok_pdf(&execute(&job, &opts)?));
+        }
+        let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
+        Ok(ok_pdf(&execute(&job, &opts)?))
+    })();
+    match result {
+        Ok(frame) => frame,
+        Err(e) => err_of(&e),
+    }
+}
+
+fn exchange(input: &mut impl BufRead, output: &mut impl Write, request_limit: usize) -> std::io::Result<()> {
+    let mut line = Vec::new();
+    loop {
+        line.clear();
+        // Two additional bytes distinguish the limit itself from a CRLF terminator.
+        if input.take((request_limit + 2) as u64).read_until(b'\n', &mut line)? == 0 {
+            return Ok(());
+        }
+        let terminated = line.last() == Some(&b'\n');
+        let contents = if terminated {
+            let contents = &line[..line.len() - 1];
+            contents.strip_suffix(b"\r").unwrap_or(contents)
+        } else {
+            line.as_slice()
+        };
+        if contents.len() > request_limit {
+            output.write_all(&err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit"))?;
+            return output.flush();
+        }
+        let frame = match std::str::from_utf8(contents) {
+            Ok(text) if text.trim().is_empty() => continue,
+            Ok(text) => handle(text, None),
+            Err(_) => err_frame("INVALID_INPUT", "worker", "request must be valid UTF-8"),
+        };
+        output.write_all(&frame)?;
+        output.flush()?;
+    }
+}
+
+/// Read bounded lines and emit complete response frames.
+pub fn run() -> ! {
+    // The engine is NOT resolved here. It is resolved by the job that needs
+    // it, through the trust boundary: the managed cache is VERIFIED against
+    // its activation record before it is handed to the renderer, and only
+    // the operator's explicit override (YAMPDF_ENGINE / YAMPDF_CHROME)
+    // travels as an override.
+    //
+    // Resolving it at startup was wrong twice: a worker that only saves or
+    // merges paid for the verification of a 216 MB binary it never ran, and
+    // an engine that could not be proven refused EVERY job — including the
+    // ones that do not need Chromium at all.
+    let _ = exchange(
+        &mut std::io::stdin().lock(),
+        &mut std::io::stdout().lock(),
+        inline_pdf_limits().0.request_bytes,
+    );
+    std::process::exit(0);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn stdin_respects_the_request_limit_before_dispatch_and_accepts_crlf() {
+        let job = br#"{"contractVersion":0,"operation":"capabilities"}"#;
+        let mut line = [job.as_slice(), b"\r\n"].concat();
+        let mut output = Vec::new();
+        exchange(&mut line.as_slice(), &mut output, job.len()).unwrap();
+        assert_eq!(output, handle(std::str::from_utf8(job).unwrap(), None));
+
+        line.insert(job.len(), b' ');
+        line.extend_from_slice(job);
+        output.clear();
+        exchange(&mut line.as_slice(), &mut output, job.len()).unwrap();
+        assert_eq!(output, err_frame("INVALID_INPUT", "worker", "requestBytes exceeds the worker request limit"));
+    }
+
+    #[test]
+    fn base64_preflights_the_exact_decoded_size_without_decoding() {
+        let decoded_limit = inline_pdf_limits().0.decoded_pdf_bytes;
+        let mut boundary = "A".repeat(decoded_limit.div_ceil(3) * 4);
+        boundary.replace_range(boundary.len() - 1.., "=");
+        assert_eq!(inline_pdf_size(&boundary, "inputsBase64[0]", "merge").unwrap(), decoded_limit);
+        boundary.replace_range(boundary.len() - 1.., "A");
+        let refusal = inline_pdf_size(&boundary, "inputsBase64[0]", "merge").unwrap_err();
+        assert_eq!(refusal.code, "INVALID_INPUT");
+        assert!(refusal.message.contains("inputsBase64[0] exceeds decodedPdfBytes"));
+    }
+
+    #[test]
+    fn aggregate_preflight_refuses_the_triggering_index_before_decoding() {
+        // JSON Value owns each string. Use the same borrowed input for each
+        // position to prove the real limit without allocating several PDFs.
+        let limits = inline_pdf_limits().0;
+        let mut item = "A".repeat(limits.decoded_pdf_bytes.div_ceil(3) * 4);
+        item.replace_range(item.len() - 1.., "=");
+        let item = Value::String(item);
+        let fits = limits.aggregate_decoded_bytes / limits.decoded_pdf_bytes;
+        let exact = preflight_inline_pdfs(std::iter::repeat_n(&item, fits), "merge").unwrap();
+        assert_eq!(exact.len(), fits);
+        let refusal = preflight_inline_pdfs(std::iter::repeat_n(&item, fits + 1), "merge").unwrap_err();
+        assert_eq!(refusal.code, "INVALID_INPUT");
+        assert!(refusal.message.contains(&format!("inputsBase64[{fits}] exceeds aggregateDecodedBytes")));
+    }
+}

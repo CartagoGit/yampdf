@@ -1,0 +1,81 @@
+# Packaging (pre-alpha, contract v0)
+
+## What ships today
+
+Run `bun run toolbox build` to prepare the pinned Sass runtime, then
+`bun run package` to build `dist/yampdf-linux-x64-<version>-slim.tar.gz`.
+The one project toolbox is a build dependency.
+
+- `yampdf-worker` — the native Rust contract worker (framed protocol v0;
+  no Bun/Node needed at install time). cargo `--release` builds the shipped
+  binaries from `product/yampdf/core/`.
+- `yampdf-engine` — native engine manager (`status|ensure|pin`).
+- `libyampdf.so` + `include/yampdf.h` — the Rust core C ABI for native
+  consumers (TS binding: `YAMPDF_NATIVE` or repo build path).
+- `core/contract/job.schema.json` — the neutral contract of record.
+- `bindings/ts/dist` — Node >=18 ESM/CommonJS entrypoints and declarations,
+  with a package-local worker link to the TAR's native `yampdf-worker`.
+- `bindings/{python,php}` — thin adapters over the native worker.
+- `bindings/{go,dotnet}` — experimental source SDKs for the same worker. Their
+  release versions are taken from `releases/state.json` and appear in the
+  generated compatibility manifest used by archive-local smoke tests. Release
+  Engine creates repository tags `go/v<version>` and `dotnet/v<version>` only;
+  these are internal Git release tags. In particular, Go module consumers need
+  the separate nested module tag `product/yampdf/bindings/go/v<version>`, which
+  is deliberately not created. NuGet and Go registry publication are not part
+  of preparation, tagging, or archive construction.
+- `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
+  runtime and its MIT license; the toolbox pin is copied to
+  `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
+- `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
+  The archive also carries the JPEG encoder's MIT, Apache and IJG notices and
+  the JPEG decoder's MIT and Apache notices. Their inventory uses locked
+  Cargo metadata.
+
+`bun run smoke` extracts the TAR outside the repository. It verifies checksums,
+`ENGINE_UNAVAILABLE` without an approved engine, and render and inspect with
+an explicitly approved engine. It also checks the built declarations and runs
+both Node 18 entrypoints against the extracted worker and Sass runtime, with
+an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
+set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
+
+## Slim vs full
+
+- **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
+  explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
+  Pure PDF operations use the native core, including compose imposition.
+  SCSS/Sass uses the checksum-verified package-local Dart Sass runtime.
+  Docker is needed to build the archive and is absent from the consumer path.
+- **full (deferred)**: bundling chrome-headless-shell requires reviewing the
+  Chrome for Testing redistribution terms (product doc: "Do not claim Chrome
+  for Testing can be redistributed without reviewing the applicable license
+  and terms"). Until that review is done and recorded, no full TAR is built
+  and no redistribution is claimed. The honest failure without an engine is
+  `ENGINE_UNAVAILABLE`.
+
+## Platforms
+
+- **Linux x64 glibc**: built and smoke-tested on this machine (WSL2 Debian
+  bookworm family). The native binaries target the build host's platform.
+- **macOS ARM64 / Windows x64**: DEFERRED — no native runners available here.
+  Docker/Linux builds do not prove macOS/Windows (integrations doc). No
+  support claimed until native installation tests pass (S8 gate).
+
+## Layout resolution
+
+1. `YAMPDF_HOME` (explicit install dir containing the `core/` marker).
+2. `CARGO_MANIFEST_DIR` / cwd walk-up to the repo root (native binaries).
+Engine: `YAMPDF_ENGINE` → `<home>/.cache/yampdf/engine/…` →
+`<home>/engine/chrome-headless-shell` (packaged) → worktree walk-up.
+Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
+
+The worker resolves the packaged Sass runtime beside its executable when
+called from an external project. Direct native clients can point
+`YAMPDF_HOME` at the extracted SDK.
+
+## Registry publication
+
+None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
+the owner's explicit approval; Go module publication likewise requires the
+separate nested module tag and an explicit owner-authorized publication step.
+All package builds and consumer smokes remain local/TAR-only.

@@ -1,0 +1,72 @@
+{
+  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
+  "schemaVersion": 1,
+  "versions": {
+    "core": "0.6.1",
+    "ts": "0.7.1",
+    "python": "0.7.1",
+    "php": "0.6.1",
+    "go": "0.1.2",
+    "dotnet": "0.1.2",
+    "preview": "0.1.2"
+  },
+  "published": {},
+  "lastRelease": {
+    "tag": "v0.13.0",
+    "revision": "459a029fe1114751ec6839fa42fab9b184cbdde7",
+    "versions": {
+      "core": "0.6.1",
+      "ts": "0.7.1",
+      "python": "0.7.1",
+      "php": "0.6.1",
+      "go": "0.1.2",
+      "dotnet": "0.1.2",
+      "preview": "0.1.2"
+    }
+  },
+  "publishedAt": "",
+  "publishedBy": "",
+  "components": {
+    "core": {
+      "releasedVersion": "0.6.1",
+      "releasedCommit": "9d32dc4190e4b6cffaae5d50ada96d733d53db8c",
+      "publishedVersion": null
+    },
+    "ts": {
+      "releasedVersion": "0.7.1",
+      "releasedCommit": "9d32dc4190e4b6cffaae5d50ada96d733d53db8c",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    },
+    "python": {
+      "releasedVersion": "0.7.1",
+      "releasedCommit": "9d32dc4190e4b6cffaae5d50ada96d733d53db8c",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    },
+    "php": {
+      "releasedVersion": "0.6.1",
+      "releasedCommit": "9d32dc4190e4b6cffaae5d50ada96d733d53db8c",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    },
+    "go": {
+      "releasedVersion": "0.1.2",
+      "releasedCommit": "459a029fe1114751ec6839fa42fab9b184cbdde7",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    },
+    "dotnet": {
+      "releasedVersion": "0.1.2",
+      "releasedCommit": "459a029fe1114751ec6839fa42fab9b184cbdde7",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    },
+    "preview": {
+      "releasedVersion": "0.1.2",
+      "releasedCommit": "459a029fe1114751ec6839fa42fab9b184cbdde7",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.6.1"
+    }
+  }
+}

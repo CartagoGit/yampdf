@@ -1,0 +1,42 @@
+{
+	"name": "yampdf",
+	"private": true,
+	"version": "0.13.0",
+	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
+	"type": "module",
+	"workspaces": [
+		"apps/*"
+	],
+	"scripts": {
+		"validate": "bun tools/scripts/validate/validate.script.ts",
+		"prove": "bun tools/scripts/validate/validate.script.ts",
+		"land": "bun tools/scripts/dev/land-work.script.ts",
+		"typecheck": "bun x tsc --noEmit",
+		"preview": "bun install --frozen-lockfile && bun run --cwd apps/preview dev",
+		"test:preview": "bun install --frozen-lockfile && bun run --cwd apps/preview test",
+		"test": "bun tools/scripts/rust/fixtures.script.ts",
+		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
+		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
+		"release:compatibility": "bun tools/scripts/release/engine/compatibility.script.ts",
+		"release:sdk-api-snapshot": "bun tools/scripts/release/engine/sdk-api-snapshot.script.ts",
+		"release:plan": "bun tools/scripts/release/engine/plan.script.ts",
+		"release:plan:delendai": "delendai release plan",
+		"release": "bun tools/scripts/release/release.script.ts",
+		"test:parity": "bun tools/scripts/rust/parity.script.ts",
+		"test:planner": "bun tools/scripts/rust/planner-parity.script.ts",
+		"build": "bun tools/scripts/rust/build.script.ts",
+		"fixtures:images": "bun tools/scripts/fixtures/image-corpus.script.ts --verify",
+		"test:fixtures": "bun tools/scripts/rust/fixtures.script.ts",
+		"test:pdf": "bun tools/scripts/rust/pdf-parity.script.ts",
+		"test:engine": "bun tools/scripts/rust/engine-parity.script.ts",
+                "test:engine:status": "bun tools/scripts/rust/engine-parity.script.ts --status-only",
+		"test:worker": "bun tools/scripts/rust/worker-parity.script.ts",
+		"package": "bun tools/scripts/package/build-package.script.ts",
+		"smoke": "bun tools/scripts/package/smoke-install.script.ts"
+	},
+	"devDependencies": {
+		"@types/bun": "1.4.5",
+		"typescript": "5.9.3"
+	},
+	"license": "BSD-3-Clause"
+}

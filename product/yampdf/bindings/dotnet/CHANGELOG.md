@@ -1,0 +1,25 @@
+# YamPdf .NET SDK (source distribution candidate) — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.2 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.6.1.
+
+### Added
+
+- Generate local Go and .NET worker examples
+
+## 0.1.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.1.
+
+## 0.1.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.0.
+- Added: bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfClient(System.String, System.TimeSpan?), bindings/dotnet/api.snapshot.json::constructor:YamPdf.YamPdfException(System.String, System.String, System.String, System.Exception), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.InspectAsync(System.String, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.MergeAsync(System.Collections.Generic.IReadOnlyList<System.String>, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.MergeBytesAsync(System.Collections.Generic.IReadOnlyList<System.ReadOnlyMemory<System.Byte>>, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.MergeFilesAsync(System.Collections.Generic.IReadOnlyList<System.String>, System.String, System.Boolean, System.Int32, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.RenderAsync(System.Text.Json.Nodes.JsonObject, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::method:YamPdf.YamPdfClient.SaveAsync(System.ReadOnlyMemory<System.Byte>, System.String, System.Boolean, System.Threading.CancellationToken), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfException.Code(), bindings/dotnet/api.snapshot.json::property:YamPdf.YamPdfException.Operation(), bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfClient, bindings/dotnet/api.snapshot.json::type:YamPdf.YamPdfException.

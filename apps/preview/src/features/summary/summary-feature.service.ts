@@ -1,0 +1,173 @@
+import { t, type Lang } from '../../client/i18n.ui.ts';
+import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
+import { highlightCss, highlightHtml, highlightJson, highlightSdk } from '../../client/highlight.ui.ts';
+import { uiIcon } from '../../client/icons.ui.ts';
+import type { DocumentStateStore } from '../../client/document-state.model.ts';
+import type { SdkLanguage } from '../../client/sdk-examples.ui.ts';
+import { sdkSourceSet, type NeutralJob, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
+
+export interface SummaryFeatureDependencies {
+	readonly documentState: DocumentStateStore;
+	readonly language: () => Lang;
+	readonly downloadSource: (source: string, filename: string, mimeType: string) => void;
+}
+
+export class SummaryFeatureService {
+	private readonly language: HTMLSelectElement;
+	private readonly mode: HTMLSelectElement;
+	private readonly setup: HTMLOListElement;
+	private readonly files: HTMLDivElement;
+	private readonly fileLabel: HTMLElement;
+	private readonly fileHint: HTMLParagraphElement;
+	private readonly state: HTMLElement;
+	private readonly source: HTMLPreElement;
+	private readonly copyButton: HTMLButtonElement;
+	private readonly copyStatus: HTMLElement;
+	private currentSet: SdkSourceSet | null = null;
+	private selectedPath = '';
+
+	constructor(private readonly dependencies: SummaryFeatureDependencies) {
+		this.language = this.element('summaryLanguage');
+		this.mode = this.element('summaryMode');
+		this.setup = this.element('summarySetup');
+		this.files = this.element('summaryFiles');
+		this.fileLabel = this.element('summaryFileLabel');
+		this.fileHint = this.element('summaryFileHint');
+		this.state = this.element('summaryState');
+		this.source = this.element('summarySource');
+		this.copyButton = this.element('copySummary');
+		this.copyStatus = this.element('summaryCopyStatus');
+		this.language.addEventListener('change', () => this.render());
+		this.mode.addEventListener('change', () => this.render());
+		this.files.addEventListener('click', (event) => this.handleFileAction(event));
+		bindCopyCodeControl({
+			button: this.copyButton,
+			status: this.copyStatus,
+			source: () => this.currentSet?.files.find((file) => file.path === this.selectedPath)?.content ?? '',
+			language: this.dependencies.language,
+		});
+	}
+
+	get languageSelect(): HTMLSelectElement {
+		return this.language;
+	}
+
+	get modeSelect(): HTMLSelectElement {
+		return this.mode;
+	}
+
+	render(): void {
+		const publication = this.dependencies.documentState.readFinal();
+		if (!publication || !this.isNeutralJob(publication.neutralJob)) {
+			this.currentSet = null;
+			this.selectedPath = '';
+			this.setup.replaceChildren();
+			this.files.replaceChildren();
+			this.fileLabel.textContent = '';
+			this.fileHint.textContent = '';
+			this.source.textContent = '';
+			this.state.textContent = t('summaryUnavailable', this.dependencies.language());
+			this.copyButton.disabled = true;
+			this.copyStatus.textContent = '';
+			return;
+		}
+		const sourceSet = sdkSourceSet(
+			this.language.value as SdkLanguage,
+			this.mode.value as SdkSourceMode,
+			publication.neutralJob,
+		);
+		this.currentSet = sourceSet;
+		this.setup.replaceChildren(...sourceSet.setup.map((step) => {
+			const item = document.createElement('li');
+			item.textContent = step;
+			return item;
+		}));
+		this.files.replaceChildren(...sourceSet.files.map((file) => this.fileItem(file)));
+		const selected = sourceSet.files.find((file) => file.path === this.selectedPath)
+			?? sourceSet.files.find((file) => file.path === sourceSet.entrypoint)
+			?? sourceSet.files[0];
+		if (selected) this.renderFile(selected);
+		this.state.textContent = t(
+			publication.revision === this.dependencies.documentState.version ? 'summaryCurrent' : 'summaryPrevious',
+			this.dependencies.language(),
+		);
+		this.copyButton.disabled = false;
+		this.copyStatus.textContent = '';
+	}
+
+	private element<T extends HTMLElement>(id: string): T {
+		const element = document.getElementById(id);
+		if (!element) throw new Error(`Missing Summary element #${id}`);
+		return element as T;
+	}
+
+	private fileItem(file: SdkSourceFile): HTMLDivElement {
+		const item = document.createElement('div');
+		item.className = 'summary-file summary-workspace__file';
+		item.setAttribute('role', 'listitem');
+		const selectButton = document.createElement('button');
+		selectButton.type = 'button';
+		selectButton.className = 'summary-file-select summary-workspace__file-select';
+		selectButton.dataset.summaryFile = file.path;
+		selectButton.textContent = file.path;
+		const downloadButton = document.createElement('button');
+		downloadButton.type = 'button';
+		downloadButton.className = 'summary-file-download summary-workspace__file-download icon-btn';
+		downloadButton.dataset.summaryDownload = file.path;
+		downloadButton.title = t('downloadFile', this.dependencies.language());
+		downloadButton.setAttribute('aria-label', `${t('downloadFile', this.dependencies.language())}: ${file.path}`);
+		downloadButton.innerHTML = `<span class="button-icon">${uiIcon('download')}</span>`;
+		item.append(selectButton, downloadButton);
+		return item;
+	}
+
+	private renderFile(file: SdkSourceFile): void {
+		this.selectedPath = file.path;
+		this.copyStatus.textContent = '';
+		this.fileLabel.textContent = file.path;
+		let highlighted = file.content;
+		if (file.language === 'html') highlighted = highlightHtml(file.content);
+		else if (file.language === 'css') highlighted = highlightCss(file.content);
+		else if (file.language === 'json') highlighted = highlightJson(file.content);
+		else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language);
+		this.source.innerHTML = highlighted;
+		const hintKey = file.path === 'job.json'
+			? 'summaryJobHint'
+			: file.path === 'document.html'
+				? 'summaryHtmlHint'
+				: file.path === 'styles.css'
+					? 'summaryCssHint'
+					: file.path === 'data.json' ? 'summaryDataHint' : 'summaryEntryHint';
+		this.fileHint.textContent = t(hintKey, this.dependencies.language());
+		for (const button of this.files.querySelectorAll<HTMLButtonElement>('[data-summary-file]')) {
+			const active = button.dataset.summaryFile === file.path;
+			button.setAttribute('aria-current', String(active));
+			button.classList.toggle('summary-workspace__file-select--active', active);
+		}
+	}
+
+	private handleFileAction(event: Event): void {
+		const target = (event.target as HTMLElement).closest<HTMLButtonElement>('[data-summary-file], [data-summary-download]');
+		const path = target?.dataset.summaryFile ?? target?.dataset.summaryDownload;
+		const file = this.currentSet?.files.find((candidate) => candidate.path === path);
+		if (!file || !target) return;
+		if (target.dataset.summaryDownload) {
+			this.dependencies.downloadSource(file.content, file.path, this.sourceMimeType(file));
+		} else {
+			this.renderFile(file);
+		}
+	}
+
+	private sourceMimeType(file: SdkSourceFile): string {
+		if (file.language === 'html') return 'text/html;charset=utf-8';
+		if (file.language === 'css') return 'text/css;charset=utf-8';
+		if (file.language === 'json') return 'application/json';
+		return 'text/plain;charset=utf-8';
+	}
+
+	private isNeutralJob(value: unknown): value is NeutralJob {
+		if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
+		return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
+	}
+
+}
