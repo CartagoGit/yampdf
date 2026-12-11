@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "yampdf"
-version = "0.5.0"
+version = "0.6.0"
 description = "YamPdf Python binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. Stdlib only; Python >=3.8; no downloads on import."
 license = { text = "BSD-3-Clause" }
 requires-python = ">=3.8"
@@ -15,4 +15,4 @@ where = ["src"]
 
 [tool.yampdf]
 # The core version range this binding is certified against.
-core = ">=0.4.0,<0.5.0"
+core = ">=0.5.0,<0.6.0"

@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.6.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/ts/src/index.ts::function:mergeFiles, bindings/ts/src/index.ts::interface:FileMergeOptions.
+
 ## 0.5.0 - 2026-12-11
 
 ### Changed
