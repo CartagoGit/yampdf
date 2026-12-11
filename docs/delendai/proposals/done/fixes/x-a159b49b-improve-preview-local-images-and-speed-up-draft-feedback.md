@@ -2,7 +2,7 @@
 id: x-a159b49b
 title: "Improve Preview local images and speed up draft feedback"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ The image picker reports failures inside the unrelated preset manager, and added
 - global_gate: none
 
 ### S1 — Fix media imports and reduce draft response latency
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-target.helper.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Provide a visible image picker and drop zone, localized partial results and an archive progress indicator. Use one bounded archive model for import and reload. Coordinate shared archive reads and writes across tabs and preserve both successful imports and same-tab template identity. Keep the 450 millisecond draft debounce, coalescing and stale-request cancellation.
