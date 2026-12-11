@@ -58,9 +58,11 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 - **Linux x64 glibc**: built and smoke-tested on this machine (WSL2 Debian
   bookworm family). The native binaries target the build host's platform.
-- **macOS ARM64 / Windows x64**: DEFERRED — no native runners available here.
-  Docker/Linux builds do not prove macOS/Windows (integrations doc). No
-  support claimed until native installation tests pass (S8 gate).
+- **Linux ARM64 glibc / macOS ARM64 / Windows x64**: GitHub's native runners
+  compile and exercise offline merge, save, inspect, split and compose from
+  source. The [support matrix](planning/support-matrix.json) links the exact
+  job results. Archive installation, Chromium rendering, Sass, signing and
+  Preview retain separate verification requirements.
 
 ## Layout resolution
 

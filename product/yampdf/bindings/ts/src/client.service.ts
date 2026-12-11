@@ -8,7 +8,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 import type { InspectResult } from './index.ts';
 
-export { parseFrames, YamPdfBindingError, type Diagnostic } from './worker-frame.service.ts';
+export { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
+export type { Diagnostic } from './worker-frame.service.ts';
 
 export const packageRequire = createRequire(import.meta.url);
 export const packageRoot = dirname(packageRequire.resolve('../package.json'));
