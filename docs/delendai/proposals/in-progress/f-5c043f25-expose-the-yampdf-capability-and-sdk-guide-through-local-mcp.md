@@ -50,6 +50,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
   - "`bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata."
   - "`bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs."
   - "`bun tools/scripts/package/smoke-install.script.ts` proves generated Go and .NET local-worker merge examples against the extracted SDK in the network-isolated toolbox and verifies the resulting two page boxes remain ordered."
+- criterion-evidence: 1 fail apps/preview/tests/sdk-truth.spec.ts @2ee8bb7
 
 ## acceptance
 
