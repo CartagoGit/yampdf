@@ -34,12 +34,12 @@ The browser regression timed out while waiting for the first staged render. The 
 - **Gate**: e2e
 - **Decisions**: Reuse the existing template application revision to apply the default only while the editor has no selected intent. Perform empty-state bookkeeping only after the application succeeds. Keep the existing final publication identity assertions.
 - acceptance:
-  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'startup|older template completion' --bail` verifies early template selection, application order and the matching final PDF."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'startup|older template completion|inline diagnostics' --bail` verifies early template selection, application order and the matching final PDF, plus editor diagnostics after explicit server validation consent."
   - "`bun run typecheck` and `bun run validate` pass."
 
 ## acceptance
 
-- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'startup|older template completion' --bail` verifies early template selection, application order and the matching final PDF.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'startup|older template completion|inline diagnostics' --bail` verifies early template selection, application order and the matching final PDF, plus editor diagnostics after explicit server validation consent.
 - `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger
