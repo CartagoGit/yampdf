@@ -2,7 +2,7 @@
 id: x-aa0319de
 title: "Keep callback-generated projections inside the isolated renderer boundary"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -33,7 +33,7 @@ Independent read-only review found that callback execution is bounded in a toolb
 
 ### S1 — Authorize callback jobs and render them within the constrained toolbox
 - **Status**: pending
-- **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/projection-resource.service.ts`, `new:apps/preview/src/server/projection-render-policy.model.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/projection-boundary.spec.ts`, `apps/preview/tests/projection-callback-contract.spec.ts`
+- **Files**: `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/src/server/projection-resource.service.ts`, `new:apps/preview/src/server/projection-render-policy.model.ts`, `new:apps/preview/src/server/projection-engine.service.ts`, `apps/preview/tests/projection.spec.ts`, `apps/preview/tests/projection-boundary.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Treat the standard job.schema.json as the structural source of truth and add one typed projection-specific profile beside it, with a drift check rather than a second handwritten render schema. Authorize only the fields needed for callback projections: inline HTML and inline styles, bounded geometry, batch ordering, and the explicitly selected image-optimization policy. Reject callback-produced path-bearing fields and script/network/wait-for-network capabilities with stable diagnostics before rendering. Preserve generated inline data assets and exact selected packaged media by resolving them through the server's selected-template/package asset identity, then exposing only those bytes through controlled read-only inputs. Do not inspect HTML or CSS with regexes to infer trust. This proposal input was prepared from an independently read-only review; no vulnerability reproduction was performed. Keep the callback and its derived native render within the existing bounded toolbox container invocation. After the callback returns, a fixed trusted wrapper validates the typed projection profile, invokes the already-mounted native worker, and returns bounded structured results; callback code must not cause a same-user host worker launch. Preserve the existing one absolute deadline, CPU/memory/PID/output limits, network-disabled container, read-only root and explicit read-only mounts. Include only the exact selected packaged media and callback input assets needed for the render, with no repository-root or arbitrary host filesystem mount. If the current container protocol cannot run the fixed worker in the same invocation, use a second invocation with the same constraints and a newly staged allowlisted input set; never fall back to host rendering.
 - acceptance:
@@ -43,6 +43,12 @@ Independent read-only review found that callback execution is bounded in a toolb
   - "`bun run validate` exits 0."
   - "`bun test apps/preview/tests/projection.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail` proves a benign callback renders a real PDF through the container worker, default and explicit image policies retain their intended behavior, selected packaged media is readable, and denied or malformed callback output produces no host-side native worker invocation."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the container command, mounts, environment, resource limits, output cap and shared deadline remain bounded; no unselected filesystem root or network capability is introduced."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @06db2f5
+- criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
+- criterion-evidence: 5 fail apps/preview/tests/projection.spec.ts @06db2f5
+- criterion-evidence: 6 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
+- ledger: {"activeMs":64563,"agent":"gpt-6.2-sol","at":"2026-12-11T21:02:57.563Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-aa0319de-S1/render-callback-pdfs-inside-the-bounded-toolbox","wallMs":64563}
+- shipped-in: `811d87e3f4e5`
 
 ## acceptance
 
