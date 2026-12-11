@@ -49,6 +49,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`bun tools/scripts/bindings/test-bindings.script.ts` proves all wrappers agree on ordered output bytes and old callers stay sequential."
   - "`bun test libs/capabilities/sdk-operation-examples.service.spec.ts apps/preview/tests/capabilities.spec.ts --bail` proves the localized copy controls expose executable snippets for the same scan order."
   - "`bun run typecheck` and `bun run validate` pass and the same packed TS declarations compile with the canonical floor and latest versions from the support matrix."
+- criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
 
 ## acceptance
 
