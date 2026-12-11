@@ -2,7 +2,7 @@
 id: x-1866c6f1
 title: "Generate product-facing project changelogs from certified release changes"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-11
