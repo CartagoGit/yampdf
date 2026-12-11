@@ -32,7 +32,7 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
 - global_gate: none
 
 ### S1 — Select and rotate pages in a native PDF-only operation
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/page_arrangement_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Accept ordered ranges over several local PDF sources, one-based inclusive page positions with reverse, parity and optional clockwise quarter-turns, and cached exact duplicate input paths. Reuse shared page-range, native parser, page reachability, graph budgets and flat page-tree helpers. Parse one full source at a time and retain only selected reachable closures. Repeated selections receive distinct page dictionaries. Refuse tagged structure by default; only the explicit discardTaggedStructure option can remove accessibility tag metadata. Continue refusing unsupported form, outline, annotation, action and signature semantics.
