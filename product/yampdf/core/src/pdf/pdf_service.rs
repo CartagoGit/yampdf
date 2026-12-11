@@ -8,7 +8,7 @@
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
@@ -805,16 +805,11 @@ fn merge_document<T: AsRef<[u8]>>(
         pages_by_input.push(imported.page_ids);
     }
 
-    let page_ids = if interleaved {
-        let max_pages = pages_by_input.iter().map(Vec::len).max().unwrap_or(0);
-        let mut ordered = Vec::with_capacity(pages_by_input.iter().map(Vec::len).sum());
-        for page_index in 0..max_pages {
-            for input_pages in &pages_by_input {
-                if let Some(page_id) = input_pages.get(page_index) {
-                    ordered.push(*page_id);
-                }
-            }
-        }
+    let page_ids: Vec<_> = if interleaved {
+        let page_counts = || pages_by_input.iter().map(Vec::len);
+        let mut ordered = Vec::with_capacity(page_counts().sum());
+        ordered.extend(page_indices_in_order(page_counts(), true)
+            .map(|(input, page)| pages_by_input[input][page]));
         ordered
     } else {
         pages_by_input.into_iter().flatten().collect()
@@ -828,6 +823,26 @@ fn merge_document<T: AsRef<[u8]>>(
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
     validate_merge_output(&out, op)?;
     Ok(out)
+}
+
+/// Visit every page once, in source order or round robin over nonempty sources.
+pub(crate) fn page_indices_in_order(
+    page_counts: impl IntoIterator<Item = usize>,
+    interleaved: bool,
+) -> impl Iterator<Item = (usize, usize)> {
+    let mut remaining: VecDeque<_> = page_counts.into_iter().enumerate()
+        .filter(|&(_, count)| count != 0)
+        .map(|(source, count)| (source, 0, count))
+        .collect();
+    std::iter::from_fn(move || {
+        let (source, page, count) = remaining.pop_front()?;
+        let next = page + 1;
+        if next < count {
+            let item = (source, next, count);
+            if interleaved { remaining.push_back(item); } else { remaining.push_front(item); }
+        }
+        Some((source, page))
+    })
 }
 
 fn write_flat_page_tree(out: &mut Document, page_ids: &[ObjectId], pages_id: ObjectId) {
@@ -859,6 +874,17 @@ pub fn arrange_pages<T: AsRef<[u8]>>(
     selections: &[PageSelection],
     merge_limits: BulkMergeLimits,
     discard_tagged_structure: bool,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    arrange_pages_in_order(inputs, selections, merge_limits, discard_tagged_structure, false, op)
+}
+
+pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
+    inputs: &[T],
+    selections: &[PageSelection],
+    merge_limits: BulkMergeLimits,
+    discard_tagged_structure: bool,
+    interleaved: bool,
     op: &str,
 ) -> Result<Vec<u8>, YamPdfError> {
     let limits = page_arrangement_limits();
@@ -1098,27 +1124,27 @@ pub fn arrange_pages<T: AsRef<[u8]>>(
 
     let pages_id = out.new_object_id();
     let mut output_page_ids = Vec::with_capacity(output_page_count);
-    for (selection_index, selection) in selections.iter().enumerate() {
-        for (page_index, rotation_delta) in &selection_pages[selection_index] {
-            let source_page_id = source_page_maps[selection.source_index][*page_index].ok_or_else(|| YamPdfError::new(
-                PDF_INVALID, op, "selected source page was not imported",
-            ))?;
-            let mut page = out.objects.get(&source_page_id)
-                .and_then(|object| object.as_dict().ok()).ok_or_else(|| YamPdfError::new(
-                    PDF_INVALID, op, "imported page is not a dictionary",
-                ))?.clone();
-            let inherited_rotation = page.get(b"Rotate").ok()
-                .map(Object::as_float_f64)
-                .transpose()
-                .map_err(|_| YamPdfError::new(PDF_INVALID, op, "imported page has invalid rotation"))?
-                .unwrap_or(0.0)
-                .rem_euclid(360.0) as i64;
-            page.set("Rotate", Object::Integer((inherited_rotation + i64::from(*rotation_delta)).rem_euclid(360)));
-            if discard_tagged_structure { page.remove(b"StructParents"); }
-            let output_page_id = out.new_object_id();
-            out.objects.insert(output_page_id, Object::Dictionary(page));
-            output_page_ids.push(output_page_id);
-        }
+    for (selection_index, offset) in page_indices_in_order(selection_pages.iter().map(Vec::len), interleaved) {
+        let selection = &selections[selection_index];
+        let (page_index, rotation_delta) = selection_pages[selection_index][offset];
+        let source_page_id = source_page_maps[selection.source_index][page_index].ok_or_else(|| YamPdfError::new(
+            PDF_INVALID, op, "selected source page was not imported",
+        ))?;
+        let mut page = out.objects.get(&source_page_id)
+            .and_then(|object| object.as_dict().ok()).ok_or_else(|| YamPdfError::new(
+                PDF_INVALID, op, "imported page is not a dictionary",
+            ))?.clone();
+        let inherited_rotation = page.get(b"Rotate").ok()
+            .map(Object::as_float_f64)
+            .transpose()
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "imported page has invalid rotation"))?
+            .unwrap_or(0.0)
+            .rem_euclid(360.0) as i64;
+        page.set("Rotate", Object::Integer((inherited_rotation + i64::from(rotation_delta)).rem_euclid(360)));
+        if discard_tagged_structure { page.remove(b"StructParents"); }
+        let output_page_id = out.new_object_id();
+        out.objects.insert(output_page_id, Object::Dictionary(page));
+        output_page_ids.push(output_page_id);
     }
     write_flat_page_tree(&mut out, &output_page_ids, pages_id);
     if out.objects.len() > merge_limits.max_objects {

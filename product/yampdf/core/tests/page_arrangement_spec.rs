@@ -1,5 +1,5 @@
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
-use yampdf::pdf::pdf_service::{arrange_pages, inspect, BulkMergeLimits, PageParity, PageSelection};
+use yampdf::pdf::pdf_service::{arrange_pages, arrange_pages_in_order, inspect, BulkMergeLimits, PageParity, PageSelection};
 
 fn limits() -> BulkMergeLimits {
     BulkMergeLimits::conservative(
@@ -95,6 +95,21 @@ fn arrangement_preserves_order_duplicates_resources_boxes_and_inherited_rotation
     let content_ids = document.get_page_contents(document.get_pages()[&1]);
     let content = document.get_object(content_ids[0]).unwrap().as_stream().unwrap().content.clone();
     assert_eq!(content, b"page-2", "page content survives resource import");
+}
+
+#[test]
+fn collation_interleaves_uneven_reversed_scans_and_keeps_rotation() {
+    let fronts = source_pdf(&[100, 200, 300, 400, 500], 0);
+    let backs = source_pdf(&[600, 700], 90);
+    let output = arrange_pages_in_order(&[fronts, backs], &[
+        PageSelection { source_index: 0, from: 1, to: None, parity: PageParity::Odd, reverse: false, rotation_degrees: 0 },
+        PageSelection { source_index: 1, from: 1, to: None, parity: PageParity::All, reverse: true, rotation_degrees: 90 },
+        PageSelection { source_index: 0, from: 3, to: Some(3), parity: PageParity::All, reverse: false, rotation_degrees: 270 },
+    ], limits(), false, true, "arrangePages").unwrap();
+    let output_pages = pages(&output);
+    let geometry: Vec<_> = output_pages.iter().map(|(_, width, turn)| (*width, *turn)).collect();
+    assert_eq!(geometry, [(100, 0), (700, 180), (300, 270), (300, 0), (600, 180), (500, 0)]);
+    assert_ne!(output_pages[2].0, output_pages[3].0, "a repeated page keeps its own rotation");
 }
 
 #[test]

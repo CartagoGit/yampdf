@@ -10,7 +10,7 @@ use serde_json::{json, Value};
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf};
+use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf, page_indices_in_order};
 use crate::render::render_service::{attach_unique_pdf_image_matches, reset_pdf_image_matches, render_options, stage_html, staging_dir, RenderImageEvidence, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
@@ -236,23 +236,8 @@ fn match_batch_image_evidence(
 /// robin ordering as `pdf_service::interleave`.
 fn batch_page_index_map(page_counts: &[usize], interleaved: bool) -> Vec<Vec<usize>> {
     let mut result: Vec<Vec<usize>> = page_counts.iter().map(|count| vec![0; *count]).collect();
-    let mut next = 0usize;
-    if interleaved {
-        for local in 0..page_counts.iter().copied().max().unwrap_or(0) {
-            for (source, count) in page_counts.iter().enumerate() {
-                if local < *count {
-                    result[source][local] = next;
-                    next += 1;
-                }
-            }
-        }
-    } else {
-        for (source, count) in page_counts.iter().enumerate() {
-            for local in 0..*count {
-                result[source][local] = next;
-                next += 1;
-            }
-        }
+    for (index, (source, page)) in page_indices_in_order(page_counts.iter().copied(), interleaved).enumerate() {
+        result[source][page] = index;
     }
     result
 }
