@@ -2,7 +2,7 @@
 id: x-b2cdf319
 title: "Retain CI evidence for independently validated surfaces"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -29,7 +29,7 @@ Several exact GitHub runs completed core or Preview successfully but failed a di
 - global_gate: none
 
 ### S1 — Publish bounded audit evidence and verify exact run attempts before reuse
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
 - **Decisions**: Write partial audit evidence only after the changes and gate jobs pass. Match the GitHub workflow, integration branch, complete run attempt, exact candidate ancestry, audit record and every required job. Keep existing successful artifacts compatible through their exact per-surface record. Bound archive extraction and reject missing, stale or mismatched evidence.
