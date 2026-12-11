@@ -2,7 +2,7 @@
 id: x-d4067cb1
 title: "Preserve the selected Preview template during startup"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ The browser regression timed out while waiting for the first staged render. The 
 - global_gate: none
 
 ### S1 — Honor the latest application intent during default initialization
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse the existing template application revision to apply the default only while the editor has no selected intent. Perform empty-state bookkeeping only after the application succeeds. Keep the existing final publication identity assertions.
