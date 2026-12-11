@@ -23,7 +23,8 @@
 		"outputBytes": 8589934592,
 		"xrefBytes": 24000000,
 		"decodedStreamBytes": 16777216,
-		"estimatedSourceGraphBytes": 134217728
+		"estimatedSourceGraphBytes": 134217728,
+		"transportGraceMs": 5000
 	},
 	"properties": {
 		"contractVersion": { "const": 0 },

@@ -303,6 +303,22 @@ foreach ([[42, 'INVALID_INPUT', 'inputsBase64[1]'], ["broken\0pdf", 'PDF_INVALID
         check($error->errorCode === $code && str_contains($error->getMessage(), $field), "binary merge refusal {$code}");
     }
 }
+$fileMergePath = $dir . '/file-merge.pdf';
+$fileMergeSources = [$a5Path, $labelPath];
+$fileMergeBoxes = array_map(fn ($path) => inspect($path, $client)['boxesMm'][0], $fileMergeSources);
+check(mergeFiles($fileMergeSources, $fileMergePath, client: $client) === $fileMergePath, 'file merge returns the destination');
+check(inspect($fileMergePath, $client)['boxesMm'] === $fileMergeBoxes, 'file merge preserves page order');
+$fileMergePrevious = file_get_contents($fileMergePath);
+try {
+    mergeFiles([$labelPath], $fileMergePath, client: $client);
+    check(false, 'file merge respects no-clobber');
+} catch (YamPdfException $error) {
+    check($error->errorCode === 'IO_ERROR' && $error->operation === 'mergeFiles', 'file merge respects no-clobber');
+}
+check(file_get_contents($fileMergePath) === $fileMergePrevious, 'no-clobber preserves destination bytes');
+check(mergeFiles(array_reverse($fileMergeSources), $fileMergePath, overwrite: true, client: $client) === $fileMergePath, 'file merge permits explicit overwrite');
+check(inspect($fileMergePath, $client)['boxesMm'] === array_reverse($fileMergeBoxes), 'overwrite publishes the new order');
+
 $inlineCap = str_repeat("\0", 32 * 1024 * 1024);
 foreach ([
     [array_fill(0, 65, 'x'), 'inputsBase64[64]'],

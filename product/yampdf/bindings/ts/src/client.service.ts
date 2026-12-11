@@ -87,11 +87,16 @@ function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
 
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
-export function callWorker(jobs: unknown[], opts: ClientOptions = {}, results = jobs.length): (Buffer | unknown)[] {
+export function callWorker(
+	jobs: unknown[],
+	opts: ClientOptions = {},
+	results = jobs.length,
+	workingDirectory?: string,
+): (Buffer | unknown)[] {
         const w = workerCmd();
         const r = spawnSync(w.cmd, w.args, {
                 input: jobs.map((j) => JSON.stringify(j)).join('\n'),
-                cwd: w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                cwd: workingDirectory ?? w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
                 timeout: opts.timeoutMs ?? 120000,
                 env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
         });

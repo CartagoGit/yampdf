@@ -342,6 +342,21 @@ describe('TS binding: contract operations over the worker', () => {
 		expect(merged).toEqual(yampdf.merge([labelPath, widePath, labelPath], opts));
 	});
 
+	test('mergeFiles publishes ordered pages atomically with explicit overwrite', () => {
+		const widePath = join(dir, 'wide-file-merge.pdf');
+		yampdf.save(yampdf.render({ html: '<p>wide</p>', size: ['100mm', '40mm'] }, opts), widePath);
+		const path = join(dir, 'file-merge-result.pdf');
+		const inputs = [widePath, labelPath];
+		const boxes = inputs.flatMap((input) => yampdf.inspect(input, opts).boxesMm);
+		expect(yampdf.mergeFiles(inputs, path, opts)).toBe(path);
+		expect(yampdf.inspect(path, opts).boxesMm).toEqual(boxes);
+		const previous = readFileSync(path);
+		expect(() => yampdf.mergeFiles([labelPath], path, opts)).toThrow(/IO_ERROR.*mergeFiles/);
+		expect(readFileSync(path)).toEqual(previous);
+		expect(yampdf.mergeFiles([...inputs].reverse(), path, { ...opts, overwrite: true })).toBe(path);
+		expect(yampdf.inspect(path, opts).boxesMm).toEqual([...boxes].reverse());
+	}, 60000);
+
 	test('mergeBytes refuses unsupported or oversized values before resolving the worker', () => {
 		const detached = new ArrayBuffer(4);
 		structuredClone(detached, { transfer: [detached] });

@@ -33,6 +33,28 @@ try
         throw new Exception("Empty input accepted");
     }
     catch (YamPdfException error) when (error.Code == "INVALID_INPUT") { }
+    var fileOutput = Path.Join(directory.FullName, "file-merged.pdf");
+    if (await client.MergeFilesAsync(paths, fileOutput) != fileOutput)
+        throw new Exception("File merge did not return the destination");
+    var previous = await File.ReadAllBytesAsync(fileOutput);
+    using var firstFile = await client.InspectAsync(fileOutput);
+    if (firstFile.RootElement.GetProperty("boxesMm").GetRawText() != boxes.GetRawText())
+        throw new Exception("File and byte merge geometry differs");
+    string[] reversed = [paths[1], paths[0]];
+    try
+    {
+        await client.MergeFilesAsync(reversed, fileOutput);
+        throw new Exception("File merge clobbered output");
+    }
+    catch (YamPdfException error) when (error.Code == "IO_ERROR" && error.Operation == "mergeFiles") { }
+    var unchanged = await File.ReadAllBytesAsync(fileOutput);
+    if (!previous.AsSpan().SequenceEqual(unchanged)) throw new Exception("File merge changed the existing PDF");
+    await client.MergeFilesAsync(reversed, fileOutput, overwrite: true);
+    using var finalFile = await client.InspectAsync(fileOutput);
+    var finalBoxes = finalFile.RootElement.GetProperty("boxesMm");
+    if (finalBoxes.GetArrayLength() != 2 || finalBoxes[0].GetRawText() != boxes[1].GetRawText() ||
+        finalBoxes[1].GetRawText() != boxes[0].GetRawText())
+        throw new Exception("File overwrite did not publish the reversed page order");
     if (OperatingSystem.IsLinux())
     {
         var slow = Path.Join(directory.FullName, "slow-worker");
