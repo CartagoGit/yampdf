@@ -6,6 +6,44 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.16.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.8.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.9.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.9.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.8.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.5. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.5. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.2. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.3.0. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Added
+
+- Select and rotate ordered pages across local PDFs
+- Arrange PDF pages through the shared native worker
+
+### Changed
+
+- Revalidate exact built client assets on reload
+
+### Fixed
+
+- Separate the editor heading, controls, and tabs
+- Preserve ownership across concurrent PDF loads
+- Keep mobile editor controls and tabs readable
+- Remove Linux x64-only worker syscalls
+- Distinguish starting template, library and authoring fields
+- Emit declarations readable by legacy TypeScript compilers
+- Verify nested evidence and exact publication references
+- Cancel owned merge execution and guard publication
+- Contain callback rendering and verify staged engine files
+- Bound retained superseded stage metadata
+- Give menu and recipe templates relevant photography
+- Cancel and reap owned draft render processes
+- Bind callback image evidence to published PDFs
+
 ## [0.15.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
