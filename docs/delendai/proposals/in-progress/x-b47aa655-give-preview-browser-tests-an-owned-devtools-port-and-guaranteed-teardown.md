@@ -2,7 +2,7 @@
 id: x-b47aa655
 title: "Give Preview browser tests an owned DevTools port and guaranteed teardown"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
