@@ -59,6 +59,18 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - ledger: {"activeMs":201257,"agent":"gpt-6.2-sol","at":"2026-12-11T08:32:09.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S2/check-rendered-preset-overlay-controls","wallMs":201257}
 - shipped-in: `c39298fc5fda`
 
+### S3 — Verify explicit consent across saved template publications
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/tests/design.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Exercise restored server preset, a fresh approved final render, and failure preservation through the real consent controls. Preserve the final publication identity and export assertions.
+- acceptance:
+  - "`bun test apps/preview/tests/design.spec.ts --bail` proves saved server templates stay pending without a fresh approval, then renders and validates exact publication and exports after explicit consent in each viewport."
+  - "`bun run validate` passes."
+- review-state: delegated
+- follow-up: f-d8513a27
+
 ## acceptance
 
 - `bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio"` proves usable highlighted and enlarged editors across the 1440, 1280 and 390 viewports.
@@ -67,6 +79,8 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "template gallery"` proves search, clearing and template selection across desktop and mobile.
 - `bun run typecheck` and `bun run validate` pass.
 - `bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes.
+- `bun run validate` passes.
+- `bun test apps/preview/tests/design.spec.ts --bail` proves saved server templates stay pending without a fresh approval, then renders and validates exact publication and exports after explicit consent in each viewport.
 - `bun run validate` passes.
 
 ## Ledger
