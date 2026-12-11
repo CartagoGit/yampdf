@@ -104,7 +104,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/document-state.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/domain/selected-style.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Compiler and parser failures become a typed safe diagnostic with the selected style language, stable phase, exact bounded cause and optional one-based line/column. The CSS, SCSS, Sass and Less paths preserve the original selected source in the final publication while the compiled CSS remains the neutral runtime input. Every blocked change shows the bilingual UI wrapper plus the safe exact reason; a generic status alone is forbidden. Live-preview and final-render fetch errors read the framed or JSON diagnostic instead of substituting Changes not applied. Source diagnostics never include a data URL, credentials, absolute temporary path or unbounded compiler output.
 - acceptance:
