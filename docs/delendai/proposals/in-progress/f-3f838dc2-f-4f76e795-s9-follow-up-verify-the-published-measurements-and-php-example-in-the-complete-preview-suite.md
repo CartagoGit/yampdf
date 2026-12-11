@@ -39,6 +39,8 @@ A proposal in review never returns to work: f-4f76e795 S9 is delegated here (fol
 - acceptance:
   - "The full Preview test suite passes, including previous measurements after draft edits and the exact PHP example renderer. — proven by apps/preview/tests/preview.spec.ts"
   - "The existing browser evidence and raw SDK tests continue to pass without changes to production code. — proven by apps/preview/tests/preview.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @c885355
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @c885355
 
 ## acceptance
 
