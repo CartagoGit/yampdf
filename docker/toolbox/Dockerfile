@@ -21,11 +21,12 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 
 # Dart Sass — verify the release asset before extracting it.
-ARG SASS_VERSION=1.108.2
+ARG SASS_VERSION
+ARG SASS_ARCHIVE_SHA256
 RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 \
       "https://github.com/sass/dart-sass/releases/download/${SASS_VERSION}/dart-sass-${SASS_VERSION}-linux-x64.tar.gz" \
       -o /tmp/sass.tar.gz \
-    && echo '32d2eb5b83cbc180fce9657ff3c57401a9006c59eccfe0bfdde0aa755a66d42f  /tmp/sass.tar.gz' | sha256sum --check - \
+    && printf '%s  /tmp/sass.tar.gz\n' "${SASS_ARCHIVE_SHA256}" | sha256sum --check - \
     && tar -xzf /tmp/sass.tar.gz -C /opt \
     && ln -s /opt/dart-sass/sass /usr/local/bin/sass \
     && rm /tmp/sass.tar.gz

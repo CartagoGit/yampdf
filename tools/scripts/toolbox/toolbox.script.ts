@@ -6,6 +6,7 @@
 // on PATH talks to a different daemon that cannot see this image. Containers
 // run as the invoking user so artifacts are never root-owned.
 import { spawnSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -26,8 +27,17 @@ function run(args: string[], interactive = false): number {
 }
 
 switch (cmd) {
-	case 'build':
-		process.exit(run(['build', '-t', IMAGE, join(ROOT, 'docker/toolbox')]));
+	case 'build': {
+		const pin = JSON.parse(readFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+			version: string;
+			archiveSha256: string;
+		};
+		process.exit(run(['build', '-t', IMAGE,
+			'--build-arg', `SASS_VERSION=${pin.version}`,
+			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,
+			join(ROOT, 'docker/toolbox'),
+		]));
+	}
 	case 'run':
 		process.exit(run(['run', '--rm', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, ...rest]));
 	case 'shell':
