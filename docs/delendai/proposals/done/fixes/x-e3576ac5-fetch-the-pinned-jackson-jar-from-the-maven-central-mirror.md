@@ -2,7 +2,7 @@
 id: x-e3576ac5
 title: "Fetch the pinned Jackson JAR from the Maven Central mirror"
 kind: fix
-status: review
+status: done
 type: proposal
 track: ci
 date: 2026-12-11
@@ -29,7 +29,7 @@ In GitHub run 48866161973 both Core and Preview stopped at the same Jackson down
 - global_gate: none
 
 ### S1 — Download one pinned JAR from the published mirror
-- **Status**: pending
+- **Status**: done
 - **Files**: `docker/toolbox/Dockerfile`
 - **Gate**: e2e
 - **Decisions**: Use Google's documented Maven Central mirror for the canonical pinned Maven coordinate. Keep a single source, one toolbox and the existing checksum as the integrity decision. Avoid repeated downloads from the rate-limited direct shared endpoint.
