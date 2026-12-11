@@ -4,11 +4,12 @@
 import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
 import { formatHtml, formatStyle } from '../client/format.ui.ts';
-import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from '../client/code-diagnostics.ui.ts';
+import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
 import { documentProtectionMetadata, groupPageMeasurements } from '../client/document-metrics.ui.ts';
+import type { ImageEvidencePlacement, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { enhanceDropdown, type Dropdown } from '../client/dropdown.ui.ts';
 import { footerHtml } from '../client/footer.ui.ts';
 import { mountTechnologyIcons, preloadTechnologyIcons, uiIcon, type UiIconName } from '../client/icons.ui.ts';
@@ -68,6 +69,8 @@ const status = $<HTMLParagraphElement>('status');
 const formatState = $<HTMLSpanElement>('formatState');
 const measures = $<HTMLTableElement>('measures').querySelector('tbody')!;
 const measurementState = $<HTMLParagraphElement>('measurementState');
+const imageEvidenceStatus = $<HTMLParagraphElement>('imageEvidenceStatus');
+const imageEvidenceList = $<HTMLOListElement>('imageEvidenceList');
 const langSel = $<HTMLSelectElement>('lang');
 const themeSel = $<HTMLSelectElement>('theme');
 const examplesSel = $<HTMLSelectElement>('examples');
@@ -107,10 +110,12 @@ if (!LANGS.includes(lang)) lang = 'en';
 let theme = localStorage.getItem('yampdf-theme') || 'brand';
 if (!['brand', 'light', 'dark'].includes(theme)) theme = 'brand';
 let lastMeasures: PdfSessionInfo | null = null;
+let lastImageEvidence: PublishedImageEvidence | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
-let lastCssDiagnostic: SourceDiagnostic | null = null;
+let lastCssDiagnostic: StyleSourceDiagnostic | null = null;
+let lastCssCompileDiagnosticRevision: number | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
@@ -250,7 +255,8 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 	operationType.replaceChildren();
 	templateOperationGroups.replaceChildren();
 	const groups = new Map<string, HTMLOptGroupElement>();
-	for (const record of operationOptionRecords(catalog)) {
+	const operations = operationOptionRecords(catalog);
+	for (const record of operations) {
 		let group = groups.get(record.operation.group);
 		if (!group) {
 			group = document.createElement('optgroup');
@@ -271,9 +277,9 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));
 		templateOperationGroups.append(button);
 	}
-	operationType.disabled = catalog.operations.length === 0;
+	operationType.disabled = operations.length === 0;
 	const stored = localStorage.getItem('yampdf-operation');
-	selectCapabilityOperation(catalog.operations.some((operation) => operation.id === stored) ? stored! : 'render', false);
+	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
 async function installPreviewCapabilities(): Promise<void> {
@@ -397,10 +403,14 @@ function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: str
 type DiagnosticLabelKey = 'htmlDiagnosticLabel' | 'styleDiagnosticLabel' | 'dataDiagnosticLabel' | 'projectionDiagnosticLabel';
 
 function diagnosticText(label: DiagnosticLabelKey, diagnostic: SourceDiagnostic): string {
+	const styleContext = 'language' in diagnostic && typeof diagnostic.language === 'string' && 'phase' in diagnostic
+		&& (diagnostic.phase === 'compile' || diagnostic.phase === 'parse')
+		? ` · ${diagnostic.language.toUpperCase()} ${t(diagnostic.phase === 'compile' ? 'styleCompilePhase' : 'styleParsePhase', lang)}`
+		: '';
 	const location = diagnostic.line
 		? ` · ${t('diagnosticLine', lang)} ${diagnostic.line}${diagnostic.column ? `, ${t('diagnosticColumn', lang)} ${diagnostic.column}` : ''}`
 		: '';
-	return `${t(label, lang)}${location}: ${diagnostic.message}`;
+	return `${t(label, lang)}${styleContext}${location}: ${diagnostic.message}`;
 }
 
 function positionEditorMarker(input: HTMLTextAreaElement, marker: HTMLSpanElement, diagnostic: SourceDiagnostic | null): void {
@@ -476,7 +486,14 @@ async function runSourceDiagnostics(): Promise<void> {
 	]);
 	if (revision !== sourceDiagnosticRevision) return;
 	lastHtmlDiagnostic = htmlResult;
-	lastCssDiagnostic = styleResult;
+	const currentState = documentState.read();
+	if (lastCssCompileDiagnosticRevision === documentState.version
+		&& currentState.css === styleSource && currentState.styleType === styleLanguage) {
+		renderSourceDiagnostics();
+		return;
+	}
+	lastCssCompileDiagnosticRevision = null;
+	lastCssDiagnostic = styleResult ? { ...styleResult, language: styleLanguage, phase: 'parse' } : null;
 	renderSourceDiagnostics();
 }
 
@@ -554,6 +571,7 @@ function renderMeasures(): void {
 	if (!lastMeasures) {
 		measurementState.hidden = true;
 		measures.replaceChildren();
+		renderImageEvidence();
 		return;
 	}
 	const j = lastMeasures;
@@ -573,6 +591,81 @@ function renderMeasures(): void {
 		const label = key in STRINGS ? t(key as StringKey, lang) : key;
 		return `<tr><th>${label}</th><td>${value}</td></tr>`;
 	}).join('');
+	renderImageEvidence();
+}
+
+function renderImageEvidence(): void {
+	imageEvidenceList.replaceChildren();
+	const evidence = lastImageEvidence;
+	if (!evidence) {
+		imageEvidenceStatus.textContent = t('imageEvidenceUnavailable', lang);
+		return;
+	}
+	if ('available' in evidence && evidence.available === false) {
+		imageEvidenceStatus.textContent = t('imageEvidenceLimit', lang);
+		return;
+	}
+	const placements = evidence.documents.flatMap((document) => document.evidence?.placements.map((placement) => ({
+		sourceOrdinal: document.sourceOrdinal,
+		placement,
+	})) ?? []);
+	if (placements.length === 0) {
+		imageEvidenceStatus.textContent = t('imageEvidenceNoImages', lang);
+		return;
+	}
+	imageEvidenceStatus.textContent = evidence.documents.some((document) => document.evidence?.complete === false || document.evidence?.truncated)
+		? t('imageEvidenceIncomplete', lang)
+		: '';
+	for (const { sourceOrdinal, placement } of placements) {
+		const item = document.createElement('li');
+		item.className = 'image-evidence__item';
+		const source = document.createElement('strong');
+		source.className = 'image-evidence__source';
+		source.textContent = `${t('imageEvidenceSource', lang)} ${sourceOrdinal + 1} · ${placement.placementId}`;
+		const details = document.createElement('span');
+		details.className = 'image-evidence__detail';
+		const page = placement.pageIndex === null
+			? t('imageEvidenceNoPage', lang)
+			: `${t('imageEvidencePage', lang)} ${placement.pageIndex + 1}`;
+		const natural = sizeLabel(placement.natural.widthPx, placement.natural.heightPx);
+		const embedded = sizeLabel(placement.embedded.widthPx, placement.embedded.heightPx);
+		const status = embeddedStatusLabel(placement.embedded.status);
+		const ppi = sourcePpi(placement);
+		details.textContent = [
+			page,
+			natural ? `${t('imageEvidenceNaturalSize', lang)} ${natural}` : '',
+			`${t('imageEvidenceEmbeddedSize', lang)} ${status}${embedded ? ` · ${embedded}` : ''}`,
+			ppi ? `${t('imageEvidencePpi', lang)} ${ppi}` : '',
+		].filter(Boolean).join(' · ');
+		item.append(source, details);
+		imageEvidenceList.append(item);
+	}
+}
+
+function sizeLabel(width: number | null, height: number | null): string {
+	return Number.isSafeInteger(width) && width! > 0 && Number.isSafeInteger(height) && height! > 0
+		? `${width} × ${height} px`
+		: '';
+}
+
+function embeddedStatusLabel(status: string): string {
+	if (status === 'exact-pixels') return t('imageEvidenceExact', lang);
+	if (status === 'unmatched') return t('imageEvidenceUnmatched', lang);
+	if (status === 'approximate') return t('imageEvidenceApproximate', lang);
+	return t('imageEvidenceUnmatched', lang);
+}
+
+function sourcePpi(placement: ImageEvidencePlacement): string {
+	const horizontal = placement.natural.widthPx !== null && placement.printed.widthPt !== null && placement.printed.widthPt > 0
+		? Math.round(placement.natural.widthPx * 72 / placement.printed.widthPt)
+		: null;
+	const vertical = placement.natural.heightPx !== null && placement.printed.heightPt !== null && placement.printed.heightPt > 0
+		? Math.round(placement.natural.heightPx * 72 / placement.printed.heightPt)
+		: null;
+	if (horizontal === null && vertical === null) return '';
+	return horizontal === null || vertical === null || horizontal === vertical
+		? `${horizontal ?? vertical}`
+		: `${horizontal} × ${vertical}`;
 }
 /* ---------- repeat playground + independent data/media manager ---------- */
 const repeatEnabledInput = $<HTMLInputElement>('repeatEnabled');
@@ -684,6 +777,11 @@ const previewCommand = new PreviewCommandService({
 	syncDocumentState,
 	setStatus,
 	setCodeState,
+	setStyleDiagnostic: (diagnostic) => {
+		lastCssDiagnostic = diagnostic;
+		lastCssCompileDiagnosticRevision = diagnostic?.phase === 'compile' ? documentState.version : null;
+		renderSourceDiagnostics();
+	},
 	cancelAutoPreview,
 	cancelProjectionValidation,
 	scheduleLivePreview,
@@ -696,8 +794,9 @@ const previewCommand = new PreviewCommandService({
 		measurementsCurrent = false;
 		renderMeasures();
 	},
-	publishMeasurements: (info) => {
+	publishMeasurements: (info, imageEvidence) => {
 		lastMeasures = info;
+		lastImageEvidence = imageEvidence;
 		measurementsCurrent = true;
 		renderMeasures();
 	},
@@ -853,8 +952,9 @@ function syncRepeatVisibility(): void {
 	dataFeature.renderDataSummary();
 }
 
-function downloadSource(source: string, filename: string, mimeType: string): void {
-	const url = URL.createObjectURL(new Blob([source], { type: mimeType }));
+function downloadSource(source: string | Blob, filename: string, mimeType: string): void {
+	const blob = source instanceof Blob ? source : new Blob([source], { type: mimeType });
+	const url = URL.createObjectURL(blob);
 	const anchor = document.createElement('a');
 	anchor.href = url;
 	anchor.download = filename;
@@ -1015,6 +1115,7 @@ function markPreviewDirty(): void {
 async function renderLivePreview(): Promise<void> {
 	const revision = autoPreviewRevision;
 	const token = documentState.capture();
+	const sourceState = documentState.read();
 	const isCurrentDraft = () => revision === autoPreviewRevision && previewCommand.canShowDraft(token);
 	if (!isCurrentDraft()) return;
 	const job = await previewCommand.buildRepeatJob(false);
@@ -1034,8 +1135,17 @@ async function renderLivePreview(): Promise<void> {
 		});
 		if (!response.ok) {
 			if (isCurrentDraft()) {
+				const failure = await response.json().catch(() => null) as { code?: string; message?: string } | null;
+				if (!isCurrentDraft()) return;
+				if (failure?.code === 'COMPILE_FAILED') {
+					const diagnostic = styleSourceDiagnosticFromError(sourceState.css, sourceState.styleType, 'compile', new Error(failure.message ?? 'Stylesheet could not be compiled'));
+					lastCssDiagnostic = diagnostic;
+					renderSourceDiagnostics();
+					setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+				} else {
+					setStatus('previewBlocked', 'error');
+				}
 				setCodeState('previewBlocked', 'error');
-				setStatus('previewBlocked', 'error');
 			}
 			return;
 		}

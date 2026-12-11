@@ -156,10 +156,10 @@ describe('SDK source sets', () => {
 			expect(inline.files[0]!.path).toBe(inline.entrypoint);
 			expect(inline.files[0]!.content.length).toBeGreaterThan(80);
 			const external = entrypoint(language, 'files');
-			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'job.json', 'document.html', 'styles.css']);
-			expect(JSON.parse(external.files.find((file) => file.path === 'job.json')!.content)).toEqual(RENDER_JOB);
+			expect(external.files.map((file) => file.path)).toEqual([external.entrypoint, 'document.html', 'styles-00.css']);
+			expect(external.job).toEqual(RENDER_JOB);
 			expect(external.files.find((file) => file.path === 'document.html')!.content).toBe(RENDER_JOB.html!);
-			expect(external.files.find((file) => file.path === 'styles.css')!.content).toBe((RENDER_JOB.styles?.[0] as { content: string }).content);
+			expect(external.files.find((file) => file.path === 'styles-00.css')!.content).toBe((RENDER_JOB.styles?.[0] as { content: string }).content);
 			expect(external.files.some((file) => file.path === 'data.json')).toBe(false);
 			if (language === 'web-ts' || language === 'web-js') {
 				expect(external.files[0]!.content).toContain("fetch('/api/render'");
@@ -200,15 +200,11 @@ describe('SDK source sets', () => {
 				const files = entrypoint(language, 'files', job);
 				expect(inline.job).toEqual(job);
 				expect(files.job).toEqual(job);
-				expect(JSON.parse(files.files[1]!.content)).toEqual(job);
-				const dataFile = files.files.find((file) => file.path === 'data.json');
-				if (job.operation === 'renderBatch') expect(JSON.parse(dataFile!.content)).toEqual(job.documents);
-				else expect(dataFile).toBeUndefined();
-				if (language === 'web-ts' || language === 'web-js') {
-					expect(files.files[0]!.content).toContain("fetch(new URL('./job.json', import.meta.url))");
-				} else {
-					expect(files.files[0]!.content).toContain('job.json');
-				}
+				expect(files.files.map(({ path }) => path)).not.toContain('job.json');
+				expect(files.files.some((file) => file.path === 'data.json')).toBe(false);
+				const htmlFile = files.files.find((file) => file.path.endsWith('document.html'));
+				expect(htmlFile).toBeDefined();
+				expect(files.files[0]!.content).toContain(htmlFile!.path);
 			}
 		}
 	});

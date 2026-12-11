@@ -134,6 +134,52 @@
 #measures td { display: block; width: auto; padding: 0; text-align: left; overflow-wrap: anywhere; }
 #measures th { margin-bottom: 4px; font-weight: 600; color: color-mix(in srgb, var(--proof-ink) 76%, transparent); }
 #measures td { font-family: var(--font-code); color: var(--proof-ink); }
+.image-evidence {
+	margin-top: var(--space-3);
+	padding-top: var(--space-3);
+	border-top: 1px solid var(--line);
+	min-width: 0;
+
+	&__heading {
+		margin: 0 0 var(--space-2);
+		font-size: .68rem;
+		font-weight: 700;
+		color: var(--proof-ink);
+	}
+
+	&__status {
+		margin: 0;
+		font-size: .68rem;
+		line-height: 1.4;
+		color: var(--muted);
+		overflow-wrap: anywhere;
+	}
+
+	&__list {
+		display: grid;
+		gap: var(--space-2);
+		margin: var(--space-2) 0 0;
+		padding-left: 1.25rem;
+		font-size: .68rem;
+	}
+
+	&__item {
+		min-width: 0;
+		padding-left: 2px;
+		overflow-wrap: anywhere;
+	}
+
+	&__source,
+	&__detail { display: block; }
+
+	&__source { color: var(--proof-ink); }
+
+	&__detail {
+		margin-top: 2px;
+		color: var(--muted);
+		line-height: 1.4;
+	}
+}
 
 /* ---------- PDF viewer ---------- */
 .viewer-title {

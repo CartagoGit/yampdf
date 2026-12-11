@@ -6,15 +6,16 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, runRelease } from '../../release.script.ts';
 import { resolveTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
 import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
-import { checkChangelogs, changelogPath, renderChangelog } from '../changelog_files.service.ts';
-import { extractSurface } from '../surface.analyzer.ts';
+import { checkChangelogs, changelogPath, renderChangelog, writeComponentChangelogs } from '../changelog_files.service.ts';
+import { extractSurface, sdkSnapshotSymbols } from '../surface.analyzer.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
@@ -27,14 +28,24 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
-test('Go and .NET stay Git-only and use non-registry release tags', () => {
-	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v']] as const) {
+test('Go, .NET and Java stay Git-only and use non-registry release tags', () => {
+	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v'], ['java', 'java/v']] as const) {
 		const component = registry.components[id]!;
 		expect(component.tagPrefix).toBe(prefix);
 		expect(component.registry).toBeNull();
 		expect(component.manifest).toBeNull();
 		expect(component.publishable).toBe(false);
 		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
+	}
+});
+
+test('Git-only SDKs have nonempty checked public API snapshots', () => {
+	for (const id of ['go', 'dotnet', 'java']) {
+		const component = registry.components[id]!;
+		const [snapshotPath] = component.publicApi;
+		expect(snapshotPath).toBe(`${component.path}/api.snapshot.json`);
+		const symbols = sdkSnapshotSymbols(readFileSync(join(ROOT, snapshotPath!), 'utf8'), snapshotPath!);
+		expect(symbols.length, `${id} public API snapshot is empty`).toBeGreaterThan(0);
 	}
 });
 
@@ -53,6 +64,8 @@ test('a stale changelog is detected and named (the check is not vacuous)', () =>
 test('a Git-only component changelog must match its recorded version', () => {
 	const problems = checkChangelogs(registry, { ...ledger.versions, preview: '99.0.0' }, ROOT);
 	expect(problems.some((p) => p.component === 'preview')).toBe(true);
+	const javaProblems = checkChangelogs(registry, { ...ledger.versions, java: '99.0.0' }, ROOT);
+	expect(javaProblems.some((p) => p.component === 'java')).toBe(true);
 });
 
 test('the changelog entry describes the consumer view, not the internals', () => {
@@ -88,6 +101,35 @@ test('Git release prefixes are unique', () => {
 });
 
 // --- regressions found by the independent review -----------------------------
+
+test('the first component changelog is byte-identical after refreshing the same release', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-first-changelog-'));
+	try {
+		const component = registry.components.ts!;
+		mkdirSync(join(root, component.path), { recursive: true });
+		const relativePath = changelogPath(component.path);
+		const path = join(root, relativePath);
+		writeFileSync(path, '# TypeScript changelog\n');
+		const plan = {
+			baseline: 'HEAD',
+			target: 'HEAD',
+			components: [{
+				component: 'ts',
+				reason: 'First component release',
+				apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+			}],
+		};
+		const versions = { ts: '0.1.0' };
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([relativePath]);
+		const first = readFileSync(path, 'utf8');
+		expect(first).toContain('## 0.1.0 - ');
+		expect(first.endsWith('\n\n')).toBe(false);
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([]);
+		expect(readFileSync(path, 'utf8')).toBe(first);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
 
 test('a second release does NOT duplicate the changelog preamble', () => {
 	// Reviewer finding: the old header block was kept, so the second entry

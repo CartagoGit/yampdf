@@ -2,7 +2,7 @@
 id: x-ee977e75
 title: "Make PDF image optimization explicit, bounded and whole-output safe"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-09
@@ -51,9 +51,9 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 
 ### S1 — Add a neutral optional optimization policy across render surfaces and bindings
 - **Status**: pending
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `core/contract/job.schema.json`
 - **Gate**: e2e
-- **Decisions**: Add one optional neutral job field named imageOptimization. It accepts none, lossless or lossy. none performs no image candidate rewrite; lossless is the deterministic default for omitted configuration; lossy requires qualityPercent from 1 through 100 and records that fidelity loss is explicitly authorized. A normalized utility type is exported identically by TypeScript, Python and PHP bindings: TypeScript uses { mode: 'none' | 'lossless' | 'lossy'; qualityPercent?: number }, Python uses the same JSON object shape, and PHP forwards the same associative array. 100 means highest quality, not a mathematical no-loss guarantee; no-loss behavior is selected only by lossless. Existing calls need no migration and the worker rejects unknown/mistyped modes, an out-of-range percentage and a qualityPercent on a mode where it has no effect.
+- **Decisions**: Add one optional neutral job field named imageOptimization. It accepts none, lossless or lossy. none performs no image candidate rewrite; lossless is the deterministic default for omitted configuration; lossy requires qualityPercent from 1 through 100 and records that fidelity loss is explicitly authorized. A normalized utility type is exported identically by TypeScript, Python and PHP bindings: TypeScript uses { mode: 'none' | 'lossless' | 'lossy'; qualityPercent?: number }, Python uses the same JSON object shape, and PHP forwards the same associative array. 100 means highest quality, not a mathematical no-loss guarantee; no-loss behavior is selected only by lossless. Existing calls need no migration and the worker rejects unknown/mistyped modes, an out-of-range percentage and a qualityPercent on a mode where it has no effect. The exact first-parent delivery 3b90861463028180addf3a0c0041ca458c4e1e00 changed core/contract/job.schema.json before the product relocation. The historical path anchors that original delivery.
 - acceptance:
   - "`cd product/yampdf/core && cargo test --release --test job_contract_spec -- --test-threads=1` exits 0 and proves omitted, none, lossless and lossy plus qualityPercent 1/50/100 validate for render, renderBatch and repeat while unknown modes, fractional/out-of-range values and ineffective percentage combinations fail INVALID_INPUT."
   - "`bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` exits 0 and TypeScript exports one ImageOptimization type and forwards none/lossless/lossy plus qualityPercent through render, renderBatch and callback/count repeat without changing existing calls."
@@ -61,6 +61,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs."
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":62652,"agent":"mai-code-2","at":"2026-12-10T13:48:43.652Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/x-ee977e75-S1/make-pdf-image-optimization-explicit-bounded-and","wallMs":892652}
+- shipped-in: `3b9086146302`
 
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
 - **Status**: pending
@@ -74,6 +75,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` verifies the full native suite before S3 installs the corpus producer."
   - "`bun run validate` validates the pinned decoder dependency and package notices."
 - ledger: {"activeMs":374578,"agent":"gpt-6.2-sol","at":"2026-12-11T09:53:37.578Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ee977e75-S2-G2/keep-original-when-image-validation-expires","wallMs":374578}
+- shipped-in: `2d20d635e0f4`
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
@@ -86,6 +88,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions."
   - "`cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color."
   - "`bun run validate` exits 0 and verifies the corpus manifest/license/provenance references exactly once across proposals."
+- shipped-in: `af99da0601ec`
 
 ### S4 — Expose adjustable image optimization in Preview and preserve library defaults
 - **Status**: pending
@@ -100,6 +103,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- shipped-in: `955fe6ca2642`
 
 ## dependency graph
 

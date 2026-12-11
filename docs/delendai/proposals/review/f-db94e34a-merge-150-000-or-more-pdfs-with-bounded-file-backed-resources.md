@@ -2,7 +2,7 @@
 id: f-db94e34a
 title: "Merge 150,000 or more PDFs with bounded file-backed resources"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-10
@@ -38,6 +38,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
 - ledger: {"activeMs":411851,"agent":"gpt-6.2-sol","at":"2026-12-11T00:21:21.851Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-db94e34a-S1/bulk-merge-benchmark","wallMs":2569851}
+- shipped-in: `6b93c9adb1f4`
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
 - **Status**: pending
@@ -48,6 +49,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --lib pdf::pdf_service -- --test-threads=1` verifies ordering, inherited geometry and image parity, cancellation/deadline, resource caps, late invalid inputs, complete atomic publication and cleanup."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture` runs the seeded 160,000-file benchmark and independent qpdf validation."
+- shipped-in: `173ef6f589cd`
 
 ### S3 — Expose ordered file-backed merge on the native worker
 - **Status**: pending
@@ -58,6 +60,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test worker_contract_spec` verifies the bounded request, exact order, atomic output, overwrite refusal and untouched prior output on late failure."
   - "The packaged yampdf-worker consumes one mergeFiles JSON request through standard input, returns the exact destination and produces a qpdf-validated ordered PDF without carrying PDF bytes on the transport."
+- shipped-in: `8bc4995023f4`
 
 ### S4 — Expose ordered atomic local file merge in the five SDKs
 - **Status**: pending
@@ -70,6 +73,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`bun tools/scripts/bindings/test-bindings.script.ts` proves Python and PHP file merge with stable errors and previous bytes preserved."
   - "`bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge."
   - "`bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema."
+- shipped-in: `45e49e434662`
 
 ## acceptance
 

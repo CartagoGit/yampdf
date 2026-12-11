@@ -16,14 +16,15 @@ The one project toolbox is a build dependency.
 - `bindings/ts/dist` — Node >=18 ESM/CommonJS entrypoints and declarations,
   with a package-local worker link to the TAR's native `yampdf-worker`.
 - `bindings/{python,php}` — thin adapters over the native worker.
-- `bindings/{go,dotnet}` — experimental source SDKs for the same worker. Their
-  release versions are taken from `releases/state.json` and appear in the
-  generated compatibility manifest used by archive-local smoke tests. Release
-  Engine creates repository tags `go/v<version>` and `dotnet/v<version>` only;
-  these are internal Git release tags. In particular, Go module consumers need
-  the separate nested module tag `product/yampdf/bindings/go/v<version>`, which
-  is deliberately not created. NuGet and Go registry publication are not part
-  of preparation, tagging, or archive construction.
+- `bindings/{go,dotnet,java}` — worker SDK source distributions. Their
+  release versions come from `releases/state.json` and appear in the generated
+  compatibility manifest. Release Engine creates internal Git tags `go/v…`,
+  `dotnet/v…` and `java/v…`. Go module consumers need a separate nested tag
+  `product/yampdf/bindings/go/v<version>`, which is deliberately not created;
+  NuGet and Maven registry publication are also not performed. Java's source
+  POM remains `0.1.0-SNAPSHOT`, while the archive-local JAR manifest uses its
+  ledger version. The archive builds that JAR with the pinned toolbox and
+  includes Jackson Core's license and notice.
 - `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
   runtime and its MIT license; the toolbox pin is copied to
   `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
@@ -78,4 +79,23 @@ called from an external project. Direct native clients can point
 None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
 the owner's explicit approval; Go module publication likewise requires the
 separate nested module tag and an explicit owner-authorized publication step.
-All package builds and consumer smokes remain local/TAR-only.
+All package builds and consumer smokes remain local/TAR-only. Java's archive JAR is not a Maven publication.
+
+### Optional signing archive
+
+`bun run package:signing` builds the standard Linux x64 slim archive and a
+separate `yampdf-linux-x64-<version>-slim-signing.tar.gz` archive. The
+second archive replaces the worker with a feature-enabled build and
+contains its additional Rust dependency notices. Its platform requires
+OpenSSL 3 shared libraries.
+
+Signature verification uses the feature-enabled worker's installed
+capabilities. Signing becomes available when the operator sets
+`YAMPDF_SIGNER_CONFIG` to an owner-only local configuration before worker
+startup. The archive supplies neither signer identities nor a starter
+configuration. The native worker uses authorized local aliases when
+receiving a signing job.
+
+`bun run smoke:signing` extracts both packages outside the checkout, checks
+their digests and availability, and runs certification and approval
+checks with temporary, synthetic signer identities.

@@ -1,5 +1,6 @@
 import type { ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
+import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { pageSizeForItem, type PageSize } from './page-size.ui.ts';
 
 export type ProjectionRuntime =
@@ -198,6 +199,7 @@ export interface ServerProjectionPayload {
 	repeatOrder?: RenderBatchJob['repeatOrder'];
 	final: boolean;
 	stageFinal?: boolean;
+	selectedStyleSource?: SelectedStyleSource | null;
 }
 
 export interface ServerProjectionResponse {

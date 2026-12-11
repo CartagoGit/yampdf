@@ -24,8 +24,16 @@ export function SummaryWorkspaceComponent() {
 						<option value="files" data-i18n="summaryFiles">Separate files</option>
 					</select>
 				</label>
-				<CopyCodeControlComponent id="copySummary" statusId="summaryCopyStatus" />
+				<div className="summary-workspace__actions">
+					<CopyCodeControlComponent id="copySummary" statusId="summaryCopyStatus" />
+					<button id="downloadSummaryProject" type="button" className="icon-btn" hidden
+						data-i18n-title="summaryProjectDownload" data-i18n-aria-label="summaryProjectDownload"
+						title="Download project ZIP" aria-label="Download project ZIP">
+						<span className="button-icon" data-ui-icon="download" />
+					</button>
+				</div>
 			</div>
+			<p id="summaryDownloadStatus" className="summary-workspace__download-status" role="status" aria-live="polite" />
 			<ol id="summarySetup" className="summary-setup summary-workspace__setup" data-i18n-aria-label="summarySetup" aria-label="Setup steps" />
 			<div id="summaryFiles" className="summary-files summary-workspace__files" role="list" data-i18n-aria-label="summaryFiles" aria-label="Generated files" />
 			<div className="summary-editor summary-workspace__editor">

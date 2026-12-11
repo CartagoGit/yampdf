@@ -39,6 +39,17 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
 
+  # Java binding (streaming JSON and build tooling).
+  - package-ecosystem: "maven"
+    directory: "/product/yampdf/bindings/java"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+    ignore:
+      # Follow Jackson's supported LTS line and continue receiving patch updates.
+      - dependency-name: "tools.jackson.core:jackson-core"
+        update-types: ["version-update:semver-minor", "version-update:semver-major"]
+
   # CI actions themselves.
   - package-ecosystem: "github-actions"
     directory: "/"

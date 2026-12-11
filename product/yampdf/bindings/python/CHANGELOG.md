@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
 nothing here is typed by hand.
 
+## 0.8.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/python/src/yampdf/client.py::class:VerifiedSignature, bindings/python/src/yampdf/client.py::class:VerifySignaturesResult, bindings/python/src/yampdf/client.py::def:render_job, bindings/python/src/yampdf/client.py::def:sign_pdf, bindings/python/src/yampdf/client.py::def:sign_pdf_bytes, bindings/python/src/yampdf/client.py::def:verify_signatures, bindings/python/src/yampdf/client.py::def:verify_signatures_bytes.
+
 ## 0.7.1 - 2026-12-11
 
 ### Changed

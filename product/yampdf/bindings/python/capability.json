@@ -6,7 +6,16 @@
   "exportPattern": "\\b{{export}}\\b",
   "exportSource": "src/yampdf/__init__.py",
   "languages": [
-    { "id": "python", "title": "Python", "entrypoint": "main.py", "fileExtension": "py", "transport": "server", "setup": ["pip install yampdf"] }
+    {
+      "id": "python",
+      "title": "Python",
+      "entrypoint": "main.py",
+      "fileExtension": "py",
+      "transport": "server",
+      "setup": [
+        "pip install yampdf"
+      ]
+    }
   ],
   "operations": {
     "render": "render",
@@ -16,6 +25,8 @@
     "mergeFiles": "merge_files",
     "split": "split",
     "inspect": "inspect",
+    "verifySignatures": "verify_signatures",
+    "signPdf": "sign_pdf",
     "compose": "compose",
     "save": "save"
   }

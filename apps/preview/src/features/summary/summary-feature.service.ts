@@ -1,15 +1,16 @@
 import { t, type Lang } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
-import { highlightCss, highlightHtml, highlightJson, highlightSdk } from '../../client/highlight.ui.ts';
+import { highlightCss, highlightHtml, highlightJson, highlightSdk, type SdkHighlightLanguage } from '../../client/highlight.ui.ts';
 import { uiIcon } from '../../client/icons.ui.ts';
 import type { DocumentStateStore } from '../../client/document-state.model.ts';
 import type { SdkLanguage } from '../../client/sdk-examples.ui.ts';
-import { sdkSourceSet, type NeutralJob, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
+import { associateAuthorStyleSource } from '../../../../../libs/capabilities/sdk-source.registry.ts';
+import { sdkSourceSet, type NeutralJob, type SdkAuthorStyleSource, type SdkSourceFile, type SdkSourceMode, type SdkSourceSet } from '../../client/sdk-files.ui.ts';
 
 export interface SummaryFeatureDependencies {
 	readonly documentState: DocumentStateStore;
 	readonly language: () => Lang;
-	readonly downloadSource: (source: string, filename: string, mimeType: string) => void;
+	readonly downloadSource: (source: string | Blob, filename: string, mimeType: string) => void;
 }
 
 export class SummaryFeatureService {
@@ -23,6 +24,9 @@ export class SummaryFeatureService {
 	private readonly source: HTMLPreElement;
 	private readonly copyButton: HTMLButtonElement;
 	private readonly copyStatus: HTMLElement;
+	private readonly projectButton: HTMLButtonElement;
+	private readonly downloadStatus: HTMLElement;
+	private downloadingProject = false;
 	private currentSet: SdkSourceSet | null = null;
 	private selectedPath = '';
 
@@ -37,6 +41,9 @@ export class SummaryFeatureService {
 		this.source = this.element('summarySource');
 		this.copyButton = this.element('copySummary');
 		this.copyStatus = this.element('summaryCopyStatus');
+		this.projectButton = this.element('downloadSummaryProject');
+		this.downloadStatus = this.element('summaryDownloadStatus');
+		this.projectButton.addEventListener('click', () => void this.downloadProject());
 		this.language.addEventListener('change', () => this.render());
 		this.mode.addEventListener('change', () => this.render());
 		this.files.addEventListener('click', (event) => this.handleFileAction(event));
@@ -60,6 +67,7 @@ export class SummaryFeatureService {
 		const publication = this.dependencies.documentState.readFinal();
 		if (!publication || !this.isNeutralJob(publication.neutralJob)) {
 			this.currentSet = null;
+			this.updateProjectButton();
 			this.selectedPath = '';
 			this.setup.replaceChildren();
 			this.files.replaceChildren();
@@ -71,12 +79,15 @@ export class SummaryFeatureService {
 			this.copyStatus.textContent = '';
 			return;
 		}
+		const { neutralJob: job, selectedStyleSource } = publication;
+		const authorStyles = selectedStyleSource ? [associateAuthorStyleSource(job, { type: selectedStyleSource.language, content: selectedStyleSource.content })] : [];
 		const sourceSet = sdkSourceSet(
 			this.language.value as SdkLanguage,
 			this.mode.value as SdkSourceMode,
-			publication.neutralJob,
+			{ job, authorStyles },
 		);
 		this.currentSet = sourceSet;
+		this.updateProjectButton();
 		this.setup.replaceChildren(...sourceSet.setup.map((step) => {
 			const item = document.createElement('li');
 			item.textContent = step;
@@ -93,6 +104,31 @@ export class SummaryFeatureService {
 		);
 		this.copyButton.disabled = false;
 		this.copyStatus.textContent = '';
+	}
+
+	private updateProjectButton(): void {
+		this.projectButton.hidden = this.currentSet?.mode !== 'files' || this.currentSet.files.length <= 1;
+		this.projectButton.disabled = this.downloadingProject;
+		if (this.projectButton.hidden && !this.downloadingProject) this.downloadStatus.textContent = '';
+	}
+
+	private async downloadProject(): Promise<void> {
+		const source = this.currentSet;
+		if (!source || this.projectButton.hidden || this.downloadingProject) return;
+		this.downloadingProject = true;
+		this.updateProjectButton();
+		this.downloadStatus.textContent = t('summaryProjectPreparing', this.dependencies.language());
+		try {
+			const { zipProjectSources } = await import('./project-archive.service.ts');
+			const archive = await zipProjectSources(source.files);
+			this.dependencies.downloadSource(archive, `yampdf-${source.language}-project.zip`, 'application/zip');
+			this.downloadStatus.textContent = t('summaryProjectReady', this.dependencies.language());
+		} catch {
+			this.downloadStatus.textContent = t('summaryProjectError', this.dependencies.language());
+		} finally {
+			this.downloadingProject = false;
+			this.updateProjectButton();
+		}
 	}
 
 	private element<T extends HTMLElement>(id: string): T {
@@ -127,15 +163,15 @@ export class SummaryFeatureService {
 		this.fileLabel.textContent = file.path;
 		let highlighted = file.content;
 		if (file.language === 'html') highlighted = highlightHtml(file.content);
-		else if (file.language === 'css') highlighted = highlightCss(file.content);
+		else if (['css', 'less', 'scss', 'sass'].includes(file.language)) highlighted = highlightCss(file.content);
 		else if (file.language === 'json') highlighted = highlightJson(file.content);
-		else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language);
+		else highlighted = highlightSdk(file.content, file.language === 'web-ts' ? 'ts' : file.language === 'web-js' ? 'js' : file.language as SdkHighlightLanguage);
 		this.source.innerHTML = highlighted;
 		const hintKey = file.path === 'job.json'
 			? 'summaryJobHint'
-			: file.path === 'document.html'
+			: file.language === 'html'
 				? 'summaryHtmlHint'
-				: file.path === 'styles.css'
+				: ['css', 'less', 'scss', 'sass'].includes(file.language)
 					? 'summaryCssHint'
 					: file.path === 'data.json' ? 'summaryDataHint' : 'summaryEntryHint';
 		this.fileHint.textContent = t(hintKey, this.dependencies.language());
@@ -161,6 +197,8 @@ export class SummaryFeatureService {
 	private sourceMimeType(file: SdkSourceFile): string {
 		if (file.language === 'html') return 'text/html;charset=utf-8';
 		if (file.language === 'css') return 'text/css;charset=utf-8';
+		if (file.language === 'less') return 'text/x-less;charset=utf-8';
+		if (file.language === 'scss' || file.language === 'sass') return 'text/x-scss;charset=utf-8';
 		if (file.language === 'json') return 'application/json';
 		return 'text/plain;charset=utf-8';
 	}

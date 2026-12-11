@@ -1,7 +1,7 @@
 // YamPdf TS/JS binding (pre-alpha, contract v0) — functional API.
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
-// and are expanded to renderBatch before crossing the worker transport.
+// and convenience callbacks are expanded before crossing the worker transport.
 import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
 import { types } from 'node:util';
 import { resolve } from 'node:path';
@@ -21,6 +21,18 @@ type RenderFields = {
 	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
 	imageOptimization?: ImageOptimization;
 };
+
+/** An exact neutral render request. Unlike renderBatch/repeat convenience helpers, this preserves contract fields such as renderBatch.repeatOrder. */
+export type NeutralRenderJob = {
+	contractVersion: 0;
+	operation: 'render' | 'renderBatch' | 'repeat';
+	[key: string]: unknown;
+};
+
+/** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
+export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
+	return callWorker([job], opts)[0] as Buffer;
+}
 
 /** Render one resolved HTML document to PDF bytes. */
 export function render(job: RenderFields, opts?: ClientOptions): Buffer {
@@ -91,6 +103,12 @@ export function mergeFiles(filePaths: readonly string[], outputPath: string, opt
 
 export type PdfBytes = Buffer | Uint8Array | ArrayBuffer;
 
+function pdfByteView(input: PdfBytes): Uint8Array | undefined {
+	if (types.isArrayBuffer(input) && input.byteLength > 0) return new Uint8Array(input);
+	if (types.isUint8Array(input) && types.isArrayBuffer(input.buffer) && input.byteLength > 0) return input;
+	return undefined;
+}
+
 /** Concatenate in-memory PDFs in input order without staging them to disk. */
 export function mergeBytes(inputs: readonly PdfBytes[], opts?: ClientOptions): Buffer {
 	const maxInputs = jobSchema.properties.inputsBase64.maxItems;
@@ -102,14 +120,8 @@ export function mergeBytes(inputs: readonly PdfBytes[], opts?: ClientOptions): B
 	let decodedBytes = 0;
 	for (const [index, input] of inputs.entries()) {
 		const field = `inputsBase64[${index}]`;
-		let view: Uint8Array;
-		if (types.isArrayBuffer(input) && input.byteLength > 0) {
-			view = new Uint8Array(input);
-		} else if (types.isUint8Array(input) && types.isArrayBuffer(input.buffer) && input.byteLength > 0) {
-			view = input;
-		} else {
-			throw invalid(`${field} requires a non-empty Buffer, Uint8Array or ArrayBuffer`);
-		}
+		const view = pdfByteView(input);
+		if (!view) throw invalid(`${field} requires a non-empty Buffer, Uint8Array or ArrayBuffer`);
 		if (view.byteLength > limits.decodedPdfBytes) {
 			throw invalid(`${field} exceeds decodedPdfBytes (${limits.decodedPdfBytes})`);
 		}
@@ -132,6 +144,105 @@ export interface InspectResult { pages: number; boxesMm: { w: number; h: number 
 /** Inspect page count, mm dimensions and encryption. */
 export function inspect(pdfPath: string, opts?: ClientOptions): InspectResult {
 	return callWorker([{ contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }], opts)[0] as InspectResult;
+}
+
+export interface VerifiedSignature {
+	signedRevisionBytes: number;
+	coversCurrentRevision: boolean;
+	cryptographicallyValid: boolean;
+	trustedChain: boolean | null;
+	signerCertificateFingerprintsSha256: string[];
+}
+export interface VerifySignaturesResult { signatures: VerifiedSignature[] }
+export type SignatureVerificationOptions = ClientOptions & { trustedRootsPem?: readonly string[] };
+
+export type SignatureKind = 'certification' | 'approval';
+export interface SignatureSigningOptions extends ClientOptions {
+	signatureKind?: SignatureKind;
+	certifierAlias?: string;
+	outputPath?: string;
+	overwrite?: boolean;
+}
+
+function signingFields(signerAlias: string, opts: SignatureSigningOptions | undefined) {
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message });
+	const { signatureKind = 'certification', certifierAlias, outputPath, overwrite = false, ...client } = opts ?? {};
+	if (signatureKind !== 'certification' && signatureKind !== 'approval') throw invalid('signatureKind must be certification or approval');
+	if (outputPath !== undefined && (typeof outputPath !== 'string' || outputPath.length === 0)) throw invalid('outputPath must be a non-empty path');
+	if (typeof overwrite !== 'boolean') throw invalid('overwrite must be boolean');
+	if (outputPath === undefined && overwrite) throw invalid('overwrite requires outputPath');
+	return { signatureKind, signerAlias, ...(certifierAlias !== undefined ? { certifierAlias } : {}), ...(outputPath !== undefined ? { outputPath } : {}), ...(outputPath !== undefined ? { overwrite } : {}), client };
+}
+
+/** Sign a local PDF with an alias installed by the trusted worker bootstrap. */
+export function signPdf(pdfPath: string, signerAlias: string, opts?: SignatureSigningOptions): Buffer {
+	const { signatureKind, certifierAlias, outputPath, overwrite, client } = signingFields(signerAlias, opts);
+	const maxPath = jobSchema['x-yampdf-signing-limits'].pathBytes;
+	if (typeof pdfPath !== 'string' || pdfPath.length === 0 || Buffer.byteLength(pdfPath, 'utf8') > maxPath) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message: `inputs[0] must be a non-empty path no longer than ${maxPath} bytes` });
+	}
+	return callWorker([{
+		contractVersion: 0, operation: 'signPdf', inputs: [pdfPath], signatureKind, signerAlias,
+		...(certifierAlias !== undefined ? { certifierAlias } : {}), ...(outputPath !== undefined ? { outputPath, overwrite } : {}),
+	}], client, 1, '.')[0] as Buffer;
+}
+
+/** Sign in-memory PDF bytes; optional publication remains an atomic core save. */
+export function signPdfBytes(pdf: PdfBytes, signerAlias: string, opts?: SignatureSigningOptions): Buffer {
+	const { signatureKind, certifierAlias, outputPath, overwrite, client } = signingFields(signerAlias, opts);
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message });
+	const view = pdfByteView(pdf);
+	if (!view) throw invalid('bytesBase64 requires non-empty Buffer, Uint8Array or ArrayBuffer');
+	const maxBytes = jobSchema['x-yampdf-inline-pdf-limits'].decodedPdfBytes;
+	if (view.byteLength > maxBytes) throw invalid(`PDF exceeds decodedPdfBytes (${maxBytes})`);
+	return callWorker([{
+		contractVersion: 0, operation: 'signPdf', bytesBase64: Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('base64'),
+		signatureKind, signerAlias, ...(certifierAlias !== undefined ? { certifierAlias } : {}),
+		...(outputPath !== undefined ? { outputPath, overwrite } : {}),
+	}], client, 1, '.')[0] as Buffer;
+}
+
+function signatureRoots(roots: readonly string[] | undefined): string[] {
+	const limits = jobSchema['x-yampdf-signature-verification-limits'];
+	if (roots === undefined) return [];
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'verifySignatures', message });
+	if (!Array.isArray(roots) || roots.length > limits.trustAnchors) throw invalid(`trustedRootsPem exceeds the ${limits.trustAnchors}-anchor limit`);
+	let total = 0;
+	return roots.map((pem, i) => {
+		if (typeof pem !== 'string' || pem.length === 0) throw invalid(`trustedRootsPem[${i}] must be a non-empty PEM string`);
+		const bytes = Buffer.byteLength(pem, 'utf8');
+		if (bytes > limits.trustAnchorPemBytes) throw invalid(`trustedRootsPem[${i}] exceeds the ${limits.trustAnchorPemBytes}-byte limit`);
+		total += bytes;
+		if (total > limits.aggregateTrustAnchorPemBytes) throw invalid(`trustedRootsPem exceeds the ${limits.aggregateTrustAnchorPemBytes}-byte aggregate limit`);
+		return pem;
+	});
+}
+
+/** Verify PDF signatures using only explicitly supplied public trust anchors. */
+export function verifySignatures(pdfPath: string, opts?: SignatureVerificationOptions): VerifySignaturesResult {
+	const { trustedRootsPem, ...client } = opts ?? {};
+	const maxPath = jobSchema['x-yampdf-signature-verification-limits'].pathBytes;
+	if (typeof pdfPath !== 'string' || !pdfPath || Buffer.byteLength(pdfPath, 'utf8') > maxPath) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'verifySignatures', message: `inputs[0] must be a non-empty path no longer than ${maxPath} bytes` });
+	}
+	return callWorker([{ contractVersion: 0, operation: 'verifySignatures', inputs: [pdfPath], trustedRootsPem: signatureRoots(trustedRootsPem) }], client, 1, '.')[0] as VerifySignaturesResult;
+}
+
+/** Verify in-memory PDF bytes without staging them to disk. */
+export function verifySignaturesBytes(pdf: PdfBytes, opts?: SignatureVerificationOptions): VerifySignaturesResult {
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'verifySignatures', message });
+	const view = pdfByteView(pdf);
+	if (!view) throw invalid('bytesBase64 requires non-empty Buffer, Uint8Array or ArrayBuffer');
+	const maxBytes = jobSchema['x-yampdf-inline-pdf-limits'].decodedPdfBytes;
+	if (view.byteLength > maxBytes) throw invalid(`PDF exceeds the ${maxBytes}-byte signature verification limit`);
+	const { trustedRootsPem, ...client } = opts ?? {};
+	const roots = signatureRoots(trustedRootsPem);
+	return callWorker([{
+		contractVersion: 0,
+		operation: 'verifySignatures',
+		bytesBase64: Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('base64'),
+		trustedRootsPem: roots,
+	}], client)[0] as VerifySignaturesResult;
 }
 
 /** Impose PDF pages onto physical sheets; no implicit scaling, OVERFLOW explicit. */

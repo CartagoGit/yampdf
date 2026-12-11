@@ -74,6 +74,18 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 - review-state: delegated
 - follow-up: x-53ddc50b
 
+### S4 — Keep a first component changelog identical after preparation retries
+- **Status**: done
+- **DependsOn**: [S2, S3]
+- **Files**: `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
+- **Gate**: type
+- **Decisions**: Create or prepend a component release section with the same final line separators used when refreshing an untagged section. Keep published history and existing tag and version decisions.
+- acceptance:
+  - "The first version rendered into a header-only component changelog is byte-identical after refreshing the same version and body."
+  - "The exact v0.14.0 preparation run twice produces the same tracked patch, including the first Java 0.1.0 changelog."
+- review-state: delegated
+- follow-up: x-35173aa5
+
 ## acceptance
 
 - `bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions.
@@ -85,6 +97,8 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
 - `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases.
 - `bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/engine.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent.
 - `bun run validate` confirms versions, compatibility and publication records remain consistent.
+- The first version rendered into a header-only component changelog is byte-identical after refreshing the same version and body.
+- The exact v0.14.0 preparation run twice produces the same tracked patch, including the first Java 0.1.0 changelog.
 
 ## Ledger
 
