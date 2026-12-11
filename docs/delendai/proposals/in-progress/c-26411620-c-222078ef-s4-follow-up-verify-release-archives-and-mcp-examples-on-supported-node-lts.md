@@ -2,7 +2,7 @@
 id: c-26411620
 title: "c-222078ef S4 follow-up: Verify release archives and MCP examples on supported Node LTS"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
