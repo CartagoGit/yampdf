@@ -2,7 +2,7 @@
 id: x-e675c14d
 title: "Keep the static repeat test aligned with the composed preset editor"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ The integrated editor now derives each syntax overlay ID from its editor compone
 - global_gate: none
 
 ### S1 — Use rendered design coverage for generated repeat overlay IDs
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/repeat.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the static form wiring checks in repeat.spec and rely on the existing three-viewport live assertions for generated overlay nodes.
