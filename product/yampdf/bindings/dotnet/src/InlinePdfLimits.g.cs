@@ -8,4 +8,6 @@ internal static class InlinePdfLimits
     public const int MaxPdfBytes = 33554432;
     public const int MaxAggregateBytes = 134217728;
     public const int MaxRequestBytes = 201326592;
+    public const int FileMergeDeadlineMs = 600000;
+    public const int FileMergeTransportGraceMs = 5000;
 }

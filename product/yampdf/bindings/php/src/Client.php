@@ -95,7 +95,7 @@ final class Client
     }
 
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
-    public function call(array $jobs, ?int $expected = null): array
+    public function call(array $jobs, ?int $expected = null, ?string $workingDirectory = null): array
     {
         $input = implode("\n", array_map(
             static fn (array $j): string => json_encode($j, JSON_THROW_ON_ERROR),
@@ -117,7 +117,7 @@ final class Client
             $cmd,
             [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
             $pipes,
-            $this->workingDirectory,
+            $workingDirectory ?? $this->workingDirectory,
             $env,
         );
         if (!is_resource($proc)) {

@@ -22,7 +22,7 @@ public sealed class YamPdfClient
     private const int ResultLimit = 512 * 1024 * 1024;
     private const int ErrorLimit = 4096;
     private readonly string worker;
-    private readonly TimeSpan timeout;
+    private readonly TimeSpan? timeout;
 
     public YamPdfClient(string? workerPath = null, TimeSpan? timeout = null)
     {
@@ -31,8 +31,8 @@ public sealed class YamPdfClient
         worker = Path.GetFullPath(configured ?? Path.Combine(AppContext.BaseDirectory, executable));
         if (!File.Exists(worker))
             throw new YamPdfException("ENGINE_UNAVAILABLE", "worker", "native worker missing or not a regular file");
-        this.timeout = timeout ?? TimeSpan.FromMinutes(2);
-        if (this.timeout <= TimeSpan.Zero || this.timeout.TotalMilliseconds >= uint.MaxValue)
+        this.timeout = timeout;
+        if (timeout is { } duration && (duration <= TimeSpan.Zero || duration.TotalMilliseconds >= uint.MaxValue))
             throw new ArgumentOutOfRangeException(nameof(timeout));
     }
 
@@ -41,6 +41,33 @@ public sealed class YamPdfClient
 
     public Task<ReadOnlyMemory<byte>> MergeAsync(IReadOnlyList<string> paths, CancellationToken cancellationToken = default) =>
         ExecuteAsync("merge", "pdf", new JsonObject { ["inputs"] = JsonSerializer.SerializeToNode(paths) }, cancellationToken);
+
+    public async Task<string> MergeFilesAsync(
+        IReadOnlyList<string> paths,
+        string outputPath,
+        bool overwrite = false,
+        int deadlineMs = InlinePdfLimits.FileMergeDeadlineMs,
+        CancellationToken cancellationToken = default)
+    {
+        const string operation = "mergeFiles";
+        if (deadlineMs < 1 || deadlineMs > InlinePdfLimits.FileMergeDeadlineMs)
+            throw new YamPdfException("INVALID_INPUT", operation, "deadlineMs is outside the native file merge bounds");
+
+        var fields = new JsonObject
+        {
+            ["filePaths"] = JsonSerializer.SerializeToNode(paths),
+            ["outputPath"] = outputPath,
+            ["overwrite"] = overwrite,
+            ["deadlineMs"] = deadlineMs,
+        };
+        var transportTimeout = TimeSpan.FromMilliseconds(deadlineMs + InlinePdfLimits.FileMergeTransportGraceMs);
+        var payload = await ExecuteAsync(operation, "json", fields, cancellationToken, transportTimeout).ConfigureAwait(false);
+        using var result = ParseJson(payload, operation);
+        if (result.RootElement.ValueKind == JsonValueKind.Object && result.RootElement.TryGetProperty("path", out var path)
+            && path.ValueKind == JsonValueKind.String && path.GetString() is { Length: > 0 } published)
+            return published;
+        throw new YamPdfException("IO_ERROR", operation, "worker returned no published path");
+    }
 
     public Task<ReadOnlyMemory<byte>> MergeBytesAsync(IReadOnlyList<ReadOnlyMemory<byte>> inputs, CancellationToken cancellationToken = default)
     {
@@ -91,12 +118,12 @@ public sealed class YamPdfClient
         return ParseJson(payload, "save");
     }
 
-    private Task<ReadOnlyMemory<byte>> ExecuteAsync(string operation, string kind, JsonObject fields, CancellationToken cancellationToken)
+    private Task<ReadOnlyMemory<byte>> ExecuteAsync(string operation, string kind, JsonObject fields, CancellationToken cancellationToken, TimeSpan? operationTimeout = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         fields["operation"] = operation;
         fields["contractVersion"] = InlinePdfLimits.ContractVersion;
-        return ExecuteAsync(operation, kind, JsonSerializer.SerializeToUtf8Bytes(fields), cancellationToken);
+        return ExecuteAsync(operation, kind, JsonSerializer.SerializeToUtf8Bytes(fields), cancellationToken, operationTimeout);
     }
 
     private static int Base64Length(int bytes) => ((bytes + 2) / 3) * 4;
@@ -114,14 +141,14 @@ public sealed class YamPdfClient
         return buffer.WrittenMemory;
     }
 
-    private async Task<ReadOnlyMemory<byte>> ExecuteAsync(string operation, string kind, ReadOnlyMemory<byte> request, CancellationToken cancellationToken)
+    private async Task<ReadOnlyMemory<byte>> ExecuteAsync(string operation, string kind, ReadOnlyMemory<byte> request, CancellationToken cancellationToken, TimeSpan? operationTimeout = null)
     {
         cancellationToken.ThrowIfCancellationRequested();
         if (request.Length > InlinePdfLimits.MaxRequestBytes)
             throw new YamPdfException("INVALID_INPUT", operation, "worker request exceeds its byte limit");
 
         using var deadline = CancellationTokenSource.CreateLinkedTokenSource(cancellationToken);
-        deadline.CancelAfter(timeout);
+        deadline.CancelAfter(timeout ?? operationTimeout ?? TimeSpan.FromMinutes(2));
         using var process = new Process { StartInfo = new ProcessStartInfo(worker) {
             UseShellExecute = false, RedirectStandardInput = true, RedirectStandardOutput = true, RedirectStandardError = true,
         }};

@@ -2,9 +2,11 @@
 package yampdf
 
 const (
-	contractVersion = 0
-	maxInputs       = 64
-	maxPdfBytes     = 33554432
-	maxMergeBytes   = 134217728
-	maxRequestBytes = 201326592
+	contractVersion           = 0
+	maxInputs                 = 64
+	maxPdfBytes               = 33554432
+	maxMergeBytes             = 134217728
+	maxRequestBytes           = 201326592
+	fileMergeDeadlineMs       = 600000
+	fileMergeTransportGraceMs = 5000
 )

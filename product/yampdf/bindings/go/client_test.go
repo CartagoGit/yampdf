@@ -169,4 +169,35 @@ func TestActualWorkerByteAndPathParity(t *testing.T) {
 	if err := json.Unmarshal(info, &report); err != nil || report.Pages != 2 || len(report.Boxes) != 2 || report.Boxes[0].Width >= report.Boxes[1].Width {
 		t.Fatalf("ordered page metadata mismatch: %s, %v", info, err)
 	}
+	fileOutput := filepath.Join(dir, "file-merged.pdf")
+	published, err := client.MergeFiles(ctx, paths, fileOutput, FileMergeOptions{})
+	if err != nil || published != fileOutput {
+		t.Fatalf("invalid file publication: %s, %v", published, err)
+	}
+	firstInfo, err := client.Inspect(ctx, fileOutput)
+	if err != nil || !bytes.Equal(firstInfo, info) {
+		t.Fatalf("file and byte merge geometry differ: %s, %v", firstInfo, err)
+	}
+	first, err := os.ReadFile(fileOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	reverse := []string{paths[1], paths[0]}
+	_, err = client.MergeFiles(ctx, reverse, fileOutput, FileMergeOptions{})
+	requireCode(t, err, "IO_ERROR")
+	unchanged, err := os.ReadFile(fileOutput)
+	if err != nil || !bytes.Equal(unchanged, first) {
+		t.Fatalf("no-clobber changed the prior PDF: %v", err)
+	}
+	if _, err := client.MergeFiles(ctx, reverse, fileOutput, FileMergeOptions{Overwrite: true}); err != nil {
+		t.Fatal(err)
+	}
+	finalInfo, err := client.Inspect(ctx, fileOutput)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var reversed = report
+	if err := json.Unmarshal(finalInfo, &reversed); err != nil || reversed.Pages != 2 || len(reversed.Boxes) != 2 || reversed.Boxes[0].Width <= reversed.Boxes[1].Width {
+		t.Fatalf("explicit overwrite did not reverse page order: %s, %v", finalInfo, err)
+	}
 }

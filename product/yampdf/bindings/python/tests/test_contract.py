@@ -265,6 +265,24 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(caught.exception.code, "PDF_INVALID")
         self.assertIn("input 1", caught.exception.message)
 
+    def test_merge_files_publishes_ordered_pages_atomically(self):
+        paths = [str(Path(self.dir.name) / name) for name in ("first.pdf", "second.pdf")]
+        for path, size in zip(paths, ("A5", "A4")):
+            yampdf.save(yampdf.render({**LABEL, "size": size}, **OPTS), path)
+        boxes = [yampdf.inspect(path)["boxesMm"][0] for path in paths]
+        destination = Path(self.dir.name) / "merge-files.pdf"
+        self.assertEqual(yampdf.merge_files(paths, str(destination)), str(destination))
+        self.assertEqual(yampdf.inspect(str(destination))["boxesMm"], boxes)
+        previous = destination.read_bytes()
+        with self.assertRaises(yampdf.YamPdfError) as caught:
+            yampdf.merge_files(paths[::-1], str(destination))
+        self.assertEqual((caught.exception.code, caught.exception.operation), ("IO_ERROR", "mergeFiles"))
+        self.assertEqual(destination.read_bytes(), previous)
+        self.assertEqual(
+            yampdf.merge_files(paths[::-1], str(destination), overwrite=True), str(destination)
+        )
+        self.assertEqual(yampdf.inspect(str(destination))["boxesMm"], boxes[::-1])
+
     def test_merge_bytes_limits_are_checked_before_the_worker(self):
         source = bytes(32 * 1024 * 1024)
         cases = [
