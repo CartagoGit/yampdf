@@ -755,12 +755,20 @@ try {
 putenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER');
 
-// cleanup
-foreach (glob($dir . '/*') ?: [] as $entry) {
-    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
-    is_dir($entry) ? rmdir($entry) : null;
+// Delete only this run's test tree, with child entries before their parents.
+$entries = new \RecursiveIteratorIterator(
+    new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+    \RecursiveIteratorIterator::CHILD_FIRST
+);
+foreach ($entries as $entry) {
+    $path = $entry->getPathname();
+    if ($entry->isLink() || !$entry->isDir()) {
+        unlink($path);
+    } else {
+        rmdir($path);
+    }
 }
-rmdir($dir);
+check(rmdir($dir), 'contract scratch tree removed');
 
 require_once __DIR__ . '/signature-signing.php';
 

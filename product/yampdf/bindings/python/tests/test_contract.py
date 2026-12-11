@@ -182,6 +182,8 @@ class ContractTests(unittest.TestCase):
             # stays in the process table as a zombie.
             with contextlib.suppress(OSError):
                 child.wait(timeout=5)
+            if child.stdin is not None:
+                child.stdin.close()
             with contextlib.suppress(OSError):
                 os.unlink(fake)
 
