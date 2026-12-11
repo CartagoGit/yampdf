@@ -74,23 +74,27 @@
 .panel-heading h2 { font-size: 1rem; line-height: 1.2; }
 .editor-panel-head {
 	display: grid;
-	grid-template-columns: minmax(0, 1fr) auto;
-	grid-template-rows: var(--workbench-heading-row-height) var(--workbench-controls-row-height);
+	grid-template-columns: minmax(0, 1fr);
+	grid-template-rows: auto auto auto;
 	gap: var(--workbench-header-row-gap);
-	min-height: 108px;
+	min-height: 0;
 	align-content: start;
 	align-items: center;
-	flex-wrap: nowrap;
 
-	.editor-tabs { align-self: start; }
-
-	.panel-actions {
-		grid-column: 2;
-		grid-row: 1;
-		width: auto;
-		margin-left: 0;
+	&__heading { grid-column: 1; grid-row: 1; }
+	&__actions {
+		grid-column: 1;
+		grid-row: 2;
+		display: grid;
+		grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 36px;
+		align-items: center;
+		width: 100%;
+		min-width: 0;
+		justify-content: stretch;
+		gap: var(--space-2);
 	}
 }
+.editor-panel-head .editor-tabs { grid-column: 1; grid-row: 3; align-self: start; }
 .result-panel > .panel-head {
 	display: grid;
 	grid-template-columns: minmax(0, 1fr) auto;
@@ -111,6 +115,7 @@
 	flex-wrap: nowrap;
 	margin-left: var(--space-3);
 }
+.editor-panel-head .editor-panel-head__actions { margin-left: 0; }
 .panel-actions button { min-height: 32px; padding: 6px 10px; font-size: .74rem; }
 .panel-actions #render { width: 32px; min-width: 32px; padding: 0; }
 .panel-actions .mini { min-height: 32px; }
