@@ -77,6 +77,23 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 		}
 	}
 
+	function moveEntry(entryId: string, index: number, button: HTMLButtonElement): void {
+		const row = button.closest<HTMLLIElement>('.pdf-merge__row');
+		const restoreFocus = document.activeElement === button;
+		update(() => model.current.move(entryId, index));
+		if (!restoreFocus || !row) return;
+		queueMicrotask(() => {
+			if (!dialog.current?.open) return;
+			if (document.activeElement === button && !button.disabled) return;
+			if (document.activeElement !== document.body && document.activeElement !== button) return;
+			if (button.isConnected && !button.disabled) {
+				button.focus();
+				return;
+			}
+			row.querySelector<HTMLButtonElement>('.pdf-merge__row-actions button:not(:disabled)')?.focus();
+		});
+	}
+
 	return <>
 		<button ref={trigger} type="button" className="btn pdf-merge__trigger" aria-haspopup="dialog"
 			onClick={() => dialog.current?.showModal()}>{getText('mergePdfAction')}</button>
@@ -106,9 +123,9 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 						<span>{getText('pages')}: {entry.pageCount}</span></div>
 					<div className="pdf-merge__row-actions">
 						<button type="button" disabled={busy || index === 0} aria-label={`${getText('mergePdfUp')}: ${entry.name}`}
-							onClick={() => update(() => model.current.move(entry.id, index - 1))}>{getText('mergePdfUp')}</button>
+							onClick={(event) => moveEntry(entry.id, index - 1, event.currentTarget)}>{getText('mergePdfUp')}</button>
 						<button type="button" disabled={busy || index === snapshot.entries.length - 1} aria-label={`${getText('mergePdfDown')}: ${entry.name}`}
-							onClick={() => update(() => model.current.move(entry.id, index + 1))}>{getText('mergePdfDown')}</button>
+							onClick={(event) => moveEntry(entry.id, index + 1, event.currentTarget)}>{getText('mergePdfDown')}</button>
 						<button type="button" disabled={busy} aria-label={`${getText('mergePdfDuplicate')}: ${entry.name}`}
 							onClick={() => update(() => { model.current.duplicate(entry.id); })}>{getText('mergePdfDuplicate')}</button>
 						<button type="button" disabled={busy} aria-label={`${getText('mergePdfRemove')}: ${entry.name}`}
