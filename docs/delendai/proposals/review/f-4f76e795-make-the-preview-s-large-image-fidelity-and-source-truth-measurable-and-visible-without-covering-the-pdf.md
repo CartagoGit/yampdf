@@ -105,7 +105,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `d6a33346cca2`
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/domain/selected-style.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
