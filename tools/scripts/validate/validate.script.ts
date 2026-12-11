@@ -632,6 +632,12 @@ function checkInlinePdfContract(): void {
 			return;
 		}
 	}
+	const generatedLimits = join(root, 'tools/scripts/bindings/inline-pdf-limits.script.ts');
+	const result = spawnSync(process.execPath, [generatedLimits, '--check'], { cwd: root, encoding: 'utf8' });
+	if (result.status !== 0) {
+		fail('inline PDF contract', (result.stderr || result.error?.message || 'could not check generated adapter limits').trim());
+		return;
+	}
 	ok('inline PDF forms and transport limits are declared in the neutral job schema');
 }
 

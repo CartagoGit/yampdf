@@ -109,7 +109,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`
+- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`, `tools/scripts/validate/validate.script.ts`, `new:tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `new:product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`
 - **Gate**: e2e
 - **Decisions**: Add merge_bytes(inputs, options) for bytes and bytearray only; bytearray values are copied into immutable bytes before validation and base64 encoding. merge(paths) retains its signature and behavior. The binding applies the same count and byte ceilings as the worker before starting a subprocess, while the worker remains authoritative for base64 and PDF validity. Python reports YamPdfError with the same code, operation and indexed PDF diagnostic as the other bindings.
 - acceptance:

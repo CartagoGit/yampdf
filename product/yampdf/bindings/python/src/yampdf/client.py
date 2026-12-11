@@ -5,6 +5,11 @@ engine or an explicit engine_path. No downloads on import.
 """
 from __future__ import annotations
 
+from .inline_pdf_limits_constant import (
+    MAX_AGGREGATE_DECODED_BYTES,
+    MAX_DECODED_PDF_BYTES,
+    MAX_INPUTS,
+)
 from .version_constant import (
     ABI_VERSION,
     BINDING,
@@ -289,6 +294,36 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
 def merge(inputs: Sequence[str], *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     return _run([{"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}],
                 engine_path, timeout)[0]
+
+
+def merge_bytes(inputs: Sequence[Union[bytes, bytearray]], *,
+                engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    """Concatenate in-memory PDFs in input order without temporary PDF files."""
+    if not isinstance(inputs, Sequence) or isinstance(inputs, (bytes, bytearray, str)) or not inputs:
+        raise YamPdfError("INVALID_INPUT", "merge", "inputsBase64 must be a non-empty sequence")
+    if len(inputs) > MAX_INPUTS:
+        raise YamPdfError("INVALID_INPUT", "merge", f"inputsBase64[{MAX_INPUTS}] exceeds the input limit")
+
+    owned = []
+    decoded_bytes = 0
+    for index, value in enumerate(inputs):
+        field = f"inputsBase64[{index}]"
+        if index >= MAX_INPUTS:
+            raise YamPdfError("INVALID_INPUT", "merge", f"{field} exceeds the input limit")
+        if not isinstance(value, (bytes, bytearray)) or not value:
+            raise YamPdfError("INVALID_INPUT", "merge", f"{field} requires non-empty bytes or bytearray")
+        # A view pins mutable bytearray length until its immutable copy is made.
+        with memoryview(value) as view:
+            if view.nbytes > MAX_DECODED_PDF_BYTES:
+                raise YamPdfError("INVALID_INPUT", "merge", f"{field} exceeds decodedPdfBytes ({MAX_DECODED_PDF_BYTES})")
+            decoded_bytes += view.nbytes
+            if decoded_bytes > MAX_AGGREGATE_DECODED_BYTES:
+                raise YamPdfError("INVALID_INPUT", "merge", f"{field} exceeds aggregateDecodedBytes ({MAX_AGGREGATE_DECODED_BYTES})")
+            owned.append(value if type(value) is bytes else view.tobytes())
+
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "merge",
+           "inputsBase64": [base64.b64encode(value).decode("ascii") for value in owned]}
+    return _run([job], engine_path, timeout)[0]
 
 
 def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = None,
