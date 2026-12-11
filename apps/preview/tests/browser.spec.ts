@@ -4,6 +4,7 @@ import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
+import { NavigationOwnership, type OwnedNavigation } from './navigation-ownership.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -16,6 +17,8 @@ const OWN_BROWSER_PROFILES = new Set<string>();
 
 interface CdpReply {
 	id?: number;
+	method?: string;
+	params?: Record<string, unknown>;
 	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } }; targetId?: string };
 	error?: { message?: string };
 }
@@ -24,9 +27,23 @@ class CdpClient {
 	private nextId = 1;
 	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
 
-	constructor(readonly socket: WebSocket) {
+	readonly navigation: NavigationOwnership;
+	constructor(readonly socket: WebSocket, readonly targetId: string) {
+		this.navigation = new NavigationOwnership(targetId);
+		socket.addEventListener('close', () => {
+			this.navigation.detach(this.targetId);
+			this.rejectPending(new Error(`CDP target ${this.targetId} detached`));
+		});
+		socket.addEventListener('error', () => {
+			this.navigation.detach(this.targetId);
+			this.rejectPending(new Error(`CDP target ${this.targetId} socket failed`));
+		});
 		socket.addEventListener('message', (event) => {
 			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (message.method) {
+				this.navigation.observe(this.targetId, message.method, message.params ?? {});
+				if (message.method === 'Inspector.detached') this.rejectPending(new Error(`CDP target ${this.targetId} detached`));
+			}
 			if (!message.id) return;
 			const request = this.pending.get(message.id);
 			if (!request) return;
@@ -59,6 +76,44 @@ class CdpClient {
 	}
 
 	close(): void { this.socket.close(); }
+
+	private rejectPending(error: Error): void {
+		for (const [id, request] of this.pending) {
+			this.pending.delete(id);
+			clearTimeout(request.timer);
+			request.reject(error);
+		}
+	}
+
+	async trackNavigation(): Promise<void> {
+		await this.send('Page.enable');
+		await this.send('Page.setLifecycleEventsEnabled', { enabled: true });
+		const firstTree = await this.send('Page.getFrameTree') as { frameTree?: { frame?: { id?: string; loaderId?: string; url?: string; parentId?: string } } } | undefined;
+		const firstFrame = firstTree?.frameTree?.frame;
+		if (!firstFrame?.id || !firstFrame.loaderId) throw new Error('CDP did not report a stable owned page main frame');
+		const initialFrame = { ...firstFrame, id: firstFrame.id, loaderId: firstFrame.loaderId };
+		if (!this.navigation.seed(initialFrame)) throw new Error('CDP did not report a stable owned page main frame');
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const snapshot = this.navigation.snapshot();
+			if (!snapshot) throw new Error(`CDP target ${this.targetId} detached during navigation setup`);
+			const probe = await this.evaluate('({ ready: document.readyState === "complete", url: location.href })') as { ready?: boolean; url?: string } | undefined;
+			const tree = await this.send('Page.getFrameTree') as { frameTree?: { frame?: { id?: string; loaderId?: string; url?: string; parentId?: string } } } | undefined;
+			const frame = tree?.frameTree?.frame;
+			if (!frame?.id || !frame.loaderId) throw new Error('CDP lost the owned page main frame');
+			const stableFrame = { ...frame, id: frame.id, loaderId: frame.loaderId };
+			if (frame.id !== snapshot.frameId || frame.loaderId !== snapshot.loaderId || !this.navigation.isCurrent(snapshot)) {
+				if (!this.navigation.rebase(stableFrame)) throw new Error(`CDP target ${this.targetId} lost its main frame`);
+				continue;
+			}
+			const expectedUrl = snapshot.url.split('#', 1)[0];
+			const evaluatedUrl = typeof probe?.url === 'string' ? probe.url.split('#', 1)[0] : '';
+			if (probe?.ready === true && (expectedUrl === '' || evaluatedUrl === expectedUrl)) {
+				this.navigation.confirmCurrentDocumentReady(snapshot);
+			}
+			return;
+		}
+		throw new Error(`CDP target ${this.targetId} kept navigating during ownership setup`);
+	}
 }
 
 interface BrowserHarness {
@@ -66,6 +121,77 @@ interface BrowserHarness {
 	pages: readonly CdpClient[];
 	close(): Promise<void>;
 }
+
+async function waitForNextOwnedNavigation(client: CdpClient, previous: OwnedNavigation, timeout = 30_000): Promise<OwnedNavigation> {
+	return waitFor(async () => {
+		const current = client.navigation.snapshot();
+		return current && current.generation > previous.generation && client.navigation.isReady(current) ? current : null;
+	}, timeout, () => {
+		if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isAttached) throw new Error(`Owned CDP target ${client.targetId} detached during navigation`);
+	});
+}
+
+async function evaluateAtOwnedNavigation(client: CdpClient, navigation: OwnedNavigation, expression: string, timeout = 30_000): Promise<unknown> {
+	return waitFor(async () => {
+		if (!client.navigation.isReady(navigation)) return null;
+		const value = await client.evaluate(expression);
+		return client.navigation.isReady(navigation) && value !== null && value !== false ? value : null;
+	}, timeout, () => {
+		if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isAttached) throw new Error(`Owned CDP target ${client.targetId} detached while evaluating navigation`);
+	});
+}
+
+test('navigation ownership rejects stale loaders, other targets, and detached readiness', () => {
+	const navigation = new NavigationOwnership('target-a');
+	expect(navigation.seed({ id: 'main-frame', loaderId: 'loader-1', url: 'http://preview.test/' })).toBe(true);
+	const first = navigation.snapshot()!;
+	expect(navigation.markCurrentDocumentReady(first)).toBe(true);
+	expect(navigation.isReady(first)).toBe(true);
+	navigation.observe('target-a', 'Page.frameStartedLoading', { frameId: 'main-frame' });
+	const staleLoaderRejected = !navigation.observe('target-a', 'Page.lifecycleEvent', { name: 'load', frameId: 'main-frame', loaderId: 'loader-1' });
+	navigation.observe('other-target', 'Page.frameNavigated', { frame: { id: 'main-frame', loaderId: 'loader-2', url: 'http://preview.test/next' } });
+	navigation.observe('target-a', 'Page.frameNavigated', { frame: { id: 'main-frame', loaderId: 'loader-2', url: 'http://preview.test/next' } });
+	const second = navigation.snapshot()!;
+	const oldCompletionRejected = !navigation.observe('target-a', 'Page.lifecycleEvent', { name: 'load', frameId: 'main-frame', loaderId: 'loader-1' });
+	navigation.observe('target-a', 'Page.lifecycleEvent', { name: 'load', frameId: 'main-frame', loaderId: 'loader-2' });
+	const newCompletionAccepted = navigation.isReady(second) && !navigation.isCurrent(first);
+	navigation.detach('target-a');
+	const detachedRejected = !navigation.isReady(second);
+	expect({ staleLoaderRejected, oldCompletionRejected, newCompletionAccepted, detachedRejected }).toEqual({
+		staleLoaderRejected: true,
+		oldCompletionRejected: true,
+		newCompletionAccepted: true,
+		detachedRejected: true,
+	});
+});
+
+test('bootstrap readiness buffers pre-seed loading and detach events fail closed', () => {
+	const navigation = new NavigationOwnership('target-bootstrap');
+	const startedBeforeSeed = navigation.observe('target-bootstrap', 'Page.frameStartedLoading', { frameId: 'main-frame' });
+	expect(startedBeforeSeed).toBe(true);
+	expect(navigation.seed({ id: 'main-frame', loaderId: 'loader-old', url: 'http://preview.test/' })).toBe(true);
+	const old = navigation.snapshot()!;
+	expect(navigation.isAwaitingLoader).toBe(true);
+	expect(navigation.markCurrentDocumentReady(old)).toBe(false);
+	expect(navigation.isReady(old)).toBe(false);
+	expect(navigation.confirmCurrentDocumentReady(old)).toBe(true);
+	expect(navigation.isReady(old)).toBe(true);
+	expect(navigation.isAwaitingLoader).toBe(false);
+	navigation.observe('target-bootstrap', 'Page.frameStartedLoading', { frameId: 'main-frame' });
+
+	navigation.observe('target-bootstrap', 'Page.frameNavigated', {
+		frame: { id: 'main-frame', loaderId: 'loader-new', url: 'http://preview.test/next' },
+	});
+	const current = navigation.snapshot()!;
+	navigation.observe('target-bootstrap', 'Page.lifecycleEvent', {
+		name: 'load', frameId: 'main-frame', loaderId: 'loader-new',
+	});
+	expect(navigation.isReady(current)).toBe(true);
+	navigation.observe('target-bootstrap', 'Inspector.detached', { reason: 'target_closed' });
+	expect(navigation.isAttached).toBe(false);
+	expect(navigation.snapshot()).toBeNull();
+	expect(navigation.isReady(current)).toBe(false);
+});
 
 async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, verify?: () => void): Promise<T> {
 	const deadline = Date.now() + timeout;
@@ -87,9 +213,15 @@ async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, verif
 async function evaluateEventually(client: CdpClient, expression: string, timeout = 30_000): Promise<unknown> {
 	try {
 		return await waitFor(async () => {
+			const navigation = client.navigation.snapshot();
+			if (!navigation || !client.navigation.isReady(navigation)) return null;
 			const value = await client.evaluate(expression);
-			return value === null || value === false ? null : value;
-		}, timeout);
+			return client.navigation.isReady(navigation) && value !== null && value !== false ? value : null;
+		}, timeout, () => {
+			if (client.socket.readyState !== WebSocket.OPEN || !client.navigation.isAttached) {
+				throw new Error(`Owned CDP target ${client.targetId} detached while evaluating`);
+			}
+		});
 	} catch (error) {
 		throw new Error(`Browser expression failed (${expression.slice(0, 80)}): ${String(error)}`);
 	}
@@ -139,7 +271,7 @@ async function openBrowser(
 		}, startupTimeoutMs, running);
 		if (pages > 1) {
 			const browserSocket = await waitFor(() => findDevToolsBrowser(profile), startupTimeoutMs, running);
-			browserClient = new CdpClient(new WebSocket(browserSocket));
+			browserClient = new CdpClient(new WebSocket(browserSocket), 'browser');
 			await waitFor(async () => browserClient!.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
 			for (let index = 1; index < pages; index++) {
 				const created = await browserClient.send('Target.createTarget', { url });
@@ -150,12 +282,18 @@ async function openBrowser(
 				return found.length >= pages ? found : null;
 			}, startupTimeoutMs, running);
 		}
-		for (const target of targets.slice(0, pages)) clients.push(new CdpClient(new WebSocket(target.webSocketDebuggerUrl)));
+		for (const target of targets.slice(0, pages)) clients.push(new CdpClient(new WebSocket(target.webSocketDebuggerUrl), target.id));
 		await Promise.all(clients.map(async (client) => waitFor(
 			async () => client.socket.readyState === WebSocket.OPEN ? true : null,
 			10_000,
-			running,
+			() => {
+				running();
+				if (!client.navigation.isAttached || client.socket.readyState === WebSocket.CLOSED) {
+					throw new Error(`Owned CDP target ${client.targetId} detached before the socket opened`);
+				}
+			},
 		)));
+		await Promise.all(clients.map((client) => client.trackNavigation()));
 		await Promise.all(clients.map((client) => evaluateEventually(client, `location.href.startsWith(${JSON.stringify(expectedPageUrl)})`, startupTimeoutMs)));
 		return { client: clients[0]!, pages: clients, close };
 	} catch (error) {
@@ -359,7 +497,8 @@ const INITIAL_SCENARIO = `
   const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
   const primaryLast = byId('editorTabData').getBoundingClientRect();
   const secondaryFirst = byId('editorTabTemplates').getBoundingClientRect();
-  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20;
+  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20
+    || (secondaryFirst.top - primaryLast.top >= 20 && secondaryFirst.top >= primaryLast.bottom - 1);
   window.__s11Step = 'studio-templates';
   click('editorTabTemplates');
   await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 18, 5000);
@@ -1156,6 +1295,7 @@ test('zoom during final verification preserves the verified publication', async 
 		browser = await openBrowser(server.url, 1440, 900);
 		const result = await evaluateEventually(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
+			window.__s3ViewerCacheStep = 'ready';
 			${SEMANTIC_PUBLICATION_HELPERS}
 			const wait = async (predicate) => {
 				const deadline = Date.now() + 20000;
@@ -1542,8 +1682,12 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			});
 			expect(Number(result.pages)).toBeGreaterThan(0);
 			const revision = Number(result.revision);
-			await browser.client.evaluate(`window.__s11ReloadMarker = 'before-full-reload'; location.reload(); true`);
-			const reloadState = await evaluateEventually(browser.client, `(async () => {
+			const beforeReload = browser.client.navigation.snapshot();
+			if (!beforeReload) throw new Error('Owned page navigation was not initialized');
+			await browser.client.evaluate(`window.__s11ReloadMarker = 'before-full-reload'`);
+			await browser.client.send('Page.reload');
+			const reloaded = await waitForNextOwnedNavigation(browser.client, beforeReload);
+			const reloadState = await evaluateAtOwnedNavigation(browser.client, reloaded, `(async () => {
 				if (window.__s11ReloadMarker !== undefined || document.readyState !== 'complete') return null;
 				${SEMANTIC_PUBLICATION_HELPERS}
 				const session = await semanticPublication('recipe', false);
@@ -1556,14 +1700,17 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			})()`, 30_000) as { revision: number; nonBlank: boolean; hasPdf: boolean };
 			expect(reloadState).toEqual({ revision, nonBlank: true, hasPdf: true });
 			await browser.client.evaluate(`window.__s11HotReloadMarker = 'before-hot-reload'; const input = document.getElementById('html'); input.value += '\\n<!-- hot reload draft retained -->'; input.dispatchEvent(new Event('input', { bubbles: true }));`);
+			const beforeHotReload = browser.client.navigation.snapshot();
+			if (!beforeHotReload) throw new Error('Owned page navigation was not initialized');
 			utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
-			await evaluateEventually(browser.client, `(async () => {
+			const hotReloaded = await waitForNextOwnedNavigation(browser.client, beforeHotReload);
+			await evaluateAtOwnedNavigation(browser.client, hotReloaded, `(async () => {
 				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
 					|| !document.getElementById('html').value.includes('hot reload draft retained')) return null;
 				${SEMANTIC_PUBLICATION_HELPERS}
 				return await semanticPublication('recipe', false) ? true : null;
 			})()`, 30_000);
-			const hotReloadState = await browser.client.evaluate(`(async () => {
+			const hotReloadState = await evaluateAtOwnedNavigation(browser.client, hotReloaded, `(async () => {
 				const session = await fetch('/api/session').then((response) => response.json());
 				const canvas = document.querySelector('#pages canvas');
 				const pixels = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
@@ -1669,6 +1816,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 				throw new Error('Stale publication browser condition timed out');
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			window.__s3ViewerCacheStep = 'select-report';
 			const browserFetch = window.fetch.bind(window);
 			let stagedRenders = 0;
 			let releaseOlder;
@@ -1735,6 +1883,110 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 		server.stop();
 	}
 }, 120_000);
+
+test('a late unhashed draft cannot evict a newer verified publication from the PDF cache', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 60000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Viewer cache cancellation condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => semanticPublication('report'));
+			window.__s3ViewerCacheStep = 'report-ready';
+			const beforePublication = byId('pages').dataset.renderedPublicationId;
+			byId('editorDataPanel').hidden = false;
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatEnabled').checked = true;
+			byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatData').value = '[{"label":"late-draft"}]';
+			byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>' + item.label + '</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('sdkLang').value = 'ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			window.__s3ViewerCacheStep = 'projection-ready';
+			const nativeDigest = crypto.subtle.digest.bind(crypto.subtle);
+			let held = false;
+			let releaseHeldDigest;
+			Object.defineProperty(crypto.subtle, 'digest', {
+				configurable: true,
+				value: async (algorithm, data) => {
+					const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+					if (!held && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70) {
+						held = true;
+						window.__s3DraftDigestHeld = true;
+						await new Promise((resolve) => { releaseHeldDigest = resolve; });
+					}
+					return nativeDigest(algorithm, data);
+				},
+			});
+			const consent = byId('projectionConsent');
+			consent.checked = true;
+			consent.dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('projectionValidation').classList.contains('valid'));
+			window.__s3ViewerCacheStep = 'projection-valid';
+			byId('runProjection').click();
+			await wait(() => window.__s3DraftDigestHeld === true);
+			window.__s3ViewerCacheStep = 'draft-held';
+			byId('livePreview').checked = true;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const latest = await wait(async () => {
+				const session = await semanticPublication('recipe');
+				return session && session.generation.publicationId !== beforePublication ? session : null;
+			});
+			window.__s3ViewerCacheStep = 'new-publication-painted';
+			const canvas = document.querySelector('#pages canvas');
+			const canvasHash = async (element) => [...new Uint8Array(await nativeDigest('SHA-256', element.getContext('2d').getImageData(0, 0, element.width, element.height).data))]
+				.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+			const before = {
+				publicationId: latest.generation.publicationId,
+				viewerPublicationId: byId('pages').dataset.renderedPublicationId,
+				canvasHash: await canvasHash(canvas),
+			};
+			releaseHeldDigest();
+			window.__s3ViewerCacheStep = 'old-digest-released';
+			await new Promise((resolve) => setTimeout(resolve, 250));
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterCanvas = document.querySelector('#pages canvas');
+			const after = {
+				viewerPublicationId: byId('pages').dataset.renderedPublicationId,
+				canvasHash: await canvasHash(afterCanvas),
+			};
+			return {
+				draftDigestWasHeld: held,
+				latestPublicationWasPainted: before.viewerPublicationId === before.publicationId,
+				latestPublicationStayedCurrent: after.viewerPublicationId === before.publicationId,
+				latestCanvasStayedPainted: after.canvasHash === before.canvasHash,
+			};
+		})()`, 120_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			draftDigestWasHeld: true,
+			latestPublicationWasPainted: true,
+			latestPublicationStayedCurrent: true,
+			latestCanvasStayedPainted: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 180_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership`, async () => {
@@ -2178,8 +2430,11 @@ test('Less compiler diagnostics preserve the committed publication and Summary',
 			diagnosticHasNoRawPathOrData: true,
 			finalAndSummaryUnchanged: true,
 		});
+		const beforeLessReload = browser.client.navigation.snapshot();
+		if (!beforeLessReload) throw new Error('Owned page navigation was not initialized before Less reload');
 		await browser.client.send('Page.reload');
-		const restored = await evaluateEventually(browser.client, `(async () => {
+		const lessReloaded = await waitForNextOwnedNavigation(browser.client, beforeLessReload);
+		const restored = await evaluateAtOwnedNavigation(browser.client, lessReloaded, `(async () => {
 			const deadline = Date.now() + 30000;
 			while (Date.now() < deadline) {
 				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
@@ -2391,8 +2646,11 @@ test('final image evidence follows the committed render, survives reload, and fi
 			scssCompileStatus: true,
 			failedEditKeptPreviousEvidenceAndSession: true,
 		});
+		const beforeEvidenceReload = browser.client.navigation.snapshot();
+		if (!beforeEvidenceReload) throw new Error('Owned page navigation was not initialized before evidence reload');
 		await browser.client.send('Page.reload');
-		const restored = await evaluateEventually(browser.client, `(async () => {
+		const evidenceReloaded = await waitForNextOwnedNavigation(browser.client, beforeEvidenceReload);
+		const restored = await evaluateAtOwnedNavigation(browser.client, evidenceReloaded, `(async () => {
 			const deadline = Date.now() + 30000;
 			while (Date.now() < deadline) {
 				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());

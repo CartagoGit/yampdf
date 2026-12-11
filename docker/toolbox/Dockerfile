@@ -3,8 +3,8 @@
 # a second image and never install invasively on the host.
 #
 # Base: Debian bookworm slim (glibc, matches the Linux x64 spike target).
-# Pinned by digest-worthy tags; bump deliberately and record in S0-RESULTS.
-FROM debian:bookworm-slim
+# Dependabot proposes updates to the pinned base image digest.
+FROM debian:bookworm-slim@sha256:e67eeead736ff7bbe258ef088bff683635c561b1fcfefad0806c1df4ab49ce0e
 
 ENV DEBIAN_FRONTEND=noninteractive \
     LANG=C.UTF-8
@@ -32,11 +32,11 @@ RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 
     && rm /tmp/sass.tar.gz
 
 # Node 22 LTS (prototype runner inside the toolbox; host bun/node also exist).
-ARG NODE_VERSION=22.13.0
+ARG NODE_VERSION=22.24.0
 RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 \
       "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-x64.tar.xz" \
       -o /tmp/node.tar.xz \
-    && echo '3ff0d57063c33313d73d0bdcebc4c778ad6be948234584694a042c6fe57164f6  /tmp/node.tar.xz' | sha256sum --check - \
+    && echo 'd97f6cf3dcda8aac8401ffc168b0e6b6debb387a10816752e40e4bc88de33fa2  /tmp/node.tar.xz' | sha256sum --check - \
     && tar -xJf /tmp/node.tar.xz -C /opt \
     && ln -s /opt/node-v${NODE_VERSION}-linux-x64/bin/node /usr/local/bin/node \
     && ln -s /opt/node-v${NODE_VERSION}-linux-x64/bin/npm /usr/local/bin/npm \
@@ -54,8 +54,15 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 # pypdf — pure-Python PDF imposition for compose (S4). Pinned; installed into
 # the system interpreter (bookworm PEP 668) inside the ONE image, never on host.
-ARG PYPDF_VERSION=5.1.0
-RUN pip3 install --no-cache-dir --break-system-packages "pypdf==${PYPDF_VERSION}"
+ARG PYPDF_VERSION=7.3.1
+ARG PYPDF_WHEEL_URL=https://files.pythonhosted.org/packages/0c/27/855f823c6d03844599493065fe6128070150f623bd009eb1cb6c5aa9f7b3/pypdf-7.3.1-py3-none-any.whl
+ARG PYPDF_WHEEL_SHA256=2068a8b29c28e498eb1c1fe531c53ef8f9be323252cb42fb9b3d1d3190ea91c3
+RUN curl -fsSL --retry 4 --retry-max-time 90 --connect-timeout 15 --max-time 45 \
+      "${PYPDF_WHEEL_URL}" -o /tmp/pypdf-${PYPDF_VERSION}-py3-none-any.whl \
+    && printf '%s  %s\n' "${PYPDF_WHEEL_SHA256}" "/tmp/pypdf-${PYPDF_VERSION}-py3-none-any.whl" | sha256sum --check - \
+    && pip3 install --no-cache-dir --break-system-packages /tmp/pypdf-${PYPDF_VERSION}-py3-none-any.whl \
+    && python3 -c "import importlib.metadata; assert importlib.metadata.version('pypdf') == '${PYPDF_VERSION}'" \
+    && rm /tmp/pypdf-${PYPDF_VERSION}-py3-none-any.whl
 
 # Staging toolchains for the Go and .NET worker SDK offline consumers.
 # Runtime versions and checksums are from the upstream Linux x64 distributions.
@@ -100,11 +107,13 @@ ENV JAVA_HOME=/opt/java
 
 # Jackson Core supplies bounded streaming JSON without databind or transitive
 # runtime dependencies. The source SDK and offline smoke use this exact JAR.
+# Use the published Maven Central mirror for hosted CI shared egress.
+# The pinned SHA-256 remains the artifact identity check.
 ARG JACKSON_CORE_VERSION
 ARG JACKSON_CORE_SHA256
 RUN mkdir -p /opt/yampdf/java \
     && curl -fsSL --retry 4 --connect-timeout 15 --max-time 60 \
-      "https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
+      "https://maven-central.storage-download.googleapis.com/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
       -o /opt/yampdf/java/jackson-core.jar \
     && printf '%s  /opt/yampdf/java/jackson-core.jar\n' "${JACKSON_CORE_SHA256}" | sha256sum --check - \
     && mkdir -p /opt/yampdf/java/licenses/jackson-core \

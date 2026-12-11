@@ -58,9 +58,11 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 - **Linux x64 glibc**: built and smoke-tested on this machine (WSL2 Debian
   bookworm family). The native binaries target the build host's platform.
-- **macOS ARM64 / Windows x64**: DEFERRED — no native runners available here.
-  Docker/Linux builds do not prove macOS/Windows (integrations doc). No
-  support claimed until native installation tests pass (S8 gate).
+- **Linux ARM64 glibc / macOS ARM64 / Windows x64**: GitHub's native runners
+  compile and exercise offline merge, save, inspect, split and compose from
+  source. The [support matrix](planning/support-matrix.json) links the exact
+  job results. Archive installation, Chromium rendering, Sass, signing and
+  Preview retain separate verification requirements.
 
 ## Layout resolution
 
@@ -73,6 +75,18 @@ Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
 The worker resolves the packaged Sass runtime beside its executable when
 called from an external project. Direct native clients can point
 `YAMPDF_HOME` at the extracted SDK.
+
+## Release notes
+
+A promotion to `main` creates annotated project and component tags and their
+linked GitHub Releases. Notes use the changelog sections from the tagged Git
+revision. For historical tags without a component entry, the generator can
+use the exact component history and link the associated project changelog.
+
+`bun run release reconcile --json` previews the work for tags already on
+origin. `bun run release reconcile --apply` creates missing GitHub Releases
+and fills empty notes while preserving existing tag objects and written notes.
+The GitHub Release entries publish metadata only.
 
 ## Registry publication
 

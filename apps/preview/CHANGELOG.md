@@ -4,6 +4,29 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.3.0 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.8.0.
+
+### Changed
+
+- Revalidate exact built client assets on reload
+
+### Fixed
+
+- Separate the editor heading, controls, and tabs
+- Preserve ownership across concurrent PDF loads
+- Keep mobile editor controls and tabs readable
+- Distinguish starting template, library and authoring fields
+- Verify nested evidence and exact publication references
+- Cancel owned merge execution and guard publication
+- Contain callback rendering and verify staged engine files
+- Bound retained superseded stage metadata
+- Give menu and recipe templates relevant photography
+- Cancel and reap owned draft render processes
+- Bind callback image evidence to published PDFs
+
 ## 0.2.2 - 2026-12-11
 
 ### Compatibility

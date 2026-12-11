@@ -10,6 +10,18 @@ function headings(source: string): Heading[] {
 	}));
 }
 
+/** Read the body of one exact changelog section using the shared heading parser. */
+export function readReleaseSectionBody(source: string, matchHeading: (heading: string) => boolean): string | null {
+	const sections = headings(source);
+	const index = sections.findIndex(({ text }) => matchHeading(text));
+	if (index < 0) return null;
+	const section = sections[index]!;
+	const next = sections[index + 1];
+	const start = section.index + section.text.length;
+	const end = next?.index ?? source.length;
+	return source.slice(start, end).replace(/^\r?\n/u, '').trim();
+}
+
 export function formatReleaseSection(heading: string, body: string, lineBreak = '\n'): string {
 	const content = body.trim().replace(/\r?\n/gu, lineBreak);
 	return content ? `${heading}${lineBreak}${lineBreak}${content}${lineBreak}` : `${heading}${lineBreak}`;

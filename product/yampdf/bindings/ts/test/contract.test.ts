@@ -169,6 +169,33 @@ describe('TS binding: contract operations over the worker', () => {
 		expect(yampdf.inspect(p1, opts).pages).toBe(1);
 		expect(yampdf.inspect(p2, opts).pages).toBe(2);
 	}, 60000);
+	test('arrangePages shares ordered geometry, rotation and typed native errors', () => {
+		const source = yampdf.renderBatch([
+			{ html: '<main>A</main>', size: ['100mm', '60mm'], styles: [{ type: 'css', content: '@page{size:100mm 60mm;margin:0}' }] },
+			{ html: '<main>B</main>', size: ['70mm', '120mm'], styles: [{ type: 'css', content: '@page{size:70mm 120mm;margin:0}' }] },
+			{ html: '<main>C</main>', size: ['150mm', '80mm'], styles: [{ type: 'css', content: '@page{size:150mm 80mm;margin:0}' }] },
+		], opts);
+		const sourcePath = join(dir, 'arrange-source.pdf');
+		const outputPath = join(dir, 'arrange-output.pdf');
+		writeFileSync(sourcePath, source);
+		const plan: yampdf.PageSelection[] = [
+			{ sourceIndex: 0, from: 1, to: 3, parity: 'odd', reverse: true, rotation: 90 },
+			{ sourceIndex: 1, from: 1 },
+		];
+		const bytes = yampdf.arrangePages([sourcePath, labelPath], plan, { ...opts, discardTaggedStructure: true });
+		yampdf.save(bytes, outputPath);
+		expect(yampdf.inspect(outputPath, opts).boxesMm).toEqual([
+			{ w: expect.closeTo(80, 0), h: expect.closeTo(150, 0) },
+			{ w: expect.closeTo(60, 0), h: expect.closeTo(100, 0) },
+			{ w: expect.closeTo(100, 0), h: expect.closeTo(50, 0) },
+		]);
+		try {
+			yampdf.arrangePages([sourcePath], [{ sourceIndex: 0, from: 99 }], opts);
+			throw new Error('invalid page range was accepted');
+		} catch (error) {
+			expect((error as yampdf.YamPdfBindingError).diagnostic).toMatchObject({ code: 'INVALID_INPUT', operation: 'arrangePages' });
+		}
+	}, 60000);
 	test('relative PDF and render paths use the caller working directory', async () => {
 		const consumer = mkdtempSync(join(dir, 'relative-path-consumer-'));
 		copyFileSync(labelPath, join(consumer, 'input.pdf'));

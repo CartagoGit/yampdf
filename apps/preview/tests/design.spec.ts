@@ -3,7 +3,7 @@
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -13,6 +13,7 @@ import { profileIcon } from '../src/client/icons.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
+import type { OwnedNavigation } from './navigation-ownership.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -106,10 +107,11 @@ async function freshBrowserEvaluate(expression: string): Promise<unknown> {
 	}
 }
 
-async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000, verify?: () => void): Promise<T> {
 	const deadline = Date.now() + timeoutMs;
 	let last: unknown;
 	while (Date.now() < deadline) {
+		verify?.();
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -117,6 +119,34 @@ async function waitFor<T>(read: () => Promise<T | null>, timeoutMs = 15000): Pro
 		await new Promise((resolve) => setTimeout(resolve, 25));
 	}
 	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+async function waitForOwnedNavigation(client: OwnedPreviewBrowser['client'], previous: OwnedNavigation) {
+	return waitFor(async () => {
+		const current = client.navigation.snapshot();
+		return current && current.generation > previous.generation && client.navigation.isReady(current) ? current : null;
+	}, 30_000, () => {
+		if (!client.navigation.isAttached || client.socket.readyState !== WebSocket.OPEN) {
+			throw new Error(`Owned CDP target ${client.targetId} detached during navigation`);
+		}
+	});
+}
+
+async function evaluateAtOwnedNavigation(
+	client: OwnedPreviewBrowser['client'],
+	navigation: OwnedNavigation,
+	expression: string,
+	timeoutMs = 30_000,
+): Promise<unknown> {
+	return waitFor(async () => {
+		if (!client.navigation.isReady(navigation)) return null;
+		const value = await client.evaluate(expression, timeoutMs);
+		return client.navigation.isReady(navigation) && value !== null && value !== false ? value : null;
+	}, timeoutMs, () => {
+		if (!client.navigation.isAttached || client.socket.readyState !== WebSocket.OPEN) {
+			throw new Error(`Owned CDP target ${client.targetId} detached while evaluating navigation`);
+		}
+	});
 }
 
 beforeAll(async () => {
@@ -181,7 +211,7 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
 	});
 	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
-		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
+		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*grid-template-rows:\s*auto auto auto/s);
 		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*108px[^}]*height:\s*108px/s);
 		expect(css).toContain('--workbench-heading-row-height: 32px');
 		expect(css).toContain('--workbench-controls-row-height: 48px');
@@ -631,12 +661,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const resultPanelRect = document.querySelector('.result-panel').getBoundingClientRect();
 		const workbenchIsStacked = editorPanelRect.bottom <= resultPanelRect.top + 0.5;
 		const headerTitleAligned = headerTitleDelta < 1;
-		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
+		const editorControlsRect = document.querySelector('.editor-header-actions').getBoundingClientRect();
+		const viewerBarDelta = Math.abs(editorControlsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
 		const workbenchHeaderGeometry = {
 			headerTitleDelta,
 			viewerBarDelta,
-			editorTabsTop: editorTabsRect.top,
+			editorControlsTop: editorControlsRect.top,
 			viewerBarTop: viewerBarRect.top,
 			editorHeaderHeight,
 			resultHeaderHeight,
@@ -1712,7 +1743,196 @@ test('projection trust and one-run consent stay reachable across themes and view
 	}
 }, 90_000);
 
+test('owned page reload and stylesheet reload stay attached at desktop and mobile sizes', async () => {
+	const stylePath = join(HERE, '../src/client/styles/style.scss');
+	const originalStyle = statSync(stylePath);
+	try {
+		for (const [width, height] of [[1280, 640], [390, 844]] as const) {
+			let ownedBrowser: OwnedPreviewBrowser | null = null;
+			try {
+				ownedBrowser = await openOwnedPreviewBrowser({
+					root: ROOT,
+					enginePath: ENGINE,
+					url: browserServer!.url,
+					profilePrefix: 'design-owned-navigation-',
+					width,
+					height,
+					defaultEvaluateTimeoutMs: 15_000,
+					evaluateTimeoutMessage: (_expression, timeoutMs) => `CDP evaluation timed out after ${timeoutMs} ms`,
+					readyExpression: "document.readyState === 'complete' && Boolean(document.getElementById('saveExample'))",
+					startupStderr: 'ignore',
+					startupError: (error, browserWidth, browserHeight) => `Preview browser startup failed for ${browserWidth}×${browserHeight}: ${error}`,
+				});
+				const beforeReload = ownedBrowser.client.navigation.snapshot();
+				if (!beforeReload) throw new Error('Owned page navigation was not initialized');
+				await ownedBrowser.client.send('Page.reload');
+				const reloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeReload);
+				const afterReload = await evaluateAtOwnedNavigation(ownedBrowser.client, reloaded, `(() => {
+					const controls = ['saveExample', 'render', 'operationType'].map((id) => document.getElementById(id));
+					return { ready: document.readyState === 'complete', controlsVisible: controls.every((node) => node && !node.hidden),
+						viewport: [innerWidth, innerHeight] };
+				})()`);
+				expect(ownedBrowser.client.navigation.isReady(reloaded)).toBe(true);
+				expect(afterReload).toMatchObject({ ready: true, controlsVisible: true, viewport: [width, height] });
+
+				const beforeStyleReload = ownedBrowser.client.navigation.snapshot();
+				if (!beforeStyleReload) throw new Error('Owned page navigation disappeared before stylesheet reload');
+				await ownedBrowser.client.evaluate(`window.__ownedReloadMarker = 'before-style-reload';
+					const input = document.getElementById('html'); input.value += '\\n<!-- owned style reload -->';
+					input.dispatchEvent(new Event('input', { bubbles: true }));`);
+				utimesSync(stylePath, originalStyle.atime, new Date(originalStyle.mtimeMs + 2_000));
+				const styleReloaded = await waitForOwnedNavigation(ownedBrowser.client, beforeStyleReload);
+				const afterStyleReload = await evaluateAtOwnedNavigation(ownedBrowser.client, styleReloaded, `(() => ({
+					ready: document.readyState === 'complete', markerCleared: window.__ownedReloadMarker === undefined,
+					draftRetained: document.getElementById('html').value.includes('owned style reload'),
+					viewport: [innerWidth, innerHeight], unreachableControls: [...document.querySelectorAll('button, input, select')]
+						.filter((node) => !node.hidden && getComputedStyle(node).display !== 'none' && getComputedStyle(node).visibility !== 'hidden' && node.getBoundingClientRect().width > 0)
+						.filter((node) => {
+							const box = node.getBoundingClientRect();
+							if (box.left >= -1 && box.right <= innerWidth + 1 && box.bottom >= 0) return false;
+							for (let parent = node.parentElement; parent; parent = parent.parentElement) {
+								const style = getComputedStyle(parent);
+								if (parent.scrollWidth > parent.clientWidth && ['auto', 'scroll'].includes(style.overflowX)) return false;
+							}
+							return true;
+						})
+						.map((node) => ({ id: node.id, tag: node.tagName, type: node.getAttribute('type'), box: [node.getBoundingClientRect().left, node.getBoundingClientRect().right] })),
+				}))()`);
+				expect(ownedBrowser.client.navigation.isReady(styleReloaded)).toBe(true);
+				expect(afterStyleReload).toEqual({ ready: true, markerCleared: true, draftRetained: true, viewport: [width, height], unreachableControls: [] });
+			} finally {
+				await ownedBrowser?.close();
+			}
+		}
+	} finally {
+		utimesSync(stylePath, originalStyle.atime, originalStyle.mtime);
+	}
+}, 120_000);
+
 describe('browser acceptance at 1440px and 390px', () => {
+	test('editor heading, controls, tabs, and render stay distinct at desktop/tablet/mobile widths in both languages', async () => {
+		await navigateBrowser(1440, 900);
+		await waitFor(async () => await browser!.evaluate(`(() =>
+			document.getElementById('operationType')?.options.length > 1
+			&& document.getElementById('examples')?.options.length > 1)()`) === true ? true : null, 30000);
+		const selectionExpression = `({ operation: document.getElementById('operationType').value, template: document.getElementById('examples').value })`;
+		const initialSelection = await browser!.evaluate(selectionExpression);
+		expect(initialSelection).toMatchObject({ operation: expect.any(String), template: expect.any(String) });
+		const states: Array<{ width: number; language: string; layout: { pairwiseSeparate: boolean; inToolbar: boolean } }> = [];
+		for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]] as const) {
+			await browser!.send('Emulation.setDeviceMetricsOverride', {
+				width,
+				height,
+				deviceScaleFactor: 1,
+				mobile: width <= 640,
+				screenWidth: width,
+				screenHeight: height,
+			});
+			for (const [language, operationLabel, templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel] of [
+				['en', 'Operation', 'Starting template', 'Library', 'Template library', 'Data', 'Fields', 'Operation capability fields and defaults. Edit document data in the Data tab.', 'Render final PDF'],
+				['es', 'Operación', 'Plantilla inicial', 'Biblioteca', 'Biblioteca de plantillas', 'Datos', 'Campos', 'Campos y valores predeterminados de la operación. Edita los datos del documento en la pestaña Datos.', 'Generar PDF final'],
+			] as const) {
+				await browser!.evaluate(`(() => {
+					const language = document.getElementById('lang');
+					language.value = ${JSON.stringify(language)};
+					language.dispatchEvent(new Event('change', { bubbles: true }));
+				})()`);
+				const layout = await waitFor(async () => await browser!.evaluate(`(() => {
+					const bySelector = (selector) => document.querySelector(selector);
+					const operation = bySelector('.operation-workspace');
+					const template = bySelector('.template-selector-field');
+					const tabs = bySelector('.editor-tabs');
+					const libraryTab = bySelector('#editorTabTemplates');
+					const dataTab = bySelector('#editorTabData');
+					const capabilityFields = bySelector('#operationInputReference summary');
+					const finalRender = bySelector('#render');
+					const operationControl = operation?.querySelector('.dd');
+					const templateControl = template?.querySelector('.dd');
+					if (!operation || !template
+						|| !tabs
+						|| !libraryTab
+						|| !dataTab
+						|| !capabilityFields
+						|| !finalRender
+						|| !operationControl
+						|| !templateControl
+						|| operation.querySelector('.operation-workspace__label')?.textContent.trim() !== ${JSON.stringify(operationLabel)}
+						|| template.querySelector('.template-selector-label')?.textContent.trim() !== ${JSON.stringify(templateLabel)}
+						|| libraryTab.textContent.trim() !== ${JSON.stringify(libraryText)}
+						|| libraryTab.getAttribute('aria-label') !== ${JSON.stringify(libraryName)}
+						|| libraryTab.title !== ${JSON.stringify(libraryName)}
+						|| dataTab.textContent.trim() !== ${JSON.stringify(dataTabText)}
+						|| capabilityFields.textContent.trim() !== ${JSON.stringify(fieldsText)}
+						|| capabilityFields.title !== ${JSON.stringify(fieldsHelp)}
+						|| finalRender.getAttribute('aria-label') !== ${JSON.stringify(finalRenderLabel)}
+						|| finalRender.title !== ${JSON.stringify(finalRenderLabel)}) return null;
+					const rect = (element) => {
+						const box = element.getBoundingClientRect();
+						return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+					};
+					const boxes = {
+						headingIcon: rect(bySelector('.panel-icon')),
+						headingTitle: rect(bySelector('#editorTitle')),
+						operationLabel: rect(operation.querySelector('.operation-workspace__label')),
+						operationControl: rect(operationControl),
+						templateLabel: rect(template.querySelector('.template-selector-label')),
+						templateControl: rect(templateControl),
+						tabs: rect(tabs),
+						render: rect(document.getElementById('render')),
+					};
+					const tabItems = [...tabs.querySelectorAll('[role="tab"]')];
+					const tabsFit = tabItems.length === 6 && tabItems.every((tab) => {
+						const tabBox = rect(tab);
+						return tabBox.left >= boxes.tabs.left - 1 && tabBox.right <= boxes.tabs.right + 1
+							&& tabBox.top >= boxes.tabs.top - 1 && tabBox.bottom <= boxes.tabs.bottom + 1;
+					});
+					const separated = (left, right) => left.right <= right.left + 1 || right.right <= left.left + 1
+						|| left.bottom <= right.top + 1 || right.bottom <= left.top + 1;
+					const names = Object.keys(boxes);
+					const pairwiseSeparate = names.every((name, index) => names.slice(index + 1).every((other) => separated(boxes[name], boxes[other])));
+					const toolbar = rect(bySelector('.editor-panel-head'));
+					const inToolbar = Object.values(boxes).every((box) => box.width > 0 && box.height > 0
+						&& box.left >= toolbar.left - 1 && box.right <= toolbar.right + 1
+						&& box.top >= toolbar.top - 1 && box.bottom <= toolbar.bottom + 1);
+					const operationValue = operationControl.querySelector('.dd-value');
+					const operationControlReadable = operationValue !== null && operationValue.clientWidth > 0
+						&& operationValue.scrollWidth <= operationValue.clientWidth + 1;
+					const templateValue = templateControl.querySelector('.dd-value');
+					const templateControlReadable = templateValue !== null && templateValue.clientWidth > 0
+						&& templateValue.scrollWidth <= templateValue.clientWidth + 1;
+					return { boxes, pairwiseSeparate, inToolbar, tabsFit, operationControlReadable,
+						templateControlReadable,
+						labels: { templateLabel: template.querySelector('.template-selector-label').textContent.trim(), libraryText: libraryTab.textContent.trim(), libraryName: libraryTab.getAttribute('aria-label'), dataTabText: dataTab.textContent.trim(), fieldsText: capabilityFields.textContent.trim(), fieldsHelp: capabilityFields.title, finalRenderLabel: finalRender.getAttribute('aria-label') } };
+				})()`) as {
+					pairwiseSeparate: boolean;
+					inToolbar: boolean;
+					tabsFit: boolean;
+					operationControlReadable: boolean;
+					templateControlReadable: boolean;
+					labels: { templateLabel: string; libraryText: string; libraryName: string | null; dataTabText: string; fieldsText: string; fieldsHelp: string; finalRenderLabel: string | null };
+				} | null, 5000);
+				expect(layout).toMatchObject({ pairwiseSeparate: true, inToolbar: true });
+				expect(layout?.labels).toEqual({ templateLabel, libraryText, libraryName, dataTabText, fieldsText, fieldsHelp, finalRenderLabel });
+				if (width <= 640) expect(layout).toMatchObject({ tabsFit: true, operationControlReadable: true, templateControlReadable: true });
+				const selection = await browser!.evaluate(selectionExpression);
+				expect(selection).toEqual(initialSelection);
+				states.push({ width, language, layout: layout! });
+			}
+		}
+		const keyboard = await browser!.evaluate(`new Promise((resolve) => {
+			const htmlTab = document.getElementById('editorTabHtml');
+			htmlTab.focus();
+			const keydown = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
+			document.querySelector('.editor-tabs').dispatchEvent(keydown);
+			requestAnimationFrame(() => resolve({
+				focusedTab: document.activeElement?.id,
+				selected: document.getElementById('editorTabStyles').getAttribute('aria-selected'),
+			}));
+		})`) as { focusedTab: string; selected: string };
+		expect(keyboard).toEqual({ focusedTab: 'editorTabStyles', selected: 'true' });
+		expect(states).toHaveLength(6);
+	}, 120_000);
+
 	for (const [width, height, size] of [
 		[1440, 900, ['74mm', '52mm']],
 		[1280, 640, ['60mm', '40mm']],

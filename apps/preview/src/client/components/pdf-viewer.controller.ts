@@ -2,11 +2,14 @@ import { t, type Lang, type StringKey } from '../i18n.ui.ts';
 import {
 	PDF_ZOOM_MAX,
 	PDF_ZOOM_MIN,
+	adaptivePdfRasterBudget,
 	calculateFitZoom,
 	calculatePdfScaleAtZoom,
 	destroyPdfRenderCache,
+	pdfBytesSha256,
 	renderPdfPageWindow,
 	visiblePageNumbers,
+	type PdfRasterBudget,
 	type PdfFitMode,
 	type PdfPageBounds,
 	type PdfPageCanvasRender,
@@ -21,6 +24,7 @@ export interface ViewerCandidate {
 	readonly pdf: ArrayBuffer;
 	readonly info: ViewerPdfInfo;
 	readonly publicationId: string;
+	readonly verifiedPdfSha256?: string;
 }
 
 export interface PreparedViewer {
@@ -31,6 +35,7 @@ export interface PreparedViewer {
 	readonly pdf: ArrayBuffer;
 	readonly pageCount: number;
 	readonly publicationId: string;
+	readonly contentSha256: string;
 	readonly replacePdf: boolean;
 }
 
@@ -49,6 +54,7 @@ interface ViewerScrollAnchor {
 
 const VIEWER_CRISP_DELAY_MS = 140;
 const VIEWER_SCROLL_FRACTIONAL_TOLERANCE_PX = 1;
+const SHA256_HEX = /^[0-9a-f]{64}$/u;
 
 export class PdfViewerController {
 	private readonly root: HTMLElement;
@@ -73,10 +79,12 @@ export class PdfViewerController {
 	private finalPdfBlob: Blob | null = null;
 	private finalPdfUrl: string | null = null;
 	private publicationId = '';
+	private contentSha256 = '';
 	private documentRevision = 0;
 	private renderRevision = 0;
 	private displayedBounds: PdfPageBounds[] = [];
 	private crispTimer: ReturnType<typeof setTimeout> | null = null;
+	private idleRasterTimer: ReturnType<typeof setTimeout> | null = null;
 	private windowTimer: ReturnType<typeof setTimeout> | null = null;
 	private rasterController: AbortController | null = null;
 	private zoom = 1;
@@ -86,6 +94,7 @@ export class PdfViewerController {
 	private resizeAnchor: ViewerScrollAnchor | null = null;
 	private resizeScheduleRevision = 0;
 	private exportable = false;
+	private lastInteractionAt: number | null = null;
 
 	constructor(private readonly dependencies: PdfViewerControllerDependencies) {
 		this.viewer = this.element('viewer');
@@ -120,13 +129,14 @@ export class PdfViewerController {
 		return this.pageCount;
 	}
 
-	setPdf(pdf: ArrayBuffer, info?: ViewerPdfInfo | null, publicationId = ''): void {
+	setPdf(pdf: ArrayBuffer, info?: ViewerPdfInfo | null, publicationId = '', verifiedPdfSha256 = ''): void {
 		this.invalidateResizeAnchor();
 		this.cancelCrispRender();
 		this.rasterController?.abort();
 		this.rasterController = null;
 		this.pdf = pdf;
 		this.publicationId = publicationId;
+		this.contentSha256 = SHA256_HEX.test(verifiedPdfSha256) ? verifiedPdfSha256 : '';
 		this.pages.dataset.pdfPublicationId = publicationId;
 		this.documentRevision++;
 		this.renderRevision++;
@@ -136,6 +146,13 @@ export class PdfViewerController {
 			this.displayedBounds = info.boxesMm.map((box) => ({ width: box.w * 72 / 25.4, height: box.h * 72 / 25.4 }));
 		} else if (this.pageCount !== this.displayedBounds.length) {
 			this.displayedBounds = [];
+		}
+		// Replacing a document cancels the previous idle-upgrade timer. If the
+		// user is still in the active interaction window, schedule the crisp
+		// idle raster pass for this newly selected PDF as well.
+		if (this.lastInteractionAt !== null
+			&& performance.now() - this.lastInteractionAt < VIEWER_CRISP_DELAY_MS) {
+			this.scheduleIdleRasterRender();
 		}
 	}
 
@@ -190,15 +207,27 @@ export class PdfViewerController {
 		const documentRevision = candidate ? ++this.documentRevision : this.documentRevision;
 		const renderRevision = ++this.renderRevision;
 		const publicationId = candidate?.publicationId ?? this.publicationId;
+		const verifiedPdfSha256 = candidate?.verifiedPdfSha256 && SHA256_HEX.test(candidate.verifiedPdfSha256)
+			? candidate.verifiedPdfSha256
+			: candidate === undefined && SHA256_HEX.test(this.contentSha256)
+				? this.contentSha256
+				: '';
 		this.rasterController?.abort();
 		const controller = new AbortController();
 		this.rasterController = controller;
+		let contentSha256 = '';
 		let rendered: PdfPageCanvasRender[];
 		try {
+			controller.signal.throwIfAborted();
+			contentSha256 = verifiedPdfSha256 || await pdfBytesSha256(pdf, controller.signal);
+			controller.signal.throwIfAborted();
+			const rasterBudget = this.currentRasterBudget();
 			rendered = await renderPdfPageWindow(pdf, visiblePageNumbers(pageCount, this.activePage), {
 				zoomRatio: this.zoom,
 				revision: documentRevision,
 				publicationId,
+				knownPdfSha256: contentSha256,
+				rasterBudget,
 				signal: controller.signal,
 			});
 		} catch (error) {
@@ -228,6 +257,7 @@ export class PdfViewerController {
 			pdf,
 			pageCount,
 			publicationId,
+			contentSha256,
 			replacePdf: candidate !== undefined,
 		};
 	}
@@ -240,6 +270,7 @@ export class PdfViewerController {
 			this.pages.dataset.pdfPublicationId = prepared.publicationId;
 			this.pageCount = prepared.pageCount;
 		}
+		this.contentSha256 = prepared.contentSha256;
 		let existingSheets = Array.from(this.pages.querySelectorAll<HTMLElement>('.pdf-sheet'));
 		this.activePage = Math.min(Math.max(1, this.activePage), Math.max(1, this.pageCount));
 		if (existingSheets.length !== this.pageCount) {
@@ -414,9 +445,39 @@ export class PdfViewerController {
 
 	private cancelCrispRender(): void {
 		if (this.crispTimer) clearTimeout(this.crispTimer);
+		if (this.idleRasterTimer) clearTimeout(this.idleRasterTimer);
 		if (this.windowTimer) clearTimeout(this.windowTimer);
 		this.crispTimer = null;
+		this.idleRasterTimer = null;
 		this.windowTimer = null;
+	}
+
+	private currentRasterBudget(): PdfRasterBudget {
+		const deviceMemoryGiB = (navigator as Navigator & { deviceMemory?: number }).deviceMemory;
+		const interaction = this.lastInteractionAt !== null
+			&& performance.now() - this.lastInteractionAt < VIEWER_CRISP_DELAY_MS
+			? 'active'
+			: 'idle';
+		return adaptivePdfRasterBudget({
+			viewportWidthCssPx: this.viewer.clientWidth,
+			viewportHeightCssPx: this.viewer.clientHeight,
+			devicePixelRatio: window.devicePixelRatio,
+			deviceMemoryGiB,
+			interaction,
+		});
+	}
+
+	private markInteraction(): void {
+		this.lastInteractionAt = performance.now();
+		this.scheduleIdleRasterRender();
+	}
+
+	private scheduleIdleRasterRender(): void {
+		if (this.idleRasterTimer) clearTimeout(this.idleRasterTimer);
+		this.idleRasterTimer = setTimeout(() => {
+			this.idleRasterTimer = null;
+			if (this.pdf) void this.render().catch(this.dependencies.reportFailure);
+		}, VIEWER_CRISP_DELAY_MS);
 	}
 
 	private scheduleCrispRender(
@@ -454,7 +515,9 @@ export class PdfViewerController {
 
 	private applyZoom(value: number): void {
 		this.zoom = Math.min(PDF_ZOOM_MAX, Math.max(PDF_ZOOM_MIN, Number.isFinite(value) ? value : 1));
+		this.markInteraction();
 		this.scheduleCrispRender();
+		this.scheduleWindowRender();
 	}
 
 	private applyZoomInput(): void {
@@ -470,10 +533,13 @@ export class PdfViewerController {
 		if (this.displayedBounds.length === 0) return;
 		const sizing = this.viewerSizing();
 		this.zoom = calculateFitZoom(this.displayedBounds, mode, { width: sizing.width, height: sizing.height }, this.activePage);
+		this.markInteraction();
 		this.scheduleCrispRender();
+		this.scheduleWindowRender();
 	}
 
 	private focusPage(pageNumber: number): void {
+		this.markInteraction();
 		const page = Math.min(Math.max(1, Math.floor(pageNumber)), Math.max(1, this.pageCount));
 		this.activePage = page;
 		this.renderPageSummary();
@@ -567,6 +633,7 @@ export class PdfViewerController {
 	}
 
 	private handleScroll(): void {
+		this.markInteraction();
 		if (this.scrollFrame) cancelAnimationFrame(this.scrollFrame);
 		this.scrollFrame = requestAnimationFrame(() => {
 			this.scrollFrame = 0;

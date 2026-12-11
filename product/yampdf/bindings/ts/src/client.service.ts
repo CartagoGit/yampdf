@@ -8,7 +8,8 @@ import { basename, dirname, join, resolve } from 'node:path';
 import { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 import type { InspectResult } from './index.ts';
 
-export { parseFrames, YamPdfBindingError, type Diagnostic } from './worker-frame.service.ts';
+export { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
+export type { Diagnostic } from './worker-frame.service.ts';
 
 export const packageRequire = createRequire(import.meta.url);
 export const packageRoot = dirname(packageRequire.resolve('../package.json'));
@@ -34,8 +35,15 @@ function workerCmd(): { cmd: string; args: string[]; cwd: string } {
 	});
 }
 
-function workerEnv(opts: ClientOptions, workingDirectory?: string): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) };
+function workerEnv(
+	opts: ClientOptions & { readonly environmentOverrides?: NodeJS.ProcessEnv },
+	workingDirectory?: string,
+): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		...(opts.environmentOverrides ?? {}),
+		...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}),
+	};
 	if (workingDirectory === '.' && !Object.prototype.hasOwnProperty.call(process.env, 'YAMPDF_HOME')) {
 		env.YAMPDF_HOME = checkout ? workspaceRoot : productRoot;
 	}
@@ -113,13 +121,19 @@ export function callWorker(
         return parseFrames(r.stdout, results);
 }
 
-/** Async counterpart used only by the already-Promise repeat(data) API. */
+/** Async counterpart for Promise-based consumers that need to cancel owned worker work. */
 export function callWorkerAsync(
 	jobs: unknown[],
-	opts: ClientOptions = {},
+	opts: ClientOptions & {
+		readonly signal?: AbortSignal;
+		readonly linuxOwnedProcessGroup?: boolean;
+		readonly environmentOverrides?: NodeJS.ProcessEnv;
+	} = {},
 	results = jobs.length,
 	workingDirectory?: string,
+	spawnWorker: typeof spawn = spawn,
 ): Promise<(Buffer | unknown)[]> {
+	if (opts.signal?.aborted) return Promise.reject(opts.signal.reason ?? new DOMException('The operation was aborted', 'AbortError'));
 	const w = workerCmd();
 	const timeoutMs = opts.timeoutMs ?? 120000;
 	const maxOutputBytes = 512 * 1024 * 1024;
@@ -129,7 +143,11 @@ export function callWorkerAsync(
 		let outputBytes = 0;
 		let inputError: Error | undefined;
 		let terminationRequested = false;
+		let terminationError: Error | undefined;
+		let terminationKillAttempts = 0;
+		let spawned = false;
 		let timer: ReturnType<typeof setTimeout> | undefined;
+		let onAbort: (() => void) | undefined;
 		const stdout: Buffer[] = [];
 		const stderr: Buffer[] = [];
 		let stderrBytes = 0;
@@ -138,15 +156,17 @@ export function callWorkerAsync(
 			if (settled) return;
 			settled = true;
 			if (timer) clearTimeout(timer);
+			if (onAbort) opts.signal?.removeEventListener('abort', onAbort);
 			if (error) rejectPromise(error);
 			else resolvePromise(value ?? []);
 		};
 		let child: ReturnType<typeof spawn>;
 		try {
-			child = spawn(w.cmd, w.args, {
+			child = spawnWorker(w.cmd, w.args, {
 				cwd: workingDirectory ?? w.cwd,
 				env: workerEnv(opts, workingDirectory),
 				stdio: ['pipe', 'pipe', 'pipe'],
+				...(opts.linuxOwnedProcessGroup && process.platform === 'linux' ? { detached: true } : {}),
 			});
 		} catch (error) {
 			finish(spawnFailure(error, 'worker'));
@@ -156,19 +176,33 @@ export function callWorkerAsync(
 			if (settled) return;
 			if (!terminationRequested) {
 				terminationRequested = true;
-				try { child.kill('SIGKILL'); } catch { /* close the owned pipes even if kill reports an error */ }
+				terminationError = error;
+				requestTerminationSignal();
 				child.stdin?.destroy();
 				child.stdout?.destroy();
 				child.stderr?.destroy();
 			}
-			finish(error);
 		};
+		const requestTerminationSignal = () => {
+			if (terminationKillAttempts >= 2) return;
+			terminationKillAttempts += 1;
+			if (opts.linuxOwnedProcessGroup && child.pid !== undefined && process.platform === 'linux') {
+				try { process.kill(-child.pid, 'SIGKILL'); return; }
+				catch { /* fall through to the exact child */ }
+			}
+			try { child.kill('SIGKILL'); } catch { /* keep ownership until close confirms termination */ }
+		};
+		onAbort = () => terminateAndFinish(opts.signal?.reason instanceof Error
+			? opts.signal.reason
+			: new DOMException('The operation was aborted', 'AbortError'));
+		opts.signal?.addEventListener('abort', onAbort, { once: true });
+		if (opts.signal?.aborted) onAbort();
 		timer = setTimeout(() => {
 			if (settled) return;
 			terminateAndFinish(classifyFailure(`worker timed out after ${timeoutMs} ms`, 'worker'));
 		}, timeoutMs);
 		child.stdout!.on('data', (chunk: Buffer) => {
-			if (settled) return;
+			if (settled || terminationRequested) return;
 			outputBytes += chunk.length;
 			if (outputBytes > maxOutputBytes) {
 				terminateAndFinish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker output exceeds ${maxOutputBytes} bytes` }));
@@ -177,7 +211,7 @@ export function callWorkerAsync(
 			stdout.push(Buffer.from(chunk));
 		});
 		child.stderr!.on('data', (chunk: Buffer) => {
-			if (settled) return;
+			if (settled || terminationRequested) return;
 			stderrTotalBytes += chunk.length;
 			if (stderrTotalBytes > maxOutputBytes) {
 				terminateAndFinish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker output exceeds ${maxOutputBytes} bytes` }));
@@ -188,10 +222,34 @@ export function callWorkerAsync(
 			stderr.push(Buffer.from(kept));
 			stderrBytes += kept.length;
 		});
-		child.stdin!.on('error', (error: Error) => { inputError = error; });
-		child.on('error', (error: Error) => finish(spawnFailure(error, 'worker')));
+		child.stdin!.on('error', (error: Error) => { if (!terminationRequested) inputError = error; });
+		child.on('spawn', () => {
+			spawned = true;
+			// Cancellation can race process creation. Retry after spawn so a
+			// signal sent before the child existed cannot leave it unowned.
+			if (terminationRequested) requestTerminationSignal();
+		});
+		child.on('error', (error: Error) => {
+			if (terminationError) {
+				// A failed kill can emit `error` while the child is still alive.
+				// Keep the request owner until `close` confirms termination,
+				// including when the error races the initial `spawn` event.
+				// If it never closes, retain ownership rather than assume it died.
+				if (spawned) requestTerminationSignal();
+				return;
+			}
+			if (!spawned) {
+				finish(spawnFailure(error, 'worker'));
+				return;
+			}
+			terminateAndFinish(spawnFailure(error, 'worker'));
+		});
 		child.on('close', (code: number | null) => {
 			if (settled) return;
+			if (terminationError) {
+				finish(terminationError);
+				return;
+			}
 			if (inputError) {
 				finish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker input failed: ${inputError.message.slice(0, 250)}` }));
 				return;
@@ -223,6 +281,12 @@ const MERGE_WORK_KEYS = [
 
 export type MergeWork = Readonly<Record<(typeof MERGE_WORK_KEYS)[number], number>>;
 
+export interface MergeInspectionResult {
+	readonly pdf: Buffer;
+	readonly info: InspectResult;
+	readonly mergeMetrics?: MergeWork;
+}
+
 function isMergeWork(value: unknown): value is MergeWork {
 	if (!value || typeof value !== 'object') return false;
 	const candidate = value as Partial<MergeWork>;
@@ -230,17 +294,16 @@ function isMergeWork(value: unknown): value is MergeWork {
 }
 
 /** Transport for a local caller that already holds base64 and needs final geometry. */
-export function mergeEncodedWithInspection(
-	inputsBase64: readonly string[],
-	opts?: ClientOptions & { readonly includeMergeMetrics?: boolean },
-): { pdf: Buffer; info: InspectResult; mergeMetrics?: MergeWork } {
-	const measure = opts?.includeMergeMetrics === true;
-	const [pdf, info] = callWorker(
-		[{ contractVersion: 0, operation: 'merge', inputsBase64, includeInspection: true,
-			...(measure ? { includeMergeMetrics: true } : {}) }],
-		opts,
-		2,
-	);
+function mergeRequest(inputsBase64: readonly string[], measure: boolean): Record<string, unknown> {
+	return { contractVersion: 0, operation: 'merge', inputsBase64, includeInspection: true,
+		...(measure ? { includeMergeMetrics: true } : {}) };
+}
+
+function validateMergeFrames(
+	frames: readonly (Buffer | unknown)[],
+	measure: boolean,
+): MergeInspectionResult {
+	const [pdf, info] = frames;
 	if (!Buffer.isBuffer(pdf) || !isInspection(info)) {
 		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'merge', message: 'invalid PDF or inspection frame' });
 	}
@@ -250,6 +313,22 @@ export function mergeEncodedWithInspection(
 		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'merge', message: 'invalid merge work metrics' });
 	}
 	return { pdf, info: inspection, mergeMetrics };
+}
+
+export function mergeEncodedWithInspection(
+	inputsBase64: readonly string[],
+	opts?: ClientOptions & { readonly includeMergeMetrics?: boolean },
+): MergeInspectionResult {
+	const measure = opts?.includeMergeMetrics === true;
+	return validateMergeFrames(callWorker([mergeRequest(inputsBase64, measure)], opts, 2), measure);
+}
+
+export async function mergeEncodedWithInspectionAsync(
+	inputsBase64: readonly string[],
+	opts?: ClientOptions & { readonly includeMergeMetrics?: boolean; readonly signal?: AbortSignal },
+): Promise<MergeInspectionResult> {
+	const measure = opts?.includeMergeMetrics === true;
+	return validateMergeFrames(await callWorkerAsync([mergeRequest(inputsBase64, measure)], opts, 2), measure);
 }
 
 /** split emits one pdf frame per range; collect them all. */

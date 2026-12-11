@@ -174,6 +174,24 @@ function split(string $pdfPath, array $ranges, ?Client $client = null): array
         'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges), workingDirectory: '.');
 }
 
+/**
+ * Select, reorder and rotate pages from local PDF files into one PDF.
+ * @param list<string> $inputs
+ * @param list<array{sourceIndex:int,from:int,to?:int,parity?:'all'|'odd'|'even',reverse?:bool,rotation?:0|90|180|270}> $selections
+ */
+function arrangePages(array $inputs, array $selections, bool $discardTaggedStructure = false,
+    ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    return $c->call([[
+        'contractVersion' => 0,
+        'operation' => 'arrangePages',
+        'inputs' => array_values($inputs),
+        'selections' => array_values($selections),
+        'discardTaggedStructure' => $discardTaggedStructure,
+    ]], workingDirectory: '.')[0];
+}
+
 function inspect(string $pdfPath, ?Client $client = null): array
 {
     $c = $client ?? new Client();

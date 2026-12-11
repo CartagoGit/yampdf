@@ -45,11 +45,26 @@ export function EditorComponent() {
 	return (
 		<>
 			<div className="panel-head editor-panel-head">
-				<div className="panel-heading">
+				<div className="panel-heading editor-panel-head__heading">
 					<span className="panel-icon" data-ui-icon="code" aria-hidden="true" />
 					<h2 id="editorTitle" data-i18n="editorPanel">Editor</h2>
 				</div>
-				<div className="editor-tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
+				<div className="panel-actions editor-header-actions editor-panel-head__actions">
+					<OperationWorkspaceComponent />
+					<label className="template-selector-field">
+						<span className="template-selector-label" data-i18n="templateSelectorLabel">Starting template</span>
+						<span className="template-selector-shell">
+							<select id="examples" data-i18n-aria-label="templateSelectorLabel" aria-label="Starting template"><option value="" data-i18n="templateUnnamed">Empty</option></select>
+							<span id="templateDirtyBadge" className="template-dirty-badge" data-i18n-title="templateDirtyTooltip" data-i18n-aria-label="templateDirtyTooltip" title="This template has been modified" aria-label="This template has been modified" hidden>!</span>
+						</span>
+					</label>
+					<button id="render" className="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render final PDF" aria-label="Render final PDF">
+						<span className="button-icon" data-ui-icon="refresh" />
+						<span className="render-spinner" aria-hidden="true" />
+						<span id="renderLabel" className="sr-only" data-i18n="renderBtn">Render final PDF</span>
+					</button>
+				</div>
+				<div className="editor-tabs editor-panel-head__tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
 					<div className="editor-tabs-group" style={{ display: 'flex', flex: '0 0 auto' }}>
 						<button id="editorTabHtml" type="button" role="tab" data-i18n="editorTabHtml" aria-controls="editorHtmlPanel" aria-selected={activeTab === 'html'} tabIndex={activeTab === 'html' ? 0 : -1} onClick={() => selectTab('html')}>HTML</button>
 						<button id="editorTabStyles" type="button" role="tab" data-i18n="editorTabStyles" aria-controls="editorStylesPanel" aria-selected={activeTab === 'styles'} tabIndex={activeTab === 'styles' ? 0 : -1} onClick={() => selectTab('styles')}>Styles</button>
@@ -57,25 +72,10 @@ export function EditorComponent() {
 					</div>
 					<span className="editor-tabs-spacer" style={{ flex: '1 1 24px', minWidth: '24px' }} aria-hidden="true" />
 					<div className="editor-tabs-group editor-tabs-secondary" style={{ display: 'flex', flex: '0 0 auto' }}>
-						<button id="editorTabTemplates" type="button" role="tab" data-i18n="editorTabTemplates" aria-controls="editorTemplatesPanel" aria-selected={activeTab === 'templates'} tabIndex={activeTab === 'templates' ? 0 : -1} onClick={() => selectTab('templates')}>Templates</button>
+						<button id="editorTabTemplates" type="button" role="tab" data-i18n="editorTabTemplates" data-i18n-title="templateLibraryTabLabel" data-i18n-aria-label="templateLibraryTabLabel" title="Template library" aria-label="Template library" aria-controls="editorTemplatesPanel" aria-selected={activeTab === 'templates'} tabIndex={activeTab === 'templates' ? 0 : -1} onClick={() => selectTab('templates')}>Library</button>
 						<button id="editorTabOptions" type="button" role="tab" data-i18n="editorTabOptions" aria-controls="editorOptionsPanel" aria-selected={activeTab === 'options'} tabIndex={activeTab === 'options' ? 0 : -1} onClick={() => selectTab('options')}>Options</button>
 						<button id="editorTabSummary" type="button" role="tab" data-i18n="editorTabSummary" aria-controls="editorSummaryPanel" aria-selected={activeTab === 'summary'} tabIndex={activeTab === 'summary' ? 0 : -1} onClick={() => selectTab('summary')}>Summary</button>
 					</div>
-				</div>
-				<div className="panel-actions editor-header-actions">
-					<OperationWorkspaceComponent />
-					<label className="template-selector-field">
-						<span className="template-selector-label" data-i18n="templateSelectorLabel">Template</span>
-						<span className="template-selector-shell">
-							<select id="examples" data-i18n-aria-label="templateSelectorLabel" aria-label="Template"><option value="" data-i18n="templateUnnamed">Empty</option></select>
-							<span id="templateDirtyBadge" className="template-dirty-badge" data-i18n-title="templateDirtyTooltip" data-i18n-aria-label="templateDirtyTooltip" title="This template has been modified" aria-label="This template has been modified" hidden>!</span>
-						</span>
-					</label>
-					<button id="render" className="icon-btn primary" data-i18n-title="renderBtn" data-i18n-aria-label="renderBtn" title="Render PDF" aria-label="Render PDF">
-						<span className="button-icon" data-ui-icon="refresh" />
-						<span className="render-spinner" aria-hidden="true" />
-						<span id="renderLabel" className="sr-only" data-i18n="renderBtn">Render PDF</span>
-					</button>
 				</div>
 			</div>
 			<div className="editor-panel-body">

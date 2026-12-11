@@ -471,6 +471,50 @@ describe('preview server (localhost only, real core)', () => {
 		expect(latestCommit.status).toBe(200);
 		expect((await latestCommit.json() as { generation: { selectedStyleSource: unknown } }).generation.selectedStyleSource).toEqual(sourceC);
 	}, 60_000);
+	test('superseded stage metadata is bounded while stale tokens and the latest PDF stay coherent', async () => {
+		async function stage(text: string, styleContent: string) {
+			const response = await fetch(`${server.url}/api/render?staged=1`, {
+				method: 'POST', headers: { 'content-type': 'application/json', origin: server.url },
+				body: JSON.stringify({
+					job: { contractVersion: 0, operation: 'render', html: `<main>${text}</main>`, size: 'A5' },
+					selectedStyleSource: { language: 'css', content: styleContent },
+				}),
+			});
+			expect(response.status).toBe(200);
+			const token = response.headers.get('x-yampdf-staged-token');
+			expect(token).not.toBeNull();
+			return { token: token!, pdf: Buffer.from(await response.arrayBuffer()) };
+		}
+		const metadata = (token: string) => fetch(`${server.url}/api/session/stage?token=${encodeURIComponent(token)}`);
+		const commit = (token: string) => fetch(`${server.url}/api/session/commit`, {
+			method: 'POST', headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token }),
+		});
+		async function committedPdf() {
+			const response = await fetch(`${server.url}/api/pdf`);
+			return Buffer.from(new Uint8Array(await response.arrayBuffer()));
+		}
+		const large = `/*${'a'.repeat(9 * 1024 * 1024)}*/`;
+		const baseline = await stage('baseline', 'main { color: black }');
+		expect((await commit(baseline.token)).status).toBe(200);
+		const oldest = await stage('evicted metadata', large);
+		const recent = await stage('retained metadata', large);
+		const latest = await stage('latest PDF', 'main { color: blue }');
+		const evictedMetadata = await metadata(oldest.token);
+		expect(evictedMetadata.status).toBe(409);
+		const retainedMetadata = await metadata(recent.token);
+		expect(retainedMetadata.status).toBe(200);
+		const retained = await retainedMetadata.json() as { job: { html: string }; selectedStyleSource: { content: string } };
+		expect(retained.job.html).toBe('<main>retained metadata</main>');
+		expect(retained.selectedStyleSource.content).toBe(large);
+		const staleCommit = await commit(oldest.token);
+		expect(staleCommit.status).toBe(409);
+		expect(await staleCommit.json()).toMatchObject({ code: 'STALE_RENDER' });
+		expect((await committedPdf()).equals(baseline.pdf)).toBe(true);
+		expect((await commit(latest.token)).status).toBe(200);
+		expect((await committedPdf()).equals(latest.pdf)).toBe(true);
+	}, 60_000);
+
 	test('stale and invalid semantic commits preserve the exact previous final snapshot', async () => {
 		const before = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
 			revision: number;
@@ -1374,7 +1418,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const id of ['exampleDialog', 'templateQuickList', 'templateHtmlPreview', 'templateStylePreview', 'templateDataPreview', 'templateProjectionPreview', 'templateRuntimeLabel', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
-		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
+		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Starting template"/);
 		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
 		expect(htmlText).toContain('data-i18n="manageTemplates"');
 		expect(htmlText).toContain('className="field data-runtime-field data-workspace__runtime"');
@@ -1571,10 +1615,11 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('PDF viewer caches one PDF.js task per content identity and cleans it up explicitly', () => {
 		const viewerText = readFileSync(join(import.meta.dir, '../src/client/pdfview.ui.ts'), 'utf8');
-		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId)');
-		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey');
+		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal)');
+		expect(viewerText).toContain('assertNotAborted(signal)');
+		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey || cachedDocument?.contentSha256 === contentSha256');
 		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
-		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds))');
+		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
 		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');

@@ -2,28 +2,28 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.7.1",
-    "ts": "0.8.2",
-    "python": "0.8.2",
-    "php": "0.7.2",
-    "go": "0.1.4",
-    "dotnet": "0.1.4",
-    "preview": "0.2.2",
-    "java": "0.1.1"
+    "core": "0.8.0",
+    "ts": "0.9.0",
+    "python": "0.9.0",
+    "php": "0.8.0",
+    "go": "0.1.5",
+    "dotnet": "0.1.5",
+    "preview": "0.3.0",
+    "java": "0.1.2"
   },
   "published": {},
   "lastRelease": {
-    "tag": "v0.14.1",
-    "revision": "d1df67f8797d50e628d06253ba5fc8feed8f719f",
+    "tag": "v0.15.0",
+    "revision": "452ed72104c17516896e806d6374ae5b458a861f",
     "versions": {
       "core": "0.7.1",
-      "ts": "0.8.1",
-      "python": "0.8.1",
-      "php": "0.7.1",
+      "ts": "0.8.2",
+      "python": "0.8.2",
+      "php": "0.7.2",
       "go": "0.1.4",
       "dotnet": "0.1.4",
       "java": "0.1.1",
-      "preview": "0.2.1"
+      "preview": "0.2.2"
     }
   },
   "publishedAt": "",
@@ -35,20 +35,20 @@
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.8.1",
-      "releasedCommit": "d1df67f8797d50e628d06253ba5fc8feed8f719f",
+      "releasedVersion": "0.8.2",
+      "releasedCommit": "452ed72104c17516896e806d6374ae5b458a861f",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.7.1"
     },
     "python": {
-      "releasedVersion": "0.8.1",
-      "releasedCommit": "d1df67f8797d50e628d06253ba5fc8feed8f719f",
+      "releasedVersion": "0.8.2",
+      "releasedCommit": "452ed72104c17516896e806d6374ae5b458a861f",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.7.1"
     },
     "php": {
-      "releasedVersion": "0.7.1",
-      "releasedCommit": "d1df67f8797d50e628d06253ba5fc8feed8f719f",
+      "releasedVersion": "0.7.2",
+      "releasedCommit": "452ed72104c17516896e806d6374ae5b458a861f",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.7.1"
     },
@@ -65,8 +65,8 @@
       "adoptedCoreVersion": "0.7.1"
     },
     "preview": {
-      "releasedVersion": "0.2.1",
-      "releasedCommit": "d1df67f8797d50e628d06253ba5fc8feed8f719f",
+      "releasedVersion": "0.2.2",
+      "releasedCommit": "452ed72104c17516896e806d6374ae5b458a861f",
       "publishedVersion": null,
       "adoptedCoreVersion": "0.7.1"
     },
