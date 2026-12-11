@@ -103,6 +103,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and qualityPercent 1/50/100 produces deterministic selected policies, strictly smaller whole PDFs or original-byte fallback, exact byte/session identity and the shared corpus fidelity gate."
   - "`bun test apps/preview/tests/projection.spec.ts --bail` exits 0 and all server projection runtimes preserve imageOptimization in neutral job and generated Summary code."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- shipped-in: `955fe6ca2642`
 
 ## dependency graph
 
