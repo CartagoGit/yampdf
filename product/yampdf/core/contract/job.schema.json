@@ -47,6 +47,15 @@
 		"minimumReservedCmsBytes": 4096,
 		"maximumReservedCmsBytes": 65536
 	},
+	"x-yampdf-image-evidence-limits": {
+		"maxDimension": 1024,
+		"maxPlacements": 256,
+		"inlineSourceBytes": 2097152,
+		"browserDecodedPixelBytes": 2097152,
+		"pdfDecodedPixelBytes": 4194304,
+		"metadataBytes": 131072,
+		"maxMimeBytes": 128
+	},
 	"properties": {
 		"contractVersion": { "const": 0 },
 		"operation": { "enum": ["render", "renderBatch", "repeat", "merge", "mergeFiles", "split", "inspect", "verifySignatures", "signPdf", "compose"] },
@@ -131,6 +140,7 @@
 		"signerAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf: alias authorized in the trusted worker startup registry." },
 		"certifierAlias": { "type": "string", "minLength": 1, "maxLength": 64, "pattern": "^[A-Za-z0-9._-]+$", "description": "signPdf approval: configured identity expected on the existing certification revision." },
 		"includeInspection": { "type": "boolean", "default": false, "description": "Binary merge: emit a JSON inspection frame after the PDF frame." },
+		"includeImageEvidence": { "type": "boolean", "default": false, "description": "Worker-only opt-in for render operations: append bounded URL-free image source and PDF pixel evidence as a JSON frame after the unchanged PDF frame." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
 			"oneOf": [
@@ -154,6 +164,10 @@
 				"not": { "anyOf": [{ "required": ["inputs"] }, { "required": ["inputsBase64"] }, { "required": ["bytesBase64"] }] }
 			},
 			"else": { "not": { "anyOf": [{ "required": ["filePaths"] }, { "required": ["deadlineMs"] }] } }
+		},
+		{
+			"if": { "required": ["includeImageEvidence"] },
+			"then": { "properties": { "operation": { "enum": ["render", "renderBatch", "repeat"] } } }
 		},
 		{
 			"if": { "required": ["includeMergeMetrics"] },

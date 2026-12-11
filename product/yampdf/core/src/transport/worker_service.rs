@@ -15,6 +15,7 @@ use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split, InspectResult};
+use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, PlannerOptions};
 
 fn verify_signatures_job(job: &Value, op: &str) -> Result<Vec<u8>, YamPdfError> {
@@ -375,6 +376,12 @@ pub fn handle_with_signers(
         if op != "merge" && job.get("includeInspection").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
         }
+        let include_image_evidence = match job.get("includeImageEvidence") {
+            None => false,
+            Some(Value::Bool(value)) if matches!(op.as_str(), "render" | "renderBatch" | "repeat") => *value,
+            Some(Value::Bool(_)) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeImageEvidence requires a render operation")),
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeImageEvidence must be a boolean")),
+        };
         if op != "inspect" && op != "verifySignatures" && op != "signPdf" && op != "save" && job.get("bytesBase64").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect, verifySignatures, signPdf and save"));
         }
@@ -594,6 +601,16 @@ pub fn handle_with_signers(
                 }
             };
             let opts = PlannerOptions { chrome: Some(resolved), recycle_every: None };
+            if include_image_evidence {
+                let (pdf, mut evidence) = crate::render::planner_service::execute_with_image_evidence(&job, &opts)?;
+                let encoded = serde_json::to_vec(&evidence).map_err(|_| YamPdfError::new("IO_ERROR", &op, "image evidence serialization failed"))?;
+                if encoded.len() > image_evidence_limits().metadata_bytes {
+                    evidence = json!({"schemaVersion":1,"available":false,"reason":"metadataLimit"});
+                }
+                let mut frames = ok_pdf(&pdf);
+                frames.extend_from_slice(&ok_json(&evidence));
+                return Ok(frames);
+            }
             return Ok(ok_pdf(&execute(&job, &opts)?));
         }
         let opts = PlannerOptions { chrome: engine.cloned(), recycle_every: None };
