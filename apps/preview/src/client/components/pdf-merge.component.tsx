@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t, type Lang, type StringKey } from '../i18n.ui.ts';
-import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, type PdfMergeEntry } from '../pdf-merge.model.ts';
+import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, planOutputPageRanges, type PdfMergeEntry } from '../pdf-merge.model.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
 import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
@@ -25,6 +25,8 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 	const [error, setError] = useState<'invalid' | 'limit' | 'merge'>();
 	const getText = (key: Parameters<typeof t>[0]) => t(key, lang);
 	const busy = status !== 'idle';
+	const { format: formatNumber } = new Intl.NumberFormat(lang);
+	const outputPageRanges = planOutputPageRanges(snapshot.entries);
 	const limitText = getText('mergePdfLimit')
 		.replace('{files}', String(PDF_MERGE_LIMITS.maxInputs))
 		.replace('{single}', String(PDF_MERGE_LIMITS.maxPdfBytes / 1024 ** 2))
@@ -153,28 +155,43 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 				<button ref={choose} type="button" className="btn" disabled={busy}
 					onClick={() => picker.current?.click()}>{getText('mergePdfChoose')}</button>
 			</div>
+			{snapshot.entries.length > 1 && <div className="pdf-merge__sort" role="group" aria-label={getText('mergePdfSortLabel')}>
+				<button type="button" disabled={busy} onClick={() => update(() => model.current.sortByName('ascending', lang))}>
+					{getText('mergePdfSortAscending')}
+				</button>
+				<button type="button" disabled={busy} onClick={() => update(() => model.current.sortByName('descending', lang))}>
+					{getText('mergePdfSortDescending')}
+				</button>
+			</div>}
 			{snapshot.entries.length > 0 && <ol ref={list} className="pdf-merge__list" aria-busy={busy}>
-				{snapshot.entries.map((entry, index) => <li className="pdf-merge__row" data-entry-id={entry.id} key={entry.id}>
-					<div className="pdf-merge__file"><strong>{entry.name}</strong>
-						<span>{getText('pages')}: {entry.pageCount}</span></div>
-					<div className="pdf-merge__row-actions">
-						<button type="button" disabled={busy || index === 0} aria-label={`${getText('mergePdfUp')}: ${entry.name}`}
-							onClick={(event) => moveEntry(entry.id, index - 1, event.currentTarget)}>{getText('mergePdfUp')}</button>
-						<button type="button" disabled={busy || index === snapshot.entries.length - 1} aria-label={`${getText('mergePdfDown')}: ${entry.name}`}
-							onClick={(event) => moveEntry(entry.id, index + 1, event.currentTarget)}>{getText('mergePdfDown')}</button>
-						<button type="button" disabled={busy} aria-label={`${getText('mergePdfDuplicate')}: ${entry.name}`}
-							onClick={() => update(() => { model.current.duplicate(entry.id); })}>{getText('mergePdfDuplicate')}</button>
-						<button type="button" disabled={busy} aria-label={`${getText('mergePdfRemove')}: ${entry.name}`}
-							onClick={() => update(() => { model.current.remove(entry.id); choose.current?.focus(); })}>{getText('mergePdfRemove')}</button>
-					</div>
-				</li>)}
+				{outputPageRanges.map(({ entry, firstPage, lastPage }, index) => {
+					const first = formatNumber(firstPage);
+					const range = firstPage === lastPage ? first : `${first}–${formatNumber(lastPage)}`;
+					return <li className="pdf-merge__row" data-entry-id={entry.id} key={entry.id}>
+						<div className="pdf-merge__file">
+							<strong>{entry.name}</strong>
+							<span>{getText('pages')}: {formatNumber(entry.pageCount)}</span>
+							<span className="pdf-merge__output-range">{getText('mergePdfOutputPages').replace('{range}', range)}</span>
+						</div>
+						<div className="pdf-merge__row-actions">
+							<button type="button" disabled={busy || index === 0} aria-label={`${getText('mergePdfUp')}: ${entry.name}`}
+								onClick={(event) => moveEntry(entry.id, index - 1, event.currentTarget)}>{getText('mergePdfUp')}</button>
+							<button type="button" disabled={busy || index === snapshot.entries.length - 1} aria-label={`${getText('mergePdfDown')}: ${entry.name}`}
+								onClick={(event) => moveEntry(entry.id, index + 1, event.currentTarget)}>{getText('mergePdfDown')}</button>
+							<button type="button" disabled={busy} aria-label={`${getText('mergePdfDuplicate')}: ${entry.name}`}
+								onClick={() => update(() => { model.current.duplicate(entry.id); })}>{getText('mergePdfDuplicate')}</button>
+							<button type="button" disabled={busy} aria-label={`${getText('mergePdfRemove')}: ${entry.name}`}
+								onClick={() => update(() => { model.current.remove(entry.id); choose.current?.focus(); })}>{getText('mergePdfRemove')}</button>
+						</div>
+					</li>;
+				})}
 			</ol>}
 			<div className={`pdf-merge__status${busy ? ' pdf-merge__status--waiting' : ''}`} role="status" aria-live="polite" aria-atomic="true">
 				{status === 'reading' ? getText('mergePdfReading') : status === 'merging' ? getText('mergePdfMerging')
 					: snapshot.entries.length < 2 ? getText(snapshot.entries.length === 0 ? 'mergePdfNeedTwo' : 'mergePdfNeedOne')
 						: getText('mergePdfSelection')
-							.replace('{files}', new Intl.NumberFormat(lang).format(snapshot.entries.length))
-							.replace('{pages}', new Intl.NumberFormat(lang).format(snapshot.totalPages))}
+							.replace('{files}', formatNumber(snapshot.entries.length))
+							.replace('{pages}', formatNumber(snapshot.totalPages))}
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
 				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
