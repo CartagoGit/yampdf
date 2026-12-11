@@ -57,6 +57,17 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters."
   - "`bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox."
 
+### S4 — Capture deterministic public Go and .NET API snapshots
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `new:tools/go/api-snapshot/go.mod`, `new:tools/go/api-snapshot/main.go`, `new:tools/go/api-snapshot/snapshot_test.go`, `new:tools/dotnet/api-snapshot/ApiSnapshot.csproj`, `new:tools/dotnet/api-snapshot/Program.cs`, `new:tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `new:tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`, `new:product/yampdf/bindings/go/api.snapshot.json`, `new:product/yampdf/bindings/dotnet/api.snapshot.json`, `docs/packaging.md`
+- **Gate**: e2e
+- **Decisions**: Use Go standard AST and type APIs for exported declarations and .NET reflection for declared consumer-visible APIs. The language-native analysis tools live outside distributed bindings and run in the pinned toolbox. Normalize deterministic snapshots for the Release Engine. Preserve generic constraints, base and interface contracts and nullability while excluding private bodies and build paths.
+- acceptance:
+  - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains."
+  - "`bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols."
+  - "`bun run validate` exits 0."
+
 ## acceptance
 
 - `go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned.
@@ -64,6 +75,9 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - `dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout.
 - `bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters.
 - `bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox.
+- `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains.
+- `bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols.
+- `bun run validate` exits 0.
 
 ## Ledger
 
