@@ -2,13 +2,16 @@
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and convenience callbacks are expanded before crossing the worker transport.
-import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
+import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError } from './client.service.ts';
+import type { ClientOptions, Diagnostic } from './client.service.ts';
 import { types } from 'node:util';
 import { resolve } from 'node:path';
 import jobSchema from '../../../core/contract/job.schema.json';
 
-export { YamPdfBindingError, type ClientOptions, type Diagnostic };
-export { version, type YamPdfVersion } from './version.service.ts';
+export { YamPdfBindingError };
+export type { ClientOptions, Diagnostic };
+export { version } from './version.service.ts';
+export type { YamPdfVersion } from './version.service.ts';
 
 export type ImageOptimization = {
 	mode: 'none' | 'lossless' | 'lossy';
@@ -269,4 +272,5 @@ export function save(pdf: Buffer, path: string, opts: { overwrite?: boolean } = 
 }
 // Native core: direct transport through the C ABI (bun:ffi). The worker
 // binary is the universal transport; both run the same Rust core.
-export { renderNative, nativeVersion, type NativeOptions } from './native.client.ts';
+export { renderNative, nativeVersion } from './native.client.ts';
+export type { NativeOptions } from './native.client.ts';
