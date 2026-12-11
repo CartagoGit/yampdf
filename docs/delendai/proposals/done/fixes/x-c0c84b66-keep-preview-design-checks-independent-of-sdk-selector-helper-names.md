@@ -2,7 +2,7 @@
 id: x-c0c84b66
 title: "Keep Preview design checks independent of SDK selector helper names"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ Push 48769757357 for the v0.13.0 candidate caught a design assertion tied to an 
 - global_gate: none
 
 ### S1 — Remove the duplicate source assertion covered by rendered language membership
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
