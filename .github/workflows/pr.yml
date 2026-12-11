@@ -163,6 +163,8 @@ jobs:
         with:
           workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
+      - name: Build native projection worker
+        run: bun run build
       - name: Cache pinned engine
         uses: actions/cache@v6
         with:
