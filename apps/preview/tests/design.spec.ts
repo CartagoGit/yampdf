@@ -825,6 +825,25 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		}, 15000, 'server-draft-publication');
 		const serverProjectionExplicit = serverProjectionCalls > serverCallsBefore;
 
+		const approveServerProjection = async (label) => {
+			const consent = byId('projectionConsent');
+			if (byId('projectionConsentControl').hidden || consent.checked) {
+				throw new Error('Expected fresh server projection consent for ' + label);
+			}
+			click('projectionConsent');
+			await waitFor(() => byId('projectionValidation').classList.contains('valid'), 15000, label + '-validation');
+		};
+		const approveLoadedTemplateRender = async (previousToken, previousCalls, label) => {
+			await waitFor(() => {
+				const token = document.documentElement.dataset.expectedPublicationToken;
+				return token && token !== previousToken && !byId('render').disabled
+					&& /select one-run consent|activa el consentimiento/i.test(byId('status').textContent);
+			}, 15000, label + '-awaiting-consent');
+			if (serverProjectionCalls !== previousCalls) throw new Error('Template load executed without fresh consent');
+			await approveServerProjection(label);
+			click('render');
+		};
+
 		checkpoint('template');
 		click('editorTabTemplates');
 		await wait(30);
@@ -887,7 +906,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const templateActionsReachable = reachable(['exampleConfirm', 'templateLoad', 'templateDelete', 'exportTemplates', 'importTemplates']);
 		const publicationBeforeTemplateLoad = document.documentElement.dataset.committedPublicationId || '';
 		const tokenBeforeTemplateLoad = document.documentElement.dataset.expectedPublicationToken || '';
+		const callsBeforeTemplateLoad = serverProjectionCalls;
 		click('templateLoad');
+		await approveLoadedTemplateRender(tokenBeforeTemplateLoad, callsBeforeTemplateLoad, 'template-load');
 		await waitFor(async () => {
 			const root = document.documentElement;
 			const expectedTemplateId = root.dataset.expectedTemplateId || '';
@@ -955,7 +976,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const dataAllForUndefined = byId('repeatPreset').options.length >= 6;
 		const templatePublicationBefore = document.documentElement.dataset.committedPublicationId || '';
 		const templateApplicationTokenBefore = document.documentElement.dataset.expectedPublicationToken || '';
+		const callsBeforeTemplateRestore = serverProjectionCalls;
 		setSelect('examples', activeTemplateId);
+		await approveLoadedTemplateRender(templateApplicationTokenBefore, callsBeforeTemplateRestore, 'template-restore');
 		const appliedTemplatePublication = await waitFor(async () => {
 			const root = document.documentElement;
 			const expectedTemplateId = root.dataset.expectedTemplateId || '';
@@ -1098,6 +1121,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 
 		const publicationBeforeFinalRender = document.documentElement.dataset.committedPublicationId || '';
 		const finalExpectedTemplateId = document.documentElement.dataset.expectedTemplateId || '';
+		await approveServerProjection('final-render');
 		click('render');
 		const finalPublication = await waitFor(async () => {
 			const publication = await readCommittedPublication(finalExpectedTemplateId, publicationBeforeFinalRender);
@@ -1353,6 +1377,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			}
 			return browserFetch(input, init);
 		};
+		await approveServerProjection('projection-failure');
 		click('render');
 		await waitFor(() => simulatedProjectionCalls > 0 && !byId('render').classList.contains('is-busy'), 15000, 'projection-failure-complete');
 		window.fetch = browserFetch;
