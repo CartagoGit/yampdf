@@ -2,7 +2,7 @@
 id: x-a159b49b
 title: "Improve Preview local images and speed up draft feedback"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
