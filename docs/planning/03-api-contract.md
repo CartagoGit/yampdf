@@ -35,6 +35,8 @@ The optional `apps/preview` is a loopback development host, not a YamPdf runtime
 
 Server projections in the preview execute only after an explicit user action. Browser projections remain in the page host; C is neutral job mode. If a server projection has not run, its SDK panel must not claim that a new job or PDF exists.
 
+The compiled catalog pairs each published operation and result kind with its binding export names. Preview uses it to select local examples for merge, file-backed merge, split, inspect, compose and save. These examples use local PDF paths and can be copied into an application using the matching SDK.
+
 ## Sources and data
 `html` is already-generated text; `htmlFile` reads HTML without interpreting additional syntax. Styles inline (`content`) or file (`file`), not both in the same stylesheet. Explicit `baseDir`, paths relative to the source file for its imports. Initially supported types css/scss/sass; others require a registered plugin. The API may offer a repetition callback, but the callback runs in the host SDK; arbitrary functions are never sent to Rust. Example: `repeat({data: products, template: p => renderLabel(p), styles, size})`. The adapter normalizes the result into render jobs; callback errors cancel the batch and resources are cleaned up. HTML escaping in the host or an explicit utility; do not pretend that concatenating strings is safe. An ORM object is not serialized behind the scenes. The user may use their own template engine or their language, without YamPdf imposing one.
 

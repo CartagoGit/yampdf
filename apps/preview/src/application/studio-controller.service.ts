@@ -29,6 +29,7 @@ import {
 	validateServerProjection,
 } from '../client/projection-adapter.ui.ts';
 import { bindImageOptimizationControl } from '../client/image-optimization.ui.ts';
+import { imageOptimizationOptionMetadata } from '../client/capability-options.ui.ts';
 import { parseImageOptimization } from '../client/image-optimization.model.ts';
 import { DocumentStateStore, migrateRepeatState, repeatModeForState, type DocumentStatePatch, type DocumentStyleType } from '../client/document-state.model.ts';
 import { h, render } from 'preact';
@@ -89,6 +90,7 @@ const operationType = $<HTMLSelectElement>('operationType');
 const operationCapabilitySummary = $<HTMLElement>('operationCapabilitySummary');
 const templateOperationGroups = $<HTMLElement>('templateOperationGroups');
 let installedCapabilityCatalog: CompiledCapabilityCatalog | null = null;
+let imageOptimizationOperationIds: readonly string[] = [];
 
 const storage: StorageAdapter = {
 	get: (k) => localStorage.getItem(k),
@@ -193,6 +195,7 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	const operation = installedCapabilityCatalog.operations.find((candidate) => candidate.id === operationId);
 	if (!operation) return;
 	operationType.value = operation.id;
+	imageOptimization.setSupported(operation.available !== false && imageOptimizationOperationIds.includes(operation.id));
 	const capabilitySummary = operationFieldText(operation);
 	operationCapabilitySummary.textContent = capabilitySummary;
 	operationType.title = capabilitySummary;
@@ -306,6 +309,7 @@ async function installPreviewCapabilities(): Promise<void> {
 		const response = await fetch('/api/capabilities', { cache: 'no-store' });
 		if (!response.ok) throw new Error(`capabilities ${response.status}`);
 		installedCapabilityCatalog = parseCapabilityCatalog(await response.json());
+		imageOptimizationOperationIds = imageOptimizationOptionMetadata(installedCapabilityCatalog).operationIds;
 		populateCapabilityLanguages(sdkLangSel, installedCapabilityCatalog, 'sdkBackendGroup', 'sdkBrowserGroup');
 		populateCapabilityLanguages(summaryFeature.languageSelect, installedCapabilityCatalog, 'summaryBackendGroup', 'summaryBrowserGroup');
 		populateCapabilityOperations(installedCapabilityCatalog);
@@ -745,6 +749,7 @@ const countField = $<HTMLLabelElement>('countField');
 const dataFields = $<HTMLDivElement>('dataFields');
 let dataFeature: DataFeatureService;
 const imageOptimization = bindImageOptimizationControl($<HTMLFieldSetElement>('imageOptimization'), markPreviewDirty);
+imageOptimization.setSupported(false);
 
 function documentStatePatch(): DocumentStatePatch {
 	const resolvedSize = sizeValue();
@@ -851,6 +856,7 @@ const templateFeature = new TemplateFeatureService({
 	renderFinalDocument: () => previewCommand.renderFinalDocument(),
 	setStatus,
 	selectedOperation: () => installedCapabilityCatalog?.operations.find(({ id }) => id === operationType.value) ?? null,
+	compiledCatalog: () => installedCapabilityCatalog,
 	openMergeDialog: () => document.querySelector<HTMLButtonElement>('#pdfMergeMount .pdf-merge__trigger')?.click(),
 });
 

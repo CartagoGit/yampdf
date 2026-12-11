@@ -96,6 +96,20 @@ async function evaluateCapabilityUi(
 			groups.querySelector('[data-operation-id="merge"]').click();
 			const mergeMode = sources.hidden && !transport.hidden && !launch.hidden && !dialog.open
 				&& byId('templateOperationInputs').textContent.includes('inputs');
+			const example = byId('operationSdkExample');
+			const exampleLanguage = byId('operationSdkExampleLanguage');
+			exampleLanguage.value = 'java';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const expectedExample = byId('operationSdkExampleSource').dataset.copySource;
+			let clipboardSource = '';
+			Object.defineProperty(navigator, 'clipboard', {
+				configurable: true, value: { writeText: async (source) => { clipboardSource = source; } },
+			});
+			byId('copyOperationSdkExample').click();
+			await new Promise(requestAnimationFrame);
+			const copiedJavaExample = !example.hidden && expectedExample?.includes('mergeBytes(')
+				&& clipboardSource === expectedExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
+
 			launch.focus();
 			launch.click();
 			const mergeOpened = dialog.open;
@@ -105,6 +119,10 @@ async function evaluateCapabilityUi(
 			const mergeFocusRestored = document.activeElement === launch;
 			groups.querySelector('[data-operation-id="save"]').click();
 			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
+			const saveUsesSupportedExamples = !example.hidden
+				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php'].includes(value))
+				&& exampleLanguage.options.length === 4;
+
 			groups.querySelector('[data-operation-id="render"]').click();
 			const templateRoundTrip = !sources.hidden && transport.hidden
 				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
@@ -149,6 +167,7 @@ async function evaluateCapabilityUi(
 				selectedOperation: initialOperation,
 				noOverlap, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
+				copiedJavaExample, saveUsesSupportedExamples,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -232,5 +251,7 @@ for (const width of [1440, 390] as const) {
 		expect(result.otherOperationHasNoPresets).toBe(true);
 		expect(result.presetRestored).toBe(true);
 		expect(result.customRemainsCustom).toBe(true);
+		expect(result.copiedJavaExample).toBe(true);
+		expect(result.saveUsesSupportedExamples).toBe(true);
 	}, 180_000);
 }

@@ -33,6 +33,15 @@ export function TemplateLibraryWorkspace() {
 					<div><dt data-i18n="templateOperationInputsLabel">Required inputs</dt><dd id="templateOperationInputs" /></div>
 				</dl>
 				<button id="templateOpenMergeDialog" className="btn template-library__transport-action" data-i18n="templateOpenMerge" type="button" hidden>Open PDF merge</button>
+				<section id="operationSdkExample" className="template-library__example" aria-labelledby="operationSdkExampleTitle" hidden>
+					<div className="template-library__example-toolbar">
+						<div><h4 id="operationSdkExampleTitle" data-i18n="mergePdfExampleTitle">Local SDK example</h4>
+							<p data-i18n="operationSdkExampleHint">Put the example PDFs next to the script or replace their paths.</p></div>
+						<label><span data-i18n="mergePdfExampleLanguage">Language</span><select id="operationSdkExampleLanguage" /></label>
+						<CopyCodeControlComponent id="copyOperationSdkExample" statusId="copyOperationSdkExampleStatus" />
+					</div>
+					<pre className="template-library__example-source"><code id="operationSdkExampleSource" /></pre>
+				</section>
 			</section>
 		</section>
 	);
