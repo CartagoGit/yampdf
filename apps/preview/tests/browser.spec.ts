@@ -2597,33 +2597,15 @@ test('concurrent image imports from two tabs merge the newest shared archive', a
 			`document.readyState === 'complete' && Boolean(document.getElementById('html')?.value.includes('<main'))`, 30_000)));
 		const lockSupport = await Promise.all(browser.pages.map((client) => client.evaluate(`({ locks: typeof navigator.locks?.request, secure: isSecureContext, origin: location.origin, href: location.href })`)));
 		expect(lockSupport.map((value) => (value as { locks: string }).locks), JSON.stringify(lockSupport)).toEqual(['function', 'function']);
-		const channel = `yampdf-media-import-${Date.now()}`;
 		for (const [client, id, color] of [[left!, 'left', '#d21'], [right!, 'right', '#12d']] as const) {
 			await client.evaluate(`(async () => {
 				const id = ${JSON.stringify(id)};
-				const channel = ${JSON.stringify(channel)};
 				const original = File.prototype.arrayBuffer;
 				File.prototype.arrayBuffer = async function () {
 					const bytes = await original.call(this);
-					const rendezvous = new BroadcastChannel(channel);
-					const ready = new Set([id]);
 					return await new Promise((resolve) => {
-						const announce = () => rendezvous.postMessage({ kind: 'ready', id });
-						const timer = setInterval(announce, 10);
-						rendezvous.onmessage = ({ data }) => {
-							if (data?.kind === 'ready') ready.add(data.id);
-							if (data?.kind === 'release') {
-								clearInterval(timer);
-								rendezvous.close();
-								resolve(bytes);
-							} else if (ready.has('left') && ready.has('right')) {
-								rendezvous.postMessage({ kind: 'release' });
-								clearInterval(timer);
-								rendezvous.close();
-								resolve(bytes);
-							}
-						};
-						announce();
+						window.__imageReadWaiting = true;
+						window.__releaseImageRead = () => resolve(bytes);
 					});
 				};
 				const canvas = document.createElement('canvas');
@@ -2641,7 +2623,13 @@ test('concurrent image imports from two tabs merge the newest shared archive', a
 			})()`);
 		}
 		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
-			`document.getElementById('mediaFile')?.disabled === true`, 15_000)));
+			`document.getElementById('mediaFile')?.disabled === true && window.__imageReadWaiting === true`, 15_000)));
+		const busyBeforeRelease = await Promise.all(browser.pages.map((client) => client.evaluate(`({
+			busy: document.getElementById('mediaFile')?.disabled === true,
+			readHeld: window.__imageReadWaiting === true,
+		})`)));
+		expect(busyBeforeRelease).toEqual([{ busy: true, readHeld: true }, { busy: true, readHeld: true }]);
+		await Promise.all(browser.pages.map((client) => client.evaluate(`window.__releaseImageRead?.()`)));
 		const persisted = await waitFor(async () => {
 			const archive = await left!.evaluate(`localStorage.getItem('yampdf-media')`);
 			if (typeof archive !== 'string') return null;
