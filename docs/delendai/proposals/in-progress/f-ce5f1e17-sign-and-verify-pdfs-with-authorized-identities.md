@@ -92,6 +92,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`python3 product/yampdf/bindings/python/tests/test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` prove invocation and diagnostic parity with synthetic fake workers."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` proves the bindings advertise the typed export while configured availability comes from the actual core worker."
   - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
+- criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @e16ce50
 
 ### S7 — Build and validate a separate opt-in signing archive
 - **Status**: pending
