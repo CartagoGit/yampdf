@@ -2,7 +2,7 @@
 id: r-28ea5d22
 title: "r-29021364 S6 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -42,6 +42,12 @@ A proposal in review never returns to work: r-29021364 S6 is delegated here (fol
   - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/devtools-browser.helper.spec.ts --bail` proves a stalled renderer cannot consume the long evaluation timeout during owned navigation initialization and detach rejects pending commands promptly."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1c82797
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @1c82797
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @1c82797
+- criterion-evidence: 4 fail apps/preview/tests/devtools-browser.helper.spec.ts @1c82797
+- ledger: {"activeMs":51985,"agent":"gpt-6.2-sol","at":"2026-12-11T19:00:00.985Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-28ea5d22-S1/bound-owned-preview-navigation","wallMs":51985}
+- shipped-in: `0ce459efb65c`
 
 ## acceptance
 
