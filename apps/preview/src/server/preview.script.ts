@@ -15,6 +15,7 @@ import { nativeExecute, nativeExecuteWithImageEvidence, nativeImageEvidenceMetad
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
 import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
+import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
 import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
@@ -164,6 +165,7 @@ interface SessionGeneration {
 	readonly generationRevision: number;
 	readonly pdfSha256: string;
 	readonly sourceSha256: string;
+	readonly selectedStyleSource: SelectedStyleSource | null;
 }
 
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
@@ -240,6 +242,7 @@ interface StagedSession {
 	readonly byteLength: number;
 	readonly info: SessionInfo;
 	readonly job: Record<string, unknown>;
+	readonly selectedStyleSource: SelectedStyleSource | null;
 	readonly renderDurationMs: number;
 	readonly createdAt: number;
 	readonly projectionDeadline?: ReturnType<typeof startProjectionDeadline>;
@@ -356,12 +359,23 @@ export async function createPreviewServer(opts: {
 		if (job.operation === 'renderBatch' && Array.isArray(job.documents)) return job.documents.length;
 		return 1;
 	}
+	function selectedStyleSourceMetadata(value: unknown, operation = 'render'): SelectedStyleSource | null {
+		const source = selectedStyleSourceFromUnknown(value);
+		if (value !== undefined && value !== null && source === null) {
+			throw new PreviewRequestError({ code: 'INVALID_INPUT', operation, message: 'selected stylesheet source is invalid' });
+		}
+		if (source && Buffer.byteLength(source.content, 'utf8') > PREVIEW_JSON_LIMIT) {
+			throw new PreviewRequestError({ code: 'INVALID_INPUT', operation, message: 'selected stylesheet source exceeds the request limit' });
+		}
+		return source;
+	}
 	function sessionGeneration(
 		pdf: Buffer,
 		source: SessionSource,
 		info: SessionInfo,
 		renderDurationMs: number,
 		publication: DocumentPublicationModel,
+		selectedStyleSource: SelectedStyleSource | null,
 	): SessionGeneration {
 		return Object.freeze({
 			byteLength: pdf.byteLength,
@@ -377,6 +391,7 @@ export async function createPreviewServer(opts: {
 			generationRevision: publication.revision,
 			pdfSha256: publication.pdfSha256,
 			sourceSha256: publication.sourceSha256,
+			selectedStyleSource,
 		});
 	}
 	function deepFreeze<T>(value: T): T {
@@ -395,6 +410,7 @@ export async function createPreviewServer(opts: {
 		publicationSuffix: string,
 		identity: PublicationIdentity,
 		imageEvidence: PublishedImageEvidence | null = null,
+		selectedStyleSource: SelectedStyleSource | null = null,
 	): FinalSessionSnapshot {
 		const revision = (finalSession?.revision ?? 0) + 1;
 		const committedPdf = source.kind === 'render' ? Buffer.from(pdf) : pdf;
@@ -404,7 +420,9 @@ export async function createPreviewServer(opts: {
 		});
 		const committedJob = source.kind === 'render' ? deepFreeze(cloneJob(source.job)) : null;
 		const fingerprints = source.kind === 'render'
-			? fingerprintService.publication(committedPdf, committedJob!)
+			? fingerprintService.publication(committedPdf, selectedStyleSource
+				? { neutralJob: committedJob!, selectedStyleSource }
+				: committedJob!)
 			: {
 				pdfSha256: createHash('sha256').update(committedPdf).digest('hex'),
 				sourceSha256: source.sourceSha256,
@@ -428,6 +446,7 @@ export async function createPreviewServer(opts: {
 				committedInfo,
 				renderDurationMs,
 				publication,
+				selectedStyleSource,
 			),
 			imageEvidence,
 		});
@@ -504,6 +523,7 @@ export async function createPreviewServer(opts: {
 		info: SessionInfo = inspectPreviewPdf(pdf),
 		projectionBudget?: { readonly deadline: ReturnType<typeof startProjectionDeadline>; readonly signal: AbortSignal },
 		imageEvidence: NativeProjectionEvidence | null = null,
+		selectedStyleSource: SelectedStyleSource | null = null,
 	): { token: string; info: SessionInfo; byteLength: number; publicationId: string } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
@@ -517,6 +537,7 @@ export async function createPreviewServer(opts: {
 			pdf, byteLength: pdf.byteLength, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now(),
 			imageEvidence: deepFreeze(publishImageEvidence(imageEvidence, publicationId)),
 			publicationId,
+			selectedStyleSource,
 			...(projectionBudget ? { projectionDeadline: projectionBudget.deadline, projectionSignal: projectionBudget.signal } : {}),
 		});
 		latestStagedToken = token;
@@ -560,6 +581,7 @@ export async function createPreviewServer(opts: {
 			token.slice(0, 8),
 			identity,
 			staged.imageEvidence,
+			staged.selectedStyleSource,
 		);
 		try {
 			if (staged.projectionDeadline && staged.projectionSignal) {
@@ -701,6 +723,7 @@ export async function createPreviewServer(opts: {
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
+					const selectedStyleSource = selectedStyleSourceMetadata(body.selectedStyleSource, 'projection');
 					const result = await executeServerProjection({
 						runtime,
 						code: body.code,
@@ -717,7 +740,7 @@ export async function createPreviewServer(opts: {
 					let info: SessionInfo | null = null;
 					if (body.stageFinal === true) {
 						ensureProjectionRequestActive(req.signal, deadline, 'staging');
-						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal });
+						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal }, null, selectedStyleSource);
 						try {
 							ensureProjectionRequestActive(req.signal, deadline, 'staging');
 						} catch (error) {
@@ -736,6 +759,8 @@ export async function createPreviewServer(opts: {
 							renderDurationMs,
 							'direct',
 							publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
+							null,
+							selectedStyleSource,
 						);
 						ensureProjectionRequestActive(req.signal, deadline, 'commit');
 						stagedSessions.clear();
@@ -783,7 +808,18 @@ export async function createPreviewServer(opts: {
 					});
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
-					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
+					const parsedRequestBody = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT);
+					if (!parsedRequestBody || typeof parsedRequestBody !== 'object' || Array.isArray(parsedRequestBody)) {
+						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render request is invalid' });
+					}
+					const requestBody = parsedRequestBody as Record<string, unknown>;
+					const stagedMode = url.searchParams.get('staged') === '1';
+					const wrapped = stagedMode && Object.hasOwn(requestBody, 'job');
+					const job = (wrapped ? requestBody.job : requestBody) as Record<string, unknown>;
+					const selectedStyleSource = wrapped ? selectedStyleSourceMetadata(requestBody.selectedStyleSource) : null;
+					if (!job || typeof job !== 'object' || Array.isArray(job)) {
+						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
+					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
 					const generationStartedAt = performance.now();
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
@@ -792,8 +828,8 @@ export async function createPreviewServer(opts: {
 						: { pdf: nativeExecute(canonicalJob), imageEvidence: null };
 					const { pdf, imageEvidence } = renderResult;
 					const renderDurationMs = Math.max(0, Math.round(performance.now() - generationStartedAt));
-					if (url.searchParams.get('staged') === '1') {
-						const staged = stageSession(pdf, canonicalJob, renderDurationMs, inspectPreviewPdf(pdf), undefined, imageEvidence);
+					if (stagedMode) {
+						const staged = stageSession(pdf, canonicalJob, renderDurationMs, inspectPreviewPdf(pdf), undefined, imageEvidence, selectedStyleSource);
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
 							'x-yampdf-pages': String(staged.info.pages),
@@ -811,6 +847,7 @@ export async function createPreviewServer(opts: {
 						'direct',
 						createNeutralPublicationIdentity(`direct:${randomUUID()}`),
 						deepFreeze(publishImageEvidence(imageEvidence, nextPublicationId('direct'))),
+						selectedStyleSource,
 					);
 					stagedSessions.clear();
 					latestStagedToken = null;
@@ -826,7 +863,7 @@ export async function createPreviewServer(opts: {
 					if (!token) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged token is required' }, 400);
 					const staged = stagedSessions.get(token);
 					if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged PDF is no longer available' }, 409);
-					return json({ ok: true, info: staged.info, job: staged.job, byteLength: staged.byteLength, renderDurationMs: staged.renderDurationMs, publicationId: staged.publicationId, imageEvidence: staged.imageEvidence });
+					return json({ ok: true, info: staged.info, job: staged.job, byteLength: staged.byteLength, renderDurationMs: staged.renderDurationMs, publicationId: staged.publicationId, imageEvidence: staged.imageEvidence, selectedStyleSource: staged.selectedStyleSource });
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
 					const commitDeadline = startProjectionDeadline(opts.projectionTimeoutMs);

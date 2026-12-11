@@ -352,14 +352,28 @@ describe('preview document state', () => {
 			revision: token.revision,
 			publicationId: 'final-0',
 		};
+		const selectedStyleSource = { language: 'less' as const, content: '@ink: #123456; main { color: @ink; }' };
 		const publication = {
-			neutralJob: { contractVersion: 0, operation: 'render', document: { size: 'A4' } },
+			neutralJob: {
+				contractVersion: 0,
+				operation: 'render',
+				styles: [{ type: 'css', content: 'main { color: #123456; }' }],
+			},
+			selectedStyleSource,
 			generation,
 		};
 
 		const published = store.publishFinal(token, publication);
 		expect(published?.generation).toEqual(generation);
 		expect(published?.revision).toBe(token.revision);
+		expect(published?.selectedStyleSource).toEqual(selectedStyleSource);
+		expect((published?.neutralJob as { styles: { type: string; content: string }[] }).styles).toEqual([
+			{ type: 'css', content: 'main { color: #123456; }' },
+		]);
+		expect(published?.selectedStyleSource).not.toBe(selectedStyleSource);
+		expect(Object.isFrozen(published?.selectedStyleSource)).toBe(true);
+		selectedStyleSource.content = 'mutated after render';
+		expect(store.readFinal()?.selectedStyleSource?.content).toBe('@ink: #123456; main { color: @ink; }');
 		expect(store.publishFinal(token, {
 			...publication,
 			generation: { ...generation, publicationId: 'replacement' },
@@ -369,5 +383,6 @@ describe('preview document state', () => {
 		expect(store.publishFinal(token, publication)).toBeNull();
 		expect(store.readFinal()?.generation).toEqual(generation);
 		expect(store.readFinal()?.neutralJob).toEqual(publication.neutralJob);
+		expect(store.readFinal()?.selectedStyleSource?.content).toBe('@ink: #123456; main { color: @ink; }');
 	});
 });

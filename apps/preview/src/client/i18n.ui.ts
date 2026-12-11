@@ -27,6 +27,8 @@ export const STRINGS = {
 	styleCompileError: { en: 'Stylesheet could not be compiled', es: 'No se pudo compilar la hoja de estilos' },
 	htmlDiagnosticLabel: { en: 'HTML syntax', es: 'Sintaxis HTML' },
 	styleDiagnosticLabel: { en: 'Stylesheet syntax', es: 'Sintaxis de estilos' },
+	styleParsePhase: { en: 'parse', es: 'análisis' },
+	styleCompilePhase: { en: 'compile', es: 'compilación' },
 	dataDiagnosticLabel: { en: 'JSON data', es: 'Datos JSON' },
 	projectionDiagnosticLabel: { en: 'Projection syntax', es: 'Sintaxis de proyección' },
 	diagnosticLine: { en: 'line', es: 'línea' },

@@ -1944,6 +1944,106 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 120_000);
 }
 
+test('Less compiler diagnostics preserve the committed publication and Summary', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (await predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Less publication test timed out');
+			};
+			const snapshot = async () => {
+				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const pdf = await fetch('/api/pdf', { cache: 'no-store' }).then((response) => response.arrayBuffer());
+				const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+				return {
+					revision: session.revision,
+					publicationId: session.generation.publicationId,
+					pdfSha256: digest,
+					selectedStyleSource: session.generation.selectedStyleSource,
+					job: session.job,
+					summary: byId('summarySource').textContent,
+					files: byId('summaryFiles').textContent,
+				};
+			};
+		await wait(() => document.readyState === 'complete' && byId('cssDiagnostic'));
+		byId('livePreview').checked = false;
+		byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('lang').value = 'en';
+		byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('editorTabStyles').click();
+		byId('html').value = '<main>Selected Less source</main>';
+		byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+		byId('styleType').value = 'less';
+		byId('styleType').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('css').value = '@ink: #123456; main { color: @ink; }';
+		byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+		byId('render').click();
+		await wait(async () => {
+			const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+			return session.hasPdf && session.job?.styles?.[0]?.type === 'css'
+				&& session.job.styles[0].content.includes('#123456')
+				&& !byId('render').disabled && byId('summaryFiles').children.length > 0;
+		});
+		const before = await snapshot();
+		byId('lang').value = 'es';
+		byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('css').value = 'main { color: @missing; }';
+		byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+		await wait(() => byId('css').getAttribute('aria-invalid') === 'false');
+		byId('render').click();
+		await wait(() => !byId('render').disabled && byId('cssDiagnostic').textContent.includes('LESS')
+			&& byId('cssDiagnostic').textContent.includes('compilación') && /No se pudo compilar/i.test(byId('status').textContent));
+		const after = await snapshot();
+		return {
+			selectedLessWasCompiledForNeutralJob: before.job.styles[0].type === 'css',
+			selectedLessSourceWasRetained: JSON.stringify(before.selectedStyleSource) === JSON.stringify({ language: 'less', content: '@ink: #123456; main { color: @ink; }' }),
+			diagnosticShowsLanguageAndPhase: /LESS.*compilación/i.test(byId('cssDiagnostic').textContent),
+			diagnosticIsAttachedToStyles: byId('css').getAttribute('aria-describedby') === byId('cssDiagnostic').id,
+			diagnosticHasNoRawPathOrData: !/\\/tmp\\/|data:|base64,/i.test(byId('cssDiagnostic').textContent),
+			finalAndSummaryUnchanged: JSON.stringify(before) === JSON.stringify(after),
+		};
+		})()`, 60_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			selectedLessWasCompiledForNeutralJob: true,
+			selectedLessSourceWasRetained: true,
+			diagnosticShowsLanguageAndPhase: true,
+			diagnosticIsAttachedToStyles: true,
+			diagnosticHasNoRawPathOrData: true,
+			finalAndSummaryUnchanged: true,
+		});
+		await browser.client.send('Page.reload');
+		const restored = await evaluateEventually(browser.client, `(async () => {
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline) {
+				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const files = document.getElementById('summaryFiles');
+				if (document.readyState === 'complete' && session.generation?.selectedStyleSource?.language === 'less'
+					&& files?.children.length) {
+					return { selectedStyleSource: session.generation.selectedStyleSource, summaryReady: Boolean(files?.children.length) };
+				}
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			throw new Error('Restored Less source metadata timed out');
+		})()`, 35_000) as Record<string, unknown>;
+		expect(restored).toEqual({
+			selectedStyleSource: { language: 'less', content: '@ink: #123456; main { color: @ink; }' },
+			summaryReady: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
+
 test('format feedback stays separate from generation status and clears when source changes', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
