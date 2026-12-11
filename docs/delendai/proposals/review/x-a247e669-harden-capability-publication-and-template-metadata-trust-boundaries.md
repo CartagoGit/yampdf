@@ -74,6 +74,17 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - ledger: {"activeMs":18393,"agent":"gpt-6.2-sol","at":"2026-12-11T14:50:56.393Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a247e669-S3/preserve-exact-template-import-identity","wallMs":18393}
 - shipped-in: `0c9a26ccf5ca`
 
+### S4 — Preserve explicit version-one template archive compatibility
+- **Status**: done
+- **DependsOn**: [S3]
+- **Files**: `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/design.spec.ts`
+- **Gate**: type
+- **Decisions**: Accept explicit v1 as a legacy source envelope already covered by the real studio import scenario. Keep exports at the current version and preserve structural validation, unknown-header rejection and exact overwrite semantics.
+- acceptance:
+  - "The editor archive tests reject invalid headers and accept explicit v1, and `bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio" --timeout 60000` imports and deletes a real legacy archive at all three supported viewports."
+- review-state: delegated
+- follow-up: x-1e673817
+
 ## acceptance
 
 - `bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and duplicate binding IDs or duplicate language IDs are rejected with the exact descriptor field.
@@ -86,6 +97,7 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - The editor suite verifies changed same-identity import requires explicit overwrite and preserves the target record ID, while unchanged and bilingual name conflicts leave storage byte-identical.
 - The editor suite accepts unversioned legacy records and explicit v2/v3 archives, rejects unsupported format and version, and keeps all 18 built-in portable archives.
 - The SDK/media suite verifies canonical versioned aliases, reserved names and media reference ownership.
+- The editor archive tests reject invalid headers and accept explicit v1, and `bun test apps/preview/tests/design.spec.ts --test-name-pattern "template/data studio" --timeout 60000` imports and deletes a real legacy archive at all three supported viewports.
 
 ## Ledger
 
