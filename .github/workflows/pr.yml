@@ -129,7 +129,7 @@ jobs:
         run: bun run build
       - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
         run: bun run toolbox build
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .github/.node-version
           package-manager-cache: false
