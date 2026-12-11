@@ -2,7 +2,7 @@
 id: x-c8a90651
 title: "Describe the verified SDK, bulk merge and signature surfaces in the README"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -29,7 +29,7 @@ Go and .NET now run from the Linux x64 slim archive, ordered file-backed merge i
 - global_gate: none
 
 ### S1 — Update verified onboarding links and feature status
-- **Status**: pending
+- **Status**: done
 - **Files**: `README.md`
 - **Gate**: lint
 - **Decisions**: Link to existing working SDK examples, use the canonical support matrix for platform claims, and link to the native signing feature for opt-in usage. Keep verified experimental results separate from stable support in the product language.
