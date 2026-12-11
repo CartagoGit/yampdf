@@ -2,7 +2,7 @@
 id: x-6d156b4a
 title: "Bound retained metadata for superseded Preview render tokens"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ The staged record count and superseded PDF disposal are already bounded, but eac
 - global_gate: none
 
 ### S1 — Evict oversized stale inspector data while keeping token identity
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the latest staged candidate in full and a small bounded FIFO of superseded tokens. Limit retained superseded inspector data to 16 MiB of UTF-8 bytes and retain recent small metadata unchanged. Evict old metadata before newer metadata and retain a lightweight token for the existing stale commit response. Drop superseded PDF data and request ownership.
