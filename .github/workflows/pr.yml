@@ -61,6 +61,8 @@ jobs:
         run: bun tools/scripts/ci/workflows.script.ts
       - name: CI certification unit tests
         run: bun test tools/scripts/ci/ --bail
+      - name: Capability compiler tests
+        run: bun test tools/scripts/capabilities/ --bail
       - name: Release Engine tests (versioning rules are mechanical)
         run: bun test tools/scripts/release/engine/tests/ --timeout 60000
 
