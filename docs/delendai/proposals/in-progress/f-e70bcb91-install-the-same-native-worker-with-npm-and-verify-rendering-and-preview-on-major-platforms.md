@@ -83,19 +83,30 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
 - shipped-in: `55dd42963c45`
 
-### S5 — Qualify native macOS Intel and Windows browser ownership
+### S5 — Certify local npm installation and managed rendering on native macOS Intel
 - **Status**: pending
 - **DependsOn**: [S4]
+- **Files**: `.github/workflows/native-consumer.yml`, `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_toolchain.rs`, `tools/scripts/rust/chrome-toolchain.spec.ts`, `docs/engine-management.md`, `docs/packaging.md`, `docs/planning/support-matrix.json`
+- **Gate**: e2e
+- **Decisions**: Qualify the official Intel pin on a native Intel runner. Reuse the same npm pack and scoped renderer smoke as Apple Silicon. Keep the default browser sandbox and preserve existing ARM64 evidence.
+- acceptance:
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves that Node ESM and CJS find the matching optional macOS Intel package in a real local npm install."
+  - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux ARM64, macOS ARM64 and macOS Intel."
+  - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
+
+### S6 — Qualify native Windows browser ownership
+- **Status**: pending
+- **DependsOn**: [S5]
 - **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`
 - **Gate**: e2e
-- **Decisions**: Qualify official pins on macOS Intel and Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
+- **Decisions**: Qualify official pins on Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
 - acceptance:
   - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` passes with the matching verified browser on each target it qualifies."
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` verifies native ESM and CJS installation and worker cleanup on each target it qualifies."
 
-### S6 — Verify the installed engine through Preview and cancellation on native platforms
+### S7 — Verify the installed engine through Preview and cancellation on native platforms
 - **Status**: pending
-- **DependsOn**: [S4, S5]
+- **DependsOn**: [S4, S5, S6]
 - **Files**: `.github/workflows/native-consumer.yml`, `apps/preview/tests/design.spec.ts`, `product/yampdf/core/tests/engine_startup_spec.rs`, `docs/planning/support-matrix.json`
 - **Gate**: e2e
 - **Decisions**: Verify installed browser use through the actual Preview surface, covering both locales and native viewports. Prove successful close, startup failure and abrupt cancellation against suite-owned children before claiming process cleanup across those paths. Record each platform and capability independently.
