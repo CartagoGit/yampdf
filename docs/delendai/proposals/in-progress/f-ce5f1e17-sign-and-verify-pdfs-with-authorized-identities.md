@@ -79,6 +79,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves synthetic certification plus distinct approval, coverage of exact revisions, atomic output, configured authority and stable refusal without an authorized alias."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability."
+- ledger: {"activeMs":38475,"agent":"gpt-6.2-sol","at":"2026-12-11T12:13:40.475Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases","wallMs":38475}
 
 ### S6 — Expose alias-based signing through the typed worker SDKs
 - **Status**: pending
