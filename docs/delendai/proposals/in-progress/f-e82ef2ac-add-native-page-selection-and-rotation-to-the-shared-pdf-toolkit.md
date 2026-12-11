@@ -45,12 +45,12 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
 ### S2 — Expose the operation through supported SDKs and the capability catalog
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/capability.json`, `tools/scripts/rust/worker-parity.script.ts`
+- **Files**: `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/capability.model.ts`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `product/yampdf/core/contract/capabilities.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `tools/scripts/capabilities/capabilities.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Send the same neutral operation from existing clients. Publish literal capability metadata and examples only for proven entry points. Run public SDK parity against the native output and keep MCP/Preview generated snippets derived from this catalog. Subsequent Go, .NET and Java support follows independently certified offline packaging and may reuse the same fixture.
+- **Decisions**: Use the existing framed worker path from TypeScript, Python and PHP. Keep one operation transport declaration in the core capability registry and enforce it in the compiler and schema so local HTTP does not advertise an operation that needs filesystem paths. Verify ordered native geometry and typed input errors on each SDK, and keep the npm declaration portable to TypeScript 3.8. Go, .NET and Java support follows independently certified packaging.
 - acceptance:
   - "`bun run test:worker` verifies the same ordered geometry and typed input errors in the supported public SDKs through the shared native worker."
-  - "`bun run validate` verifies catalog and example generation without duplicating implementation logic."
+  - "`bun test tools/scripts/capabilities/capabilities.spec.ts` verifies the canonical server-only mapping and `bun run validate` verifies catalog and example generation."
 
 ## acceptance
 
