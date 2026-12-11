@@ -20,10 +20,11 @@ client is an accelerator, never a requirement. The real cost is not only CPU: pa
 - **Tier 3 — community integrations**: Ruby, Dart, Lua, Perl, Julia, Elixir, etc. We ship the public contract, neutral fixtures, C header and docs so anyone can build an adapter; we do not personally maintain these SDKs.
 A language moves tier only with recorded evidence (installation → import → render → real PDF → cleanup), never because it compiles.
 
-The Java source prototype under `product/yampdf/bindings/java/` exercises the
-private local worker only. It is not a verified or published binding. Its
-initial test target is Linux x64 with Java 17 source compatibility, tested on
-the pinned JDK 21 toolbox; the transport does not use JNI or FFM.
+The Linux x64 slim archive includes the experimental Java SDK, compiled for
+Java 17 in the pinned Eclipse Temurin JDK 21 toolbox. Its extracted-archive
+smoke compiles an external Java consumer and verifies ordered merge and
+inspection through the local worker. The SDK and its JSON dependency are
+bundled as local JARs. Maven Central is a planned distribution channel.
 
 | Ecosystem | Planned distribution | Candidate adapter / notes |
 |---|---|---|
@@ -33,7 +34,7 @@ the pinned JDK 21 toolbox; the transport does not use JNI or FFM.
 | Rust | crates.io | direct API; separate native dependencies from runtime distribution |
 | C / C++ | TAR/ZIP and later Conan/vcpkg | C ABI header, library, CMake example and documented ownership |
 | C#/F#/VB.NET | NuGet | P/Invoke, native runtime assets per RID |
-| Java/Kotlin/Scala | Maven Central | JVM FFM or JNI; validate JDK versions and native loading |
+| Java/Kotlin/Scala | Maven Central | Local worker verified for Java on Linux x64; Kotlin, Scala and additional platforms require their own evidence |
 | Go | Go Modules | worker or cgo; check cross-compilation |
 | Ruby | RubyGems | FFI or per-platform gems |
 | Dart | pub.dev | dart:ffi; desktop first |
