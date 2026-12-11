@@ -57,15 +57,16 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 2 fail tools/scripts/rust/chrome-toolchain.spec.ts @593c669
 - ledger: {"activeMs":111507,"agent":"gpt-6.2-sol","at":"2026-12-11T22:47:30.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S2/resolve-pinned-chromium-by-linux-target","wallMs":111507}
 
-### S3 — Run clean npm install and Preview on native targets and record exact evidence
+### S3 — Certify local npm installation and managed rendering on native Linux ARM64
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `new:.github/workflows/native-consumer.yml`, `docs/packaging.md`, `docs/planning/support-matrix.json`, `docs/planning/es/support-matrix.json`
+- **Files**: `new:.github/workflows/native-consumer.yml`, `new:tools/scripts/package/managed-renderer-smoke.script.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse the exact native platform job evidence from f-bd2cd0e5 and exercise the real local package from a temporary consumer directory on corresponding standard hosted runners. Run real managed Linux ARM64 rendering and cleanup on a native runner. Report offline worker evidence for browser targets until S4 verifies their native render path. Expand hosted legs only with actual supported runner and artifact evidence. Report exact runner, architecture, tool versions, browser mode and retained no-network install/render/cleanup checks; announce only combinations independently proven. Keep optional signing and projections explicit in support results.
+- **Decisions**: Exercise an empty npm consumer on a standard native Linux ARM64 runner using local tarballs and disabled install scripts. Verify the packaged worker matches the binary exercised by the renderer smoke. Provision the checksum-pinned ARM64 Chrome through the native manager, render one trusted local document in offline mode, inspect its exact geometry and verify owned browser cleanup. Retain the package and render receipts for the exact runner revision. Continue the offline PDF worker coverage on macOS and Windows and add native managed render only after S4 certifies each platform.
 - acceptance:
-  - "`bun tools/scripts/package/npm-native-smoke.script.ts` and `bun test apps/preview/tests/design.spec.ts --bail` pass on native platforms for every claimed stage, with exact hosted evidence linked."
-  - "`bun run validate` verifies synchronized support matrix statements and release gates."
+  - "`bun tools/scripts/package/npm-native-smoke.script.ts` passes on native ARM64 and exercises real ESM and CJS consumers of the matching local worker package."
+  - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, verified managed Chrome, exact native page geometry and owned process cleanup."
+  - "`bun run typecheck` and `bun run validate` pass and the hosted ARM64 run records its exact tested revision."
 
 ### S4 — Qualify native macOS and Windows browser ownership
 - **Status**: pending
