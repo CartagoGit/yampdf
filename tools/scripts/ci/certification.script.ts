@@ -16,6 +16,17 @@ const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-to
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, requiredJobNames: ['core-suite'] },
+	{
+		name: 'offlinePlatform',
+		pathPatterns: ['product/yampdf/core/**', 'rust-toolchain*', '.github/workflows/pr.yml', 'tools/scripts/ci/**'],
+		requiredJobNames: ['offline-platform-suite'],
+		inheritFromSurface: 'core',
+		workflowJobNames: [
+			'Offline PDF-only worker (linux-arm64)',
+			'Offline PDF-only worker (macos-arm64)',
+			'Offline PDF-only worker (windows-x64)',
+		],
+	},
 	{ name: 'bindings', pathPatterns: BINDING_PATHS, requiredJobNames: ['bindings-tier1'] },
 	{
 		name: 'preview',
@@ -56,6 +67,7 @@ interface ICertificationAudit {
 	readonly candidateSha: string;
 	readonly sourceRun?: string;
 	readonly advancedRecords: readonly unknown[];
+	readonly surfaces?: readonly unknown[];
 }
 
 function env(name: string): string {
@@ -174,7 +186,7 @@ async function downloadAuditArtifact(artifactId: number): Promise<ICertification
 		}
 		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], 1_048_576);
 		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
-		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords)) {
+		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords) || (raw.surfaces !== undefined && !Array.isArray(raw.surfaces))) {
 			throw new Error('Malformed certification audit artifact');
 		}
 		return raw as ICertificationAudit;
@@ -216,27 +228,40 @@ export function reusableSurfaceBases(
 		&& job.head_sha === run.head_sha && job.run_id === run.id && job.run_attempt === run.run_attempt
 		&& job.conclusion === 'success').length === 1;
 	if (!exactJobs('changes') || !exactJobs('gate')) return [];
-	const bases: IRetainedBase[] = [];
-	for (const surface of surfaces) {
-		if (!surface.requiredJobNames.every(exactJobs)) continue;
+	const hasCertifiedRecord = (surface: ICertificationSurface): boolean => {
+		const executionJobs = surface.workflowJobNames ?? surface.requiredJobNames;
+		if (!executionJobs.every(exactJobs)) return false;
 		const matching = audit.advancedRecords.filter((value) => {
 			if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
 			const record = value as Partial<ICertificationRecord>;
 			return record.surface === surface.name && record.sha === run.head_sha && record.sourceRun === sourceRun;
 		});
-		if (matching.length !== 1) continue;
+		if (matching.length !== 1) return false;
+		const { inheritFromSurface: _inheritFromSurface, ...recordSurface } = surface;
 		const verified = evaluateCumulativeCertification({
 			candidateSha: run.head_sha,
 			sourceRun,
 			commits,
-			surfaces: [surface],
+			surfaces: [recordSurface],
 			jobResults: [],
 			retainedRecords: matching,
 		});
 		const evidence = verified.surfaces[0]?.evidence;
-		if (verified.covered && evidence?.certifiedSha === run.head_sha && evidence.sourceRun === sourceRun) {
-			bases.push({ name: surface.name, sha: run.head_sha, sourceRun });
-		}
+		return verified.covered && evidence?.certifiedSha === run.head_sha && evidence.sourceRun === sourceRun;
+	};
+	const selectedWithoutReceipt = new Set(surfaces
+		.filter((surface) => surface.inheritFromSurface !== undefined)
+		.filter((surface) => {
+			const wasSelected = audit.surfaces?.some((value) => typeof value === 'object' && value !== null
+				&& !Array.isArray(value) && (value as { name?: unknown; selected?: unknown }).name === surface.name
+				&& (value as { selected?: unknown }).selected === true) ?? false;
+			return wasSelected && !hasCertifiedRecord(surface);
+		})
+		.map((surface) => surface.inheritFromSurface!));
+	const bases: IRetainedBase[] = [];
+	for (const surface of surfaces) {
+		if (selectedWithoutReceipt.has(surface.name) || !hasCertifiedRecord(surface)) continue;
+		bases.push({ name: surface.name, sha: run.head_sha, sourceRun });
 	}
 	return bases;
 }
