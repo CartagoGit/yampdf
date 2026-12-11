@@ -2,7 +2,7 @@
 id: f-2892adac
 title: "Expose the native YamPdf worker through Go and .NET SDKs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
