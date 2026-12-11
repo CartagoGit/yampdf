@@ -2,7 +2,7 @@
 id: x-fbc6098b
 title: "Align C ABI documentation and worker save validation with their contracts"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ On the audited release, the Rust ABI comment promises worker operations and save
 - global_gate: none
 
 ### S1 — Document the render-only C ABI and share strict overwrite parsing
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/include/yampdf.h`, `product/yampdf/core/src/abi/capi_service.rs`, `product/yampdf/core/src/transport/mod.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Document the actual planner operations in the C header and Rust API. Expose existing worker transport operations separately. Parse the optional overwrite boolean once for both file merge and save, returning a diagnostic for malformed input before file output.
