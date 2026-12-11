@@ -3,7 +3,7 @@ import { closeSync, existsSync, mkdtempSync, openSync, rmSync, statSync, utimesS
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { findDevToolsBrowser, findDevToolsPages } from './devtools-target.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -13,7 +13,7 @@ const OWN_BROWSER_PROFILES = new Set<string>();
 
 interface CdpReply {
 	id?: number;
-	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } }; targetId?: string };
 	error?: { message?: string };
 }
 
@@ -60,6 +60,7 @@ class CdpClient {
 
 interface BrowserHarness {
 	client: CdpClient;
+	pages: readonly CdpClient[];
 	close(): Promise<void>;
 }
 
@@ -95,15 +96,17 @@ async function openBrowser(
 	url: string,
 	width: number,
 	height: number,
-	{ expectedPageUrl = url, startupTimeoutMs = 20_000 } = {},
+	{ expectedPageUrl = url, startupTimeoutMs = 20_000, pages = 1 } = {},
 ): Promise<BrowserHarness> {
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
 	OWN_BROWSER_PROFILES.add(profile);
 	const startupLog = join(profile, 'headless-shell.stderr');
 	let chrome: ReturnType<typeof Bun.spawn> | undefined;
-	let client: CdpClient | undefined;
+	const clients: CdpClient[] = [];
+	let browserClient: CdpClient | undefined;
 	async function close(): Promise<void> {
-		client?.close();
+		clients.forEach((client) => client.close());
+		browserClient?.close();
 		chrome?.kill();
 		await chrome?.exited.catch(() => undefined);
 		rmSync(profile, { recursive: true, force: true });
@@ -119,7 +122,7 @@ async function openBrowser(
 				'--remote-debugging-port=0',
 				`--window-size=${width},${height}`,
 				`--user-data-dir=${profile}`,
-				url,
+			url,
 			], { stdout: 'ignore', stderr });
 		} finally {
 			closeSync(stderr);
@@ -127,11 +130,31 @@ async function openBrowser(
 		const running = () => {
 			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
 		};
-		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(expectedPageUrl)), startupTimeoutMs, running);
-		const session = new CdpClient(new WebSocket(target));
-		client = session;
-		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
-		return { client: session, close };
+		let targets = await waitFor(async () => {
+			const found = await findDevToolsPages(profile, (page) => page.url.startsWith(expectedPageUrl));
+			return found.length ? found : null;
+		}, startupTimeoutMs, running);
+		if (pages > 1) {
+			const browserSocket = await waitFor(() => findDevToolsBrowser(profile), startupTimeoutMs, running);
+			browserClient = new CdpClient(new WebSocket(browserSocket));
+			await waitFor(async () => browserClient!.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
+			for (let index = 1; index < pages; index++) {
+				const created = await browserClient.send('Target.createTarget', { url });
+				if (!created?.targetId) throw new Error('Chrome did not return the new page target');
+			}
+			targets = await waitFor(async () => {
+				const found = await findDevToolsPages(profile, (page) => page.url.startsWith(expectedPageUrl));
+				return found.length >= pages ? found : null;
+			}, startupTimeoutMs, running);
+		}
+		for (const target of targets.slice(0, pages)) clients.push(new CdpClient(new WebSocket(target.webSocketDebuggerUrl)));
+		await Promise.all(clients.map(async (client) => waitFor(
+			async () => client.socket.readyState === WebSocket.OPEN ? true : null,
+			10_000,
+			running,
+		)));
+		await Promise.all(clients.map((client) => evaluateEventually(client, `location.href.startsWith(${JSON.stringify(expectedPageUrl)})`, startupTimeoutMs)));
+		return { client: clients[0]!, pages: clients, close };
 	} catch (error) {
 		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
 		await close();
@@ -1720,6 +1743,85 @@ test('local images show partial import results and survive a page reload', async
 		server.stop();
 	}
 }, 45_000);
+
+test('concurrent image imports from two tabs merge the newest shared archive', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844, { pages: 2 });
+		const [left, right] = browser.pages;
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.readyState === 'complete' && Boolean(document.getElementById('html')?.value.includes('<main'))`, 30_000)));
+		const lockSupport = await Promise.all(browser.pages.map((client) => client.evaluate(`({ locks: typeof navigator.locks?.request, secure: isSecureContext, origin: location.origin, href: location.href })`)));
+		expect(lockSupport.map((value) => (value as { locks: string }).locks), JSON.stringify(lockSupport)).toEqual(['function', 'function']);
+		const channel = `yampdf-media-import-${Date.now()}`;
+		for (const [client, id, color] of [[left!, 'left', '#d21'], [right!, 'right', '#12d']] as const) {
+			await client.evaluate(`(async () => {
+				const id = ${JSON.stringify(id)};
+				const channel = ${JSON.stringify(channel)};
+				const original = File.prototype.arrayBuffer;
+				File.prototype.arrayBuffer = async function () {
+					const bytes = await original.call(this);
+					const rendezvous = new BroadcastChannel(channel);
+					const ready = new Set([id]);
+					return await new Promise((resolve) => {
+						const announce = () => rendezvous.postMessage({ kind: 'ready', id });
+						const timer = setInterval(announce, 10);
+						rendezvous.onmessage = ({ data }) => {
+							if (data?.kind === 'ready') ready.add(data.id);
+							if (data?.kind === 'release') {
+								clearInterval(timer);
+								rendezvous.close();
+								resolve(bytes);
+							} else if (ready.has('left') && ready.has('right')) {
+								rendezvous.postMessage({ kind: 'release' });
+								clearInterval(timer);
+								rendezvous.close();
+								resolve(bytes);
+							}
+						};
+						announce();
+					});
+				};
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 3;
+				const context = canvas.getContext('2d');
+				context.fillStyle = ${JSON.stringify(color)};
+				context.fillRect(0, 0, 3, 3);
+				const blob = await new Promise((resolve) => canvas.toBlob(resolve));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([blob], 'tab-' + id + '.png', { type: 'image/png' }));
+				const zone = document.getElementById('mediaDropZone');
+				if (!zone || !blob) throw new Error('Media drop target or PNG was not available');
+				zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				return { blob: blob.size, files: transfer.files.length, zone: Boolean(zone) };
+			})()`);
+		}
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.getElementById('mediaFile')?.disabled === true`, 15_000)));
+		const persisted = await waitFor(async () => {
+			const archive = await left!.evaluate(`localStorage.getItem('yampdf-media')`);
+			if (typeof archive !== 'string') return null;
+			const media = JSON.parse(archive) as { assets?: { name?: string; alias?: string }[] };
+			const names = new Set(media.assets?.map((asset) => asset.name) ?? []);
+			return names.has('tab-left.png') && names.has('tab-right.png') ? media : null;
+		}, 15_000);
+		expect(persisted.assets?.map((asset) => asset.name).sort()).toEqual(['tab-left.png', 'tab-right.png']);
+		expect(new Set(persisted.assets?.map((asset) => asset.alias)).size).toBe(2);
+		await Promise.all(browser.pages.map((client) => evaluateEventually(client,
+			`document.getElementById('mediaFile')?.disabled === false`, 15_000)));
+		await left!.send('Page.navigate', { url: server.url });
+		const restored = await evaluateEventually(left!, `(async () => {
+			if (!document.getElementById('html')?.value.includes('<main')) return null;
+			await new Promise((resolve) => setTimeout(resolve, 100));
+			return JSON.parse(localStorage.getItem('yampdf-media') || '{}').assets?.map((asset) => asset.name).sort();
+		})()`);
+		expect(restored).toEqual(['tab-left.png', 'tab-right.png']);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
 
 test('live preview batches a typing burst into one request with the latest source', async () => {
 	const server = await createPreviewServer({ port: 0 });

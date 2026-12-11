@@ -19,6 +19,7 @@ import {
 import type { StorageAdapter } from '../../client/examples.ui.ts';
 import type { DocumentStatePatch, DocumentStateStore } from '../../client/document-state.model.ts';
 import {
+	MAX_MEDIA_ARCHIVE_BYTES,
 	addMediaAsset,
 	assignMediaAsset,
 	exportMediaArchive,
@@ -28,6 +29,9 @@ import {
 	type MediaAsset,
 } from '../../client/media.ui.ts';
 import { DuplicateRecordNameError, normalizeRecordName } from '../../client/template-manager.ui.ts';
+
+const MEDIA_ARCHIVE_KEY = 'yampdf-media';
+const MEDIA_ARCHIVE_LOCK = 'yampdf-media-archive';
 
 export interface DataFeatureDependencies {
 	readonly documentState: DocumentStateStore;
@@ -242,18 +246,24 @@ export class DataFeatureService {
 		this.selectDataPresetRecord(this.selectedPresetId);
 	}
 
-	persistMediaArchive(): boolean {
-		try {
-			this.dependencies.storage.set('yampdf-media', this.mediaArchive);
+	applyTemplateMedia(
+		assets: readonly MediaAsset[],
+		explicitArchive: boolean,
+		isCurrent: () => boolean,
+	): Promise<boolean> {
+		return this.withMediaArchiveLock(async () => {
+			if (!isCurrent()) return false;
+			// A missing archive means preserve the current library. In particular,
+			// initial empty-template setup must not persist a stale page snapshot.
+			if (!explicitArchive) return true;
+			this.assets = assets;
+			try {
+				this.dependencies.storage.set(MEDIA_ARCHIVE_KEY, exportMediaArchive(assets));
+			} catch {
+				this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
+			}
 			return true;
-		} catch {
-			this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
-			return false;
-		}
-	}
-
-	setMediaAssets(assets: readonly MediaAsset[]): void {
-		this.assets = assets;
+		});
 	}
 
 	renderMediaAssets(): void {
@@ -279,7 +289,7 @@ export class DataFeatureService {
 
 	private async loadStoredMedia(): Promise<void> {
 		try {
-			const stored = this.dependencies.storage.get('yampdf-media');
+			const stored = this.dependencies.storage.get(MEDIA_ARCHIVE_KEY);
 			if (!stored) return;
 			const current = this.assets;
 			const restored = await parseMediaArchive(stored);
@@ -514,24 +524,23 @@ export class DataFeatureService {
 		try {
 			await this.restoreStoredMedia();
 			const priorAssets = this.assets;
-			let imported = priorAssets;
+			const candidates: MediaAsset[] = [];
+			let retainedBytes = priorAssets.reduce((total, asset) => total + asset.size, 0);
 			for (const file of files) {
-				let asset: MediaAsset;
 				try {
-					asset = await importLocalImage(file);
+					const asset = await importLocalImage(file);
+					if (priorAssets.some(({ id }) => id === asset.id) || candidates.some(({ id }) => id === asset.id)) {
+						duplicates++;
+						continue;
+					}
+					if (retainedBytes + asset.size > MAX_MEDIA_ARCHIVE_BYTES) {
+						full++;
+						continue;
+					}
+					candidates.push(asset);
+					retainedBytes += asset.size;
 				} catch {
 					rejected++;
-					continue;
-				}
-				try {
-					const updated = addMediaAsset(imported, asset);
-					if (updated === imported) duplicates++;
-					else {
-						imported = updated;
-						added++;
-					}
-				} catch {
-					full++;
 				}
 			}
 			if (this.assets !== priorAssets) {
@@ -539,16 +548,62 @@ export class DataFeatureService {
 				return;
 			}
 			let persisted = true;
-			if (added) {
-				this.assets = imported;
-				persisted = this.persistMediaArchive();
-				if (persisted) {
-					this.renderMediaAssets();
-					this.dependencies.markPreviewDirty();
-				} else {
-					this.assets = priorAssets;
-					added = 0;
+			try {
+				const result = await this.withMediaArchiveLock(async () => {
+					if (this.assets !== priorAssets) return { workspaceChanged: true } as const;
+					let merged = await this.readStoredMedia();
+					// Use the latest persisted aliases first, then retain this page's
+					// assets that another tab has not persisted yet.
+					for (const asset of priorAssets) merged = addMediaAsset(merged, asset);
+					let nextAdded = 0;
+					let nextDuplicates = 0;
+					let nextFull = 0;
+					for (const asset of candidates) {
+						try {
+							const next = addMediaAsset(merged, asset);
+							if (next === merged) nextDuplicates++;
+							else {
+								merged = next;
+								nextAdded++;
+							}
+						} catch {
+							nextFull++;
+						}
+					}
+					if (this.assets !== priorAssets) return { workspaceChanged: true } as const;
+					const changed = merged.length !== priorAssets.length || merged.some((asset, index) => {
+						const current = priorAssets[index];
+						return !current
+							|| current.id !== asset.id
+							|| current.name !== asset.name
+							|| current.alias !== asset.alias
+							|| current.mimeType !== asset.mimeType
+							|| current.size !== asset.size
+							|| current.dataUrl !== asset.dataUrl;
+					});
+					if (nextAdded > 0) {
+						this.dependencies.storage.set(MEDIA_ARCHIVE_KEY, exportMediaArchive(merged));
+					}
+					this.assets = merged;
+					added = nextAdded;
+					duplicates += nextDuplicates;
+					full += nextFull;
+					if (changed) {
+						this.renderMediaAssets();
+						this.dependencies.markPreviewDirty();
+					}
+					return { workspaceChanged: false } as const;
+				});
+				if (result.workspaceChanged) {
+					this.mediaStatus.textContent = t('mediaWorkspaceChanged', this.dependencies.language());
+					return;
 				}
+			} catch {
+				persisted = false;
+				added = 0;
+			}
+			if (!persisted) {
+				this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
 			}
 			const lang = this.dependencies.language();
 			const amounts = [['mediaAdded', added], ['mediaDuplicates', duplicates], ['mediaRejected', rejected], ['mediaFull', full]] as const;
@@ -559,6 +614,20 @@ export class DataFeatureService {
 			this.mediaFile.disabled = false;
 			this.importingMedia = false;
 		}
+	}
+
+	private withMediaArchiveLock<T>(action: () => Promise<T>): Promise<T> {
+		const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+		// The DOM/Bun lock typings use the callback's raw return type, while the
+		// browser API awaits the callback Promise before releasing the lock.
+		return locks
+			? locks.request<Promise<T>>(MEDIA_ARCHIVE_LOCK, action) as unknown as Promise<T>
+			: action();
+	}
+
+	private async readStoredMedia(): Promise<readonly MediaAsset[]> {
+		const stored = this.dependencies.storage.get(MEDIA_ARCHIVE_KEY);
+		return stored ? parseMediaArchive(stored) : [];
 	}
 
 	private handlePresetChange(): void {

@@ -116,9 +116,12 @@
 		padding: var(--space-3);
 		border: 1px dashed var(--line-soft);
 		border-radius: var(--radius-sm);
+		transition: border-color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard);
 
 		&--dragging,
 		&:focus-within { border-color: var(--accent); }
+
+		&--dragging { background-color: var(--panel-soft); }
 
 		progress {
 			width: 100%;
