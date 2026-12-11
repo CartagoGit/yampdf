@@ -150,6 +150,20 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 - shipped-in: `384bdb712b9f`
 
+### S5 — Adapt viewer raster work and release prior PDF ownership
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/reader.spec.ts`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Continue original S3 from the verified S2 baseline. Reuse an already verified publication digest, preserve a hashing fallback, bound raster work by current physical viewport and interaction state, and serialize cleanup. Opt in to the long browser lifetime case and report observed resource measurements separately from internal heap ownership guarantees.
+- acceptance:
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable."
+  - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count."
+  - "`YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries."
+  - "`bun run typecheck` and `bun run validate` exit zero."
+- review-state: delegated
+- follow-up: r-9c34774f
+
 ## dependency graph
 
 ```mermaid
@@ -196,6 +210,10 @@ graph LR
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable.
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count.
+- `YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries.
+- `bun run typecheck` and `bun run validate` exit zero.
 
 ## Ledger
 
