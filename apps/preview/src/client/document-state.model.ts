@@ -55,9 +55,7 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		neutralJob: structuredClone(snapshot.neutralJob),
 		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
 		...(snapshot.imageEvidence === undefined ? {} : {
-			imageEvidence: snapshot.imageEvidence?.publicationId
-				? imageEvidenceForPublication(snapshot.imageEvidence, snapshot.imageEvidence.publicationId)
-				: null,
+			imageEvidence: imageEvidenceForPublication(snapshot.imageEvidence, snapshot.generation.publicationId),
 		}),
 		generation: Object.freeze({ ...snapshot.generation }),
 	});
