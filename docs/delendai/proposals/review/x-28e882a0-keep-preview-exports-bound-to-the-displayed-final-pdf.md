@@ -2,7 +2,7 @@
 id: x-28e882a0
 title: "Keep Preview exports bound to the displayed final PDF"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -41,6 +41,8 @@ A live Chromium check with a held commit response proves the server can advance 
   - "`bun run validate` exits 0."
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @4c6661e
 - criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @4c6661e
+- ledger: {"activeMs":94699,"agent":"gpt-6.2-sol","at":"2026-12-11T00:37:37.699Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-28e882a0-S1/acknowledged-export","wallMs":94699}
+- shipped-in: `749d4a214ad2`
 
 ## acceptance
 
