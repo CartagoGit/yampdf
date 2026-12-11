@@ -107,6 +107,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` exits 0 and proves Blob/File-like objects, non-view arrays, detached buffers and over-limit byte inputs fail as INVALID_INPUT before worker start with no output PDF."
   - "`bun test product/yampdf/bindings/ts --bail` exits 0 and all existing TypeScript binding tests pass with the native worker only."
   - "`bunx tsc --noEmit` exits 0 and the README documents the exact binary types and the absence of a browser SDK."
+- shipped-in: `6170640481c5`
 
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
