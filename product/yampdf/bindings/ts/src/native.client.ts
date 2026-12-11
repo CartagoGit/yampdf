@@ -5,7 +5,8 @@
 // Importing this module starts NOTHING (no engine, no downloads).
 import { existsSync } from 'node:fs';
 import { join } from 'node:path';
-import { packageRequire, packageRoot, slimRoot, YamPdfBindingError, type Diagnostic } from './client.service.ts';
+import { packageRequire, packageRoot, slimRoot, YamPdfBindingError } from './client.service.ts';
+import type { Diagnostic } from './client.service.ts';
 
 // Direct C-ABI calls load Bun FFI on demand. The worker API can be imported by Node.
 type BunFfi = typeof import('bun:ffi');
