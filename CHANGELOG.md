@@ -26,6 +26,7 @@ Lifecycle stage: pre-alpha.
 ### Fixed
 
 - Resolve PDF paths from the caller working directory
+- Let the template selector fit the desktop toolbar
 
 ## [0.14.1] - 2026-12-11
 
