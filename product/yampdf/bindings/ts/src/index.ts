@@ -3,8 +3,8 @@
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
 import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
-import { resolve } from 'node:path';
 import { types } from 'node:util';
+import { resolve } from 'node:path';
 import jobSchema from '../../../core/contract/job.schema.json';
 
 export { YamPdfBindingError, type ClientOptions, type Diagnostic };
@@ -57,6 +57,32 @@ export function repeat(
 /** Concatenate PDF files (explicit paths) in order. */
 export function merge(inputs: string[], opts?: ClientOptions): Buffer {
 	return callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts)[0] as Buffer;
+}
+
+export interface FileMergeOptions extends ClientOptions {
+	overwrite?: boolean;
+	deadlineMs?: number;
+}
+
+/** Merge ordered regular PDF files into one atomic destination. */
+export function mergeFiles(filePaths: readonly string[], outputPath: string, opts: FileMergeOptions = {}): string {
+	const { overwrite = false, deadlineMs = jobSchema.properties.deadlineMs.maximum, ...client } = opts;
+	if (!Number.isSafeInteger(deadlineMs) || deadlineMs < 1 || deadlineMs > jobSchema.properties.deadlineMs.maximum) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'mergeFiles', message: 'deadlineMs is outside the native file merge bounds' });
+	}
+	const [result] = callWorker([{
+		contractVersion: jobSchema.properties.contractVersion.const,
+		operation: 'mergeFiles',
+		filePaths,
+		outputPath,
+		overwrite,
+		deadlineMs,
+	}], { ...client, timeoutMs: client.timeoutMs ?? deadlineMs + jobSchema['x-yampdf-file-merge-limits'].transportGraceMs }, 1, '.');
+	const path = (result as { path?: unknown } | null)?.path;
+	if (typeof path !== 'string' || path.length === 0) {
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'mergeFiles', message: 'worker returned no published path' });
+	}
+	return path;
 }
 
 export type PdfBytes = Buffer | Uint8Array | ArrayBuffer;

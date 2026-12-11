@@ -73,9 +73,6 @@ func New(config Config) (*Client, error) {
 	if config.Timeout < 0 {
 		return nil, &Diagnostic{"INVALID_INPUT", "worker", "timeout must be positive"}
 	}
-	if config.Timeout == 0 {
-		config.Timeout = defaultTimeout
-	}
 	return &Client{worker: worker, timeout: config.Timeout}, nil
 }
 
@@ -110,6 +107,42 @@ func (c *Client) MergeBytes(ctx context.Context, inputs [][]byte) ([]byte, error
 	return c.execute(ctx, "merge", "pdf", Job{"inputsBase64": inputs})
 }
 
+// FileMergeOptions controls the destination and native cooperative deadline.
+// A zero DeadlineMS uses the native default.
+type FileMergeOptions struct {
+	Overwrite  bool
+	DeadlineMS int
+}
+
+// MergeFiles combines ordered regular PDF files into one atomic destination.
+func (c *Client) MergeFiles(ctx context.Context, paths []string, outputPath string, options FileMergeOptions) (string, error) {
+	const operation = "mergeFiles"
+	deadline := options.DeadlineMS
+	if deadline == 0 {
+		deadline = fileMergeDeadlineMs
+	}
+	if deadline < 1 || deadline > fileMergeDeadlineMs {
+		return "", &Diagnostic{"INVALID_INPUT", operation, "deadlineMs is outside the native file merge bounds"}
+	}
+	worker := *c
+	if worker.timeout == 0 {
+		worker.timeout = time.Duration(deadline+fileMergeTransportGraceMs) * time.Millisecond
+	}
+	payload, err := worker.execute(ctx, operation, "json", Job{
+		"filePaths": paths, "outputPath": outputPath, "overwrite": options.Overwrite, "deadlineMs": deadline,
+	})
+	if err != nil {
+		return "", err
+	}
+	var result struct {
+		Path string `json:"path"`
+	}
+	if err := json.Unmarshal(payload, &result); err != nil || result.Path == "" {
+		return "", &Diagnostic{"IO_ERROR", operation, "worker returned no published path"}
+	}
+	return result.Path, nil
+}
+
 // Inspect returns the native inspection response for a filesystem PDF.
 func (c *Client) Inspect(ctx context.Context, path string) (json.RawMessage, error) {
 	return c.execute(ctx, "inspect", "json", Job{"inputs": []string{path}})
@@ -131,7 +164,11 @@ func (c *Client) execute(ctx context.Context, operation, kind string, fields Job
 	if len(request) > maxRequestBytes {
 		return nil, &Diagnostic{"INVALID_INPUT", operation, "the worker request exceeds its byte limit"}
 	}
-	ctx, cancel := context.WithTimeout(ctx, c.timeout)
+	timeout := c.timeout
+	if timeout == 0 {
+		timeout = defaultTimeout
+	}
+	ctx, cancel := context.WithTimeout(ctx, timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, c.worker)
 	configureCancellation(cmd)

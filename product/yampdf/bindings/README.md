@@ -31,3 +31,17 @@ Shared rules (all bindings):
 - Workspace-local packages for now; registry publication is permission-gated
   and the slim TAR includes the native worker and Sass runtime. See
   [packaging and clean-install checks](../docs/packaging.md).
+
+### Large ordered PDF file merges
+
+TypeScript/JavaScript and PHP expose `mergeFiles`, Python exposes
+`merge_files`, Go exposes `(*Client).MergeFiles`, and .NET exposes
+`YamPdfClient.MergeFilesAsync`. Each uses the same native worker operation
+and returns the published destination. Relative paths refer to the caller's
+working directory. Existing files are preserved unless the caller enables
+`overwrite` in the options for that binding.
+
+The native deadline and client transport allowance come from the neutral job
+schema. An explicitly configured client timeout or caller cancellation can
+stop a worker sooner. Use the existing byte-based merge for a PDF returned in
+memory. [File-backed merge contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)

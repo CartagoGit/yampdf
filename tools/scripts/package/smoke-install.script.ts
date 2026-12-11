@@ -63,6 +63,8 @@ function smokeNodeArchive(packageRoot: string): void {
 		writeFileSync('sass.pdf', yampdf.render({ html, styles, size: 'A5' },
 			{ enginePath: process.env.YAMPDF_CHROME }));
 		assert.equal(yampdf.inspect('sass.pdf').pages, 3, 'both stylesheet forms must cause a page break');
+		const published = yampdf.mergeFiles(['sass.pdf', 'sass.pdf'], 'file-merge.pdf', { overwrite: true });
+		assert.equal(yampdf.inspect(published).pages, 6, 'file merge publishes both ordered source files');
 	`;
 	const entrypoints = {
 		module: "import assert from 'node:assert/strict'; import { writeFileSync } from 'node:fs'; import * as yampdf from 'yampdf';",
@@ -76,7 +78,7 @@ function smokeNodeArchive(packageRoot: string): void {
 				...(process.env.YAMPDF_NO_SANDBOX ? { YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX } : {}),
 			},
 		});
-		check(test.status === 0, `Node 18 ${format} renders packaged Sass and SCSS (${test.stderr?.trim() || test.error || 'three pages'})`);
+		check(test.status === 0, `Node 18 ${format} renders packaged Sass/SCSS and merges local files (${test.stderr?.trim() || test.error || 'three pages'})`);
 	}
 }
 

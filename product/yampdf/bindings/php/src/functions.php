@@ -97,6 +97,34 @@ function merge(array $inputs, ?Client $client = null): string
     return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]])[0];
 }
 
+/** Merge ordered regular PDF files into an atomic destination. @param list<string> $filePaths */
+function mergeFiles(
+    array $filePaths,
+    string $outputPath,
+    bool $overwrite = false,
+    int $deadlineMs = InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS,
+    ?Client $client = null,
+): string {
+    if ($deadlineMs < 1 || $deadlineMs > InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS) {
+        throw new YamPdfException('INVALID_INPUT', 'mergeFiles', 'deadlineMs is outside the native file merge bounds');
+    }
+    $timeout = ($deadlineMs + InlinePdfLimitsConstant::FILE_MERGE_TRANSPORT_GRACE_MS) / 1000;
+    $c = $client ?? new Client(timeout: $timeout);
+    $result = $c->call([[
+        'contractVersion' => 0,
+        'operation' => 'mergeFiles',
+        'filePaths' => array_values($filePaths),
+        'outputPath' => $outputPath,
+        'overwrite' => $overwrite,
+        'deadlineMs' => $deadlineMs,
+    ]], workingDirectory: '.')[0];
+    $path = is_array($result) ? ($result['path'] ?? null) : null;
+    if (!is_string($path) || $path === '') {
+        throw new YamPdfException('IO_ERROR', 'mergeFiles', 'worker returned no published path');
+    }
+    return $path;
+}
+
 /** Concatenate in-memory PDF strings in input order. @param list<string> $inputs */
 function mergeBytes(array $inputs, ?Client $client = null): string
 {
