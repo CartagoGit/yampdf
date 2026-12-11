@@ -2,7 +2,7 @@
 id: x-1eabefeb
 title: "Make the Preview template and input routes clear in both languages"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,8 @@ Native browser QA observed that Template and Templates appeared next to each oth
   - "`bun test apps/preview/tests/editor.spec.ts apps/preview/tests/preview.spec.ts apps/preview/tests/design.spec.ts --bail` proves copy, accessibility and native responsive layout."
   - "`bun run typecheck` and `bun run validate` exit 0."
 - criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @c034da4
+- ledger: {"activeMs":697793,"agent":"gpt-6.2-sol","at":"2026-12-11T20:57:02.793Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1eabefeb-S1/clarify-template-input-and-render-actions","wallMs":2529793}
+- shipped-in: `dd34db28a340`
 
 ## acceptance
 
