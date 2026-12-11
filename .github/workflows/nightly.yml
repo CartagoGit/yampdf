@@ -1,0 +1,151 @@
+# Tiered CI — NIGHTLY level (docs/planning/06-quality-ci.md).
+# Covers the DECLARED support matrix only (support-matrix.json): Tier-1
+# linux-x64 glibc with node/bun/python/php. macOS/Windows stay unverified —
+# no native runners claimed. Heavy tests + package smoke + comparable bench.
+name: nightly
+
+on:
+  schedule:
+    - cron: '30 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  # Declared Tier-1 matrix: one job per runtime, small containers only for PHP.
+  tier1-matrix:
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    strategy:
+      fail-fast: false
+      matrix:
+        runtime: [bun, node, python, php]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build native core
+        run: bun run build
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
+        run: bun run toolbox build
+      - name: TS binding (bun)
+        if: matrix.runtime == 'bun'
+        run: bun test product/yampdf/bindings/ts --timeout 60000
+      - name: Plain-Node zero-dep smoke
+        if: matrix.runtime == 'node'
+        run: node tools/scripts/bindings/node-smoke.script.mjs
+      - name: Python binding (stdlib)
+        if: matrix.runtime == 'python'
+        run: python3 product/yampdf/bindings/python/tests/test_contract.py
+      - name: PHP binding (toolbox container)
+        if: matrix.runtime == 'php'
+        run: |
+          docker run --rm -v "$PWD:/work" -w /work \
+            -e YAMPDF_WORKER=/work/product/yampdf/core/target/release/yampdf-worker \
+            -e YAMPDF_NO_SANDBOX=1 \
+            --user "$(id -u):$(id -g)" \
+            yampdf-toolbox php product/yampdf/bindings/php/tests/contract.php
+      - name: Full parity battery
+        if: matrix.runtime == 'bun'
+        run: |
+          bun test tools/scripts/release/engine/tests/ --timeout 60000
+          bun run test:fixtures
+          bun run test:parity
+          bun run test:planner
+          bun run test:pdf
+          bun run test:engine
+          bun run test:worker
+
+  # Final-package clean install OUTSIDE the repo (slim TAR, honest failures).
+  package-smoke:
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build toolbox for the pinned Sass runtime
+        run: bun run toolbox build
+      - name: Build slim TAR
+        run: bun run package
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
+      - name: Install smoke (extract outside repo, render, inspect, checksums)
+        run: bun run smoke
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yampdf-slim-tar
+          path: dist/*.tar.gz
+          retention-days: 14
+
+  # Comparable benchmark record (evidence, not a guarantee; no network).
+  bench:
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build toolbox image (qpdf oracle for the parity bench)
+        run: bun run toolbox build
+      - name: Parity bench (cold/warm timings recorded)
+        run: bun run test:parity
+      - uses: actions/upload-artifact@v7
+        with:
+          name: bench-record
+          path: .cache/yampdf/bench/*.json
+          retention-days: 30
+
+  nightly-aggregate:
+    runs-on: ubuntu-latest
+    needs: [tier1-matrix, package-smoke, bench]
+    if: always()
+    steps:
+      - name: Aggregate
+        run: |
+          for r in "${{ needs.tier1-matrix.result }}" "${{ needs.package-smoke.result }}" "${{ needs.bench.result }}"; do
+            if [ "$r" != "success" ]; then echo "nightly job: $r"; exit 1; fi
+          done
+          echo "nightly matrix green"

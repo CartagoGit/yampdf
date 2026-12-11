@@ -1,0 +1,25 @@
+# YamPdf Go SDK (source distribution candidate) — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.2 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.6.1.
+
+### Added
+
+- Generate local Go and .NET worker examples
+
+## 0.1.1 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.1.
+
+## 0.1.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.6.0.
+- Added: bindings/go/api.snapshot.json::symbol:Client, bindings/go/api.snapshot.json::symbol:Client.Inspect, bindings/go/api.snapshot.json::symbol:Client.Merge, bindings/go/api.snapshot.json::symbol:Client.MergeBytes, bindings/go/api.snapshot.json::symbol:Client.MergeFiles, bindings/go/api.snapshot.json::symbol:Client.Render, bindings/go/api.snapshot.json::symbol:Client.Save, bindings/go/api.snapshot.json::symbol:Config, bindings/go/api.snapshot.json::symbol:Config.Timeout, bindings/go/api.snapshot.json::symbol:Config.WorkerPath, bindings/go/api.snapshot.json::symbol:Diagnostic, bindings/go/api.snapshot.json::symbol:Diagnostic.Code, bindings/go/api.snapshot.json::symbol:Diagnostic.Error, bindings/go/api.snapshot.json::symbol:Diagnostic.Message, bindings/go/api.snapshot.json::symbol:Diagnostic.Operation, bindings/go/api.snapshot.json::symbol:FileMergeOptions, bindings/go/api.snapshot.json::symbol:FileMergeOptions.DeadlineMS, bindings/go/api.snapshot.json::symbol:FileMergeOptions.Overwrite, bindings/go/api.snapshot.json::symbol:Job, bindings/go/api.snapshot.json::symbol:New.

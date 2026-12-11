@@ -1,0 +1,352 @@
+<?php
+declare(strict_types=1);
+
+namespace YamPdf;
+
+/**
+ * Worker transport client — safe proc_open, framed protocol.
+ * Loading this file starts NOTHING: no engine, no downloads, no daemon.
+ * Host callbacks (repeat data+template) run in THIS runtime and expand to
+ * renderBatch before crossing the transport. No shell command construction:
+ * proc_open receives an argv array.
+ */
+final class Client
+{
+    /** The cap on a frame header: JSON metadata, never a document. */
+    private const HEADER_CAP = 65536;
+
+    private string $root;
+    private string $workingDirectory;
+    private string $worker;
+
+    /**
+     * Whether the worker was started in its OWN session (and so leads its
+     * own process group). Only then may the group be killed: the group of
+     * a worker that did not lead one is the CALLER's group, and killing
+     * that would kill the caller.
+     */
+    private bool $workerOwnGroup = false;
+
+    public function __construct(
+        private ?string $enginePath = null,
+        private float $timeout = 120.0,
+    ) {
+        // Workspace layout: product/yampdf/bindings/php/src/Client.php -> product root.
+        $this->root = dirname(__DIR__, 3);
+        $workspace = dirname($this->root, 2);
+        $this->workingDirectory = basename($this->root) === 'yampdf'
+            && basename(dirname($this->root)) === 'product'
+            && is_file($workspace . '/releases/components.json')
+            ? $workspace
+            : $this->root;
+        // The ONLY worker is the native Rust binary: packaged layout
+        // (yampdf-worker at the package root) or the repo build.
+        $explicit = getenv('YAMPDF_WORKER');
+        $compiled = $this->root . '/yampdf-worker';
+        $native = $this->root . '/core/target/release/yampdf-worker';
+        if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; }
+        elseif (is_file($compiled)) { $this->worker = $compiled; }
+        elseif (is_file($native)) { $this->worker = $native; }
+        else {
+            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+        }
+        $this->compiled = true;
+    }
+
+    private bool $compiled = false;
+
+    /**
+     * Kill the worker AND every process it spawned.
+     *
+     * proc_terminate() signals the child's PID only: a worker that
+     * started the engine (or any other child) leaves it alive when the
+     * worker dies, and the orphan is nobody's child any more — so nothing
+     * reaps it and nothing reports it.
+     *
+     * The worker was started in its own session, so the whole group is
+     * killed with one signal. The group is killed ONLY when the worker
+     * really leads it: the group of a worker that did not lead one is the
+     * CALLER's group, and killing that would kill the caller.
+     */
+    private function killWorker($proc): void
+    {
+        if ($this->workerOwnGroup && function_exists('posix_kill')) {
+            $status = @proc_get_status($proc);
+            $pid = is_array($status) ? (int)($status['pid'] ?? 0) : 0;
+            if ($pid > 0) {
+                // The negative PID is the GROUP: the worker and every
+                // process it started.
+                @posix_kill(-$pid, SIGKILL);
+            }
+        }
+        @proc_terminate($proc, SIGKILL);
+    }
+
+    /** Whether setsid is there: the tool that starts a new session. */
+    private static function hasSetsid(): bool
+    {
+        foreach (['/usr/bin/setsid', '/bin/setsid'] as $path) {
+            if (is_executable($path)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** @param list<array<string,mixed>> $jobs @return list<mixed> */
+    public function call(array $jobs, ?int $expected = null, ?string $workingDirectory = null): array
+    {
+        $input = implode("\n", array_map(
+            static fn (array $j): string => json_encode($j, JSON_THROW_ON_ERROR),
+            $jobs,
+        ));
+        $env = null;
+        if ($this->enginePath !== null) {
+            $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
+        }
+        // The worker leads its OWN session when setsid is available, so
+        // the whole tree it spawns can be killed at the deadline. The
+        // command stays an argv array: no shell, no string to escape.
+        $cmd = [$this->worker]; // native binary only — argv array, never a shell string
+        $this->workerOwnGroup = self::hasSetsid();
+        if ($this->workerOwnGroup) {
+            $cmd = ['setsid', $this->worker];
+        }
+        $proc = proc_open(
+            $cmd,
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $workingDirectory ?? $this->workingDirectory,
+            $env,
+        );
+        if (!is_resource($proc)) {
+            // A worker that could not be STARTED is an UNAVAILABLE engine:
+            // the core's own rule maps a spawn failure and "No such file"
+            // to ENGINE_UNAVAILABLE, and TypeScript and Python now answer
+            // that way for this very failure. The distinction every
+            // binding shares is the one that matters to a caller: a
+            // failure BEFORE the worker ran is an unavailable engine, a
+            // failure AFTER it ran is a broken transport.
+            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker', 'cannot start native worker');
+        }
+        // The timeout is REAL: it covers the WHOLE call — the write of the
+        // job AND the wait for the answer. A write to a pipe blocks until
+        // the reader drains it, and the pipe holds 64 KB, so a job bigger
+        // than that blocks the caller until the worker reads it. A worker
+        // that never reads its stdin would block the caller FOREVER if the
+        // deadline did not exist yet, so the deadline is armed BEFORE the
+        // write and the write itself waits with it.
+        $deadline = microtime(true) + $this->timeout;
+        stream_set_blocking($pipes[0], false);
+        $written = 0;
+        $length = strlen($input);
+        while ($written < $length) {
+            $piece = substr($input, $written, 65536);
+            $count = @fwrite($pipes[0], $piece);
+            if ($count === false) {
+                break; // the worker closed its input: it answered or died
+            }
+            $written += $count;
+            if ($written >= $length) {
+                break;
+            }
+            if (microtime(true) >= $deadline) {
+                // The worker AND the tree it spawned are killed: see
+                // killWorker().
+                $this->killWorker($proc);
+                @fclose($pipes[0]);
+                @fclose($pipes[1]);
+                @fclose($pipes[2]);
+                @proc_close($proc);
+                throw new YamPdfException('RENDER_TIMEOUT', 'worker',
+                    'the worker did not read the job within ' . $this->timeout . 's and was killed');
+            }
+            // The pipe is full: wait for it to drain, but never past the
+            // deadline.
+            $writable = [$pipes[0]];
+            $readable = null;
+            $errored = null;
+            @stream_select($readable, $writable, $errored, 0, 20000);
+        }
+        @fclose($pipes[0]);
+        stream_set_blocking($pipes[1], false);
+        stream_set_blocking($pipes[2], false);
+        $stdout = '';
+        $stderr = '';
+        $timedOut = false;
+        $exitCode = null;
+        while (true) {
+            $out = stream_get_contents($pipes[1]);
+            $err = stream_get_contents($pipes[2]);
+            if ($out !== false && $out !== '') { $stdout .= $out; }
+            if ($err !== false && $err !== '') { $stderr .= $err; }
+            // The worker closed its output: it is done. proc_get_status
+            // REAPS the exit code, so it is read here and never again.
+            $status = proc_get_status($proc);
+            if ($status['running'] === false) {
+                $exitCode = $status['exitcode'];
+                $rest = stream_get_contents($pipes[1]);
+                $errRest = stream_get_contents($pipes[2]);
+                if ($rest !== false && $rest !== '') { $stdout .= $rest; }
+                if ($errRest !== false && $errRest !== '') { $stderr .= $errRest; }
+                break;
+            }
+            if (microtime(true) >= $deadline) {
+                $timedOut = true;
+                // The worker AND the tree it spawned are killed: see
+                // killWorker().
+                $this->killWorker($proc);
+                break;
+            }
+            usleep(2000);
+        }
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        if ($exitCode === null) {
+            // The process was killed (or reaped by the wait below): the exit
+            // code is not the answer, the timeout is.
+            @proc_close($proc);
+        } else {
+            @proc_close($proc);
+        }
+        if ($timedOut) {
+            throw new YamPdfException('RENDER_TIMEOUT', 'worker',
+                'the worker did not answer within ' . $this->timeout . 's and was killed');
+        }
+        if ($exitCode !== 0) {
+            throw new YamPdfException('IO_ERROR', 'worker',
+                "worker exit {$exitCode}: " . substr($stderr, 0, 300));
+        }
+        return $this->parseFrames($stdout, $expected ?? count($jobs));
+    }
+
+    /** @return list<mixed> */
+    /**
+     * Parse the worker's framed answer.
+     *
+     * Public so the corruption cases can be proven against the very bytes a
+     * hostile or broken transport would send.
+     */
+    public function parseFrames(string $buf, int $expected): array
+    {
+        $results = [];
+        $pos = 0;
+        $len = strlen($buf);
+        while ($pos < $len) {
+            if ($len - $pos < 4) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'truncated frame header');
+            }
+            $hlen = unpack('N', substr($buf, $pos, 4))[1];
+            // The header is JSON METADATA: a header that announces more than
+            // the cap allows is a lie, and it is refused before anything is
+            // allocated for it.
+            if ($hlen > self::HEADER_CAP) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'frame header too large: ' . $hlen . ' bytes announced '
+                    . '(the cap is ' . self::HEADER_CAP . ')');
+            }
+            // The header must be WHOLE: a header that announces more bytes
+            // than arrived is a truncated frame, not a shorter one.
+            if ($len - $pos - 4 < $hlen) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'truncated frame header: ' . $hlen . ' bytes announced, '
+                    . max(0, $len - $pos - 4) . ' available');
+            }
+            // The header must be JSON: a raw parse error is the LANGUAGE's
+            // exception, and the contract promises the binding's own stable
+            // diagnostic.
+            try {
+                $header = json_decode(substr($buf, $pos + 4, $hlen), true, 512, JSON_THROW_ON_ERROR);
+            } catch (\JsonException) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not JSON');
+            }
+            if (!is_array($header)) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'frame header is not an object');
+            }
+            if (($header['ok'] ?? null) === false) {
+                // An error frame must CARRY its diagnostic: a frame that
+                // says "not ok" and names no code is still a broken frame.
+                $code = $header['code'] ?? null;
+                $operation = $header['operation'] ?? null;
+                $message = $header['message'] ?? null;
+                if (!is_string($code) || !is_string($operation) || !is_string($message)) {
+                    throw new YamPdfException('IO_ERROR', 'worker',
+                        'the error frame carries no diagnostic');
+                }
+                throw new YamPdfException($code, $operation, $message);
+            }
+            if (($header['ok'] ?? null) !== true) {
+                throw new YamPdfException('IO_ERROR', 'worker', 'the frame header has no ok flag');
+            }
+            // The kind is WHITELISTED: an unknown kind is not a document and
+            // not an answer, and parsing it as JSON would throw the
+            // language's own exception.
+            $kind = $header['kind'] ?? null;
+            if ($kind !== 'pdf' && $kind !== 'json') {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'unknown frame kind: ' . var_export($kind, true));
+            }
+            // The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
+            // slice arithmetic throw, a fraction truncates it and a negative
+            // one produces an empty payload where a document was announced.
+            // A MISSING length is refused too: a frame that says "ok" and
+            // names no length is a frame that lies about carrying a
+            // document, and reading it as an empty payload hands the caller
+            // a document with no pages.
+            if (!array_key_exists('payloadLength', $header)) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'the frame header announces no payload length');
+            }
+            $plen = $header['payloadLength'];
+            if (!is_int($plen) || $plen < 0) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'the frame header announces an invalid payload length: '
+                    . var_export($header['payloadLength'] ?? null, true));
+            }
+            // The payload must be EXACTLY as long as it announces: a shorter
+            // one is a truncated document, and returning those bytes would
+            // hand the caller half a PDF as if it were whole.
+            $available = $len - $pos - 4 - $hlen;
+            if ($available < $plen) {
+                throw new YamPdfException('IO_ERROR', 'worker',
+                    'truncated frame payload: ' . $plen . ' bytes announced, '
+                    . max(0, $available) . ' available');
+            }
+            $payload = substr($buf, $pos + 4 + $hlen, $plen);
+            if ($kind === 'pdf') {
+                $results[] = $payload;
+            } else {
+                // A JSON answer is JSON: a payload that is not JSON is a
+                // broken frame, answered with the stable code.
+                try {
+                    $results[] = json_decode($payload, true, 512, JSON_THROW_ON_ERROR);
+                } catch (\JsonException) {
+                    throw new YamPdfException('IO_ERROR', 'worker', 'the frame payload is not JSON');
+                }
+            }
+            $pos += 4 + $hlen + $plen;
+        }
+        // The count is EXACT: extra frames are as much a lie as missing ones.
+        if (count($results) !== $expected) {
+            throw new YamPdfException('IO_ERROR', 'worker',
+                'expected ' . $expected . ' results, got ' . count($results));
+        }
+        return $results;
+    }
+}
+
+final class YamPdfException extends \RuntimeException
+{
+    /** Stable contract code (e.g. ENGINE_UNAVAILABLE). */
+    public string $errorCode;
+    /** Operation that failed (e.g. render, worker). */
+    public string $operation;
+
+    public function __construct(string $errorCode, string $operation, string $message)
+    {
+        $this->errorCode = $errorCode;
+        $this->operation = $operation;
+        parent::__construct("[{$errorCode}] {$operation}: {$message}");
+    }
+}
