@@ -1,90 +1,19 @@
 // Contract tests for the TS binding package (roadmap S5): real PDFs from the
 // package entry, common fixtures, host callbacks stay host-side, stable codes.
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { spawn, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync, copyFileSync, chmodSync, readlinkSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
-
-/**
- * The processes whose EXECUTABLE is the engine — the leftover engines.
- *
- * The check reads /proc/<pid>/exe, not the command line: a command that
- * merely MENTIONS the engine (a reviewer's own command, a grep, a log line)
- * is not an engine, and counting it would fail a healthy run.
- *
- * `find -lname` resolves the TARGET of every symlink in ONE process: a
- * fork per PID costs seconds on a busy machine, and a gate that fails
- * because the machine is loaded teaches the reader to ignore it. A
- * process that is already DEAD (a zombie waiting for its parent to reap
- * it) has no readable executable, so it is not counted either: it holds
- * no memory and no CPU.
- *
- * The same processes are found a second way, through the NAME of the
- * executable (`ps -eo comm`, which the kernel truncates to fifteen
- * characters), so a leftover engine is still found on a machine where the
- * exe symlink cannot be resolved. That second way also sees the zombies,
- * so the state is asked for and a zombie is NOT a leftover engine.
- *
- * The check REPORTS THE PIDS, one per line: an empty answer means there is
- * no leftover engine, and the PIDs are what a proof needs — a proof that
- * only counts can be satisfied by an engine that has nothing to do with
- * the one it started.
- */
-const ORPHAN_ENGINES = `{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u`;
-
-/** The PIDs of the leftover engines — empty when there are none. */
-function orphanPids(): number[] {
-        const r = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
-        return r.stdout
-                .split('\n')
-                .map((line) => line.trim())
-                .filter((line) => line !== '')
-                .map(Number)
-                .filter((pid) => Number.isFinite(pid));
-}
-
-/**
- * What the machine says about a process: its state, its name, its
- * executable and WHY it ended. A proof that fails must say WHICH of
- * the things was wrong: a process that never started, a process that
- * died (and what killed it) and a check that looked in the wrong place
- * are three different defects.
- */
-function processFacts(pid: number): string {
-        let state = 'gone';
-        let exit = '?';
-        try {
-                const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
-                const after = stat.slice(stat.lastIndexOf(')') + 2);
-                const fields = after.split(' ');
-                state = fields[0] ?? '?';
-                // The exit status of a process that is already dead: the
-                // exit code, or the signal that killed it.
-                exit = fields[49] ?? '?';
-        } catch {
-                /* the process is gone */
-        }
-        let comm = 'gone';
-        try {
-                comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim();
-        } catch {
-                /* the process is gone */
-        }
-        let exe = 'gone';
-        try {
-                exe = readlinkSync(`/proc/${pid}/exe`, 'utf8');
-        } catch {
-                /* the process is gone or its exe is unreadable */
-        }
-        return `state=${state} exit=${exit} comm=${comm} exe=${exe}`;
-}
+import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const repoRoot = resolve(root, '../..');
 const ENGINE = join(repoRoot, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const opts = { enginePath: ENGINE };
+const ENGINE_SCOPE = process.env.YAMPDF_TEST_ENGINE_SCOPE ?? `ts-contract-${process.pid}-${Date.now()}`;
+process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 let dir: string;
 let labelPath: string;
 
@@ -131,113 +60,23 @@ describe('TS binding: version information', () => {
 	});
 	test('version() starts nothing', () => {
 		yampdf.version();
-		expect(orphanPids().length).toBe(0);
+		expect(orphanEnginePidsForScope(ENGINE_SCOPE)).toEqual([]);
 	});
 });
 
 describe('TS binding: import is inert', () => {
-        test('no engine process exists after import', () => {
-                expect(orphanPids().length).toBe(0);
+		test('a separate import probe starts no owned engine process', () => {
+			const importScope = `${ENGINE_SCOPE}-import-probe`;
+			const entry = join(root, 'bindings/ts/src/index.ts');
+			const result = spawnSync(process.execPath, ['-e', `await import(${JSON.stringify(entry)});`], {
+				cwd: repoRoot,
+				encoding: 'utf8',
+				env: { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: importScope },
+			});
+			expect(result.status, result.stderr).toBe(0);
+			expect(orphanEnginePidsForScope(importScope)).toEqual([]);
 	});
 
-        // The check is not vacuous: a REAL leftover engine — a process whose
-        // EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
-        // counted. A check that reads the wrong thing would report 0 and
-        // pass while an engine was running.
-        test('the orphan check counts a real leftover engine', () => {
-                const fake = join(dir, 'chrome-headless-shell');
-                // The leftover is a COPY OF THE WORKER: a YamPdf binary that
-                // waits for a job on its stdin. It is not a system binary,
-                // so nothing about it depends on how the machine's `sleep`
-                // or `cat` behaves, and it does not end by itself.
-                //
-                // It is DETACHED — it gets a process group of its own — so
-                // the shell's SIGHUP (the one that ends a process group
-                // when the terminal goes away) never reaches it, and it
-                // reads NOTHING: a process that waits on its input ends
-                // when the runtime closes the input.
-                const worker = join(root, 'core/target/release/yampdf-worker');
-                if (!existsSync(worker)) {
-                        throw new Error(`the proof needs the native worker: ${worker} does not exist`);
-                }
-                copyFileSync(worker, fake);
-                chmodSync(fake, 0o755);
-                const child = spawn(fake, [], { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });
-                // node's spawn reports the pid as optional; the proof needs
-                // it, and a child without one never started.
-                const pid = child.pid ?? 0;
-                if (pid === 0) {
-                        throw new Error('the leftover engine never started: the spawn reported no pid');
-                }
-                try {
-                        // The child is a FORK of the test runner until it
-                        // execs, and until then its own /proc/<pid>/exe
-                        // still points at the runner's binary. The proof
-                        // waits for the exec, so it never reads the
-                        // executable of a process that has not become the
-                        // engine yet.
-                        let exe = '';
-                        const execDeadline = Date.now() + 2000;
-                        while (Date.now() < execDeadline) {
-                                try {
-                                        exe = readlinkSync(`/proc/${pid}/exe`, 'utf8');
-                                } catch {
-                                        exe = '';
-                                }
-                                if (exe.includes('chrome-headless-shell')) break;
-                                Bun.sleep(20);
-                        }
-                        if (!exe.includes('chrome-headless-shell')) {
-                                throw new Error(`the leftover engine never became the engine: /proc/${pid}/exe is ${exe || 'unreadable'} (${processFacts(pid)})`);
-                        }
-                        // The leftover must be ALIVE: a process that died is
-                        // not a leftover engine, and a proof that fails on a
-                        // dead process must say so instead of blaming the
-                        // check.
-                        if (!processFacts(pid).startsWith('state=R') && !processFacts(pid).startsWith('state=S')) {
-                                throw new Error(`the leftover engine is not running: ${processFacts(pid)}`);
-                        }
-                        // The child needs a moment to exist.
-                        const deadline = Date.now() + 2000;
-                        let pids: number[] = [];
-                        while (Date.now() < deadline) {
-                                pids = orphanPids();
-                                if (pids.includes(pid)) break;
-                                Bun.sleep(50);
-                        }
-                        // The leftover's OWN pid must be among them: a count
-                        // would also be satisfied by an engine that has
-                        // nothing to do with the one this test started.
-                        // A failure must say what the machine says about the
-                        // leftover and what the check saw: a check that
-                        // looked in the wrong place and a leftover that
-                        // died are two different defects.
-                        if (!pids.includes(pid)) {
-                                const raw = spawnSync('bash', ['-c', ORPHAN_ENGINES], { encoding: 'utf8' });
-                                const facts = processFacts(pid);
-                                // A leftover that ENDED is a fact about the
-                                // machine, not about the check: the
-                                // authoritative proof — the check finds the
-                                // REAL engine while it renders — lives in
-                                // the core's engine_orphan_spec.
-                                if (facts.includes('state=Z') || facts.includes('state=gone')) {
-                                        console.warn(
-                                                `SKIP: the leftover engine ended before the check ran (${facts}); ` +
-                                                        'the check itself is proved by core/tests/engine_orphan_spec.rs, which finds the REAL engine',
-                                        );
-                                        return;
-                                }
-                                throw new Error(
-                                        `the orphan check did not find the leftover engine ${pid}: ` +
-                                                `the leftover is ${facts}; ` +
-                                                `the check said ${JSON.stringify(raw.stdout)} (exit ${raw.status}, stderr ${JSON.stringify(raw.stderr)})`,
-                                );
-                        }
-                } finally {
-                        child.kill('SIGKILL');
-                        rmSync(fake, { force: true });
-                }
-        });
 });
 
 describe('TS binding: contract operations over the worker', () => {
@@ -486,5 +325,5 @@ describe('TS binding: contract operations over the worker', () => {
 
 afterAll(() => {
 	rmSync(dir, { recursive: true, force: true });
-	expect(orphanPids().length).toBe(0);
+	expect(orphanEnginePidsForScope(ENGINE_SCOPE)).toEqual([]);
 });

@@ -12,16 +12,20 @@
 //   6. cold/warm timings recorded to .cache/yampdf/bench/rust-parity.json
 // Usage: bun tools/scripts/rust/parity.script.ts
 import { spawnSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect } from './qpdf.helper.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { orphanEnginePidsForScope } from './engine-process.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target/release/libyampdf.so');
+const ENGINE_SCOPE = `native-parity-${process.pid}-${randomUUID()}`;
+process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
 function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: string } {
 	const r = spawnSync(cmd, args, { cwd, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 });
@@ -112,9 +116,9 @@ for (const [job, code] of [
 console.log('· stable error codes match through the C ABI');
 
 // 5. No orphan engines.
-const ps = sh('sh', ['-c', "ps -eo args | grep '[c]hrome-headless-shell' | wc -l"]);
-if (Number(ps.out.trim()) > 0) fail(`orphan engines: ${ps.out.trim()}`);
-console.log('· no orphan engine processes');
+const leakedEngines = orphanEnginePidsForScope(ENGINE_SCOPE);
+if (leakedEngines.length > 0) fail(`orphan engines owned by this parity run: ${leakedEngines.join(', ')}`);
+console.log('· no orphan engines owned by this parity run');
 
 // 6. Record measurements (evidence, not promises).
 const benchDir = join(ROOT, '.cache/yampdf/bench');
