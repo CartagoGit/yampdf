@@ -20,8 +20,8 @@ require_once __DIR__ . '/../src/functions.php';
 
 $root = dirname(__DIR__, 3);
 $repoRoot = dirname($root, 2);
-$engine = $repoRoot . '/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell';
-$client = new Client(file_exists($engine) ? $engine : null);
+$engine = getenv('YAMPDF_ENGINE') ?: (getenv('YAMPDF_CHROME') ?: null);
+$client = new Client($engine);
 
 $failures = 0;
 function check(bool $ok, string $name): void

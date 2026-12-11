@@ -4,26 +4,21 @@
 // the independent qpdf oracle
 // (pages + mm geometry). Never hash-only, never another yampdf path.
 // Usage: bun tools/scripts/rust/fixtures.script.ts
-import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync, readFileSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import { nativeExecute } from './native.helper.ts';
 import { qpdfInspect } from './qpdf.helper.ts';
 import { orphanEnginePidsForScope } from './engine-process.helper.ts';
+import { ensureTestChrome } from './chrome-toolchain.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const ENGINE_SCOPE = `fixtures-${process.pid}-${randomUUID()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 function fail(msg: string): never { console.error(`FIXTURES FAIL: ${msg}`); process.exit(1); }
 
-// Engine must be provisioned (native manager; verified download).
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-if (!existsSync(ENGINE)) {
-	const fe = spawnSync('bun', ['tools/scripts/engine/fetch-engine.script.ts'], { cwd: ROOT, stdio: 'inherit', timeout: 300000 });
-	if (fe.status !== 0) fail('fetch-engine');
-}
+ensureTestChrome(ROOT);
 
 interface Case {
 	id: string;

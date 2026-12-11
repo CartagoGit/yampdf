@@ -67,7 +67,7 @@ impl ManagedCache {
         ));
         fs::create_dir_all(home.join("core")).unwrap();
         let engine_dir = home.join(".cache/yampdf/engine");
-        let tree = engine_dir.join("chrome-headless-shell-linux64");
+        let tree = engine_dir.join(yampdf::engine_manager_service::ENGINE_ARCHIVE_ROOT);
         fs::create_dir_all(&tree).unwrap();
         let bin = tree.join("chrome-headless-shell");
         let marker = home.join("ran.marker");

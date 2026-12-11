@@ -9,6 +9,7 @@ import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, rmSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { ensureTestChrome } from './chrome-toolchain.helper.ts';
 import {
 	collectProcessStderr,
 	createSyntheticEngineFixture,
@@ -30,11 +31,7 @@ console.log('· cargo build (lib + native worker)');
 if (sh('cargo', ['build', '--release'], { cwd: CRATE }).status !== 0) fail('cargo build');
 if (!existsSync(WORKER)) fail('native worker binary missing');
 
-// engine must be provisioned for render paths
-if (!existsSync(join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell'))) {
-	const fe = sh('bun', ['run', 'fetch-engine']);
-	if (fe.status !== 0) fail('fetch-engine');
-}
+ensureTestChrome(ROOT);
 
 const ENGINE_SCOPE = `worker-parity-${process.pid}-${Date.now()}`;
 const env = { ...process.env, YAMPDF_WORKER: WORKER, YAMPDF_TEST_ENGINE_SCOPE: ENGINE_SCOPE };
