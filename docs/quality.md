@@ -142,6 +142,54 @@ independent image extraction measured 49.41 dB and 49.10 dB against the
 unoptimized PDF for the two embedded images, both still 720 by 480 pixels.
 The Preview test checks whole-file shrinkage and the same three A4 pages.
 
+### Image-policy and source-fidelity evidence
+
+The focused canonical Report case in
+`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 'report template policy preserves fidelity' --bail`
+emits a `preview-image-report` JSON line so the whole-file budget and the
+separate viewer samples can be checked from one run. On the same WSL2 Linux
+x64 host and pinned Chrome 158 engine, it measured 1,055,782 bytes with
+optimization disabled and 371,990 bytes with the Report template's explicit
+`lossy` quality 98 policy, under the 625,000-byte limit. The final document
+had three 209.889 x 297.011 mm pages. The Report PDF embeds its two referenced
+720 x 480 pixel WebP images. Its media archive also contains a third 720 x
+480 image; the performance case renders all three as a separate sequential
+batch at 720 x 480 pt and compares the source image to the final PDF.js page
+canvas at 960 x 640 pixels. That distinct source-to-canvas sample measured
+40.08, 34.38 and 40.29 dB respectively. The browser comparison gate remains
+32 dB. The embedded-XObject comparison above uses independent image extraction.
+
+The native optimizer's independent 2400 x 1600 synthetic RGB test measured a
+Flate-PDF reduction from 9,917,949 to 2,210,096 bytes, retained exactly 2400 x
+1600 embedded pixels, and decoded the output JPEG independently at 46.89 dB.
+This is a native optimizer fixture, separate from the Report template. The
+S2 worker fixture independently rendered a deterministic 720 x 480 opaque PNG
+(2,060 encoded bytes) onto a 720 x 480 pt page. Its 1,036,800 decoded RGB
+bytes matched the unique final PDF image exactly; the source density is 72
+pixels per inch, with no upscaling or inferred resampling. The source and
+embedded pixel digest, placement, and ordered batch ordinal were recorded by
+the opt-in worker metadata; ordinary worker output remained byte-identical.
+
+Policy is explicit at both boundaries. An omitted library policy resolves to
+`lossless`; focused native tests prove it matches the lossless path, does not
+lossily re-encode a unique image, and deduplicates identical image streams
+only when the whole PDF becomes smaller. Preview's document default is also
+`lossless`; the Report template intentionally overrides it to `lossy` quality
+98.
+
+The verified shared corpus contains three PDFs (62,967; 61,801; and 62,434
+bytes), a 526-byte QR/EAN PNG and a 101-byte transparent RGBA PNG. Its five
+native tests passed: the PDFs cover PDF 1.4/1.7, Flate/DCT/ASCII85 filters,
+DeviceRGB/Gray/CMYK, hard and soft masks, and a real ICC v4 RGB profile. The
+suite preserved an unsafe high-contrast QR/EAN image byte-for-byte; its
+accepted synthetic ICC-image rewrite measured RGB RMSE 1.479 and reduced its
+whole PDF from 204,830 to 132,623 bytes while retaining the profile, masks and
+dimensions. `bun tools/scripts/fixtures/image-corpus.script.ts --verify`
+regenerates and verifies these canonical fixtures before the native test.
+
+The full performance and design suites also cover publication, responsive
+layout and error preservation.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
