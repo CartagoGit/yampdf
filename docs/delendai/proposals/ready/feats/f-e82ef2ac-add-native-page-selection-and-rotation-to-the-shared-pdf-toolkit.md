@@ -18,7 +18,7 @@ Assemble selected ranges into one PDF and rotate selected pages through one Rust
 
 ## why
 
-YamPdf already handles file-backed and in-memory merge, contiguous split, inspection, imposition, and signing. A user assembling a report still cannot select, reorder, and rotate specific original pages into a single output through the shared contract. PHP PDF Toolkit, the PHP PDFtk wrapper and qpdf document useful page-selection, rotation, stamping and form workflows. Begin with page selection and rotation because they reuse existing PDF page import and geometry code without adding a separate engine. References: https://github.com/phpdftk/phpdftk, https://github.com/mikehaertl/php-pdftk, https://qpdf.readthedocs.io/en/stable/cli.html#page-selection.
+YamPdf already handles file-backed and in-memory merge, contiguous split, inspection, imposition, and signing. A user assembling a report still cannot select, reorder, and rotate specific original pages into a single output through the shared contract. The PDFtk Server manual documents ordered page selection, rotation, collation, stamping and form filling. Start with its `cat` workflows because the shared native page import and geometry code can support them without a PDFtk runtime dependency. Evaluate interleaving scanned fronts and backs (`shuffle`), overlays and AcroForm filling separately once page arrangement is available. Reference: https://www.pdflabs.com/docs/pdftk-man-page/.
 
 ## non-goals
 
