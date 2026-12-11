@@ -2,7 +2,7 @@
 id: f-6911d150
 title: "Sort Preview merge inputs and show their planned output pages"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ Moving inputs individually slows larger ordered merges. Source page counts do no
 - global_gate: none
 
 ### S1 — Sort the ordered merge model and display its one-based page plan
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/pdf-merge.model.ts`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/pdf-merge-model.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Provide explicit ascending and descending filename actions using locale-aware numeric collation and stable ties. Display range and order from the same immutable entries used for merge and SDK example inputs. Preserve manual movement, duplicate order, key focus, nested BEM and shared reduced-motion-aware reorder feedback. Files stay in the existing intake flow.
