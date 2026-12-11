@@ -72,7 +72,8 @@ DelendAI coordinates proposal units and reviews outside this repository's source
   - "`bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` exits 0."
 
 ### S3 — Block local work claims when configured review debt is over limit
-- **Status**: pending
+- **Status**: retired
+- **Retired**: This audit suggestion would block unrelated implementation when review evidence or its identity bridge is unavailable. Exact advisory reporting addresses the verified reconciliation gap while the established repo gates govern changes.
 - **DependsOn**: [S1, S2]
 - **Files**: `new:tools/scripts/governance/backpressure.policy.json`, `new:tools/scripts/governance/claim-gate.script.ts`, `new:tools/scripts/governance/work-enter.script.ts`, `new:tools/scripts/governance/claim-gate.spec.ts`, `package.json`
 - **Gate**: e2e
@@ -128,10 +129,6 @@ graph LR
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and unrelated commits, message-only claims, unlanded WIP refs and ambiguous shared-file changes produce no transition recommendation.
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a stale in-review/done/ready mismatch is exported as a machine-readable advisory without mutating or transitioning the proposal.
 - `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` exits 0.
-- `bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and synthetic debt at or below every configured limit forwards the exact work-enter arguments once.
-- `bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and debt one unit above the review limit exits non-zero without invoking work enter and names the oldest blocking proposal/slice.
-- `bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and malformed policy, unavailable evidence and stale certified SHA fail closed with stable machine-readable diagnostics.
-- `bun run work:enter -- --help` exits 0 and exposes the wrapper without starting a unit or mutating refs.
 
 ## Ledger
 
