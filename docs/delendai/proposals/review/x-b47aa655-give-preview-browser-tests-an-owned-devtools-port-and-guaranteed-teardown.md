@@ -2,7 +2,7 @@
 id: x-b47aa655
 title: "Give Preview browser tests an owned DevTools port and guaranteed teardown"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-11
@@ -36,6 +36,8 @@ On the exact corrected v0.10.0 commit cba174df, GitHub push run 48717200842 spen
 - acceptance:
   - "`bun run test:preview` passes the existing browser, design, performance and server assertions, including both inline diagnostic widths and the Chrome startup timeout regression."
   - "`bunx tsc --noEmit` passes with the shared test helper."
+- ledger: {"activeMs":194746,"agent":"gpt-6.2-sol","at":"2026-12-11T05:28:18.746Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-b47aa655-S1/preview-owned-devtools-startup","wallMs":1026746}
+- shipped-in: `e0588b750e80`
 
 ## acceptance
 
