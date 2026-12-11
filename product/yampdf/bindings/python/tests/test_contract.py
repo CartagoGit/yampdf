@@ -338,6 +338,47 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(yampdf.inspect(p1, **OPTS)["pages"], 1)
         self.assertEqual(yampdf.inspect(p2, **OPTS)["pages"], 2)
 
+    def test_relative_pdf_paths_use_the_callers_working_directory(self):
+        consumer = Path(self.dir.name) / "relative-path-consumer"
+        consumer.mkdir()
+        shutil.copyfile(self.label_path, consumer / "input.pdf")
+        (consumer / "source.html").write_text("<main>relative render input</main>")
+        (consumer / "style.css").write_text("@page{size:80mm 40mm;margin:0}")
+        assets = consumer / "assets"
+        assets.mkdir()
+        (assets / "source.html").write_text("<main>relative base directory</main>")
+        (assets / "style.css").write_text("@page{size:80mm 40mm;margin:0}")
+        previous = os.getcwd()
+        try:
+            os.chdir(consumer)
+            source = {"htmlFile": "source.html", "styles": [{"type": "css", "file": "style.css"}]}
+            self.assertTrue(yampdf.render(source, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.render_job({**source, "contractVersion": 0, "operation": "render"}, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.render_batch([source], **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.repeat(count=1, source=source, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.repeat(data=[1], template=lambda _item, _index: source, **OPTS).startswith(b"%PDF-"))
+            with_base_dir = {**source, "baseDir": "assets"}
+            self.assertTrue(yampdf.render(with_base_dir, **OPTS).startswith(b"%PDF-"))
+            absent = {key: os.environ.pop(key) for key in (
+                "YAMPDF_HOME", "YAMPDF_ENGINE", "YAMPDF_CHROME", "CARGO_MANIFEST_DIR", "YAMPDF_WORKER"
+            ) if key in os.environ}
+            try:
+                managed = {
+                    "htmlFile": "source.html", "baseDir": "assets",
+                    "styles": [{"type": "css", "file": "style.css"}],
+                    "size": ["80mm", "40mm"],
+                }
+                self.assertTrue(yampdf.render(managed).startswith(b"%PDF-"))
+            finally:
+                os.environ.update(absent)
+            merged = yampdf.merge(["input.pdf", "input.pdf"], **OPTS)
+            Path("merged.pdf").write_bytes(merged)
+            self.assertEqual(yampdf.inspect("merged.pdf", **OPTS)["pages"], 2)
+            self.assertEqual(len(yampdf.split("merged.pdf", ["1", "2"], **OPTS)), 2)
+            self.assertTrue(yampdf.compose(["input.pdf"], "A4", **OPTS).startswith(b"%PDF-"))
+        finally:
+            os.chdir(previous)
+
     def test_compose(self):
         pdf = yampdf.compose([self.label_path] * 8, "A4", margin="5mm", gap="2mm", **OPTS)
         self.assertEqual(pdf[:5], b"%PDF-")
