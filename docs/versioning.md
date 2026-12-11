@@ -12,10 +12,10 @@ its own SemVer line, its own changelog and its own publication cycle.
 
 | Component | Path | Registry | Tag prefix | Depends on |
 |---|---|---|---|---|
-| `core` (Rust) | `core/` | crates.io | `core/v` | — |
-| `ts` (TypeScript/JavaScript) | `bindings/ts/` | npm | `ts/v` | `core` |
-| `python` | `bindings/python/` | PyPI | `python/v` | `core` |
-| `php` | `bindings/php/` | Packagist | `php/v` | `core` |
+| `core` (Rust) | `product/yampdf/core/` | crates.io | `core/v` | — |
+| `ts` (TypeScript/JavaScript) | `product/yampdf/bindings/ts/` | npm | `ts/v` | `core` |
+| `python` | `product/yampdf/bindings/python/` | PyPI | `python/v` | `core` |
+| `php` | `product/yampdf/bindings/php/` | Packagist | `php/v` | `core` |
 | `preview` (developer app) | `apps/preview/` | — (never published) | — | `core` |
 
 The registry is the single source of truth: [`releases/components.json`](../releases/components.json).
@@ -138,10 +138,10 @@ deprecated or removed, and the core version a binding now adopts:
 
 | Component | Changelog | Tag |
 |---|---|---|
-| core | `core/CHANGELOG.md` | `core/v0.1.1` |
-| ts | `bindings/ts/CHANGELOG.md` | `ts/v0.2.1` |
-| python | `bindings/python/CHANGELOG.md` | `python/v0.2.1` |
-| php | `bindings/php/CHANGELOG.md` | `php/v0.1.1` |
+| core | `product/yampdf/core/CHANGELOG.md` | `core/v0.1.1` |
+| ts | `product/yampdf/bindings/ts/CHANGELOG.md` | `ts/v0.2.1` |
+| python | `product/yampdf/bindings/python/CHANGELOG.md` | `python/v0.2.1` |
+| php | `product/yampdf/bindings/php/CHANGELOG.md` | `php/v0.1.1` |
 
 The gate fails when a component's changelog is missing or does not document
 the version the ledger records.

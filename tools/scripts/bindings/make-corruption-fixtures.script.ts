@@ -31,8 +31,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
 
 /** One framed answer: 4-byte header length + JSON header + payload. */
 function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
@@ -105,9 +107,9 @@ const FIXTURES: Record<string, Buffer> = {
 };
 
 const TARGETS = [
-	join(ROOT, 'bindings/ts/test/fixtures'),
-	join(ROOT, 'bindings/python/tests/fixtures'),
-	join(ROOT, 'bindings/php/tests/fixtures'),
+	join(PRODUCT.bindings.ts, 'test/fixtures'),
+	join(PRODUCT.bindings.python, 'tests/fixtures'),
+	join(PRODUCT.bindings.php, 'tests/fixtures'),
 ];
 
 const check = process.argv.includes('--check');

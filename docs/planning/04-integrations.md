@@ -1,7 +1,7 @@
 # 04 — Integrations and publishing
 
 ## Strategy
-One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer.
+One repository and one contract version. **One Rust core compiled once per target OS/architecture/libc — never per language** (the architecture from day one, ADR-004/005; the crate lives at `product/yampdf/core/`). Adapters are thin consumers of the C ABI or the native worker binary and may require additional compilation only for their own ABI layer.
 
 **Language- and version-agnostic by construction.** The universal transport is
 the native worker binary: one short-lived process per call batch, framed JSON

@@ -13,8 +13,11 @@ import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renam
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
+const CORE = PRODUCT.core;
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
 const { contractVersion, workerProtocolVersion } = JSON.parse(
 	readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8'),
@@ -58,32 +61,32 @@ mkdirSync(STAGE, { recursive: true });
 // 1. Native Rust core: worker binary + engine manager + C ABI library + header.
 // Nothing is compiled with bun here — the core is Rust.
 console.log('building native Rust core (cargo --release)…');
-run('cargo', ['build', '--locked', '--release'], join(ROOT, 'core'));
-const REL = join(ROOT, 'core/target/release');
+run('cargo', ['build', '--locked', '--release'], CORE);
+const REL = join(CORE, 'target/release');
 copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
-copyFileSync(join(ROOT, 'core/include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
 
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
-copyFileSync(join(ROOT, 'core/contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
+copyFileSync(join(CORE, 'contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
 
 // 3. Bindings, including the built Node entrypoints and declarations.
 console.log('building TypeScript ESM/CJS package and declarations…');
 run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
-copyDir(join(ROOT, 'bindings/python'), join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
-copyDir(join(ROOT, 'bindings/php'), join(STAGE, 'bindings/php'));
-copyDir(join(ROOT, 'bindings/ts'), join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
+copyDir(PRODUCT.bindings.python, join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
+copyDir(PRODUCT.bindings.php, join(STAGE, 'bindings/php'));
+copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
 symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
 symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
-copyFileSync(join(ROOT, 'bindings/README.md'), join(STAGE, 'bindings/README.md'));
+copyFileSync(join(PRODUCT.bindings.ts, '..', 'README.md'), join(STAGE, 'bindings/README.md'));
 
 // 4. The one toolbox is the source of the checksum-pinned native Dart Sass
 // runtime. Copy its actual files; consumers never need Bun, Node or Docker to
 // compile Sass. The toolbox pin and files are checked again at runtime.
-const sassPin = JSON.parse(readFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+const sassPin = JSON.parse(readFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
 	version: string; archiveSha256: string; dartSha256: string; snapshotSha256: string;
 };
 const sassRoot = join(STAGE, 'runtime/dart-sass/src');
@@ -98,13 +101,13 @@ verifySha256(join(sassRoot, 'dart'), sassPin.dartSha256, 'Dart runtime');
 verifySha256(join(sassRoot, 'sass.snapshot'), sassPin.snapshotSha256, 'Dart Sass snapshot');
 if (!existsSync(join(sassRoot, 'LICENSE'))) throw new Error('Dart Sass license missing from toolbox image');
 mkdirSync(join(STAGE, 'core/toolchain'), { recursive: true });
-copyFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
+copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
 const cargo = JSON.parse(capture('cargo', [
 	'metadata', '--locked', '--format-version', '1',
-	'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', 'core/Cargo.toml',
+	'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
 ])) as {
 	packages: { id: string; version: string; license: string | null; manifest_path: string }[];
 	resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };

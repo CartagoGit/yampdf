@@ -16,7 +16,7 @@ import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
 import { classify, type FingerprintDelta } from './classify.service.ts';
 import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
-import { dependentsOf, loadRegistry, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
+import { dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 
 const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
 export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
@@ -141,6 +141,7 @@ export function planRelease(
 	const baseline = fallbackBaseline;
 	const target = resolveRevision(targetRevision, root);
 	const plans: ComponentPlan[] = [];
+	const historicalRegistries = new Map<string, Registry | null>();
 	const baselineTag = projectTag(['--points-at', baseline], root);
 	const baselinePolicy = baselineTag ? readFile(baseline, 'releases/policy.json', root) : null;
 	const previousStage = baselineTag
@@ -166,23 +167,36 @@ export function planRelease(
 		//     prepare() loop (0.1.1 → 0.1.2 → 0.1.3 on three runs).
 		const componentBase = componentBaseline(id, target, root);
 		const baseline = componentBase.revision ? componentBase.revision : fallbackBaseline;
+		// A repository-only move changes component paths in the current
+		// registry. Read the baseline definition from that exact historical
+		// revision so its files are still visible to API and fingerprint reads.
+		if (!historicalRegistries.has(baseline)) {
+			historicalRegistries.set(baseline, loadRegistryAt(baseline, root));
+		}
+		const recordedRegistry = historicalRegistries.get(baseline);
+		const baselineDef = recordedRegistry
+			? recordedRegistry.components[id] ?? def
+			: legacyComponentLayout(def);
 
-		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, undefined, root);
+		const headerOf = (candidate: ComponentDef): string | undefined => candidate.kind === 'rust'
+			? candidate.publicApi.find((path) => path.endsWith('/include/yampdf.h'))
+			: undefined;
+		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, headerOf(def), undefined, root);
 		// The baseline may predate a declared file (added later): its
 		// symbols are new, not missing — so it is compared leniently.
-		const beforeApi: ApiSurface = extractSurface(baseline, id, def.kind, def.publicApi, def.kind === 'rust' ? 'core/include/yampdf.h' : undefined, { strict: false }, root);
+		const beforeApi: ApiSurface = extractSurface(baseline, id, baselineDef.kind, baselineDef.publicApi, headerOf(baselineDef), { strict: false }, root);
 		const apiChange = diffApi(beforeApi, api);
 
 		const implNow = implementationHash(target, def, root);
-		const implBefore = implementationHash(baseline, def, root);
+		const implBefore = implementationHash(baseline, baselineDef, root);
 		const apiHashNow = hashFiles(api.symbols.map((s) => ({ path: s.name, content: s.signature })));
 		const apiHashBefore = hashFiles(beforeApi.symbols.map((s) => ({ path: s.name, content: s.signature })));
 		const contractNow = contractHash(target, def, root);
-		const contractBefore = contractHash(baseline, def, root);
+		const contractBefore = contractHash(baseline, baselineDef, root);
 		const depsNow = dependenciesHash(target, def, root);
-		const depsBefore = dependenciesHash(baseline, def, root);
+		const depsBefore = dependenciesHash(baseline, baselineDef, root);
 		const pkgNow = packageHash(target, def, root);
-		const pkgBefore = packageHash(baseline, def, root);
+		const pkgBefore = packageHash(baseline, baselineDef, root);
 
 		const delta: FingerprintDelta = {
 			implementationChanged: implNow !== implBefore,

@@ -5,6 +5,8 @@ test('requires Cargo for Rust and gate inputs anywhere in the landing delta', ()
 	for (const path of [
 		'core/tests/render_stage_spec.rs',
 		'core/Cargo.lock',
+		'product/yampdf/core/tests/render_stage_spec.rs',
+		'product/yampdf/core/Cargo.lock',
 		'fixtures/contract/cases.json',
 		'.cargo/config.toml',
 		'Cargo.lock',

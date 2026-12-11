@@ -36,20 +36,20 @@ A versioned capability catalog built from the core contract plus binding package
 
 ### S1 — Compile and expose the core operation capability catalog
 - **Status**: pending
-- **Files**: `core/contract/job.schema.json`, `new:core/contract/capabilities.schema.json`, `new:core/contract/capability.registry.json`, `new:core/src/contract/capability_registry.rs`, `core/src/contract/mod.rs`, `core/src/transport/worker_service.rs`, `new:core/tests/capability_catalog_spec.rs`, `new:core/tests/worker_capabilities_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The registry owns library capabilities. It is versioned and compiled from the neutral contract; operation names, field shapes, requiredness, binary/path input kinds, result kinds and example identifiers are validated centrally. Existing worker operations remain unchanged and the capability response is additive.
 - acceptance:
-  - "`cd core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary."
-  - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses."
-  - "`cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
+  - "`cd product/yampdf/core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary."
+  - "`cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses."
+  - "`cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
   - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
 - ledger: {"activeMs":79669,"agent":"mai-code-2","at":"2026-12-10T14:02:12.669Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog","wallMs":79669}
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:bindings/capability.schema.json`, `new:bindings/c/capability.json`, `new:bindings/ts/capability.json`, `new:bindings/python/capability.json`, `new:bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `bindings/README.md`
+- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/c/capability.json`, `new:product/yampdf/bindings/ts/capability.json`, `new:product/yampdf/bindings/python/capability.json`, `new:product/yampdf/bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `product/yampdf/bindings/README.md`
 - **Gate**: e2e
 - **Decisions**: Each binding owns its language-specific descriptor beside its implementation. The reusable compiler lives under libs/capabilities and validates descriptors against package exports and the S1 operation catalog, then emits one deterministic catalog. The tools script is only a CLI wrapper for check/output commands; apps/preview imports the libs compiler/service later and never imports tools. A new supported language is a binding descriptor plus implementation, never a Preview edit.
 - acceptance:
@@ -115,9 +115,9 @@ A versioned capability catalog built from the core contract plus binding package
 
 ## acceptance
 
-- `cd core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary.
-- `cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses.
-- `cd core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check.
+- `cd product/yampdf/core && cargo test --release --test capability_catalog_spec -- --test-threads=1` exits 0 and every operation in job.schema.json has one non-deprecated capability entry with exact required/optional fields, supported input kinds, examples and stable diagnostic vocabulary.
+- `cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and the capabilities worker operation returns one versioned catalog without launching the render engine, reading temporary files or changing existing operation responses.
+- `cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check.
 - `bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree.
 - `bun tools/scripts/capabilities/compile-capabilities.script.ts --check` exits 0 and compiles core operations plus every binding capability descriptor in bindings/ into one deterministic catalog.
 - `bun test tools/scripts/capabilities/capabilities.spec.ts --bail` exits 0 and a synthetic new binding folder with one valid capability.json appears automatically with its language, entrypoint, setup and export names without editing a central language list.

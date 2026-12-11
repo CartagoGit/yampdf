@@ -19,6 +19,7 @@
 // Tools convention §3.1 (TS+Bun).
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import type { ApiSymbol, ApiSurface } from './analyzer.model.ts';
+import { canonicalRepositoryPath } from './registry.helper.ts';
 
 /**
  * Strip comments and canonicalize whitespace so signatures compare stably.
@@ -183,7 +184,7 @@ export function extractSurface(
 			const previous = byName.get(key);
 			// A declaration beats a re-export; otherwise the first wins.
 			if (previous && !(previous.reExport && !s.reExport)) continue;
-			byName.set(key, { ...s, name: `${file}::${s.name}` });
+			byName.set(key, { ...s, name: `${canonicalRepositoryPath(file)}::${s.name}` });
 		}
 	}
 	if (header) {
@@ -197,7 +198,7 @@ export function extractSurface(
 				const key = s.name.slice(s.name.indexOf(':') + 1);
 				const previous = byName.get(key);
 				if (previous && !(previous.reExport && !s.reExport)) continue;
-				byName.set(key, { ...s, name: `${header}::${s.name}` });
+				byName.set(key, { ...s, name: `${canonicalRepositoryPath(header)}::${s.name}` });
 			}
 		}
 	}

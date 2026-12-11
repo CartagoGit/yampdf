@@ -5,13 +5,16 @@
 // The bindings spawn ONLY the native worker (YAMPDF_WORKER override).
 // Usage: bun tools/scripts/rust/worker-parity.script.ts
 import { spawnSync } from 'node:child_process';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync, copyFileSync, chmodSync, rmSync, readlinkSync } from 'node:fs';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const PRODUCT = productPaths(ROOT);
+const CRATE = PRODUCT.core;
 const WORKER = join(CRATE, 'target/release/yampdf-worker');
+const ROOT_REL = (path: string) => relative(ROOT, path).replaceAll('\\', '/');
 function fail(msg: string): never { console.error(`WORKER PARITY FAIL: ${msg}`); process.exit(1); }
 const sh = (cmd: string, args: string[], opts: Record<string, unknown> = {}) =>
 	spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024, ...opts });
@@ -34,13 +37,13 @@ if (fx.status !== 0) fail(`corruption fixtures:\n${(fx.stdout + fx.stderr).slice
 console.log(`  ${(fx.stdout + fx.stderr).trim().split('\n').pop()}`);
 
 console.log('· TS binding contract suite against the native worker');
-const ts = sh('bun', ['test', 'bindings/ts'], { env, timeout: 300000 });
+const ts = sh('bun', ['test', ROOT_REL(PRODUCT.bindings.ts)], { env, timeout: 300000 });
 if (ts.status !== 0) fail(`TS suite:\n${(ts.stdout + ts.stderr).slice(-1500)}`);
 const tsPass = [...(ts.stdout + ts.stderr).matchAll(/(\d+) pass/g)].reduce((a, m) => a + Number(m[1]), 0);
 console.log(`  TS: ${tsPass} pass`);
 
 console.log('· Python binding contract suite against the native worker');
-const py = sh('python3', ['bindings/python/tests/test_contract.py'], { env, timeout: 300000 });
+const py = sh('python3', [join(PRODUCT.bindings.python, 'tests/test_contract.py')], { env, timeout: 300000 });
 if (py.status !== 0) fail(`Python suite:\n${(py.stdout + py.stderr).slice(-1500)}`);
 const pyPass = Number(((py.stdout + py.stderr).match(/Ran (\d+) tests/) ?? [])[1] ?? 0);
 console.log(`  Python: ${pyPass} tests OK`);
@@ -50,10 +53,10 @@ console.log('· PHP binding contract suite against the native worker (toolbox)')
 // that runs inside the container directly (no bun needed there).
 const php = sh('/usr/bin/docker', ['run', '--rm',
 	'-v', `${ROOT}:/work`, '-w', '/work',
-	'-e', `YAMPDF_WORKER=/work/core/target/release/yampdf-worker`,
+	'-e', `YAMPDF_WORKER=/work/${ROOT_REL(WORKER)}`,
 	'-e', 'YAMPDF_NO_SANDBOX=1',
 	'--user', `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`,
-	'yampdf-toolbox', 'php', 'bindings/php/tests/contract.php'], { timeout: 300000 });
+	'yampdf-toolbox', 'php', `/work/${ROOT_REL(join(PRODUCT.bindings.php, 'tests/contract.php'))}`], { timeout: 300000 });
 if (php.status !== 0) fail(`PHP suite:\n${(php.stdout + php.stderr).slice(-1500)}`);
 const phpPass = Number(((php.stdout + php.stderr).match(/(\d+) (?:pass|PASS|ok)/) ?? [])[1] ?? 0);
 console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
