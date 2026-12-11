@@ -27,40 +27,61 @@ impl<'a> DetachedPdfSignature<'a> {
         signature: ObjectId,
     ) -> Result<Self, YamPdfError> {
         if doc.is_encrypted() || doc.xref_recovery.is_some() {
-            return Err(invalid("Encrypted PDFs and reconstructed cross-reference tables are unsupported"));
+            return Err(invalid(
+                "Encrypted PDFs and reconstructed cross-reference tables are unsupported",
+            ));
         }
-        let Some(XrefEntry::Normal { offset, generation }) = doc.reference_table.get(signature.0) else {
-            return Err(invalid("Signature must have a direct cross-reference entry"));
+        let Some(XrefEntry::Normal { offset, generation }) = doc.reference_table.get(signature.0)
+        else {
+            return Err(invalid(
+                "Signature must have a direct cross-reference entry",
+            ));
         };
         if *generation != signature.1 {
-            return Err(invalid("Signature generation differs from its cross-reference entry"));
+            return Err(invalid(
+                "Signature generation differs from its cross-reference entry",
+            ));
         }
-        let dictionary = doc.get_object(signature).and_then(|object| object.as_dict())
+        let dictionary = doc
+            .get_object(signature)
+            .and_then(|object| object.as_dict())
             .map_err(|_| invalid("Signature object must be a dictionary"))?;
-        let subfilter = dictionary.get(b"SubFilter").and_then(|object| object.as_name())
+        let subfilter = dictionary
+            .get(b"SubFilter")
+            .and_then(|object| object.as_name())
             .map_err(|_| invalid("Signature must declare its CMS subfilter"))?;
         if !matches!(subfilter, b"adbe.pkcs7.detached" | b"ETSI.CAdES.detached") {
             return Err(invalid("Signature CMS subfilter is unsupported"));
         }
-        let values = dictionary.get(b"ByteRange").and_then(|object| object.as_array())
+        let values = dictionary
+            .get(b"ByteRange")
+            .and_then(|object| object.as_array())
             .map_err(|_| invalid("Signature must declare a four-integer ByteRange"))?;
         let [first, first_len, second, second_len] = values.as_slice() else {
             return Err(invalid("Signature must declare a four-integer ByteRange"));
         };
-        let offset = usize::try_from(*offset).map_err(|_| invalid("Signature object offset is invalid"))?;
-        let contents = dictionary.get(b"Contents").and_then(|object| object.as_str())
+        let offset =
+            usize::try_from(*offset).map_err(|_| invalid("Signature object offset is invalid"))?;
+        let contents = dictionary
+            .get(b"Contents")
+            .and_then(|object| object.as_str())
             .map_err(|_| invalid("Signature must store direct hexadecimal Contents"))?;
         let token = locate_contents(pdf, offset, signature)?;
         let positions = [first, first_len, second, second_len].map(|value| value.as_i64());
         let [Ok(first), Ok(first_len), Ok(second), Ok(second_len)] = positions else {
             return Err(invalid("Signature must declare a four-integer ByteRange"));
         };
-        let extracted = Self::from_token(pdf, [first, first_len, second, second_len], token, contents)?;
+        let extracted =
+            Self::from_token(pdf, [first, first_len, second, second_len], token, contents)?;
         let revision = &pdf[..extracted.signed_revision_len];
-        let last = revision.iter().rposition(|&byte| !pdf_space(byte))
+        let last = revision
+            .iter()
+            .rposition(|&byte| !pdf_space(byte))
             .ok_or_else(|| invalid("Signed revision is empty"))?;
         if !revision[..=last].ends_with(b"%%EOF") {
-            return Err(invalid("Signature ByteRange does not end at a PDF revision boundary"));
+            return Err(invalid(
+                "Signature ByteRange does not end at a PDF revision boundary",
+            ));
         }
         Ok(extracted)
     }
@@ -78,13 +99,17 @@ impl<'a> DetachedPdfSignature<'a> {
         let first_len = positive_offset(first_len)?;
         let second_offset = positive_offset(second_offset)?;
         let second_len = positive_offset(second_len)?;
-        let signed_revision_len = second_offset.checked_add(second_len)
+        let signed_revision_len = second_offset
+            .checked_add(second_len)
             .filter(|&end| end <= pdf.len())
             .ok_or_else(|| invalid("ByteRange exceeds the PDF length"))?;
-        if first_offset != 0 || first_len >= second_offset
+        if first_offset != 0
+            || first_len >= second_offset
             || contents_token != (first_len..second_offset)
         {
-            return Err(invalid("ByteRange must cover the revision except for its Contents token"));
+            return Err(invalid(
+                "ByteRange must cover the revision except for its Contents token",
+            ));
         }
         verify_contents_token(&pdf[contents_token], parsed_contents)?;
         Ok(Self {
@@ -100,8 +125,12 @@ fn invalid(message: &'static str) -> YamPdfError {
 }
 
 fn positive_offset(value: i64) -> Result<usize, YamPdfError> {
-    usize::try_from(value).ok().filter(|&value| value != 0)
-        .ok_or_else(|| invalid("ByteRange positions and lengths must be positive after the first offset"))
+    usize::try_from(value)
+        .ok()
+        .filter(|&value| value != 0)
+        .ok_or_else(|| {
+            invalid("ByteRange positions and lengths must be positive after the first offset")
+        })
 }
 
 fn hex_digit(value: u8) -> Option<u8> {
@@ -117,10 +146,11 @@ fn verify_contents_token(token: &[u8], parsed: &[u8]) -> Result<(), YamPdfError>
     if parsed.len() > MAX_CMS_BYTES || token.len() > 2 * MAX_CMS_BYTES + 2 {
         return Err(invalid("PDF signature Contents exceeds the supported size"));
     }
-    let body = token.strip_prefix(b"<").and_then(|token| token.strip_suffix(b">"))
+    let body = token
+        .strip_prefix(b"<")
+        .and_then(|token| token.strip_suffix(b">"))
         .ok_or_else(|| invalid("PDF signature Contents must be one hexadecimal token"))?;
-    let mut digits = body.iter().copied()
-        .filter(|&byte| !pdf_space(byte));
+    let mut digits = body.iter().copied().filter(|&byte| !pdf_space(byte));
     for &byte in parsed {
         if digits.next().and_then(hex_digit) != Some(byte >> 4)
             || digits.next().and_then(hex_digit) != Some(byte & 0x0f)
@@ -129,7 +159,9 @@ fn verify_contents_token(token: &[u8], parsed: &[u8]) -> Result<(), YamPdfError>
         }
     }
     if digits.next().is_some() {
-        return Err(invalid("PDF signature Contents includes additional hexadecimal data"));
+        return Err(invalid(
+            "PDF signature Contents includes additional hexadecimal data",
+        ));
     }
     Ok(())
 }
@@ -145,9 +177,13 @@ fn unpadded_cms(contents: &[u8]) -> Result<&[u8], YamPdfError> {
         (0, usize::from(length))
     } else {
         let count = usize::from(length & 0x7f);
-        let bytes = tail.get(..count).filter(|bytes| (1..=3).contains(&bytes.len()))
+        let bytes = tail
+            .get(..count)
+            .filter(|bytes| (1..=3).contains(&bytes.len()))
             .ok_or_else(|| invalid("Detached CMS has an unsupported DER length"))?;
-        let body_length = bytes.iter().fold(0usize, |length, &byte| (length << 8) | usize::from(byte));
+        let body_length = bytes
+            .iter()
+            .fold(0usize, |length, &byte| (length << 8) | usize::from(byte));
         if bytes[0] == 0 || body_length < 128 {
             return Err(invalid("Detached CMS has a noncanonical DER length"));
         }
@@ -158,7 +194,9 @@ fn unpadded_cms(contents: &[u8]) -> Result<&[u8], YamPdfError> {
         return Err(invalid("Detached CMS has a truncated DER sequence"));
     };
     if body_length == 0 || padding.iter().any(|&byte| byte != 0) {
-        return Err(invalid("Detached CMS has an empty sequence or nonzero padding"));
+        return Err(invalid(
+            "Detached CMS has an empty sequence or nonzero padding",
+        ));
     }
     Ok(der)
 }
@@ -179,7 +217,9 @@ fn next_token(source: &[u8], cursor: &mut usize) -> Option<Range<usize>> {
         if source.get(*cursor) != Some(&b'%') {
             break;
         }
-        *cursor += source[*cursor..].iter().position(|byte| matches!(byte, b'\r' | b'\n'))?;
+        *cursor += source[*cursor..]
+            .iter()
+            .position(|byte| matches!(byte, b'\r' | b'\n'))?;
     }
     let start = *cursor;
     let first = *source.get(start)?;
@@ -210,12 +250,17 @@ fn next_token(source: &[u8], cursor: &mut usize) -> Option<Range<usize>> {
 }
 
 fn contents_key(token: &[u8]) -> bool {
-    let Some(name) = token.strip_prefix(b"/") else { return false; };
+    let Some(name) = token.strip_prefix(b"/") else {
+        return false;
+    };
     let mut bytes = name.iter().copied();
     for &expected in b"Contents" {
         let actual = match bytes.next() {
-            Some(b'#') => bytes.next().and_then(hex_digit)
-                .zip(bytes.next().and_then(hex_digit)).map(|(high, low)| high << 4 | low),
+            Some(b'#') => bytes
+                .next()
+                .and_then(hex_digit)
+                .zip(bytes.next().and_then(hex_digit))
+                .map(|(high, low)| high << 4 | low),
             other => other,
         };
         if actual != Some(expected) {
@@ -225,13 +270,21 @@ fn contents_key(token: &[u8]) -> bool {
     bytes.next().is_none()
 }
 
-fn locate_contents(pdf: &[u8], offset: usize, signature: ObjectId) -> Result<Range<usize>, YamPdfError> {
-    let end = offset.saturating_add(MAX_SIGNATURE_OBJECT_BYTES).min(pdf.len());
+fn locate_contents(
+    pdf: &[u8],
+    offset: usize,
+    signature: ObjectId,
+) -> Result<Range<usize>, YamPdfError> {
+    let end = offset
+        .saturating_add(MAX_SIGNATURE_OBJECT_BYTES)
+        .min(pdf.len());
     let logical_error = || invalid("Signature Contents token was not found in its indirect object");
     let source = pdf.get(offset..end).ok_or_else(logical_error)?;
     let mut cursor = 0;
-    let number = next_token(source, &mut cursor).and_then(|token| std::str::from_utf8(&source[token]).ok());
-    let generation = next_token(source, &mut cursor).and_then(|token| std::str::from_utf8(&source[token]).ok());
+    let number =
+        next_token(source, &mut cursor).and_then(|token| std::str::from_utf8(&source[token]).ok());
+    let generation =
+        next_token(source, &mut cursor).and_then(|token| std::str::from_utf8(&source[token]).ok());
     if number.and_then(|number| number.parse::<u32>().ok()) != Some(signature.0)
         || generation.and_then(|number| number.parse::<u16>().ok()) != Some(signature.1)
         || next_token(source, &mut cursor).map(|token| &source[token]) != Some(b"obj")
@@ -246,9 +299,13 @@ fn locate_contents(pdf: &[u8], offset: usize, signature: ObjectId) -> Result<Ran
             b"<<" => containers.push(b">>"),
             b"[" => containers.push(b"]"),
             close @ (b">>" | b"]") => {
-                if containers.pop() != Some(close) { return Err(logical_error()); }
+                if containers.pop() != Some(close) {
+                    return Err(logical_error());
+                }
                 if containers.is_empty() {
-                    if next_token(source, &mut cursor).map(|token| &source[token]) != Some(b"endobj") {
+                    if next_token(source, &mut cursor).map(|token| &source[token])
+                        != Some(b"endobj")
+                    {
                         return Err(logical_error());
                     }
                     return contents.ok_or_else(logical_error);
@@ -256,16 +313,21 @@ fn locate_contents(pdf: &[u8], offset: usize, signature: ObjectId) -> Result<Ran
             }
             key if containers.len() == 1 && contents_key(key) => {
                 let value = next_token(source, &mut cursor).ok_or_else(logical_error)?;
-                if contents.is_some() || !source[value.clone()].starts_with(b"<")
+                if contents.is_some()
+                    || !source[value.clone()].starts_with(b"<")
                     || source[value.clone()].starts_with(b"<<")
                 {
-                    return Err(invalid("Signature must have exactly one top-level hexadecimal Contents value"));
+                    return Err(invalid(
+                        "Signature must have exactly one top-level hexadecimal Contents value",
+                    ));
                 }
                 contents = Some((offset + value.start)..(offset + value.end));
             }
             _ => (),
         }
-        if containers.len() > 64 { return Err(logical_error()); }
+        if containers.len() > 64 {
+            return Err(logical_error());
+        }
     }
     Err(logical_error())
 }
@@ -291,7 +353,8 @@ mod tests {
 
     #[test]
     fn rejects_an_object_offset_that_points_at_a_decoy() {
-        let object = b"24 0 obj\n<< /Contents <AB> >> endobj\n23 0 obj\n<< /Contents <CD> >> endobj";
+        let object =
+            b"24 0 obj\n<< /Contents <AB> >> endobj\n23 0 obj\n<< /Contents <CD> >> endobj";
         assert!(locate_contents(object, 0, (23, 0)).is_err());
     }
 }

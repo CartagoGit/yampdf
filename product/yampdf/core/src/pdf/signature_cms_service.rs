@@ -6,7 +6,7 @@ use openssl::{
     hash::MessageDigest,
     pkcs7::{Pkcs7, Pkcs7Flags},
     stack::Stack,
-    x509::{store::X509StoreBuilder, X509, X509PurposeId},
+    x509::{store::X509StoreBuilder, X509PurposeId, X509},
 };
 
 use crate::{pdf::signature_service::DetachedPdfSignature, YamPdfError};
@@ -34,26 +34,52 @@ pub fn verify_detached_cms(
     signature: &DetachedPdfSignature<'_>,
     trust_anchors_pem: &[&[u8]],
 ) -> Result<CmsVerification, YamPdfError> {
-    let size = signature.signed_parts[0].len().checked_add(signature.signed_parts[1].len())
+    let size = signature.signed_parts[0]
+        .len()
+        .checked_add(signature.signed_parts[1].len())
         .filter(|&size| size <= MAX_VERIFIED_CONTENT)
-        .ok_or_else(|| error("INVALID_INPUT", "signed bytes exceed the CMS verification limit"))?;
+        .ok_or_else(|| {
+            error(
+                "INVALID_INPUT",
+                "signed bytes exceed the CMS verification limit",
+            )
+        })?;
     let cms = CmsContentInfo::from_der(signature.cms_der)
         .map_err(|_| error("PDF_INVALID", "malformed CMS ContentInfo"))?;
     // SAFETY: OpenSSL owns the successfully parsed CMS object for this call.
     // CMS_is_detached only reads its signed-content descriptor.
     if unsafe { CMS_is_detached(cms.as_ptr()) } != 1 {
-        return Err(error("PDF_INVALID", "PDF CMS must contain detached signed content"));
+        return Err(error(
+            "PDF_INVALID",
+            "PDF CMS must contain detached signed content",
+        ));
     }
 
     let mut store = X509StoreBuilder::new().map_err(|_| unavailable())?;
-    store.set_purpose(X509PurposeId::ANY).map_err(|_| unavailable())?;
+    store
+        .set_purpose(X509PurposeId::ANY)
+        .map_err(|_| unavailable())?;
     for &anchor in trust_anchors_pem {
-        let mut certificates = X509::stack_from_pem(anchor)
-            .map_err(|_| error("INVALID_INPUT", "a configured trust anchor is not a PEM X.509 certificate"))?;
+        let mut certificates = X509::stack_from_pem(anchor).map_err(|_| {
+            error(
+                "INVALID_INPUT",
+                "a configured trust anchor is not a PEM X.509 certificate",
+            )
+        })?;
         if certificates.len() != 1 {
-            return Err(error("INVALID_INPUT", "each trust anchor must contain exactly one PEM X.509 certificate"));
+            return Err(error(
+                "INVALID_INPUT",
+                "each trust anchor must contain exactly one PEM X.509 certificate",
+            ));
         }
-        store.add_cert(certificates.pop().expect("one trust anchor was checked")).map_err(|_| error("INVALID_INPUT", "could not register the configured trust anchor"))?;
+        store
+            .add_cert(certificates.pop().expect("one trust anchor was checked"))
+            .map_err(|_| {
+                error(
+                    "INVALID_INPUT",
+                    "could not register the configured trust anchor",
+                )
+            })?;
     }
     let store = store.build();
     let mut data = Vec::new();
@@ -66,7 +92,16 @@ pub fn verify_detached_cms(
     let detached = CMSOptions::BINARY | CMSOptions::DETACHED;
     // NOVERIFY skips only the certificate chain check. Signed attributes and
     // detached content signatures are still checked by CMS_verify.
-    if cms.verify(None, None, Some(&data), None, detached | CMSOptions::NOVERIFY).is_err() {
+    if cms
+        .verify(
+            None,
+            None,
+            Some(&data),
+            None,
+            detached | CMSOptions::NOVERIFY,
+        )
+        .is_err()
+    {
         return Ok(CmsVerification {
             cryptographically_valid: false,
             trusted_chain: None,
@@ -78,20 +113,33 @@ pub fn verify_detached_cms(
     } else {
         let mut cms = CmsContentInfo::from_der(signature.cms_der)
             .map_err(|_| error("PDF_INVALID", "malformed CMS ContentInfo"))?;
-        Some(cms.verify(None, Some(&store), Some(&data), None, detached).is_ok())
+        Some(
+            cms.verify(None, Some(&store), Some(&data), None, detached)
+                .is_ok(),
+        )
     };
     let certificates = Stack::new().map_err(|_| unavailable())?;
-    let signed = Pkcs7::from_der(signature.cms_der)
-        .map_err(|_| error("PDF_INVALID", "unsupported signer certificate representation"))?;
-    let signers = signed.signers(&certificates, Pkcs7Flags::empty())
+    let signed = Pkcs7::from_der(signature.cms_der).map_err(|_| {
+        error(
+            "PDF_INVALID",
+            "unsupported signer certificate representation",
+        )
+    })?;
+    let signers = signed
+        .signers(&certificates, Pkcs7Flags::empty())
         .map_err(|_| error("PDF_INVALID", "could not identify the verified CMS signers"))?;
     let mut fingerprints = Vec::with_capacity(signers.len());
     for signer in &signers {
-        let fingerprint = signer.digest(MessageDigest::sha256()).map_err(|_| unavailable())?;
+        let fingerprint = signer
+            .digest(MessageDigest::sha256())
+            .map_err(|_| unavailable())?;
         fingerprints.push(fingerprint.as_ref().try_into().map_err(|_| unavailable())?);
     }
     if fingerprints.is_empty() {
-        return Err(error("PDF_INVALID", "the signature has no identifiable signer certificate"));
+        return Err(error(
+            "PDF_INVALID",
+            "the signature has no identifiable signer certificate",
+        ));
     }
     Ok(CmsVerification {
         cryptographically_valid: true,
