@@ -9,7 +9,7 @@ test('uses the native package target for each managed browser pin', () => {
 	expect(x64?.sha256).not.toBe(arm64?.sha256);
 	expect(managedChromeTarget('linux-x64-musl')).toBeUndefined();
 	expect(managedChromeTarget('macos-arm64')?.archiveRoot).toBe('chrome-headless-shell-mac-arm64');
-	expect(managedChromeTarget('macos-x64')).toBeUndefined();
+	expect(managedChromeTarget('macos-x64')?.archiveRoot).toBe('chrome-headless-shell-mac-x64');
 	expect(managedChromeTarget('windows-x64')).toBeUndefined();
 });
 
