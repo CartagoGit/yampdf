@@ -20,6 +20,7 @@
 import { listFiles, readFile, type Root } from './git.helper.ts';
 import type { ApiSymbol, ApiSurface } from './analyzer.model.ts';
 import { canonicalRepositoryPath } from './registry.helper.ts';
+import * as ts from 'typescript';
 
 /**
  * Strip comments and canonicalize whitespace so signatures compare stably.
@@ -66,10 +67,41 @@ export function cAbiSymbols(src: string): ApiSymbol[] {
 
 export function tsSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
+	const sourceFile = ts.createSourceFile('public-api.ts', src, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS);
+	const functions = new Map<string, { signatures: string[]; deprecated: boolean; overloads: string[] }>();
+	const collectFunction = (node: ts.Node): void => {
+		if (ts.isFunctionDeclaration(node) && node.name
+			&& node.modifiers?.some((modifier) => modifier.kind === ts.SyntaxKind.ExportKeyword)) {
+			const name = node.name.text;
+			const bodyStart = node.body?.getStart(sourceFile) ?? node.getEnd();
+			const signature = normalizeSource(src.slice(node.getStart(sourceFile), bodyStart).replace(/;\s*$/, ''));
+			const entry = functions.get(name) ?? { signatures: [], deprecated: false, overloads: [] };
+			if (!node.body) entry.overloads.push(signature);
+			else entry.signatures.push(signature);
+			entry.deprecated ||= ts.getJSDocTags(node).some((tag) => tag.tagName.text === 'deprecated');
+			functions.set(name, entry);
+		}
+		ts.forEachChild(node, collectFunction);
+	};
+	collectFunction(sourceFile);
+	for (const [name, entry] of functions) {
+		// If overloads exist, their declarations are the public signature set;
+		// the implementation signature and body are not visible to callers.
+		const signatures = entry.overloads.length ? entry.overloads : entry.signatures;
+		out.push({
+			name: `function:${name}`,
+			signature: signatures.join(' | '),
+			deprecated: entry.deprecated,
+		});
+	}
+
+	// Other exported declaration kinds retain their established extraction
+	// behavior; only functions need AST-bounded signature extraction.
 	const re = /export\s+(?:declare\s+)?(?:async\s+)?(function|const|class|interface|type|enum)\s+([A-Za-z0-9_$]+)/g;
 	let m: RegExpExecArray | null;
 	while ((m = re.exec(src)) !== null) {
 		const kind = m[1]!;
+		if (kind === 'function') continue;
 		const name = m[2]!;
 		// Capture the following signature-ish text up to the next export or end.
 		const tail = src.slice(m.index, m.index + 400);
