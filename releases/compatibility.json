@@ -79,7 +79,7 @@
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
-      "version": "0.7.1",
+      "version": "0.7.2",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
       "coreVersion": "0.7.1",
@@ -97,7 +97,7 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.2.1",
+      "version": "0.2.2",
       "registry": null,
       "path": "apps/preview",
       "coreVersion": "0.7.1",
@@ -115,7 +115,7 @@
     "python": {
       "component": "python",
       "title": "YamPdf Python binding",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "registry": "pypi",
       "path": "product/yampdf/bindings/python",
       "coreVersion": "0.7.1",
@@ -133,7 +133,7 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.8.1",
+      "version": "0.8.2",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
       "coreVersion": "0.7.1",

@@ -3,12 +3,12 @@
   "schemaVersion": 1,
   "versions": {
     "core": "0.7.1",
-    "ts": "0.8.1",
-    "python": "0.8.1",
-    "php": "0.7.1",
+    "ts": "0.8.2",
+    "python": "0.8.2",
+    "php": "0.7.2",
     "go": "0.1.4",
     "dotnet": "0.1.4",
-    "preview": "0.2.1",
+    "preview": "0.2.2",
     "java": "0.1.1"
   },
   "published": {},
