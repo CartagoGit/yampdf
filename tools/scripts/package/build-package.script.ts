@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -34,7 +35,13 @@ assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
 const { lifecycleStage } = loadReleasePolicy(ROOT);
 const VERSION = pkg.version;
 const TARGET = 'linux-x64';
-const NAME = `yampdf-${TARGET}-${VERSION}-slim`;
+const args = process.argv.slice(2);
+if (args.length > 1 || (args.length === 1 && args[0] !== '--signing')) {
+	throw new Error('usage: build-package.script.ts [--signing]');
+}
+const signing = args.includes('--signing');
+const variant = signing ? 'slim-signing' : 'slim';
+const NAME = `yampdf-${TARGET}-${VERSION}-${variant}`;
 const DIST = join(ROOT, 'dist');
 const STAGE = join(DIST, NAME);
 
@@ -93,7 +100,14 @@ mkdirSync(STAGE, { recursive: true });
 console.log('building native Rust core (cargo --release)…');
 run('cargo', ['build', '--locked', '--release'], CORE);
 const REL = join(CORE, 'target/release');
-copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
+let worker = join(REL, 'yampdf-worker');
+if (signing) {
+	const signingTarget = join(CORE, 'target', 'package-signing');
+	run('cargo', ['build', '--locked', '--release', '--features', 'pdf-signatures',
+		'--bin', 'yampdf-worker', '--target-dir', signingTarget], CORE);
+	worker = join(signingTarget, 'release', 'yampdf-worker');
+}
+copyFileSync(worker, join(STAGE, 'yampdf-worker'));
 copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
 copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
 mkdirSync(join(STAGE, 'include'), { recursive: true });
@@ -114,6 +128,50 @@ if (PRODUCT.bindings.go) {
 }
 if (PRODUCT.bindings.dotnet) {
 	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
+}
+const javaSourceRoot = join(ROOT, 'product/yampdf/bindings/java');
+const hasJavaSource = existsSync(join(javaSourceRoot, 'pom.xml'))
+	&& existsSync(join(javaSourceRoot, 'src/main/java/io/yampdf/YamPdfClient.java'));
+let packagedJavaVersion: string | null = null;
+let jacksonVersion = 'not bundled';
+if (hasJavaSource) {
+	const javaStage = join(STAGE, 'bindings/java');
+	copyDir(javaSourceRoot, javaStage, (path) => !path.includes('/src/test') && !path.includes('/target'));
+	const javaPomPath = join(javaStage, 'pom.xml');
+	const javaPom = readFileSync(javaPomPath, 'utf8');
+	const javaVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
+	if (!javaVersion || !/^\d+\.\d+\.\d+-SNAPSHOT$/.test(javaVersion)) throw new Error('Java source archive must retain its explicit SNAPSHOT version until Java is registered with the Release Engine');
+	packagedJavaVersion = javaVersion;
+	const javaLib = join(javaStage, 'lib');
+	const javaBuild = join(javaStage, '.build');
+	const javaClasses = join(javaBuild, 'classes');
+	const { jacksonCoreVersion: jacksonPin, jacksonCoreSha256: jacksonSha } = parseJavaToolchainPin(javaPom);
+	jacksonVersion = jacksonPin;
+	const coreVersion = compatibility.components.core?.version;
+	if (!coreVersion || !/^\d+\.\d+\.\d+$/.test(coreVersion)) throw new Error('Java archive requires a valid core version from the compatibility manifest');
+	mkdirSync(javaClasses, { recursive: true });
+	mkdirSync(javaLib, { recursive: true });
+	mkdirSync(join(javaLib, 'licenses/jackson-core'), { recursive: true });
+	const compile = spawnSync('/usr/bin/docker', [
+		'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
+		'-v', `${STAGE}:${STAGE}`, '-w', javaStage,
+		'-e', `JAVA_VERSION=${javaVersion}`,
+		'-e', `CORE_VERSION=${coreVersion}`,
+		'-e', `JACKSON_VERSION=${jacksonPin}`,
+		'yampdf-toolbox', 'bash', '-euc',
+		`printf 'Manifest-Version: 1.0\\nImplementation-Version: %s\\nYamPdf-Core-Version: %s\\n\\n' "$JAVA_VERSION" "$CORE_VERSION" > .build/MANIFEST.MF
+javac --release 17 -proc:none -cp /opt/yampdf/java/jackson-core.jar -d .build/classes src/main/java/io/yampdf/InlinePdfLimitsConstant.java src/main/java/io/yampdf/YamPdfException.java src/main/java/io/yampdf/WorkerTransportService.java src/main/java/io/yampdf/YamPdfClient.java
+jar --create --file lib/yampdf-java.jar --manifest .build/MANIFEST.MF -C .build/classes .
+cp /opt/yampdf/java/jackson-core.jar "lib/jackson-core-$JACKSON_VERSION.jar"
+cp /opt/yampdf/java/licenses/jackson-core/LICENSE lib/licenses/jackson-core/LICENSE
+cp /opt/yampdf/java/licenses/jackson-core/NOTICE lib/licenses/jackson-core/NOTICE`,
+	], { cwd: ROOT, encoding: 'utf8', timeout: 180_000 });
+	if (compile.status !== 0) throw new Error(`Java 17 archive build failed: ${compile.error ?? compile.stderr}`);
+	verifySha256(join(javaLib, `jackson-core-${jacksonVersion}.jar`), jacksonSha, 'Jackson Core JAR');
+	rmSync(javaBuild, { recursive: true, force: true });
+	if (!existsSync(join(javaLib, 'licenses/jackson-core/LICENSE')) || !existsSync(join(javaLib, 'licenses/jackson-core/NOTICE'))) {
+		throw new Error('Jackson Core LICENSE/NOTICE missing from toolbox image');
+	}
 }
 copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
 symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
@@ -158,13 +216,24 @@ copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core
 
 // 5. License + third-party inventory + checksums + README.
 copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
-const cargo = JSON.parse(capture('cargo', [
-	'metadata', '--locked', '--format-version', '1',
-	'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
-])) as {
-	packages: { id: string; version: string; license: string | null; manifest_path: string }[];
-	resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
-};
+interface CargoPackage {
+	id: string;
+	name: string;
+	version: string;
+	license: string | null;
+	manifest_path: string;
+}
+function cargoMetadata(features: readonly string[] = []) {
+	return JSON.parse(capture('cargo', [
+		'metadata', '--locked', '--format-version', '1',
+		'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
+		...(features.length > 0 ? ['--features', features.join(',')] : []),
+	])) as {
+		packages: CargoPackage[];
+		resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
+	};
+}
+const cargo = cargoMetadata();
 const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
 const jpegId = coreDeps?.find((dep) => dep.name === 'jpeg_encoder')?.pkg;
 const jpeg = cargo.packages.find((dep) => dep.id === jpegId);
@@ -183,7 +252,26 @@ for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE']) {
 	copyFileSync(join(dirname(jpegDecoder.manifest_path), notice), join(STAGE, jpegDecoderNotices, notice));
 }
 
-const THIRD_PARTY = `# Third-party components (slim package)
+function signingNotices(): string {
+	const standardIds = new Set(cargo.packages.map((dependency) => dependency.id));
+	const standardDirectIds = new Set(coreDeps?.map((dependency) => dependency.pkg));
+	const feature = cargoMetadata(['pdf-signatures']);
+	const featureDirect = feature.resolve.nodes.find((node) => node.id === feature.resolve.root)?.deps ?? [];
+	const signingDirectIds = new Set(featureDirect.filter((dependency) => !standardDirectIds.has(dependency.pkg))
+		.map((dependency) => dependency.pkg));
+	return feature.packages.filter((dependency) => !standardIds.has(dependency.id) || signingDirectIds.has(dependency.id))
+		.map((dependency) => {
+			const directory = dirname(dependency.manifest_path);
+			const notices = readdirSync(directory).filter((entry) => /^(?:LICENSE|COPYING|NOTICE)(?:$|[-.])/iu.test(entry));
+			if (!dependency.license || notices.length === 0) throw new Error(`Missing notice for signing dependency ${dependency.name}`);
+			const location = `licenses/signing/${dependency.name}-${dependency.version}`;
+			mkdirSync(join(STAGE, location), { recursive: true });
+			for (const notice of notices) copyFileSync(join(directory, notice), join(STAGE, location, notice));
+			return `| ${dependency.name} ${dependency.version} | Optional signing dependency | ${dependency.license} | ${location}/ |\n`;
+		}).join('');
+}
+
+const THIRD_PARTY = `# Third-party components (${variant} package)
 
 This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
 
@@ -194,7 +282,7 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
 | Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
-| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
+${hasJavaSource ? `| Jackson Core ${jacksonVersion} | Java worker JSON transport | Apache-2.0 | checksum-pinned in the toolbox Dockerfile; JAR and LICENSE/NOTICE are bundled under bindings/java/lib/ |\n` : ''}${signing ? signingNotices() : ''}| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
@@ -204,7 +292,10 @@ work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. 
 for a FULL package (bundled runtime) is tracked in docs/packaging.md.
 `;
 writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
-const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, contract v${contractVersion})
+const signingReadme = signing
+	? '\n## Optional signing worker\nThe worker includes signature verification and explicit local signing. Signing needs an operator-owned YAMPDF_SIGNER_CONFIG. This archive contains no signing identities or configuration. OpenSSL 3 shared libraries must be installed locally.\n'
+	: '';
+const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleStage}, contract v${contractVersion})
 
 ## Layout
 - yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
@@ -213,7 +304,8 @@ const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, c
 - include/yampdf.h   C header for the ABI
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
-- bindings/go|dotnet     experimental source SDKs for the same worker
+- bindings/go|dotnet  Git-only worker SDK source distributions
+- bindings/java      Java 17 source snapshot (${packagedJavaVersion ?? 'not included'}), bundled with an offline archive-local JAR consumer path
 - runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 
@@ -228,7 +320,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, c
 - TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
   for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=8.0.
 
-## Smoke
+${signingReadme}## Smoke
   YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
 `;
 writeFileSync(join(STAGE, 'README.md'), README);

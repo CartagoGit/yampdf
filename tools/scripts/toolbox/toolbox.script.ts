@@ -9,6 +9,7 @@ import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { fileURLToPath } from 'node:url';
 
 const DOCKER = '/usr/bin/docker';
@@ -34,9 +35,13 @@ switch (cmd) {
 			version: string;
 			archiveSha256: string;
 		};
+		const javaPom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
+		const { jacksonCoreVersion: jacksonVersion, jacksonCoreSha256: jacksonSha256 } = parseJavaToolchainPin(javaPom);
 		process.exit(run(['build', '-t', IMAGE,
 			'--build-arg', `SASS_VERSION=${pin.version}`,
 			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,
+			'--build-arg', `JACKSON_CORE_VERSION=${jacksonVersion}`,
+			'--build-arg', `JACKSON_CORE_SHA256=${jacksonSha256}`,
 			join(ROOT, 'docker/toolbox'),
 		]));
 	}

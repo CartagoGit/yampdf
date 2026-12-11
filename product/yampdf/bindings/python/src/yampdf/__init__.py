@@ -14,6 +14,12 @@ from .client import (
     merge_bytes,
     split,
     inspect,
+    verify_signatures,
+    verify_signatures_bytes,
+    sign_pdf,
+    sign_pdf_bytes,
+    VerifiedSignature,
+    VerifySignaturesResult,
     compose,
     save,
     version,
@@ -22,6 +28,7 @@ from .client import (
 
 __all__ = [
     "YamPdfError", "render", "render_batch", "repeat",
-    "merge", "merge_files", "merge_bytes", "split", "inspect", "compose", "save", "version",
+    "merge", "merge_files", "merge_bytes", "split", "inspect", "verify_signatures", "verify_signatures_bytes", "sign_pdf", "sign_pdf_bytes",
+    "VerifiedSignature", "VerifySignaturesResult", "compose", "save", "version",
     "parse_frames",
 ]

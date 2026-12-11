@@ -24,6 +24,11 @@ The one project toolbox is a build dependency.
   the separate nested module tag `product/yampdf/bindings/go/v<version>`, which
   is deliberately not created. NuGet and Go registry publication are not part
   of preparation, tagging, or archive construction.
+- `bindings/java` — Java 17 worker SDK source snapshot. The slim archive builds
+  its local JAR and checksum-pinned Jackson Core JAR with the pinned toolbox;
+  Jackson's license and notice travel with the archive. Its POM stays
+  `0.1.0-SNAPSHOT` in this archive-only slice; Maven Central publication is
+  disabled.
 - `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
   runtime and its MIT license; the toolbox pin is copied to
   `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
@@ -78,4 +83,23 @@ called from an external project. Direct native clients can point
 None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
 the owner's explicit approval; Go module publication likewise requires the
 separate nested module tag and an explicit owner-authorized publication step.
-All package builds and consumer smokes remain local/TAR-only.
+All package builds and consumer smokes remain local/TAR-only. The Java JAR is an archive artifact; Maven Central publication remains disabled.
+
+### Optional signing archive
+
+`bun run package:signing` builds the standard Linux x64 slim archive and a
+separate `yampdf-linux-x64-<version>-slim-signing.tar.gz` archive. The
+second archive replaces the worker with a feature-enabled build and
+contains its additional Rust dependency notices. Its platform requires
+OpenSSL 3 shared libraries.
+
+Signature verification uses the feature-enabled worker's installed
+capabilities. Signing becomes available when the operator sets
+`YAMPDF_SIGNER_CONFIG` to an owner-only local configuration before worker
+startup. The archive supplies neither signer identities nor a starter
+configuration. The native worker uses authorized local aliases when
+receiving a signing job.
+
+`bun run smoke:signing` extracts both packages outside the checkout, checks
+their digests and availability, and runs certification and approval
+checks with temporary, synthetic signer identities.

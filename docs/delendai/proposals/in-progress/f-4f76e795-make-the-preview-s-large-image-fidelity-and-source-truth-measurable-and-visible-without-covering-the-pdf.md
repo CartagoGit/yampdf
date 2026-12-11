@@ -74,20 +74,21 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 ### S2 — Capture per-image fidelity evidence at the real render boundary
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:product/yampdf/core/src/render/render_evidence_model.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_evidence_spec.rs`, `tools/scripts/rust/native.helper.ts`, `new:product/yampdf/core/src/render/image_evidence_service.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `new:product/yampdf/core/src/render/image_evidence_service.rs`, `product/yampdf/core/src/render/mod.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/render_image_evidence_spec.rs`, `new:tools/scripts/rust/native.helper.spec.ts`, `tools/scripts/rust/native.helper.ts`
 - **Gate**: e2e
-- **Decisions**: The existing CDP render session observes loaded images after print-media layout and immediately before Page.printToPDF. One internal render-evidence model records each image's stable source id, safe provenance label, source MIME type, SHA-256 checksum, natural source width and height, printed CSS width and height, printed points, effective pixels-per-inch in both axes, target density, embedded PDF width and height, retained-pixel ratio and measured PSNR. Evidence is carried as an optional worker-frame metadata field and consumed by the preview native helper; the public PDF result remains the exact same byte payload. No HTML/CSS parser is invented, no data URL is logged, no remote source is fetched, and missing evidence is reported explicitly rather than estimated.
+- **Decisions**: Observe eligible inline opaque PNG RGB data at the pinned browser print boundary. Match an exact canonical pixel digest to a unique supported direct PDF image invocation before reporting embedded dimensions, placement and computed source PPI. Keep unsupported, repeated or ambiguous association unknown. Append a bounded URL-free metadata frame only to explicit worker requests; return the unchanged PDF frame first. Read shared limits through one cached embedded schema, and keep Preview publication in S3.
 - acceptance:
-  - "`cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves a known data image printed at 120 by 80 millimetres records the exact source checksum, natural dimensions, bounded printed CSS/point dimensions, target density and embedded dimensions, while the returned PDF bytes remain byte-identical to the no-evidence payload."
-  - "`cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves renderBatch and repeat evidence preserves source order, page association and stable per-image checksums without serializing data URLs into diagnostics or metadata."
-  - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves the evidence is optional frame metadata: existing render consumers still receive one valid PDF frame with no protocol break."
-  - "`cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` proves a 720 by 480 pixel source printed across a 720 by 480 point page retains its measured embedded dimensions and reports lower pixel density when the target cannot be reached."
-  - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` distinguishes same-size different decoded pixel data and leaves repeated or ambiguous image invocations unmatched."
+  - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test render_image_evidence_spec -- --test-threads=1` exercises the pinned browser and real worker. It verifies opted-in metadata follows byte-identical PDF output and that source checksums, exact decoded pixel identity, measured page placement and ordered batch source ordinals match a tested 720×480 PNG at 72 PPI."
+  - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test render_image_evidence_spec -- --test-threads=1` proves a repeated source retains its ordinal and leaves page association unknown when there are multiple candidate invocations. Ordinary requests return the existing PDF frame without evidence."
+  - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` verifies exact decoded identities, ambiguous invocations and the bounds loaded from the neutral job schema."
+  - "`bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
+- ledger: {"activeMs":66089,"agent":"gpt-6.2-sol","at":"2026-12-11T12:26:16.089Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S2/match-bounded-images-to-rendered-pages","wallMs":66089}
 
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The server stages PDF bytes, inspect geometry, generation duration, selected style source metadata and image evidence under one token, then atomically commits all of them as one immutable final publication. GET /api/session and its staged counterpart expose the same exact values. A draft, failed compiler, failed render, stale staged token or failed viewer preparation cannot mutate the previous PDF, generation record, evidence, neutral job or Summary source snapshot. Evidence rows are indexed by source id and publication id; checksums identify bytes without exposing source contents.
 - acceptance:
@@ -95,11 +96,15 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a compiler error, malformed PDF, stale token and failed commit leave the previous PDF bytes, exact duration, evidence and final Summary snapshot unchanged."
   - "`bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a source with two identical images records each placement separately but deduplicates the repeated checksum/provenance descriptor."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- ledger: {"activeMs":82310,"agent":"gpt-6.2-sol","at":"2026-12-11T12:28:53.310Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S3/freeze-image-evidence-with-session","wallMs":82310}
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/document-state.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/domain/selected-style.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Compiler and parser failures become a typed safe diagnostic with the selected style language, stable phase, exact bounded cause and optional one-based line/column. The CSS, SCSS, Sass and Less paths preserve the original selected source in the final publication while the compiled CSS remains the neutral runtime input. Every blocked change shows the bilingual UI wrapper plus the safe exact reason; a generic status alone is forbidden. Live-preview and final-render fetch errors read the framed or JSON diagnostic instead of substituting Changes not applied. Source diagnostics never include a data URL, credentials, absolute temporary path or unbounded compiler output.
 - acceptance:
@@ -107,6 +112,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and a compiler-timeout or unavailable-compiler reason is shown in the owning control with a bilingual wrapper instead of only Changes not applied / Cambios no aplicados."
   - "`bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves the published snapshot retains original CSS/SCSS/Sass/Less content and the final neutral compiled job as distinct immutable values."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves the previous final PDF bytes, exact generation metadata and Summary snapshot survive format, style validation, render failure and retry."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 2 fail apps/preview/tests/editor.spec.ts @20a2153
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @20a2153
+- criterion-evidence: 4 fail apps/preview/tests/editor.spec.ts @20a2153
+- ledger: {"activeMs":307037,"agent":"gpt-6.2-sol","at":"2026-12-11T12:48:47.037Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S4/keep-exact-final-stylesheet-source","wallMs":307037}
 
 ### S5 — Reconstruct separate-file Summary without job.json
 - **Status**: pending
@@ -122,7 +132,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
 - **Status**: pending
-- **DependsOn**: [S3, S5]
+- **DependsOn**: [S3, S4]
 - **Files**: `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Build on x-f683995c S2's restored collapse/non-overlap contract rather than re-owning its current-regression proof. The result workspace is a real lateral grid at 1440 by 900 and 1280 by 640 and a stacked second-row grid at 390 by 844; the panel never uses position:absolute and never intersects a PDF canvas or viewer control. A familiar icon button is the accessible command, with bilingual title/aria-label, aria-expanded, aria-controls, visible translated state and focus retention. Collapse releases the entire panel track and recovers the exact prior viewer width/page position within one CSS pixel; repeated cycles may not accumulate drift. Width/content transitions are tokenized and normal motion remains coherent; prefers-reduced-motion changes state immediately while preserving focus and status. S6 owns final evidence content/UX richness, while x-f683995c owns the P0 current-regression closure and semantic publication readiness.
@@ -187,11 +197,10 @@ graph LR
 - `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` proves unsupported, larger, or expired candidates keep original PDF bytes.
 - `bun tools/scripts/fixtures/image-corpus.script.ts --verify` and `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` use the shared x-ee977e75 fixture authority for QR/barcode, ICC, mask/transparency and color fidelity without new corpus files.
 - `cd product/yampdf/core && cargo test --release -- --test-threads=1` preserves the full native rendering and merge suite.
-- `cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves a known data image printed at 120 by 80 millimetres records the exact source checksum, natural dimensions, bounded printed CSS/point dimensions, target density and embedded dimensions, while the returned PDF bytes remain byte-identical to the no-evidence payload.
-- `cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` exits 0 and proves renderBatch and repeat evidence preserves source order, page association and stable per-image checksums without serializing data URLs into diagnostics or metadata.
-- `cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves the evidence is optional frame metadata: existing render consumers still receive one valid PDF frame with no protocol break.
-- `cd product/yampdf/core && cargo test --release --test render_evidence_spec -- --test-threads=1` proves a 720 by 480 pixel source printed across a 720 by 480 point page retains its measured embedded dimensions and reports lower pixel density when the target cannot be reached.
-- `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` distinguishes same-size different decoded pixel data and leaves repeated or ambiguous image invocations unmatched.
+- `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test render_image_evidence_spec -- --test-threads=1` exercises the pinned browser and real worker. It verifies opted-in metadata follows byte-identical PDF output and that source checksums, exact decoded pixel identity, measured page placement and ordered batch source ordinals match a tested 720×480 PNG at 72 PPI.
+- `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test render_image_evidence_spec -- --test-threads=1` proves a repeated source retains its ordinal and leaves page association unknown when there are multiple candidate invocations. Ordinary requests return the existing PDF frame without evidence.
+- `cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` verifies exact decoded identities, ambiguous invocations and the bounds loaded from the neutral job schema.
+- `bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves staged and committed sessions return identical byte count, duration, image checksums, dimensions, density and fidelity fields for the exact PDF bytes served by /api/pdf.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a compiler error, malformed PDF, stale token and failed commit leave the previous PDF bytes, exact duration, evidence and final Summary snapshot unchanged.
 - `bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a source with two identical images records each placement separately but deduplicates the repeated checksum/provenance descriptor.

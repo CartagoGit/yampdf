@@ -8,13 +8,20 @@ const REGISTRY_JSON: &str = include_str!("../../contract/capability.registry.jso
 const JOB_SCHEMA_JSON: &str = include_str!("../../contract/job.schema.json");
 
 pub fn capability_catalog() -> Result<Value, YamPdfError> {
-    let catalog: Value = serde_json::from_str(REGISTRY_JSON).map_err(|error| {
+    let mut catalog: Value = serde_json::from_str(REGISTRY_JSON).map_err(|error| {
         YamPdfError::new(IO_ERROR, "capabilities", format!("embedded capability registry is invalid: {error}"))
     })?;
     let schema: Value = serde_json::from_str(JOB_SCHEMA_JSON).map_err(|error| {
         YamPdfError::new(IO_ERROR, "capabilities", format!("embedded job schema is invalid: {error}"))
     })?;
     validate_catalog_sources(&catalog, &schema)?;
+    if let Some(operations) = catalog.get_mut("operations").and_then(Value::as_array_mut) {
+        for operation in operations {
+            if operation.get("id").and_then(Value::as_str) == Some("verifySignatures") {
+                operation["available"] = Value::Bool(cfg!(feature = "pdf-signatures"));
+            }
+        }
+    }
     Ok(catalog)
 }
 

@@ -16,6 +16,8 @@ use base64::Engine as _;
 use serde_json::{json, Value};
 use tungstenite::{Message, WebSocket};
 
+use super::image_evidence_service::unique_direct_rgb_images;
+use crate::contract::job_contract::{image_evidence_limits, ImageEvidenceLimits};
 use crate::engine::engine_service::{ensure_engine, no_sandbox, ApprovedEngine};
 use crate::contract::errors_constant::{classify_engine_failure, YamPdfError, ENGINE_UNAVAILABLE, IO_ERROR, RENDER_TIMEOUT, RESOURCE_MISSING};
 use crate::contract::job_contract::{margin_mm, size_mm, RenderJob};
@@ -64,6 +66,213 @@ pub struct RenderOptions {
     /// contact it (an exfiltration channel and an SSRF primitive).
     pub network: bool,
     pub wait_for_network: bool,
+}
+
+/// A bounded, URL-free snapshot of image placements observed before printing.
+/// Embedded image fields are populated only by the exact unique crosswalk below.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct RenderImageEvidence {
+    pub schema_version: u8,
+    pub complete: bool,
+    pub truncated: bool,
+    pub omitted_placement_count: usize,
+    pub placements: Vec<ImagePlacementEvidence>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImagePlacementEvidence {
+    pub placement_id: String,
+    pub page_index: Option<u32>,
+    pub source: ImageSourceEvidence,
+    pub natural: ImageDimensions,
+    pub printed: PrintedImageDimensions,
+    pub embedded: EmbeddedImageEvidence,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageSourceEvidence {
+    pub kind: String,
+    pub mime: Option<String>,
+    pub sha256: Option<String>,
+    pub pixel_sha256: Option<String>,
+    pub byte_length: Option<usize>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct ImageDimensions {
+    pub width_px: Option<u32>,
+    pub height_px: Option<u32>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct PrintedImageDimensions {
+    pub css_width_px: Option<f64>,
+    pub css_height_px: Option<f64>,
+    pub width_pt: Option<f64>,
+    pub height_pt: Option<f64>,
+}
+
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize, PartialEq)]
+#[serde(rename_all = "camelCase")]
+pub struct EmbeddedImageEvidence {
+    pub status: String,
+    pub width_px: Option<u32>,
+    pub height_px: Option<u32>,
+    pub color_components: Option<u8>,
+    pub retained_pixel_ratio: Option<f64>,
+    pub psnr_db: Option<f64>,
+}
+
+pub struct RenderWithEvidence {
+    pub pdf: Vec<u8>,
+    pub image_evidence: Option<RenderImageEvidence>,
+}
+
+fn image_evidence_from_value(value: &Value, limits: &ImageEvidenceLimits) -> RenderImageEvidence {
+    let rows = value.get("rows").and_then(Value::as_array).cloned().unwrap_or_default();
+    let observed_total = value.get("total").and_then(Value::as_u64).unwrap_or(rows.len() as u64) as usize;
+    let observation_complete = observed_total == rows.len() && observed_total <= limits.max_placements;
+    let mut placements = Vec::new();
+    for (index, row) in rows.iter().take(limits.max_placements).enumerate() {
+        let natural = ImageDimensions {
+            width_px: row.get("naturalWidth").and_then(Value::as_u64).map(|v| v as u32),
+            height_px: row.get("naturalHeight").and_then(Value::as_u64).map(|v| v as u32),
+        };
+        let css_width = row.get("cssWidth").and_then(Value::as_f64).filter(|v| v.is_finite());
+        let css_height = row.get("cssHeight").and_then(Value::as_f64).filter(|v| v.is_finite());
+        placements.push(ImagePlacementEvidence {
+            placement_id: format!("img-{:06}", index + 1),
+            page_index: None,
+            source: ImageSourceEvidence {
+                kind: row.get("kind").and_then(Value::as_str).unwrap_or("unknown").to_string(),
+                mime: safe_image_mime(row.get("mime").and_then(Value::as_str), limits.max_mime_bytes),
+                sha256: row.get("sha256").and_then(Value::as_str).map(str::to_string),
+                pixel_sha256: row.get("pixelSha256").and_then(Value::as_str).map(str::to_string),
+                byte_length: row.get("byteLength").and_then(Value::as_u64).map(|v| v as usize),
+            },
+            natural,
+            printed: PrintedImageDimensions {
+                css_width_px: css_width,
+                css_height_px: css_height,
+                width_pt: css_width.map(|v| v * 0.75),
+                height_pt: css_height.map(|v| v * 0.75),
+            },
+            embedded: EmbeddedImageEvidence {
+                status: "unmatched".into(),
+                width_px: None,
+                height_px: None,
+                color_components: None,
+                retained_pixel_ratio: None,
+                psnr_db: None,
+            },
+        });
+    }
+    let mut result = RenderImageEvidence {
+        schema_version: 1,
+        complete: observation_complete,
+        truncated: !observation_complete && (observed_total > limits.max_placements || rows.len() != observed_total),
+        omitted_placement_count: observed_total.saturating_sub(placements.len()),
+        placements,
+    };
+    // Keep a hard serialized-size ceiling even if the row schema grows later.
+    while serde_json::to_vec(&result).map(|bytes| bytes.len() > limits.metadata_bytes).unwrap_or(true)
+        && !result.placements.is_empty()
+    {
+        result.placements.pop();
+        result.omitted_placement_count = observed_total.saturating_sub(result.placements.len());
+        result.complete = false;
+        result.truncated = true;
+    }
+    result
+}
+
+fn safe_image_mime(value: Option<&str>, max_bytes: usize) -> Option<String> {
+    let mime = value?;
+    if mime.len() > max_bytes || !mime.is_ascii() {
+        return None;
+    }
+    let mime = mime.to_ascii_lowercase();
+    let subtype = mime.strip_prefix("image/")?;
+    if subtype.is_empty() || !subtype.bytes().all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'.' | b'-')) {
+        return None;
+    }
+    Some(mime)
+}
+
+fn unknown_image_evidence() -> RenderImageEvidence {
+    RenderImageEvidence {
+        schema_version: 1,
+        complete: false,
+        truncated: false,
+        omitted_placement_count: 0,
+        placements: Vec::new(),
+    }
+}
+
+pub(crate) fn attach_unique_pdf_image_matches(pdf: &[u8], evidence: &mut RenderImageEvidence) {
+    // Missing/truncated source observations cannot establish that the
+    // candidate was a single image placement in the document.
+    if !evidence.complete || evidence.truncated {
+        return;
+    }
+    let candidates = unique_direct_rgb_images(pdf, image_evidence_limits());
+    if candidates.is_empty() {
+        return;
+    }
+    for placement in &mut evidence.placements {
+        if placement.source.kind != "inline-data"
+            || placement.source.mime.as_deref() != Some("image/png")
+            || placement.source.sha256.is_none()
+            || placement.source.byte_length.is_none()
+        {
+            continue;
+        }
+        let Some(identity) = placement.source.pixel_sha256.as_deref() else { continue };
+        let (Some(width), Some(height)) = (placement.natural.width_px, placement.natural.height_px) else {
+            continue;
+        };
+        let matching: Vec<_> = candidates.iter().filter(|candidate| {
+            candidate.width == width
+                && candidate.height == height
+                && pixel_hash_hex(&candidate.pixel_sha256) == identity
+        }).collect();
+        if matching.len() != 1 {
+            continue;
+        }
+        let candidate = matching[0];
+        placement.page_index = Some(candidate.page_index);
+        placement.embedded = EmbeddedImageEvidence {
+            status: "exact-pixels".into(),
+            width_px: Some(candidate.width),
+            height_px: Some(candidate.height),
+            color_components: Some(3),
+            retained_pixel_ratio: Some(1.0),
+            psnr_db: None,
+        };
+    }
+}
+
+pub(crate) fn reset_pdf_image_matches(evidence: &mut RenderImageEvidence) {
+    for placement in &mut evidence.placements {
+        placement.page_index = None;
+        placement.embedded = EmbeddedImageEvidence {
+            status: "unmatched".into(),
+            width_px: None,
+            height_px: None,
+            color_components: None,
+            retained_pixel_ratio: None,
+            psnr_db: None,
+        };
+    }
+}
+
+fn pixel_hash_hex(hash: &[u8; 32]) -> String {
+    hash.iter().map(|byte| format!("{byte:02x}")).collect()
 }
 
 pub struct RenderSession {
@@ -361,8 +570,19 @@ impl RenderSession {
             && v.pointer("/params/name").and_then(|n| n.as_str()).map(|n| names.contains(&n)).unwrap_or(false)
     }
 
-    /// Render one staged HTML file to PDF bytes.
+    /// Render one staged HTML file to PDF bytes. The ordinary path does not
+    /// request or construct image evidence.
     pub fn render(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<Vec<u8>, YamPdfError> {
+        self.render_internal(html_path, opts, false).map(|result| result.pdf)
+    }
+
+    /// Opt-in render that returns a bounded placement snapshot beside the
+    /// exact PDF bytes produced by the single printToPDF call.
+    pub fn render_with_evidence(&mut self, html_path: &PathBuf, opts: &RenderOptions) -> Result<RenderWithEvidence, YamPdfError> {
+        self.render_internal(html_path, opts, true)
+    }
+
+    fn render_internal(&mut self, html_path: &PathBuf, opts: &RenderOptions, include_evidence: bool) -> Result<RenderWithEvidence, YamPdfError> {
         if !html_path.exists() {
             return Err(YamPdfError::new(RESOURCE_MISSING, "render", format!("html not found: {}", html_path.display())));
         }
@@ -376,7 +596,7 @@ impl RenderSession {
             self.reusable_target = Some((target_id, session_id));
         }
         let (target_id, session_id) = self.reusable_target.clone().unwrap();
-        let result = (|| -> Result<Vec<u8>, YamPdfError> {
+        let result = (|| -> Result<RenderWithEvidence, YamPdfError> {
             self.send("Emulation.setScriptExecutionDisabled", json!({"value": !opts.js}), Some(&session_id))?;
             // The network is disabled unless the job authorizes it, and the
             // blocking goes in BEFORE the navigation so the very first
@@ -411,6 +631,11 @@ impl RenderSession {
                 self.wait_lifecycle(&["networkIdle", "networkAlmostIdle"], &session_id, "networkIdle")?;
             }
             self.send("Emulation.setEmulatedMedia", json!({"media": "print"}), Some(&session_id))?;
+            let mut image_evidence = if include_evidence {
+                Some(self.observe_image_placements(&session_id).unwrap_or_else(|_| unknown_image_evidence()))
+            } else {
+                None
+            };
             let mut params = json!({"printBackground": true, "transferMode": "ReturnAsBase64"});
             // The margin the job declares is the margin the document gets:
             // a contract field that is validated and then thrown away would be
@@ -435,9 +660,15 @@ impl RenderSession {
             }
             let r = self.send("Page.printToPDF", params, Some(&session_id))?;
             let data = r["data"].as_str().ok_or_else(|| YamPdfError::new(IO_ERROR, "render", "printToPDF returned no data"))?;
-            base64::engine::general_purpose::STANDARD
+            let pdf = base64::engine::general_purpose::STANDARD
                 .decode(data)
-                .map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("base64: {e}")))
+                .map_err(|e| YamPdfError::new(IO_ERROR, "render", format!("base64: {e}")))?;
+            if !opts.js {
+                if let Some(evidence) = &mut image_evidence {
+                attach_unique_pdf_image_matches(&pdf, evidence);
+                }
+            }
+            Ok(RenderWithEvidence { pdf, image_evidence })
         })();
         if result.is_err() {
             // Drop the reused target on failure: next render starts clean.
@@ -445,6 +676,113 @@ impl RenderSession {
             self.reusable_target = None;
         }
         result
+    }
+
+    fn observe_image_placements(&mut self, session_id: &str) -> Result<RenderImageEvidence, YamPdfError> {
+        let limits = image_evidence_limits();
+        // Only inline data:image sources are read for a digest, and only up to
+        // a small aggregate byte budget. Other sources contribute dimensions
+        // and a safe kind label; their URLs and paths never leave Chromium.
+        let expression = format!(r#"(async () => {{
+          const rows = [];
+          let digestBytes = 0;
+          let pixelDigestBytes = 0;
+          const images = document.images;
+          const total = images.length;
+          const selected = [];
+          for (let i = 0; i < Math.min(total, {}); i++) selected.push(images[i]);
+          for (let i = 0; i < selected.length; i++) {{
+            const image = selected[i];
+            const src = image.currentSrc || image.src || '';
+            let kind = 'other';
+            let mime = null;
+            let sha256 = null;
+            let pixelSha256 = null;
+            let byteLength = null;
+            if (src.startsWith('data:image/')) {{
+              kind = 'inline-data';
+              const metadataEnd = src.indexOf(',');
+              mime = metadataEnd > 0 ? (src.slice(5, metadataEnd).split(';')[0] || null).toLowerCase() : null;
+              if (src.length <= {} && digestBytes < {}) try {{
+                const blob = await fetch(src).then(response => response.blob());
+                mime = blob.type || mime;
+                if (blob.size <= {} && digestBytes + blob.size <= {}) {{
+                  const digest = await crypto.subtle.digest('SHA-256', await blob.arrayBuffer());
+                  sha256 = Array.from(new Uint8Array(digest), b => b.toString(16).padStart(2, '0')).join('');
+                  byteLength = blob.size;
+                  digestBytes += blob.size;
+                  const css = getComputedStyle(image);
+                  const rect = image.getBoundingClientRect();
+                  const width = image.naturalWidth;
+                  const height = image.naturalHeight;
+                  const pixelBytes = width * height * 3;
+                  const visible = image.isConnected && image.complete && css.display !== 'none'
+                    && css.visibility !== 'hidden' && Number(css.opacity) > 0 && rect.width > 0 && rect.height > 0;
+                  if (mime === 'image/png' && visible && width > 0 && height > 0
+                      && width <= {} && height <= {} && pixelBytes <= {} - pixelDigestBytes) {{
+                    const canvas = document.createElement('canvas');
+                    canvas.width = width;
+                    canvas.height = height;
+                    const context = canvas.getContext('2d', {{willReadFrequently: true}});
+                    if (context) {{
+                      context.drawImage(image, 0, 0);
+                      const rgba = context.getImageData(0, 0, width, height).data;
+                      pixelDigestBytes += pixelBytes;
+                      const rgb = new Uint8Array(pixelBytes);
+                      let opaque = true;
+                      for (let source = 0, target = 0; source < rgba.length; source += 4, target += 3) {{
+                        if (rgba[source + 3] !== 255) opaque = false;
+                        rgb[target] = rgba[source];
+                        rgb[target + 1] = rgba[source + 1];
+                        rgb[target + 2] = rgba[source + 2];
+                      }}
+                      if (opaque) {{
+                        const pixelDigest = await crypto.subtle.digest('SHA-256', rgb);
+                        pixelSha256 = Array.from(new Uint8Array(pixelDigest), b => b.toString(16).padStart(2, '0')).join('');
+                      }}
+                    }}
+                  }}
+                }}
+              }} catch (_) {{ /* retain observed facts; unavailable digest stays null */ }}
+            }} else if (src.startsWith('file:')) {{
+              kind = 'local-file';
+            }} else if (src.startsWith('blob:')) {{
+              kind = 'blob';
+            }} else if (src.startsWith('http:') || src.startsWith('https:')) {{
+              kind = 'remote';
+            }}
+            const rect = image.getBoundingClientRect();
+            const safeMime = typeof mime === 'string' && mime.length <= {}
+              && /^image\/[a-z0-9.+-]+$/i.test(mime) ? mime.toLowerCase() : null;
+            rows.push({{
+              kind, mime: safeMime, sha256, pixelSha256, byteLength,
+              naturalWidth: Number.isFinite(image.naturalWidth) ? image.naturalWidth : null,
+              naturalHeight: Number.isFinite(image.naturalHeight) ? image.naturalHeight : null,
+              cssWidth: Number.isFinite(rect.width) ? rect.width : null,
+              cssHeight: Number.isFinite(rect.height) ? rect.height : null
+            }});
+          }}
+          return {{ total, rows }};
+        }})()"#, limits.max_placements + 1, limits.inline_source_bytes * 3 + 128,
+            limits.inline_source_bytes, limits.inline_source_bytes, limits.inline_source_bytes,
+            limits.max_dimension, limits.max_dimension, limits.browser_decoded_pixel_bytes, limits.max_mime_bytes);
+        let value = self.send("Runtime.evaluate", json!({
+            "expression": expression,
+            "awaitPromise": true,
+            "returnByValue": true,
+            "userGesture": false
+        }), Some(session_id))?;
+        let payload = value.pointer("/result/value").cloned().unwrap_or(Value::Null);
+        if payload.is_null() || payload.get("total").and_then(Value::as_u64).is_none() {
+            return Ok(RenderImageEvidence {
+                schema_version: 1,
+                complete: false,
+                truncated: false,
+                omitted_placement_count: 0,
+                placements: Vec::new(),
+            });
+        }
+        Ok(image_evidence_from_value(&payload, limits))
     }
 
     /// Close target, socket, SIGKILL the engine, remove the profile.
@@ -839,6 +1177,15 @@ mod tests {
     /// The proof runs the spawn in a CHILD process: the child starts a
     /// sleeper with the signal set and then exits, exactly as a killed
     /// worker would. The parent then checks that the sleeper is gone.
+    #[test]
+    fn image_evidence_mime_is_ascii_validated_and_byte_bounded() {
+        assert_eq!(safe_image_mime(Some("image/png"), 128).as_deref(), Some("image/png"));
+        assert_eq!(safe_image_mime(Some("IMAGE/SVG+XML"), 128).as_deref(), Some("image/svg+xml"));
+        assert_eq!(safe_image_mime(Some("image/png?token=hidden"), 128), None);
+        assert_eq!(safe_image_mime(Some(&format!("image/{}", "a".repeat(128))), 128), None);
+        assert_eq!(safe_image_mime(Some("image/png"), 8), None);
+    }
+
     #[test]
     fn a_child_dies_with_its_parent() {
         if std::env::var("YAMPDF_PDEATHSIG_CHILD").is_ok() {

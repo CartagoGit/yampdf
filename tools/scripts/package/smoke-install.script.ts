@@ -89,10 +89,14 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 	};
 	const hasGo = existsSync(join(packageRoot, 'bindings/go/go.mod'));
 	const hasDotnet = existsSync(join(packageRoot, 'bindings/dotnet/src/YamPdf.csproj'));
+	const hasJava = existsSync(join(packageRoot, 'bindings/java/lib/yampdf-java.jar'));
 	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet)) {
 		throw new Error('Packaged SDK sources disagree with the compatibility manifest');
 	}
-	if (!hasGo && !hasDotnet) return;
+	if (hasJava && !components.java) {
+		check(readFileSync(join(packageRoot, 'bindings/java/pom.xml'), 'utf8').includes('<version>0.1.0-SNAPSHOT</version>'), 'Java archive is explicitly marked SNAPSHOT pending Release Engine registration');
+	}
+	if (!hasGo && !hasDotnet && !hasJava) return;
 	const home = join(tmp, 'worker-sdk-home');
 	const worker = join(packageRoot, 'yampdf-worker');
 	mkdirSync(home);
@@ -143,6 +147,23 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		writeFileSync(join(consumer, 'go.mod'), `module yampdf-merge-example\n\ngo 1.26\n\nrequire ${module} v0.0.0\n\nreplace ${module} => ${join(packageRoot, 'bindings/go')}\n`);
 		docker(consumer, ['go', 'run', '.']);
 		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'generated Go MergeBytes example merges the extracted archive PDFs in order without an engine');
+	}
+	if (hasJava) {
+		const binding = join(packageRoot, 'bindings/java');
+		const consumer = join(tmp, 'java-archive-consumer');
+		const classes = join(consumer, 'classes');
+		stageExampleInputs(consumer);
+		mkdirSync(classes);
+		const example = buildMergeBytesExample('java', samplePaths);
+		writeFileSync(join(consumer, example.entrypoint), example.source);
+		const javaPom = readFileSync(join(binding, 'pom.xml'), 'utf8');
+		const jacksonVersion = /<jackson-core\.version>([^<]+)<\/jackson-core\.version>/.exec(javaPom)?.[1];
+		if (!jacksonVersion || !/^\d+\.\d+\.\d+$/.test(jacksonVersion)) throw new Error('Java archive POM must declare a pinned Jackson Core version');
+		const classPath = `${join(binding, 'lib/yampdf-java.jar')}:${join(binding, `lib/jackson-core-${jacksonVersion}.jar`)}`;
+		docker(consumer, ['javac', '--release', '17', '-proc:none', '-cp', classPath, '-d', classes, example.entrypoint]);
+		docker(consumer, ['java', '-cp', `${classes}:${classPath}`, 'Example']);
+		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'external Java consumer uses archive-local JARs and merges the extracted archive PDFs in order without an engine');
+		check(existsSync(join(binding, 'lib/licenses/jackson-core/LICENSE')) && existsSync(join(binding, 'lib/licenses/jackson-core/NOTICE')), 'Java archive carries Jackson Core license and notice');
 	}
 	if (components.dotnet) {
 		const binding = join(packageRoot, 'bindings/dotnet');
