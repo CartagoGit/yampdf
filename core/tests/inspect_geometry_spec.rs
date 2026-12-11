@@ -56,7 +56,7 @@ fn page_with(rotate: Option<i32>, crop: Option<(f64, f64)>, user_unit: Option<f6
         );
     }
     if let Some(u) = user_unit {
-        page.set("UserUnit", Object::Real(u as f32));
+        page.set("UserUnit", Object::Real(u));
     }
     doc.objects.insert(page_id, Object::Dictionary(page));
 
@@ -115,6 +115,18 @@ fn a_user_unit_scales_the_page() {
     let (w, h) = box_of(&page_with(None, None, Some(2.0)));
     assert!((w - 200.0).abs() < 0.5, "the /UserUnit doubles the width: {w}");
     assert!((h - 100.0).abs() < 0.5, "the /UserUnit doubles the height: {h}");
+}
+
+#[test]
+fn a_fractional_user_unit_keeps_pdf_real_precision() {
+    let (width, height) = box_of(&page_with(None, None, None));
+    let unit = 1234.56789;
+    let scaled = |mm: f64| (mm * unit * 1000.0).round() / 1000.0;
+
+    assert_eq!(
+        box_of(&page_with(None, None, Some(unit))),
+        (scaled(width), scaled(height)),
+    );
 }
 
 #[test]

@@ -56,6 +56,10 @@ jobs:
           bun run test:worker
       - name: Build slim TAR + SHA256SUMS
         run: bun run package
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
       - name: Clean-install smoke outside the repo
         run: bun run smoke
       - name: License inventory present

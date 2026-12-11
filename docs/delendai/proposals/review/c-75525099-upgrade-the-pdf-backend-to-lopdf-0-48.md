@@ -2,7 +2,7 @@
 id: c-75525099
 title: "Upgrade the PDF backend to lopdf 0.48"
 kind: chore
-status: ready
+status: review
 type: proposal
 track: security
 date: 2026-12-11
@@ -37,6 +37,8 @@ The lockfile-only Dependabot change leaves five Rust type errors because lopdf 0
   - "`cargo check --locked --all-targets --manifest-path core/Cargo.toml` exits 0 with only lopdf's required lockfile changes."
   - "`cargo test --locked --manifest-path core/Cargo.toml --test inspect_geometry_spec --test merge_geometry_spec --test merge_binary_spec --test compose_affine_spec --test compose_fidelity_spec --test compose_import_spec --test pdf_parity_spec -- --test-threads=1` exits 0 and checks fractional UserUnit precision, inherited geometry, content and merge order."
   - "`bun run test:fixtures` and `bun run test:worker` exit 0 with qpdf geometry and all three binding contracts."
+- ledger: {"activeMs":128017,"agent":"gpt-6.2-sol","at":"2026-12-11T00:35:56.017Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-75525099-S1/lopdf-0-48-precision","wallMs":128017}
+- shipped-in: `23be5f823695`
 
 ## acceptance
 

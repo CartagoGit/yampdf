@@ -2,7 +2,7 @@
 id: x-28e882a0
 title: "Keep Preview exports bound to the displayed final PDF"
 kind: fix
-status: ready
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ A live Chromium check with a held commit response proves the server can advance 
 - global_gate: none
 
 ### S1 — Share one acknowledged final PDF across Preview viewer and export links
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the displayed final PDF and its export URLs managed by the viewer, with replacement and page lifecycle cleanup. Confirm bootstrap publication identity before accepting PDF bytes. Keep Open and Download disabled until an acknowledged final is present.
@@ -39,6 +39,10 @@ A live Chromium check with a held commit response proves the server can advance 
   - "`bun test apps/preview/tests/browser.spec.ts --timeout 120000` exits 0, including the deferred commit response regression, exact PDF equality for Open and Download, and reloading the current server publication."
   - "`bun test apps/preview/tests/preview.spec.ts --timeout 120000` exits 0 and checks the initial disabled controls."
   - "`bun run validate` exits 0."
+- ledger: {"activeMs":94699,"agent":"gpt-6.2-sol","at":"2026-12-11T00:37:37.699Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-28e882a0-S1/acknowledged-export","wallMs":94699}
+- shipped-in: `749d4a214ad2`
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @b017df7
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @b017df7
 
 ## acceptance
 
