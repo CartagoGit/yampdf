@@ -2,7 +2,7 @@
 id: c-257c5d4a
 title: "Refresh and maintain the pinned toolbox dependencies"
 kind: chore
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-11
@@ -39,6 +39,8 @@ Dependabot currently ignores the only Dockerfile and the Debian base reference i
   - "`bun run toolbox build` verifies both artifact checksums and a local instance reports the pinned Node and pypdf versions."
   - "`bun run test:fixtures` and `bun run validate` pass and a representative worker-backed archive or runtime smoke works through the updated toolbox."
   - "`YAMPDF_TOOLBOX_IMAGE=yampdf-toolbox:security-verify-c257c5d4a bun run toolbox build` uses the ordinary build path and exact pinned Sass/Jackson metadata. The combined build image ID must match the one used for the offline compose, Java and projection checks without changing the existing local default toolbox tag."
+- ledger: {"activeMs":72304,"agent":"gpt-6.2-sol","at":"2026-12-11T19:15:34.304Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-257c5d4a-S1/refresh-pinned-toolbox","wallMs":72304}
+- shipped-in: `4ad79d7a6eec`
 
 ## acceptance
 
