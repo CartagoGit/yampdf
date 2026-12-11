@@ -2,7 +2,7 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-09
