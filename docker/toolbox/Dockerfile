@@ -107,11 +107,13 @@ ENV JAVA_HOME=/opt/java
 
 # Jackson Core supplies bounded streaming JSON without databind or transitive
 # runtime dependencies. The source SDK and offline smoke use this exact JAR.
+# Use the published Maven Central mirror for hosted CI shared egress.
+# The pinned SHA-256 remains the artifact identity check.
 ARG JACKSON_CORE_VERSION
 ARG JACKSON_CORE_SHA256
 RUN mkdir -p /opt/yampdf/java \
     && curl -fsSL --retry 4 --connect-timeout 15 --max-time 60 \
-      "https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
+      "https://maven-central.storage-download.googleapis.com/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
       -o /opt/yampdf/java/jackson-core.jar \
     && printf '%s  /opt/yampdf/java/jackson-core.jar\n' "${JACKSON_CORE_SHA256}" | sha256sum --check - \
     && mkdir -p /opt/yampdf/java/licenses/jackson-core \
