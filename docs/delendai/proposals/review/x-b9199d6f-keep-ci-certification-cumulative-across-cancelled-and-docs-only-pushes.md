@@ -91,6 +91,17 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - ledger: {"activeMs":12524,"agent":"gpt-6.2-sol","at":"2026-12-10T22:37:36.524Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S3/certification-quality-contract","wallMs":1125524}
 - shipped-in: `d3466baa2e58`
 
+### S4 — Certify the local script runner through the existing binding job
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/workflows.script.ts`
+- **Gate**: type
+- **Decisions**: The runner is a private consumer of the TypeScript SDK and shares the existing native binding test environment. Runner-only changes select the binding job without reopening Rust or Preview surfaces. Binding or core changes continue to exercise the runner against updated dependencies.
+- acceptance:
+  - "The runner-only scenario in `bun tools/scripts/ci/workflows.script.ts` selects bindings-tier1 and the binding job runs `bun test apps/yampdf/tests/ --timeout 60000` after provisioning the existing core and engine."
+- review-state: delegated
+- follow-up: x-09cc19bc
+
 ## dependency graph
 
 ```mermaid
@@ -128,6 +139,7 @@ graph LR
 - `bun run validate` exits 0 and verifies the CI documentation names the retained per-surface SHA, cumulative diff rule, cancelled-run refusal and conservative missing-record behavior.
 - `bun tools/scripts/ci/workflows.script.ts` exits 0 after the documentation update.
 - `bunx tsc --noEmit` exits 0.
+- The runner-only scenario in `bun tools/scripts/ci/workflows.script.ts` selects bindings-tier1 and the binding job runs `bun test apps/yampdf/tests/ --timeout 60000` after provisioning the existing core and engine.
 
 ## Ledger
 
