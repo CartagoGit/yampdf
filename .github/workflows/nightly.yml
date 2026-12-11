@@ -95,7 +95,7 @@ jobs:
         run: bun run toolbox build
       - name: Build slim TAR
         run: bun run package
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .github/.node-version
           package-manager-cache: false

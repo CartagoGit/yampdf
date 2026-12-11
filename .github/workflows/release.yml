@@ -56,7 +56,7 @@ jobs:
           bun run test:worker
       - name: Build slim TAR + SHA256SUMS
         run: bun run package
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@v7
         with:
           node-version-file: .github/.node-version
           package-manager-cache: false
