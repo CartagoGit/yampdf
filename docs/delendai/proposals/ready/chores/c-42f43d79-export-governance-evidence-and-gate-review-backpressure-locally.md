@@ -83,17 +83,15 @@ DelendAI coordinates proposal units and reviews outside this repository's source
   - "`bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and malformed policy, unavailable evidence and stale certified SHA fail closed with stable machine-readable diagnostics."
   - "`bun run work:enter -- --help` exits 0 and exposes the wrapper without starting a unit or mutating refs."
 
-### S4 — Integrate governance reporting into validation and repository policy
+### S4 — Document the read-only governance reports
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `tools/scripts/validate/validate.script.ts`, `docs/delendai/AGENT-BOOTSTRAP.md`, `docs/delendai/PROJECT-POLICY.md`, `docs/quality.md`, `docs/delendai/host-hints/agent-instructions.generated.md`
+- **DependsOn**: [S1, S2]
+- **Files**: `docs/quality.md`
 - **Gate**: e2e
-- **Decisions**: Validation runs the governance scripts against synthetic fixtures, verifies policy/schema/script wiring and ensures real-export paths remain ignored. The bootstrap/policy names the repository wrapper as the local work-entry path, records that server internals are external, and defines the machine-readable evidence/reconciliation export as the supported boundary. Quality documentation distinguishes CI certification SHA, active-unit evidence and proposal merge drift. Generated host hints are updated only by the canonical generator; no unrelated instruction copy is edited.
+- **Decisions**: Document both existing proposal evidence commands in the quality guide. Explain unavailable data, exact certification SHA and merge ancestry, review priority and actionable manual lifecycle commands without introducing a second workflow or mandatory claim gate.
 - acceptance:
-  - "`bun run validate` exits 0 and proves the policy limits, evidence schema, reconciliation fixtures and work-entry wrapper are executable and internally consistent."
-  - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit 0 through the paths documented in the bootstrap."
-  - "`bun run validate` exits 1 after a negative mutation that raises active review debt past the configured limit and names the blocking proposal/slice."
-  - "`bunx tsc --noEmit` exits 0."
+  - "`bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit zero using the read-only commands documented in the quality guide."
+  - "`bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations."
 
 ## dependency graph
 
@@ -124,7 +122,8 @@ graph LR
 - `bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and synthetic implement/review/lock/CI fixtures produce stable versioned JSON with exact proposal, slice, ref, unit kind and certified-SHA fields.
 - `bun test tools/scripts/governance/governance.spec.ts --bail` exits 0 and missing, malformed or stale DelendAI/CI inputs are named in machine-readable errors instead of becoming zero debt or a fabricated SHA.
 - `bun tools/scripts/governance/evidence-export.script.ts --fixture` exits 0 and emits only synthetic non-secret fields while documenting the real export path as ignored/runtime evidence.
-- `bunx tsc --noEmit` exits 0.
+- `bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit zero using the read-only commands documented in the quality guide.
+- `bun run validate` and `bun run typecheck` exit zero. The guide distinguishes unavailable evidence from an empty queue and points to canonical DelendAI lifecycle operations.
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a synthetic delivered merge with a stale pending slice produces one exact reconciliation item citing the landed SHA and expected pending evidence.
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and unrelated commits, message-only claims, unlanded WIP refs and ambiguous shared-file changes produce no transition recommendation.
 - `bun test tools/scripts/governance/proposal-reconcile.spec.ts --bail` exits 0 and a stale in-review/done/ready mismatch is exported as a machine-readable advisory without mutating or transitioning the proposal.
@@ -133,10 +132,6 @@ graph LR
 - `bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and debt one unit above the review limit exits non-zero without invoking work enter and names the oldest blocking proposal/slice.
 - `bun test tools/scripts/governance/claim-gate.spec.ts --bail` exits 0 and malformed policy, unavailable evidence and stale certified SHA fail closed with stable machine-readable diagnostics.
 - `bun run work:enter -- --help` exits 0 and exposes the wrapper without starting a unit or mutating refs.
-- `bun run validate` exits 0 and proves the policy limits, evidence schema, reconciliation fixtures and work-entry wrapper are executable and internally consistent.
-- `bun tools/scripts/governance/evidence-export.script.ts --fixture` and `bun tools/scripts/governance/proposal-reconcile.script.ts --fixture` both exit 0 through the paths documented in the bootstrap.
-- `bun run validate` exits 1 after a negative mutation that raises active review debt past the configured limit and names the blocking proposal/slice.
-- `bunx tsc --noEmit` exits 0.
 
 ## Ledger
 
