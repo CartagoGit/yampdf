@@ -2,7 +2,7 @@
 id: x-5b534ca9
 title: "Verify both orientations of the responsive Preview tab group separation"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ Hosted Preview on 7de5674d successfully produced and inspected the exact final P
 - global_gate: none
 
 ### S1 — Measure the gap horizontally in one row and vertically in wrapped rows
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Read live control rectangles and require real separation along the current layout axis. Preserve desktop gap rigor and every existing PDF nonblank, responsive, orientation, publication and export assertion. Match the native Chrome behavior in the complete Preview suite.
