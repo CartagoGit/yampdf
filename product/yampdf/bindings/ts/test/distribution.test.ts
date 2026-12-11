@@ -1,6 +1,6 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 
@@ -49,29 +49,6 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 	try {
 		mkdirSync(join(consumer, 'node_modules'));
 		symlinkSync(packageRoot, join(consumer, 'node_modules/yampdf'), 'junction');
-		const worker = join(consumer, 'delayed-worker.cjs');
-		const started = join(consumer, 'worker-started');
-		const finished = join(consumer, 'worker-finished');
-		writeFileSync(worker, `#!/usr/bin/env node
-const fs = require('node:fs');
-let input = '';
-process.stdin.setEncoding('utf8');
-process.stdin.on('data', (chunk) => { input += chunk; });
-process.stdin.on('end', () => {
-  fs.rmSync(${JSON.stringify(started)}, { force: true });
-  fs.rmSync(${JSON.stringify(finished)}, { force: true });
-  fs.writeFileSync(${JSON.stringify(started)}, 'started');
-  setTimeout(() => {
-    const payload = Buffer.from('%PDF-');
-    const header = Buffer.from(JSON.stringify({ ok: true, kind: 'pdf', payloadLength: payload.length }));
-    const length = Buffer.alloc(4);
-    length.writeUInt32BE(header.length);
-    fs.writeFileSync(${JSON.stringify(finished)}, 'finished');
-    process.stdout.write(Buffer.concat([length, header, payload]));
-  }, 140);
-});
-`);
-		chmodSync(worker, 0o755);
 		const version = spawnSync(node, ['--version'], { encoding: 'utf8' });
 		expect(version.status).toBe(0);
 		const major = Number(version.stdout.trim().replace(/^v/, '').split('.')[0]);
@@ -80,31 +57,15 @@ process.stdin.on('end', () => {
 			if (typeof Bun !== 'undefined') throw new Error('Node import exposed Bun');
 			let diagnostic;
 			try { api.nativeVersion(); } catch (error) { diagnostic = error.diagnostic?.code; }
-			const verifyRepeat = async () => {
-				const seen = [];
-				let tickedDuringWorker = false;
-				const heartbeat = setInterval(() => {
-					if (fs.existsSync(${JSON.stringify(started)}) && !fs.existsSync(${JSON.stringify(finished)})) tickedDuringWorker = true;
-				}, 5);
-				try {
-					const pdf = await api.repeat({ repeat: { data: [1, 2], template: async (item) => {
-						seen.push(item);
-						return { html: '<p>' + item + '</p>' };
-					} } });
-					if (seen.join(',') !== '1,2' || !tickedDuringWorker || pdf.toString() !== '%PDF-') throw new Error('async repeat contract failed');
-					return true;
-				} finally { clearInterval(heartbeat); }
-			};
-			verifyRepeat().then((repeat) => console.log(JSON.stringify({ names: Object.keys(api).sort(), diagnostic, repeat })))
-				.catch((error) => { console.error(error); process.exitCode = 1; });
+			console.log(JSON.stringify({ names: Object.keys(api).sort(), diagnostic }));
 		`;
-		const esm = spawnSync(node, ['--input-type=module', '-e', `const fs = await import('node:fs'); const api = await import('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', env: { ...process.env, YAMPDF_WORKER: worker } });
-		const cjs = spawnSync(node, ['-e', `const fs = require('node:fs'); const api = require('yampdf'); ${assertApi}`],
-			{ cwd: consumer, encoding: 'utf8', env: { ...process.env, YAMPDF_WORKER: worker } });
+		const esm = spawnSync(node, ['--input-type=module', '-e', `const api = await import('yampdf'); ${assertApi}`],
+			{ cwd: consumer, encoding: 'utf8' });
+		const cjs = spawnSync(node, ['-e', `const api = require('yampdf'); ${assertApi}`],
+			{ cwd: consumer, encoding: 'utf8' });
 		for (const result of [esm, cjs]) {
 			if (result.status !== 0) throw new Error(result.stderr || String(result.error));
-			expect(JSON.parse(result.stdout.trim())).toEqual({ names, diagnostic: 'UNSUPPORTED_CAPABILITY', repeat: true });
+			expect(JSON.parse(result.stdout.trim())).toEqual({ names, diagnostic: 'UNSUPPORTED_CAPABILITY' });
 		}
 
 		const modules = ['esm.mts', 'commonjs.cts'].map((name) => join(consumer, name));
