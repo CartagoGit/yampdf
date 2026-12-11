@@ -2,7 +2,7 @@
 id: x-e675c14d
 title: "Keep the static repeat test aligned with the composed preset editor"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
