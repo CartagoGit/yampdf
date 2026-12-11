@@ -6,14 +6,15 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { existsSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { assertCertification, assertExactPullRequestRun, assertGreenChecks, assertMergedPromotion, assertSameTree, runRelease } from '../../release.script.ts';
 import { resolveTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
 import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
-import { checkChangelogs, changelogPath, renderChangelog } from '../changelog_files.service.ts';
+import { checkChangelogs, changelogPath, renderChangelog, writeComponentChangelogs } from '../changelog_files.service.ts';
 import { extractSurface, sdkSnapshotSymbols } from '../surface.analyzer.ts';
 
 const registry = loadRegistry(ROOT);
@@ -100,6 +101,35 @@ test('Git release prefixes are unique', () => {
 });
 
 // --- regressions found by the independent review -----------------------------
+
+test('the first component changelog is byte-identical after refreshing the same release', () => {
+	const root = mkdtempSync(join(tmpdir(), 'yampdf-first-changelog-'));
+	try {
+		const component = registry.components.ts!;
+		mkdirSync(join(root, component.path), { recursive: true });
+		const relativePath = changelogPath(component.path);
+		const path = join(root, relativePath);
+		writeFileSync(path, '# TypeScript changelog\n');
+		const plan = {
+			baseline: 'HEAD',
+			target: 'HEAD',
+			components: [{
+				component: 'ts',
+				reason: 'First component release',
+				apiChange: { added: [], changed: [], deprecated: [], removed: [] },
+			}],
+		};
+		const versions = { ts: '0.1.0' };
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([relativePath]);
+		const first = readFileSync(path, 'utf8');
+		expect(first).toContain('## 0.1.0 - ');
+		expect(first.endsWith('\n\n')).toBe(false);
+		expect(writeComponentChangelogs(plan, registry, versions, '0.1.0', root)).toEqual([]);
+		expect(readFileSync(path, 'utf8')).toBe(first);
+	} finally {
+		rmSync(root, { force: true, recursive: true });
+	}
+});
 
 test('a second release does NOT duplicate the changelog preamble', () => {
 	// Reviewer finding: the old header block was kept, so the second entry
