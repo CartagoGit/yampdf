@@ -116,14 +116,14 @@ const changes: Array<{ component: string; from: string; to: string; registry: st
 for (const c of plan.components) {
 	if (!c.publish) continue;
 	const def = registry.components[c.component]!;
-	const path = join(ROOT, def.manifest!);
-	const before = readFileSync(path, 'utf8');
-	const versioned = writeManifestVersion(def, c.nextVersion);
-	const after = coreVersion && def.dependsOn.includes('core') ? adoptCore(def, c.component, versioned, coreVersion) : versioned;
+	const path = def.manifest && def.versionField ? join(ROOT, def.manifest) : null;
+	const before = path ? readFileSync(path, 'utf8') : null;
+	const versioned = path ? writeManifestVersion(def, c.nextVersion) : null;
+	const after = versioned && coreVersion && def.dependsOn.includes('core') ? adoptCore(def, c.component, versioned, coreVersion) : versioned;
 	if (before === after && ledger.versions[c.component] === c.nextVersion) continue;
 	changes.push({ component: c.component, from: c.currentVersion, to: c.nextVersion, registry: c.registry });
 	if (!dryRun) {
-		writeFileSync(path, after);
+		if (path && after !== null && before !== after) writeFileSync(path, after);
 		ledger.versions[c.component] = c.nextVersion;
 		// A Rust crate's lockfile pins the crate's OWN version: a manifest
 		// bump without regenerating it leaves `cargo check --locked`

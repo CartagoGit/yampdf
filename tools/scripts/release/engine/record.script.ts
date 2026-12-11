@@ -16,8 +16,8 @@
 // Tools convention §3.1 (TS+Bun).
 import { readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadRegistry, ROOT } from './registry.helper.ts';
-import { manifestVersion, readManifestVersion } from './planner.service.ts';
+import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
+import { componentVersionAt, manifestVersion, readManifestVersion } from './planner.service.ts';
 import { git } from './git.helper.ts';
 
 const args = process.argv.slice(2);
@@ -40,7 +40,9 @@ if (releaseRevision !== requestedRevision) {
 }
 git(['merge-base', '--is-ancestor', releaseRevision, 'origin/main']);
 
-const registry = loadRegistry(ROOT);
+const registry = loadRegistryAt(releaseRevision, ROOT);
+if (!registry) throw new Error(`No component registry at ${releaseRevision}`);
+const workingRegistry = loadRegistry(ROOT);
 const ledgerPath = join(ROOT, 'releases/state.json');
 const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as {
 	versions: Record<string, string>;
@@ -58,18 +60,24 @@ if (ledger.lastRelease?.revision) {
 const versions: Record<string, string> = {};
 const carriedVersions: Record<string, string> = {};
 for (const [id, def] of Object.entries(registry.components)) {
-	if (!def.publishable || !def.manifest || !def.versionField) continue;
-	versions[id] = manifestVersion(releaseRevision, def);
-	carriedVersions[id] = readManifestVersion(readFileSync(join(ROOT, def.manifest), 'utf8'), def);
+	if (!def.tagPrefix) continue;
+	const version = componentVersionAt(releaseRevision, id, def, ROOT);
+	if (version === '0.0.0' && !def.publishable) continue;
+	versions[id] = version;
+	const working = workingRegistry.components[id];
+	if (working?.manifest && working.versionField) {
+		carriedVersions[id] = readManifestVersion(readFileSync(join(ROOT, working.manifest), 'utf8'), working);
+	}
 }
 
 // Per-component history: what shipped, where, and what it was built on.
 const components: Record<string, unknown> = { ...(ledger.components ?? {}) };
 for (const [id, def] of Object.entries(registry.components)) {
-	if (!def.publishable) continue;
+	if (!versions[id]) continue;
 	const previous = (ledger.components?.[id] ?? {}) as Record<string, unknown>;
 	const componentTag = `${def.tagPrefix}${versions[id]}`;
 	const existing = git(['tag', '--list', componentTag]).trim();
+	if (!existing && !def.publishable) throw new Error(`Missing component tag ${componentTag}`);
 	const releasedCommit = existing ? git(['rev-list', '-n', '1', componentTag]).trim() : releaseRevision;
 	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
 	const core = registry.components.core;

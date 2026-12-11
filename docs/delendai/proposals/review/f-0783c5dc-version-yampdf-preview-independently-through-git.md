@@ -2,7 +2,7 @@
 id: f-0783c5dc
 title: "Version YamPdf Preview independently through Git"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: release
 date: 2026-12-11
@@ -36,6 +36,9 @@ Preview is a user-facing product surface with its own validation. Its improvemen
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts` proves synthetic prepare and record are idempotent and produce an independent Preview tag and changelog with empty registry publication state."
   - "`bun test tools/scripts/release/engine/tests`, `bun run typecheck` and `bun run validate --only=releases` pass."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/baseline.spec.ts @8b64252
+- ledger: {"activeMs":350284,"agent":"gpt-6.2-sol","at":"2026-12-11T07:34:31.284Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-0783c5dc-S1/version-preview-in-release-matrix","wallMs":350284}
+- shipped-in: `b4657cc6c15f`
 
 ## acceptance
 
