@@ -186,6 +186,18 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - ledger: {"activeMs":17427,"agent":"gpt-6.2-sol","at":"2026-12-11T13:45:14.427Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S8/assert-neutral-node-package-api","wallMs":17427}
 - shipped-in: `8d2506ebf217`
 
+### S9 — Verify the published measurements and PHP example in the complete Preview suite
+- **Status**: done
+- **DependsOn**: [S4]
+- **Files**: `apps/preview/tests/preview.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Update the stale PHP and measurement checks to the exact generated raw job API and the single acknowledged PDF publication. Continue running existing real browser and SDK reconstruction evidence.
+- acceptance:
+  - "The full Preview test suite passes, including previous measurements after draft edits and the exact PHP example renderer."
+  - "The existing browser evidence and raw SDK tests continue to pass without changes to production code."
+- review-state: delegated
+- follow-up: f-3f838dc2
+
 ## dependency graph
 
 ```mermaid
@@ -254,6 +266,8 @@ graph LR
 - The full Preview suite, strict TypeScript check and declared repository validation pass.
 - The Node 18 distribution test asserts renderJob and executes an exact interleaved neutral request through ESM and CommonJS.
 - Both generated declarations typecheck a NeutralRenderJob consumer, and Tier-1 worker parity passes.
+- The full Preview test suite passes, including previous measurements after draft edits and the exact PHP example renderer.
+- The existing browser evidence and raw SDK tests continue to pass without changes to production code.
 
 ## Ledger
 
