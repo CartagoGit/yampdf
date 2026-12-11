@@ -51,7 +51,7 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 - global_gate: e2e
 
 ### S1 — Define one monotonic deadline and a shared exact mount policy
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/projection-boundary.model.ts`, `apps/preview/tests/projection-boundary.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Extend the existing x-1bf38186 boundary model with one immutable monotonic deadline and one shared allowed-path policy consumed by every projection phase. The deadline is captured before toolbox discovery and is never renewed; discovery, container startup, source/data preparation, execution and cleanup receive only the same remaining absolute budget. The mount policy names each permitted role explicitly: required runtime/tooling, worker, engine when needed, source, data and the owned writable scratch/output area. Every mounted host path is canonical, exact, non-overlapping and classified by the policy; required inputs are read-only, only owned scratch is writable, and repository-root, ancestor, home-directory and glob mounts are invalid. Missing or non-monotonic deadlines, unavailable or ambiguous paths, symlink escapes and plans that cannot prove the exact allowlisted set fail closed before spawn and never degrade to the host. The policy reuses x-1bf38186's existing finite resource values instead of declaring parallel values.
