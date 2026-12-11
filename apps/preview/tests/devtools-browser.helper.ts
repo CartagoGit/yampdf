@@ -1,9 +1,12 @@
 import { closeSync, mkdirSync, mkdtempSync, openSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { findDevToolsPages } from './devtools-target.helper.ts';
+import { NavigationOwnership } from './navigation-ownership.helper.ts';
 
 export interface CdpReply {
 	id?: number;
+	method?: string;
+	params?: Record<string, unknown>;
 	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
 	error?: { message?: string };
 }
@@ -14,6 +17,8 @@ export interface CdpClientOptions {
 }
 
 /** Minimal CDP Runtime.evaluate transport shared by browser-backed preview suites. */
+class CdpCommandTimeout extends Error {}
+
 export class PreviewCdpClient {
 	private nextId = 1;
 	private readonly pending = new Map<number, {
@@ -22,9 +27,23 @@ export class PreviewCdpClient {
 		timer: ReturnType<typeof setTimeout>;
 	}>();
 
-	constructor(readonly socket: WebSocket, private readonly options: CdpClientOptions) {
+	readonly navigation: NavigationOwnership;
+	constructor(readonly socket: WebSocket, readonly targetId: string, private readonly options: CdpClientOptions) {
+		this.navigation = new NavigationOwnership(targetId);
+		socket.addEventListener('close', () => {
+			this.navigation.detach(this.targetId);
+			this.rejectPending(new Error(`CDP target ${this.targetId} detached`));
+		});
+		socket.addEventListener('error', () => {
+			this.navigation.detach(this.targetId);
+			this.rejectPending(new Error(`CDP target ${this.targetId} socket failed`));
+		});
 		socket.addEventListener('message', (event) => {
 			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (message.method) {
+				this.navigation.observe(this.targetId, message.method, message.params ?? {});
+				if (message.method === 'Inspector.detached') this.rejectPending(new Error(`CDP target ${this.targetId} detached`));
+			}
 			if (!message.id) return;
 			const request = this.pending.get(message.id);
 			if (!request) return;
@@ -37,27 +56,100 @@ export class PreviewCdpClient {
 
 	async ready(timeoutMs = 10_000): Promise<void> {
 		if (this.socket.readyState === WebSocket.OPEN) return;
+		if (this.socket.readyState !== WebSocket.CONNECTING) throw new Error(`CDP target ${this.targetId} is already detached`);
 		await new Promise<void>((resolve, reject) => {
-			const timeout = setTimeout(() => reject(new Error(`CDP WebSocket did not open within ${timeoutMs} ms`)), timeoutMs);
-			const opened = () => { clearTimeout(timeout); resolve(); };
-			const failed = () => { clearTimeout(timeout); reject(new Error('CDP WebSocket failed')); };
+			const cleanup = () => {
+				clearTimeout(timeout);
+				this.socket.removeEventListener('open', opened);
+				this.socket.removeEventListener('error', failed);
+				this.socket.removeEventListener('close', closed);
+			};
+			const timeout = setTimeout(() => { cleanup(); reject(new Error(`CDP WebSocket did not open within ${timeoutMs} ms`)); }, timeoutMs);
+			const opened = () => { cleanup(); resolve(); };
+			const failed = () => { cleanup(); reject(new Error('CDP WebSocket failed')); };
+			const closed = () => { cleanup(); reject(new Error(`CDP target ${this.targetId} detached before the socket opened`)); };
 			this.socket.addEventListener('open', opened, { once: true });
 			this.socket.addEventListener('error', failed, { once: true });
+			this.socket.addEventListener('close', closed, { once: true });
 		});
 	}
 
+	private rejectPending(error: Error): void {
+		for (const [id, request] of this.pending) {
+			this.pending.delete(id);
+			clearTimeout(request.timer);
+			request.reject(error);
+		}
+	}
+
 	async evaluate(expression: string, timeoutMs = this.options.defaultEvaluateTimeoutMs): Promise<unknown> {
+		const result = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true }, timeoutMs);
+		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
+		return result?.result?.value;
+	}
+
+	async send(method: string, params: Record<string, unknown> = {}, timeoutMs = this.options.defaultEvaluateTimeoutMs): Promise<CdpReply['result']> {
 		const id = this.nextId++;
 		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
 			const timer = setTimeout(() => {
 				this.pending.delete(id);
-				reject(new Error(this.options.evaluateTimeoutMessage(expression, timeoutMs)));
+				reject(new CdpCommandTimeout(method === 'Runtime.evaluate' ? this.options.evaluateTimeoutMessage(String(params.expression ?? ''), timeoutMs) : `CDP ${method} timed out`));
 			}, timeoutMs);
 			this.pending.set(id, { resolve, reject, timer });
-			this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+			this.socket.send(JSON.stringify({ id, method, params }));
 		});
-		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
-		return result?.result?.value;
+		return result;
+	}
+
+	async trackNavigation(deadline: number, probeTimeoutMs: number): Promise<void> {
+		const remaining = (): number => {
+			const timeLeft = deadline - Date.now();
+			if (timeLeft <= 0) throw new Error(`CDP target ${this.targetId} navigation initialization timed out`);
+			return timeLeft;
+		};
+		await this.send('Page.enable', {}, remaining());
+		await this.send('Page.setLifecycleEventsEnabled', { enabled: true }, remaining());
+		const firstTree = await this.send('Page.getFrameTree', {}, remaining()) as { frameTree?: { frame?: { id?: string; loaderId?: string; url?: string; parentId?: string } } } | undefined;
+		const firstFrame = firstTree?.frameTree?.frame;
+		if (!firstFrame?.id || !firstFrame.loaderId) throw new Error('CDP did not report a stable owned page main frame');
+		const initialFrame = { ...firstFrame, id: firstFrame.id, loaderId: firstFrame.loaderId };
+		if (!this.navigation.seed(initialFrame)) throw new Error('CDP did not report a stable owned page main frame');
+		for (let attempt = 0; attempt < 3; attempt++) {
+			const snapshot = this.navigation.snapshot();
+			if (!snapshot) throw new Error(`CDP target ${this.targetId} detached during navigation setup`);
+			const probeExpression = '({ ready: document.readyState === "complete", url: location.href })';
+			const boundedProbeTimeout = Math.max(1, Math.min(probeTimeoutMs, remaining()));
+			let probe: { ready?: boolean; url?: string } | undefined;
+			try {
+				probe = await this.evaluate(probeExpression, boundedProbeTimeout) as { ready?: boolean; url?: string } | undefined;
+			} catch (error) {
+				// An overloaded renderer may miss one short probe. Keep the loader
+				// checks intact and let the shared readiness budget retry it below.
+				if (!(error instanceof CdpCommandTimeout)) throw error;
+			}
+			const tree = await this.send('Page.getFrameTree', {}, remaining()) as { frameTree?: { frame?: { id?: string; loaderId?: string; url?: string; parentId?: string } } } | undefined;
+			const frame = tree?.frameTree?.frame;
+			if (!frame?.id || !frame.loaderId) throw new Error('CDP lost the owned page main frame');
+			const stableFrame = { ...frame, id: frame.id, loaderId: frame.loaderId };
+			if (frame.id !== snapshot.frameId || frame.loaderId !== snapshot.loaderId || !this.navigation.isCurrent(snapshot)) {
+				if (!this.navigation.rebase(stableFrame)) throw new Error(`CDP target ${this.targetId} lost its main frame`);
+				continue;
+			}
+			const expectedUrl = snapshot.url.split('#', 1)[0];
+			const evaluatedUrl = typeof probe?.url === 'string' ? probe.url.split('#', 1)[0] : '';
+			if (probe?.ready === true && (expectedUrl === '' || evaluatedUrl === expectedUrl)) {
+				this.navigation.confirmCurrentDocumentReady(snapshot);
+			}
+			return;
+		}
+		throw new Error(`CDP target ${this.targetId} kept navigating during ownership setup`);
+	}
+
+	async evaluateAtCurrentReadyDocument(expression: string, timeoutMs = this.options.defaultEvaluateTimeoutMs): Promise<unknown> {
+		const snapshot = this.navigation.snapshot();
+		if (!snapshot || !this.navigation.isReady(snapshot)) return null;
+		const value = await this.evaluate(expression, timeoutMs);
+		return this.navigation.isReady(snapshot) ? value : null;
 	}
 
 	close(): void { this.socket.close(); }
@@ -147,17 +239,27 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 			if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
 		};
 		const target = await waitFor(
-			() => findDevToolsPage(profile, (page) => page.url.startsWith(options.url)),
+			async () => (await findDevToolsPages(profile, (page) => page.url.startsWith(options.url)))[0] ?? null,
 			30_000,
 			stillRunning,
 		);
-		client = new PreviewCdpClient(new WebSocket(target), options);
+		client = new PreviewCdpClient(new WebSocket(target.webSocketDebuggerUrl), target.id, options);
 		await client.ready(10_000);
+		const readinessDeadline = Date.now() + (options.readyTimeoutMs ?? 15_000);
+		const evaluationTimeout = options.readyEvaluationTimeoutMs ?? options.defaultEvaluateTimeoutMs;
+		await client.trackNavigation(readinessDeadline, evaluationTimeout);
 		if (options.readyExpression !== undefined) {
 			await waitFor(async () => {
-				const ready = await client!.evaluate(options.readyExpression!, options.readyEvaluationTimeoutMs);
+				const timeLeft = readinessDeadline - Date.now();
+				if (timeLeft <= 0) return null;
+				const ready = await client!.evaluateAtCurrentReadyDocument(options.readyExpression!, Math.min(evaluationTimeout, timeLeft));
 				return ready === true ? true : null;
-			}, options.readyTimeoutMs ?? 15_000, stillRunning);
+			}, Math.max(1, readinessDeadline - Date.now()), () => {
+				stillRunning();
+				if (!client!.navigation.isAttached || client!.socket.readyState !== WebSocket.OPEN) {
+					throw new Error(`CDP target ${client!.targetId} detached before Preview became ready`);
+				}
+			});
 		}
 		let closed = false;
 		return {

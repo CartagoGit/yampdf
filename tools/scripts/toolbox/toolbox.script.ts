@@ -13,19 +13,14 @@ import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helpe
 import { fileURLToPath } from 'node:url';
 
 const DOCKER = '/usr/bin/docker';
-const IMAGE = 'yampdf-toolbox';
+const IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
-// The repo root may itself live under another checkout's .cache (delendai
-// worktrees): mount the top-level project root too so nested repo paths are
-// visible inside the container at the SAME absolute path (worker transport).
-const TOP = ROOT.includes('/.cache/') ? ROOT.slice(0, ROOT.indexOf('/.cache/')) : ROOT;
 const [cmd, ...rest] = process.argv.slice(2);
 const user = `${process.getuid?.() ?? 1000}:${process.getgid?.() ?? 1000}`;
-const mounts = ['-v', `${ROOT}:/work`, ...(TOP !== ROOT ? ['-v', `${TOP}:${TOP}`] : [])];
 
-function run(args: string[], interactive = false): number {
-	const r = spawnSync(DOCKER, args, { stdio: 'inherit', ...(interactive ? {} : {}) });
+function run(args: string[]): number {
+	const r = spawnSync(DOCKER, args, { stdio: 'inherit' });
 	return r.status ?? 1;
 }
 
@@ -48,7 +43,7 @@ switch (cmd) {
 	case 'run':
 		process.exit(run(['run', '--rm', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, ...rest]));
 	case 'shell':
-		process.exit(run(['run', '--rm', '-it', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, 'bash'], true));
+		process.exit(run(['run', '--rm', '-it', '--user', user, '-v', `${ROOT}:/work`, '-w', '/work', '--shm-size=512m', IMAGE, 'bash']));
 	default:
 		console.error('usage: toolbox.script.ts build | run <cmd...> | shell');
 		process.exit(1);

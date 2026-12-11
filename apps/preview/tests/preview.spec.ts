@@ -1571,10 +1571,11 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('PDF viewer caches one PDF.js task per content identity and cleans it up explicitly', () => {
 		const viewerText = readFileSync(join(import.meta.dir, '../src/client/pdfview.ui.ts'), 'utf8');
-		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId)');
-		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey');
+		expect(viewerText).toContain('pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal)');
+		expect(viewerText).toContain('assertNotAborted(signal)');
+		expect(viewerText).toContain('cachedDocument?.cacheKey === cacheKey || cachedDocument?.contentSha256 === contentSha256');
 		expect(viewerText).toContain('new BoundedLruPageCache<Promise<PDFPageProxy>>()');
-		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds))');
+		expect(viewerText).toContain('boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels)');
 		expect(viewerText).toContain('const loadingTask = pdfjs.getDocument({ data: bytes.slice(0)');
 		expect(viewerText).toContain('previous.loadingTask.destroy()');
 		expect(viewerText).toContain('export async function destroyPdfRenderCache()');
