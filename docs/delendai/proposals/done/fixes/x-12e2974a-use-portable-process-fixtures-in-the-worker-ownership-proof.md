@@ -2,7 +2,7 @@
 id: x-12e2974a
 title: "Use portable process fixtures in the worker ownership proof"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -29,7 +29,7 @@ In GitHub run 48836535098, the worker and all three binding contract suites pass
 - global_gate: none
 
 ### S1 — Use inert child fixtures independent of renamed system core utilities
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/engine-process.helper.test.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: e2e
 - **Decisions**: Construct each fixture in its own temporary directory and keep it alive via its standard input pipe. Reuse the native worker where aggregate parity has built it; keep the standalone proof free of Cargo build requirements. Verify both processes are candidates and only the owned process matches its run marker. Reap only the proof children and retain bounded diagnostics for startup failures.
