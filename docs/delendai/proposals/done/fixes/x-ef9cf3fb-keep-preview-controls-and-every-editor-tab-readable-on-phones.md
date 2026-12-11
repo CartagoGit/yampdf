@@ -2,7 +2,7 @@
 id: x-ef9cf3fb
 title: "Keep Preview controls and every editor tab readable on phones"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ Independent native-browser QA at the current Preview showed the generic panel ac
 - global_gate: none
 
 ### S1 — Use readable responsive action and editor tab layouts
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/src/client/styles/components/_editor.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Give the editor header its component-specific grid styling. Keep all six reachable tabs visible by allowing the tab row to wrap in the existing responsive component, with no overflow or detached scrollbar, consistent brand/theme tokens and nested BEM declarations. Use stable geometry assertions against physical controls after styles settle.
