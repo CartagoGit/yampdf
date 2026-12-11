@@ -36,6 +36,7 @@ The settled 1280px toolbar in exact GitHub run 48832822185 had a template contro
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px."
   - "`bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite certifies the real runner layout."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @157606e
 
 ## acceptance
 
