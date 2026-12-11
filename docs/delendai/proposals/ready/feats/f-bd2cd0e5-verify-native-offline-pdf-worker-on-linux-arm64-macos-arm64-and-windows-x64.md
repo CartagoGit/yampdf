@@ -48,7 +48,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 - **Gate**: e2e
 - **Decisions**: Use standard ubuntu-24.04-arm, macos-15 and windows-2025 jobs when native or CI inputs require certification. Track the matrix outcome in the cumulative certifier so skipped, failed or cancelled applicable work never certifies a candidate. Keep cache separated by OS and architecture. The platform test runs directly with Rust and does not install a renderer or a toolbox. No support-matrix changes before hosted success.
 - acceptance:
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source."
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage."
   - "`bun run validate` passes and the required CI aggregator reports the actual matrix outcome."
 
@@ -66,7 +66,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 - `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` exercises the real worker executable through merge, save, inspect, split and compose while the renderer is unavailable.
 - `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib linux_pid_probe -- --test-threads=1` proves a stale Linux lock is distinguished from a live process, including permission denial and invalid PID values.
 - `cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2.
-- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source.
 - `bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage.
 - `bun run validate` passes and the required CI aggregator reports the actual matrix outcome.
 - `bun run validate` passes and the support matrix distinguishes the exact native PDF-only evidence from the still deferred distribution and rendering combinations.
