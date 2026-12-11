@@ -2,7 +2,7 @@
 id: f-70be4c88
 title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-10
@@ -92,6 +92,7 @@ A versioned capability catalog built from the core contract plus binding package
   - "The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes."
   - "Strict TypeScript and the declared project validation pass."
 - ledger: {"activeMs":27591,"agent":"gpt-6.2-sol","at":"2026-12-11T16:23:02.591Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S4/catalog-driven-editor-assistance","wallMs":27591}
+- shipped-in: `794e0d477429`
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
@@ -108,6 +109,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @beed173
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
 - ledger: {"activeMs":37058,"agent":"gpt-6.2-sol","at":"2026-12-11T16:25:11.058Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S5/catalog-template-and-repeat-workspaces","wallMs":37058}
+- shipped-in: `8a913c161c19`
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
@@ -122,6 +124,8 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @5248390
 - criterion-evidence: 2 fail apps/preview/tests/capability-options.spec.ts @5248390
 - criterion-evidence: 3 fail apps/preview/tests/sdk-language-files.spec.ts @5248390
+- ledger: {"activeMs":31685,"agent":"gpt-6.2-sol","at":"2026-12-11T16:26:42.685Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options","wallMs":31685}
+- shipped-in: `5248390454b0`
 
 ## acceptance
 
