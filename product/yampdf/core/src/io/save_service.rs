@@ -202,6 +202,29 @@ fn create_exclusive(target: &Path, bytes: &[u8]) -> Result<(), YamPdfError> {
 
 /// Write PDF bytes to `path` atomically. Returns the resolved absolute path.
 pub fn save(bytes: &[u8], path: &str, opts: &SaveOptions) -> Result<PathBuf, YamPdfError> {
+    stage_and_publish(bytes, path, opts, |tmp, target| {
+        if opts.overwrite {
+            publish_staged_file(tmp, target, true)
+        } else {
+            link_into_place(tmp, target, bytes)
+        }
+    })
+}
+
+/// Save a complete document with strict atomic publication on the destination filesystem.
+#[cfg(feature = "pdf-signatures")]
+pub(crate) fn save_atomic(bytes: &[u8], path: &str, opts: &SaveOptions) -> Result<PathBuf, YamPdfError> {
+    stage_and_publish(bytes, path, opts, |tmp, target| {
+        publish_staged_file(tmp, target, opts.overwrite)
+    })
+}
+
+fn stage_and_publish(
+    bytes: &[u8],
+    path: &str,
+    opts: &SaveOptions,
+    publish: impl FnOnce(&Path, &Path) -> Result<(), YamPdfError>,
+) -> Result<PathBuf, YamPdfError> {
     let target = Path::new(path);
     if target.exists() && !opts.overwrite {
         return Err(refusal(target));
@@ -217,15 +240,9 @@ pub fn save(bytes: &[u8], path: &str, opts: &SaveOptions) -> Result<PathBuf, Yam
     std::fs::create_dir(&staging)
         .map_err(|e| YamPdfError::new(IO_ERROR, "save", format!("staging mkdir: {e}")))?;
     let tmp = staging.join("out.pdf");
-    let result = (|| -> Result<(), YamPdfError> {
-        std::fs::write(&tmp, bytes).map_err(|e| YamPdfError::new(IO_ERROR, "save", format!("write: {e}")))?;
-        if opts.overwrite {
-            std::fs::rename(&tmp, target).map_err(|e| YamPdfError::new(IO_ERROR, "save", format!("rename: {e}")))?;
-        } else {
-            link_into_place(&tmp, target, bytes)?;
-        }
-        Ok(())
-    })();
+    let result = std::fs::write(&tmp, bytes)
+        .map_err(|error| YamPdfError::new(IO_ERROR, "save", format!("write: {error}")))
+        .and_then(|()| publish(&tmp, target));
     let _ = std::fs::remove_dir_all(&staging);
     result?;
     Ok(std::fs::canonicalize(target).unwrap_or_else(|_| target.to_path_buf()))
