@@ -37,6 +37,8 @@ Moving inputs individually slows larger ordered merges. Source page counts do no
   - "`bun test apps/preview/tests/pdf-merge-model.spec.ts --bail` proves order, stable case-insensitive ties and duplicate bytes, and exact planned ranges for mixed page counts."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'merge dialog orders PDF inputs' --timeout 60000 --bail` proves keyboard sorting keeps focus, displayed page positions match row order, controls fit a 390px viewport, manual reorder still works, and the published PDF keeps its ordered geometry."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @40101db
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @40101db
 
 ## acceptance
 
