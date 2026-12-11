@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-6375732e S7 is delegated here (fol
 
 ### S1 — Animate copy feedback and ordered merge queue updates
 - **Status**: pending
-- **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/styles/components/_pdf-merge.scss`
+- **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: type
 - **Decisions**: none
 - acceptance:
