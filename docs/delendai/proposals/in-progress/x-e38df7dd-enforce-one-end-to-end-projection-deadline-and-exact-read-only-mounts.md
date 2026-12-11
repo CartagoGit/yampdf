@@ -2,7 +2,7 @@
 id: x-e38df7dd
 title: "Enforce one end-to-end projection deadline and exact read-only mounts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-10
