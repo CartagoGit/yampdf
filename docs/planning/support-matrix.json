@@ -214,6 +214,16 @@
       "date": "2026-12-12"
     },
     {
+      "os": "macos",
+      "arch": "x64",
+      "libc": "system",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (macos-15-intel)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "artifact": "npm-development-1999389842e7",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48900666357/job/150390572670 verifies ESM and CommonJS installation, sandboxed offline HTML rendering, page geometry and process cleanup at 1999389842e7c7fb4c96286d41ad5feb11d8c71f",
+      "date": "2026-12-12"
+    },
+    {
       "os": "windows",
       "arch": "x64",
       "libc": "msvc",
@@ -277,7 +287,7 @@
       "date": "2026-12-11"
     }
   ],
-  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc and macOS ARM64 have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
+  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc, macOS ARM64 and macOS Intel have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
   "ciTiers": {
     "pr": {
       "workflow": "pr.yml",
@@ -365,6 +375,52 @@
           "ownedOrphans": 0,
           "revision": "55dd42963c45ff3640f7cb72ec4bd77cc443778d",
           "run": "https://github.com/CartagoGit/yampdf/actions/runs/48896968243"
+        }
+      ]
+    },
+    "npm-development-1999389842e7": {
+      "sdkArchiveSha256": "c502f4b507e6cbfbc490dfdba1acc4ecc12cfe2ac14316124418878d78ad4316",
+      "revision": "1999389842e7c7fb4c96286d41ad5feb11d8c71f",
+      "run": "https://github.com/CartagoGit/yampdf/actions/runs/48900666357",
+      "managedRendererProofs": [
+        {
+          "target": "linux-arm64-glibc",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "5b1f8b62f20bf958000545e37ce2226eb74c0cd45934b7cd98484a64670cbfb1",
+          "workerBinarySha256": "9db574242e48e75472cedf16eefb0df362464e6f5f9f025622068eda4c82e193",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
+        },
+        {
+          "target": "macos-arm64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "b61f10cf9dad3c33f69ccf5a3a106e1decc4835a6851d1b95f5f95d2a591c391",
+          "workerBinarySha256": "5a038f3419e198bcec46d1148d8c0fdeb3fc8e6523e2577207135b8ed3661db4",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
+        },
+        {
+          "target": "macos-x64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "17196d17dad2f2a12e1d038447bc87c08a650ae598832b4734922cd3a1c87d14",
+          "workerBinarySha256": "08456ebe6eb9740e3242510911141dbe81d61456618d8167bb01e6bcf3f52336",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
         }
       ]
     },

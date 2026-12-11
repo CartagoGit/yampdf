@@ -50,16 +50,18 @@ land as its own proposal with CI-validated upstream candidates.
 
 ## Cache layout
 
-Managed targets include Linux GNU x64, Linux GNU ARM64 and macOS ARM64.
-Each target records its versioned official archive URL, SHA-256, archive
-root and executable. Linux x64 retains the `chrome-headless-shell-linux64/`
-cache path. Linux ARM64 uses `chrome-headless-shell-linux-arm64/` and macOS
-ARM64 uses `chrome-headless-shell-mac-arm64/`. Other targets require an
-explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override.
+Managed targets include Linux GNU x64, Linux GNU ARM64, macOS ARM64 and
+macOS Intel. Each target records its versioned official archive URL, SHA-256,
+archive root and executable. Linux x64 retains the
+`chrome-headless-shell-linux64/` cache path. Linux ARM64 uses
+`chrome-headless-shell-linux-arm64/`. macOS uses
+`chrome-headless-shell-mac-arm64/` or `chrome-headless-shell-mac-x64/`.
+Other targets require an explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override.
 
-The [native ARM64 consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
-checks the SDK installation and the corresponding worker's offline render on
-both targets. The macOS run uses the default browser sandbox.
+The [native consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
+checks SDK installation and the corresponding worker's offline render on
+Linux ARM64 and both macOS architectures. The macOS runs use the default
+browser sandbox.
 
 `.cache/yampdf/engine/` (gitignored): the target-specific binary directory,
 `engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.

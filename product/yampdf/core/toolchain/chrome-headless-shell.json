@@ -20,6 +20,12 @@
       "sha256": "9ab7c86e4bee7ad5d0d6ae4eb7f23ebf82392cb404ed1e92664095bd152265e7",
       "archiveRoot": "chrome-headless-shell-mac-arm64",
       "executable": "chrome-headless-shell"
+    },
+    "macos-x64": {
+      "url": "https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/mac-x64/chrome-headless-shell-mac-x64.zip",
+      "sha256": "342b6f94805bc36cfd19118e34991d8416956d79189cf027c6c1fd74d75b91b7",
+      "archiveRoot": "chrome-headless-shell-mac-x64",
+      "executable": "chrome-headless-shell"
     }
   }
 }
