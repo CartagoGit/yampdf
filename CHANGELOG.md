@@ -27,6 +27,7 @@ Lifecycle stage: pre-alpha.
 - Preserve local images and shorten draft wait
 - Preserve local media across concurrent tabs
 - Isolate projection mounts and share the container deadline
+- Preserve template selection during startup
 
 ## [0.11.0] - 2026-12-11
 
