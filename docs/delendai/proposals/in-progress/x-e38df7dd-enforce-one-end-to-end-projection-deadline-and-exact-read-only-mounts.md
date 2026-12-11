@@ -90,6 +90,8 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection.spec.ts --bail` proves both routes charge body intake to the shared deadline, all supported server runtimes keep ordered PDF output, and cancellation or expiry leave no owned work running or new final revision."
   - "`bun test apps/preview/tests/preview-security.spec.ts --bail` preserves loopback origin checks and the previous committed PDF."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @4ea8776
+- criterion-evidence: 2 fail apps/preview/tests/preview-security.spec.ts @4ea8776
 
 ## dependency graph
 
