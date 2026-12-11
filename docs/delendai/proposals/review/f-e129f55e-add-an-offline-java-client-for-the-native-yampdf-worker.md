@@ -30,7 +30,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - global_gate: none
 
 ### S1 — Build a bounded Java worker adapter with ordered merge and inspection
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/04-integrations.md`, `new:product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/pom.xml`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `new:product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:tools/scripts/package/java-sdk-smoke.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one verified Linux JDK toolchain in the existing toolbox. Compile for Java 17 and certify the toolchain version explicitly. Select one pinned JSON library with recorded license and checksums. Copy the ordered input list, use an explicit configured worker or YAMPDF_WORKER and locate the package-local binary without PATH search. Use argument-safe ProcessBuilder, separate bounded output and diagnostics, one operation deadline, on-demand cleanup and shared worker contract limits. Java owns application API and process transport only.
