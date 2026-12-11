@@ -51,6 +51,8 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun tools/scripts/package/java-archive-smoke.script.ts` builds an external Java consumer from the real extracted slim TAR with the network disabled and verifies the packaged worker merges the same expected ordered PDFs. The Java artifact remains an explicitly versioned source snapshot until S3."
   - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` verifies package-owned Java MCP guidance and keeps Java code examples out of Preview projection choices."
   - "`bun run typecheck`, `bun run validate`, and `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` pass with Git-only Java registration still deferred to its API snapshot in S3."
+- criterion-evidence: 2 fail apps/yampdf-mcp/tests/mcp.spec.ts @87e7ee7
+- criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
