@@ -2,7 +2,7 @@
 id: x-a159b49b
 title: "Improve Preview local images and speed up draft feedback"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -38,6 +38,8 @@ The image picker reports failures inside the unrelated preset manager, and added
   - "`bun test apps/preview/tests/sdk-media.spec.ts` and `bun run typecheck` pass."
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @b1da9f5
 - criterion-evidence: 2 fail apps/preview/tests/sdk-media.spec.ts @b1da9f5
+- ledger: {"activeMs":129649,"agent":"gpt-6.2-sol","at":"2026-12-11T08:00:52.649Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-a159b49b-S1/improve-preview-media-and-draft-responsiveness","wallMs":1812649}
+- shipped-in: `e0fa8f8a8561`
 
 ## acceptance
 
