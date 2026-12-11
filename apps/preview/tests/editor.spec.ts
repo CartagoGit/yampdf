@@ -656,9 +656,11 @@ describe('examples gallery', () => {
 	test('archive formats and versions are explicit while legacy records still import', () => {
 		const templates = [{ name: { en: 'Archive', es: 'Archivo' }, html: '<p>test</p>', css: '', size: 'A4' }];
 		const read = (header: object) => parseTemplateArchive(JSON.stringify({ templates, ...header }));
+		expect(read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 1 })).toEqual([expect.objectContaining(templates[0]!)]);
 		expect(read({ version: 2 })).toHaveLength(1);
 		expect(read({})).toHaveLength(1);
 		expect(() => read({ format: 'other-archive', version: TEMPLATE_ARCHIVE_VERSION })).toThrow('Unsupported YamPdf template archive format');
+		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 0 })).toThrow('Unsupported YamPdf template archive version');
 		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: 4 })).toThrow('Unsupported YamPdf template archive version');
 		expect(() => read({ format: TEMPLATE_ARCHIVE_FORMAT, version: '3' })).toThrow('Unsupported YamPdf template archive version');
 	});
