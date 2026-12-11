@@ -36,6 +36,7 @@ The shared reduced-motion rule shortens transition durations but preserves delay
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 90000` passes across the three viewports and verifies computed reduced-motion durations and delays."
   - "`bun run validate` passes."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @8fecf9a
 
 ## acceptance
 
