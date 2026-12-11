@@ -130,23 +130,15 @@ fn pyhanko_cms_verifies_the_extracted_revision_with_explicit_trust() {
 
 #[cfg(feature = "pdf-signatures")]
 #[test]
-#[ignore = "requires an independently generated pyHanko fixture"]
 fn native_cms_reports_validity_explicit_trust_and_the_exact_signer() {
-    use openssl::{
-        cms::{CMSOptions, CmsContentInfo},
-        hash::MessageDigest,
-        pkey::PKey,
-        x509::X509,
-    };
-    use std::{fs, path::PathBuf};
+    use openssl::{hash::MessageDigest, x509::X509};
     use yampdf::pdf::signature_cms_service::verify_detached_cms;
 
-    let fixture =
-        PathBuf::from(std::env::var_os("YAMPDF_SIGNATURE_FIXTURE_DIR").expect("fixture directory"));
-    let pdf = fs::read(fixture.join("signed.pdf")).unwrap();
-    let anchor = fs::read(fixture.join("test-only-cert.pem")).unwrap();
-    let cert = X509::from_pem(&anchor).unwrap();
-    let doc = lopdf::Document::load_mem(&pdf).unwrap();
+    let pdf = include_bytes!("fixtures/signatures/certification.pdf");
+    let anchor = include_bytes!("fixtures/signatures/operator-root.pem");
+    let unrelated = include_bytes!("fixtures/signatures/product-root.pem");
+    let cert = X509::from_pem(anchor).unwrap();
+    let doc = lopdf::Document::load_mem(pdf).unwrap();
     let sig = doc
         .catalog()
         .unwrap()
@@ -158,8 +150,8 @@ fn native_cms_reports_validity_explicit_trust_and_the_exact_signer() {
         .unwrap()
         .as_reference()
         .unwrap();
-    let extracted = DetachedPdfSignature::from_document(&pdf, &doc, sig).unwrap();
-    let actual = verify_detached_cms(&extracted, &[&anchor]).unwrap();
+    let extracted = DetachedPdfSignature::from_document(pdf, &doc, sig).unwrap();
+    let actual = verify_detached_cms(&extracted, &[anchor]).unwrap();
     assert!(actual.cryptographically_valid);
     assert_eq!(actual.trusted_chain, Some(true));
     let expected = cert.digest(MessageDigest::sha256()).unwrap();
@@ -172,8 +164,7 @@ fn native_cms_reports_validity_explicit_trust_and_the_exact_signer() {
     assert!(actual.cryptographically_valid);
     assert_eq!(actual.trusted_chain, None);
 
-    let unrelated = fs::read(fixture.join("unrelated-cert.pem")).unwrap();
-    let actual = verify_detached_cms(&extracted, &[&unrelated]).unwrap();
+    let actual = verify_detached_cms(&extracted, &[unrelated]).unwrap();
     assert!(actual.cryptographically_valid);
     assert_eq!(actual.trusted_chain, Some(false));
 
@@ -184,29 +175,60 @@ fn native_cms_reports_validity_explicit_trust_and_the_exact_signer() {
         ..extracted
     };
     assert!(
-        !verify_detached_cms(&tampered, &[&anchor])
+        !verify_detached_cms(&tampered, &[anchor])
             .unwrap()
             .cryptographically_valid
     );
 
-    let key =
-        PKey::private_key_from_pem(&fs::read(fixture.join("test-only-key.pem")).unwrap()).unwrap();
-    let attached = CmsContentInfo::sign(
-        Some(&cert),
-        Some(&key),
-        None,
-        Some(b"attached"),
-        CMSOptions::BINARY,
-    )
-    .unwrap()
-    .to_der()
-    .unwrap();
     let attached = DetachedPdfSignature {
-        cms_der: &attached,
+        cms_der: include_bytes!("fixtures/signatures/attached-cms.der"),
         ..tampered
     };
     assert_eq!(
-        verify_detached_cms(&attached, &[&anchor]).unwrap_err().code,
+        verify_detached_cms(&attached, &[anchor]).unwrap_err().code,
         "PDF_INVALID"
     );
+}
+
+#[cfg(feature = "pdf-signatures")]
+#[test]
+fn earlier_certification_checks_its_own_revision_when_approval_is_appended() {
+    use yampdf::pdf::signature_cms_service::verify_detached_cms;
+
+    let first = include_bytes!("fixtures/signatures/certification.pdf");
+    let pdf = include_bytes!("fixtures/signatures/dual-signed.pdf");
+    let anchors: [&[u8]; 2] = [
+        include_bytes!("fixtures/signatures/operator-root.pem"),
+        include_bytes!("fixtures/signatures/product-root.pem"),
+    ];
+    assert!(pdf.starts_with(first));
+    let doc = lopdf::Document::load_mem(pdf).unwrap();
+    let form = doc
+        .catalog()
+        .unwrap()
+        .get_deref(b"AcroForm", &doc)
+        .unwrap()
+        .as_dict()
+        .unwrap();
+    let fields = form.get_deref(b"Fields", &doc).unwrap().as_array().unwrap();
+    assert_eq!(fields.len(), 2);
+    let mut fingerprints = Vec::new();
+    for (field, length) in fields.iter().zip([first.len(), pdf.len()]) {
+        let (_, field) = doc.dereference(field).unwrap();
+        let sig = field
+            .as_dict()
+            .unwrap()
+            .get(b"V")
+            .unwrap()
+            .as_reference()
+            .unwrap();
+        let extracted = DetachedPdfSignature::from_document(pdf, &doc, sig).unwrap();
+        assert_eq!(extracted.signed_revision_len, length);
+        let verified = verify_detached_cms(&extracted, &anchors).unwrap();
+        assert!(verified.cryptographically_valid);
+        assert_eq!(verified.trusted_chain, Some(true));
+        fingerprints.extend(verified.signer_certificate_fingerprints);
+    }
+    assert_eq!(fingerprints.len(), 2);
+    assert_ne!(fingerprints[0], fingerprints[1]);
 }
