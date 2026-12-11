@@ -2,7 +2,7 @@
 id: x-c7d947f2
 title: "Repair historical component changelog links after the product move"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-11
@@ -29,7 +29,7 @@ The move preserved the component changelog contents. The root changelog still po
 - global_gate: none
 
 ### S1 — Update historical component changelog targets
-- **Status**: pending
+- **Status**: done
 - **Files**: `CHANGELOG.md`
 - **Gate**: lint
 - **Decisions**: Keep the version text and replace the old paths with the active relative paths to the same component histories.
