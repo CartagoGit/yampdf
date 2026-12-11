@@ -448,6 +448,9 @@ describe('preview server (localhost only, real core)', () => {
 		const newer = await stage('LATEST TEMPLATE');
 		expect(older.token).toBeTruthy();
 		expect(newer.token).toBeTruthy();
+		const staleMetadata = await fetch(`${server.url}/api/session/stage?token=${encodeURIComponent(older.token!)}`);
+		expect(staleMetadata.status).toBe(200);
+		expect(await staleMetadata.json()).toMatchObject({ ok: true, info: { pages: 1 }, job: { html: '<main>STALE OLDER TEMPLATE</main>' } });
 		const olderIdentity = createPublicationIdentity(
 			'catalog',
 			'template-application:older-render:catalog',
@@ -459,7 +462,12 @@ describe('preview server (localhost only, real core)', () => {
 			body: JSON.stringify({ token: older.token, publicationIdentity: olderIdentity }),
 		});
 		expect(staleCommit.status).toBe(409);
-		expect(await staleCommit.json()).toMatchObject({ code: 'STALE_RENDER' });
+		expect(await staleCommit.json()).toEqual({
+			ok: false,
+			code: 'STALE_RENDER',
+			operation: 'session.commit',
+			message: 'a newer final PDF superseded this staged render',
+		});
 		const afterStale = await fetch(`${server.url}/api/session`).then((response) => response.json());
 		expect(afterStale).toEqual(before);
 		expect(Buffer.from(new Uint8Array(await fetch(`${server.url}/api/pdf`).then((response) => response.arrayBuffer()) as ArrayBuffer)).equals(beforeInline)).toBe(true);
