@@ -60,6 +60,16 @@ describe('TypeScript network contract', () => {
 		expect(repeatJob.network).toBe(true);
 	});
 
+	test('renderJob preserves the exact neutral batch request through worker transport', () => {
+		const job = runBinding("yampdf.renderJob({ contractVersion: 0, operation: 'renderBatch', repeatOrder: 'interleaved', documents: [{ contractVersion: 0, operation: 'render', html: '<p>x</p>' }] })");
+		expect(job).toEqual({
+			contractVersion: 0,
+			operation: 'renderBatch',
+			repeatOrder: 'interleaved',
+			documents: [{ contractVersion: 0, operation: 'render', html: '<p>x</p>' }],
+		});
+	});
+
 	test('the binding does not synthesize a network default', () => {
 		const job = runBinding("yampdf.render({ html: '<p>x</p>' })");
 		expect(Object.hasOwn(job, 'network')).toBe(false);

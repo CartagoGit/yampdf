@@ -1,7 +1,7 @@
 // YamPdf TS/JS binding (pre-alpha, contract v0) — functional API.
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
-// and are expanded to renderBatch before crossing the worker transport.
+// and convenience callbacks are expanded before crossing the worker transport.
 import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
 import { types } from 'node:util';
 import { resolve } from 'node:path';
@@ -21,6 +21,18 @@ type RenderFields = {
 	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
 	imageOptimization?: ImageOptimization;
 };
+
+/** An exact neutral render request. Unlike renderBatch/repeat convenience helpers, this preserves contract fields such as renderBatch.repeatOrder. */
+export type NeutralRenderJob = {
+	contractVersion: 0;
+	operation: 'render' | 'renderBatch' | 'repeat';
+	[key: string]: unknown;
+};
+
+/** Send an already-formed neutral render job through the checked-in worker transport without normalizing its fields. */
+export function renderJob(job: NeutralRenderJob, opts?: ClientOptions): Buffer {
+	return callWorker([job], opts)[0] as Buffer;
+}
 
 /** Render one resolved HTML document to PDF bytes. */
 export function render(job: RenderFields, opts?: ClientOptions): Buffer {

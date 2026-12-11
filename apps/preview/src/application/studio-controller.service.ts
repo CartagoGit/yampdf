@@ -871,8 +871,9 @@ function syncRepeatVisibility(): void {
 	dataFeature.renderDataSummary();
 }
 
-function downloadSource(source: string, filename: string, mimeType: string): void {
-	const url = URL.createObjectURL(new Blob([source], { type: mimeType }));
+function downloadSource(source: string | Blob, filename: string, mimeType: string): void {
+	const blob = source instanceof Blob ? source : new Blob([source], { type: mimeType });
+	const url = URL.createObjectURL(blob);
 	const anchor = document.createElement('a');
 	anchor.href = url;
 	anchor.download = filename;

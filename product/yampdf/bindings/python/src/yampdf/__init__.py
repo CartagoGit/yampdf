@@ -7,6 +7,7 @@ and expand to renderBatch before crossing the transport. Stdlib only.
 from .client import (
     YamPdfError,
     render,
+    render_job,
     render_batch,
     repeat,
     merge,
@@ -27,7 +28,7 @@ from .client import (
 )
 
 __all__ = [
-    "YamPdfError", "render", "render_batch", "repeat",
+    "YamPdfError", "render", "render_job", "render_batch", "repeat",
     "merge", "merge_files", "merge_bytes", "split", "inspect", "verify_signatures", "verify_signatures_bytes", "sign_pdf", "sign_pdf_bytes",
     "VerifiedSignature", "VerifySignaturesResult", "compose", "save", "version",
     "parse_frames",
