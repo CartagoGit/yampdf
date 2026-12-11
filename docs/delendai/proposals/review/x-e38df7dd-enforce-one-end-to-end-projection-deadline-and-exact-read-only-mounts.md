@@ -2,7 +2,7 @@
 id: x-e38df7dd
 title: "Enforce one end-to-end projection deadline and exact read-only mounts"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-10
@@ -79,6 +79,7 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
 - criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @a358ed3
 - criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @a358ed3
 - ledger: {"activeMs":31233,"agent":"gpt-6.2-sol","at":"2026-12-11T08:30:35.233Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S2/enforce-exact-projection-mounts","wallMs":2111233}
+- shipped-in: `4c3bad782d9b`
 
 ### S3 — Carry the same projection deadline through HTTP publication
 - **Status**: pending
@@ -92,6 +93,8 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @4ea8776
 - criterion-evidence: 2 fail apps/preview/tests/preview-security.spec.ts @4ea8776
+- ledger: {"activeMs":71788,"agent":"gpt-6.2-sol","at":"2026-12-11T09:44:37.788Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S3/carry-one-projection-deadline-to-publication","wallMs":3395788}
+- shipped-in: `56c24e161109`
 
 ## dependency graph
 
