@@ -37,6 +37,7 @@ Latest audit Y12 identified shallow shape checks. The native worker metadata and
 - acceptance:
   - "`bun test apps/preview/tests/image-evidence-shape.spec.ts apps/preview/tests/image-evidence.spec.ts --bail` proves typed rejection of incomplete nested values and invalid descriptors and verifies the real PDF envelope through native rendering, staging and exact publication."
   - "`bun run typecheck` and `bun run validate` exit 0 in the exact implementation worktree."
+- criterion-evidence: 1 fail apps/preview/tests/image-evidence-shape.spec.ts @06f391a
 
 ## acceptance
 
