@@ -74,6 +74,18 @@ The worker resolves the packaged Sass runtime beside its executable when
 called from an external project. Direct native clients can point
 `YAMPDF_HOME` at the extracted SDK.
 
+## Release notes
+
+A promotion to `main` creates annotated project and component tags and their
+linked GitHub Releases. Notes use the changelog sections from the tagged Git
+revision. For historical tags without a component entry, the generator can
+use the exact component history and link the associated project changelog.
+
+`bun run release reconcile --json` previews the work for tags already on
+origin. `bun run release reconcile --apply` creates missing GitHub Releases
+and fills empty notes while preserving existing tag objects and written notes.
+The GitHub Release entries publish metadata only.
+
 ## Registry publication
 
 None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
