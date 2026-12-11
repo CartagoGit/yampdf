@@ -1,4 +1,7 @@
 import { describe, expect, test } from 'bun:test';
+import { appendFileSync, chmodSync, existsSync, mkdtempSync, mkdirSync, readFileSync, readdirSync, readSync, realpathSync, rmSync, statSync, symlinkSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import {
 	PROJECTION_BOUNDARY_POLICY,
 	buildProjectionMountPlan,
@@ -23,8 +26,197 @@ import {
 	validateProjectionStdoutBytes,
 	validateProjectionWallTimeMs,
 } from '../src/server/projection-boundary.model.ts';
+import { authorizeProjectionRenderBatch, PROJECTION_RENDER_PROFILE } from '../src/server/projection-render-policy.model.ts';
+import { copyProjectionEngineFile, prepareProjectionEngine, ProjectionEngineSelectionError } from '../src/server/projection-engine.service.ts';
+import { buildProjectionContainerPlan } from '../src/server/projection-resource.service.ts';
 
 describe('projection boundary policy', () => {
+	test('projection profile fields remain a typed subset of the canonical render contract', () => {
+		const schema = JSON.parse(readFileSync(join(import.meta.dir, '../../../product/yampdf/core/contract/job.schema.json'), 'utf8')) as {
+			properties: Record<string, unknown>;
+		};
+		const fields = [
+			...PROJECTION_RENDER_PROFILE.batchFields,
+			...PROJECTION_RENDER_PROFILE.documentFields,
+			...PROJECTION_RENDER_PROFILE.forbiddenFields,
+		];
+		for (const field of fields) expect(schema.properties).toHaveProperty(field);
+		const styles = schema.properties.styles as { items: { properties: Record<string, unknown> } };
+		for (const field of PROJECTION_RENDER_PROFILE.styleFields) expect(styles.items.properties).toHaveProperty(field);
+		expect(styles.items.properties).toHaveProperty('file');
+		expect(PROJECTION_RENDER_PROFILE.styleFields).not.toContain('file');
+	});
+
+	test('explicit renderer selection stages one executable and rejects symlinks or incomplete bundles', () => {
+		const root = mkdtempSync(join(tmpdir(), 'yampdf-projection-engine-policy-'));
+		const runDirectory = join(root, 'run');
+		mkdirSync(runDirectory);
+		const managedDirectory = join(root, 'managed');
+		mkdirSync(managedDirectory);
+		const managed = join(managedDirectory, 'chrome-headless-shell');
+		const singleDirectory = join(root, 'selected');
+		mkdirSync(singleDirectory);
+		const single = join(singleDirectory, 'portable-renderer');
+		writeFileSync(single, '#!/bin/sh\nexit 0\n');
+		chmodSync(single, 0o700);
+		try {
+			const selected = prepareProjectionEngine(single, managed, runDirectory);
+			expect(selected.bundle).toBe(false);
+			expect(selected.hostPath).not.toBe(single);
+			expect(readFileSync(selected.hostPath)).toEqual(readFileSync(single));
+			const repoRoot = join(import.meta.dir, '../../..');
+			const inputPath = join(runDirectory, 'input.json');
+			const scriptPath = join(runDirectory, 'projection.js');
+			const workerPath = join(root, 'worker');
+			writeFileSync(inputPath, '{}');
+			writeFileSync(scriptPath, '');
+			writeFileSync(workerPath, '#!/bin/sh\nexit 0\n');
+			chmodSync(workerPath, 0o700);
+			const plan = buildProjectionContainerPlan({
+				runtime: 'server-js',
+				repositoryPath: repoRoot,
+				workerPath,
+				enginePath: selected.hostPath,
+				engineBundle: selected.bundle,
+				runDirectory,
+				scriptPath,
+				containerName: 'projection-single-engine-test',
+				environment: { YAMPDF_TOOLBOX_IMAGE: 'yampdf-toolbox:policy-test' },
+				uid: 1000,
+				gid: 1000,
+			});
+			expect(plan.args).toContain(`type=bind,source=${realpathSync(selected.hostPath)},target=/runtime/chrome-headless-shell,readonly`);
+			expect(plan.args.some((arg) => arg.includes(`source=${singleDirectory},`))).toBe(false);
+			expect(plan.environment.YAMPDF_CHROME).toBe('/runtime/chrome-headless-shell');
+			const callbackPlan = buildProjectionContainerPlan({
+				runtime: 'server-js',
+				repositoryPath: repoRoot,
+				workerPath,
+				runDirectory,
+				scriptPath,
+				containerName: 'projection-callback-engine-test',
+				environment: { YAMPDF_CHROME: single, YAMPDF_TOOLBOX_IMAGE: 'yampdf-toolbox:policy-test' },
+				uid: 1000,
+				gid: 1000,
+			});
+			expect(callbackPlan.args.some((arg) => arg.includes('target=/runtime/chrome-headless-shell'))).toBe(false);
+			expect(callbackPlan.environment.YAMPDF_CHROME).toBe('');
+			expect(callbackPlan.args.some((arg) => arg.includes(`source=${singleDirectory},`))).toBe(false);
+
+			const linked = join(singleDirectory, 'linked-renderer');
+			symlinkSync(single, linked);
+			expect(() => prepareProjectionEngine(linked, managed, runDirectory))
+				.toThrow(ProjectionEngineSelectionError);
+			const linkedDirectory = join(root, 'linked-root');
+			symlinkSync(singleDirectory, linkedDirectory, 'dir');
+			expect(() => prepareProjectionEngine(join(linkedDirectory, 'portable-renderer'), managed, runDirectory))
+				.toThrow(ProjectionEngineSelectionError);
+
+			const incompleteDirectory = join(root, 'incomplete');
+			mkdirSync(incompleteDirectory);
+			const incomplete = join(incompleteDirectory, 'chrome-headless-shell');
+			writeFileSync(incomplete, '#!/bin/sh\nexit 0\n');
+			chmodSync(incomplete, 0o700);
+			expect(() => prepareProjectionEngine(incomplete, managed, runDirectory))
+				.toThrow('missing required runtime companions');
+
+			const bundle = join(root, 'complete-bundle');
+			mkdirSync(bundle);
+			for (const name of [
+				'chrome-headless-shell', 'headless_command_resources.pak', 'headless_lib_data.pak',
+				'headless_lib_strings.pak', 'icudtl.dat', 'v8_context_snapshot.bin',
+			]) writeFileSync(join(bundle, name), `fixture:${name}`);
+			chmodSync(join(bundle, 'chrome-headless-shell'), 0o700);
+			mkdirSync(join(bundle, 'locales'));
+			mkdirSync(join(bundle, 'hyphen-data'));
+			writeFileSync(join(bundle, 'locales', 'en-US.pak'), 'locale');
+			writeFileSync(join(bundle, 'hyphen-data', 'hyph-en-us.hyb'), 'hyphen');
+			const selectedBundle = prepareProjectionEngine(join(bundle, 'chrome-headless-shell'), managed, runDirectory);
+			expect(selectedBundle.bundle).toBe(true);
+			expect(selectedBundle.hostPath).not.toBe(bundle);
+			expect(readdirSync(selectedBundle.hostPath).sort()).toEqual([
+				'chrome-headless-shell', 'headless_command_resources.pak', 'headless_lib_data.pak',
+				'headless_lib_strings.pak', 'hyphen-data', 'icudtl.dat', 'locales', 'v8_context_snapshot.bin',
+			]);
+			expect(statSync(join(selectedBundle.hostPath, 'chrome-headless-shell')).ino)
+				.toBe(statSync(join(bundle, 'chrome-headless-shell')).ino);
+			writeFileSync(join(bundle, 'late-extra.txt'), 'not part of the staged manifest');
+			expect(readdirSync(selectedBundle.hostPath)).not.toContain('late-extra.txt');
+			const secondRun = join(root, 'second-run');
+			mkdirSync(secondRun);
+			expect(() => prepareProjectionEngine(join(bundle, 'chrome-headless-shell'), managed, secondRun))
+				.toThrow('unsupported file');
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	test('renderer fallback copy rejects growth beyond the measured size and removes its partial file', () => {
+		const root = mkdtempSync(join(tmpdir(), 'yampdf-projection-engine-copy-bound-'));
+		const source = join(root, 'renderer');
+		const destination = join(root, 'staged-renderer');
+		writeFileSync(source, 'captured');
+		const measured = statSync(source);
+		let appended = false;
+		try {
+			expect(() => copyProjectionEngineFile(source, destination, measured.size, false, {
+				size: measured.size, device: measured.dev, inode: measured.ino,
+			}, {
+				read(fd, buffer, offset, length, position) {
+					const count = readSync(fd, buffer, offset, length, position);
+					if (!appended && position === 0 && count > 0) {
+						appendFileSync(source, 'grown');
+						appended = true;
+					}
+					return count;
+				},
+			})).toThrow('changed while staging');
+			expect(appended).toBe(true);
+			expect(existsSync(destination)).toBe(false);
+		} finally {
+			rmSync(root, { recursive: true, force: true });
+		}
+	});
+
+	test('authorizes inline callback render jobs and selected data assets', () => {
+		const url = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/lWQAAAAASUVORK5CYII=';
+		const job = {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			repeatOrder: 'interleaved',
+			documents: [{
+				contractVersion: 0,
+				operation: 'render',
+				html: `<main><img src="${url}"></main>`,
+				styles: [{ type: 'css', content: `main{background-image:url("${url}")}` }],
+				size: ['100mm', '50mm'],
+				imageOptimization: { mode: 'lossy', qualityPercent: 70 },
+			}],
+		} as const;
+		const authorized = authorizeProjectionRenderBatch(job, 1);
+		expect(authorized as unknown).toEqual(job as unknown);
+	});
+
+	test('rejects callback render capabilities outside the inline projection profile', () => {
+		const base = {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: [{ contractVersion: 0, operation: 'render', html: '<main>ok</main>' }],
+		};
+		const denied: unknown[] = [
+			{ ...base, documents: [{ ...base.documents[0], htmlFile: '/host/private.html' }] },
+			{ ...base, documents: [{ ...base.documents[0], baseDir: '/host/private' }] },
+			{ ...base, documents: [{ ...base.documents[0], styles: [{ type: 'css', file: '/host/private.css' }] }] },
+			{ ...base, documents: [{ ...base.documents[0], js: true }] },
+			{ ...base, documents: [{ ...base.documents[0], network: true }] },
+			{ ...base, documents: [{ ...base.documents[0], waitForNetwork: true }] },
+			{ ...base, documents: [{ ...base.documents[0], outputPath: '/host/output.pdf' }] },
+		];
+		for (const job of denied) {
+			expect(() => authorizeProjectionRenderBatch(job, 1)).toThrow(/authorized|inline/u);
+		}
+	});
+
 	test('drops inherited secrets and retains only declared YamPdf, locale and runtime keys', () => {
 		const environment = {
 			AWS_SECRET_ACCESS_KEY: 'synthetic-aws-secret',
