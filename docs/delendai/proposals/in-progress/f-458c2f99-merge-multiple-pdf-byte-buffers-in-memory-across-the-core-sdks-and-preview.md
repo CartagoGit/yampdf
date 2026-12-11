@@ -119,6 +119,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves bytes and bytearray inputs merge in order with the same geometry as path merge and no output file is required."
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves memoryview, list[int], str, malformed PDF and encrypted PDF cases receive the stable documented code rather than a raw Python exception."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing Python package and import contract remain green."
+- shipped-in: `25f839e0bd97`
 
 ### S5 — Expose PHP mergeBytes for binary strings
 - **Status**: pending
