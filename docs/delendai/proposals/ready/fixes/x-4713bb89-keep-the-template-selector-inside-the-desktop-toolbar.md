@@ -32,12 +32,12 @@ The settled 1280px toolbar in exact GitHub run 48832822185 had a template contro
 - **Status**: pending
 - **Files**: `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Allow the template shell to fit its flex item instead of overflowing into the fixed render control. Reapply the same final geometry assertion while the 1280px scenario reserves a wider label footprint, then restore the normal layout.
+- **Decisions**: Allow the shell to shrink within its flex field while the render control remains fixed. Reproduce the overflow with a 160px field budget in the browser, assert real bounding boxes, then restore style attributes and retain existing toolbar/gallery assertions.
 - acceptance:
-  - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the 1280px label consumes the additional width."
+  - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px."
   - "`bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite certifies the real runner layout."
 
 ## acceptance
 
-- `bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the 1280px label consumes the additional width.
+- `bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 120000 --bail` verifies all three viewports and fails on the original CSS when the field is constrained to 160px.
 - `bun run typecheck` and `bun run validate` exit zero. The next exact hosted Preview suite certifies the real runner layout.
