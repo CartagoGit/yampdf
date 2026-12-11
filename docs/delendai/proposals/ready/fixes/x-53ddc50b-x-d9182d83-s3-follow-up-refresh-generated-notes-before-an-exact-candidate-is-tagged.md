@@ -34,7 +34,7 @@ A proposal in review never returns to work: x-d9182d83 S3 is delegated here (fol
 
 ### S1 — Refresh generated notes before an exact candidate is tagged
 - **Status**: pending
-- **Files**: `tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
+- **Files**: `new:tools/scripts/release/engine/changelog-section.service.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: lint
 - **Decisions**: none
 - acceptance:
