@@ -30,7 +30,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
 - global_gate: none
 
 ### S1 — Share bounded round robin across PDF order and image evidence
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Add optional selectionOrder with sequential and interleaved values matching existing render order terminology. Define one stable linear iteration over active selections (skip depleted inputs without scanning them), shared with whole-document merge and the planner projection. Keep the existing public Rust arrange function as the sequential entry point. Apply the existing selection count bound before materializing parsed selections and reject present non-string parity fields instead of defaulting their value. Keep page tree, reachable content, measurement, rotation and tagged-document policy on the same paths.
