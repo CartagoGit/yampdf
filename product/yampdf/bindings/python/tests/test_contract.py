@@ -19,6 +19,7 @@ PRODUCT_ROOT = Path(os.path.abspath(__file__)).parents[3]
 ROOT = PRODUCT_ROOT.parents[1]
 sys.path.insert(0, str(PRODUCT_ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
+from test_signature_signing import SignatureSigningAdapterTests  # noqa: E402,F401
 
 ENGINE = ROOT / ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
 OPTS = {"engine_path": str(ENGINE)} if ENGINE.exists() else {}

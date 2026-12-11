@@ -79,3 +79,22 @@ None yet. npm/PyPI/Packagist/NuGet publication is permission-gated and requires
 the owner's explicit approval; Go module publication likewise requires the
 separate nested module tag and an explicit owner-authorized publication step.
 All package builds and consumer smokes remain local/TAR-only.
+
+### Optional signing archive
+
+`bun run package:signing` builds the standard Linux x64 slim archive and a
+separate `yampdf-linux-x64-<version>-slim-signing.tar.gz` archive. The
+second archive replaces the worker with a feature-enabled build and
+contains its additional Rust dependency notices. Its platform requires
+OpenSSL 3 shared libraries.
+
+Signature verification uses the feature-enabled worker's installed
+capabilities. Signing becomes available when the operator sets
+`YAMPDF_SIGNER_CONFIG` to an owner-only local configuration before worker
+startup. The archive supplies neither signer identities nor a starter
+configuration. The native worker uses authorized local aliases when
+receiving a signing job.
+
+`bun run smoke:signing` extracts both packages outside the checkout, checks
+their digests and availability, and runs certification and approval
+checks with temporary, synthetic signer identities.

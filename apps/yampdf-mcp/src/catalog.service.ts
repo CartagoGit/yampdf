@@ -40,7 +40,11 @@ export async function installedCapabilityCatalog(root: string, options: Installe
 export function packagedCapabilityCatalog(manifest: string, worker: string): CompiledCapabilityCatalog {
 	const { languages, ...expected } = JSON.parse(readFileSync(manifest, 'utf8')) as CompiledCapabilityCatalog;
 	const coreCatalog = parseCoreCatalog(nativeCapabilityCatalog(resolve(worker)));
-	if (!isDeepStrictEqual(coreCatalog, expected)) {
+	const definitions = (catalog: Omit<CompiledCapabilityCatalog, 'languages'>) => ({
+		...catalog,
+		operations: catalog.operations.map(({ available: _available, ...operation }) => operation),
+	});
+	if (!isDeepStrictEqual(definitions(coreCatalog), definitions(expected))) {
 		throw new Error('The configured YamPdf worker differs from the package capability catalog');
 	}
 	return { ...coreCatalog, languages };

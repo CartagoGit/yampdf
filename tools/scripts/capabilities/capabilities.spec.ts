@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -44,6 +44,43 @@ test('binding descriptor schema admits local-worker code examples without wideni
 	expect(schema.properties.languages.items.properties.transport?.enum).toContain('local-worker');
 	expect(schema.properties.languages.items.properties.purpose?.enum).toEqual(['projection', 'code-example']);
 	expect(schema.properties.languages.items.properties.packageRef).toBeDefined();
+});
+
+test('optional operations require runtime availability and stay absent from HTTP SDK exports', async () => {
+	const source = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as {
+		operations: { id: string; requiredFeature?: string; available?: unknown }[];
+	};
+	const operation = source.operations.find(({ id }) => id === 'verifySignatures');
+	if (!operation) throw new Error('Signature verification capability is missing');
+	const staticCatalog = await compileCapabilityCatalog(ROOT);
+	expect(staticCatalog.operations.find(({ id }) => id === operation.id)).toMatchObject({
+		requiredFeature: 'pdf-signatures',
+		available: false,
+	});
+	expect(staticCatalog.languages.find(({ id }) => id === 'ts')?.operations.verifySignatures).toBe('verifySignatures');
+	expect(staticCatalog.languages.find(({ id }) => id === 'web-ts')?.operations.verifySignatures).toBeUndefined();
+
+	const signing = source.operations.find(({ id }) => id === 'signPdf');
+	if (!signing) throw new Error('PDF signing capability is missing');
+	expect(staticCatalog.operations.find(({ id }) => id === signing.id)).toMatchObject({
+		requiredFeature: 'pdf-signatures',
+		available: false,
+	});
+	expect(staticCatalog.languages.find(({ id }) => id === 'ts')?.operations.signPdf).toBe('signPdf');
+	expect(staticCatalog.languages.find(({ id }) => id === 'python')?.operations.signPdf).toBe('sign_pdf');
+	expect(staticCatalog.languages.find(({ id }) => id === 'php')?.operations.signPdf).toBe('signPdf');
+	for (const id of ['web-ts', 'web-js']) {
+		expect(staticCatalog.languages.find((language) => language.id === id)?.operations.signPdf).toBeUndefined();
+	}
+
+	signing.available = true;
+	const configuredWorkerCatalog = await compileCapabilityCatalog(ROOT, { coreCatalog: source });
+	expect(configuredWorkerCatalog.operations.find(({ id }) => id === 'signPdf')?.available).toBe(true);
+
+	operation.available = true;
+	expect(parseCoreCatalog(source).operations.find(({ id }) => id === operation.id)?.available).toBe(true);
+	operation.available = 'true';
+	expect(() => parseCoreCatalog(source)).toThrow('available must be a boolean');
 });
 
 test('a new binding descriptor is discovered without editing a central language list', async () => {

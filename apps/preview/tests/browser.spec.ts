@@ -841,8 +841,67 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		await author.client.evaluate('window.deliverMergeDrop()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
 		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
-		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
+		expect(await author.client.evaluate(`(() => {
+			const button = [...document.querySelectorAll('.pdf-merge__row button')]
+				.find(candidate => candidate.getAttribute('aria-label') === 'Move down: merge-input-1.pdf');
+			if (!button) return false;
+			button.focus();
+			return document.activeElement === button;
+		})()`)).toBe(true);
+		await author.client.evaluate(`document.querySelector('.pdf-merge__row button[aria-label="Move down: merge-input-1.pdf"]').click()`);
 		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		const movedFocus = await author.client.evaluate(`(() => {
+			const active = document.activeElement;
+			return {
+				label: active.getAttribute('aria-label'),
+				rowName: active.closest('.pdf-merge__row')?.querySelector('strong')?.textContent,
+				insideDialog: document.querySelector('.pdf-merge').contains(active),
+				visibleKeyboardFocus: active.matches(':focus-visible') && getComputedStyle(active).boxShadow !== 'none',
+			};
+		})()`);
+		expect(movedFocus).toEqual({
+			label: 'Move up: merge-input-1.pdf',
+			rowName: 'merge-input-1.pdf',
+			insideDialog: true,
+			visibleKeyboardFocus: true,
+		});
+		await author.client.evaluate('document.querySelector(".pdf-merge__row:first-child button:nth-child(3)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
+		expect(await author.client.evaluate(`(() => {
+			const button = [...document.querySelectorAll('.pdf-merge__row button')]
+				.find(candidate => candidate.getAttribute('aria-label') === 'Move down: wide "draft".pdf');
+			if (!button) return false;
+			button.focus();
+			button.click();
+			button.blur();
+			return document.activeElement === document.body;
+		})()`)).toBe(true);
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "merge-input-1.pdf"');
+		const middleMoveFocus = await author.client.evaluate(`(() => {
+			const active = document.activeElement;
+			return {
+				label: active.getAttribute('aria-label'),
+				rowName: active.closest('.pdf-merge__row')?.querySelector('strong')?.textContent,
+				insideDialog: document.querySelector('.pdf-merge').contains(active),
+				visibleKeyboardFocus: active.matches(':focus-visible') && getComputedStyle(active).boxShadow !== 'none',
+			};
+		})()`);
+		expect(middleMoveFocus).toEqual({
+			label: 'Move down: wide "draft".pdf',
+			rowName: 'wide "draft".pdf',
+			insideDialog: true,
+			visibleKeyboardFocus: true,
+		});
+		expect(await author.client.evaluate(`(() => {
+			const button = document.querySelector('.pdf-merge__row:nth-child(2) button:first-child');
+			button.focus();
+			button.click();
+			return true;
+		})()`)).toBe(true);
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		expect(await author.client.evaluate('document.activeElement.getAttribute("aria-label")')).toBe('Move down: wide "draft".pdf');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');

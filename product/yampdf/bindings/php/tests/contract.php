@@ -626,5 +626,7 @@ foreach (glob($dir . '/*') ?: [] as $entry) {
 }
 rmdir($dir);
 
+require_once __DIR__ . '/signature-signing.php';
+
 echo $failures === 0 ? "ALL PASS\n" : "{$failures} FAILURES\n";
 exit($failures === 0 ? 0 : 1);
