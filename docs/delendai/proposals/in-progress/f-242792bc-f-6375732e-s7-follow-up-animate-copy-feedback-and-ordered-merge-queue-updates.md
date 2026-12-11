@@ -2,7 +2,7 @@
 id: f-242792bc
 title: "f-6375732e S7 follow-up: Animate copy feedback and ordered merge queue updates"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
