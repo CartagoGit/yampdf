@@ -38,3 +38,42 @@ fn rejects_contents_mismatch_and_nonzero_padding_or_truncated_der() {
         assert_eq!(error.code, "PDF_INVALID");
     }
 }
+
+#[test]
+#[ignore = "requires an independently generated pyHanko fixture and OpenSSL"]
+fn pyhanko_cms_verifies_the_extracted_revision_with_explicit_trust() {
+    use std::{fs, path::PathBuf, process::Command};
+
+    let fixture = PathBuf::from(std::env::var_os("YAMPDF_SIGNATURE_FIXTURE_DIR").expect("fixture directory"));
+    let pdf = fs::read(fixture.join("signed.pdf")).expect("read independent signature fixture");
+    let doc = lopdf::Document::load_mem(&pdf).expect("parse signed PDF");
+    let catalog = doc.catalog().unwrap();
+    let perms = catalog.get_deref(b"Perms", &doc).unwrap().as_dict().unwrap();
+    let signature = perms.get_deref(b"DocMDP", &doc).unwrap().as_dict().unwrap();
+    let positions = signature.get(b"ByteRange").unwrap().as_array().unwrap().iter()
+        .map(|value| value.as_i64().unwrap()).collect::<Vec<_>>();
+    let positions: [i64; 4] = positions.try_into().expect("four ByteRange integers");
+    let token = positions[1] as usize..positions[2] as usize;
+    assert!(std::str::from_utf8(&pdf[token.start - 10..token.start]).unwrap().starts_with("/Contents"));
+    let contents = signature.get(b"Contents").unwrap().as_str().unwrap();
+    let extracted = DetachedPdfSignature::from_token(&pdf, positions, token, contents).unwrap();
+    assert_eq!(extracted.signed_revision_len, pdf.len());
+
+    fs::write(fixture.join("envelope.der"), extracted.cms_der).unwrap();
+    let mut signed_data = extracted.signed_parts.concat();
+    fs::write(fixture.join("revision.bin"), &signed_data).unwrap();
+    let verify = |chain: &[&str]| {
+        Command::new("openssl").current_dir(&fixture)
+            .args(["cms", "-verify", "-binary", "-inform", "DER", "-in", "envelope.der",
+                "-content", "revision.bin", "-out", "/dev/null"])
+            .args(chain).output().expect("independent CMS verifier")
+    };
+    let trusted = ["-CAfile", "test-only-cert.pem", "-no-CApath", "-no-CAstore", "-purpose", "any"];
+    let verified = verify(&trusted);
+    assert!(verified.status.success(), "{}", String::from_utf8_lossy(&verified.stderr));
+    assert!(verify(&["-noverify"]).status.success(), "the detached signature is cryptographically valid");
+    assert!(!verify(&["-no-CAfile", "-no-CApath", "-no-CAstore"]).status.success(), "an absent trust anchor must fail");
+    signed_data[0] ^= 1;
+    fs::write(fixture.join("revision.bin"), signed_data).unwrap();
+    assert!(!verify(&["-noverify"]).status.success(), "a single altered signed byte must fail");
+}
