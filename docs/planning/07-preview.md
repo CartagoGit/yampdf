@@ -36,3 +36,17 @@ rendering without requiring a hard reload.
 
 ## Security and scope
 Editable files explicitly allowed within authorized roots, check paths and symlinks, atomic write and conflict; do not write unselected files. Arbitrary code execution only under explicit authorization: it may have the user's permissions, do not claim a universal sandbox. If a local UI server is used, bind loopback, origin/CSRF validation, bounded process groups, no remote access; stop on close. The loopback server is optional developer tooling, never a daemon required by YamPdf imports or calls. Tauri alternative only after checking distribution cost and security. Prioritize the inspector before a multi-language playground. If it does not add enough value, keep examples and an external PDF viewer.
+
+## Local merge and exact publication
+
+The PDF viewer accepts ordered local PDF files through its merge dialog.
+Reordering and duplicating inputs update the ordered list. A successful merge
+commits one PDF and its page metadata to the viewer session, while the
+document editor and its generated summaries keep their own state. The browser
+downloads the PDF from its acknowledged publication and reuses the same bytes
+for the visible result and export.
+
+The shared-corpus browser benchmark records request payload, stage timings,
+worker graph estimates and UI heartbeat gaps. It verifies the first canvas
+and compares the exported Blob with the exact bytes and SHA-256 served by the
+session. Run it with `bun test apps/preview/tests/merge-performance.spec.ts --bail`.

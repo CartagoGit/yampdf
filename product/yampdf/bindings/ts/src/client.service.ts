@@ -113,17 +113,41 @@ function isInspection(value: unknown): value is InspectResult {
 		&& boxesMm.every((size) => size && Number.isFinite(size.w) && Number.isFinite(size.h));
 }
 
+const MERGE_WORK_KEYS = [
+	'decodedDocuments', 'decodedBytes', 'sourcePages', 'sourceObjectIds', 'importedObjects',
+	'remappedReferences', 'cumulativeEstimatedParsedGraphBytes', 'estimatedOutputGraphBytes',
+	'estimatedPeakRetainedGraphBytes', 'outputBytes', 'requestBytes',
+] as const;
+
+export type MergeWork = Readonly<Record<(typeof MERGE_WORK_KEYS)[number], number>>;
+
+function isMergeWork(value: unknown): value is MergeWork {
+	if (!value || typeof value !== 'object') return false;
+	const candidate = value as Partial<MergeWork>;
+	return MERGE_WORK_KEYS.every((key) => Number.isSafeInteger(candidate[key]) && candidate[key]! >= 0);
+}
+
 /** Transport for a local caller that already holds base64 and needs final geometry. */
-export function mergeEncodedWithInspection(inputsBase64: readonly string[], opts?: ClientOptions): { pdf: Buffer; info: InspectResult } {
+export function mergeEncodedWithInspection(
+	inputsBase64: readonly string[],
+	opts?: ClientOptions & { readonly includeMergeMetrics?: boolean },
+): { pdf: Buffer; info: InspectResult; mergeMetrics?: MergeWork } {
+	const measure = opts?.includeMergeMetrics === true;
 	const [pdf, info] = callWorker(
-		[{ contractVersion: 0, operation: 'merge', inputsBase64, includeInspection: true }],
+		[{ contractVersion: 0, operation: 'merge', inputsBase64, includeInspection: true,
+			...(measure ? { includeMergeMetrics: true } : {}) }],
 		opts,
 		2,
 	);
 	if (!Buffer.isBuffer(pdf) || !isInspection(info)) {
 		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'merge', message: 'invalid PDF or inspection frame' });
 	}
-	return { pdf, info };
+	if (!measure) return { pdf, info };
+	const { mergeMetrics, ...inspection } = info as InspectResult & { mergeMetrics?: unknown };
+	if (!isMergeWork(mergeMetrics) || mergeMetrics.outputBytes !== pdf.byteLength || mergeMetrics.sourcePages !== info.pages) {
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'merge', message: 'invalid merge work metrics' });
+	}
+	return { pdf, info: inspection, mergeMetrics };
 }
 
 /** split emits one pdf frame per range; collect them all. */

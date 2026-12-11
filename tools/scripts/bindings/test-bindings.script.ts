@@ -113,5 +113,11 @@ if (which === 'php' || which === 'all') {
 		failed += runPhpInToolbox() !== 0 ? 1 : 0;
 	}
 }
+if (which === 'all' && failed === 0) {
+	console.log('\n=== cross-binding ordered merge parity (shared image corpus) ===');
+	failed += spawnSync('bun', [join(ROOT, 'tools/scripts/bindings/parity-cross-binding.script.ts')], {
+		cwd: ROOT, stdio: 'inherit', env: process.env,
+	}).status !== 0 ? 1 : 0;
+}
 console.log(failed === 0 ? '\nbindings: ALL PASS' : `\nbindings: ${failed} suite(s) FAILED`);
 process.exit(failed === 0 ? 0 : 1);

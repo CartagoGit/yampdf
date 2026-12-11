@@ -147,6 +147,8 @@ jobs:
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Worker parity gate (TS/Python/PHP via toolbox)
         run: bun run test:worker
+      - name: Shared mixed-corpus worker and SDK merge parity
+        run: bun tools/scripts/bindings/parity-cross-binding.script.ts
 
   # Preview surface change → its design/editor/reader/repeat suites.
   preview-suite:
