@@ -39,7 +39,7 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions."
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps."
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation."
-- shipped-in: `c6f8e9b58004`
+- shipped-in: `c4949061350d`
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/baseline.spec.ts @1cedf30
 - ledger: {"activeMs":84684,"agent":"gpt-6.2-sol","at":"2026-12-11T00:17:34.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1/record-v0-7-0","wallMs":84684}
 
