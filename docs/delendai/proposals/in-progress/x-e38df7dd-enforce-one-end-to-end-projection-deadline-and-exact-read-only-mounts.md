@@ -78,6 +78,7 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @a358ed3
 - criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @a358ed3
+- ledger: {"activeMs":31233,"agent":"gpt-6.2-sol","at":"2026-12-11T08:30:35.233Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e38df7dd-S2/enforce-exact-projection-mounts","wallMs":2111233}
 
 ### S3 — Carry the same projection deadline through HTTP publication
 - **Status**: pending
