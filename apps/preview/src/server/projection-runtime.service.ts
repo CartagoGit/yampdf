@@ -20,6 +20,9 @@ import {
 	ProjectionRuntimeError,
 	projectionError,
 	runProjectionContainer,
+	CONTAINER_PROJECTION_INPUT,
+	remainingProjectionTime,
+	startProjectionDeadline,
 	withProjectionRunDirectory,
 } from './projection-resource.service.ts';
 
@@ -34,7 +37,7 @@ const WORKER = existsSync(LOCAL_WORKER) ? LOCAL_WORKER : SHARED_WORKER;
 const LOCAL_ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const SHARED_ENGINE = join(TOP, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const ENGINE = existsSync(LOCAL_ENGINE) ? LOCAL_ENGINE : SHARED_ENGINE;
-const CONTAINER_INPUT = '/projection/input.json';
+
 
 export interface ServerProjectionRequest {
 	runtime: ProjectionServerRuntime;
@@ -75,11 +78,6 @@ function assertDecodedOutputBytes(bytes: Uint8Array): void {
 	if (!validation.ok) throw projectionError('RUNTIME_OUTPUT_LIMIT', validation.message);
 }
 
-export function containerMountedPath(path: string): string | null {
-	if (path.startsWith(`${ROOT}/`)) return `/work/${path.slice(ROOT.length + 1)}`;
-	if (TOP !== ROOT && path.startsWith(`${TOP}/`)) return path;
-	return null;
-}
 
 function writeRunFile(path: string, content: string): void {
 	writeFileSync(path, content, { mode: 0o600 });
@@ -95,7 +93,7 @@ async function runProjectionRuntime(
 	runtime: ProjectionServerRuntime,
 	runDirectory: string,
 	scriptPath: string,
-	options: ServerProjectionOptions,
+	options: ServerProjectionOptions & { readonly deadline: ReturnType<typeof startProjectionDeadline> },
 ): Promise<{ stdout: string; stderr: string }> {
 	return await runProjectionContainer({
 		runtime,
@@ -135,7 +133,7 @@ function assertNeutralJob(value: unknown, documentCount: number): RenderBatchJob
 
 function nodeScript(): string {
 	return `const fs = require('node:fs');
-const request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_INPUT)}, 'utf8'));
+const request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'utf8'));
 const project = new Function('item', 'index', 'asset', 'base', request.code);
 const asset = (reference) => request.assets?.[reference] ?? reference;
 const freezeDeep = (value) => {
@@ -157,7 +155,7 @@ process.stdout.write(JSON.stringify({ job }));
 
 function pythonScript(): string {
 	return `import json
-with open(${JSON.stringify(CONTAINER_INPUT)}, 'r', encoding='utf-8') as handle:
+with open(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'r', encoding='utf-8') as handle:
     request = json.load(handle)
 namespace = {}
 body = request['code'].splitlines() or ['return None']
@@ -229,7 +227,7 @@ final class YamPdfFrozenProjectionArray implements ArrayAccess, Countable, Itera
     public function getIterator(): Traversable { yield from $this->values; }
     public function jsonSerialize(): array { return $this->values; }
 }
-$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
+$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
 $assets = is_array($request['assets'] ?? null) ? $request['assets'] : [];
 $asset = static fn (string $reference): string => $assets[$reference] ?? $reference;
 $project = eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
@@ -261,6 +259,7 @@ export async function executeServerProjection(
 	options: ServerProjectionOptions = {},
 ): Promise<ServerProjectionResult> {
 	try {
+		const deadline = startProjectionDeadline(options.timeoutMs);
 		assertRequest(request);
 		const selectedPolicy = request.baseDocument.imageOptimization === undefined
 			? undefined
@@ -273,16 +272,18 @@ export async function executeServerProjection(
 		};
 		const serializedInput = JSON.stringify(runtimeRequest);
 		assertInputBytes(serializedInput);
+		remainingProjectionTime(deadline, 'source and data preparation');
 		return await withProjectionRunDirectory(ROOT, async (runDirectory) => {
 			const inputPath = join(runDirectory, 'input.json');
 			const scriptPath = projectionScriptPath(request.runtime, runDirectory);
 			writeRunFile(inputPath, serializedInput);
 			writeRunFile(scriptPath, scriptForRuntime(request.runtime));
-			const { stdout } = await runProjectionRuntime(request.runtime, runDirectory, scriptPath, options);
+			const { stdout } = await runProjectionRuntime(request.runtime, runDirectory, scriptPath, { ...options, deadline });
 			const encoded = Buffer.from(stdout, 'utf8');
 			assertDecodedOutputBytes(encoded);
 			const parsed = JSON.parse(stdout) as { job?: unknown };
 			const job = applyProjectionImageOptimization(assertNeutralJob(parsed.job, request.data.length), selectedPolicy);
+			remainingProjectionTime(deadline, 'projection normalization');
 			const pdf = nativeExecute(job);
 			assertDecodedOutputBytes(pdf);
 			return { runtime: request.runtime, job, pdfBase64: pdf.toString('base64') };
@@ -295,11 +296,11 @@ export async function executeServerProjection(
 
 function validationScript(runtime: ServerProjectionRequest['runtime']): string {
 	if (runtime === 'server-ts' || runtime === 'server-js') {
-		return `const fs = require('node:fs');\nconst request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_INPUT)}, 'utf8'));\nnew Function('item', 'index', 'asset', 'base', request.code);\nprocess.stdout.write('ok');\n`;
+		return `const fs = require('node:fs');\nconst request = JSON.parse(fs.readFileSync(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'utf8'));\nnew Function('item', 'index', 'asset', 'base', request.code);\nprocess.stdout.write('ok');\n`;
 	}
 	if (runtime === 'server-python') {
 		return `import json
-with open(${JSON.stringify(CONTAINER_INPUT)}, 'r', encoding='utf-8') as handle:
+with open(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}, 'r', encoding='utf-8') as handle:
     request = json.load(handle)
 body = request['code'].splitlines() or ['return None']
 source = 'def project(item, index, asset, base):\\n' + '\\n'.join('    ' + line for line in body)
@@ -309,7 +310,7 @@ print('ok')
 	}
 	return `<?php
 declare(strict_types=1);
-$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
+$request = json_decode(file_get_contents(${JSON.stringify(CONTAINER_PROJECTION_INPUT)}), true, 512, JSON_THROW_ON_ERROR);
 eval('return static function ($item, $index, $asset, $base) {' . $request['code'] . '};');
 echo 'ok';
 `;
@@ -320,6 +321,7 @@ export async function validateServerProjectionSource(
 	source: string,
 	options: ServerProjectionOptions = {},
 ): Promise<void> {
+	const deadline = startProjectionDeadline(options.timeoutMs);
 	const codeValidation = validateProjectionCode(source);
 	if (!codeValidation.ok) throw projectionError(codeValidation.code, codeValidation.message);
 	const serializedInput = JSON.stringify({ code: source });
@@ -330,7 +332,7 @@ export async function validateServerProjectionSource(
 			const scriptPath = projectionScriptPath(runtime, runDirectory);
 			writeRunFile(inputPath, serializedInput);
 			writeRunFile(scriptPath, validationScript(runtime));
-			await runProjectionRuntime(runtime, runDirectory, scriptPath, options);
+			await runProjectionRuntime(runtime, runDirectory, scriptPath, { ...options, deadline });
 		});
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) {

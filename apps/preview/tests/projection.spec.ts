@@ -24,7 +24,6 @@ import {
 	withProjectionRunDirectory,
 } from '../src/server/projection-resource.service.ts';
 import {
-	containerMountedPath,
 	executeServerProjection,
 	validateServerProjectionSource,
 	type ServerProjectionRequest,
@@ -73,12 +72,6 @@ beforeAll(async () => { projectionServer = await createPreviewServer({ port: 0 }
 afterAll(() => projectionServer?.stop());
 
 describe('projection adapter', () => {
-	test('maps repository paths into the Docker projection mount and refuses paths outside it', () => {
-		const root = join(import.meta.dir, '../../..');
-		const localEngine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-		expect(containerMountedPath(localEngine)).toBe('/work/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
-		expect(containerMountedPath('/tmp/unmounted-chrome-headless-shell')).toBeNull();
-	});
 
 	test('rejects a symlinked TMPDIR that resolves inside the repository', async () => {
 		const root = join(import.meta.dir, '../../..');
@@ -126,19 +119,25 @@ describe('projection adapter', () => {
 		}
 	});
 
-	test('plans every server runtime through one bounded toolbox container with a private run mount', async () => {
+	test('plans every server runtime with exact read-only files and one writable scratch mount', async () => {
 		const root = join(import.meta.dir, '../../..');
 		await withProjectionRunDirectory(root, async (runDirectory) => {
 			expect(runDirectory.startsWith(`${root}/`)).toBe(false);
 			expect(statSync(runDirectory).mode & 0o777).toBe(PROJECTION_BOUNDARY_POLICY.filesystem.runDirectoryMode);
+			const inputFile = join(runDirectory, 'input.json');
+			const workerPath = join(productPaths(root).core, 'target/release/yampdf-worker');
+			const enginePath = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+			writeFileSync(inputFile, '{}');
 			for (const runtime of PROJECTION_SERVER_RUNTIMES) {
-				const plan = buildProjectionContainerPlan({
+				const scriptPath = join(runDirectory, runtime === 'server-php' ? 'projection.php' : runtime === 'server-python' ? 'projection.py' : 'projection.js');
+				writeFileSync(scriptPath, 'canonical source fixture');
+				const input = {
 					runtime,
 					repositoryPath: root,
-					workerPath: join(productPaths(root).core, 'target/release/yampdf-worker'),
-					enginePath: join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell'),
+					workerPath,
+					enginePath,
 					runDirectory,
-					scriptPath: join(runDirectory, runtime === 'server-php' ? 'projection.php' : runtime === 'server-python' ? 'projection.py' : 'projection.js'),
+					scriptPath,
 					containerName: `projection-plan-${runtime}`,
 					environment: {
 						YAMPDF_WORKER: '/untranslated/worker',
@@ -153,7 +152,8 @@ describe('projection adapter', () => {
 					},
 					uid: 1000,
 					gid: 1000,
-				});
+				};
+				const plan = buildProjectionContainerPlan(input);
 				const args = plan.args.join('\n');
 				const mounts = plan.args.filter((arg) => arg.startsWith('type=bind,'));
 				expect(plan.command).toBe('/usr/bin/docker');
@@ -165,11 +165,14 @@ describe('projection adapter', () => {
 				expect(args).toContain(`--memory-swap\n${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
 				expect(args).toContain(`--pids-limit\n${PROJECTION_BOUNDARY_POLICY.limits.processCount}`);
 				expect(args).toContain(`size=${PROJECTION_BOUNDARY_POLICY.limits.memoryBytes}`);
-				expect(mounts.filter((mount) => !mount.includes('readonly'))).toHaveLength(1);
-				expect(mounts.find((mount) => mount.includes('target=/projection'))).not.toContain('readonly');
-				expect(mounts.find((mount) => mount.includes('target=/work'))).toContain('readonly');
-				expect(mounts.find((mount) => mount.includes('target=/runtime/yampdf-worker'))).toContain('readonly');
-				expect(mounts.find((mount) => mount.includes('target=/runtime/chrome-headless-shell'))).toContain('readonly');
+				expect(mounts).toEqual([
+					`type=bind,source=${realpathSync(workerPath)},target=/runtime/yampdf-worker,readonly`,
+					`type=bind,source=${realpathSync(enginePath)},target=/runtime/chrome-headless-shell,readonly`,
+					`type=bind,source=${scriptPath},target=/projection/source,readonly`,
+					`type=bind,source=${inputFile},target=/projection/data,readonly`,
+					`type=bind,source=${join(runDirectory, 'scratch')},target=/projection/scratch`,
+				]);
+				expect(() => buildProjectionContainerPlan({ ...input, scriptPath: join(root, 'README.md') })).toThrow();
 				expect(Object.keys(plan.environment)).toEqual([...PROJECTION_ENVIRONMENT_ALLOWLIST]);
 				expect(JSON.stringify(plan.environment)).not.toContain('synthetic-secret');
 				expect(plan.environment.LANG).toBe('en_US.UTF-8');
@@ -513,7 +516,7 @@ describe('projection adapter', () => {
 			data: [{}],
 			assets: {},
 			baseDocument,
-		}, { timeoutMs: 250 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
+		}, { timeoutMs: 1_000 })).rejects.toMatchObject({ diagnostic: { code: 'RUNTIME_TIMEOUT' } });
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	});

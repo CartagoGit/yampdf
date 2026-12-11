@@ -211,7 +211,7 @@ export type ProjectionMountPlanResult =
 	| { readonly ok: true; readonly plan: ProjectionMountPlan }
 	| ProjectionPolicyFailure;
 
-const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
+export const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
 	containerPath: string;
 	access: 'read-only' | 'read-write';
 	kind: 'file' | 'directory';
