@@ -8,6 +8,8 @@ track: core
 date: 2026-12-10
 delendai-version: 0.4.19
 createdAt: 2026-12-10T23:20:03.875Z
+shipped-in:
+  - "173ef6f589cd7094402127c9b76bfdf2b2403526"
 ---
 
 # f-db94e34a — Merge 150,000 or more PDFs with bounded file-backed resources
@@ -30,7 +32,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - global_gate: none
 
 ### S1 — Keep a repeatable native baseline and independent validator
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Generate reproducible synthetic PDFs with varied page geometry and representative images; pin corpus seed/inputs and measure order, count, input/output bytes, wall time and peak RSS. Use qpdf as an independent reader in the existing toolbox; retain output measurements with environment and profile. Gate presubmit on small deterministic counts, opt into 160,000 documents for release evidence.
@@ -39,6 +41,11 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
 - ledger: {"activeMs":411851,"agent":"gpt-6.2-sol","at":"2026-12-11T00:21:21.851Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-db94e34a-S1/bulk-merge-benchmark","wallMs":2569851}
 - shipped-in: `6b93c9adb1f4`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 173ef6f589cd, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 2/2: (1) Personally ran in review worktree: 1 passed, 2 opt-in benchmarks ignored. The test verifies reproducible small-corpus ordering and image samples. (2) Did not rerun the expensive 160k profiles. Existing exact delivery record in docs/quality.md documents the deterministic 160k corpus measurements, resource cou… — S1 source merge 6b93c9adb1f4 is in the reviewed ancestry; S1 and S2 shipped content is present by exact mapped delivery 173ef6f589cd7094402127c9b76bfdf2b2403526. Full certification exit 0 is recorded by the exact four-slice revalidation on 16bf586777733a43946376779ba03cf88a22a768.
+- review-attribution: gpt-6.2-sol from commit 173ef6f589cd names refs/heads/wip/implement/gpt-6.2-sol/f-db94e34a-S2/bounded-file-backed-merge (173ef6f589cd7094402127c9b76bfdf2b2403526), opened by gpt-6-luna
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
 - **Status**: pending
