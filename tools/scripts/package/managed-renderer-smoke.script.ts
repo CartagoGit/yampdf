@@ -1,0 +1,56 @@
+#!/usr/bin/env bun
+import assert from 'node:assert/strict';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join, resolve } from 'node:path';
+import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
+import { managedChromeTarget, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
+import { orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
+import { nativeEngineStatus } from '../rust/native.helper.ts';
+
+const [receiptPath, ...extraArgs] = process.argv.slice(2);
+assert.ok(receiptPath && extraArgs.length === 0, 'Pass the local npm install smoke receipt.');
+const receipt = JSON.parse(readFileSync(receiptPath, 'utf8')) as Record<string, unknown>;
+const target = nativeTargetForCurrentRuntime();
+const pin = managedChromeTarget(target?.id);
+assert.ok(target && pin && process.platform === 'linux', 'The smoke requires a managed Linux GNU target.');
+assert.equal(receipt.result, 'passed');
+assert.equal(receipt.platform, target.id);
+
+const root = resolve(import.meta.dir, '../../..');
+const worker = join(productPaths(root).core, 'target', 'release', target.binaryFilename);
+const workerSha256 = createHash('sha256').update(readFileSync(worker)).digest('hex');
+assert.equal(receipt.workerBinarySha256, workerSha256, 'The renderer uses the same worker as the local npm installation.');
+
+// Exercise the managed engine through its own verification path.
+delete process.env.YAMPDF_ENGINE;
+delete process.env.YAMPDF_CHROME;
+process.env.YAMPDF_WORKER = worker;
+const engine = nativeEngineStatus();
+assert.equal(engine.state, 'verified');
+assert.equal(engine.version, chromeToolchain.version);
+assert.ok(engine.path?.endsWith(join(pin.archiveRoot, pin.executable)));
+
+const scope = `managed-renderer-${process.pid}-${randomUUID()}`;
+process.env.YAMPDF_TEST_ENGINE_SCOPE = scope;
+const scratch = mkdtempSync(join(tmpdir(), 'yampdf-managed-renderer-'));
+let dimensions: { readonly w: number; readonly h: number };
+try {
+	const pdf = join(scratch, 'result.pdf');
+	writeFileSync(pdf, renderJob({ contractVersion: 0, operation: 'render', enginePolicy: 'offline',
+		html: '<main>Managed engine smoke</main>', size: ['120mm', '60mm'] }));
+	const geometry = inspect(pdf);
+	assert.equal(geometry.pages, 1);
+	assert.equal(geometry.encrypted, false);
+	const page = geometry.boxesMm[0];
+	assert.ok(page && Math.abs(page.w - 120) < 0.5 && Math.abs(page.h - 60) < 0.5, 'The rendered page has the requested physical dimensions.');
+	dimensions = page;
+} finally {
+	rmSync(scratch, { recursive: true, force: true });
+}
+assert.deepEqual(orphanEnginePidsForScope(scope), []);
+console.log(JSON.stringify({ revision: process.env.GITHUB_SHA ?? null, target: target.id, engineVersion: engine.version,
+	workerSha256, pageMm: dimensions, ownedOrphans: 0 }, null, 2));
