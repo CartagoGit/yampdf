@@ -1,8 +1,9 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
 import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -33,13 +34,6 @@ class CdpClient {
 		});
 	}
 
-	async ready(): Promise<void> {
-		if (this.socket.readyState === WebSocket.OPEN) return;
-		await new Promise<void>((resolve, reject) => {
-			this.socket.addEventListener('open', () => resolve(), { once: true });
-			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
-		});
-	}
 
 	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
 		const id = this.nextId++;
@@ -66,15 +60,14 @@ class CdpClient {
 
 interface BrowserHarness {
 	client: CdpClient;
-	process: ReturnType<typeof Bun.spawn>;
-	profile: string;
 	close(): Promise<void>;
 }
 
-async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, verify?: () => void): Promise<T> {
 	const deadline = Date.now() + timeout;
 	let lastError: unknown;
 	while (Date.now() < deadline) {
+		verify?.();
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -98,42 +91,52 @@ async function evaluateEventually(client: CdpClient, expression: string, timeout
 	}
 }
 
-async function openBrowser(url: string, width: number, height: number): Promise<BrowserHarness> {
+async function openBrowser(
+	url: string,
+	width: number,
+	height: number,
+	{ expectedPageUrl = url, startupTimeoutMs = 20_000 } = {},
+): Promise<BrowserHarness> {
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
 	OWN_BROWSER_PROFILES.add(profile);
-	const debugPort = 42000 + Math.floor(Math.random() * 1000);
-	const process = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
-		`--window-size=${width},${height}`,
-		`--user-data-dir=${profile}`,
-		url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	const target = await waitFor(async () => {
+	const startupLog = join(profile, 'headless-shell.stderr');
+	let chrome: ReturnType<typeof Bun.spawn> | undefined;
+	let client: CdpClient | undefined;
+	async function close(): Promise<void> {
+		client?.close();
+		chrome?.kill();
+		await chrome?.exited.catch(() => undefined);
+		rmSync(profile, { recursive: true, force: true });
+	}
+	try {
+		const stderr = openSync(startupLog, 'w');
 		try {
-			const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-			const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
-			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
-		} catch {
-			return null;
+			chrome = Bun.spawn([
+				ENGINE,
+				'--headless',
+				'--no-sandbox',
+				'--disable-dev-shm-usage',
+				'--remote-debugging-port=0',
+				`--window-size=${width},${height}`,
+				`--user-data-dir=${profile}`,
+				url,
+			], { stdout: 'ignore', stderr });
+		} finally {
+			closeSync(stderr);
 		}
-	}, 20_000);
-	const client = new CdpClient(new WebSocket(target));
-	await client.ready();
-	return {
-		client,
-		process,
-		profile,
-		async close() {
-			client.close();
-			process.kill();
-			await process.exited.catch(() => undefined);
-			rmSync(profile, { recursive: true, force: true });
-		},
-	};
+		const running = () => {
+			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
+		};
+		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(expectedPageUrl)), startupTimeoutMs, running);
+		const session = new CdpClient(new WebSocket(target));
+		client = session;
+		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
+		return { client: session, close };
+	} catch (error) {
+		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		await close();
+		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
+	}
 }
 
 const SEMANTIC_PUBLICATION_HELPERS = `
@@ -598,6 +601,27 @@ function ownedBrowserProcesses(processList: string, profiles: ReadonlySet<string
 		(profile) => `${line} `.includes(` --user-data-dir=${profile} `),
 	));
 }
+
+test('browser target timeout reaps Chrome and removes its profile', async () => {
+	const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('browser target') });
+	const previous = new Set(OWN_BROWSER_PROFILES);
+	let opened: BrowserHarness | undefined;
+	try {
+		const launch = openBrowser(server.url.href, 1440, 900, {
+			expectedPageUrl: new URL('/missing-target', server.url).href,
+			startupTimeoutMs: 1_000,
+		}).then((browser) => { opened = browser; });
+		await expect(launch).rejects.toThrow(/Browser condition timed out/);
+		const spawned = [...OWN_BROWSER_PROFILES].filter((profile) => !previous.has(profile));
+		expect(spawned).toHaveLength(1);
+		expect(existsSync(spawned[0]!)).toBe(false);
+		const processes = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(spawned))).toEqual([]);
+	} finally {
+		await opened?.close();
+		await server.stop(true);
+	}
+});
 
 test('browser leak checks isolate each suite by its exact profile argument', () => {
 	const own = '456 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser';

@@ -17,6 +17,7 @@ import {
 	boundPdfRasterScales,
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -105,7 +106,6 @@ async function openPerformanceBrowser(
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
 	const profile = mkdtempSync(join(root, '.cache/yampdf/performance-browser-'));
-	const portFile = join(profile, 'DevToolsActivePort');
 	const startupLog = join(profile, 'headless-shell.stderr');
 	let chrome: ReturnType<typeof Bun.spawn> | undefined;
 	let client: PerformanceCdp | undefined;
@@ -128,15 +128,7 @@ async function openPerformanceBrowser(
 		const stillRunning = () => {
 			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
 		};
-		const target = await waitFor(async () => {
-			if (!existsSync(portFile)) return null;
-			const port = Number(readFileSync(portFile, 'utf8').split('\n', 1)[0]);
-			if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
-			const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1_000) });
-			if (!response.ok) return null;
-			const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
-			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
-		}, 30_000, stillRunning);
+		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(url)), 30_000, stillRunning);
 		const session = new PerformanceCdp(new WebSocket(target));
 		client = session;
 		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, stillRunning);

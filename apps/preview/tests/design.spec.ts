@@ -11,6 +11,7 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -347,19 +348,12 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		`--user-data-dir=${browserProfile}`,
 		browserServer.url,
 	], { stdout: 'ignore', stderr: 'ignore' });
-	const portFile = join(browserProfile, 'DevToolsActivePort');
+	const profile = browserProfile;
+	const url = browserServer.url;
 	const loadedTarget = await waitFor(async () => {
 		if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
-		if (!existsSync(portFile)) return null;
-		const port = Number(readFileSync(portFile, 'utf8').split('\n', 1)[0]);
-		if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
-		const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) });
-		if (!response.ok) return null;
-		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
-		return targets.find((candidate) => candidate.type === 'page'
-			&& candidate.url.startsWith(browserServer!.url)
-			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
-	}, 30000);
+		return findDevToolsPage(profile, (page) => page.url.startsWith(url) && page.title.includes('YamPdf'));
+	}, 30_000);
 	browserDebuggerUrl = loadedTarget;
 	const navigator = new CdpClient(loadedTarget);
 	browser = navigator;
