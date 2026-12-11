@@ -620,7 +620,7 @@ async function focusViewerPage(browser: PerformanceBrowser, page: number): Promi
 async function measurePdfImageFidelity(
 	url: string,
 	sources: readonly string[],
-): Promise<{ page: number; width: number; height: number; psnr: number }[]> {
+): Promise<{ page: number; width: number; height: number; sourceWidth: number; sourceHeight: number; psnr: number }[]> {
 	const browser = await openPerformanceBrowser(url);
 	try {
 		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
@@ -662,6 +662,8 @@ async function measurePdfImageFidelity(
 					page: index + 1,
 					width: rendered.width,
 					height: rendered.height,
+					sourceWidth: source.naturalWidth,
+					sourceHeight: source.naturalHeight,
 					psnr: meanSquaredError === 0 ? 1000 : 10 * Math.log10(255 * 255 / meanSquaredError),
 				});
 			}
@@ -676,7 +678,7 @@ async function measurePdfImageFidelity(
 			if (state?.state === 'error') throw new Error(state.message ?? 'PDF fidelity scenario failed');
 			return state?.state === 'done' ? state.output ?? null : null;
 		}, 40_000);
-		return JSON.parse(serialized) as { page: number; width: number; height: number; psnr: number }[];
+		return JSON.parse(serialized) as { page: number; width: number; height: number; sourceWidth: number; sourceHeight: number; psnr: number }[];
 	} finally {
 		await browser.close();
 	}
@@ -843,7 +845,7 @@ test('draft queue rejects excess work and frees cancelled requests', async () =>
 }, 60_000);
 
 describe('2000-page preview performance truth', () => {
-	test('the report template policy preserves fidelity below twenty-five percent of its measured baseline', async () => {
+	test('the report template policy preserves fidelity within its PDF byte budget', async () => {
 		server = await createPreviewServer({ port: 0 });
 		const archive = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'));
 		const template = archive.find((candidate) => candidate.id === 'report');
@@ -851,7 +853,13 @@ describe('2000-page preview performance truth', () => {
 			throw new Error('The report template must declare its image optimization policy');
 		}
 		const imageOptimization = template.imageOptimization;
+		expect(imageOptimization).toEqual({ mode: 'lossy', qualityPercent: 98 });
 		const assets = await parseMediaArchive(template.mediaArchive ?? '');
+		expect(assets.map(({ name, mimeType, size }) => [name, mimeType, size])).toEqual([
+			['report-view-01.webp', 'image/webp', 15_988],
+			['report-view-02.webp', 'image/webp', 21_120],
+			['report-view-03.webp', 'image/webp', 14_204],
+		]);
 		const job = {
 			contractVersion: 0,
 			operation: 'render',
@@ -902,11 +910,27 @@ describe('2000-page preview performance truth', () => {
 		expect((await fidelityResponse.arrayBuffer()).byteLength).toBeGreaterThan(2_000);
 		const samples = await measurePdfImageFidelity(server.url, assets.map((asset) => asset.dataUrl));
 		expect(samples).toHaveLength(assets.length);
+		expect(samples.map(({ sourceWidth, sourceHeight }) => [sourceWidth, sourceHeight]))
+			.toEqual(assets.map(() => [720, 480]));
+		expect(samples.map(({ width, height }) => [width, height]))
+			.toEqual(assets.map(() => [960, 640]));
 		for (const sample of samples) {
-			expect(sample.width).toBeGreaterThan(200);
-			expect(sample.height).toBeGreaterThan(100);
 			expect(sample.psnr).toBeGreaterThanOrEqual(MIN_VIEWER_IMAGE_PSNR);
 		}
+		console.info(`preview-image-report ${JSON.stringify({
+			policy: imageOptimization,
+			originalPdfBytes: original.byteLength,
+			optimizedPdfBytes: optimized.byteLength,
+			budgetBytes: REPORT_MAX_BYTE_LENGTH,
+			pages: session.info?.pages,
+			pageBoxesMm: session.info?.boxesMm,
+			sources: assets.map((asset, index) => ({
+				name: asset.name,
+				mimeType: asset.mimeType,
+				encodedBytes: asset.size,
+				canvas: samples[index],
+			})),
+		})}`);
 	}, 200_000);
 
 	test('a sparse repeated image is interned once and grows by page dictionaries only', async () => {
