@@ -37,18 +37,15 @@ Candidate qpdf (Apache-2.0 C++ library) for structural operations. Compare with 
 - Do not scale labels by default. Compose rejects pieces that do not fit; rotation and scaling are explicit options. Mixed pages preserve source boxes when concatenating.
 - Per-process concurrency limit and tests for simultaneous requests; do not create one browser per label. Do not promise zero memory or end-to-end streaming until measured.
 
-## Proposed repository layout
+## Repository layout
+
 ```text
-crates/{core,protocol,renderer,pdf,styles,runtime,ffi,worker}/
-bindings/{js,php,python}/
-include/yampdf.h
-schemas/
-fixtures/{contracts,visual,pdf,security}/
-tests/{integration,performance,packaging}/
-examples/{typescript,php,python}/
-preview/                     # later phase
-scripts/{build,release,ci}/
-.github/workflows/
-docs/{adr,...}/
+product/yampdf/core/          # Rust crate, C header and neutral contract
+product/yampdf/bindings/      # TS, Python and PHP adapters
+apps/preview/                 # Local preview application
+libs/                         # Shared libraries
+fixtures/                     # Test inputs shared across consumers
+tools/scripts/                # Build, package, release and validation commands
+.github/workflows/            # CI and release gates
 ```
 Avoid creating empty crates from anticipatory design: start with modules and extract when real boundaries exist. Cargo workspace once several crates exist. Do not duplicate functional logic in bindings.

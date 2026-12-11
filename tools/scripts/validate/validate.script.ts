@@ -17,10 +17,18 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
 import { checkCompatibility } from '../release/engine/compatibility.service.ts';
 import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const product = productPaths(root);
+const coreRel = relative(root, product.core).replaceAll('\\', '/');
+const bindingRel = {
+	ts: relative(root, product.bindings.ts).replaceAll('\\', '/'),
+	python: relative(root, product.bindings.python).replaceAll('\\', '/'),
+	php: relative(root, product.bindings.php).replaceAll('\\', '/'),
+};
 const only = process.argv.find((a) => a.startsWith('--only='))?.slice(7);
 const failures: string[] = [];
 const ok = (label: string) => console.log(`  ok  ${label}`);
@@ -245,15 +253,15 @@ function checkToolsConvention(): void {
 	// The core is Rust: core/ holds the crate (Cargo.toml, src/, tests/,
 	// include/) plus the contract schema. A .ts implementation file under
 	// core/src or core root fails the gate — there is no second core.
-	if (!existsSync(join(root, 'core/Cargo.toml'))) fail('core/', 'the Rust crate manifest core/Cargo.toml is missing');
-	for (const p of walkFiles(join(root, 'core'))) {
+	if (!existsSync(join(product.core, 'Cargo.toml'))) fail(coreRel, `the Rust crate manifest ${coreRel}/Cargo.toml is missing`);
+	for (const p of walkFiles(product.core)) {
 		const rel = p.slice(root.length + 1);
-		if (/\.ts$/u.test(p) && !rel.startsWith('core/contract/')) fail(rel, 'TypeScript implementation under core/ — the core is Rust only');
+		if (/\.ts$/u.test(p) && !rel.startsWith(`${coreRel}/contract/`)) fail(rel, 'TypeScript implementation under the Rust core — the core is Rust only');
 	}
-	ok('core/ is the Rust crate (no TS implementation)');
+	ok(`${coreRel}/ is the Rust crate (no TS implementation)`);
 	// Product sources: same rule (owner naming). Rust/PHP/Python bindings keep
 	// their language formats per §3.1; the TS surface bindings/ts/src is audited.
-	for (const productDir of [join('bindings', 'ts', 'src')]) {
+	for (const productDir of [join(bindingRel.ts, 'src')]) {
 		for (const p of walkFiles(join(root, productDir))) {
 			const rel = p.slice(root.length + 1);
 			const base = rel.split('/').pop()!;
@@ -278,9 +286,9 @@ function checkCrossLanguagePaths(): void {
 	// it (core/target/release/yampdf-worker); a bun/TS worker path fails this
 	// gate — adapters never carry a second implementation.
 	const bindings = [
-		'bindings/ts/src/client.service.ts',
-		'bindings/python/src/yampdf/client.py',
-		'bindings/php/src/Client.php',
+		join(bindingRel.ts, 'src/client.service.ts'),
+		join(bindingRel.python, 'src/yampdf/client.py'),
+		join(bindingRel.php, 'src/Client.php'),
 	];
 	for (const file of bindings) {
 		const p = join(root, file);
@@ -305,7 +313,7 @@ function checkDependabot(): void {
 	if (!existsSync(p)) { fail('.github/dependabot.yml', 'missing — dependency updates are not automated'); return; }
 	const text = readFileSync(p, 'utf8');
 	if (!/^version: 2$/mu.test(text)) fail('.github/dependabot.yml', 'must declare version: 2');
-	for (const [eco, dir] of [['cargo', '/core'], ['npm', '/'], ['pip', '/bindings/python'], ['composer', '/bindings/php'], ['github-actions', '/']] as const) {
+	for (const [eco, dir] of [['cargo', `/${coreRel}`], ['npm', '/'], ['pip', `/${bindingRel.python}`], ['composer', `/${bindingRel.php}`], ['github-actions', '/']] as const) {
 		// Find the ecosystem entry, then require its directory line nearby.
 		const i = text.indexOf(`package-ecosystem: "${eco}"`);
 		if (i < 0) { fail('.github/dependabot.yml', `missing ${eco} ecosystem`); continue; }
@@ -320,8 +328,8 @@ function checkRustNaming(): void {
 	// identifiers cannot contain points (compiler constraint), so every Rust
 	// source is {name}_{type}.rs; lib.rs / main.rs / mod.rs are the resolver
 	// barrels (same role as index.ts). Domain folders group responsibilities.
-	const crateDir = join(root, 'core', 'src');
-	if (!existsSync(crateDir)) { fail('core/src', 'Rust crate sources missing'); return; }
+	const crateDir = join(product.core, 'src');
+	if (!existsSync(crateDir)) { fail(`${coreRel}/src`, 'Rust crate sources missing'); return; }
 	const allowed = /^(lib|main|mod)\.rs$/u;
 	const typed = /^[a-z0-9]+(_[a-z0-9]+)*_[a-z]+\.rs$/u;
 	let n = 0;
@@ -350,7 +358,7 @@ function checkNoBytecode(): void {
 	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
 	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
 	// finding); the gate now walks every product file, not a fixed set.
-	const productDirs = ['bindings', 'core', 'apps', 'tools'];
+	const productDirs = [relative(root, join(product.bindings.ts, '..')).replaceAll('\\', '/'), coreRel, 'apps', 'tools'];
 	const productFiles = ['README.md', 'docs/packaging.md', 'docs/engine-management.md', 'docs/quality.md'];
 	const offenders: string[] = [];
 	const self = join(root, 'tools/scripts/validate/validate.script.ts');
@@ -394,7 +402,7 @@ function checkBuildOutputExclusions(): void {
 		};
 		for (const section of ['files.watcherExclude', 'search.exclude'] as const) {
 			const excluded = settings[section] ?? {};
-			for (const path of ['core/target/**', 'dist/**']) {
+			for (const path of ['core/target/**', `${coreRel}/target/**`, 'dist/**']) {
 				if (excluded[path] !== true) fail('build output exclusions', `.vscode/settings.json ${section} is missing ${path}`);
 			}
 		}
@@ -481,7 +489,7 @@ function checkWorkflows(): void {
 		if (/\t/u.test(text)) fail(n, 'YAML must not contain tabs');
 	}
 	const prWorkflow = readFileSync(join(wfDir, 'pr.yml'), 'utf8');
-	if (!prWorkflow.includes('cargo check --locked --all-targets --manifest-path core/Cargo.toml')) {
+	if (!prWorkflow.includes(`cargo check --locked --all-targets --manifest-path ${coreRel}/Cargo.toml`)) {
 		fail('.github/workflows/pr.yml', 'core-suite missing all-target Rust compilation');
 	}
 	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs and all-target Rust compilation`);
@@ -555,9 +563,9 @@ function checkPreviewGuardedRoutes(): void {
  * one that dropped it.
  */
 function checkNetworkOption(): void {
-	const schemaPath = join(root, 'core/contract/job.schema.json');
-	const contractPath = join(root, 'core/src/contract/job_contract.rs');
-	const rendererPath = join(root, 'core/src/render/render_service.rs');
+	const schemaPath = join(product.core, 'contract/job.schema.json');
+	const contractPath = join(product.core, 'src/contract/job_contract.rs');
+	const rendererPath = join(product.core, 'src/render/render_service.rs');
 	for (const p of [schemaPath, contractPath, rendererPath]) {
 		if (!existsSync(p)) { fail('network option', `missing ${p.slice(root.length + 1)}`); return; }
 	}

@@ -31,28 +31,28 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 
 ### S1 — Keep a repeatable native baseline and independent validator
 - **Status**: pending
-- **Files**: `new:core/tests/bulk_merge_benchmark_spec.rs`, `docs/quality.md`
+- **Files**: `new:product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: Generate reproducible synthetic PDFs with varied page geometry and representative images; pin corpus seed/inputs and measure order, count, input/output bytes, wall time and peak RSS. Use qpdf as an independent reader in the existing toolbox; retain output measurements with environment and profile. Gate presubmit on small deterministic counts, opt into 160,000 documents for release evidence.
 - acceptance:
-  - "`cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters."
-  - "`cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark."
 - ledger: {"activeMs":411851,"agent":"gpt-6.2-sol","at":"2026-12-11T00:21:21.851Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-db94e34a-S1/bulk-merge-benchmark","wallMs":2569851}
 
 ### S2 — Stream ordered inputs to an atomic bounded native destination
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `core/src/pdf/pdf_service.rs`, `new:core/src/pdf/bulk_merge_service.rs`, `new:core/tests/bulk_merge_spec.rs`
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `new:product/yampdf/core/src/pdf/bulk_merge_service.rs`, `new:product/yampdf/core/tests/bulk_merge_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use one import/remapping implementation with in-memory and file-backed output sinks. Bound descriptors, individual packed and parsed document size, retained object data, output scratch bytes, and completion time, releasing each source after its objects are imported. Keep accepted stream bytes and inherited page display semantics unchanged. Write to a private same-filesystem staging file and publish only a validated complete PDF with explicit overwrite handling. Retain indexed diagnostics, support cancellation, and clean staging files on failure.
 - acceptance:
-  - "`cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_spec` verifies mixed geometry and image parity, order, cancellation, path/byte parity, late invalid inputs, complete atomic publication and cleanup."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_spec` verifies mixed geometry and image parity, order, cancellation, path/byte parity, late invalid inputs, complete atomic publication and cleanup."
 
 ## acceptance
 
-- `cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters.
-- `cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark.
-- `cargo test --manifest-path core/Cargo.toml --release --test bulk_merge_spec` verifies mixed geometry and image parity, order, cancellation, path/byte parity, late invalid inputs, complete atomic publication and cleanup.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec` exercises the small deterministic corpus and records the resource counters.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_benchmark_spec -- --ignored --nocapture` runs the recorded 160,000-file benchmark.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test bulk_merge_spec` verifies mixed geometry and image parity, order, cancellation, path/byte parity, late invalid inputs, complete atomic publication and cleanup.
 
 ## Ledger
 

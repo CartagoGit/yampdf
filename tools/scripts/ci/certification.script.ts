@@ -9,8 +9,8 @@ import type {
 } from './certification.service';
 
 const TOOL_PATHS = ['tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**'];
-const CORE_PATHS = ['core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
-const BINDING_PATHS = [...CORE_PATHS, 'bindings/**'];
+const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
+const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 export const SURFACES = [
 	{ name: 'core', pathPatterns: CORE_PATHS, requiredJobNames: ['core-suite'] },
 	{ name: 'bindings', pathPatterns: BINDING_PATHS, requiredJobNames: ['bindings-tier1'] },

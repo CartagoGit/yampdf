@@ -8,11 +8,13 @@
 import { spawnSync } from 'node:child_process';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { fileURLToPath } from 'node:url';
 
 const DOCKER = '/usr/bin/docker';
 const IMAGE = 'yampdf-toolbox';
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
 // The repo root may itself live under another checkout's .cache (delendai
 // worktrees): mount the top-level project root too so nested repo paths are
 // visible inside the container at the SAME absolute path (worker transport).
@@ -28,7 +30,7 @@ function run(args: string[], interactive = false): number {
 
 switch (cmd) {
 	case 'build': {
-		const pin = JSON.parse(readFileSync(join(ROOT, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+		const pin = JSON.parse(readFileSync(join(PRODUCT.core, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
 			version: string;
 			archiveSha256: string;
 		};

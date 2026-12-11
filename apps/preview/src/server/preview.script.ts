@@ -19,7 +19,7 @@ import { createDocumentPublicationModel, type DocumentPublicationModel } from '.
 import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper.ts';
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
-import { save as coreSave } from '../../../../bindings/ts/src/index.ts';
+import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import {
 	executeServerProjection,

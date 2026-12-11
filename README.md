@@ -4,13 +4,13 @@
 
 **Real PDFs from your language, with real CSS.** A dependency you import and use: generate, repeat, merge and compose PDFs with modern HTML and CSS — no server, no global CLI, no daemon, and no invented template language.
 
-> **Status: working pre-alpha — ONE Rust core, v0.6.1.** The core is Rust (`core/`: neutral contract v0, CDP render over the pinned headless-shell, lopdf merge/split/inspect/compose, planner with session reuse, atomic save, real Dart Sass styles, verified engine manager, native framed-protocol worker + C ABI). The TS/Python/PHP bindings and the preview inspector are thin adapters over that native core — there is no second implementation. Quality is evidence-based: shared neutral fixtures rendered by the core and judged by an independent qpdf oracle, parity gates against recorded baselines, 27 Rust tests + 15 TS-binding + 10 Python + PHP + 57 preview tests green, every change independently peer-reviewed with reproduced evidence. A Linux x64 slim SDK TAR ships the native binaries with an install smoke; the localhost preview inspector (`bun run preview`) renders real PDFs with qpdf measurements, explicit save, en/es, brand/light/dark token themes, custom animated dropdowns, syntax highlighting + Prettier format, examples gallery, zoom/fullscreen PDF reader with export to a real viewer, owner footer. **Not yet published to any registry.** Tiered CI landed (S12): changed-surface PR selection, nightly declared matrix, owner-gated release dry-run. Every component carries its own SemVer line and the **Release Engine** decides them mechanically (`bun run release:plan`): no human and no AI types a version. Dependencies are current (lopdf 0.47, tungstenite 0.30, base64 0.23, sha2 0.11, pdf.js 6.5.438). Registry publication remains owner-gated. Contract v0 may change before v1; Linux x64 measured, macOS/Windows unverified. Read [the plan](docs/planning/PLAN.md), the [roadmap](docs/planning/ROADMAP.md), [quality evidence](docs/quality.md) and [S8 results](docs/planning/S8-RESULTS.md).
+> **Status: working pre-alpha.** The Rust core and SDKs live under `product/yampdf/`. The Linux x64 slim SDK includes the native worker, C ABI, Node entrypoints and pinned Dart Sass runtime. The localhost Preview (`bun run preview`) provides PDF measurements, source and SDK examples, and export of the acknowledged final PDF. The Release Engine computes component versions from the verified Git baseline, and registry publication requires owner authorization. See the [changelog](CHANGELOG.md), [support matrix](docs/planning/support-matrix.json) and [quality evidence](docs/quality.md).
 
 ---
 
 ## What it is
 
-One single Rust core (`core/`) compiled once per platform, exposed through a C ABI and a native framed-protocol worker, with idiomatic thin adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
+One Rust core (`product/yampdf/core/`) compiled once per platform, exposed through a C ABI and a native framed-protocol worker, with idiomatic thin adapters per language. Your host code resolves variables, conditions and loops with its own template engine — YamPdf receives already-resolved HTML and CSS and returns PDF bytes.
 
 | Operation | What it does |
 |---|---|
@@ -28,7 +28,7 @@ One single Rust core (`core/`) compiled once per platform, exposed through a C A
 
 ## Target languages
 
-**TS/JS (Bun today; Node with packaging) · PHP · Python** — workspace-local packages import and use today (`bindings/`); registry publication is permission-gated and not done yet. The full matrix (platforms, versions, limits) lives in [`support-matrix.json`](docs/planning/support-matrix.json) and only what passes real install → import → render → PDF → cleanup tests gets marked as supported.
+**TS/JS on Node 18 or Bun, PHP, and Python** use the SDK adapters under `product/yampdf/bindings/`. The [support matrix](docs/planning/support-matrix.json) records the verified runtimes and platforms.
 
 ## What it is NOT
 
