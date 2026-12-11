@@ -60,6 +60,7 @@ mod tests {
             ("linux-x64-glibc", "chrome-headless-shell-linux64"),
             ("linux-arm64-glibc", "chrome-headless-shell-linux-arm64"),
             ("macos-arm64", "chrome-headless-shell-mac-arm64"),
+            ("macos-x64", "chrome-headless-shell-mac-x64"),
         ] {
             let pin = target(key).expect("supported native target pin");
             assert_eq!(pin.archive_root, expected_root);
@@ -76,7 +77,6 @@ mod tests {
         assert_eq!(ENGINE_TARGET_SUPPORTED, host_target().is_some());
         assert!(target("linux-x64-musl").is_none());
         assert!(target("linux-arm64-musl").is_none());
-        assert!(target("macos-x64").is_none());
         assert!(target("windows-arm64").is_none());
     }
 }
