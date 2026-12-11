@@ -35,7 +35,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - **Gate**: e2e
 - **Decisions**: Support documented PDF ByteRange and CMS detached signatures with explicit trust anchors. Distinguish cryptographic validity, chain trust, subject identity, document changes and DocMDP permissions. Test fixture certificates only; never use their identities outside tests. Verify independent pyHanko artifacts inside the existing toolbox for product parity.
 - acceptance:
-  - "The release pdf_signature_spec passes with the default Cargo feature set and with pdf-signatures enabled. Feature tests verify independent certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
@@ -58,7 +59,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 ## acceptance
 
-- The release pdf_signature_spec passes with the default Cargo feature set and with pdf-signatures enabled. Feature tests verify independent certification and approval fixtures, explicit trust, tamper rejection and exact revisions.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions.
 - `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
 - `bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures.
