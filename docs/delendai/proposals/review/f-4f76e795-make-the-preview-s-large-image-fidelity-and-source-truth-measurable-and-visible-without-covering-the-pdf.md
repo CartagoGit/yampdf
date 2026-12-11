@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-09
@@ -183,6 +183,8 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - acceptance:
   - "The Node 18 distribution test asserts renderJob and executes an exact interleaved neutral request through ESM and CommonJS."
   - "Both generated declarations typecheck a NeutralRenderJob consumer, and Tier-1 worker parity passes."
+- ledger: {"activeMs":17427,"agent":"gpt-6.2-sol","at":"2026-12-11T13:45:14.427Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S8/assert-neutral-node-package-api","wallMs":17427}
+- shipped-in: `8d2506ebf217`
 
 ## dependency graph
 

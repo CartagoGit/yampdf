@@ -9,15 +9,15 @@ const productRoot = resolve(packageRoot, '../..');
 const repoRoot = resolve(productRoot, '../..');
 const names = [
 	'YamPdfBindingError', 'compose', 'inspect', 'merge', 'mergeBytes', 'mergeFiles', 'nativeVersion',
-	'render', 'renderBatch', 'renderNative', 'repeat', 'save', 'signPdf', 'signPdfBytes', 'split', 'version',
+	'render', 'renderBatch', 'renderJob', 'renderNative', 'repeat', 'save', 'signPdf', 'signPdfBytes', 'split', 'version',
 	'verifySignatures', 'verifySignaturesBytes',
 ].sort();
 
 const typedConsumer = `
 import {
-	compose, inspect, merge, mergeBytes, mergeFiles, render, renderBatch, repeat, save, signPdf, signPdfBytes, split,
+	compose, inspect, merge, mergeBytes, mergeFiles, render, renderBatch, renderJob, repeat, save, signPdf, signPdfBytes, split,
 	verifySignatures, verifySignaturesBytes,
-	type ClientOptions, type FileMergeOptions, type ImageOptimization, type InspectResult, type PdfBytes,
+	type ClientOptions, type FileMergeOptions, type ImageOptimization, type InspectResult, type NeutralRenderJob, type PdfBytes,
 	type SignatureSigningOptions, type SignatureVerificationOptions, type VerifySignaturesResult,
 } from 'yampdf';
 const options: ClientOptions = { timeoutMs: 2000 };
@@ -25,6 +25,8 @@ const imageOptimization: ImageOptimization = { mode: 'lossless' };
 const page = { html: '<p>typed</p>', imageOptimization };
 const one: Uint8Array = render(page, options);
 const batch: Uint8Array = renderBatch([page], options);
+const neutral: NeutralRenderJob = { contractVersion: 0, operation: 'renderBatch', documents: [page], repeatOrder: 'interleaved' };
+const exact: Uint8Array = renderJob(neutral, options);
 const repeated: Uint8Array | Promise<Uint8Array> = repeat({ repeat: { ...page, count: 2 } }, options);
 const merged: Uint8Array = merge(['a.pdf', 'b.pdf'], options);
 const sources: readonly PdfBytes[] = [one, Buffer.from(one), new ArrayBuffer(16)];
@@ -47,7 +49,7 @@ merge([one], options);
 mergeBytes(['a.pdf'], options);
 // @ts-expect-error file merge requires a path destination
 mergeFiles(['a.pdf'], one, fileOptions);
-void [batch, repeated, merged, mergedBytes, fileMergePath, pages, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
+void [batch, exact, repeated, merged, mergedBytes, fileMergePath, pages, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
 `;
 
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {
@@ -61,6 +63,7 @@ test('built entrypoints and declarations support ESM and CommonJS on Node 18', (
 		const worker = join(consumer, 'delayed-worker.cjs');
 		const started = join(consumer, 'worker-started');
 		const finished = join(consumer, 'worker-finished');
+		const received = join(consumer, 'worker-job.json');
 		writeFileSync(worker, `#!/usr/bin/env node
 const fs = require('node:fs');
 let input = '';
@@ -69,6 +72,7 @@ process.stdin.on('data', (chunk) => { input += chunk; });
 process.stdin.on('end', () => {
   fs.rmSync(${JSON.stringify(started)}, { force: true });
   fs.rmSync(${JSON.stringify(finished)}, { force: true });
+  fs.writeFileSync(${JSON.stringify(received)}, input);
   fs.writeFileSync(${JSON.stringify(started)}, 'started');
   setTimeout(() => {
     const payload = Buffer.from('%PDF-');
@@ -104,7 +108,19 @@ process.stdin.on('end', () => {
 					return true;
 				} finally { clearInterval(heartbeat); }
 			};
-			verifyRepeat().then((repeat) => console.log(JSON.stringify({ names: Object.keys(api).sort(), diagnostic, repeat })))
+			verifyRepeat().then((repeat) => {
+				const job = {
+					contractVersion: 0,
+					operation: 'renderBatch',
+					documents: [{ html: '<p>first</p>', count: 2 }, { html: '<p>second</p>' }],
+					repeatOrder: 'interleaved',
+				};
+				const pdf = api.renderJob(job);
+				if (pdf.toString() !== '%PDF-' || fs.readFileSync(${JSON.stringify(received)}, 'utf8') !== JSON.stringify(job)) {
+					throw new Error('neutral render job must reach the worker unchanged');
+				}
+				console.log(JSON.stringify({ names: Object.keys(api).sort(), diagnostic, repeat }));
+			})
 				.catch((error) => { console.error(error); process.exitCode = 1; });
 		`;
 		const esm = spawnSync(node, ['--input-type=module', '-e', `const fs = await import('node:fs'); const api = await import('yampdf'); ${assertApi}`],
