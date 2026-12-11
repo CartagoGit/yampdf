@@ -51,6 +51,7 @@ The published compatibility manifests identify one version per adapter. Current 
   - "`bun tools/scripts/package/portable-language-runtime-smoke.script.ts` verifies the checksum of one local archive and the same native worker, then preserves two distinct page geometries in order on the exact Java, PHP and Python profiles specified by the caller."
   - "`YAMPDF_PROVE_CONSUMER_RUNTIMES=1 bun run smoke` proves the nightly package smoke uses its one archive and the same managed toolbox across the pinned runtime lines."
   - "`bun run typecheck`, `bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass without registry publication or consumer-version-specific releases."
+- ledger: {"activeMs":33644,"agent":"gpt-6.2-sol","at":"2026-12-11T22:28:12.644Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-c731a815-S2/certify-polyglot-runtime-archives-in-nightly","wallMs":1714644}
 
 ### S3 — Record tested runtime evidence without duplicating package versions
 - **Status**: pending
