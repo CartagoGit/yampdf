@@ -34,6 +34,7 @@ export interface PreviewCommandDependencies {
 	readonly cancelProjectionValidation: () => void;
 	readonly scheduleLivePreview: () => void;
 	readonly currentRepeatMode: () => 'off' | 'count' | 'data';
+	readonly useProjectionConsent: (runtime: ServerProjectionPayload['runtime'], code: string) => boolean;
 	readonly expectedPublicationIdentity: () => PublicationIdentity;
 	readonly pdfViewer: PdfViewerController;
 	readonly renderSummary: () => void;
@@ -154,6 +155,7 @@ export class PreviewCommandService {
 			if (serverFinal) {
 				const payload = await this.serverProjectionPayload(true);
 				if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
+				if (!this.dependencies.useProjectionConsent(payload.runtime, payload.code)) return;
 				const response = await runServerProjection(payload, controller.signal);
 				if (!this.dependencies.documentState.isCurrent(token)) return;
 				renderedPdf = decodeProjectionPdf(response.pdfBase64);
@@ -433,6 +435,7 @@ export class PreviewCommandService {
 		const token = this.dependencies.documentState.capture();
 		const payload = await this.serverProjectionPayload(false);
 		if (!payload || !this.canShowDraft(token)) return;
+		if (!this.dependencies.useProjectionConsent(payload.runtime, payload.code)) return;
 		const controller = new AbortController();
 		this.projectionController = controller;
 		this.runButton.disabled = true;

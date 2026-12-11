@@ -99,6 +99,16 @@ export function EditorComponent() {
 					<p id="cssDiagnostic" className="editor-diagnostic" role="status" aria-live="polite" hidden />
 				</section>
 				<section id="editorDataPanel" className="editor-tab-panel data-tab-panel" role="tabpanel" aria-labelledby="editorTabData" hidden={activeTab !== 'data'}>
+					<aside id="projectionTrust" className="data-workspace__trust" data-i18n-aria-label="projectionTrustHeading" aria-label="Projection runtime trust">
+						<p id="projectionTrustServer" className="repeat-hint data-workspace__trust-copy" data-i18n="projectionTrustServer" hidden>Server projections run imported code in the local toolbox, where network access is disabled and resources are limited.</p>
+						<p id="projectionTrustBrowser" className="repeat-hint data-workspace__trust-copy" data-i18n="projectionTrustBrowser">Browser TS/JS projections run in this page.</p>
+						<label id="projectionConsentControl" className="toggle-field data-workspace__consent" hidden>
+							<input id="projectionConsent" type="checkbox" aria-describedby="projectionConsentHelp" />
+							<span className="toggle-track" aria-hidden="true" />
+							<span data-i18n="projectionConsentLabel">I authorize one run of this imported source in the local toolbox.</span>
+						</label>
+						<p id="projectionConsentHelp" hidden className="repeat-hint data-workspace__consent-help" data-i18n="projectionConsentHelp" role="status" aria-live="polite">Select one-run consent before server validation or execution. Consent clears when source or runtime changes and after one run.</p>
+					</aside>
 					<DataWorkspaceComponent />
 				</section>
 				<section id="editorTemplatesPanel" className="editor-tab-panel templates-tab-panel" role="tabpanel" aria-labelledby="editorTabTemplates" hidden={activeTab !== 'templates'}>
