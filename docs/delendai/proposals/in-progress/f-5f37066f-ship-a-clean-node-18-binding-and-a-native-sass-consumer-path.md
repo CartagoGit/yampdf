@@ -72,6 +72,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`node tools/scripts/package/node18-smoke.script.mjs` exits 0 and proves an explicit YAMPDF_WORKER wins, a missing package worker is ENGINE_UNAVAILABLE and no PATH search occurs."
   - "`node tools/scripts/package/node18-smoke.script.mjs` exits 0 and proves Node 18 receives the same framed PDF/error result as Bun contract tests for pure inspect/merge plus an explicitly provisioned render."
   - "`bun test bindings/ts --bail` exits 0."
+- ledger: {"activeMs":35798,"agent":"gpt-6.2-sol","at":"2026-12-11T00:25:37.798Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S2/node18-offline-consumer","wallMs":35798}
 
 ### S3 — Resolve a pinned native Dart Sass executable without Bun or Docker
 - **Status**: pending
