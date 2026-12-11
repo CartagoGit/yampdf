@@ -2,7 +2,7 @@
 id: x-0f3b522b
 title: "Preserve the TypeScript public inspection type and compare exported names independently"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-11
@@ -35,6 +35,8 @@ The first v0.10.0 plan attributes several breaking API changes to a compatible i
 - **Decisions**: Keep the existing public InspectResult interface declaration and consume its type in the worker client. Extract one re-export signature per TypeScript named export. Keep the existing re-export deduplication and independently test sibling, alias and source changes.
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` verifies previous public symbols and independent named exports, and the real v0.10.0 plan reports no removed or changed TypeScript symbols for renderer-compatible merges."
+- ledger: {"activeMs":85502,"agent":"gpt-6.2-sol","at":"2026-12-11T04:36:57.502Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-0f3b522b-S1/preserve-typescript-export-surface","wallMs":85502}
+- shipped-in: `e7cbf836f975`
 
 ## acceptance
 
