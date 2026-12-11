@@ -2,6 +2,9 @@
 
 //! Worker signing uses test-only synthetic identities and an injected registry.
 
+#[path = "support/bulk_pdf_fixture_helper.rs"]
+mod bulk_pdf_fixture_helper;
+
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use lopdf::{dictionary, Document, Object};
 use openssl::{
@@ -19,8 +22,9 @@ use std::{
     fs::{self, OpenOptions},
     io::{BufReader, Read, Write},
     os::unix::fs::{OpenOptionsExt, PermissionsExt},
+    path::{Path, PathBuf},
     process::{Child, ChildStdin, Command, Stdio},
-    time::{SystemTime, UNIX_EPOCH},
+    time::{Instant, SystemTime, UNIX_EPOCH},
 };
 use yampdf::{
     pdf::signature_cms_service::verify_detached_cms,
@@ -166,7 +170,9 @@ fn write_signer_config(dir: &std::path::Path, operator: &Identity, product: &Ide
 }
 
 fn launch_worker(config: Option<&std::path::Path>) -> (Child, ChildStdin, BufReader<std::process::ChildStdout>) {
-    let mut command = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"));
+    let worker = std::env::var_os("YAMPDF_SIGNING_TEST_WORKER")
+        .unwrap_or_else(|| env!("CARGO_BIN_EXE_yampdf-worker").into());
+    let mut command = Command::new(worker);
     command.stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::piped());
     if let Some(config) = config { command.env("YAMPDF_SIGNER_CONFIG", config); }
     else { command.env_remove("YAMPDF_SIGNER_CONFIG"); }
@@ -403,4 +409,207 @@ fn signing_limits_are_read_from_the_embedded_contract_schema() {
     assert_eq!(schema["x-yampdf-signing-limits"]["pathBytes"], 4096);
     assert_eq!(schema["x-yampdf-signing-limits"]["signerAliasBytes"], 64);
     assert_eq!(schema["x-yampdf-signing-limits"]["trustAnchors"], 16);
+}
+
+
+struct OwnedTestDirectory(PathBuf);
+
+impl Drop for OwnedTestDirectory {
+    fn drop(&mut self) {
+        let _ = fs::remove_dir_all(&self.0);
+    }
+}
+
+fn owned_test_directory(label: &str) -> OwnedTestDirectory {
+    let nonce = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
+    let path = std::env::temp_dir().join(format!("yampdf-signing-stack-{label}-{}-{nonce:x}", std::process::id()));
+    fs::create_dir(&path).unwrap();
+    OwnedTestDirectory(path)
+}
+
+fn worker_peak_rss_kib(pid: u32) -> Option<u64> {
+    let status = fs::read_to_string(format!("/proc/{pid}/status")).ok()?;
+    status.lines().find(|line| line.starts_with("VmHWM:"))?.split_whitespace().nth(1)?.parse().ok()
+}
+
+fn assert_exact_prefix(prefix_path: &Path, full_path: &Path) {
+    let prefix_size = fs::metadata(prefix_path).unwrap().len();
+    assert!(fs::metadata(full_path).unwrap().len() >= prefix_size);
+    let mut prefix = fs::File::open(prefix_path).unwrap();
+    let mut full = fs::File::open(full_path).unwrap();
+    let mut old = vec![0_u8; 1024 * 1024];
+    let mut new = vec![0_u8; 1024 * 1024];
+    let mut remaining = prefix_size;
+    while remaining > 0 {
+        let size = usize::try_from(remaining.min(old.len() as u64)).unwrap();
+        prefix.read_exact(&mut old[..size]).unwrap();
+        full.read_exact(&mut new[..size]).unwrap();
+        assert_eq!(&old[..size], &new[..size], "incremental signing changed an earlier byte");
+        remaining -= size as u64;
+    }
+}
+
+fn signing_qpdf(path: &Path, args: &[&str]) -> std::process::Output {
+    let directory = path.parent().unwrap();
+    let filename = path.file_name().unwrap().to_string_lossy();
+    let mount = format!("{}:/proof:ro", directory.display());
+    Command::new("docker").args([
+        "run", "--rm", "--network", "none", "-v", &mount, "-w", "/proof",
+        "yampdf-toolbox", "qpdf",
+    ]).args(args).arg(filename.as_ref()).output().expect("run qpdf in the existing toolbox")
+}
+
+fn assert_signed_file(header: &Value, bytes: &[u8], path: &Path) {
+    assert_eq!(header["ok"], true);
+    assert_eq!(header["kind"], "pdf");
+    assert_eq!(header["payloadLength"].as_u64().unwrap() as usize, bytes.len());
+    assert_eq!(bytes.len() as u64, fs::metadata(path).unwrap().len());
+}
+
+#[test]
+#[ignore = "opt-in 160,000-file merge and optional archive signing proof; substantial I/O and memory"]
+fn extracted_signing_archive_worker_handles_160000_regular_pdfs() {
+    const COUNT: usize = 160_000;
+    let worker_path = PathBuf::from(std::env::var("YAMPDF_SIGNING_TEST_WORKER").expect("set to the extracted slim-signing archive worker"));
+    assert!(worker_path.is_file());
+
+    let files_dir = owned_test_directory("bulk-files");
+    let inputs_dir = files_dir.0.join("inputs");
+    fs::create_dir(&inputs_dir).unwrap();
+    let merged_path = files_dir.0.join("merged.pdf");
+    let certified_path = files_dir.0.join("certified.pdf");
+    let approved_path = files_dir.0.join("approved.pdf");
+
+    let started = Instant::now();
+    let generation_started = Instant::now();
+    let mut input_bytes = 0_u64;
+    let mut paths = Vec::with_capacity(COUNT);
+    for index in 0..COUNT {
+        let path = inputs_dir.join(format!("{index:06}.pdf"));
+        let bytes = bulk_pdf_fixture_helper::fixture(index);
+        input_bytes += bytes.len() as u64;
+        fs::write(&path, bytes).unwrap();
+        paths.push(path.to_string_lossy().into_owned());
+    }
+    let generation_ms = generation_started.elapsed().as_millis();
+
+    let signer_directory = OwnedTestDirectory(temp_config_dir("optional-stack"));
+    let operator = Identity::new(7401);
+    let product = Identity::new(7402);
+    let passphrase = "synthetic-passphrase-optional-stack";
+    let signer_config = write_signer_config(&signer_directory.0, &operator, &product, passphrase);
+    let merge_job = json!({
+        "contractVersion": 0,
+        "operation": "mergeFiles",
+        "filePaths": paths,
+        "outputPath": merged_path.to_string_lossy(),
+        "overwrite": false,
+    });
+    let merge_request_bytes = serde_json::to_vec(&merge_job).unwrap().len();
+
+    let (child, mut stdin, mut stdout) = launch_worker(Some(&signer_config));
+    let worker_pid = child.id();
+    let merge_started = Instant::now();
+    let (merge_header, merge_payload) = worker_request(&mut stdin, &mut stdout, &merge_job);
+    let merge_ms = merge_started.elapsed().as_millis();
+    assert_eq!(merge_header["ok"], true);
+    let merge_result: Value = serde_json::from_slice(&merge_payload).unwrap();
+    assert_eq!(merge_result["path"], merged_path.to_string_lossy().as_ref());
+    let merged_bytes = fs::metadata(&merged_path).unwrap().len();
+    let merge_worker_hwm_kib = worker_peak_rss_kib(worker_pid);
+
+    let inspect_started = Instant::now();
+    let (inspect_header, inspect_payload) = worker_request(&mut stdin, &mut stdout, &json!({
+        "contractVersion": 0, "operation": "inspect", "inputs": [merged_path.to_string_lossy()],
+    }));
+    let inspect_ms = inspect_started.elapsed().as_millis();
+    assert_eq!(inspect_header["ok"], true);
+    let inspection: Value = serde_json::from_slice(&inspect_payload).unwrap();
+    assert_eq!(inspection["pages"].as_u64(), Some(COUNT as u64));
+    let boxes = inspection["boxesMm"].as_array().expect("worker inspection includes every page box");
+    assert_eq!(boxes.len(), COUNT);
+    for (index, page_box) in boxes.iter().enumerate() {
+        let width = (360 + index % 400) as f64 * 25.4 / 72.0;
+        let height = (420 + index / 400) as f64 * 25.4 / 72.0;
+        assert!((page_box["w"].as_f64().unwrap() - width).abs() < 0.01, "width/order mismatch at {index}");
+        assert!((page_box["h"].as_f64().unwrap() - height).abs() < 0.01, "height/order mismatch at {index}");
+    }
+    let inspect_worker_hwm_kib = worker_peak_rss_kib(worker_pid);
+
+    let certification_started = Instant::now();
+    let (certification_header, certification_bytes) = worker_request(&mut stdin, &mut stdout, &json!({
+        "contractVersion": 0,
+        "operation": "signPdf",
+        "signatureKind": "certification",
+        "signerAlias": "operator",
+        "inputs": [merged_path.to_string_lossy()],
+        "outputPath": certified_path.to_string_lossy(),
+        "overwrite": false,
+    }));
+    let certification_ms = certification_started.elapsed().as_millis();
+    assert_signed_file(&certification_header, &certification_bytes, &certified_path);
+    drop(certification_bytes);
+    assert_exact_prefix(&merged_path, &certified_path);
+    let certified_bytes = fs::metadata(&certified_path).unwrap().len();
+    let certification_worker_hwm_kib = worker_peak_rss_kib(worker_pid);
+
+    let approval_started = Instant::now();
+    let (approval_header, approval_bytes) = worker_request(&mut stdin, &mut stdout, &json!({
+        "contractVersion": 0,
+        "operation": "signPdf",
+        "signatureKind": "approval",
+        "signerAlias": "yampdf-product",
+        "certifierAlias": "operator",
+        "inputs": [certified_path.to_string_lossy()],
+        "outputPath": approved_path.to_string_lossy(),
+        "overwrite": false,
+    }));
+    let approval_ms = approval_started.elapsed().as_millis();
+    assert_signed_file(&approval_header, &approval_bytes, &approved_path);
+    drop(approval_bytes);
+    assert_exact_prefix(&certified_path, &approved_path);
+    let approved_bytes = fs::metadata(&approved_path).unwrap().len();
+    let approval_worker_hwm_kib = worker_peak_rss_kib(worker_pid);
+
+    let roots = [
+        String::from_utf8(operator.pem.clone()).unwrap(),
+        String::from_utf8(product.pem.clone()).unwrap(),
+    ];
+    let verify_started = Instant::now();
+    let (verify_header, verify_payload) = worker_request(&mut stdin, &mut stdout, &json!({
+        "contractVersion": 0,
+        "operation": "verifySignatures",
+        "inputs": [approved_path.to_string_lossy()],
+        "trustedRootsPem": roots,
+    }));
+    let verify_ms = verify_started.elapsed().as_millis();
+    assert_eq!(verify_header["ok"], true);
+    let verification: Value = serde_json::from_slice(&verify_payload).unwrap();
+    let signatures = verification["signatures"].as_array().unwrap();
+    assert_eq!(signatures.len(), 2);
+    assert_eq!(signatures[0]["cryptographicallyValid"], true);
+    assert_eq!(signatures[0]["trustedChain"], true);
+    assert_eq!(signatures[0]["coversCurrentRevision"], false);
+    assert_eq!(signatures[1]["cryptographicallyValid"], true);
+    assert_eq!(signatures[1]["trustedChain"], true);
+    assert_eq!(signatures[1]["coversCurrentRevision"], true);
+    let fingerprint_hex = |fingerprint: &[u8; 32]| fingerprint.iter().map(|byte| format!("{byte:02x}")).collect::<String>();
+    assert_eq!(signatures[0]["signerCertificateFingerprintsSha256"][0], fingerprint_hex(&operator.fingerprint));
+    assert_eq!(signatures[1]["signerCertificateFingerprintsSha256"][0], fingerprint_hex(&product.fingerprint));
+    let verify_worker_hwm_kib = worker_peak_rss_kib(worker_pid);
+
+    let qpdf_started = Instant::now();
+    let checked = signing_qpdf(&approved_path, &["--check"]);
+    assert!(checked.status.success(), "qpdf --check failed: {}", String::from_utf8_lossy(&checked.stderr));
+    let page_count = signing_qpdf(&approved_path, &["--show-npages"]);
+    assert!(page_count.status.success(), "qpdf page count failed: {}", String::from_utf8_lossy(&page_count.stderr));
+    assert_eq!(String::from_utf8_lossy(&page_count.stdout).trim(), COUNT.to_string());
+    let qpdf_ms = qpdf_started.elapsed().as_millis();
+
+    let worker_stderr = worker_stderr(child, stdin, stdout);
+    assert!(!worker_stderr.contains(passphrase));
+    assert!(!worker_stderr.contains(signer_config.to_string_lossy().as_ref()));
+    assert!(!worker_stderr.contains("private key"));
+
+    eprintln!("optional_stack_profile worker={} count={COUNT} input_bytes={input_bytes} merge_request_bytes={merge_request_bytes} merged_bytes={merged_bytes} certified_bytes={certified_bytes} approved_bytes={approved_bytes} generation_ms={generation_ms} merge_files_ms={merge_ms} inspect_geometry_ms={inspect_ms} certification_ms={certification_ms} approval_ms={approval_ms} verify_ms={verify_ms} qpdf_check_and_count_ms={qpdf_ms} total_ms={} worker_VmHWM_kib_after_merge={merge_worker_hwm_kib:?} after_inspect={inspect_worker_hwm_kib:?} after_certification={certification_worker_hwm_kib:?} after_approval={approval_worker_hwm_kib:?} after_verify={verify_worker_hwm_kib:?}", worker_path.display(), started.elapsed().as_millis());
 }
