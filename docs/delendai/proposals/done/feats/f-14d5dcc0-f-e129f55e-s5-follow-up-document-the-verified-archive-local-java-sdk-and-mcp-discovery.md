@@ -2,7 +2,7 @@
 id: f-14d5dcc0
 title: "f-e129f55e S5 follow-up: Document the verified archive-local Java SDK and MCP discovery"
 kind: feat
-status: review
+status: done
 type: proposal
 track: bindings
 date: 2026-12-11
@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-e129f55e S5 is delegated here (fol
 - global_gate: none
 
 ### S1 — Document the verified archive-local Java SDK and MCP discovery
-- **Status**: pending
+- **Status**: done
 - **Files**: `README.md`, `docs/planning/04-integrations.md`, `docs/planning/support-matrix.json`
 - **Gate**: type
 - **Decisions**: none
