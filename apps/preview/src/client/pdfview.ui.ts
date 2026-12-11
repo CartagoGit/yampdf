@@ -28,6 +28,36 @@ export const MAX_CACHED_PDF_PAGES = 18;
 export const MAX_PDF_RASTER_PIXELS_PER_PAGE = 16_000_000;
 export const MAX_PDF_RASTER_PIXELS_TOTAL = 48_000_000;
 
+export interface PdfRasterBudgetInput {
+	readonly viewportWidthCssPx: number;
+	readonly viewportHeightCssPx: number;
+	readonly devicePixelRatio: number;
+	readonly deviceMemoryGiB?: number;
+	readonly interaction: 'active' | 'idle';
+}
+
+export interface PdfRasterBudget {
+	readonly perPagePixels: number;
+	readonly totalPixels: number;
+}
+
+const ACTIVE_VIEWPORT_MULTIPLIER = 3;
+const IDLE_VIEWPORT_MULTIPLIER = 10;
+
+/** Adapt raster work to the physical viewport and device class, inside fixed hard ceilings. */
+export function adaptivePdfRasterBudget(input: PdfRasterBudgetInput): PdfRasterBudget {
+	const width = finitePositive(input.viewportWidthCssPx, 800);
+	const height = finitePositive(input.viewportHeightCssPx, 600);
+	const ratio = bounded(finitePositive(input.devicePixelRatio, 1), 0.5, 4);
+	const memory = finitePositive(input.deviceMemoryGiB, 4);
+	const memoryCeiling = memory <= 2 ? 8_000_000 : memory <= 4 ? 24_000_000 : MAX_PDF_RASTER_PIXELS_TOTAL;
+	const physicalViewportPixels = width * height * ratio * ratio;
+	const multiplier = input.interaction === 'active' ? ACTIVE_VIEWPORT_MULTIPLIER : IDLE_VIEWPORT_MULTIPLIER;
+	const viewportCeiling = Math.max(1, Math.ceil(physicalViewportPixels * multiplier));
+	const totalPixels = Math.min(MAX_PDF_RASTER_PIXELS_TOTAL, memoryCeiling, viewportCeiling);
+	return Object.freeze({ perPagePixels: Math.min(MAX_PDF_RASTER_PIXELS_PER_PAGE, totalPixels), totalPixels });
+}
+
 const DEFAULT_OVERSCAN_PAGES = 3;
 const MAX_OVERSCAN_PAGES = 4;
 
@@ -72,6 +102,9 @@ export interface PdfWindowRenderOptions {
 	signal?: AbortSignal;
 	revision?: number;
 	publicationId?: string;
+	/** Known SHA-256 for these exact bytes; omitted callers take the hashing fallback. */
+	knownPdfSha256?: string;
+	rasterBudget?: PdfRasterBudget;
 }
 
 export class BoundedLruPageCache<T> {
@@ -112,6 +145,7 @@ export class BoundedLruPageCache<T> {
 
 interface CachedPdfDocument {
 	cacheKey: string;
+	contentSha256: string;
 	revision: number;
 	loadingTask: PDFDocumentLoadingTask;
 	document: Promise<PDFDocumentProxy>;
@@ -119,6 +153,16 @@ interface CachedPdfDocument {
 }
 
 let cachedDocument: CachedPdfDocument | null = null;
+let cacheTransition: Promise<void> = Promise.resolve();
+
+async function withCacheTransition<T>(action: () => Promise<T> | T): Promise<T> {
+	const previous = cacheTransition;
+	let release!: () => void;
+	cacheTransition = new Promise<void>((resolve) => { release = resolve; });
+	await previous;
+	try { return await action(); }
+	finally { release(); }
+}
 
 function bounded(value: number, minimum: number, maximum: number): number {
 	return Math.min(maximum, Math.max(minimum, value));
@@ -141,8 +185,10 @@ function clampPageNumber(pageNumber: number, pageCount: number): number {
 	return bounded(requested, 1, Math.max(1, pageCount));
 }
 
-export async function pdfBytesSha256(bytes: ArrayBuffer): Promise<string> {
+export async function pdfBytesSha256(bytes: ArrayBuffer, signal?: AbortSignal): Promise<string> {
+	assertNotAborted(signal);
 	const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+	assertNotAborted(signal);
 	return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
 }
 
@@ -150,8 +196,14 @@ export async function pdfDocumentCacheKey(
 	bytes: ArrayBuffer,
 	revision = 0,
 	publicationId = '',
+	knownPdfSha256?: string,
+	signal?: AbortSignal,
 ): Promise<string> {
-	const hex = await pdfBytesSha256(bytes);
+	assertNotAborted(signal);
+	const hex = typeof knownPdfSha256 === 'string' && /^[0-9a-f]{64}$/u.test(knownPdfSha256)
+		? knownPdfSha256
+		: await pdfBytesSha256(bytes, signal);
+	assertNotAborted(signal);
 	const publication = publicationId.trim() || 'unscoped';
 	const safeRevision = Number.isFinite(revision) ? Math.floor(revision) : 0;
 	return `${publication}:${safeRevision}:${hex}`;
@@ -272,6 +324,10 @@ function cancelledError(message = 'PDF render cancelled'): DOMException {
 	return new DOMException(message, 'AbortError');
 }
 
+function assertNotAborted(signal?: AbortSignal): void {
+	if (signal?.aborted) throw cancelledError();
+}
+
 function assertRenderCurrent(cached: CachedPdfDocument, signal?: AbortSignal): void {
 	if (signal?.aborted) throw cancelledError();
 	if (cachedDocument !== cached) throw cancelledError('PDF revision changed during render');
@@ -299,21 +355,41 @@ async function waitForCurrentPdfWork<T>(promise: Promise<T>, cached: CachedPdfDo
 	}
 }
 
-async function loadCachedDocument(bytes: ArrayBuffer, revision: number, publicationId = ''): Promise<CachedPdfDocument> {
-	const cacheKey = await pdfDocumentCacheKey(bytes, revision, publicationId);
-	if (cachedDocument?.cacheKey === cacheKey) return cachedDocument;
-	const previous = cachedDocument;
-	const loadingTask = pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
-	const cached: CachedPdfDocument = {
-		cacheKey,
-		revision,
-		loadingTask,
-		document: loadingTask.promise,
-		pageProxies: new BoundedLruPageCache<Promise<PDFPageProxy>>(),
-	};
-	cachedDocument = cached;
-	if (previous) void previous.loadingTask.destroy().catch(() => undefined);
-	return cached;
+async function loadCachedDocument(
+	bytes: ArrayBuffer,
+	revision: number,
+	publicationId = '',
+	knownPdfSha256?: string,
+	signal?: AbortSignal,
+): Promise<CachedPdfDocument> {
+	assertNotAborted(signal);
+	const cacheKey = await pdfDocumentCacheKey(bytes, revision, publicationId, knownPdfSha256, signal);
+	assertNotAborted(signal);
+	const contentSha256 = cacheKey.slice(cacheKey.lastIndexOf(':') + 1);
+	return withCacheTransition(async () => {
+		assertNotAborted(signal);
+		if (cachedDocument?.cacheKey === cacheKey || cachedDocument?.contentSha256 === contentSha256) return cachedDocument;
+		const previous = cachedDocument;
+		cachedDocument = null;
+		if (previous) {
+			previous.pageProxies.clear();
+			await previous.loadingTask.destroy().catch(() => undefined);
+		}
+		// Destruction may yield while a newer render cancels this request.
+		// Never install a document whose caller is no longer current.
+		assertNotAborted(signal);
+		const loadingTask = pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
+		const cached: CachedPdfDocument = {
+			cacheKey,
+			contentSha256,
+			revision,
+			loadingTask,
+			document: loadingTask.promise,
+			pageProxies: new BoundedLruPageCache<Promise<PDFPageProxy>>(),
+		};
+		cachedDocument = cached;
+		return cached;
+	});
 }
 
 /** Inspect disposable upload bytes without disturbing the live viewer cache. */
@@ -359,6 +435,7 @@ async function renderCachedPages(
 	scalesForBounds: (bounds: PdfPageBounds[]) => number[],
 	signal?: AbortSignal,
 	maximum = MAX_PDF_RENDER_PAGES,
+	rasterBudget: PdfRasterBudget = { perPagePixels: MAX_PDF_RASTER_PIXELS_PER_PAGE, totalPixels: MAX_PDF_RASTER_PIXELS_TOTAL },
 ): Promise<PdfPageCanvasRender[]> {
 	const pdfDocument = await waitForCurrentPdfWork(cached.document, cached, signal);
 	const numbers = selectedPageNumbers(pageNumbers, pdfDocument.numPages, maximum);
@@ -367,7 +444,7 @@ async function renderCachedPages(
 		const viewport = page.getViewport({ scale: 1 });
 		return { width: viewport.width, height: viewport.height };
 	});
-	const scales = boundPdfRasterScales(bounds, scalesForBounds(bounds));
+	const scales = boundPdfRasterScales(bounds, scalesForBounds(bounds), rasterBudget.perPagePixels, rasterBudget.totalPixels);
 	const results: PdfPageCanvasRender[] = [];
 	for (let index = 0; index < pages.length; index++) {
 		assertRenderCurrent(cached, signal);
@@ -401,10 +478,12 @@ async function renderCachedPages(
 }
 
 export async function destroyPdfRenderCache(): Promise<void> {
-	const previous = cachedDocument;
-	cachedDocument = null;
-	previous?.pageProxies.clear();
-	if (previous) await previous.loadingTask.destroy();
+	await withCacheTransition(async () => {
+		const previous = cachedDocument;
+		cachedDocument = null;
+		previous?.pageProxies.clear();
+		if (previous) await previous.loadingTask.destroy();
+	});
 }
 
 /** Render only the requested page window with an optional truthful zoom ratio. */
@@ -419,7 +498,8 @@ export async function renderPdfPageWindow(
 	const normalized: PdfWindowRenderOptions = typeof options === 'number'
 		? { ...legacyFit, maxWidthPx: options, zoom: legacyZoom, revision: legacyRevision }
 		: options;
-	const cached = await loadCachedDocument(bytes, normalized.revision ?? 0, normalized.publicationId);
+	assertNotAborted(normalized.signal);
+	const cached = await loadCachedDocument(bytes, normalized.revision ?? 0, normalized.publicationId, normalized.knownPdfSha256, normalized.signal);
 	const directZoom = normalized.zoomRatio;
 	return renderCachedPages(cached, pageNumbers, (bounds) => directZoom !== undefined || normalized.maxWidthPx === undefined
 		? bounds.map((page) => calculatePdfScaleAtZoom(page, directZoom ?? 1))
@@ -430,7 +510,7 @@ export async function renderPdfPageWindow(
 			fitMode: normalized.fitMode,
 			pageGapPx: normalized.pageGapPx,
 			pageLabelHeightPx: normalized.pageLabelHeightPx,
-		}), normalized.signal);
+		}), normalized.signal, MAX_PDF_RENDER_PAGES, normalized.rasterBudget);
 }
 
 /** Render every page while retaining the legacy all-pages result contract. */

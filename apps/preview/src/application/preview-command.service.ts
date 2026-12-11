@@ -233,13 +233,15 @@ export class PreviewCommandService {
 			this.dependencies.cancelAutoPreview();
 			this.cancelPendingProjection();
 			const publicationId = committed.generation.publicationId;
-			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId })) {
+			const verifiedPdfSha256 = committed.generation.pdfSha256;
+			if (!this.dependencies.pdfViewer.publish({ ...stagedViewer, pdf: committedPdf, publicationId, contentSha256: verifiedPdfSha256 })) {
 				// Resizing can invalidate a raster while the server verifies the
 				// staged bytes. Repaint this same generation at the current size.
 				const refreshed = await this.prepareFinalViewer({
 					pdf: committedPdf,
 					info: committed.info,
 					publicationId,
+					verifiedPdfSha256,
 				}, isCurrent);
 				if (!refreshed || !isCurrent()) return;
 				if (!this.dependencies.pdfViewer.publish(refreshed)) {
@@ -371,12 +373,17 @@ export class PreviewCommandService {
 				|| JSON.stringify(imageEvidence) !== JSON.stringify(imageEvidenceForPublication(confirmed.imageEvidence, generation.publicationId))
 				|| !isCurrent()) return false;
 			if (merged) {
-				const viewer = await this.prepareFinalViewer({ pdf, info: session.info, publicationId: generation.publicationId }, isCurrent);
+				const viewer = await this.prepareFinalViewer({
+					pdf,
+					info: session.info,
+					publicationId: generation.publicationId,
+					verifiedPdfSha256: generation.pdfSha256,
+				}, isCurrent);
 				if (!viewer || !isCurrent() || !this.dependencies.pdfViewer.publish(viewer)) return false;
 				this.dependencies.cancelAutoPreview();
 				this.cancelPendingProjection();
 			} else {
-				this.dependencies.pdfViewer.setPdf(pdf, session.info, generation.publicationId);
+				this.dependencies.pdfViewer.setPdf(pdf, session.info, generation.publicationId, generation.pdfSha256);
 			}
 			this.finalReady = true;
 			this.displayedRevision = session.revision;

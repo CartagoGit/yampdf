@@ -1156,6 +1156,7 @@ test('zoom during final verification preserves the verified publication', async 
 		browser = await openBrowser(server.url, 1440, 900);
 		const result = await evaluateEventually(browser.client, `(async () => {
 			const byId = (id) => document.getElementById(id);
+			window.__s3ViewerCacheStep = 'ready';
 			${SEMANTIC_PUBLICATION_HELPERS}
 			const wait = async (predicate) => {
 				const deadline = Date.now() + 20000;
@@ -1669,6 +1670,7 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 				throw new Error('Stale publication browser condition timed out');
 			};
 			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			window.__s3ViewerCacheStep = 'select-report';
 			const browserFetch = window.fetch.bind(window);
 			let stagedRenders = 0;
 			let releaseOlder;
@@ -1735,6 +1737,110 @@ test('older template completion cannot replace the newer canvas, Summary, or mea
 		server.stop();
 	}
 }, 120_000);
+
+test('a late unhashed draft cannot evict a newer verified publication from the PDF cache', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 60000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Viewer cache cancellation condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => semanticPublication('report'));
+			window.__s3ViewerCacheStep = 'report-ready';
+			const beforePublication = byId('pages').dataset.renderedPublicationId;
+			byId('editorDataPanel').hidden = false;
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatEnabled').checked = true;
+			byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatData').value = '[{"label":"late-draft"}]';
+			byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>' + item.label + '</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('sdkLang').value = 'ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			window.__s3ViewerCacheStep = 'projection-ready';
+			const nativeDigest = crypto.subtle.digest.bind(crypto.subtle);
+			let held = false;
+			let releaseHeldDigest;
+			Object.defineProperty(crypto.subtle, 'digest', {
+				configurable: true,
+				value: async (algorithm, data) => {
+					const bytes = data instanceof ArrayBuffer ? new Uint8Array(data) : new Uint8Array(data.buffer, data.byteOffset, data.byteLength);
+					if (!held && bytes[0] === 37 && bytes[1] === 80 && bytes[2] === 68 && bytes[3] === 70) {
+						held = true;
+						window.__s3DraftDigestHeld = true;
+						await new Promise((resolve) => { releaseHeldDigest = resolve; });
+					}
+					return nativeDigest(algorithm, data);
+				},
+			});
+			const consent = byId('projectionConsent');
+			consent.checked = true;
+			consent.dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('projectionValidation').classList.contains('valid'));
+			window.__s3ViewerCacheStep = 'projection-valid';
+			byId('runProjection').click();
+			await wait(() => window.__s3DraftDigestHeld === true);
+			window.__s3ViewerCacheStep = 'draft-held';
+			byId('livePreview').checked = true;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const latest = await wait(async () => {
+				const session = await semanticPublication('recipe');
+				return session && session.generation.publicationId !== beforePublication ? session : null;
+			});
+			window.__s3ViewerCacheStep = 'new-publication-painted';
+			const canvas = document.querySelector('#pages canvas');
+			const canvasHash = async (element) => [...new Uint8Array(await nativeDigest('SHA-256', element.getContext('2d').getImageData(0, 0, element.width, element.height).data))]
+				.map((byte) => byte.toString(16).padStart(2, '0')).join('');
+			const before = {
+				publicationId: latest.generation.publicationId,
+				viewerPublicationId: byId('pages').dataset.renderedPublicationId,
+				canvasHash: await canvasHash(canvas),
+			};
+			releaseHeldDigest();
+			window.__s3ViewerCacheStep = 'old-digest-released';
+			await new Promise((resolve) => setTimeout(resolve, 250));
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterCanvas = document.querySelector('#pages canvas');
+			const after = {
+				viewerPublicationId: byId('pages').dataset.renderedPublicationId,
+				canvasHash: await canvasHash(afterCanvas),
+			};
+			return {
+				draftDigestWasHeld: held,
+				latestPublicationWasPainted: before.viewerPublicationId === before.publicationId,
+				latestPublicationStayedCurrent: after.viewerPublicationId === before.publicationId,
+				latestCanvasStayedPainted: after.canvasHash === before.canvasHash,
+			};
+		})()`, 120_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			draftDigestWasHeld: true,
+			latestPublicationWasPainted: true,
+			latestPublicationStayedCurrent: true,
+			latestCanvasStayedPainted: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 180_000);
 
 for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	test(`${width}px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership`, async () => {
