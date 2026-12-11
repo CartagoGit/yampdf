@@ -2,7 +2,7 @@
 id: c-d9c43c7e
 title: "Keep the Node 18 package checks on setup-node v7"
 kind: chore
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
