@@ -15,14 +15,22 @@ import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const PRODUCT = productPaths(ROOT);
 const CORE = PRODUCT.core;
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
-const { contractVersion, workerProtocolVersion } = JSON.parse(
-	readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8'),
-) as { contractVersion: number; workerProtocolVersion: number };
+const compatibility = JSON.parse(readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8')) as {
+	contractVersion: number;
+	workerProtocolVersion: number;
+	components: Record<string, { version: string }>;
+};
+const { contractVersion, workerProtocolVersion } = compatibility;
+const releaseLedger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as {
+	versions: Record<string, string>;
+};
+assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
 const { lifecycleStage } = loadReleasePolicy(ROOT);
 const VERSION = pkg.version;
 const TARGET = 'linux-x64';
