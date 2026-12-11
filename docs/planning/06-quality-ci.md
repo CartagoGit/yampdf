@@ -42,6 +42,22 @@ review and release validation have separate evidence and gates.
 Run `bun tools/scripts/ci/workflows.script.ts cancelled-functional-then-docs`
 to verify that a docs-only follow-up still requires a cancelled functional suite.
 
+The `offlinePlatform` surface checks the native PDF-only worker on
+`ubuntu-24.04-arm`, `macos-15`, and `windows-2025`. It reuses its own exact
+prior matrix record when available. Before the first such record, it uses the
+last certified core SHA only as an applicability baseline: relevant
+worker/core or CI changes since that SHA require the matrix. The cumulative
+certifier requires the matrix job to succeed for those changes;
+missing, skipped, failed, or cancelled job results do not advance coverage.
+GitHub's matrix job also asserts that all three platform legs are present.
+Docs-only follow-ups inherit a successful platform record and do not start these
+runners; after an applicable matrix failure, the matrix remains required until a
+platform record advances. The test uses local synthetic PDFs and the native worker;
+it does not install or run Chromium, Sass, Docker, or a packaged SDK. This is
+CI evidence for the offline PDF worker only, not a package, rendering, signing,
+or general platform-support claim. Runner labels are from the [GitHub-hosted
+runner reference](https://docs.github.com/en/actions/reference/runners/github-hosted-runners).
+
 | Test level | PR | Merge to main | Nightly | Release |
 |---|---|---|---|---|
 | Core unit + contract tests | ✅ | ✅ | ✅ | ✅ |
