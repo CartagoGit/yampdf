@@ -73,6 +73,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
   - "`bun tools/scripts/bindings/test-bindings.script.ts` proves Python and PHP file merge with stable errors and previous bytes preserved."
   - "`bun run package` and `bun run smoke` prove fresh Node 18 ESM/CommonJS, Go and installed NuGet consumers can use the same local-only native worker and ordered file merge."
   - "`bun run typecheck` and `bun run validate` pass and SDK file-merge timeout defaults match the neutral schema."
+- shipped-in: `45e49e434662`
 
 ## acceptance
 
