@@ -29,13 +29,10 @@ jobs:
           workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Version consistency
-        env:
-          YAMPDF_RELEASE_VERSION: ${{ inputs.version }}
         run: |
           PKG=$(node -p "require('./package.json').version")
-          if [ "$PKG" != "$YAMPDF_RELEASE_VERSION" ]; then
-            printf 'package.json version %s != input %s\n' "$PKG" "$YAMPDF_RELEASE_VERSION" >&2
-            exit 1
+          if [ "$PKG" != "${{ inputs.version }}" ]; then
+            echo "package.json version $PKG != input ${{ inputs.version }}"; exit 1
           fi
       - name: Full gate
         run: bun run validate
