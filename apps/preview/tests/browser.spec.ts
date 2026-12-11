@@ -471,6 +471,13 @@ const INITIAL_SCENARIO = `
   URL.createObjectURL = originalCreateObjectUrl;
   const zipPrefix = new Uint8Array(await window.__summaryZipBlob.slice(0, 4).arrayBuffer());
   const summaryProjectZip = zipPrefix.join(',') === '80,75,3,4';
+  const summaryToolbar = byId('summaryMode').closest('.summary-workspace__toolbar').getBoundingClientRect();
+  const summaryControlsFit = ['summaryLanguage', 'summaryMode', 'copySummary', 'downloadSummaryProject'].every((id) => {
+    const element = byId(id);
+    const visibleControl = element.matches('select.dd-native') ? element.closest('.field').querySelector('.dd-btn') : element;
+    const control = visibleControl.getBoundingClientRect();
+    return control.width > 0 && control.left >= summaryToolbar.left - 1 && control.right <= summaryToolbar.right + 1;
+  });
   window.__s11Step = 'studio-inline';
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
@@ -608,6 +615,7 @@ const INITIAL_SCENARIO = `
     summaryDownloadExact,
     summaryCopyExact,
     summaryProjectZip,
+    summaryControlsFit,
     summaryInlineSingle,
     initialNonBlank,
     tabsStable,
@@ -1470,6 +1478,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				summaryDownloadExact: true,
 				summaryCopyExact: true,
 				summaryProjectZip: true,
+				summaryControlsFit: true,
 				summaryInlineSingle: true,
 				initialNonBlank: true,
 				tabsStable: true,

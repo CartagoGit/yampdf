@@ -22,7 +22,7 @@
 
 	&__toolbar {
 		display: grid;
-		grid-template-columns: minmax(150px, 1fr) minmax(140px, .75fr) auto;
+		grid-template-columns: minmax(0, 1fr) minmax(0, .75fr) auto;
 		align-items: end;
 		gap: var(--space-2);
 	}
