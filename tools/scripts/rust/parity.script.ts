@@ -32,6 +32,8 @@ function fail(msg: string): never { console.error(`PARITY FAIL: ${msg}`); proces
 // 1. Build + Rust tests (real renders; engine must be provisioned).
 console.log('· cargo build --release');
 if (sh('cargo', ['build', '--release'], CRATE).status !== 0) fail('cargo build');
+const corpus = sh(process.execPath, ['run', 'fixtures:images']);
+if (corpus.status !== 0) fail(`shared image corpus:\n${corpus.out.slice(-1500)}`);
 console.log('· cargo test --release -- --test-threads=1');
 const rt = sh('cargo', ['test', '--release', '--', '--test-threads=1'], CRATE);
 if (rt.status !== 0) fail(`cargo test:\n${rt.out.slice(-1500)}`);
