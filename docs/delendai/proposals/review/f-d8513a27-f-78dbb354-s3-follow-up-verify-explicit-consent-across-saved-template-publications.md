@@ -2,7 +2,7 @@
 id: f-d8513a27
 title: "f-78dbb354 S3 follow-up: Verify explicit consent across saved template publications"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -41,6 +41,8 @@ A proposal in review never returns to work: f-78dbb354 S3 is delegated here (fol
   - "`bun run validate` passes. — proven by apps/preview/tests/design.spec.ts"
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @df49e4d
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @df49e4d
+- ledger: {"activeMs":56891,"agent":"gpt-6.2-sol","at":"2026-12-11T08:44:44.891Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-d8513a27-S1/exercise-server-template-consent-in-design-suite","wallMs":56891}
+- shipped-in: `e3fd665e81a3`
 
 ## acceptance
 
