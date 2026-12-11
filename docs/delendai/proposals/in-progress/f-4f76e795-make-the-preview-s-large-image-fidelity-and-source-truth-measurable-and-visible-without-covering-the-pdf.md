@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
