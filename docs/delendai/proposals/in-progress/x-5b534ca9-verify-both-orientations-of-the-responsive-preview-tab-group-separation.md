@@ -36,6 +36,7 @@ Hosted Preview on 7de5674d successfully produced and inspected the exact final P
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` verifies the final PDF stays nonblank across tabs, templates, reload and hot reload on both desktop and wrapped mobile widths."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @35981bd
 
 ## acceptance
 
