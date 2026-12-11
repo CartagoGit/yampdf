@@ -110,7 +110,7 @@ export function highlightCss(src: string): string {
 	return out;
 }
 
-type SdkHighlightLanguage = 'ts' | 'js' | 'php' | 'python' | 'c';
+export type SdkHighlightLanguage = 'ts' | 'js' | 'php' | 'python' | 'c';
 
 const SCRIPT_KEYWORDS = new Set(['as', 'async', 'await', 'break', 'catch', 'class', 'const', 'continue', 'default', 'else', 'export', 'extends', 'false', 'finally', 'for', 'from', 'function', 'if', 'import', 'in', 'instanceof', 'interface', 'let', 'new', 'null', 'of', 'return', 'static', 'super', 'switch', 'throw', 'true', 'try', 'typeof', 'undefined', 'var', 'void', 'while', 'yield']);
 const SDK_KEYWORDS: Record<SdkHighlightLanguage, Set<string>> = {
@@ -204,4 +204,12 @@ export function highlightJson(src: string): string {
 
 export function highlightCallback(src: string): string {
 	return highlightSdk(src, 'js');
+}
+
+/** Highlight projection source in the language selected by the Preview runtime. */
+export function highlightProjection(src: string, language: string): string {
+	const normalized: SdkHighlightLanguage = language === 'php' || language === 'python' || language === 'c'
+		? language
+		: language === 'ts' || language === 'web-ts' ? 'ts' : 'js';
+	return highlightSdk(src, normalized);
 }
