@@ -37,6 +37,7 @@ YamPdf v0.8.0 is a certified release with new Preview code copying and pinned na
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` proves a Preview-only change is represented in project notes, repeated subjects are deduplicated and maintenance-only changes stay out."
   - "`bun test tools/scripts/release/engine/tests/ --bail` and `bun run validate` exit 0 and repeated preparation writes identical bytes."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @bb27d39
 
 ## acceptance
 
