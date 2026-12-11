@@ -1,4 +1,5 @@
 .operation-workspace {
+	position: relative;
 	display: flex;
 	min-width: 148px;
 	max-width: 200px;
@@ -17,6 +18,44 @@
 
 	&__summary {
 		display: none;
+	}
+
+	&__reference {
+		flex: 0 0 auto;
+		font-size: .68rem;
+		color: var(--ink);
+
+		summary {
+			padding: var(--space-1);
+			cursor: pointer;
+		}
+	}
+
+	&__fields {
+		position: absolute;
+		inset-block-start: 100%;
+		inset-inline-start: 0;
+		z-index: 5;
+		inline-size: min(17rem, 75vw);
+		max-inline-size: 100%;
+		max-block-size: 15rem;
+		overflow: auto;
+		margin: var(--space-1) 0 0;
+		padding: var(--space-2);
+		border: 1px solid var(--line-soft);
+		border-radius: var(--radius-md);
+		background: var(--panel);
+		animation: fade-in var(--speed) var(--motion-standard);
+
+		dt {
+			font-family: var(--font-code);
+			font-weight: 600;
+		}
+		dd {
+			margin: 0 0 var(--space-2);
+			overflow-wrap: anywhere;
+			color: var(--muted);
+		}
 	}
 }
 

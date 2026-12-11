@@ -43,3 +43,4 @@ Rules:
 - Do not add a second built-in source in TypeScript. The gallery registry only validates and indexes the canonical JSON files, and the data-preset store exposes registry records through the ordinary `DataPreset` contract.
 - Keep all assets self-contained. Checked-in templates, variants and import/export archives must round-trip without network access.
 - Do not put remote network resources in built-in HTML, CSS, data, projection code or generated neutral jobs.
+- The registry's `capabilityOperationId` names the compiled capability that consumes its rows. Current data variants are `repeat` inputs; legacy saved data presets without this field normalize to `repeat` because their callback contract expands repeat rows. The Preview filters both the selector and manager through the compiled catalog and offers no variants when the operation is unknown, unsupported, or unavailable; it keeps the user's current JSON and callback unchanged.

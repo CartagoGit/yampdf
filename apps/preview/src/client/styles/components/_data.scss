@@ -37,6 +37,16 @@
 		> .icon-btn { margin-bottom: 1px; }
 	}
 
+	&__operation-notice {
+		margin: var(--space-1) 0;
+		padding: var(--space-2);
+		color: var(--muted);
+		font-size: .72rem;
+		line-height: 1.45;
+		border-inline-start: 2px solid var(--accent-2);
+		background: color-mix(in srgb, var(--accent-2) 7%, var(--surface));
+	}
+
 	&__preset {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
@@ -212,5 +222,35 @@
 		}
 
 		&:focus-within { border-color: color-mix(in srgb, var(--accent) 55%, var(--line)); }
+	}
+}
+
+.capability-completion {
+	position: relative;
+
+	&__list {
+		position: absolute;
+		inset-block-start: calc(100% + var(--space-1));
+		inset-inline-end: 0;
+		z-index: 4;
+		min-width: 10rem;
+		padding: var(--space-1);
+		border: 1px solid var(--line-soft);
+		border-radius: var(--radius-md);
+		background: var(--panel);
+		color: var(--ink);
+		animation: fade-in var(--speed) var(--motion-standard);
+	}
+
+	&__item {
+		display: block;
+		width: 100%;
+		padding: var(--space-2);
+		text-align: start;
+		background: transparent;
+		color: var(--ink);
+		transition: background-color var(--speed) var(--motion-standard);
+
+		&:hover, &:focus-visible { background: var(--panel-soft); }
 	}
 }

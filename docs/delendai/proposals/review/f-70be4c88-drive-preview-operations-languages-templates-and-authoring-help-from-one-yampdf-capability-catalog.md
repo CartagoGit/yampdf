@@ -2,7 +2,7 @@
 id: f-70be4c88
 title: "Drive preview operations, languages, templates and authoring help from one YamPdf capability catalog"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-10
@@ -35,7 +35,7 @@ A versioned capability catalog built from the core contract plus binding package
 - global_gate: e2e
 
 ### S1 — Compile and expose the core operation capability catalog
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`, `core/contract/capabilities.schema.json`, `core/contract/capability.registry.json`, `core/src/contract/capability_registry.rs`, `core/src/contract/mod.rs`, `core/src/transport/worker_service.rs`, `core/tests/capability_catalog_spec.rs`, `core/tests/worker_capabilities_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The registry owns library capabilities. It is versioned and compiled from the neutral contract; operation names, field shapes, requiredness, binary/path input kinds, result kinds and example identifiers are validated centrally. Existing worker operations remain unchanged and the capability response is additive.
@@ -45,6 +45,7 @@ A versioned capability catalog built from the core contract plus binding package
   - "`cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
   - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
 - ledger: {"activeMs":79669,"agent":"mai-code-2","at":"2026-12-10T14:02:12.669Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog","wallMs":79669}
+- shipped-in: `3f584702fe6f`
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
@@ -60,6 +61,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - ledger: {"activeMs":470626,"agent":"mai-code-2","at":"2026-12-10T14:12:12.626Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation","wallMs":470626}
+- shipped-in: `598e13cab32e`
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
@@ -76,6 +78,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - ledger: {"activeMs":69487,"agent":"mai-code-2","at":"2026-12-10T14:46:50.487Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces","wallMs":1532487}
+- shipped-in: `45d50d1c5d4e`
 
 ### S4 — Show catalog inputs and offer runtime-specific callback suggestions
 - **Status**: pending
@@ -88,6 +91,8 @@ A versioned capability catalog built from the core contract plus binding package
   - "At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions."
   - "The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes."
   - "Strict TypeScript and the declared project validation pass."
+- ledger: {"activeMs":27591,"agent":"gpt-6.2-sol","at":"2026-12-11T16:23:02.591Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S4/catalog-driven-editor-assistance","wallMs":27591}
+- shipped-in: `794e0d477429`
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
@@ -100,6 +105,11 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication."
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "CSS hot reload preserves repeat preset identity" --timeout 60000 --bail` retains exact data and callback values, the selected identity while the selector is hidden, and the legacy custom state."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/template-operation.spec.ts @beed173
+- criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @beed173
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @beed173
+- ledger: {"activeMs":37058,"agent":"gpt-6.2-sol","at":"2026-12-11T16:25:11.058Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S5/catalog-template-and-repeat-workspaces","wallMs":37058}
+- shipped-in: `8a913c161c19`
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
@@ -111,6 +121,11 @@ A versioned capability catalog built from the core contract plus binding package
   - "`bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels."
   - "`bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy."
   - "`bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass."
+- criterion-evidence: 1 fail apps/preview/tests/capabilities.spec.ts @5248390
+- criterion-evidence: 2 fail apps/preview/tests/capability-options.spec.ts @5248390
+- criterion-evidence: 3 fail apps/preview/tests/sdk-language-files.spec.ts @5248390
+- ledger: {"activeMs":31685,"agent":"gpt-6.2-sol","at":"2026-12-11T16:26:42.685Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-70be4c88-S6/catalog-sdk-examples-and-options","wallMs":31685}
+- shipped-in: `5248390454b0`
 
 ## acceptance
 
