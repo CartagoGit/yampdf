@@ -31,7 +31,7 @@ The repository policy originally kept the published libraries at the root for co
 - global_gate: none
 
 ### S1 — Read and compare release layouts at each revision
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/tests/path-migration.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Resolve the component registry from the target and each historical revision. Preserve API symbol source identity and normalize only the product source prefix during fingerprint comparison. Current on-disk development paths remain as they are until the atomic move.
