@@ -2,7 +2,7 @@
 id: x-d4067cb1
 title: "Preserve the selected Preview template during startup"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -39,6 +39,8 @@ The browser regression timed out while waiting for the first staged render. The 
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @e634029
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @e634029
+- ledger: {"activeMs":275779,"agent":"gpt-6.2-sol","at":"2026-12-11T09:09:07.779Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-d4067cb1-S1/preserve-preview-template-intent-at-startup","wallMs":275779}
+- shipped-in: `9b2ea11e20a3`
 
 ## acceptance
 
