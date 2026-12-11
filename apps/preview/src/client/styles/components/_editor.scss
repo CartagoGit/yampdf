@@ -108,5 +108,12 @@
 		&__actions .operation-workspace { grid-column: 1 / -1; }
 		&__actions .template-selector-field { grid-column: 1; }
 		&__actions #render { grid-column: 2; justify-self: end; }
+		&__tabs {
+			flex-wrap: wrap;
+			overflow-x: hidden;
+
+			.editor-tabs-spacer { display: none; }
+			.editor-tabs-secondary { padding-left: 0; border-left: 0; }
+		}
 	}
 }
