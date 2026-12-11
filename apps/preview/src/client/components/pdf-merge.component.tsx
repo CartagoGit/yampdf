@@ -1,6 +1,9 @@
-import { useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t, type Lang } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, type PdfMergeEntry } from '../pdf-merge.model.ts';
+import { bindCopyCodeControl } from '../copy-code.ui.ts';
+import { buildMergeBytesExample, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
+import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 interface PdfMergeProps {
 	lang: Lang;
@@ -79,6 +82,7 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 			onClick={() => dialog.current?.showModal()}>{getText('mergePdfAction')}</button>
 		<dialog ref={dialog} className={busy ? 'pdf-merge pdf-merge--busy' : 'pdf-merge'} aria-labelledby="pdfMergeTitle" onClose={close}>
 			<h2 id="pdfMergeTitle">{getText('mergePdfAction')}</h2>
+			<div className="pdf-merge__body">
 			<div className="pdf-merge__drop" onDragOver={(event) => {
 				if (![...event.dataTransfer?.types ?? []].includes('Files')) return;
 				event.preventDefault();
@@ -121,6 +125,8 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
 				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
+			{snapshot.entries.length >= 2 && <MergeSdkExamplesComponent lang={lang} entries={snapshot.entries} disabled={busy} />}
+			</div>
 			<div className="pdf-merge__footer">
 				<button type="button" onClick={() => dialog.current?.close()}>{getText('cancel')}</button>
 				<button type="button" className="btn primary" disabled={busy || snapshot.entries.length < 2}
@@ -128,4 +134,57 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 			</div>
 		</dialog>
 	</>;
+}
+
+function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; entries: readonly PdfMergeEntry[]; disabled: boolean }) {
+	const [language, setLanguage] = useState<SdkMergeBytesLanguage>('go');
+	const exampleRoot = useRef<HTMLElement>(null);
+	const source = useRef('');
+	const currentLanguage = useRef(lang);
+	currentLanguage.current = lang;
+	const counts = new Map<string, number>();
+	for (const entry of entries) counts.set(entry.name, (counts.get(entry.name) ?? 0) + 1);
+	const hasDuplicateNames = [...counts.values()].some((count) => count > 1);
+	const paths = hasDuplicateNames
+		? entries.map((_, index) => `merge-input-${index + 1}.pdf`)
+		: entries.map((entry) => entry.name);
+	const example = buildMergeBytesExample(language, paths);
+	source.current = example.source;
+
+	useEffect(() => {
+		const root = exampleRoot.current;
+		const button = root?.querySelector<HTMLButtonElement>('#copyMergeSdkExample');
+		const status = root?.querySelector<HTMLElement>('#mergeSdkExampleCopyStatus');
+		if (!button || !status) return;
+		return bindCopyCodeControl({ button, status, source: () => source.current, language: () => currentLanguage.current });
+	}, []);
+
+	const setup = lang === 'en'
+		? example.setup
+		: [t(language === 'go' ? 'mergePdfGoSetup' : 'mergePdfDotnetSetup', lang)];
+	return <section ref={exampleRoot} className="pdf-merge__examples" aria-labelledby="mergeSdkExampleTitle">
+		<div className="pdf-merge__example-heading">
+			<div>
+				<h3 id="mergeSdkExampleTitle">{t('mergePdfExampleTitle', lang)}</h3>
+				<p>{t('mergePdfExampleHelp', lang)}</p>
+			</div>
+			<label className="pdf-merge__example-language">
+				<span>{t('mergePdfExampleLanguage', lang)}</span>
+				<select id="mergeSdkLanguage" value={language} disabled={disabled} onChange={(event) => setLanguage(event.currentTarget.value as SdkMergeBytesLanguage)}>
+					<option value="go">Go</option>
+					<option value="dotnet">.NET</option>
+				</select>
+			</label>
+		</div>
+		{hasDuplicateNames && <p className="pdf-merge__example-note" role="note">{t('mergePdfExampleDuplicateNames', lang)}</p>}
+		<div className="pdf-merge__example-toolbar">
+			<strong>{example.entrypoint}</strong>
+			<CopyCodeControlComponent id="copyMergeSdkExample" statusId="mergeSdkExampleCopyStatus" lang={lang} />
+		</div>
+		<pre className="pdf-merge__example-source" tabIndex={0} aria-label={t('mergePdfExampleCode', lang)}><code>{example.source}</code></pre>
+		<details className="pdf-merge__example-setup">
+			<summary>{t('mergePdfExampleSetup', lang)}</summary>
+			<ol>{setup.map((step, index) => <li key={`${language}-setup-${index}`}>{step}</li>)}</ol>
+		</details>
+	</section>;
 }
