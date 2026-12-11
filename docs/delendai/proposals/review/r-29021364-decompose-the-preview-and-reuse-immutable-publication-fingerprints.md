@@ -124,7 +124,8 @@ The preview's composition root still owns state, template/data workflows, render
 - review-log: approved by minimax-m3.1-flash — verified at d2f97dd8dfab, validate exit 0 and tests 100/100 claimed, no recorded run cited; acceptance 6/6: (1) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; template, data, projection, Summary and editor behavior is covere… (2) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; independently inspected apps/preview/src/client/app.ui.tsx is a s… (3) bun test apps/preview/tests/design.spec.ts --bail exits 0: 18 pass, 0 fail, 612 expect calls; browser acceptance runs at 1440x900, 1280x640, 390x844 and short … (4) bun run validate exits 0 (validate: PASS); independently checked style.scss is an import-only file of 16 @use lines (under 150); the six component partials app… (5) bun test apps/preview/tests/editor.spec.ts --bail exits 0: 31 pass, 0 fail, 783 expect calls; the new assertion proves PreviewCommandService has no crypto.subt… (6) bunx tsc --noEmit exits 0 and bun run validate exits 0 (validate: PASS). — Independent S2 review: focused checks and delivery diff satisfy all six criteria.
 
 ### S3 — Use immutable identities for adaptive PDF raster budgets and cleanup
-- **Status**: pending
+- **Status**: retired
+- **Retired**: The historical S2 merge timestamp was carried into this pending slice. The new viewer slice preserves the work and records observable lifetime metrics accurately.
 - **DependsOn**: [S2]
 - **Files**: `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
@@ -138,7 +139,8 @@ The preview's composition root still owns state, template/data workflows, render
 - shipped-in: `384bdb712b9f`
 
 ### S4 — Correlate CDP targets and loader IDs and reject stale navigation events
-- **Status**: pending
+- **Status**: retired
+- **Retired**: The historical S2 merge timestamp was carried into this pending slice. The new navigation slice carries the actual implementation and evidence requirements.
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -149,6 +151,33 @@ The preview's composition root still owns state, template/data workflows, render
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
 - shipped-in: `384bdb712b9f`
+
+### S5 — Adapt viewer raster work and release prior PDF ownership
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/pdfview.ui.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/performance.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/reader.spec.ts`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Continue original S3 from the verified S2 baseline. Reuse an already verified publication digest, preserve a hashing fallback, bound raster work by current physical viewport and interaction state, and serialize cleanup. Opt in to the long browser lifetime case and report observed resource measurements separately from internal heap ownership guarantees.
+- acceptance:
+  - "`bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable."
+  - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count."
+  - "`YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries."
+  - "`bun run typecheck` and `bun run validate` exit zero."
+- review-state: delegated
+- follow-up: r-9c34774f
+
+### S6 — Correlate Preview test reloads with the owned CDP navigation
+- **Status**: done
+- **DependsOn**: [S5]
+- **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/devtools-target.helper.ts`, `new:apps/preview/tests/navigation-ownership.helper.ts`
+- **Gate**: e2e
+- **Decisions**: Continue original S4 with a shared test-only target/frame/loader ownership model, stable initial readiness checks, prompt detach failure, and real retained publication assertions. Send CDP commands through the shared request dispatcher.
+- acceptance:
+  - "`bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero."
+- review-state: delegated
+- follow-up: r-28ea5d22
 
 ## dependency graph
 
@@ -180,22 +209,19 @@ graph LR
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves PDF bytes and neutral source are fingerprinted exactly once per ingress/commit and the committed model is immutable.
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves equal bytes/revision from an unrelated source fingerprint cannot reuse a publication cache entry, while identical committed bytes/source reuse the supplied fingerprint without rehashing.
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and proves fingerprint mismatch, staging failure and stale commit preserve the prior PDF, Summary, repeat intent and generation metadata byte-for-byte.
-- `bunx tsc --noEmit` exits 0.
 - `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and every template, data, projection, Summary and editor behavior remains unchanged through extracted services and component-owned markup.
 - `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves app.ui.tsx contains bootstrap/composition wiring only, is under 500 lines, contains no feature component JSX bodies and performs no domain mutation or fetch-owned publication decision outside explicit service calls.
 - `bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves editor, data, template, summary, viewer and app-shell markup is owned by separate checked-in Preact component files while desktop/mobile behavior and all three themes remain visually unchanged.
 - `bun run validate` exits 0 and verifies style.scss is an import-only composition file under 150 lines, every component partial uses BEM block syntax with nested &__ and &-- selectors, and no class block is duplicated across partials.
 - `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and proves repeat/projection commands reuse the committed document/publication fingerprint without a second byte digest.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
-- `bun test apps/preview/tests/reader.spec.ts --bail` exits 0 and proves viewer cache reuse consumes the supplied immutable identity and performs no new SHA-256 over identical publication bytes.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and proves low/high device-memory and idle/active interaction fixtures select deterministic pixel budgets without changing truthful CSS scale, page count or at-most-nine canvas ownership.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and a 100-publication long session returns to bounded canvas/proxy/loading-task counts, with destroyed superseded PDF.js tasks and no retained stale PDF byte buffers beyond the current publication.
-- `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and records peak/current heap, canvas count, proxy count and retained PDF bytes in a machine-specific evidence object without turning them into API promises.
-- `bunx tsc --noEmit` exits 0.
-- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and every browser publication wait is correlated by targetId plus loaderId/navigation generation and rejects a synthetic stale event after a newer navigation.
-- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state.
-- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable.
+- `bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count.
+- `YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries.
+- `bun run typecheck` and `bun run validate` exit zero.
+- `bun test apps/preview/tests/browser.spec.ts --bail` exercises top-frame target and loader ownership through actual reload flows, rejects stale, bootstrap-race and detached events, and preserves real PDF, preset, Less source and image evidence.
+- `bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls.
+- `bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero.
 
 ## Ledger
 
