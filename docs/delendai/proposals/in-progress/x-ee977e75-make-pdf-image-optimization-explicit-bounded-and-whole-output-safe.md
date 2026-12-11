@@ -75,6 +75,7 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` verifies the full native suite before S3 installs the corpus producer."
   - "`bun run validate` validates the pinned decoder dependency and package notices."
 - ledger: {"activeMs":374578,"agent":"gpt-6.2-sol","at":"2026-12-11T09:53:37.578Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ee977e75-S2-G2/keep-original-when-image-validation-expires","wallMs":374578}
+- shipped-in: `2d20d635e0f4`
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
