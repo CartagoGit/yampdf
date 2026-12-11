@@ -2,7 +2,7 @@
 id: x-e95b2166
 title: "Validate native image evidence and its publication references with one model"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
