@@ -64,7 +64,7 @@ export function EditorComponent() {
 						<span id="renderLabel" className="sr-only" data-i18n="renderBtn">Render PDF</span>
 					</button>
 				</div>
-				<div className="editor-tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
+				<div className="editor-tabs editor-panel-head__tabs" role="tablist" data-i18n-aria-label="editorTabsLabel" aria-label="Editor views" onKeyDown={navigateTabs}>
 					<div className="editor-tabs-group" style={{ display: 'flex', flex: '0 0 auto' }}>
 						<button id="editorTabHtml" type="button" role="tab" data-i18n="editorTabHtml" aria-controls="editorHtmlPanel" aria-selected={activeTab === 'html'} tabIndex={activeTab === 'html' ? 0 : -1} onClick={() => selectTab('html')}>HTML</button>
 						<button id="editorTabStyles" type="button" role="tab" data-i18n="editorTabStyles" aria-controls="editorStylesPanel" aria-selected={activeTab === 'styles'} tabIndex={activeTab === 'styles' ? 0 : -1} onClick={() => selectTab('styles')}>Styles</button>
