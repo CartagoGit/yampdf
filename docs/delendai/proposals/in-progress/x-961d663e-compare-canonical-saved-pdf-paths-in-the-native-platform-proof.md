@@ -2,7 +2,7 @@
 id: x-961d663e
 title: "Compare canonical saved PDF paths in the native platform proof"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-11
