@@ -70,6 +70,21 @@ describe('Preact application ownership', () => {
 			expect(source, partial).toContain('&--');
 		}
 	});
+
+	test('every Preview source surface shares the exact-source copy control', () => {
+		const copyComponent = readFileSync(join(import.meta.dir, '../src/client/components/copy-code-control.component.tsx'), 'utf8');
+		const copyHelper = readFileSync(join(import.meta.dir, '../src/client/copy-code.ui.ts'), 'utf8');
+		const templateService = readFileSync(join(import.meta.dir, '../src/features/templates/template-feature.service.ts'), 'utf8');
+		const dataService = readFileSync(join(import.meta.dir, '../src/features/data/data-feature.service.ts'), 'utf8');
+		const summaryService = readFileSync(join(import.meta.dir, '../src/features/summary/summary-feature.service.ts'), 'utf8');
+		expect(copyComponent).toContain('role="status" aria-live="polite"');
+		expect(copyHelper).toContain('navigator.clipboard.writeText(source)');
+		expect(templateService).toContain("() => this.html.value");
+		expect(templateService).toContain("() => this.htmlPreview.dataset.copySource ?? ''");
+		expect(dataService).toContain("() => this.repeatData.value");
+		expect(dataService).toContain("() => this.presetPreview.textContent ?? ''");
+		expect(summaryService).toContain("this.currentSet?.files.find((file) => file.path === this.selectedPath)?.content");
+	});
 });
 
 describe('syntax highlighter (pure, escaped)', () => {
