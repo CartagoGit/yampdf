@@ -36,6 +36,7 @@ On the canonical Report template, an unrelated session request scheduled after 2
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern "report draft leaves|draft queue rejects"` proves real draft responsiveness, unchanged session revision, bounded queue and cancellation."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @2996ee1
 
 ## acceptance
 
