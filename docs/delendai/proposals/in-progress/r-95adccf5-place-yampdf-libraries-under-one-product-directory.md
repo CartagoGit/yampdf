@@ -2,7 +2,7 @@
 id: r-95adccf5
 title: "Place YamPdf libraries under one product directory"
 kind: refactor
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-10
