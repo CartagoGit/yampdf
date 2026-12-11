@@ -1,0 +1,45 @@
+---
+id: x-543b2853
+title: "Use culinary photographs in the menu and recipe templates"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T20:42:09.686Z
+---
+
+# x-543b2853 — Use culinary photographs in the menu and recipe templates
+
+## goal
+
+Show relevant photography in the main image slots of the two food templates while preserving compact offline template exports.
+
+## why
+
+The current two primary images are separate crops of a picture of a golf ball and tees. Wikimedia Commons records two creator-attributed CC BY 2.0 photographs of bruschetta and roasted roots that match the actual examples.
+
+## non-goals
+
+- Keep the template count, media archive format, local asset behavior and export surface unchanged. Keep all existing provenance fully recorded.
+
+## slices
+
+- global_gate: none
+
+### S1 — Embed distinct attributed WebP photographs in the two existing archive slots
+- **Status**: pending
+- **Files**: `apps/preview/templates/menu.template.json`, `apps/preview/templates/recipe.template.json`, `apps/preview/public/template-assets/provenance.json`, `apps/preview/public/template-assets/README.md`
+- **Gate**: e2e
+- **Decisions**: Keep the existing 720×480 and 48 KiB archive limits. Store complete attribution and input and output checksums in the provenance ledger. Put readable creator and license text in the standalone exported documents. Reuse the canonical media archive serializer and the same aliases, with no downloaded image URL in renderable templates.
+- acceptance:
+  - "`bun test apps/preview/tests/sdk-media.spec.ts apps/preview/tests/editor.spec.ts --bail` verifies media digests, attribution records, archive round trips and offline template references."
+  - "`bun test apps/preview/tests/preview.spec.ts --bail -t 'renders all 18 canonical templates'` renders the exact local templates via the real worker and inspects the results."
+  - "`bun run typecheck` and `bun run validate` pass."
+
+## acceptance
+
+- `bun test apps/preview/tests/sdk-media.spec.ts apps/preview/tests/editor.spec.ts --bail` verifies media digests, attribution records, archive round trips and offline template references.
+- `bun test apps/preview/tests/preview.spec.ts --bail -t 'renders all 18 canonical templates'` renders the exact local templates via the real worker and inspects the results.
+- `bun run typecheck` and `bun run validate` pass.

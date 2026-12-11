@@ -21,9 +21,9 @@ const DOCKER = '/usr/bin/docker';
 const SETSID = '/usr/bin/setsid';
 const STDIN_CHUNK_BYTES = 64 * 1024;
 const HOST_INPUT_FILE = 'input.json';
-const PROJECTION_MIN_CLEANUP_MS = 250;
+const PROJECTION_MIN_CLEANUP_MS = 750;
 const PROJECTION_MAX_CLEANUP_MS = 1_000;
-const PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS = 250;
+const PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS = 100;
 export const CONTAINER_PROJECTION_INPUT = PROJECTION_MOUNT_POLICY.data.containerPath;
 
 export interface ProjectionRuntimeDiagnostic {
@@ -47,6 +47,7 @@ export interface ProjectionContainerPlanInput {
 	readonly repositoryPath: string;
 	readonly workerPath: string;
 	readonly enginePath?: string;
+	readonly engineBundle?: boolean;
 	readonly runDirectory: string;
 	readonly scriptPath: string;
 	readonly containerName: string;
@@ -71,10 +72,12 @@ export interface ProjectionContainerRunOptions {
 	readonly deadline?: ProjectionDeadline;
 	readonly timeoutMs?: number;
 	readonly signal?: AbortSignal;
+	readonly preserveStdoutBytes?: boolean;
 }
 
 export interface ProjectionContainerOutput {
 	readonly stdout: string;
+	readonly stdoutBytes?: Uint8Array;
 	readonly stderr: string;
 }
 
@@ -97,11 +100,13 @@ export interface ProjectionProcessOptions {
 	readonly deadline?: ProjectionDeadline;
 	readonly afterCleanupReserveMs?: number;
 	readonly stdin?: Uint8Array;
+	readonly preserveStdoutBytes?: boolean;
 }
 
 export interface ProjectionProcessOutput {
 	readonly exitCode: number;
 	readonly stdout: string;
+	readonly stdoutBytes?: Uint8Array;
 	readonly stderr: string;
 }
 
@@ -253,7 +258,7 @@ export async function withProjectionRunDirectory<T>(
 function resolveMount(role: ProjectionMountRole, candidate: string): ProjectionResolvedPath {
 	try {
 		const canonicalHostPath = realpathSync(candidate);
-		if (canonicalHostPath !== resolve(candidate) && (role === 'source' || role === 'data')) {
+		if (canonicalHostPath !== resolve(candidate) && (role === 'engine' || role === 'source' || role === 'data')) {
 			throw projectionError('IO_ERROR', `Projection ${role} path may not use a symbolic link`);
 		}
 		const status = statSync(canonicalHostPath);
@@ -272,6 +277,7 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 		toolboxAvailable: existsSync(DOCKER),
 		runtime: input.runtime,
 		engineRequired: input.enginePath !== undefined,
+		engineBundle: input.engineBundle,
 		canonicalRepositoryPath: canonicalRepository,
 		canonicalRunDirectoryPath: canonicalRun,
 		paths: [
@@ -288,7 +294,9 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 	const image = inherited.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 	const environment = Object.freeze(Object.assign({}, inherited, {
 		YAMPDF_WORKER: paths.worker!,
-		...(paths.engine ? { YAMPDF_CHROME: paths.engine } : {}),
+		YAMPDF_CHROME: paths.engine
+			? input.engineBundle ? join(paths.engine, 'chrome-headless-shell') : paths.engine
+			: '',
 		YAMPDF_TOOLBOX_IMAGE: image,
 	}));
 	const runArgs: string[] = [
@@ -297,7 +305,7 @@ export function buildProjectionContainerPlan(input: ProjectionContainerPlanInput
 		'--pull=never',
 		'--init',
 		'--cidfile',
-		join(input.runDirectory, 'container.id'),
+		join(input.runDirectory, `container-${input.containerName}.id`),
 		'--name',
 		input.containerName,
 		'--user',
@@ -532,7 +540,8 @@ export async function runProjectionProcess(
 		if (termination) throw projectionError(termination.code, termination.message);
 		return {
 			exitCode,
-			stdout: new TextDecoder().decode(stdout.bytes),
+			stdout: options.preserveStdoutBytes ? '' : new TextDecoder().decode(stdout.bytes),
+			...(options.preserveStdoutBytes ? { stdoutBytes: stdout.bytes } : {}),
 			stderr: new TextDecoder().decode(stderr.bytes),
 		};
 	} finally {
@@ -584,7 +593,7 @@ export async function runProjectionContainer(
 	remainingProjectionTime(deadline, 'mount planning', totalCleanupReserve);
 	const plan = buildProjectionContainerPlan({
 		...input,
-		containerName: `yampdf-projection-${randomUUID().slice(0, 12)}`,
+		containerName: `yampdf-projection-${process.pid}-${randomUUID().slice(0, 12)}`,
 		environment: input.environment ?? process.env,
 		uid: process.getuid?.() ?? 1000,
 		gid: process.getgid?.() ?? 1000,
@@ -597,13 +606,22 @@ export async function runProjectionContainer(
 		containerName: plan.containerName,
 		deadline,
 		afterCleanupReserveMs: PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS,
+		preserveStdoutBytes: options.preserveStdoutBytes,
 	});
 	remainingProjectionTime(deadline, 'container cleanup', PROJECTION_RUN_DIRECTORY_CLEANUP_RESERVE_MS);
 	if (result.exitCode !== 0) {
-		if (!existsSync(join(input.runDirectory, 'container.id'))) {
+		if (!existsSync(join(input.runDirectory, `container-${plan.containerName}.id`))) {
 			throw projectionError('RUNTIME_UNAVAILABLE', `YamPdf toolbox ${plan.image} could not start`);
 		}
-		throw projectionError('PROJECTION_FAILED', boundedDiagnostic(result.stderr) || `Projection runtime exited ${result.exitCode}`);
+		const diagnostic = boundedDiagnostic(result.stderr);
+		if (diagnostic === 'Projection worker output exceeded the finite byte limit') {
+			throw projectionError('RUNTIME_OUTPUT_LIMIT', diagnostic);
+		}
+		throw projectionError('PROJECTION_FAILED', diagnostic || `Projection runtime exited ${result.exitCode}`);
 	}
-	return { stdout: result.stdout, stderr: result.stderr };
+	return {
+		stdout: result.stdout,
+		...(result.stdoutBytes ? { stdoutBytes: result.stdoutBytes } : {}),
+		stderr: result.stderr,
+	};
 }
