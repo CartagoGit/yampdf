@@ -1,0 +1,61 @@
+---
+id: f-5c043f25
+title: "Expose the YamPdf capability and SDK guide through local MCP"
+kind: feat
+status: ready
+type: proposal
+track: packaging
+date: 2026-12-10
+delendai-version: 0.4.19
+createdAt: 2026-12-10T23:57:36.403Z
+---
+
+# f-5c043f25 — Expose the YamPdf capability and SDK guide through local MCP
+
+## goal
+
+Let agents discover the capabilities, required options and tested examples of the installed YamPdf core and bindings through an optional local stdio server.
+
+## why
+
+Agents currently have to infer which operation, runtime and SDK example match the installed version. YamPdf already has a neutral schema, a native worker capability catalog and package-owned descriptors. A local MCP surface can read those same sources and keep generated examples version-aware. The official MCP SDK documents local stdio, tools and resources at https://ts.sdk.modelcontextprotocol.io/v2/.
+
+## non-goals
+
+- No hosted endpoint, directory browsing, subprocess execution selected by a caller, signing credentials or registry publication.
+- No duplicate implementation of PDF operations or manually maintained mirror of the capability catalog.
+
+## slices
+
+- global_gate: none
+
+### S1 — Serve installed core and SDK capability facts over local stdio
+- **Status**: pending
+- **Files**: `package.json`, `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Use the official stable TypeScript MCP SDK over stdio. Launch only the configured package-local worker. Serve engine-free core facts from its embedded capabilities command and binding facts from the same package descriptors that feed Preview. Accept only declared resources and catalog identifiers. Validate startup configuration and bound request size, output size and worker lifetime. Return language guidance backed by descriptors, with executable generated examples handled in S2.
+- acceptance:
+  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup."
+  - "`bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery."
+
+### S2 — Package the local guide and execute the same examples in external SDKs
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/yampdf-mcp/package.json`, `apps/yampdf-mcp/src/server.script.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `new:apps/yampdf-mcp/README.md`, `apps/preview/src/client/sdk-source.registry.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/sdk-source.registry.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/mcp-smoke.script.ts`, `bun.lock`
+- **Gate**: e2e
+- **Decisions**: Move SDK source generation behind the existing shared capability library and retain Preview as its caller. Derive published setup and entrypoint metadata from package-owned descriptors. Build the optional guide into the Linux archive without starting it or fetching an engine on install. Resolve C export evidence from the header actually shipped under include. Verify archive checksums, load only installed package files and execute a minimal generated example for each SDK labeled verified. Describe web entries as optional clients of Preview HTTP and label their separately tested use.
+- acceptance:
+  - "`bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata."
+  - "`bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs."
+
+## acceptance
+
+- `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup.
+- `bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery.
+- `bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata.
+- `bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-10T23:57:39.034Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-5c043f25-all/mcp-capability-guide"}
