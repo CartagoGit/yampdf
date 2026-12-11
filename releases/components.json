@@ -142,6 +142,25 @@
         "slim-package-smoke"
       ]
     },
+    "java": {
+      "title": "YamPdf Java SDK (source distribution candidate)",
+      "path": "product/yampdf/bindings/java",
+      "kind": "java",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": "java/v",
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [
+        "product/yampdf/bindings/java/api.snapshot.json"
+      ],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
     "preview": {
       "title": "YamPdf Preview",
       "path": "apps/preview",

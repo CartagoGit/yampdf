@@ -3,7 +3,7 @@ export function assertSdkVersionsMatchLedger(
 	components: Record<string, { version: string } | undefined>,
 	versions: Record<string, string>,
 ): void {
-	for (const id of ['go', 'dotnet']) {
+	for (const id of ['go', 'dotnet', 'java']) {
 		const ledgerVersion = versions[id] ?? '0.0.0';
 		const packagedVersion = components[id]?.version;
 		if (packagedVersion !== ledgerVersion) {

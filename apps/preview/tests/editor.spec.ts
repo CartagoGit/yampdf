@@ -4,7 +4,7 @@ import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
 import { highlightHtml, highlightCss, highlightJson, highlightProjection, highlightSdk } from '../src/client/highlight.ui.ts';
-import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
+import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, examplePublicationIdentity, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
 import { createPublicationIdentity } from '../src/client/publication-identity.model.ts';
@@ -212,6 +212,24 @@ describe('stylesheet compiler', () => {
 		expect(compiled.content).toContain('color: #0A1E5E');
 		expect(await compilePreviewStyle('scss', '$ink: red; .a { color: $ink; }')).toEqual({ type: 'scss', content: '$ink: red; .a { color: $ink; }' });
 		expect(await compilePreviewStyle('sass', 'a\n  color: red')).toEqual({ type: 'sass', content: 'a\n  color: red' });
+	});
+	test('Less compile failures become bounded language/phase diagnostics without mutating source', async () => {
+		const source = 'main { color: @missing';
+		let failure: unknown;
+		try { await compilePreviewStyle('less', source); } catch (error) { failure = error; }
+		expect(failure).toBeInstanceOf(Error);
+		const diagnostic = styleSourceDiagnosticFromError(source, 'less', 'compile', failure);
+		expect(diagnostic).toMatchObject({ language: 'less', phase: 'compile' });
+		expect(diagnostic.message.length).toBeGreaterThan(0);
+		expect(diagnostic.message.length).toBeLessThanOrEqual(180);
+		expect(diagnostic.message).not.toContain('preview.less');
+		expect(diagnostic.message).not.toContain('/tmp/');
+		expect(source).toBe('main { color: @missing');
+		const unsafe = styleSourceDiagnosticFromError(source, 'less', 'compile', new Error(
+			'Less failed at /tmp/private/session.less and https://user:secret@example.test/a with data:image/png;base64,QUJD',
+		));
+		expect(unsafe.message).toContain('Less failed');
+		expect(unsafe.message).not.toMatch(/\/tmp\/|secret|data:image|QUJD|example\.test/u);
 	});
 	test('remote Less imports are rejected before the compiler can request them', async () => {
 		await expect(compilePreviewStyle('less', '@import "https://example.com/x.less";')).rejects.toThrow('Remote Less imports');

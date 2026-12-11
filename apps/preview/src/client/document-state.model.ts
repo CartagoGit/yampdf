@@ -37,6 +37,7 @@ export interface DocumentStateToken {
 
 export interface FinalDocumentPublication {
 	readonly neutralJob: unknown;
+	readonly selectedStyleSource: { readonly language: DocumentStyleType; readonly content: string } | null;
 	readonly generation: GenerationMetadata;
 }
 
@@ -50,6 +51,7 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		revision: snapshot.revision,
 		fingerprint: snapshot.fingerprint,
 		neutralJob: structuredClone(snapshot.neutralJob),
+		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
 		generation: Object.freeze({ ...snapshot.generation }),
 	});
 }

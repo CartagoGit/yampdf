@@ -89,10 +89,11 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 	};
 	const hasGo = existsSync(join(packageRoot, 'bindings/go/go.mod'));
 	const hasDotnet = existsSync(join(packageRoot, 'bindings/dotnet/src/YamPdf.csproj'));
-	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet)) {
+	const hasJava = existsSync(join(packageRoot, 'bindings/java/lib/yampdf-java.jar'));
+	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet) || hasJava !== Boolean(components.java)) {
 		throw new Error('Packaged SDK sources disagree with the compatibility manifest');
 	}
-	if (!hasGo && !hasDotnet) return;
+	if (!hasGo && !hasDotnet && !hasJava) return;
 	const home = join(tmp, 'worker-sdk-home');
 	const worker = join(packageRoot, 'yampdf-worker');
 	mkdirSync(home);
@@ -113,7 +114,7 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
 		DOTNET_NOLOGO: '1',
 	};
-	const docker = (cwd: string, args: string[]): void => {
+	const docker = (cwd: string, args: string[]): string => {
 		const result = spawnSync('/usr/bin/docker', [
 			'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
 			'-v', `${tmp}:${tmp}`, '-v', `${dirname(ENGINE)}:/yampdf-engine:ro`, '-w', cwd,
@@ -123,6 +124,7 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		if (result.status !== 0) {
 			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
 		}
+		return result.stdout ?? '';
 	};
 	const samplePaths = ['first\u2028draft.pdf', 'second\ufeff"é.pdf'];
 	const stageExampleInputs = (consumer: string): void => {
@@ -143,6 +145,27 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 		writeFileSync(join(consumer, 'go.mod'), `module yampdf-merge-example\n\ngo 1.26\n\nrequire ${module} v0.0.0\n\nreplace ${module} => ${join(packageRoot, 'bindings/go')}\n`);
 		docker(consumer, ['go', 'run', '.']);
 		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'generated Go MergeBytes example merges the extracted archive PDFs in order without an engine');
+	}
+	if (hasJava) {
+		const binding = join(packageRoot, 'bindings/java');
+		const consumer = join(tmp, 'java-archive-consumer');
+		const classes = join(consumer, 'classes');
+		stageExampleInputs(consumer);
+		mkdirSync(classes);
+		const example = buildMergeBytesExample('java', samplePaths);
+		writeFileSync(join(consumer, example.entrypoint), example.source);
+		const javaPom = readFileSync(join(binding, 'pom.xml'), 'utf8');
+		const pomVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
+		check(pomVersion === '0.1.0-SNAPSHOT', 'Java source POM remains a Maven SNAPSHOT');
+		const jacksonVersion = /<jackson-core\.version>([^<]+)<\/jackson-core\.version>/.exec(javaPom)?.[1];
+		if (!jacksonVersion || !/^\d+\.\d+\.\d+$/.test(jacksonVersion)) throw new Error('Java archive POM must declare a pinned Jackson Core version');
+		const classPath = `${join(binding, 'lib/yampdf-java.jar')}:${join(binding, `lib/jackson-core-${jacksonVersion}.jar`)}`;
+		docker(consumer, ['javac', '--release', '17', '-proc:none', '-cp', classPath, '-d', classes, example.entrypoint]);
+		docker(consumer, ['java', '-cp', `${classes}:${classPath}`, 'Example']);
+		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'external Java consumer uses archive-local JARs and merges the extracted archive PDFs in order without an engine');
+		check(existsSync(join(binding, 'lib/licenses/jackson-core/LICENSE')) && existsSync(join(binding, 'lib/licenses/jackson-core/NOTICE')), 'Java archive carries Jackson Core license and notice');
+		const manifest = docker(binding, ['unzip', '-p', 'lib/yampdf-java.jar', 'META-INF/MANIFEST.MF']);
+		check(manifest.includes(`Implementation-Version: ${components.java!.version}`), 'Java JAR manifest version matches the shared compatibility manifest');
 	}
 	if (components.dotnet) {
 		const binding = join(packageRoot, 'bindings/dotnet');
