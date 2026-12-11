@@ -2,7 +2,7 @@
 id: c-26411620
 title: "c-222078ef S4 follow-up: Verify release archives and MCP examples on supported Node LTS"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
@@ -31,7 +31,7 @@ A proposal in review never returns to work: c-222078ef S4 is delegated here (fol
 - global_gate: none
 
 ### S1 — Verify release archives and MCP examples on supported Node LTS
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:.github/.node-lts-version`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `tools/scripts/package/smoke-install.script.ts`, `apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `package.json`, `README.md`, `docs/planning/support-matrix.json`
 - **Gate**: type
 - **Decisions**: none
