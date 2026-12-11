@@ -112,9 +112,12 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 					</div>
 				</li>)}
 			</ol>}
-			<div className="pdf-merge__status" aria-live="polite">
+			<div className={`pdf-merge__status${busy ? ' pdf-merge__status--waiting' : ''}`} role="status" aria-live="polite" aria-atomic="true">
 				{status === 'reading' ? getText('mergePdfReading') : status === 'merging' ? getText('mergePdfMerging')
-					: snapshot.totalPages > 0 ? `${getText('pages')}: ${snapshot.totalPages}` : null}
+					: snapshot.entries.length < 2 ? getText(snapshot.entries.length === 0 ? 'mergePdfNeedTwo' : 'mergePdfNeedOne')
+						: getText('mergePdfSelection')
+							.replace('{files}', new Intl.NumberFormat(lang).format(snapshot.entries.length))
+							.replace('{pages}', new Intl.NumberFormat(lang).format(snapshot.totalPages))}
 			</div>
 			{error && <p className="pdf-merge__error" role="alert">{error === 'limit' ? limitText
 				: getText(error === 'invalid' ? 'mergePdfInvalid' : 'mergePdfFailed')}</p>}
