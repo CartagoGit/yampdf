@@ -2,7 +2,7 @@
 id: x-588d5c34
 title: "Compare TypeScript function declarations without neighboring code"
 kind: fix
-status: review
+status: done
 type: proposal
 track: quality
 date: 2026-12-11
@@ -30,7 +30,7 @@ The computed v0.9.0 TypeScript changelog reports bindings/ts/src/index.ts::funct
 - global_gate: none
 
 ### S1 — Derive exported function signatures from the TypeScript syntax tree
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing TypeScript compiler dependency to identify exported top-level function declarations and their overload signatures. Exclude implementation bodies and neighboring text. Apply the same parser to both the tagged baseline and the candidate. Exercise real v0.9.0 planning before changing staged changelogs.
