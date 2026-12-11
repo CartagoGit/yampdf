@@ -1,0 +1,201 @@
+# Tiered CI — PR level (docs/planning/06-quality-ci.md).
+# Functional suites select changes since each last certified ancestor.
+# An always-on aggregator records coverage for this exact candidate tree.
+name: pr
+
+on:
+  pull_request:
+    branches: [develop, main]
+  push:
+    branches: [develop]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pr-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      core: ${{ steps.certification.outputs.core }}
+      bindings: ${{ steps.certification.outputs.bindings }}
+      preview: ${{ steps.certification.outputs.preview }}
+      bases: ${{ steps.certification.outputs.bases }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - id: certification
+        env:
+          GH_TOKEN: ${{ github.token }}
+          YAMPDF_INTEGRATION_BRANCH: ${{ github.event.repository.default_branch }}
+        run: bun tools/scripts/ci/certification.script.ts select
+
+  # Always runs: documents gate + typecheck (cheap, no engine, no Docker).
+  gate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - run: bun install --frozen-lockfile
+      - name: Local validation gate
+        run: bun run validate
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Workflow audit (tiered CI structure)
+        run: bun tools/scripts/ci/workflows.script.ts
+      - name: CI certification unit tests
+        run: bun test tools/scripts/ci/ --bail
+      - name: Release Engine tests (versioning rules are mechanical)
+        run: bun test tools/scripts/release/engine/tests/ --timeout 60000
+
+  # Core/ABI/tools change → full Rust suite + neutral fixtures (engine cached).
+  core-suite:
+    needs: changes
+    if: needs.changes.outputs.core == 'true'
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Compile every Rust target
+        run: cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - name: Provision pinned engine (verified SHA-256)
+        run: bun run fetch-engine
+      - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
+        run: bun run toolbox build
+      - name: Rust core tests (real renders + lopdf, sequential)
+        run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
+      - name: Engine status contract (no download — the cheap half of the parity gate)
+        run: bun run test:engine:status
+      - name: Shared contract fixtures (native core, qpdf oracle)
+        run: bun run test:fixtures
+      - name: PDF parity (lopdf vs independent qpdf)
+        run: bun run test:pdf
+
+  # Core/ABI OR bindings change → every Tier-1 consumer on Linux x64.
+  # PHP runs in the small toolbox container (no docker-in-docker).
+  bindings-tier1:
+    needs: [changes, core-suite]
+    if: always() && needs.changes.outputs.bindings == 'true' && (needs.core-suite.result == 'success' || needs.core-suite.result == 'skipped')
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build native core + worker
+        run: bun run build
+      - name: Build toolbox image (qpdf + pypdf + Dart Sass + PHP)
+        run: bun run toolbox build
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
+      - name: TS binding contract suite (native worker)
+        run: bun test product/yampdf/bindings/ts --timeout 60000
+      - name: Offline Node 18 npm install
+        run: |
+          export YAMPDF_CHROME="$PWD/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
+          node tools/scripts/package/node18-smoke.script.mjs
+      - name: Python binding contract suite (host python3, stdlib only)
+        run: python3 product/yampdf/bindings/python/tests/test_contract.py
+      - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
+        run: node tools/scripts/bindings/node-smoke.script.mjs
+      - name: Worker parity gate (TS/Python/PHP via toolbox)
+        run: bun run test:worker
+
+  # Preview surface change → its design/editor/reader/repeat suites.
+  preview-suite:
+    needs: changes
+    if: needs.changes.outputs.preview == 'true'
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Build native projection worker
+        run: bun run build
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Build projection toolbox
+        run: bun run toolbox build
+      - run: bun test apps/preview/tests/ --timeout 60000
+
+  # Always run so missing or cancelled prerequisites cannot produce green.
+  ci:
+    runs-on: ubuntu-latest
+    needs: [changes, gate, core-suite, bindings-tier1, preview-suite]
+    if: always()
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - name: Certify the selected surfaces
+        env:
+          YAMPDF_BASES: ${{ needs.changes.outputs.bases }}
+          YAMPDF_JOB_RESULTS: ${{ toJSON(needs) }}
+          YAMPDF_CERTIFICATION_FILE: ${{ runner.temp }}/yampdf-certification.json
+        run: bun tools/scripts/ci/certification.script.ts finish
+      - uses: actions/upload-artifact@v7
+        with:
+          name: yampdf-certification-v1-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/yampdf-certification.json
+          if-no-files-found: error

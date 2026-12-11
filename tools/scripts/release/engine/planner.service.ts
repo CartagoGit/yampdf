@@ -1,0 +1,434 @@
+#!/usr/bin/env bun
+// Release Engine — the planner. ONE deterministic function: given the
+// registry, the published state and two revisions, it produces the release
+// plan (which components change version, to what, which validations run,
+// in which order). No AI, no heuristics, no interactive questions.
+//
+// The plan is the ONLY thing the owner reviews. The engine never asks for a
+// version, a component or a registry.
+// Tools convention §3.1 (TS+Bun).
+import { git, resolveRevision, listFiles, readFile, tagRevision, componentBaseline, ROOT, type Root } from './git.helper.ts';
+import { readFileSync } from 'node:fs';
+import { join } from 'node:path';
+import { hashFiles } from './hash.helper.ts';
+import { extractSurface } from './surface.analyzer.ts';
+import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
+import { classify, type FingerprintDelta } from './classify.service.ts';
+import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './version.helper.ts';
+import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
+import { dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
+
+const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
+export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
+
+export interface PublishedState {
+	/** Published version per component. */
+	versions: Record<string, string>;
+	/** The core version each published binding was certified against. */
+	adopted: Record<string, string>;
+	/** Git revision of the last publication (the baseline for comparison). */
+	revision: string;
+	stage?: LifecycleStage;
+}
+
+export interface ComponentPlan {
+	component: string;
+	title: string;
+	registry: string | null;
+	currentVersion: string;
+	nextVersion: string;
+	bump: Bump;
+	rule: string;
+	reason: string;
+	/** True when the component must be published in this plan. */
+	publish: boolean;
+	/** Validation suites this component requires. */
+	validations: string[];
+	/** The component's own release tag this comparison used (empty when never released). */
+	baselineTag: string;
+	/** The version the component carried at that baseline (the bump reference). */
+	baselineVersion: string;
+	/** Fingerprint evidence. */
+	fingerprints: {
+		implementation: string;
+		publicApi: string;
+		contract: string;
+		dependencies: string;
+		package: string;
+	};
+	apiChange: ApiChange;
+}
+
+export interface ReleasePlan {
+	baseline: string;
+	project: { currentVersion: string; nextVersion: string; stage: LifecycleStage };
+	/** Each component's own baseline revision (its release tag). */
+	componentBaselines?: Record<string, string>;
+	target: string;
+	components: ComponentPlan[];
+	/** Components that must be published, dependencies first. */
+	publishOrder: string[];
+	/** Blocking problems: the plan is NOT valid when this is non-empty. */
+	blockers: string[];
+}
+
+export interface PolicyOptions {
+	preReleaseBumpAsMinor: boolean;
+	adoptDependencyAs: Bump;
+	propagateBreakingToDependents: boolean;
+	lifecycleStage?: LifecycleStage;
+	projectMinorForFeatures?: boolean;
+}
+
+function stageFrom(value: unknown): LifecycleStage {
+	if (value === undefined) return 'pre-alpha';
+	if (!LIFECYCLE_STAGES.includes(value as LifecycleStage)) throw new Error(`Invalid release stage: ${value}`);
+	return value as LifecycleStage;
+}
+
+export function loadReleasePolicy(root: Root = ROOT): PolicyOptions {
+	const policy = JSON.parse(readFileSync(join(root, 'releases/policy.json'), 'utf8')) as {
+		versioning: { preReleaseBumpAsMinor: boolean; lifecycleStage?: unknown; projectMinorForFeatures?: boolean };
+		propagation: { adoptDependencyAs: Bump; propagateBreakingToDependents: boolean };
+	};
+	return {
+		preReleaseBumpAsMinor: policy.versioning.preReleaseBumpAsMinor,
+		lifecycleStage: stageFrom(policy.versioning.lifecycleStage),
+		projectMinorForFeatures: policy.versioning.projectMinorForFeatures,
+		adoptDependencyAs: policy.propagation.adoptDependencyAs,
+		propagateBreakingToDependents: policy.propagation.propagateBreakingToDependents,
+	};
+}
+
+function projectTag(args: string[], root?: Root): string {
+	return git(['tag', ...args, '--list', 'v[0-9]*', '--sort=-version:refname'], root)
+		.split('\n').find((tag) => /^v\d+\.\d+\.\d+$/.test(tag)) ?? '';
+}
+
+/** Read the current version of a component from its manifest. */
+export function manifestVersion(revision: string, def: ComponentDef, root?: Root): string {
+	if (!def.manifest || !def.versionField) throw new Error(`${def.title}: no manifest/versionField`);
+	const raw = readFile(revision, def.manifest, root);
+	if (raw === null) throw new Error(`${def.title}: manifest not found at ${def.manifest}`);
+	return readManifestVersion(raw, def);
+}
+
+/** Parse the same version field in release objects and in prepared manifests. */
+export function readManifestVersion(raw: string, def: ComponentDef): string {
+	const field = def.versionField;
+	if (!field) throw new Error(`${def.title}: no versionField`);
+	if (field === 'package.version' || field === 'project.version') {
+		const match = /^version\s*=\s*"([^"]+)"/m.exec(raw);
+		if (!match) throw new Error(`${def.manifest}: no ${field}`);
+		return match[1]!;
+	}
+	const m = new RegExp(`"${field}"\\s*:\\s*"([^"]+)"`).exec(raw);
+	if (!m) throw new Error(`${def.manifest}: no "${field}"`);
+	return m[1]!;
+}
+
+/** Compute the plan between two revisions. Pure: same inputs → same plan. */
+export function planRelease(
+	registry: Registry,
+	published: PublishedState,
+	baselineRevision: string,
+	targetRevision: string,
+	policy: PolicyOptions,
+	root?: Root,
+): ReleasePlan {
+	const blockers: string[] = [];
+	const fallbackBaseline = resolveRevision(baselineRevision, root);
+	const baseline = fallbackBaseline;
+	const target = resolveRevision(targetRevision, root);
+	const plans: ComponentPlan[] = [];
+	const historicalRegistries = new Map<string, Registry | null>();
+	const baselineTag = projectTag(['--points-at', baseline], root);
+	const baselinePolicy = baselineTag ? readFile(baseline, 'releases/policy.json', root) : null;
+	const previousStage = baselineTag
+		? stageFrom(baselinePolicy ? JSON.parse(baselinePolicy).versioning?.lifecycleStage : undefined)
+		: published.stage ?? 'pre-alpha';
+	const stage = policy.lifecycleStage ?? previousStage;
+	const stageStep = LIFECYCLE_STAGES.indexOf(stage) - LIFECYCLE_STAGES.indexOf(previousStage);
+	if (stageStep < 0 || stageStep > 1) blockers.push(`Invalid release progression from ${previousStage} to ${stage}`);
+	const firstProduction = stageStep === 1 && stage === 'production';
+
+	// 1. Per-component analysis against EACH COMPONENT'S OWN baseline.
+	for (const id of topoOrder(registry)) {
+		const def = registry.components[id]!;
+		// Every component ships its own release tag (core/v0.1.1,
+		// ts/v0.2.1, …), so every component has its OWN baseline: the
+		// newest tag of THAT component reachable from the target. Two
+		// consequences, both required:
+		//   - a component that did not change since its own tag is never
+		//     re-versioned because ANOTHER component moved;
+		//   - the reference version is the one the component carried at its
+		//     last release, so the bump never compounds. Computing it from
+		//     the version the engine itself last wrote is what made
+		//     prepare() loop (0.1.1 → 0.1.2 → 0.1.3 on three runs).
+		const componentBase = componentBaseline(id, target, root);
+		const baseline = componentBase.revision ? componentBase.revision : fallbackBaseline;
+		// A repository-only move changes component paths in the current
+		// registry. Read the baseline definition from that exact historical
+		// revision so its files are still visible to API and fingerprint reads.
+		if (!historicalRegistries.has(baseline)) {
+			historicalRegistries.set(baseline, loadRegistryAt(baseline, root));
+		}
+		const recordedRegistry = historicalRegistries.get(baseline);
+		const baselineDef = recordedRegistry
+			? recordedRegistry.components[id] ?? def
+			: legacyComponentLayout(def);
+
+		const headerOf = (candidate: ComponentDef): string | undefined => candidate.kind === 'rust'
+			? candidate.publicApi.find((path) => path.endsWith('/include/yampdf.h'))
+			: undefined;
+		const api: ApiSurface = extractSurface(target, id, def.kind, def.publicApi, headerOf(def), undefined, root);
+		// The baseline may predate a declared file (added later): its
+		// symbols are new, not missing — so it is compared leniently.
+		const beforeApi: ApiSurface = extractSurface(baseline, id, baselineDef.kind, baselineDef.publicApi, headerOf(baselineDef), { strict: false }, root);
+		const apiChange = diffApi(beforeApi, api);
+
+		const implNow = implementationHash(target, def, root);
+		const implBefore = implementationHash(baseline, baselineDef, root);
+		const apiHashNow = hashFiles(api.symbols.map((s) => ({ path: s.name, content: s.signature })));
+		const apiHashBefore = hashFiles(beforeApi.symbols.map((s) => ({ path: s.name, content: s.signature })));
+		const contractNow = contractHash(target, def, root);
+		const contractBefore = contractHash(baseline, baselineDef, root);
+		const depsNow = dependenciesHash(target, def, root);
+		const depsBefore = dependenciesHash(baseline, baselineDef, root);
+		const pkgNow = packageHash(target, def, root);
+		const pkgBefore = packageHash(baseline, baselineDef, root);
+
+		const delta: FingerprintDelta = {
+			implementationChanged: implNow !== implBefore,
+			publicApiChanged: apiHashNow !== apiHashBefore,
+			contractChanged: contractNow !== contractBefore,
+			dependenciesChanged: depsNow !== depsBefore,
+			packageChanged: pkgNow !== pkgBefore,
+		};
+		const classification = classify({ delta, api: apiChange });
+		const joinsProduction = firstProduction && def.publishable;
+		const { bump, rule } = joinsProduction
+			? { bump: 'breaking', rule: 'production-milestone' } as const
+			: classification;
+
+		// A non-publishable component (a developer tool) has no version: it
+		// is reported but never released.
+		const carriedVersion = def.manifest && def.versionField
+			? manifestVersion(target, def, root)
+			: '0.0.0';
+		// The REFERENCE version is the one the component carried at its own
+		// last release. A component that was never released has no
+		// reference: the version it carries IS the version to publish (a
+		// first release is not a bump).
+		const referenceVersion = componentBase.version || carriedVersion;
+		let nextVersion = referenceVersion;
+		if (def.manifest && def.versionField) {
+                        nextVersion = nextPublishedVersion(componentBase.version, carriedVersion, bump, policy.preReleaseBumpAsMinor);
+		}
+		if (joinsProduction) {
+			if (compareVersions(carriedVersion, '1.0.0') > 0) blockers.push(`${id} already exceeds the shared 1.0.0 baseline`);
+			nextVersion = '1.0.0';
+		}
+		const currentVersion = carriedVersion;
+
+		plans.push({
+			component: id,
+			title: def.title,
+			registry: def.registry,
+			currentVersion,
+			nextVersion,
+			baselineTag: componentBase.tag,
+			baselineVersion: referenceVersion,
+			bump,
+			rule,
+			reason: joinsProduction ? 'first shared production version' : describe(delta, apiChange, rule),
+			publish: def.publishable && bump !== 'none',
+			validations: def.validations,
+			fingerprints: {
+				implementation: implNow,
+				publicApi: apiHashNow,
+				contract: contractNow,
+				dependencies: depsNow,
+				package: pkgNow,
+			},
+			apiChange,
+		});
+	}
+
+	// 2. Propagation: a component that adopts a changed dependency must be
+	//    published too (at least a patch), even if its own code is intact.
+	for (const plan of plans) {
+		const def = registry.components[plan.component]!;
+		for (const dep of def.dependsOn) {
+			const depPlan = plans.find((p) => p.component === dep);
+			if (!depPlan || depPlan.bump === 'none') continue;
+			if (plan.bump === 'none') {
+				plan.bump = policy.adoptDependencyAs;
+				plan.rule = 'adopts-dependency';
+				plan.reason = `adopts ${dep} ${depPlan.nextVersion} (${depPlan.rule}); own public API unchanged`;
+				plan.nextVersion = def.manifest && def.versionField
+					? nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
+					: plan.currentVersion;
+				plan.publish = def.publishable;
+			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking' && plan.rule !== 'production-milestone') {
+				plan.bump = maxBump(plan.bump, 'patch');
+				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
+				plan.reason += `; dependency ${dep} has a breaking change`;
+			}
+		}
+	}
+
+	// 3. A published component must never depend on an unpublished newer one.
+	for (const plan of plans) {
+		if (!plan.publish) continue;
+		const def = registry.components[plan.component]!;
+		for (const dep of def.dependsOn) {
+			const depPlan = plans.find((p) => p.component === dep);
+			if (!depPlan || depPlan.bump === 'none') continue;
+			if (!depPlan.publish) blockers.push(`${plan.component} would ship without ${dep} ${depPlan.nextVersion} (not publishable)`);
+		}
+	}
+
+	const publishOrder = plans.filter((p) => p.publish).map((p) => p.component)
+		.sort((a, b) => topoOrder(registry).indexOf(a) - topoOrder(registry).indexOf(b));
+
+	const componentBaselines: Record<string, string> = {};
+	for (const p of plans) componentBaselines[p.component] = p.baselineTag || fallbackBaseline;
+	const projectVersion = baselineTag.slice(1)
+		|| (JSON.parse(readFile(baseline, 'package.json', root) ?? '{}') as { version?: string }).version
+		|| '0.0.0';
+	const highestBump = plans.reduce<Bump>((bump, plan) => maxBump(bump, plan.bump), 'none');
+	const feature = policy.projectMinorForFeatures && git(['log', '--format=%s', `${baseline}..${target}`], root)
+		.split('\n').some((subject) => /^feat(?:\([^)]+\))?!?: /.test(subject));
+	const projectBump = stageStep === 1 || feature ? maxBump(highestBump, 'minor') : highestBump;
+	if (firstProduction && compareVersions(projectVersion, '1.0.0') >= 0) blockers.push('The first production release requires a pre-1.0 project baseline');
+	const nextVersion = firstProduction ? '1.0.0' : formatVersion(applyBump(parseVersion(projectVersion), projectBump, policy.preReleaseBumpAsMinor));
+	const project = { currentVersion: projectVersion, nextVersion, stage };
+	return { baseline, target, project, components: plans, publishOrder, blockers, componentBaselines };
+}
+
+function describe(delta: FingerprintDelta, api: ApiChange, rule: string): string {
+	switch (rule) {
+		case 'docs-only': return 'no distributed content changed';
+		case 'contract-changed': return 'the neutral contract / worker protocol changed';
+		case 'public-api-removed': return `public API removed: ${api.removed.join(', ')}`;
+		case 'public-api-changed': return `public API changed: ${api.changed.join(', ')}`;
+		case 'public-api-deprecated': return `public API deprecated: ${api.deprecated.join(', ')}`;
+		case 'public-api-added': return `public API added: ${api.added.join(', ')}`;
+		default: {
+			const parts: string[] = [];
+			if (delta.implementationChanged) parts.push('implementation');
+			if (delta.dependenciesChanged) parts.push('dependencies');
+			if (delta.packageChanged) parts.push('package');
+			return `${parts.join(' + ')} changed, public API and contract unchanged`;
+		}
+	}
+}
+
+/**
+ * Load the release ledger (releases/state.json). The baseline revision is
+ * the LAST RELEASE recorded there (its tag revision), so the engine always
+ * compares against what actually shipped — never against the parent of the
+ * target commit.
+ */
+export function loadPublishedState(root?: string): PublishedState {
+	const p = root ? `${root}/releases/state.json` : `${process.cwd()}/releases/state.json`;
+	try {
+		const raw = readFileSync(p, 'utf8');
+		const parsed = JSON.parse(raw) as {
+			versions?: Record<string, string>;
+			published?: Record<string, string>;
+			lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string>; stage?: unknown };
+		};
+		return {
+			versions: parsed.versions ?? {},
+			adopted: parsed.published ?? {},
+			revision: parsed.lastRelease?.revision ?? '',
+			stage: stageFrom(parsed.lastRelease?.stage),
+		};
+	} catch (error) {
+		if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+		return { versions: {}, adopted: {}, revision: '' };
+	}
+}
+
+/**
+ * Resolve the baseline the engine compares against:
+ * The newest repository release tag reachable from the target is the
+ * baseline. The ledger can lag after the tags have been published.
+ */
+export function resolveBaseline(state: PublishedState, target: string, root?: Root): { revision: string; source: string } {
+	const merged = projectTag(['--merged', target], root);
+	if (merged) {
+		const rev = tagRevision(merged, root);
+		if (rev) return { revision: rev, source: `tag ${merged}` };
+	}
+	if (state.revision) {
+		try {
+			git(['merge-base', '--is-ancestor', state.revision, target], root);
+			return { revision: state.revision, source: 'recorded release' };
+		} catch {
+			// An unrelated release cannot certify the target history.
+		}
+	}
+	return { revision: `${target}~1`, source: 'no release yet — diffing against the parent commit only' };
+}
+
+/**
+ * The version a component publishes.
+ *
+ * ONE rule, used by the per-component analysis AND by the propagation, so
+ * the two cannot drift apart: the bump is applied to the component's
+ * REFERENCE version — the one it carried at its own baseline.
+ *
+ * The version the manifest already carries is NEVER the base of the bump.
+ * That is how prepare() compounds: after a prepare wrote 0.1.2 into the
+ * manifest, a bump applied to the carried version gives 0.1.3 for a
+ * component whose baseline is still 0.1.1. The carried version is only
+ * used for the promise that a version never DECREASES: a manifest that
+ * already carries something newer keeps it.
+ */
+export function publishedVersion(
+        reference: string,
+        carried: string,
+        bump: Bump,
+        preReleaseBumpAsMinor: boolean,
+): string {
+        const next = formatVersion(applyBump(parseVersion(reference), bump, preReleaseBumpAsMinor));
+        return compareVersions(carried, next) > 0 ? carried : next;
+}
+
+/**
+ * The version a component publishes — ONE rule, stated in ONE place.
+ *
+ * The bump is applied to the component's REFERENCE version: the one it
+ * carried at its own baseline. The version the manifest already carries is
+ * only used to keep the promise that a version never DECREASES.
+ *
+ * A component that was NEVER released has no reference (its baseline is
+ * empty): the version it carries IS the version to publish, because a first
+ * release is not a bump. Applying the bump to the carried version there
+ * moved a never-released component from 0.1.1 to 0.1.2 — a version nobody
+ * had released and nobody had asked for.
+ */
+export function nextPublishedVersion(
+        baselineVersion: string,
+        carried: string,
+        bump: Bump,
+        preReleaseBumpAsMinor: boolean,
+): string {
+        if (baselineVersion === '') return carried;
+        return publishedVersion(baselineVersion, carried, bump, preReleaseBumpAsMinor);
+}
+
+/** Compare two semver strings: -1, 0 or 1. */
+export function compareVersions(a: string, b: string): number {
+	const pa = parseVersion(a);
+	const pb = parseVersion(b);
+	if (pa.major !== pb.major) return pa.major < pb.major ? -1 : 1;
+	if (pa.minor !== pb.minor) return pa.minor < pb.minor ? -1 : 1;
+	if (pa.patch !== pb.patch) return pa.patch < pb.patch ? -1 : 1;
+	return 0;
+}
+
+export { loadRegistry };

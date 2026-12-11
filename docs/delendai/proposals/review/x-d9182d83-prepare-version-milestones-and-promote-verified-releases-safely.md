@@ -1,0 +1,76 @@
+---
+id: x-d9182d83
+title: "Prepare version milestones and promote verified releases safely"
+kind: fix
+status: review
+type: proposal
+track: release
+date: 2026-12-10
+delendai-version: 0.4.19
+createdAt: 2026-12-10T22:53:46.603Z
+---
+
+# x-d9182d83 — Prepare version milestones and promote verified releases safely
+
+## goal
+
+Use one mechanical release plan for the repository tag, component versions and changelogs. Restore the release ledger to the tagged main baseline and keep both branches synchronized through the declared integration routes.
+
+## why
+
+main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop has 446 first-parent commits beyond main as of 101c914. The legacy finish command can merge and push develop directly and can continue after a failed merge. The owner asks for patches at stable checkpoints, minors for substantive improvements and lifecycle steps, and the first common major at usable production.
+
+## non-goals
+
+- No package or binary registry publication, accounts, credentials or production deployment.
+- No automatic promotion of an uncertified release or declaration of a lifecycle stage without recorded acceptance evidence.
+- No version edits outside the Release Engine.
+
+## slices
+
+- global_gate: none
+
+### S1 — Reconcile the tagged baseline and compute one release and changelog plan
+- **Status**: done
+- **Files**: `releases/policy.json`, `releases/state.json`, `releases/compatibility.json`, `package.json`, `CHANGELOG.md`, `core/Cargo.toml`, `core/Cargo.lock`, `core/CHANGELOG.md`, `bindings/ts/package.json`, `bindings/ts/src/version.constant.ts`, `bindings/ts/CHANGELOG.md`, `bindings/python/pyproject.toml`, `bindings/python/src/yampdf/version_constant.py`, `bindings/python/CHANGELOG.md`, `bindings/php/composer.json`, `bindings/php/src/VersionConstant.php`, `bindings/php/CHANGELOG.md`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog.script.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/policy.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Verify v0.6.1 and component tags at the last main release, then record that exact baseline without altering registry publication history. Share one policy and baseline across plan, prepare and changelog. Derive a Git patch from certified fixes, a minor from a verified functional milestone or alpha/beta transition, and a shared 1.0 at the certified production transition. Keep component-specific history and changelogs. The current substantial accumulated diff is eligible for a pre-production minor only when certified.
+- acceptance:
+  - "`bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions."
+  - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps."
+  - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation."
+- shipped-in: `6ab86d74bf27`
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/baseline.spec.ts @3559870
+- ledger: {"activeMs":168019,"agent":"gpt-6.2-sol","at":"2026-12-11T05:50:52.019Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G10/record-v0-10-0","wallMs":168019}
+- ledger: {"activeMs":49902,"agent":"gpt-6.2-sol","at":"2026-12-11T00:56:04.902Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G2/prepare-v0-8-0","wallMs":49902}
+- ledger: {"activeMs":102921,"agent":"gpt-6.2-sol","at":"2026-12-11T01:49:19.921Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G3/record-v0-8-0","wallMs":102921}
+- ledger: {"activeMs":105729,"agent":"gpt-6.2-sol","at":"2026-12-11T02:08:12.729Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G4/prepare-v0-8-1","wallMs":105729}
+- ledger: {"activeMs":94363,"agent":"gpt-6.2-sol","at":"2026-12-11T02:39:43.363Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G5/record-v0-8-1","wallMs":94363}
+- ledger: {"activeMs":124577,"agent":"gpt-6.2-sol","at":"2026-12-11T03:12:32.577Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G7/prepare-v0-9-0","wallMs":124577}
+- ledger: {"activeMs":186705,"agent":"gpt-6.2-sol","at":"2026-12-11T04:01:38.705Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1-G8/record-v0-9-0","wallMs":186705}
+- ledger: {"activeMs":84684,"agent":"gpt-6.2-sol","at":"2026-12-11T00:17:34.684Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-d9182d83-S1/record-v0-7-0","wallMs":84684}
+
+### S2 — Use a validated promotion and certified develop rehydration
+- **Status**: pending
+- **Files**: `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `docs/delendai/PROJECT-POLICY.md`
+- **Gate**: e2e
+- **Decisions**: Open a develop-to-main PR through the configured Delendai promotion when available. Gate the merge on exact PR checks and the local candidate evidence. Tag only the exact main merge commit. Rehydrate develop through a certified Delendai work unit that includes main, or a permitted fast-forward, then record the tag via the same release engine. A failed stage stops subsequent operations. Make the flow idempotent and owner-gate external registry publication.
+- acceptance:
+  - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves exact candidate/main checks, idempotent tag handling, failure refusal, and no direct develop write."
+  - "`bun run validate` exits 0 and the release policy identifies the verified promotion/tag/rehydration sequence."
+  - "`bun run release:plan -- --json` exits 0 and no registry publication is triggered."
+- shipped-in: `5ea293be389f`
+
+## acceptance
+
+- `bun tools/scripts/release/engine/plan.script.ts --json` uses the last verified main release and reports the repository tag and component versions.
+- `bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps.
+- `bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation.
+- `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` proves exact candidate/main checks, idempotent tag handling, failure refusal, and no direct develop write.
+- `bun run validate` exits 0 and the release policy identifies the verified promotion/tag/rehydration sequence.
+- `bun run release:plan -- --json` exits 0 and no registry publication is triggered.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"activeMs":961446,"agent":"gpt-6.2-sol","at":"2026-12-10T22:53:49.924Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"create","unit":"wip/create/gpt-6.2-sol/x-d9182d83-all/mechanical-release-preparation","wallMs":1941446}

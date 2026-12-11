@@ -1,0 +1,52 @@
+import { toggleMeasurementRail } from '../document-metrics.ui.ts';
+
+export function PdfViewerComponent() {
+	return (
+		<>
+			<div className="panel-head result-panel-head">
+				<div className="panel-heading"><span className="panel-icon" data-ui-icon="eye" aria-hidden="true" /><h2 id="resultTitle" data-i18n="resultPanel">Result</h2></div>
+				<div id="pdfMergeMount" />
+				<div className="viewer-bar result-viewer__bar">
+					<div className="viewer-caption result-viewer__caption"><span className="viewer-title" data-i18n="previewFrame">PDF preview</span><span id="pageCount" className="page-count" hidden /></div>
+					<div className="viewer-tools result-viewer__tools" role="toolbar" data-i18n-aria-label="viewerToolsLabel" aria-label="PDF viewer controls">
+						<div className="viewer-page-jump result-viewer__page-jump" role="group" aria-label="Page navigation">
+							<label htmlFor="pageJump" className="page-jump-label" data-i18n="pageSingular">Page</label>
+							<input id="pageJump" className="page-jump-input" type="number" min="1" max="1" value="1" inputMode="numeric" data-command="page-jump" aria-describedby="pageJumpTotal" disabled />
+							<span className="page-jump-divider" aria-hidden="true">/</span>
+							<output id="pageJumpTotal" className="page-jump-total" aria-live="polite">0</output>
+						</div>
+						<span className="vsep" aria-hidden="true" />
+						<button id="zoomOut" className="icon-btn" data-command="zoom-out" data-i18n-title="zoomOutTitle" data-i18n-aria-label="zoomOutTitle" title="Zoom out" aria-label="Zoom out" disabled><span className="button-icon" data-ui-icon="zoom-out" /></button>
+						<input id="zoomLevel" className="zoom-level" data-command="zoom-set" type="text" inputMode="decimal" value="100%" spellcheck={false} data-i18n-title="zoomLevelTitle" data-i18n-aria-label="zoomLevelTitle" title="Set zoom percentage" aria-label="Set zoom percentage" disabled />
+						<button id="zoomIn" className="icon-btn" data-command="zoom-in" data-i18n-title="zoomInTitle" data-i18n-aria-label="zoomInTitle" title="Zoom in" aria-label="Zoom in" disabled><span className="button-icon" data-ui-icon="zoom-in" /></button>
+						<button id="fitWidth" className="icon-btn" data-command="fit" data-fit-command="width" data-i18n-title="fitWidthTitle" data-i18n-aria-label="fitWidthTitle" title="Fit width" aria-label="Fit width" disabled><span className="button-icon" data-ui-icon="fit-width" /></button>
+						<button id="fitPageHeight" className="icon-btn" data-command="fit" data-fit-command="page-height" data-i18n-title="fitPageHeightTitle" data-i18n-aria-label="fitPageHeightTitle" title="Fit each page to the viewer height" aria-label="Fit each page to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-page-height" /></button>
+						<button id="fitAllPages" className="icon-btn" data-command="fit" data-fit-command="document-height" data-i18n-title="fitAllPagesTitle" data-i18n-aria-label="fitAllPagesTitle" title="Fit all pages to the viewer height" aria-label="Fit all pages to the viewer height" disabled><span className="button-icon" data-ui-icon="fit-all-pages" /></button>
+						<button id="resetView" className="icon-btn" data-command="view-reset" data-i18n-title="resetViewTitle" data-i18n-aria-label="resetViewTitle" title="Reset to the initial view size" aria-label="Reset to the initial view size" disabled><span className="button-icon" data-ui-icon="reset-view" /></button>
+						<span className="vsep" aria-hidden="true" />
+						<button id="measurementRailToggle" className="icon-btn measurement-rail-toggle" type="button" data-i18n-title="measurements" data-i18n-aria-label="measurements" title="Measurements" aria-label="Measurements" aria-controls="measurementRail" aria-expanded="false" onClick={(event) => toggleMeasurementRail(event.currentTarget)}><span className="button-icon" data-ui-icon="eye" /></button>
+						<button id="fullscreen" className="icon-btn" data-i18n-title="fullscreenTitle" data-i18n-aria-label="fullscreenTitle" title="Fullscreen reader" aria-label="Fullscreen reader" disabled><span className="button-icon" data-ui-icon="fullscreen" /></button>
+						<a id="openPdf" className="icon-btn disabled" aria-disabled="true" target="_blank" rel="noopener" data-i18n-title="openPdfTitle" data-i18n-aria-label="openPdfTitle" title="Open in browser PDF viewer" aria-label="Open in browser PDF viewer"><span className="button-icon" data-ui-icon="external-link" /></a>
+						<a id="downloadPdf" className="icon-btn disabled" aria-disabled="true" download="yampdf-preview.pdf" data-i18n-title="downloadTitle" data-i18n-aria-label="downloadTitle" title="Download PDF" aria-label="Download PDF"><span className="button-icon" data-ui-icon="download" /></a>
+					</div>
+				</div>
+			</div>
+			<div className="result-body result-viewer" data-measurement-rail="collapsed">
+				<div className="viewer-workspace result-viewer__workspace">
+					<div id="viewer" className="frame-wrap result-viewer__surface" data-i18n-aria-label="previewFrame" aria-label="PDF preview">
+						<div id="pages" className="pages result-viewer__pages" data-i18n-aria-label="previewFrame" aria-label="PDF preview" />
+						<div id="frameEmpty" className="frame-empty result-viewer__empty">
+							<svg viewBox="0 0 24 24" width="42" height="42" fill="none" stroke="currentColor" strokeWidth="1.25" aria-hidden="true"><path d="M6 2h9l5 5v15H6z" /><path d="M14 2v6h6" /><path d="M9 13h6M9 17h6" /></svg>
+							<span data-i18n="emptyPreview">The rendered PDF will appear here</span>
+						</div>
+					</div>
+				</div>
+				<aside id="measurementRail" className="measure-rail result-viewer__measurements" aria-labelledby="measurementsTitle" aria-hidden="true" tabIndex={-1}>
+					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
+					<p id="measurementState" className="measurement-state" hidden />
+					<table id="measures"><tbody /></table>
+				</aside>
+			</div>
+		</>
+	);
+}

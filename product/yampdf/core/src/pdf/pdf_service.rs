@@ -1,0 +1,1164 @@
+//! PDF backend — structural operations via lopdf, pure in-process (no engine).
+//! NO browser, NO Docker, NO external process: pure in-process PDF ops.
+//! Parity contract (tested against the qpdf oracle):
+//!  - merge preserves source MediaBoxes exactly (mixed sizes, order kept)
+//!  - split uses 1-based public ranges ('1-3', '4', '5-')
+//!  - inspect reports real page count, mm dimensions, encryption flag
+//!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
+//! Signatures: modifying a PDF invalidates signatures (documented warning).
+
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
+use std::collections::{BTreeMap, HashSet};
+use std::time::{Duration, Instant};
+
+use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
+use crate::contract::job_contract::{inline_pdf_limits, ImageOptimization, InlinePdfLimits};
+use crate::pdf::image_dedup_service::{
+    deduplicate_image_xobjects, deduplicate_image_xobjects_observing, image_identity, is_image_xobject,
+    reencode_rgb_image_xobjects_at_quality_before,
+};
+
+#[path = "pdf_service/bounded_pdf_writer_service.rs"]
+pub(super) mod bounded_pdf_writer_service;
+#[path = "pdf_service/bulk_merge_service.rs"]
+mod bulk_merge_service;
+pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
+
+const PT_PER_MM: f64 = 72.0 / 25.4;
+
+/// The most pages a repeat may produce. Every page of a repeated document
+/// is a page dictionary, so a job that asks for ten billion of them would
+/// ask for ten billion dictionaries.
+pub const MAX_REPEAT_PAGES: usize = 100_000;
+const MAX_OPTIMIZED_IMAGE_XOBJECTS: usize = 256;
+const MAX_OPTIMIZED_DECODED_PIXELS: u64 = 64_000_000;
+const MAX_OPTIMIZER_MEMORY_BYTES: u64 = 256 * 1024 * 1024;
+const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
+
+/// The keys a page INHERITS from the page tree: the visible box, the turn
+/// and the scale. A repeated document has a FLAT page tree, so the
+/// inherited state has to be written on the page itself.
+const INHERITED_PAGE_KEYS: [&[u8]; 3] = [b"CropBox", b"Rotate", b"UserUnit"];
+const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
+    b"MediaBox",
+    b"CropBox",
+    b"Rotate",
+    b"UserUnit",
+    b"Resources",
+];
+
+#[derive(Debug, Clone)]
+pub struct InspectResult {
+    pub pages: usize,
+    pub boxes_mm: Vec<(f64, f64)>,
+    pub encrypted: bool,
+}
+
+fn load(bytes: &[u8], op: &str) -> Result<Document, YamPdfError> {
+    load_with_options(bytes, op, LoadOptions::default())
+}
+
+fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Document, YamPdfError> {
+    if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
+        return Err(YamPdfError::new(PDF_INVALID, op, "not a PDF (missing %PDF- header)"));
+    }
+    Document::load_mem_with_options(bytes, options)
+        .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("damaged PDF: {e}").chars().take(300).collect::<String>()))
+}
+
+/// Page MediaBox in mm, inheriting from /Pages ancestors when absent.
+fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(mb) = dict.get(b"MediaBox") {
+            if let Ok(arr) = mb.as_array() {
+                if arr.len() == 4 {
+                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
+                        (
+                        arr[0].as_float_f64(), arr[1].as_float_f64(),
+                        arr[2].as_float_f64(), arr[3].as_float_f64(),
+                    )
+                    {
+                        return (
+                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                        );
+                    }
+                }
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    (0.0, 0.0)
+}
+
+/// The box a reader SEES, in millimetres.
+///
+/// The declared MediaBox is not what is on the sheet: a page rotated 90 or
+/// 270 degrees shows its sides the other way round, a page that declares a
+/// /UserUnit is scaled by it, and a page whose visible area is a CropBox
+/// shows that box, not the whole sheet. All three are inherited from the
+/// page tree, exactly like the MediaBox is.
+fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
+    // The visible box: the CropBox when the page declares one.
+    let crop = inherited_box(doc, page_id, b"CropBox");
+    let media = inherited_box(doc, page_id, b"MediaBox");
+    let (w, h) = crop.unwrap_or(media.unwrap_or((0.0, 0.0)));
+    // The rotation swaps the sides. A reader turns the page by the
+    // rotation MODULO 360: a page turned -90 degrees is turned the same
+    // way a page turned 270 degrees is, and a page turned 450 degrees is
+    // turned the same way a page turned 90 degrees is.
+    let rotate = inherited_number(doc, page_id, b"Rotate").unwrap_or(0.0) as i64;
+    let rotate = rotate.rem_euclid(360);
+    let (w, h) = if rotate == 90 || rotate == 270 { (h, w) } else { (w, h) };
+    // The /UserUnit scales the page.
+    let unit = inherited_number(doc, page_id, b"UserUnit").unwrap_or(1.0);
+    if unit <= 0.0 {
+        return (w, h);
+    }
+    (
+        (w * unit * 1000.0).round() / 1000.0,
+        (h * unit * 1000.0).round() / 1000.0,
+    )
+}
+
+/// The size of an inherited box, in millimetres: (width, height).
+fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Ok(arr) = value.as_array() {
+                if arr.len() == 4 {
+                    if let (Ok(x0), Ok(y0), Ok(x1), Ok(y1)) =
+                        (
+                        arr[0].as_float_f64(), arr[1].as_float_f64(),
+                        arr[2].as_float_f64(), arr[3].as_float_f64(),
+                    )
+                    {
+                        return Some((
+                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                        ));
+                    }
+                }
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// An inherited number: the page's own value, or the closest ancestor's.
+fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Ok(n) = value.as_float_f64() {
+                return Some(n);
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// The value a page INHERITS for a key: its own, or the closest
+/// ancestor's. The merged tree is flat, so an inherited value has to be
+/// written on the page itself.
+fn inherited_value<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Option<&'a Object> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            return Some(value);
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// Inspect real page count, dimensions (mm) and encryption — no engine.
+pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
+    Ok(inspect_document(&load(bytes, op)?))
+}
+
+fn inspect_document(doc: &Document) -> InspectResult {
+    let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
+    let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
+    InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
+}
+
+/// Remap every indirect reference in `obj` through `mapping` (in place).
+fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
+    match obj {
+        Object::Reference(id) => {
+            if let Some(n) = mapping.get(id) { *id = *n; }
+        }
+        Object::Array(arr) => { for o in arr.iter_mut() { remap(o, mapping); } }
+        Object::Dictionary(d) => { for (_, o) in d.iter_mut() { remap(o, mapping); } }
+        Object::Stream(s) => { for (_, o) in s.dict.iter_mut() { remap(o, mapping); } }
+        _ => {}
+    }
+}
+
+/// Load one source with the caller's decompression cap and indexed diagnostics.
+/// Page-graph validation follows resource limits in the file-backed caller.
+fn load_merge_source(
+    bytes: &[u8],
+    operation: &str,
+    input_index: usize,
+    max_decompressed_stream_bytes: usize,
+) -> Result<Document, YamPdfError> {
+    let src = load_with_options(
+        bytes,
+        operation,
+        LoadOptions::with_max_decompressed_size(max_decompressed_stream_bytes),
+    ).map_err(|error| {
+        let message = if error.message.starts_with("not ") {
+            format!("is {}", error.message)
+        } else {
+            error.message
+        };
+        YamPdfError::new(
+            error.code,
+            error.operation,
+            format!("input {input_index} {message}"),
+        )
+    })?;
+    if src.is_encrypted() {
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} is encrypted; decrypt first"),
+        ));
+    }
+    Ok(src)
+}
+
+/// The per-source mapping and inherited page values needed for a single-pass
+/// object import. IDs come from the caller, so a later sink can allocate IDs
+/// without owning a lopdf `Document`.
+struct MergeSourceImportPlan {
+    mapping: BTreeMap<ObjectId, ObjectId>,
+    inherited_pages: BTreeMap<ObjectId, Vec<(&'static [u8], Object)>>,
+    page_ids: Vec<ObjectId>,
+    selected_ids: Option<std::collections::BTreeSet<ObjectId>>,
+    alias_source_ids: std::collections::BTreeSet<ObjectId>,
+}
+
+fn prepare_merge_source_import<F, C>(
+    src: &Document,
+    source_pages: Vec<ObjectId>,
+    operation: &str,
+    input_index: usize,
+    selected_ids: Option<std::collections::BTreeSet<ObjectId>>,
+    mut allocate_id: F,
+    mut charge_inherited: C,
+) -> Result<MergeSourceImportPlan, YamPdfError>
+where
+    F: FnMut(ObjectId) -> Result<(ObjectId, bool), YamPdfError>,
+    C: FnMut(&[u8], &Object) -> Result<(), YamPdfError>,
+{
+    let mut mapping = BTreeMap::new();
+    let mut alias_source_ids = std::collections::BTreeSet::new();
+    for old_id in src.objects.keys().copied() {
+        if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id)) {
+            continue;
+        }
+        let (new_id, is_alias) = allocate_id(old_id)?;
+        mapping.insert(old_id, new_id);
+        if is_alias {
+            alias_source_ids.insert(old_id);
+        }
+    }
+
+    let mut inherited_pages = BTreeMap::new();
+    let mut page_ids = Vec::new();
+    for old_page_id in source_pages {
+        let source_page = src
+            .get_object(old_page_id)
+            .and_then(Object::as_dict)
+            .map_err(|error| YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} has an invalid page {old_page_id:?}: {error}"),
+            ))?;
+        let new_page_id = *mapping.get(&old_page_id).ok_or_else(|| YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} has a page {old_page_id:?} with no imported object"),
+        ))?;
+        let mut inherited = Vec::new();
+        for key in MERGE_INHERITED_PAGE_KEYS {
+            if source_page.get(key).is_err() {
+                if let Some(value) = inherited_value(src, old_page_id, key) {
+                    charge_inherited(key, value)?;
+                    inherited.push((key, value.clone()));
+                }
+            }
+        }
+        if source_page.get(b"MediaBox").is_err()
+            && inherited.iter().all(|(key, _)| *key != b"MediaBox")
+        {
+            return Err(YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} page {old_page_id:?} has no MediaBox"),
+            ));
+        }
+        if !inherited.is_empty() {
+            inherited_pages.insert(new_page_id, inherited);
+        }
+        page_ids.push(new_page_id);
+    }
+
+    Ok(MergeSourceImportPlan {
+        mapping,
+        inherited_pages,
+        page_ids,
+        selected_ids,
+        alias_source_ids,
+    })
+}
+
+/// Transform and emit each selected source object once. Page inheritance is
+/// materialized before its references are remapped, matching flat page trees.
+fn emit_merge_source<F>(
+    src: Document,
+    plan: MergeSourceImportPlan,
+    operation: &str,
+    mut emit: F,
+) -> Result<Vec<ObjectId>, YamPdfError>
+where
+    F: FnMut(ObjectId, Object) -> Result<(), YamPdfError>,
+{
+    let MergeSourceImportPlan { mapping, mut inherited_pages, page_ids, selected_ids, alias_source_ids } = plan;
+    for (old_id, mut object) in src.objects {
+        if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id))
+            || alias_source_ids.contains(&old_id)
+        {
+            continue;
+        }
+        let new_id = mapping[&old_id];
+        if let Some(inherited) = inherited_pages.remove(&new_id) {
+            let page = object.as_dict_mut().map_err(|_| {
+                YamPdfError::new(PDF_INVALID, operation, "page object is not a dictionary")
+            })?;
+            for (key, value) in inherited {
+                page.set(key, value);
+            }
+        }
+        remap(&mut object, &mapping);
+        emit(new_id, object)?;
+    }
+    Ok(page_ids)
+}
+
+pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    // Keep the legacy entry point's lossy quality-98 intent for existing
+    // callers. New job contracts select a policy explicitly in the planner.
+    let lossy = optimize_rendered_pdf_with_policy(
+        bytes,
+        &ImageOptimization::Lossy { quality_percent: 98 },
+        op,
+    )?;
+    optimize_owned_rendered_pdf(lossy, &ImageOptimization::Lossless, op)
+}
+
+/// Apply the caller's validated render image policy. Lossy candidates are
+/// staged on a private document and committed only when the complete PDF is
+/// smaller and its page geometry is unchanged.
+pub fn optimize_rendered_pdf_with_policy(
+    bytes: &[u8], policy: &ImageOptimization, op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(bytes, policy, op)?.unwrap_or_else(|| bytes.to_vec()))
+}
+
+/// Retain the renderer's allocation when the requested policy keeps its output.
+pub(crate) fn optimize_owned_rendered_pdf(
+    bytes: Vec<u8>,
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    Ok(optimized_render_candidate(&bytes, policy, op)?.unwrap_or(bytes))
+}
+
+fn optimized_render_candidate(
+    bytes: &[u8],
+    policy: &ImageOptimization,
+    op: &str,
+) -> Result<Option<Vec<u8>>, YamPdfError> {
+    let started = Instant::now();
+    if matches!(policy, ImageOptimization::None) {
+        return Ok(None);
+    }
+    if matches!(policy, ImageOptimization::Lossless) {
+        if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
+        let doc = load(bytes, op)?;
+        if doc.is_encrypted() {
+            return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+        }
+        let deadline = started + MAX_OPTIMIZER_TIME;
+        if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
+        let original_info = inspect_document(&doc);
+        let original_version = doc.version.clone();
+        let mut original_images = HashSet::new();
+        let mut candidate_doc = doc;
+        let dedup = deduplicate_image_xobjects_observing(&mut candidate_doc, |_, identity| {
+            original_images.insert(identity);
+        });
+        if dedup.deduplicated_images == 0 || Instant::now() >= deadline { return Ok(None); }
+        let mut candidate = Vec::new();
+        candidate_doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+        if candidate.len() >= bytes.len() || Instant::now() >= deadline { return Ok(None); }
+        let Ok(parsed_candidate) = load(&candidate, op) else { return Ok(None); };
+        let after = inspect_document(&parsed_candidate);
+        if parsed_candidate.version != original_version
+            || after.pages != original_info.pages
+            || after.boxes_mm != original_info.boxes_mm
+            || after.encrypted != original_info.encrypted
+            || !image_identities(&parsed_candidate).iter().all(|identity| original_images.contains(identity))
+        {
+            return Ok(None);
+        }
+        return Ok(Some(candidate));
+    }
+    if bytes.len() as u64 > MAX_OPTIMIZER_MEMORY_BYTES / 4 { return Ok(None); }
+    let mut doc = load(bytes, op)?;
+    if doc.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    let original = inspect_document(&doc);
+    let original_version = doc.version.clone();
+    let original_image_metadata = image_metadata(&doc);
+    let original_page_resources = page_resources(&doc);
+    match policy {
+        ImageOptimization::None | ImageOptimization::Lossless => unreachable!(),
+        ImageOptimization::Lossy { quality_percent } => {
+            let deadline = started + MAX_OPTIMIZER_TIME;
+            if !within_optimizer_budget(&doc, bytes.len(), deadline) { return Ok(None); }
+            let result = reencode_rgb_image_xobjects_at_quality_before(&mut doc, *quality_percent, Some(deadline));
+            if result.images_encoded == 0 || result.deadline_exceeded || started.elapsed() > MAX_OPTIMIZER_TIME { return Ok(None); }
+        }
+    }
+    let mut candidate = Vec::new();
+    doc.save_to(&mut candidate).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+    if Instant::now() >= started + MAX_OPTIMIZER_TIME { return Ok(None); }
+    if candidate.len() >= bytes.len() { return Ok(None); }
+    let Ok(candidate_doc) = load(&candidate, op) else { return Ok(None); };
+    let after = inspect_document(&candidate_doc);
+    if after.pages != original.pages || after.boxes_mm != original.boxes_mm || after.encrypted != original.encrypted {
+        return Ok(None);
+    }
+    if candidate_doc.version != original_version
+        || image_metadata(&candidate_doc) != original_image_metadata
+        || page_resources(&candidate_doc) != original_page_resources
+    {
+        return Ok(None);
+    }
+    Ok(Some(candidate))
+}
+
+fn image_identities(doc: &Document) -> HashSet<[u8; 32]> {
+    doc.objects.keys().filter_map(|id| {
+        is_image_xobject(doc.objects.get(id)?)
+            .then(|| image_identity(doc, *id))
+            .flatten()
+    }).collect()
+}
+
+fn within_optimizer_budget(doc: &Document, source_bytes: usize, deadline: Instant) -> bool {
+    let mut count = 0usize;
+    let mut pixels = 0u64;
+    for object in doc.objects.values() {
+        if Instant::now() >= deadline { return false; }
+        let Ok(stream) = object.as_stream() else { continue };
+        if stream.dict.get(b"Subtype").ok().and_then(|v| v.as_name().ok()) != Some(b"Image" as &[u8]) { continue; }
+        count += 1;
+        if count > MAX_OPTIMIZED_IMAGE_XOBJECTS { return false; }
+        let Ok(width) = stream.dict.get(b"Width").and_then(Object::as_i64) else { return false };
+        let Ok(height) = stream.dict.get(b"Height").and_then(Object::as_i64) else { return false };
+        let (Ok(width), Ok(height)) = (u64::try_from(width), u64::try_from(height)) else { return false };
+        let Some(area) = width.checked_mul(height) else { return false };
+        let Some(total) = pixels.checked_add(area) else { return false };
+        pixels = total;
+        // Source bytes, working document and a serialized candidate can each
+        // coexist; per-image decoded and fidelity buffers add several bytes
+        // per pixel. Fall back before allocating the candidate when this
+        // conservative bound cannot fit.
+        let estimated_bytes = (source_bytes as u64).saturating_mul(4).saturating_add(pixels.saturating_mul(8));
+        if pixels > MAX_OPTIMIZED_DECODED_PIXELS || estimated_bytes > MAX_OPTIMIZER_MEMORY_BYTES { return false; }
+    }
+    true
+}
+
+fn image_metadata(doc: &Document) -> Vec<(ObjectId, Dictionary)> {
+    doc.objects.iter().filter_map(|(id, object)| {
+        let stream = object.as_stream().ok()?;
+        if stream.dict.get(b"Subtype").ok().and_then(|value| value.as_name().ok()) != Some(b"Image" as &[u8]) {
+            return None;
+        }
+        let mut metadata = stream.dict.clone();
+        metadata.remove(b"Filter");
+        metadata.remove(b"Length");
+        Some((*id, metadata))
+    }).collect()
+}
+
+fn page_resources(doc: &Document) -> Vec<(ObjectId, Object)> {
+    doc.get_pages().values().filter_map(|id| {
+        let mut current = Some(*id);
+        while let Some(current_id) = current {
+            let dict = doc.get_object(current_id).ok()?.as_dict().ok()?;
+            if let Ok(resources) = dict.get(b"Resources") {
+                return Some((*id, resources.clone()));
+            }
+            current = dict.get(b"Parent").ok().and_then(|parent| parent.as_reference().ok());
+        }
+        None
+    }).collect()
+}
+
+/// Concatenate PDFs in order; mixed sizes preserve source MediaBoxes.
+/// Pure in-process page-tree merge: objects are renumbered into the output
+/// document, references remapped, page order and boxes untouched. Inherited
+/// MediaBox/Resources are materialized per page using the per-input mapping.
+pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_bytes(inputs, op)
+}
+
+/// Merge owned or borrowed PDF byte buffers without touching the filesystem.
+pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    save_merged_document(merge_document(inputs, op, false, None)?, op)
+}
+
+pub(crate) fn merge_inline_bytes(
+    inputs: &[Vec<u8>],
+    inspect_merged: bool,
+    op: &str,
+) -> Result<(Vec<u8>, Option<InspectResult>), YamPdfError> {
+    let document = merge_document(inputs, op, false, Some(MergeGraphBudget::default()))?;
+    let info = inspect_merged.then(|| inspect_document(&document));
+    Ok((save_merged_document(document, op)?, info))
+}
+
+/// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
+/// continue with the documents that have extra pages. Source objects are
+/// copied once per document, just like a normal merge.
+pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    save_merged_document(merge_document(inputs, op, true, None)?, op)
+}
+
+#[derive(Default)]
+struct MergeGraphBudget {
+    pages: usize,
+    object_ids: usize,
+    estimated_graph_bytes: usize,
+}
+
+impl MergeGraphBudget {
+    // Both temporary page lists and the final flat page-tree reference.
+    const PAGE_INDEX_AND_KID_BYTES: usize = 128;
+    // The indirect-object record, source-to-output mapping, and prune/xref indexes.
+    const OBJECT_INDEX_BYTES: usize = 96;
+    // Work lists and hash entries used if a stream becomes a dedup candidate.
+    const STREAM_INDEX_BYTES: usize = 128;
+    const OUTPUT_ROOT_BYTES: usize = 512;
+
+    fn charge(counter: &mut usize, amount: usize, limit: usize, field: &str, index: usize, op: &str) -> Result<(), YamPdfError> {
+        *counter = match counter.checked_add(amount) {
+            Some(total) if total <= limit => total,
+            _ => return Err(YamPdfError::new(INVALID_INPUT, op, format!("inputsBase64[{index}] exceeds {field} ({limit})"))),
+        };
+        Ok(())
+    }
+
+    fn source_pages(&mut self, src: &Document, index: usize, op: &str, limits: &InlinePdfLimits) -> Result<Vec<ObjectId>, YamPdfError> {
+        Self::charge(&mut self.object_ids, src.objects.len(), limits.object_ids, "objectIds", index, op)?;
+        if index == 0 {
+            self.charge_bytes(Self::OUTPUT_ROOT_BYTES, index, op)?;
+        }
+        for object in src.objects.values() {
+            let mut cost = Self::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
+            if matches!(object, Object::Stream(_)) {
+                cost = cost.saturating_add(Self::STREAM_INDEX_BYTES);
+            }
+            self.charge_bytes(cost, index, op)?;
+        }
+        let mut pages = Vec::new();
+        for page in src.page_iter() {
+            Self::charge(&mut self.pages, 1, limits.pages, "pages", index, op)?;
+            self.charge_bytes(Self::PAGE_INDEX_AND_KID_BYTES, index, op)?;
+            pages.push(page);
+        }
+        Ok(pages)
+    }
+
+    fn charge_bytes(&mut self, amount: usize, index: usize, op: &str) -> Result<(), YamPdfError> {
+        Self::charge(&mut self.estimated_graph_bytes, amount, inline_pdf_limits().0.estimated_graph_bytes, "estimatedGraphBytes", index, op)
+    }
+}
+
+/// Platform-independent accounting weights for retained object nodes, map entries,
+/// PDF byte strings, stream bodies, and copied inherited dictionaries. This is a
+/// graph estimate. Input bytes, PDF parser scratch, serialized output and allocator
+/// RSS are distinct.
+fn estimated_object_bytes(object: &Object) -> usize {
+    fn dictionary_bytes(dict: &Dictionary) -> usize {
+        dict.iter().fold(0usize, |cost, (key, value)| {
+            cost.saturating_add(32).saturating_add(key.len()).saturating_add(estimated_object_bytes(value))
+        })
+    }
+
+    let payload = match object {
+        Object::Name(bytes) | Object::String(bytes, _) => bytes.len(),
+        Object::Array(items) => items.iter().map(estimated_object_bytes).fold(0usize, usize::saturating_add),
+        Object::Dictionary(dict) => dictionary_bytes(dict),
+        Object::Stream(stream) => dictionary_bytes(&stream.dict).saturating_add(stream.content.len()),
+        _ => 0,
+    };
+    64usize.saturating_add(payload)
+}
+
+/// Estimate the source graph retained while a regular-file merge imports one
+/// parsed document. Keep weights aligned with inline merge accounting.
+pub(super) fn estimated_document_graph_bytes(doc: &Document, page_count: usize) -> usize {
+    let objects = doc.objects.values().fold(0usize, |total, object| {
+        let mut cost = MergeGraphBudget::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
+        if matches!(object, Object::Stream(_)) {
+            cost = cost.saturating_add(MergeGraphBudget::STREAM_INDEX_BYTES);
+        }
+        total.saturating_add(cost)
+    });
+    objects
+        .saturating_add(page_count.saturating_mul(MergeGraphBudget::PAGE_INDEX_AND_KID_BYTES))
+        .saturating_add(MergeGraphBudget::OUTPUT_ROOT_BYTES)
+}
+
+fn merge_document<T: AsRef<[u8]>>(
+    inputs: &[T],
+    op: &str,
+    interleaved: bool,
+    mut budget: Option<MergeGraphBudget>,
+) -> Result<Document, YamPdfError> {
+    if inputs.is_empty() {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
+    }
+    let mut out = Document::with_version("1.0");
+    let mut pages_by_input: Vec<Vec<ObjectId>> = Vec::with_capacity(inputs.len());
+
+    for (input_index, bytes) in inputs.iter().enumerate() {
+        let src = load(bytes.as_ref(), op).map_err(|error| {
+            let message = if error.message.starts_with("not ") {
+                format!("is {}", error.message)
+            } else {
+                error.message
+            };
+            YamPdfError::new(
+                error.code,
+                error.operation,
+                format!("input {input_index} {message}"),
+            )
+        })?;
+        if src.is_encrypted() {
+            return Err(YamPdfError::new(
+                PDF_INVALID,
+                op,
+                format!("input {input_index} is encrypted; decrypt first"),
+            ));
+        }
+        let source_pages = if let Some(budget) = &mut budget {
+            let pages = budget.source_pages(&src, input_index, op, inline_pdf_limits().0)?;
+            validate_merge_source(&src, op, input_index)?;
+            pages
+        } else {
+            validate_merge_source(&src, op, input_index)?;
+            src.page_iter().collect()
+        };
+        preserve_pdf_version(&mut out, &src.version);
+
+        let plan = prepare_merge_source_import(
+            &src,
+            source_pages,
+            op,
+            input_index,
+            None,
+            |_| Ok((out.new_object_id(), false)),
+            |key, value| {
+                if let Some(budget) = &mut budget {
+                    let cost = 32usize
+                        .saturating_add(key.len())
+                        .saturating_add(estimated_object_bytes(value));
+                    budget.charge_bytes(cost, input_index, op)?;
+                }
+                Ok(())
+            },
+        )?;
+        let input_pages = emit_merge_source(src, plan, op, |new_id, object| {
+            out.objects.insert(new_id, object);
+            Ok(())
+        })?;
+        pages_by_input.push(input_pages);
+    }
+
+    let page_ids = if interleaved {
+        let max_pages = pages_by_input.iter().map(Vec::len).max().unwrap_or(0);
+        let mut ordered = Vec::with_capacity(pages_by_input.iter().map(Vec::len).sum());
+        for page_index in 0..max_pages {
+            for input_pages in &pages_by_input {
+                if let Some(page_id) = input_pages.get(page_index) {
+                    ordered.push(*page_id);
+                }
+            }
+        }
+        ordered
+    } else {
+        pages_by_input.into_iter().flatten().collect()
+    };
+
+    let pages_id = out.new_object_id();
+    for page_id in &page_ids {
+        if let Some(Object::Dictionary(dictionary)) = out.objects.get_mut(page_id) {
+            dictionary.set("Parent", Object::Reference(pages_id));
+        }
+    }
+    let count = page_ids.len() as i64;
+    out.objects.insert(pages_id, Object::Dictionary(Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Pages".to_vec())),
+        ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
+        ("Count", Object::Integer(count)),
+    ])));
+    let catalog_id = out.new_object_id();
+    out.objects.insert(catalog_id, Object::Dictionary(Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(pages_id)),
+    ])));
+    out.trailer.set("Root", Object::Reference(catalog_id));
+
+    deduplicate_image_xobjects(&mut out);
+    out.prune_objects();
+    out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
+    validate_merge_output(&out, op)?;
+    Ok(out)
+}
+
+fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    let mut buffer = Vec::new();
+    document.save_to(&mut buffer).map_err(|error| {
+        YamPdfError::new(IO_ERROR, op, format!("merge save: {error}"))
+    })?;
+    Ok(buffer)
+}
+
+fn preserve_pdf_version(out: &mut Document, source_version: &str) {
+    let current = pdf_version_key(&out.version).unwrap_or_default();
+    let source = pdf_version_key(source_version).unwrap_or_default();
+    if source > current {
+        out.version = source_version.to_string();
+    }
+}
+
+fn pdf_version_key(version: &str) -> Option<(u32, u32)> {
+    let (major, minor) = version.split_once('.')?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+fn validate_merge_source(
+    document: &Document,
+    operation: &str,
+    input_index: usize,
+) -> Result<(), YamPdfError> {
+    if let Some((owner, missing)) = first_dangling_reference(document) {
+        let owner = owner
+            .map(|id| format!("object {id:?}"))
+            .unwrap_or_else(|| "the trailer".to_string());
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!(
+                "input {input_index} damaged PDF: {owner} references missing object {missing:?}"
+            ),
+        ));
+    }
+    let catalog = document.catalog().map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid catalog: {error}"),
+        )
+    })?;
+    let pages_id = catalog
+        .get(b"Pages")
+        .and_then(Object::as_reference)
+        .map_err(|error| {
+            YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} damaged PDF: missing or invalid page tree: {error}"),
+            )
+        })?;
+    let pages = document.get_object(pages_id).and_then(Object::as_dict).map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid page tree: {error}"),
+        )
+    })?;
+    pages.get(b"Kids").and_then(Object::as_array).map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid page-tree kids: {error}"),
+        )
+    })?;
+    Ok(())
+}
+
+fn validate_merge_output(document: &Document, operation: &str) -> Result<(), YamPdfError> {
+    if let Some((owner, missing)) = first_dangling_reference(document) {
+        let owner = owner
+            .map(|id| format!("object {id:?}"))
+            .unwrap_or_else(|| "the trailer".to_string());
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("merge output {owner} references missing object {missing:?}"),
+        ));
+    }
+    Ok(())
+}
+
+fn first_dangling_reference(document: &Document) -> Option<(Option<ObjectId>, ObjectId)> {
+    for (owner, object) in &document.objects {
+        if let Some(missing) = missing_reference(object, document) {
+            return Some((Some(*owner), missing));
+        }
+    }
+    for (_, object) in document.trailer.iter() {
+        if let Some(missing) = missing_reference(object, document) {
+            return Some((None, missing));
+        }
+    }
+    None
+}
+
+fn missing_reference(object: &Object, document: &Document) -> Option<ObjectId> {
+    match object {
+        Object::Reference(id) => (!document.objects.contains_key(id)).then_some(*id),
+        Object::Array(values) => values
+            .iter()
+            .find_map(|value| missing_reference(value, document)),
+        Object::Dictionary(dictionary) => dictionary
+            .iter()
+            .find_map(|(_, value)| missing_reference(value, document)),
+        Object::Stream(stream) => stream
+            .dict
+            .iter()
+            .find_map(|(_, value)| missing_reference(value, document)),
+        _ => None,
+    }
+}
+
+/// Repeat a document `count` times.
+///
+/// The merge copies EVERY object of EVERY input, so repeating a document N
+/// times copies its body N times: a 700 KB document repeated 1000 times
+/// writes a 700 MB PDF whose body is a thousand times bigger than it needs
+/// to be. The repeated document does not need that: the BODY is imported
+/// ONCE and every page points at it, so the output grows with the page count
+/// (a page dictionary each) and not with the body.
+///
+/// The pages are NEW page dictionaries, not the same page object repeated:
+/// a page that appears twice in the page tree is unusual and some readers
+/// dislike it, while distinct page dictionaries that point at the same body
+/// are the ordinary PDF shape.
+pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    if count == 0 {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "repeat requires a count of at least 1"));
+    }
+    let src = load(bytes, op)?;
+    if src.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    let mut out = Document::with_version("1.5");
+
+    // 1. copy every object of the source ONCE, recording the mapping
+    let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
+    for (old_id, obj) in &src.objects {
+        let new_id = out.new_object_id();
+        mapping.insert(*old_id, new_id);
+        out.objects.insert(new_id, obj.clone());
+    }
+    // 2. remap the references inside the copied objects
+    for new_id in mapping.values() {
+        if let Some(obj) = out.objects.get_mut(new_id) {
+            remap(obj, &mapping);
+        }
+    }
+
+    // 3. the pages: the source's page dictionaries, materialized ONCE as
+    //    templates and then copied per repetition. Only the dictionary is
+    //    new; the content streams, the fonts and the images are shared by
+    //    every page.
+    //
+    //    The templates are prepared BEFORE the repetitions, so the repeated
+    //    document reads the source's page sequence ONCE PER REPETITION: a
+    //    three-page document repeated twice is A B C A B C, and not
+    //    A A A B B B.
+    let pages_id = out.new_object_id();
+    let mut templates: Vec<Dictionary> = Vec::new();
+    for old_page_id in src.get_pages().values().copied() {
+        let new_page_id = mapping[&old_page_id];
+        // the effective box from the source tree
+        let (w, h) = page_box_mm(&src, old_page_id);
+        // the effective resources: walk the source ancestors
+        let mut inherited_res: Option<Object> = None;
+        let mut cur = Some(old_page_id);
+        while let Some(id) = cur {
+            let Ok(dict) = src.get_object(id).and_then(|o| o.as_dict()) else { break };
+            if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
+            cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+        }
+        let template = match out.objects.get(&new_page_id) {
+            Some(Object::Dictionary(d)) => {
+                let mut d = d.clone();
+                // materialize the inherited state BEFORE the pages are copied:
+                // the new flat parent carries no ancestor state.
+                if d.get(b"MediaBox").is_err() {
+                    d.set("MediaBox", Object::Array(vec![
+                        Object::Integer(0), Object::Integer(0),
+                        Object::Real(w * PT_PER_MM), Object::Real(h * PT_PER_MM),
+                    ]));
+                }
+                if d.get(b"Resources").is_err() {
+                    if let Some(mut res) = inherited_res {
+                        remap(&mut res, &mapping);
+                        d.set("Resources", res);
+                    }
+                }
+                // the visible box, the turn and the scale are INHERITED too:
+                // a page that takes its CropBox, its Rotate or its UserUnit
+                // from the page tree must carry it on its own, because the
+                // flat tree has no ancestor left to inherit it from.
+                for key in INHERITED_PAGE_KEYS {
+                    if d.get(key).is_err() {
+                        if let Some(value) = inherited_value(&src, old_page_id, key) {
+                            let mut value = value.clone();
+                            remap(&mut value, &mapping);
+                            d.set(key, value);
+                        }
+                    }
+                }
+                d
+            }
+            _ => continue,
+        };
+        templates.push(template);
+    }
+    if templates.is_empty() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+    }
+    // the bound is on the TOTAL number of pages: the pages of the document
+    // multiplied by the count, because every page is a dictionary and a job
+    // that asks for ten billion of them asks for ten billion dictionaries.
+    let total = templates.len().saturating_mul(count);
+    if total > MAX_REPEAT_PAGES {
+        return Err(YamPdfError::new(
+            INVALID_INPUT,
+            op,
+            format!(
+                "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
+                templates.len()
+            ),
+        ));
+    }
+    let mut page_ids: Vec<ObjectId> = Vec::new();
+    for _ in 0..count {
+        for template in &templates {
+            let mut page = template.clone();
+            page.set("Parent", Object::Reference(pages_id));
+            let id = out.new_object_id();
+            out.objects.insert(id, Object::Dictionary(page));
+            page_ids.push(id);
+        }
+    }
+
+    // 4. the fresh flat page tree
+    let total = page_ids.len() as i64;
+    out.objects.insert(pages_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Pages".to_vec())),
+        ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
+        ("Count", Object::Integer(total)),
+    ])));
+    let catalog_id = out.new_object_id();
+    out.objects.insert(catalog_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(pages_id)),
+    ])));
+    out.trailer.set("Root", Object::Reference(catalog_id));
+    out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
+
+    deduplicate_image_xobjects(&mut out);
+
+    let mut buf = Vec::new();
+    out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("repeat save: {e}")))?;
+    Ok(buf)
+}
+
+/// Split by explicit 1-based ranges (e.g. '1-3', '4', '5-'); returns PDFs.
+pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
+    if ranges.is_empty() {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "split requires at least one range"));
+    }
+    let info = inspect(bytes, op)?;
+    let mut parsed: Vec<(usize, usize)> = Vec::new();
+    for r in ranges {
+        let (from, to) = if let Some(rest) = r.strip_suffix('-') {
+            let a: usize = rest.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
+            (a, info.pages)
+        } else if let Some((a, b)) = r.split_once('-') {
+            let a: usize = a.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
+            let b: usize = b.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
+            (a, b)
+        } else {
+            let a: usize = r.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
+            (a, a)
+        };
+        if from < 1 || to > info.pages || from > to {
+            return Err(YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={})", info.pages)));
+        }
+        parsed.push((from, to));
+    }
+    // Extract each range by deleting the other pages from a fresh copy.
+    let mut outs = Vec::new();
+    for (from, to) in parsed {
+        let mut doc = load(bytes, op)?;
+        let pages: Vec<u32> = doc.get_pages().keys().copied().collect();
+        let drop: Vec<u32> = pages.into_iter().filter(|n| *n < from as u32 || *n > to as u32).collect();
+        doc.delete_pages(&drop);
+        let mut buf = Vec::new();
+        doc.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("split save: {e}")))?;
+        outs.push(buf);
+    }
+    Ok(outs)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn lossless_image_identity_observer_visits_each_source_object_once() {
+        use lopdf::{dictionary, Stream};
+
+        let mut document = Document::with_version("1.4");
+        let image = Stream::new(
+            dictionary! {
+                "Type" => "XObject",
+                "Subtype" => "Image",
+                "Width" => 1,
+                "Height" => 1,
+                "ColorSpace" => "DeviceGray",
+                "BitsPerComponent" => 8,
+            },
+            vec![128],
+        );
+        let first = document.add_object(image.clone());
+        let second = document.add_object(image);
+        let mut visits = Vec::new();
+        let result = deduplicate_image_xobjects_observing(&mut document, |id, _| visits.push(id));
+        assert_eq!(visits, vec![first, second]);
+        assert_eq!(result.deduplicated_images, 1);
+    }
+
+    #[test]
+    fn disabled_policy_reuses_the_owned_pdf_buffer() {
+        let input = vec![b'P', b'D', b'F'];
+        let original_allocation = input.as_ptr();
+        let result = optimize_owned_rendered_pdf(input, &ImageOptimization::None, "render").unwrap();
+        assert_eq!(result, b"PDF");
+        assert_eq!(result.as_ptr(), original_allocation);
+    }
+
+    #[test]
+    fn rejects_non_pdf() {
+        let e = inspect(b"hello world", "inspect").unwrap_err();
+        assert_eq!(e.code, PDF_INVALID);
+    }
+
+    #[test]
+    fn merge_empty_rejected() {
+        let e = merge(&[], "merge").unwrap_err();
+        assert_eq!(e.code, INVALID_INPUT);
+    }
+
+    #[test]
+    fn inline_graph_counters_accept_the_declared_caps_and_reject_one_more() {
+        let limits = inline_pdf_limits().0;
+        for (field, limit) in [
+            ("pages", limits.pages),
+            ("objectIds", limits.object_ids),
+            ("estimatedGraphBytes", limits.estimated_graph_bytes),
+        ] {
+            let mut used = limit - 1;
+            MergeGraphBudget::charge(&mut used, 1, limit, field, 2, "merge").unwrap();
+            assert_eq!(used, limit);
+            let refusal = MergeGraphBudget::charge(&mut used, 1, limit, field, 3, "merge").unwrap_err();
+            assert_eq!(used, limit);
+            assert_eq!(refusal.code, INVALID_INPUT);
+            assert!(refusal.message.contains(&format!("inputsBase64[3] exceeds {field}")));
+        }
+    }
+
+    #[test]
+    fn inline_graph_caps_reach_the_merge_loop_and_preserve_unbounded_callers() {
+        use lopdf::dictionary;
+
+        let mut document = Document::with_version("1.4");
+        let pages = document.new_object_id();
+        let page = document.add_object(dictionary! {
+            "Type" => "Page",
+            "Parent" => pages,
+            "MediaBox" => vec![0.into(), 0.into(), 200.into(), 400.into()],
+        });
+        document.objects.insert(pages, dictionary! {
+            "Type" => "Pages",
+            "Kids" => vec![Object::Reference(page)],
+            "Count" => 1,
+        }.into());
+        let root = document.add_object(dictionary! {
+            "Type" => "Catalog",
+            "Pages" => pages,
+        });
+        document.trailer.set("Root", root);
+        let mut bytes = Vec::new();
+        document.save_to(&mut bytes).unwrap();
+        let inputs = [bytes];
+
+        let limits = inline_pdf_limits().0;
+        for (field, budget) in [
+            ("pages", MergeGraphBudget { pages: limits.pages, ..Default::default() }),
+            ("objectIds", MergeGraphBudget { object_ids: limits.object_ids, ..Default::default() }),
+            ("estimatedGraphBytes", MergeGraphBudget { estimated_graph_bytes: limits.estimated_graph_bytes, ..Default::default() }),
+        ] {
+            let refusal = merge_document(&inputs, "merge", false, Some(budget)).unwrap_err();
+            assert_eq!(refusal.code, INVALID_INPUT);
+            assert!(refusal.message.contains(&format!("inputsBase64[0] exceeds {field}")));
+        }
+        let pdf = merge_bytes(&inputs, "merge").unwrap();
+        assert_eq!(inspect(&pdf, "inspect").unwrap().pages, 1);
+    }
+
+    #[test]
+    fn split_empty_rejected() {
+        let e = split(b"%PDF-1.4 junk", &[], "split").unwrap_err();
+        assert_eq!(e.code, INVALID_INPUT);
+    }
+}

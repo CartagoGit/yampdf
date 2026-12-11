@@ -1,0 +1,252 @@
+#!/usr/bin/env bun
+// YamPdf package builder — Linux x64 SDK TAR, slim variant.
+// Tools convention §3.1. Produces dist/yampdf-linux-x64-<version>-slim.tar.gz
+// with the NATIVE Rust worker + C ABI library (no bun needed at install), the
+// neutral contract schema, Python/PHP/TS bindings, pinned Dart Sass, LICENSE, THIRD-PARTY.md,
+// SHA256SUMS and a README. Slim ships WITHOUT the HTML runtime: the engine is
+// provisioned explicitly (YAMPDF_ENGINE) — honest ENGINE_UNAVAILABLE otherwise.
+// Full variant (bundled engine) is deferred pending Chrome-for-Testing
+// redistribution license review (docs/packaging.md).
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
+import { basename, join, dirname, relative, resolve, sep } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { loadReleasePolicy } from '../release/engine/planner.service.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
+const CORE = PRODUCT.core;
+const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+const { contractVersion, workerProtocolVersion } = JSON.parse(
+	readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8'),
+) as { contractVersion: number; workerProtocolVersion: number };
+const { lifecycleStage } = loadReleasePolicy(ROOT);
+const VERSION = pkg.version;
+const TARGET = 'linux-x64';
+const NAME = `yampdf-${TARGET}-${VERSION}-slim`;
+const DIST = join(ROOT, 'dist');
+const STAGE = join(DIST, NAME);
+
+function run(cmd: string, args: string[], cwd = ROOT): void {
+	const r = spawnSync(cmd, args, { cwd, stdio: 'inherit' });
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.error ?? r.status})`);
+}
+
+function capture(cmd: string, args: string[]): string {
+	const r = spawnSync(cmd, args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+	if (r.status !== 0) throw new Error(`${cmd} ${args.join(' ')} failed (${r.status}): ${r.stderr}`);
+	return r.stdout.trim();
+}
+
+function verifySha256(path: string, expected: string, label: string): void {
+	const actual = createHash('sha256').update(readFileSync(path)).digest('hex');
+	if (actual !== expected) throw new Error(`${label} SHA-256 mismatch: ${actual}`);
+}
+
+function copyDir(src: string, dest: string, filter?: (p: string) => boolean): void {
+	mkdirSync(dest, { recursive: true });
+	for (const e of readdirSync(src)) {
+		const s = join(src, e); const d = join(dest, e);
+		if (filter && !filter(s)) continue;
+		if (statSync(s).isDirectory()) copyDir(s, d, filter);
+		else copyFileSync(s, d);
+	}
+}
+
+function copyMcpNotices(metaPath: string): void {
+	const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { inputs: Record<string, unknown> };
+	const seen = new Set<string>();
+	for (const input of Object.keys(meta.inputs)) {
+		const segments = resolve(ROOT, input).split(sep);
+		const modules = segments.lastIndexOf('node_modules');
+		if (modules === -1) continue;
+		const nameIndex = modules + 1;
+		const end = nameIndex + (segments[nameIndex]?.startsWith('@') ? 2 : 1);
+		const directory = segments.slice(0, end).join(sep);
+		if (seen.has(directory)) continue;
+		seen.add(directory);
+		const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name: string; version: string };
+		const names = readdirSync(directory).filter((name) => /^(?:licen[cs]e|notice|copying)(?:[. _-]|$)/i.test(name));
+		if (names.length === 0) throw new Error(`Missing notices for bundled dependency ${manifest.name}`);
+		const target = join(STAGE, 'licenses/mcp', `${manifest.name}@${manifest.version}`);
+		mkdirSync(target, { recursive: true });
+		for (const name of names) copyFileSync(join(directory, name), join(target, name));
+	}
+}
+
+rmSync(STAGE, { recursive: true, force: true });
+mkdirSync(STAGE, { recursive: true });
+
+// 1. Native Rust core: worker binary + engine manager + C ABI library + header.
+// Nothing is compiled with bun here — the core is Rust.
+console.log('building native Rust core (cargo --release)…');
+run('cargo', ['build', '--locked', '--release'], CORE);
+const REL = join(CORE, 'target/release');
+copyFileSync(join(REL, 'yampdf-worker'), join(STAGE, 'yampdf-worker'));
+copyFileSync(join(REL, 'yampdf-engine'), join(STAGE, 'yampdf-engine'));
+copyFileSync(join(REL, 'libyampdf.so'), join(STAGE, 'libyampdf.so'));
+mkdirSync(join(STAGE, 'include'), { recursive: true });
+copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
+
+// 2. Contract of record (the neutral schema); the implementation is Rust.
+mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
+copyFileSync(join(CORE, 'contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
+copyFileSync(join(ROOT, 'releases/compatibility.json'), join(STAGE, 'core/contract/compatibility.json'));
+
+// 3. Bindings, including the built Node entrypoints and declarations.
+console.log('building TypeScript ESM/CJS package and declarations…');
+run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
+copyDir(PRODUCT.bindings.python, join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
+copyDir(PRODUCT.bindings.php, join(STAGE, 'bindings/php'));
+if (PRODUCT.bindings.go) {
+	copyDir(PRODUCT.bindings.go, join(STAGE, 'bindings/go'));
+}
+if (PRODUCT.bindings.dotnet) {
+	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
+}
+copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
+symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
+symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
+copyFileSync(join(PRODUCT.bindings.ts, '..', 'README.md'), join(STAGE, 'bindings/README.md'));
+
+// The optional guide bundles its protocol server but still calls the packaged Rust worker.
+const mcpRoot = join(STAGE, 'mcp');
+mkdirSync(mcpRoot, { recursive: true });
+const mcpMeta = join(DIST, `${NAME}-mcp-build.json`);
+try {
+	run('bun', ['build', 'apps/yampdf-mcp/src/server.script.ts', '--target=node', '--format=esm',
+		'--outfile', join(mcpRoot, 'server.mjs'), `--metafile=${mcpMeta}`]);
+	copyMcpNotices(mcpMeta);
+} finally {
+	rmSync(mcpMeta, { force: true });
+}
+const mcpCatalog = await compileCapabilityCatalog(ROOT);
+writeFileSync(join(mcpRoot, 'catalog.json'), `${JSON.stringify(mcpCatalog, null, 2)}\n`);
+copyFileSync(join(ROOT, 'apps/yampdf-mcp/README.md'), join(mcpRoot, 'README.md'));
+
+
+// 4. The one toolbox is the source of the checksum-pinned native Dart Sass
+// runtime. Copy its actual files; consumers never need Bun, Node or Docker to
+// compile Sass. The toolbox pin and files are checked again at runtime.
+const sassPin = JSON.parse(readFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), 'utf8')) as {
+	version: string; archiveSha256: string; dartSha256: string; snapshotSha256: string;
+};
+const sassRoot = join(STAGE, 'runtime/dart-sass/src');
+mkdirSync(sassRoot, { recursive: true });
+const sassContainer = capture('/usr/bin/docker', ['create', 'yampdf-toolbox']);
+try {
+	run('/usr/bin/docker', ['cp', `${sassContainer}:/opt/dart-sass/src/.`, sassRoot]);
+} finally {
+	run('/usr/bin/docker', ['rm', '-f', sassContainer]);
+}
+verifySha256(join(sassRoot, 'dart'), sassPin.dartSha256, 'Dart runtime');
+verifySha256(join(sassRoot, 'sass.snapshot'), sassPin.snapshotSha256, 'Dart Sass snapshot');
+if (!existsSync(join(sassRoot, 'LICENSE'))) throw new Error('Dart Sass license missing from toolbox image');
+mkdirSync(join(STAGE, 'core/toolchain'), { recursive: true });
+copyFileSync(join(CORE, 'toolchain/dart-sass-linux-x64.json'), join(STAGE, 'core/toolchain/dart-sass-linux-x64.json'));
+
+// 5. License + third-party inventory + checksums + README.
+copyFileSync(join(ROOT, 'LICENSE'), join(STAGE, 'LICENSE'));
+const cargo = JSON.parse(capture('cargo', [
+	'metadata', '--locked', '--format-version', '1',
+	'--filter-platform', 'x86_64-unknown-linux-gnu', '--manifest-path', join(CORE, 'Cargo.toml'),
+])) as {
+	packages: { id: string; version: string; license: string | null; manifest_path: string }[];
+	resolve: { root: string | null; nodes: { id: string; deps: { name: string; pkg: string }[] }[] };
+};
+const coreDeps = cargo.resolve.nodes.find((node) => node.id === cargo.resolve.root)?.deps;
+const jpegId = coreDeps?.find((dep) => dep.name === 'jpeg_encoder')?.pkg;
+const jpeg = cargo.packages.find((dep) => dep.id === jpegId);
+if (!jpeg?.license) throw new Error('Locked JPEG encoder license metadata is missing');
+const jpegNotices = 'licenses/jpeg-encoder';
+mkdirSync(join(STAGE, jpegNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
+	copyFileSync(join(dirname(jpeg.manifest_path), notice), join(STAGE, jpegNotices, notice));
+}
+const jpegDecoderId = coreDeps?.find((dep) => dep.name === 'jpeg_decoder')?.pkg;
+const jpegDecoder = cargo.packages.find((dep) => dep.id === jpegDecoderId);
+if (!jpegDecoder?.license) throw new Error('Locked JPEG decoder license metadata is missing');
+const jpegDecoderNotices = 'licenses/jpeg-decoder';
+mkdirSync(join(STAGE, jpegDecoderNotices), { recursive: true });
+for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE']) {
+	copyFileSync(join(dirname(jpegDecoder.manifest_path), notice), join(STAGE, jpegDecoderNotices, notice));
+}
+
+const THIRD_PARTY = `# Third-party components (slim package)
+
+This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
+
+| Component | Role | License | How obtained |
+|---|---|---|---|
+| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
+| lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
+| jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
+| jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
+| Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
+| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
+
+The native yampdf-worker and libyampdf.so are compiled from YamPdf's
+BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
+lopdf MIT, tungstenite MIT, ureq MIT/Apache-2.0, sha2 MIT/Apache-2.0, zip
+MIT, base64 MIT/Apache-2.0, jpeg-encoder and jpeg-decoder, whose licenses are listed above). This software is based in part on the
+work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. Engine/license review
+for a FULL package (bundled runtime) is tracked in docs/packaging.md.
+`;
+writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
+const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, contract v${contractVersion})
+
+## Layout
+- yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
+- yampdf-engine      native engine manager (status/ensure/pin)
+- libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
+- include/yampdf.h   C header for the ABI
+- core/contract/     neutral contract schema (implementation is Rust)
+- bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
+- bindings/go|dotnet     experimental source SDKs for the same worker
+- runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
+- LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
+
+## Requirements (slim = no bundled HTML runtime)
+- Engine: provision chrome-headless-shell explicitly and point YAMPDF_ENGINE
+  at it (or place it at <pkg>/.cache/yampdf/engine/chrome-headless-shell-linux64/
+  chrome-headless-shell). Without it, render jobs fail honestly with
+  ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
+- Pure PDF operations (merge, split, inspect, and compose) run in the native
+  core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.
+  The installed worker uses neither Docker nor Bun.
+- TS binding: Node >=18 ESM or CommonJS with declarations (Bun remains optional
+  for direct native FFI calls). Python: >=3.8 stdlib. PHP: >=8.0.
+
+## Smoke
+  YAMPDF_ENGINE=/path/to/chrome-headless-shell ./yampdf-worker <<< '{"contractVersion":0,"operation":"render","html":"<p>hi</p>","size":"A5"}' > frame.bin
+`;
+writeFileSync(join(STAGE, 'README.md'), README);
+
+// Checksums over every shipped file (relative paths).
+const files: string[] = [];
+(function walk(d: string) {
+	for (const e of readdirSync(d)) {
+		const p = join(d, e);
+		if (statSync(p).isDirectory()) walk(p); else files.push(relative(STAGE, p));
+	}
+})(STAGE);
+files.sort();
+const sums = spawnSync('sha256sum', files, { cwd: STAGE, encoding: 'utf8' });
+if (sums.status !== 0) { console.error('sha256sum failed'); process.exit(1); }
+writeFileSync(join(STAGE, 'SHA256SUMS'), sums.stdout);
+
+// 6. TAR.
+const tarPath = join(DIST, `${NAME}.tar.gz`);
+const pendingTar = `${tarPath}.${process.pid}.tmp`;
+try {
+	run('tar', ['-czf', pendingTar, '-C', DIST, NAME]);
+	renameSync(pendingTar, tarPath);
+} finally {
+	rmSync(pendingTar, { force: true });
+}
+const size = (statSync(tarPath).size / 1024 / 1024).toFixed(1);
+console.log(`built ${tarPath} (${size} MB)`);
+console.log('slim: engine NOT bundled (license review pending for full).');

@@ -1,0 +1,244 @@
+<?php
+declare(strict_types=1);
+
+namespace YamPdf;
+
+require_once __DIR__ . '/Client.php';
+require_once __DIR__ . '/InlinePdfLimitsConstant.php';
+require_once __DIR__ . '/VersionConstant.php';
+
+/**
+ * Functional API (pre-alpha, contract v0). Nothing runs on include.
+ * Host callbacks stay in PHP; the worker only sees resolved render jobs.
+ */
+
+/**
+ * The absolute path of a target that does not exist yet.
+ *
+ * The worker runs in the PACKAGE root, not in the caller's directory: a
+ * relative path handed to it would land in the wrong place. `realpath`
+ * cannot be used here, because it answers false for a file that does not
+ * exist — and the file not existing is the whole point of a save. The
+ * DIRECTORY is what gets resolved, and the file name is appended to it.
+ */
+function absolutePath(string $path): string
+{
+    if ($path === '' || $path[0] === DIRECTORY_SEPARATOR) {
+        return $path;
+    }
+    $dir = realpath(dirname($path));
+    if ($dir !== false) {
+        return $dir . DIRECTORY_SEPARATOR . basename($path);
+    }
+    $cwd = getcwd();
+    return $cwd === false ? $path : $cwd . DIRECTORY_SEPARATOR . $path;
+}
+
+/**
+ * @phpstan-type ImageOptimization array{mode:'none'|'lossless'|'lossy',qualityPercent?:int}
+ * @param array<string,mixed> $job The optional imageOptimization field uses the ImageOptimization shape.
+ */
+function render(array $job, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    return $c->call([array_merge($job, ['contractVersion' => 0, 'operation' => 'render'])])[0];
+}
+
+/** @param list<array<string,mixed>> $documents */
+function renderBatch(array $documents, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    $docs = array_map(
+        static fn (array $d): array => array_merge($d, ['contractVersion' => 0, 'operation' => 'render']),
+        $documents,
+    );
+    return $c->call([['contractVersion' => 0, 'operation' => 'renderBatch', 'documents' => $docs]])[0];
+}
+
+/**
+ * count + identical source, OR data + HOST callback (runs here).
+ * @param array{count?:int,source?:array,data?:list<mixed>,template?:callable} $spec
+ */
+function repeat(array $spec, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    $hasCount = isset($spec['count']);
+    $hasData = isset($spec['data']);
+    if ($hasCount === $hasData) {
+        throw new YamPdfException('INVALID_INPUT', 'repeat', 'exactly one of count / data+template');
+    }
+    if ($hasCount) {
+        if (!isset($spec['source'])) {
+            throw new YamPdfException('INVALID_INPUT', 'repeat', 'count requires an identical source');
+        }
+        return $c->call([array_merge($spec['source'], [
+            'contractVersion' => 0, 'operation' => 'repeat', 'repeat' => ['count' => $spec['count']],
+        ])])[0];
+    }
+    if (!isset($spec['template']) || !is_callable($spec['template'])) {
+        throw new YamPdfException('INVALID_INPUT', 'repeat', 'data requires a template callback');
+    }
+    $docs = [];
+    foreach ($spec['data'] as $i => $item) {
+        try {
+            $docs[] = ($spec['template'])($item, $i);
+        } catch (\Throwable $e) {
+            throw new YamPdfException('CANCELLED', 'repeat',
+                "host callback failed at item {$i}: " . substr($e->getMessage(), 0, 200));
+        }
+    }
+    return renderBatch($docs, $c);
+}
+
+/** @param list<string> $inputs */
+function merge(array $inputs, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    return $c->call([['contractVersion' => 0, 'operation' => 'merge', 'inputs' => $inputs]])[0];
+}
+
+/** Merge ordered regular PDF files into an atomic destination. @param list<string> $filePaths */
+function mergeFiles(
+    array $filePaths,
+    string $outputPath,
+    bool $overwrite = false,
+    int $deadlineMs = InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS,
+    ?Client $client = null,
+): string {
+    if ($deadlineMs < 1 || $deadlineMs > InlinePdfLimitsConstant::FILE_MERGE_DEADLINE_MS) {
+        throw new YamPdfException('INVALID_INPUT', 'mergeFiles', 'deadlineMs is outside the native file merge bounds');
+    }
+    $timeout = ($deadlineMs + InlinePdfLimitsConstant::FILE_MERGE_TRANSPORT_GRACE_MS) / 1000;
+    $c = $client ?? new Client(timeout: $timeout);
+    $result = $c->call([[
+        'contractVersion' => 0,
+        'operation' => 'mergeFiles',
+        'filePaths' => array_values($filePaths),
+        'outputPath' => $outputPath,
+        'overwrite' => $overwrite,
+        'deadlineMs' => $deadlineMs,
+    ]], workingDirectory: '.')[0];
+    $path = is_array($result) ? ($result['path'] ?? null) : null;
+    if (!is_string($path) || $path === '') {
+        throw new YamPdfException('IO_ERROR', 'mergeFiles', 'worker returned no published path');
+    }
+    return $path;
+}
+
+/** Concatenate in-memory PDF strings in input order. @param list<string> $inputs */
+function mergeBytes(array $inputs, ?Client $client = null): string
+{
+    if ($inputs === []) {
+        throw new YamPdfException('INVALID_INPUT', 'merge', 'inputsBase64 must be a non-empty array');
+    }
+    $maxInputs = InlinePdfLimitsConstant::MAX_INPUTS;
+    if (count($inputs) > $maxInputs) {
+        throw new YamPdfException('INVALID_INPUT', 'merge', "inputsBase64[{$maxInputs}] exceeds the input limit");
+    }
+    $decodedBytes = 0;
+    $ordered = array_values($inputs);
+    foreach ($ordered as $index => $input) {
+        $field = "inputsBase64[{$index}]";
+        if (!is_string($input) || $input === '') {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} requires a non-empty binary string");
+        }
+        $size = strlen($input);
+        $perInput = InlinePdfLimitsConstant::MAX_DECODED_PDF_BYTES;
+        if ($size > $perInput) {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} exceeds decodedPdfBytes ({$perInput})");
+        }
+        $decodedBytes += $size;
+        $aggregate = InlinePdfLimitsConstant::MAX_AGGREGATE_DECODED_BYTES;
+        if ($decodedBytes > $aggregate) {
+            throw new YamPdfException('INVALID_INPUT', 'merge', "{$field} exceeds aggregateDecodedBytes ({$aggregate})");
+        }
+    }
+    $job = ['contractVersion' => 0, 'operation' => 'merge',
+        'inputsBase64' => array_map('base64_encode', $ordered)];
+    $c = $client ?? new Client();
+    return $c->call([$job])[0];
+}
+
+/** @param list<string> $ranges @return list<string> */
+function split(string $pdfPath, array $ranges, ?Client $client = null): array
+{
+    $c = $client ?? new Client();
+    return $c->call([['contractVersion' => 0, 'operation' => 'split',
+        'inputs' => [$pdfPath], 'ranges' => $ranges]], count($ranges));
+}
+
+function inspect(string $pdfPath, ?Client $client = null): array
+{
+    $c = $client ?? new Client();
+    return $c->call([['contractVersion' => 0, 'operation' => 'inspect', 'inputs' => [$pdfPath]]])[0];
+}
+
+/** @param list<string> $inputs */
+function compose(array $inputs, string|array $sheet, ?string $margin = null, ?string $gap = null, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    $job = ['contractVersion' => 0, 'operation' => 'compose', 'inputs' => $inputs, 'sheet' => $sheet];
+    if ($margin !== null) { $job['margin'] = $margin; }
+    if ($gap !== null) { $job['gap'] = $gap; }
+    return $c->call([$job])[0];
+}
+
+function save(string $pdf, string $path, bool $overwrite = false, ?Client $client = null): string
+{
+    // The write happens in the CORE (the worker calls the core's save), so
+    // the guarantee is the core's: the target is created with an exclusive
+    // create, which never replaces an existing file and never leaves a
+    // partial one. This binding keeps no second implementation that could
+    // drift from it.
+    $c = $client ?? new Client();
+    $target = absolutePath($path);
+    $frames = $c->call([[
+        'operation' => 'save',
+        'path' => $target,
+        'bytesBase64' => base64_encode($pdf),
+        'overwrite' => $overwrite,
+    ]], 1);
+    $result = $frames[0];
+    return (string) ($result['path'] ?? $target);
+}
+
+/**
+ * What am I running? Binding version, certified core version, the
+ * contract / worker-protocol / ABI versions and the platform.
+ *
+ * Cheap, offline and side-effect free: it reads the GENERATED constants
+ * the Release Engine writes.
+ *
+ * @return array{binding:string,bindingVersion:string,coreVersion:string,coreVersionRange:string,contractVersion:int,workerProtocolVersion:int,abiVersion:int,platform:string}
+ */
+function version(): array
+{
+    return [
+        'binding' => VersionConstant::BINDING,
+        'bindingVersion' => VersionConstant::BINDING_VERSION,
+        'coreVersion' => VersionConstant::CORE_VERSION,
+        'coreVersionRange' => VersionConstant::CORE_VERSION_RANGE,
+        'contractVersion' => VersionConstant::CONTRACT_VERSION,
+        'workerProtocolVersion' => VersionConstant::WORKER_PROTOCOL_VERSION,
+        'abiVersion' => VersionConstant::ABI_VERSION,
+        'platform' => _platform_id(),
+    ];
+}
+
+/** The platform vocabulary the project uses everywhere ('linux-x64'). */
+function _platform_id(): string
+{
+    $os = strtolower(PHP_OS);
+    $os = match ($os) {
+        'linux' => 'linux',
+        'darwin' => 'macos',
+        default => 'windows',
+    };
+    $machine = strtolower(php_uname('m'));
+    $arch = match ($machine) {
+        'x86_64', 'amd64' => 'x64',
+        'aarch64', 'arm64' => 'arm64',
+        default => $machine !== '' ? $machine : 'unknown',
+    };
+    return $os . '-' . $arch;
+}

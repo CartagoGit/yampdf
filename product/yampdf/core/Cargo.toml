@@ -1,0 +1,48 @@
+[package]
+name = "yampdf"
+version = "0.4.0"
+edition = "2021"
+license = "BSD-3-Clause"
+description = "YamPdf core — neutral contract v0, CDP render over the pinned headless engine, lopdf PDF ops, imposition, C ABI + worker transport."
+
+[lib]
+name = "yampdf"
+crate-type = ["cdylib", "staticlib", "rlib"]
+
+[dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1.0.157"
+tungstenite = "0.30"
+base64 = "0.23"
+jpeg-encoder = "0.7"
+jpeg-decoder = { version = "0.3", default-features = false }
+lopdf = "0.48"
+sha2 = "0.11"
+zip = { version = "9", default-features = false, features = ["deflate"] }
+ureq = { version = "2", default-features = false, features = ["tls"] }
+openssl = { version = "0.10.82", optional = true }
+openssl-sys = { version = "0.9", optional = true }
+foreign-types = { version = "0.3", optional = true }
+
+[features]
+pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types"]
+
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
+[[bin]]
+name = "yampdf-worker"
+path = "src/bin/yampdf_worker/main.rs"
+
+[[bin]]
+name = "yampdf-engine"
+path = "src/bin/yampdf_engine/main.rs"
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+
+[dev-dependencies]
+# The trust-boundary spec computes the digest of its fixture engine with the
+# SAME crate the core uses: a test must not carry a second SHA-256.
+sha2 = "0.11"

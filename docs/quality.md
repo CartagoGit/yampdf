@@ -1,0 +1,170 @@
+# Quality — what is tested, what is deferred (honest)
+
+Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
+`docs/planning/06-quality-ci.md`. Evidence: `docs/planning/S8-RESULTS.md`.
+
+## Tested today (real execution, no claims without evidence)
+
+- **Shared contract fixtures**: `fixtures/contract/cases.json` (versioned,
+  executable by every SDK) — 7 minimum-list cases rendered to real PDFs and
+  verified by an independent qpdf oracle (page count + mm geometry). Never
+  PDF-hash-only comparison (timestamps/IDs vary).
+- **Core suites** (`cargo test --release`, real PDFs): contract validation,
+  planner (render/batch/repeat/compose), PDF backend (merge/split/inspect via
+  lopdf), imposition geometry, save (atomic, no overwrite), worker (framed
+  transport), engine manager (pinned/offline, verified provisioning, locks,
+  negative tests), paths (repo + packaged layout).
+- **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
+  every case rendered by the native core, qpdf-judged, zero orphans.
+- **Preview final browser gate**: `apps/preview/tests/browser.spec.ts` runs
+  the real Preact/PDF.js surface at 1440x900 and 390x844. It samples rendered
+  canvas pixels through tab changes, template application, normal reload and
+  hot reload; proves fit/zoom geometry, measurements, byte-identical Open and
+  Download responses, and no layout shift in the header, render control or
+  viewer. A separate server-down scenario proves that the optional loopback
+  host can stop and restart on the same origin without a hard page reload,
+  while the active draft and final export state remain honest. Every scenario
+  terminates its own browser and asserts that no S11 engine process remains.
+- **Preview integrated publication and performance gate**:
+  `bun test apps/preview/tests/performance.spec.ts --bail` reports five named
+  regressions independently, then publishes all 18 canonical templates at
+  1440x900, 1280x640 and 390x844. Each publication must correlate the expected
+  template, application intent, committed PDF bytes, generation metadata,
+  viewer state and nonblank canvas pixels without horizontal overflow or
+  viewer/measurement overlap. Collapse recovery requires literal zero width,
+  page, viewer-scroll and document-scroll drift while the publication and PDF
+  digest stay identical. The same file retains the 2000-page byte, canvas,
+  raster-budget, stale-render and reload assertions.
+- **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
+  engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
+  + independent qpdf oracle; never another yampdf path as judge.
+- **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
+  failure cleanup (zero orphan processes asserted), two simultaneous jobs,
+  blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Render geometry measured on the real PDF**: the margin the contract
+  declares is measured on the produced document (the content's shift in the
+  page's content stream), not on the options that reached Rust. The
+  contract's margin is the LAST WORD: it wins over a document's own page
+  margin, it applies when the page size comes from the document's CSS, and
+  it applies to every page. A job that declares no margin keeps the
+  document's own margin unchanged. The same rule applies to the
+  imposition: the rotation and the `/UserUnit` are ONE affine transform,
+  proven by transforming the page's four corners and checking that they
+  span exactly the cell the caller reserved.
+- **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
+  docker socket shim) — same fixtures, host callbacks stay host-side, stable
+  error codes, inert import.
+- **Preview projection policy (S1)**:
+  `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
+  pure policy removes synthetic inherited secrets, retains only the declared
+  YamPdf/locale/runtime keys, denies same-user host fallback for every server
+  runtime, and rejects omitted or over-limit code/input/output/wall/memory/
+  process/CPU/network values. This is a policy test, not evidence that container
+  enforcement has been added to the projection service.
+- **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
+  honest ENGINE_UNAVAILABLE, real render with explicit engine).
+- **Benchmark**: 1/100/1000 labels on the described reference machine; both
+  roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
+  zero orphans; direct-CLI cold baseline compared.
+- **Bulk merge benchmark**: `cargo test --locked --test
+  bulk_merge_benchmark_spec` runs a deterministic 32-document correctness
+  profile. The opt-in 160,000-document in-memory profile runs with `cargo test
+  --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_documents -- --ignored --nocapture`; the regular-file
+  profile uses the same canonical fixture generator and runs with
+  `cargo test --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_regular_files -- --ignored --nocapture`. The corpus seed is
+  fixed; every document has a unique page width/height, a deterministic 2×2 RGB
+  image, and content that paints that image. Both profiles report their input
+  and output bytes, generation/merge/wall time, peak RSS where `/proc` provides
+  it, OS, architecture and `rustc`; the in-memory mode also reports inspection
+  time. The ordinary test checks that image samples survive merge exactly.
+  The in-memory mode can retain its output by setting
+  `YAMPDF_BULK_MERGE_OUTPUT` to a new path, then independently running qpdf
+  `--check` and `--show-npages` through the toolbox. The regular-file mode
+  independently checks ordered native page geometry and runs both qpdf checks
+  in the toolbox before deleting its temporary output.
+  Measurements depend on the machine and input profile. On WSL2 Linux x86_64
+  with rustc 1.99.0, the in-memory seed `0x59414d5044460001` produced 160,000
+  inputs (96,960,000 bytes) and 65,150,662 output bytes. Generation took
+  3.78 s, merge 9.31 s, inspection 3.17 s, and the complete profile took
+  16.91 s with 2,907,376 KiB peak RSS; qpdf checked the output and counted
+  160,000 pages. The regular-file run used the same
+  160,000 inputs (96,960,000 bytes), emitted 69,058,059 bytes, took 8.99 s to
+  generate and 28.72 s to merge, and completed in 62.47 s including structural
+  checks with 67,504 KiB merge-process peak RSS. Native geometry/order checks and qpdf
+  `--check`/`--show-npages` passed. An earlier image-free vector profile
+  recorded 4.94 s for merge and 1,442,412 KiB peak RSS for the same count.
+  The file-backed path bounds packed input, individual decoded streams, output,
+  page references, object indexes and cross-reference metadata. The retained
+  source graph is estimated after each parse. Peak parser allocations can exceed
+  that estimate. The deadline is checked between synchronous operations and
+  before publication. In a separate comparison on the same host and seeded
+  16,000-file subset, YamPdf took 4.74 s and 10,672 KiB peak merge RSS. Toolbox
+  qpdf 11.3.0 with `--empty --pages` took 14.24 s and 415,420 KiB peak child
+  RSS. Both outputs passed qpdf syntax and page count checks. These are
+  measurements for this corpus and comparator version.
+- **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
+  PR (`pr.yml`): the documents gate, typecheck and workflow audit always
+  run. Each functional suite examines accumulated changes since its own
+  last fully certified ancestor SHA. Core/tools changes add the
+  Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
+  core/bindings changes add every Tier-1
+  consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
+  worker-parity with PHP in the toolbox) + the preview suite. The preview
+  suite builds the toolbox before its projection tests. A docs-only follow-up
+  inherits coverage only when the surface has stayed unchanged since the
+  retained ancestor. Failed or cancelled runs never advance that base. A
+  missing or expired record selects the functional suite. The always-on
+  aggregator records exact-candidate and inherited evidence in an immutable
+  artifact after the required jobs succeed. Delendai proposal reviews and
+  release validation track their own evidence. The workflow audit runs a
+  cancelled-functional-then-docs fixture to verify that untested changes
+  still require the relevant suites. Nightly
+  (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
+  on linux-x64 only), full parity battery, slim-TAR package + clean-install
+  smoke, comparable bench record retained as artifacts. Release
+  (`release.yml`): workflow_dispatch ONLY (human decision), version
+  consistency check, full gate + parity battery + TAR + SHA256SUMS + license
+  inventory + install smoke; NO registry publication step exists in any
+  workflow (owner-gated). The monolithic validate.yml is retired. Structural
+  audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
+
+## Deferred honestly (not claimed)
+
+- **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
+  human review; no auto-updated snapshots. Until then geometry + structure
+  oracles only.
+- **macOS ARM64 / Windows x64**: no native runners available; Docker/Linux
+  does not prove them. No support claimed until native installation tests.
+- **PHP in GitHub CI**: the toolbox image is not published to any registry;
+  every job that consumes it — PHP legs, worker-parity AND the qpdf-oracle
+  gates (fixtures, pdf-parity, planner-parity, parity bench) — builds it
+  first (`bun run toolbox build`, one small reusable image — no
+  docker-in-docker). The workflow audit checks this PER JOB, so a job can
+  never silently rely on another job's image. Local pre-publish gate also runs
+  `bun tools/scripts/bindings/test-bindings.script.ts`.
+- **Security scanning** (scheduled dependency/container advisories beyond
+  Dependabot version updates).
+- **Preview projection container enforcement**: S1 proves only the pure,
+  fail-closed policy. The projection runtime does not yet consume it, so this
+  repository does not yet claim isolated server execution, bounded streams,
+  read-only mounts, network denial, per-run cleanup or same-user fallback
+  removal. S2 owns those controls and their process-level tests; the documented
+  container boundary is not an OS sandbox or a claim against kernel, daemon or
+  container escapes.
+- **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
+  phase 1 is a verified fixed pin; see docs/engine-management.md.
+- **Registry publication** (npm/PyPI/Packagist): owner-permission gated.
+- **Full TAR with bundled engine**: Chrome for Testing redistribution
+  license review pending (docs/packaging.md).
+
+## Rules
+
+- Do not declare a test passed without running it (Definition of Done).
+- A target without evidence remains experimental.
+- Dimension target ≤0.2 mm provisional: engine quantization measured
+  (Chrome A4 = 210.23 mm, label = 100.161×50.123 mm); compose fit tolerance
+  0.3 mm absorbs rounding, NEVER scales content.
+- No benchmark validated as a guarantee; numbers are evidence on the
+  described machine (S8-RESULTS).

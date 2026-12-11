@@ -1,0 +1,196 @@
+#!/usr/bin/env bun
+// YamPdf install smoke — extracts the slim TAR to a temp dir
+// OUTSIDE the repo and proves: packaged worker renders a real PDF with an
+// explicitly provisioned engine, slim without engine fails honestly with
+// ENGINE_UNAVAILABLE, checksums verify, no repo-root dependency.
+import { spawnSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync, readlinkSync, symlinkSync } from 'node:fs';
+import { join, dirname, relative, sep } from 'node:path';
+import { tmpdir } from 'node:os';
+import { fileURLToPath } from 'node:url';
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+const NAME = `yampdf-linux-x64-${pkg.version}-slim`;
+const TAR = join(ROOT, 'dist', `${NAME}.tar.gz`);
+if (!existsSync(TAR)) { console.error(`missing ${TAR}; run build-package.script.ts first`); process.exit(1); }
+
+const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+if (!existsSync(ENGINE)) { console.error('engine not provisioned; run fetch-engine first'); process.exit(1); }
+
+const tmp = mkdtempSync(join(tmpdir(), 'yampdf-install-'));
+let failures = 0;
+function check(ok: boolean, name: string): void {
+	console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}`);
+	if (!ok) failures++;
+}
+
+function smokeNodeArchive(packageRoot: string): void {
+	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
+	const runtime = spawnSync(node, ['-p', 'process.execPath'], { encoding: 'utf8', timeout: 10_000 });
+	if (runtime.status !== 0) throw new Error(`Node 18 executable not found: ${runtime.stderr ?? runtime.error}`);
+	const nodePath = runtime.stdout.trim();
+	const binding = join(packageRoot, 'bindings/ts');
+	const workerLink = readlinkSync(join(binding, 'yampdf-worker'));
+	check(workerLink === '../../yampdf-worker', 'TypeScript resolves the TAR worker through a relative package link');
+	check(readlinkSync(join(binding, 'libyampdf.so')) === '../../libyampdf.so', 'C ABI library link stays within the TAR');
+	for (const type of ['index.d.ts', 'index.d.cts']) {
+		check(existsSync(join(binding, 'dist/types', type)), `TypeScript declaration ${type} is bundled`);
+	}
+
+	const sassRoot = join(packageRoot, 'runtime/dart-sass/src');
+	const pin = JSON.parse(readFileSync(join(packageRoot, 'core/toolchain/dart-sass-linux-x64.json'), 'utf8'));
+	for (const [file, sha256] of [['dart', pin.dartSha256], ['sass.snapshot', pin.snapshotSha256]]) {
+		const actual = createHash('sha256').update(readFileSync(join(sassRoot, file))).digest('hex');
+		check(actual === sha256, `packaged ${file} matches the canonical Dart Sass checksum`);
+	}
+	check(/Dart Sass license/.test(readFileSync(join(sassRoot, 'LICENSE'), 'utf8')), 'upstream Dart Sass license is bundled');
+
+	const consumer = join(tmp, 'consumer');
+	const emptyPath = join(tmp, 'empty-bin');
+	mkdirSync(emptyPath);
+	mkdirSync(join(consumer, 'node_modules'), { recursive: true });
+	symlinkSync(binding, join(consumer, 'node_modules/yampdf'), 'dir');
+	const exercise = `
+		assert.equal(process.versions.node.split('.')[0], '18', 'this smoke requires exact Node 18');
+		assert.equal(typeof Bun, 'undefined');
+		const styles = [
+			{type: 'scss', content: '$cut: page; .scss { break-after: $cut; }'},
+			{type: 'sass', content: '$cut: page\\n.sass\\n  break-after: $cut\\n'},
+		];
+		const html = '<p class="scss">SCSS</p><p class="sass">Sass</p><p>Final page</p>';
+		writeFileSync('sass.pdf', yampdf.render({ html, styles, size: 'A5' },
+			{ enginePath: process.env.YAMPDF_CHROME }));
+		assert.equal(yampdf.inspect('sass.pdf').pages, 3, 'both stylesheet forms must cause a page break');
+		const published = yampdf.mergeFiles(['sass.pdf', 'sass.pdf'], 'file-merge.pdf', { overwrite: true });
+		assert.equal(yampdf.inspect(published).pages, 6, 'file merge publishes both ordered source files');
+	`;
+	const entrypoints = {
+		module: "import assert from 'node:assert/strict'; import { writeFileSync } from 'node:fs'; import * as yampdf from 'yampdf';",
+		commonjs: "const assert = require('node:assert/strict'); const { writeFileSync } = require('node:fs'); const yampdf = require('yampdf');",
+	};
+	for (const [format, imports] of Object.entries(entrypoints)) {
+		const test = spawnSync(nodePath, [`--input-type=${format}`, '-e', imports + exercise], {
+			cwd: consumer, encoding: 'utf8', timeout: 120_000,
+			env: {
+				HOME: consumer, TMPDIR: tmp, PATH: emptyPath, YAMPDF_CHROME: ENGINE,
+				...(process.env.YAMPDF_NO_SANDBOX ? { YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX } : {}),
+			},
+		});
+		check(test.status === 0, `Node 18 ${format} renders packaged Sass/SCSS and merges local files (${test.stderr?.trim() || test.error || 'three pages'})`);
+	}
+}
+
+function smokeOfflineWorkerSdks(packageRoot: string): void {
+	const { components } = JSON.parse(readFileSync(join(packageRoot, 'core/contract/compatibility.json'), 'utf8')) as {
+		components: Record<string, { version: string }>;
+	};
+	const hasGo = existsSync(join(packageRoot, 'bindings/go/go.mod'));
+	const hasDotnet = existsSync(join(packageRoot, 'bindings/dotnet/src/YamPdf.csproj'));
+	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet)) {
+		throw new Error('Packaged SDK sources disagree with the compatibility manifest');
+	}
+	if (!hasGo && !hasDotnet) return;
+	const home = join(tmp, 'worker-sdk-home');
+	const worker = join(packageRoot, 'yampdf-worker');
+	mkdirSync(home);
+	const sdkEnvironment = {
+		HOME: home,
+		YAMPDF_HOME: packageRoot,
+		YAMPDF_CHROME: '/yampdf-engine/chrome-headless-shell',
+		YAMPDF_NO_SANDBOX: '1',
+		GOPROXY: 'off',
+		GOSUMDB: 'off',
+		GOTOOLCHAIN: 'local',
+		YAMPDF_GO_TEST_WORKER: worker,
+		YAMPDF_GO_TEST_RENDER: '1',
+		YAMPDF_DOTNET_TEST_WORKER: worker,
+		DOTNET_CLI_HOME: home,
+		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
+		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+		DOTNET_NOLOGO: '1',
+	};
+	const docker = (cwd: string, args: string[]): void => {
+		const result = spawnSync('/usr/bin/docker', [
+			'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
+			'-v', `${tmp}:${tmp}`, '-v', `${dirname(ENGINE)}:/yampdf-engine:ro`, '-w', cwd,
+			...Object.entries(sdkEnvironment).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+			'yampdf-toolbox', ...args,
+		], { encoding: 'utf8', timeout: 180_000 });
+		if (result.status !== 0) {
+			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
+		}
+	};
+	if (components.go) {
+		docker(join(packageRoot, 'bindings/go'), ['go', 'test', '-count=1', './...']);
+		check(true, 'extracted Go SDK renders, merges and inspects with the offline worker');
+	}
+	if (components.dotnet) {
+		const binding = join(packageRoot, 'bindings/dotnet');
+		const consumer = join(tmp, 'nuget-consumer');
+		const packages = join(tmp, 'nuget-feed');
+		const emptyFeed = join(tmp, 'empty-nuget-feed');
+		const version = `-p:YamPdfReleaseVersion=${components.dotnet.version}`;
+		mkdirSync(packages);
+		mkdirSync(emptyFeed);
+		const copy = spawnSync('cp', ['-R', join(binding, 'smoke'), consumer]);
+		if (copy.status !== 0) throw new Error('Could not stage the external NuGet consumer');
+		docker(binding, ['dotnet', 'restore', 'src/YamPdf.csproj', '--source', emptyFeed]);
+		docker(binding, ['dotnet', 'pack', 'src/YamPdf.csproj', '--no-restore', '-o', packages, version]);
+		docker(consumer, ['dotnet', 'restore', 'Consumer.csproj', '--source', packages, '--packages', join(tmp, 'installed-nuget'), version]);
+		docker(consumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);
+		check(true, 'externally installed NuGet SDK renders, merges and inspects with the offline worker');
+	}
+}
+
+function workerFrame(pkgDir: string, job: unknown, env: Record<string, string> = {}): { ok: boolean; code?: string; pdf?: Buffer } {
+	const r = spawnSync(join(pkgDir, 'yampdf-worker'), {
+		input: JSON.stringify(job), cwd: pkgDir, encoding: null, timeout: 60000,
+		env: { ...process.env, ...env },
+	});
+	if (r.status !== 0) return { ok: false, code: `exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 200)}` };
+	const buf: Buffer = r.stdout;
+	const hlen = buf.readUInt32BE(0);
+	const header = JSON.parse(buf.subarray(4, 4 + hlen).toString('utf8'));
+	if (!header.ok) return { ok: false, code: header.code };
+	return { ok: true, pdf: Buffer.from(buf.subarray(4 + hlen, 4 + hlen + header.payloadLength)) };
+}
+
+try {
+	// 1. Extract outside the repo.
+	const r = spawnSync('tar', ['-xzf', TAR, '-C', tmp], { encoding: 'utf8' });
+	check(r.status === 0, 'TAR extracts cleanly');
+	const pkgDir = join(tmp, NAME);
+
+	// 2. Checksums verify.
+	const sums = spawnSync('sha256sum', ['-c', 'SHA256SUMS'], { cwd: pkgDir, encoding: 'utf8' });
+	check(sums.status === 0, 'SHA256SUMS verify');
+
+	// 3. Slim WITHOUT engine: honest ENGINE_UNAVAILABLE (no download, no PATH).
+	const noEngine = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html: '<p>x</p>', size: 'A5' }, { YAMPDF_ENGINE: '', YAMPDF_HOME: pkgDir });
+	check(!noEngine.ok && noEngine.code === 'ENGINE_UNAVAILABLE', `slim without engine -> ENGINE_UNAVAILABLE (got ${noEngine.code})`);
+
+	// 4. With explicit engine: real PDF from the packaged worker.
+	const rendered = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html: '<p>packaged</p>', size: 'A5' }, { YAMPDF_ENGINE: ENGINE, YAMPDF_HOME: pkgDir });
+	check(rendered.ok && rendered.pdf!.subarray(0, 5).toString() === '%PDF-', 'packaged worker renders real PDF with explicit engine');
+
+	// 5. Pure PDF op (inspect) from the package — in-process lopdf, no engine.
+	if (rendered.ok) {
+		const p = join(pkgDir, 'out.pdf');
+		writeFileSync(p, rendered.pdf!);
+		const insp = workerFrame(pkgDir, { contractVersion: 0, operation: 'inspect', inputs: [p] }, { YAMPDF_HOME: pkgDir });
+		check(insp.ok, 'packaged inspect (lopdf) works');
+	}
+
+	// 6. No repo-root dependency: worker ran with cwd=pkgDir outside the repo.
+	check(relative(ROOT, pkgDir).startsWith(`..${sep}`), 'install location is outside the repository');
+
+	smokeNodeArchive(pkgDir);
+	smokeOfflineWorkerSdks(pkgDir);
+} finally {
+	rmSync(tmp, { recursive: true, force: true });
+}
+
+console.log(failures === 0 ? 'install smoke: ALL PASS' : `install smoke: ${failures} FAILURES`);
+process.exit(failures === 0 ? 0 : 1);

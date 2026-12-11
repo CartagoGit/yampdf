@@ -1,0 +1,47 @@
+# YamPdf bindings (pre-alpha, contract v0)
+
+Functional wrappers over the private NATIVE contract worker (`yampdf-worker`, Rust;
+framed stdin/stdout protocol). **Importing/include starts nothing**: no engine,
+no downloads, no daemon, no postinstall scripts. One worker process per call;
+pure PDF operations never launch the HTML engine.
+
+| Package | Path | Runtime | Test |
+|---|---|---|---|
+| TS/JS (`yampdf`) | `bindings/ts` | Node ≥18 ESM/CommonJS, or Bun (worker transport: zero deps) | `bun test bindings/ts` |
+| Python (`yampdf`) | `bindings/python` | stdlib ≥3.8, spawns native worker | toolbox: `python3 bindings/python/tests/test_contract.py` |
+| PHP (`yampdf/yampdf`) | `bindings/php` | ≥8.0, proc_open (argv array, no shell) | toolbox: `php bindings/php/tests/contract.php` |
+
+Both foreign-language suites: `bun tools/scripts/bindings/test-bindings.script.ts`.
+
+Every binding capability is declared beside its implementation in `capability.json`.
+`bun tools/scripts/capabilities/compile-capabilities.script.ts --check` discovers
+those descriptors, validates operation exports against their real source and emits
+one deterministic catalog for consumers such as the Preview. Add a new language
+through a binding descriptor and implementation; do not add it to Preview-local
+operation or language arrays.
+
+Shared rules (all bindings):
+- Host callbacks (`repeat` data+template) run in the CALLER's runtime and are
+  expanded to `renderBatch` before the transport — functions never cross it.
+- Stable error codes surface as typed errors (`YamPdfBindingError`,
+  `yampdf.YamPdfError`, `YamPdf\YamPdfException`) with `code/operation/message`.
+- Engine: pinned headless-shell provisioned explicitly, or an explicit
+  `enginePath`/`engine_path` option. Never PATH search, never download on import.
+- `save` refuses overwrite by default; atomic temp+rename.
+- Workspace-local packages for now; registry publication is permission-gated
+  and the slim TAR includes the native worker and Sass runtime. See
+  [packaging and clean-install checks](../docs/packaging.md).
+
+### Large ordered PDF file merges
+
+TypeScript/JavaScript and PHP expose `mergeFiles`, Python exposes
+`merge_files`, Go exposes `(*Client).MergeFiles`, and .NET exposes
+`YamPdfClient.MergeFilesAsync`. Each uses the same native worker operation
+and returns the published destination. Relative paths refer to the caller's
+working directory. Existing files are preserved unless the caller enables
+`overwrite` in the options for that binding.
+
+The native deadline and client transport allowance come from the neutral job
+schema. An explicitly configured client timeout or caller cancellation can
+stop a worker sooner. Use the existing byte-based merge for a PDF returned in
+memory. [File-backed merge contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)

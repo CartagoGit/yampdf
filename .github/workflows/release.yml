@@ -1,0 +1,77 @@
+# Tiered CI — RELEASE level (docs/planning/06-quality-ci.md).
+# workflow_dispatch ONLY: a release is an explicit human decision. This is a
+# DRY-RUN producing the final artifacts + evidence; registry publication is
+# owner-gated and NEVER automated here. The real release flow is the validated
+# PR develop→main + tag on main (tools/scripts/release/release.script.ts).
+name: release
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to dry-run (must match package.json)'
+        required: true
+        type: string
+
+jobs:
+  release-dry-run:
+    runs-on: ubuntu-latest
+    env:
+      YAMPDF_NO_SANDBOX: '1'
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Version consistency
+        run: |
+          PKG=$(node -p "require('./package.json').version")
+          if [ "$PKG" != "${{ inputs.version }}" ]; then
+            echo "package.json version $PKG != input ${{ inputs.version }}"; exit 1
+          fi
+      - name: Full gate
+        run: bun run validate
+      - name: Typecheck
+        run: bun run typecheck
+      - name: Cache pinned engine
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/engine
+          key: engine-${{ runner.os }}-158.0.8127.107
+      - run: bun run fetch-engine
+      - name: Rust core tests
+        run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
+      - name: Build toolbox image (worker-parity PHP leg)
+        run: bun run toolbox build
+      - name: Parity battery
+        run: |
+          bun run test:fixtures
+          bun run test:pdf
+          bun run test:engine
+          bun run test:worker
+      - name: Build slim TAR + SHA256SUMS
+        run: bun run package
+      - uses: actions/setup-node@v7
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
+      - name: Clean-install smoke outside the repo
+        run: bun run smoke
+      - name: License inventory present
+        run: |
+          tar -tzf dist/*.tar.gz | grep -q THIRD-PARTY.md
+          tar -tzf dist/*.tar.gz | grep -q LICENSE
+      - uses: actions/upload-artifact@v7
+        with:
+          name: release-dry-run-${{ inputs.version }}
+          path: |
+            dist/*.tar.gz
+          retention-days: 30
+      # NO registry publication step exists here by design. Publication is
+      # owner-gated (PROJECT-POLICY): npm/PyPI/Packagist/crates.io only with
+      # explicit owner approval, after the validated PR develop→main + tag.

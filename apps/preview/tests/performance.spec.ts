@@ -1,0 +1,1239 @@
+import { afterEach, describe, expect, test } from 'bun:test';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
+import { join } from 'node:path';
+import { spawnSync } from 'node:child_process';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { parseTemplateArchive } from '../src/client/examples.ui.ts';
+import { parseMediaArchive, resolveMediaSourceReferences } from '../src/client/media.ui.ts';
+import {
+	BUILTIN_TEMPLATE_IDS,
+	BUILTIN_TEMPLATE_REGISTRY,
+	resolveBuiltinTemplateId,
+} from '../src/client/template-gallery.registry.ts';
+import {
+	MAX_PDF_RASTER_PIXELS_PER_PAGE,
+	MAX_PDF_RASTER_PIXELS_TOTAL,
+	NATIVE_PDF_CSS_SCALE,
+	boundPdfRasterScales,
+	calculatePdfScaleAtZoom,
+} from '../src/client/pdfview.ui.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
+
+let server: PreviewServer | null = null;
+afterEach(() => {
+	server?.stop();
+	server = null;
+});
+
+const root = join(import.meta.dir, '../../..');
+const engine = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const REPORT_BASELINE_BYTE_LENGTH = 2_500_000;
+const REPORT_MAX_BYTE_LENGTH = REPORT_BASELINE_BYTE_LENGTH * 0.25;
+const MIN_VIEWER_IMAGE_PSNR = 32;
+const INTEGRATED_REGRESSION_CASES = [
+	{ id: 'archive-alias-portability', name: 'archive alias portability' },
+	{ id: 'recipe-semantic-publication', name: 'recipe semantic publication' },
+	{ id: 'rail-1280-no-overlap-width-recovery', name: '1280 rail no-overlap and width recovery' },
+	{ id: 'studio-390-progress-nonblank', name: '390 studio progress and nonblank viewer' },
+	{ id: 'viewer-exact-width-scroll-retention', name: 'exact viewer width and scroll retention' },
+] as const;
+
+interface CdpReply {
+	id?: number;
+	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+	error?: { message?: string };
+}
+
+class PerformanceCdp {
+	private nextId = 1;
+	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+	constructor(readonly socket: WebSocket) {
+		socket.addEventListener('message', (event) => {
+			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (!message.id) return;
+			const request = this.pending.get(message.id);
+			if (!request) return;
+			this.pending.delete(message.id);
+			clearTimeout(request.timer);
+			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
+			else request.resolve(message.result);
+		});
+	}
+
+	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
+		const id = this.nextId++;
+		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new Error(`CDP evaluation timed out after ${timeout} ms`));
+			}, timeout);
+			this.pending.set(id, { resolve, reject, timer });
+			this.socket.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { expression, awaitPromise: true, returnByValue: true } }));
+		});
+		if (result?.exceptionDetails) throw new Error(result.exceptionDetails.exception?.description ?? result.exceptionDetails.text ?? 'Browser evaluation failed');
+		return result?.result?.value;
+	}
+
+	close(): void { this.socket.close(); }
+}
+
+async function waitFor<T>(
+	read: () => Promise<T | null>,
+	timeout = 30_000,
+	check?: () => void,
+): Promise<T> {
+	const deadline = Date.now() + timeout;
+	let last: unknown;
+	while (Date.now() < deadline) {
+		check?.();
+		try {
+			const value = await read();
+			if (value !== null) return value;
+		} catch (error) { last = error; }
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error(`Browser condition timed out: ${String(last ?? '')}`);
+}
+
+async function openPerformanceBrowser(
+	url: string,
+	width = 1440,
+	height = 900,
+): Promise<{ client: PerformanceCdp; process: ReturnType<typeof Bun.spawn>; profile: string }> {
+	if (!existsSync(engine)) {
+		const provision = spawnSync('bun', [join(root, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: root, stdio: 'inherit', timeout: 180_000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+	const profile = mkdtempSync(join(root, '.cache/yampdf/performance-browser-'));
+	const startupLog = join(profile, 'headless-shell.stderr');
+	let chrome: ReturnType<typeof Bun.spawn> | undefined;
+	let client: PerformanceCdp | undefined;
+	try {
+		const stderr = openSync(startupLog, 'w');
+		try {
+			chrome = Bun.spawn([
+				engine,
+				'--headless',
+				'--no-sandbox',
+				'--disable-dev-shm-usage',
+				'--remote-debugging-port=0',
+				`--window-size=${width},${height}`,
+				`--user-data-dir=${profile}`,
+				url,
+			], { stdout: 'ignore', stderr });
+		} finally {
+			closeSync(stderr);
+		}
+		const stillRunning = () => {
+			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
+		};
+		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(url)), 30_000, stillRunning);
+		const session = new PerformanceCdp(new WebSocket(target));
+		client = session;
+		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, stillRunning);
+		await waitFor(async () => {
+			const ready = await session.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))", 1_000);
+			return ready === true ? true : null;
+		}, 15_000, stillRunning);
+		return { client: session, process: chrome, profile };
+	} catch (error) {
+		client?.close();
+		chrome?.kill();
+		await chrome?.exited.catch(() => undefined);
+		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		rmSync(profile, { recursive: true, force: true });
+		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
+	}
+}
+
+type PerformanceBrowser = Awaited<ReturnType<typeof openPerformanceBrowser>>;
+
+async function closePerformanceBrowser(browser: PerformanceBrowser): Promise<void> {
+	browser.client.close();
+	browser.process.kill();
+	await browser.process.exited.catch(() => undefined);
+	rmSync(browser.profile, { recursive: true, force: true });
+}
+
+const SEMANTIC_BROWSER_HELPERS = `
+  const byId = (id) => document.getElementById(id);
+  const browserWait = async (read, description, timeout = 60000) => {
+    const deadline = Date.now() + timeout;
+    let lastError = null;
+    while (Date.now() < deadline) {
+      try {
+        const value = await read();
+        if (value !== null && value !== false) return value;
+      } catch (error) {
+        lastError = error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, 25));
+    }
+    throw new Error('S4 browser condition timed out: ' + description + ' ' + String(lastError || '') + ' '
+      + JSON.stringify({ publication: window.__s4PublicationDiagnostic || null, geometry: window.__s4GeometryDiagnostic || null }));
+  };
+  const digestHex = async (bytes) => [...new Uint8Array(await crypto.subtle.digest('SHA-256', bytes))]
+    .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+  const canvasEvidence = () => [...document.querySelectorAll('#pages .pdf-sheet canvas')].map((canvas) => {
+    const sample = document.createElement('canvas');
+    sample.width = 96;
+    sample.height = 96;
+    const sampleContext = sample.getContext('2d');
+    if (!sampleContext || canvas.width <= 0 || canvas.height <= 0) {
+      return { page: Number(canvas.closest('.pdf-sheet')?.dataset.page), width: canvas.width, height: canvas.height, nonBlank: false };
+    }
+    sampleContext.drawImage(canvas, 0, 0, sample.width, sample.height);
+    const pixels = sampleContext.getImageData(0, 0, sample.width, sample.height).data;
+    let nonBlank = false;
+    for (let index = 0; index < pixels.length; index += 4) {
+      if (pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248) {
+        nonBlank = true;
+        break;
+      }
+    }
+    return { page: Number(canvas.closest('.pdf-sheet')?.dataset.page), width: canvas.width, height: canvas.height, nonBlank };
+  });
+  const readExactPublication = async (expectedTemplateId, previousPublicationId = '') => {
+    const root = document.documentElement;
+    const pages = byId('pages');
+    const sessionResponse = await fetch('/api/session', { cache: 'no-store' });
+    if (!sessionResponse.ok) return null;
+    const session = await sessionResponse.json();
+    const generation = session.generation;
+    const expectedToken = root.dataset.expectedPublicationToken || '';
+    const expectedApplicationId = root.dataset.expectedTemplateApplicationId || '';
+    const jobDocuments = Array.isArray(session.job?.documents) ? session.job.documents : [];
+    const state = {
+      expectedTemplateId,
+      expectedApplicationId,
+      committedPublicationId: root.dataset.committedPublicationId || '',
+      job: {
+        operation: session.job?.operation || null,
+        size: session.job?.size ?? null,
+        htmlLength: typeof session.job?.html === 'string' ? session.job.html.length : null,
+        htmlStart: typeof session.job?.html === 'string' ? session.job.html.slice(0, 120) : null,
+        styleLengths: Array.isArray(session.job?.styles)
+          ? session.job.styles.map((style) => typeof style?.content === 'string' ? style.content.length : null)
+          : [],
+        documentCount: jobDocuments.length,
+        documents: jobDocuments.map((document) => ({
+          operation: document?.operation || null,
+          size: document?.size ?? null,
+          htmlLength: typeof document?.html === 'string' ? document.html.length : null,
+          htmlStart: typeof document?.html === 'string' ? document.html.slice(0, 120) : null,
+        })),
+      },
+      committedTemplateId: root.dataset.committedTemplateId || '',
+      committedApplicationId: root.dataset.committedTemplateApplicationId || '',
+      viewerPublicationId: pages?.dataset.pdfPublicationId || '',
+      renderedPublicationId: pages?.dataset.renderedPublicationId || '',
+      generation,
+    };
+    window.__s4PublicationDiagnostic = state;
+    if (!generation || !pages || session.hasPdf !== true
+      || session.revision !== generation.generationRevision
+      || expectedTemplateId !== generation.templateId
+      || expectedTemplateId !== root.dataset.expectedTemplateId
+      || expectedTemplateId !== root.dataset.committedTemplateId
+      || generation.templateId !== root.dataset.committedTemplateId
+      || expectedToken.length === 0
+      || generation.publicationIndependentToken !== expectedToken
+      || generation.publicationIndependentToken !== root.dataset.committedPublicationToken
+      || expectedApplicationId !== 'template-application:' + expectedToken + ':' + expectedTemplateId
+      || generation.applicationIntentId !== expectedApplicationId
+      || generation.applicationIntentId !== root.dataset.committedTemplateApplicationId
+      || generation.publicationId !== root.dataset.committedPublicationId
+      || generation.publicationId !== pages.dataset.pdfPublicationId
+      || generation.publicationId !== pages.dataset.renderedPublicationId
+      || generation.publicationId === previousPublicationId
+      || generation.byteLength !== Number(root.dataset.committedPdfByteLength)
+      || generation.finalPageCount !== Number(root.dataset.committedPdfPageCount)
+      || generation.finalPageCount !== session.info?.pages
+      || session.info?.boxesMm?.length !== session.info?.pages
+      || !session.info.boxesMm.every((box) => Number.isFinite(box.w) && box.w > 0 && Number.isFinite(box.h) && box.h > 0)) return null;
+    const canvasState = canvasEvidence();
+    state.canvases = canvasState;
+    if (canvasState.length === 0 || canvasState.some((canvas) => !canvas.nonBlank)) return null;
+    const viewer = byId('viewer');
+    const rail = byId('measurementRail');
+    const viewerRect = viewer?.getBoundingClientRect();
+    const railRect = rail?.getBoundingClientRect();
+    const railVisible = rail?.getAttribute('aria-hidden') === 'false';
+    const railDisjoint = !railVisible || !viewerRect || !railRect
+      || (innerWidth > 640 ? viewerRect.right <= railRect.left + 0.5 : viewerRect.bottom <= railRect.top + 0.5);
+    const canvasDisjoint = !railVisible || !railRect || [...document.querySelectorAll('#pages .pdf-sheet canvas')].every((canvas) => {
+      const canvasRect = canvas.getBoundingClientRect();
+      return canvasRect.right <= railRect.left + 0.5
+        || canvasRect.left >= railRect.right - 0.5
+        || canvasRect.bottom <= railRect.top + 0.5
+        || canvasRect.top >= railRect.bottom - 0.5;
+    });
+    const horizontalOverflowPx = Math.max(0,
+      document.documentElement.scrollWidth - innerWidth,
+      document.body.scrollWidth - innerWidth);
+    const layoutNoOverlap = railDisjoint && canvasDisjoint && horizontalOverflowPx <= 0.5;
+    state.layout = { layoutNoOverlap, horizontalOverflowPx, railVisible };
+    if (!layoutNoOverlap) return null;
+    const [inlineResponse, downloadResponse] = await Promise.all([
+      fetch('/api/pdf', { cache: 'no-store' }),
+      fetch('/api/pdf?download=1', { cache: 'no-store' }),
+    ]);
+    if (!inlineResponse.ok || !downloadResponse.ok) return null;
+    const [inlineBytes, downloadBytes] = await Promise.all([inlineResponse.arrayBuffer(), downloadResponse.arrayBuffer()]);
+    const inline = new Uint8Array(inlineBytes);
+    const download = new Uint8Array(downloadBytes);
+    const pdfSha256 = await digestHex(inlineBytes);
+    const sourceByteLength = new TextEncoder().encode(JSON.stringify(session.job)).byteLength;
+    const exactDownload = inline.length === download.length && inline.every((byte, index) => byte === download[index]);
+    const exactHeaders = inlineResponse.headers.get('x-yampdf-publication-id') === generation.publicationId
+      && inlineResponse.headers.get('x-yampdf-template-id') === generation.templateId
+      && inlineResponse.headers.get('x-yampdf-application-intent-id') === generation.applicationIntentId
+      && inlineResponse.headers.get('x-yampdf-generation-revision') === String(generation.generationRevision)
+      && inlineResponse.headers.get('x-yampdf-byte-length') === String(generation.byteLength)
+      && inlineResponse.headers.get('x-yampdf-page-count') === String(generation.finalPageCount)
+      && inlineResponse.headers.get('x-yampdf-render-duration-ms') === String(generation.renderDurationMs)
+      && inlineResponse.headers.get('x-yampdf-pdf-sha256') === generation.pdfSha256
+      && downloadResponse.headers.get('content-disposition')?.includes('attachment') === true
+      && downloadResponse.headers.get('x-yampdf-publication-id') === generation.publicationId
+      && downloadResponse.headers.get('x-yampdf-pdf-sha256') === generation.pdfSha256;
+    const exactSession = generation.byteLength === inline.byteLength
+      && generation.pdfSha256 === pdfSha256
+      && generation.sourceByteLength === sourceByteLength
+      && generation.sourceRenderCount >= 1
+      && generation.renderDurationMs >= 0
+      && Number.isInteger(generation.generationRevision)
+      && generation.generationRevision > 0;
+    const exactPdfMagic = inline.length >= 4
+      && String.fromCharCode(inline[0], inline[1], inline[2], inline[3]) === '%PDF';
+    if (!exactDownload || !exactHeaders || !exactSession || !exactPdfMagic) return null;
+    return {
+      templateId: expectedTemplateId,
+      viewport: [innerWidth, innerHeight],
+      revision: session.revision,
+      publicationId: generation.publicationId,
+      applicationIntentId: generation.applicationIntentId,
+      publicationIndependentToken: generation.publicationIndependentToken,
+      generationRevision: generation.generationRevision,
+      pdfSha256: generation.pdfSha256,
+      byteLength: generation.byteLength,
+      sourceByteLength: generation.sourceByteLength,
+      renderDurationMs: generation.renderDurationMs,
+      sourceRenderCount: generation.sourceRenderCount,
+      pageCount: generation.finalPageCount,
+      viewerPublicationId: pages.dataset.pdfPublicationId,
+      renderedPublicationId: pages.dataset.renderedPublicationId,
+      identityExact: true,
+      bytesExact: true,
+      nonBlank: true,
+      layoutNoOverlap: true,
+      horizontalOverflowPx,
+      railVisible,
+      canvases: canvasState,
+    };
+  };
+  const publishBuiltin = async (templateId, timeout = 60000) => {
+    await browserWait(() => document.readyState === 'complete' && byId('examples') && byId('pages'), 'preview readiness', 30000);
+    const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+    const select = byId('examples');
+    select.value = templateId;
+    select.dispatchEvent(new Event('change', { bubbles: true }));
+    return browserWait(() => readExactPublication(templateId, previousPublicationId), 'publication ' + templateId, timeout);
+  };
+`;
+
+interface CanvasEvidence {
+	readonly page: number;
+	readonly width: number;
+	readonly height: number;
+	readonly nonBlank: boolean;
+}
+
+interface BrowserPublicationEvidence {
+	readonly templateId: string;
+	readonly viewport: readonly [number, number];
+	readonly revision: number;
+	readonly publicationId: string;
+	readonly applicationIntentId: string;
+	readonly publicationIndependentToken: string;
+	readonly generationRevision: number;
+	readonly pdfSha256: string;
+	readonly byteLength: number;
+	readonly sourceByteLength: number;
+	readonly renderDurationMs: number;
+	readonly sourceRenderCount: number;
+	readonly pageCount: number;
+	readonly viewerPublicationId: string;
+	readonly renderedPublicationId: string;
+	readonly identityExact: boolean;
+	readonly bytesExact: boolean;
+	readonly nonBlank: boolean;
+	readonly layoutNoOverlap: boolean;
+	readonly horizontalOverflowPx: number;
+	readonly railVisible: boolean;
+	readonly canvases: readonly CanvasEvidence[];
+}
+
+async function publishBuiltinTemplate(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 60_000,
+): Promise<BrowserPublicationEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		return await publishBuiltin(${JSON.stringify(templateId)}, ${timeout});
+	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+}
+
+function expectExactPublication(
+	evidence: BrowserPublicationEvidence,
+	templateId: string,
+	viewport: readonly [number, number],
+): void {
+	expect(evidence).toMatchObject({
+		templateId,
+		viewport: [...viewport],
+		identityExact: true,
+		bytesExact: true,
+		nonBlank: true,
+		layoutNoOverlap: true,
+		railVisible: false,
+	});
+	expect(evidence.horizontalOverflowPx).toBeLessThanOrEqual(0.5);
+	expect(evidence.revision).toBeGreaterThan(0);
+	expect(evidence.generationRevision).toBe(evidence.revision);
+	expect(evidence.publicationId).toMatch(/^session-/u);
+	expect(evidence.applicationIntentId).toBe(`template-application:${evidence.publicationIndependentToken}:${templateId}`);
+	expect(evidence.viewerPublicationId).toBe(evidence.publicationId);
+	expect(evidence.renderedPublicationId).toBe(evidence.publicationId);
+	expect(evidence.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
+	expect(evidence.byteLength).toBeGreaterThan(0);
+	expect(evidence.sourceByteLength).toBeGreaterThan(0);
+	expect(evidence.renderDurationMs).toBeGreaterThanOrEqual(0);
+	expect(evidence.sourceRenderCount).toBeGreaterThan(0);
+	expect(evidence.pageCount).toBeGreaterThan(0);
+	expect(evidence.canvases.length).toBeGreaterThan(0);
+	for (const canvas of evidence.canvases) {
+		expect(canvas.page).toBeGreaterThan(0);
+		expect(canvas.width).toBeGreaterThan(0);
+		expect(canvas.height).toBeGreaterThan(0);
+		expect(canvas.nonBlank).toBe(true);
+	}
+}
+
+async function readCurrentPublication(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 60_000,
+): Promise<BrowserPublicationEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		return await browserWait(() => readExactPublication(${JSON.stringify(templateId)}), 'current publication ${templateId}', ${timeout});
+	})()`, timeout + 5_000) as BrowserPublicationEvidence;
+}
+
+interface StudioProgressEvidence {
+	readonly templateLibraryCount: number;
+	readonly templatesPanelSelected: boolean;
+	readonly dataPanelSelected: boolean;
+	readonly dataControlCount: number;
+	readonly repeatEnabled: boolean;
+	readonly publication: BrowserPublicationEvidence;
+}
+
+async function exerciseStudioProgress(
+	browser: PerformanceBrowser,
+	templateId: string,
+	timeout = 90_000,
+): Promise<StudioProgressEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+		byId('editorTabTemplates').click();
+		await browserWait(() => {
+			const count = document.querySelectorAll('#templateQuickList [data-example-id]').length;
+			return !byId('editorTemplatesPanel').hidden && count === 18 ? count : null;
+		}, 'template studio progress', 10000);
+		const templateLibraryCount = document.querySelectorAll('#templateQuickList [data-example-id]').length;
+		const templatesPanelSelected = byId('editorTabTemplates').getAttribute('aria-selected') === 'true';
+		byId('editorTabData').click();
+		await browserWait(() => !byId('editorDataPanel').hidden
+			&& byId('editorTabData').getAttribute('aria-selected') === 'true', 'data studio progress', 10000);
+		const preset = [...byId('repeatPreset').options].find((option) => option.value !== 'custom');
+		if (!preset) throw new Error('Compatible studio data preset unavailable');
+		byId('repeatPreset').value = preset.value;
+		byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
+		await browserWait(() => byId('dataItemControls').children.length > 0, 'studio data controls', 10000);
+		byId('repeatEnabled').checked = true;
+		byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+		byId('render').click();
+		const publication = await browserWait(async () => {
+			const evidence = await readExactPublication(${JSON.stringify(templateId)}, previousPublicationId);
+			return evidence && !byId('render').disabled ? evidence : null;
+		}, 'studio publication ' + ${JSON.stringify(templateId)}, ${timeout});
+		return {
+			templateLibraryCount,
+			templatesPanelSelected,
+			dataPanelSelected: byId('editorTabData').getAttribute('aria-selected') === 'true',
+			dataControlCount: byId('dataItemControls').children.length,
+			repeatEnabled: byId('repeatEnabled').checked,
+			publication,
+		};
+	})()`, timeout + 15_000) as StudioProgressEvidence;
+}
+
+interface RailGeometryEvidence {
+	readonly viewport: readonly [number, number];
+	readonly baselineWorkspaceWidth: number;
+	readonly expandedWorkspaceWidth: number;
+	readonly restoredWorkspaceWidth: number;
+	readonly baselineFrameWidth: number;
+	readonly restoredFrameWidth: number;
+	readonly baselineScrollTop: number;
+	readonly restoredScrollTop: number;
+	readonly baselineDocumentScrollY: number;
+	readonly restoredDocumentScrollY: number;
+	readonly page: string;
+	readonly restoredPage: string;
+	readonly noOverlap: boolean;
+	readonly reachable: boolean;
+	readonly scrollable: boolean;
+	readonly controlsWithinRail: boolean;
+	readonly focusRetained: boolean;
+	readonly exactWidthRestored: boolean;
+	readonly exactScrollRestored: boolean;
+	readonly documentScrollRestored: boolean;
+}
+
+async function measureRailRecovery(browser: PerformanceBrowser): Promise<RailGeometryEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const resultBody = document.querySelector('.result-body');
+		const workspace = document.querySelector('.viewer-workspace');
+		const rail = byId('measurementRail');
+		const command = byId('measurementRailToggle');
+		const frame = byId('viewer');
+		if (!resultBody || !workspace || !rail || !command || !frame) throw new Error('Measurement rail controls are unavailable');
+		if (resultBody.dataset.measurementRail !== 'collapsed') {
+			command.click();
+			await browserWait(() => resultBody.dataset.measurementRail === 'collapsed', 'measurement rail baseline collapse', 5000);
+		}
+		await browserWait(() => document.querySelector('#pages canvas'), 'measurement canvas readiness', 10000);
+		const rect = (element) => {
+			const box = element.getBoundingClientRect();
+			return { left: box.left, top: box.top, right: box.right, bottom: box.bottom, width: box.width, height: box.height };
+		};
+		const baselineWorkspace = rect(workspace);
+		const baselineFrame = rect(frame);
+		const baselineScrollTop = frame.scrollTop;
+		const baselineDocumentScrollY = scrollY;
+		const page = byId('pageJump').value;
+		command.focus({ preventScroll: true });
+		command.click();
+		const expanded = await browserWait(() => {
+			const viewerRect = rect(workspace);
+			const frameRect = rect(frame);
+			const railRect = rect(rail);
+			const visiblePages = [...document.querySelectorAll('#pages .pdf-sheet canvas')].map((canvas) => rect(canvas)).map((pageRect) => ({
+				left: Math.max(pageRect.left, frameRect.left),
+				top: Math.max(pageRect.top, frameRect.top),
+				right: Math.min(pageRect.right, frameRect.right),
+				bottom: Math.min(pageRect.bottom, frameRect.bottom),
+			})).filter((pageRect) => pageRect.right > pageRect.left && pageRect.bottom > pageRect.top);
+			const disjoint = innerWidth > 640
+				? viewerRect.right <= railRect.left + 0.5
+					&& visiblePages.every((pageRect) => pageRect.right <= railRect.left + 0.5)
+				: viewerRect.bottom <= railRect.top + 0.5
+					&& visiblePages.every((pageRect) => pageRect.bottom <= railRect.top + 0.5);
+			const geometryCommitted = innerWidth > 640
+				? Math.abs(viewerRect.width - baselineWorkspace.width) > 0.5
+				: Math.abs(railRect.height) > 0.5;
+			if (resultBody.dataset.measurementRail !== 'expanded'
+				|| command.getAttribute('aria-expanded') !== 'true'
+				|| rail.getAttribute('aria-hidden') !== 'false'
+				|| !disjoint || !geometryCommitted) return null;
+			return { viewerRect, frameRect, railRect, visiblePages, disjoint };
+		}, 'expanded measurement geometry', 10000);
+		rail.scrollIntoView({ block: 'nearest' });
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		const reachableRect = rect(rail);
+		const controls = [...rail.querySelectorAll('button, input, select, a[href], [tabindex]')];
+		const controlsWithinRail = controls.every((control) => {
+			const controlRect = rect(control);
+			return controlRect.left >= reachableRect.left - 0.5 && controlRect.right <= reachableRect.right + 0.5;
+		});
+		const reachable = reachableRect.left >= -0.5 && reachableRect.right <= innerWidth + 0.5
+			&& reachableRect.top < innerHeight && reachableRect.bottom > 0;
+		const scrollable = ['auto', 'scroll'].includes(getComputedStyle(rail).overflowY);
+		const focusRetained = document.activeElement === command;
+		command.click();
+		const restored = await browserWait(() => {
+			const workspaceRect = rect(workspace);
+			const frameRect = rect(frame);
+			const stateRestored = resultBody.dataset.measurementRail === 'collapsed'
+				&& command.getAttribute('aria-expanded') === 'false'
+				&& rail.getAttribute('aria-hidden') === 'true'
+				&& rail.tabIndex === -1;
+			const widthRestored = workspaceRect.width === baselineWorkspace.width
+				&& frameRect.width === baselineFrame.width;
+			const scrollRestored = frame.scrollTop === baselineScrollTop
+				&& byId('pageJump').value === page;
+			window.__s4GeometryDiagnostic = {
+				state: resultBody.dataset.measurementRail,
+				workspaceWidthDelta: workspaceRect.width - baselineWorkspace.width,
+				frameWidthDelta: frameRect.width - baselineFrame.width,
+				scrollTopDelta: frame.scrollTop - baselineScrollTop,
+				page,
+				currentPage: byId('pageJump').value,
+				stateRestored,
+				widthRestored,
+				scrollRestored,
+			};
+			if (!stateRestored || !widthRestored || !scrollRestored) return null;
+			return { workspaceRect, frameRect, scrollTop: frame.scrollTop, page: byId('pageJump').value };
+		}, 'exact measurement rail restoration', 10000);
+		await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+		return {
+			viewport: [innerWidth, innerHeight],
+			baselineWorkspaceWidth: baselineWorkspace.width,
+			expandedWorkspaceWidth: expanded.viewerRect.width,
+			restoredWorkspaceWidth: restored.workspaceRect.width,
+			baselineFrameWidth: baselineFrame.width,
+			restoredFrameWidth: restored.frameRect.width,
+			baselineScrollTop,
+			restoredScrollTop: restored.scrollTop,
+			baselineDocumentScrollY,
+			restoredDocumentScrollY: scrollY,
+			page,
+			restoredPage: restored.page,
+			noOverlap: expanded.disjoint,
+			reachable,
+			scrollable,
+			controlsWithinRail,
+			focusRetained,
+			exactWidthRestored: restored.workspaceRect.width === baselineWorkspace.width
+				&& restored.frameRect.width === baselineFrame.width,
+			exactScrollRestored: restored.scrollTop === baselineScrollTop,
+			documentScrollRestored: scrollY === baselineDocumentScrollY,
+		};
+	})()`, 20_000) as RailGeometryEvidence;
+}
+
+function expectExactRailRecovery(evidence: RailGeometryEvidence, viewport: readonly [number, number]): void {
+	expect(evidence.viewport).toEqual([...viewport]);
+	expect(evidence).toMatchObject({
+		noOverlap: true,
+		reachable: true,
+		scrollable: true,
+		controlsWithinRail: true,
+		focusRetained: true,
+		exactWidthRestored: true,
+		exactScrollRestored: true,
+		documentScrollRestored: true,
+	});
+	expect(evidence.restoredWorkspaceWidth - evidence.baselineWorkspaceWidth).toBe(0);
+	expect(evidence.restoredFrameWidth - evidence.baselineFrameWidth).toBe(0);
+	expect(evidence.restoredScrollTop - evidence.baselineScrollTop).toBe(0);
+	expect(evidence.restoredDocumentScrollY - evidence.baselineDocumentScrollY).toBe(0);
+	expect(evidence.restoredPage).toBe(evidence.page);
+}
+
+interface ViewerPageFocusEvidence {
+	readonly viewport: readonly [number, number];
+	readonly page: string;
+	readonly scrollTop: number;
+	readonly overflowY: string;
+}
+
+async function focusViewerPage(browser: PerformanceBrowser, page: number): Promise<ViewerPageFocusEvidence> {
+	return await browser.client.evaluate(`(async () => {
+		${SEMANTIC_BROWSER_HELPERS}
+		const frame = byId('viewer');
+		const pageJump = byId('pageJump');
+		if (!frame || !pageJump) throw new Error('Viewer page controls are unavailable');
+		let lastScrollTop = null;
+		let stableReads = 0;
+		pageJump.value = ${JSON.stringify(String(page))};
+		pageJump.dispatchEvent(new Event('input', { bubbles: true }));
+		pageJump.dispatchEvent(new Event('change', { bubbles: true }));
+		return browserWait(() => {
+			const sheet = document.querySelector('.pdf-sheet[data-page="${page}"]');
+			if (!sheet || pageJump.value !== ${JSON.stringify(String(page))} || frame.scrollTop <= 0) return null;
+			const viewerRect = frame.getBoundingClientRect();
+			const sheetRect = sheet.getBoundingClientRect();
+			const center = viewerRect.top + viewerRect.height / 2;
+			if (center < sheetRect.top || center > sheetRect.bottom) {
+				lastScrollTop = null;
+				stableReads = 0;
+				return null;
+			}
+			if (frame.scrollTop === lastScrollTop) stableReads += 1;
+			else {
+				lastScrollTop = frame.scrollTop;
+				stableReads = 0;
+				return null;
+			}
+			if (stableReads < 3) return null;
+			return {
+				viewport: [innerWidth, innerHeight],
+				page: pageJump.value,
+				scrollTop: frame.scrollTop,
+				overflowY: getComputedStyle(frame).overflowY,
+			};
+		}, 'viewer page ' + ${JSON.stringify(String(page))}, 10000);
+	})()`, 20_000) as ViewerPageFocusEvidence;
+}
+
+async function measurePdfImageFidelity(
+	url: string,
+	sources: readonly string[],
+): Promise<{ page: number; width: number; height: number; psnr: number }[]> {
+	const browser = await openPerformanceBrowser(url);
+	try {
+		await waitFor(async () => await browser.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null, 30_000);
+		await browser.client.evaluate(`window.__pdfImageFidelity = { state: 'running' };
+		(async () => {
+			const sources = ${JSON.stringify(sources)};
+			const deadline = Date.now() + 30000;
+			let canvases = [];
+			while (Date.now() < deadline) {
+				canvases = [...document.querySelectorAll('#pages .pdf-sheet canvas')];
+				if (canvases.length === sources.length) break;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			if (canvases.length !== sources.length) {
+				throw new Error('Preview viewer did not render every image page');
+			}
+			const output = [];
+			canvases.sort((left, right) => Number(left.closest('.pdf-sheet')?.dataset.page) - Number(right.closest('.pdf-sheet')?.dataset.page));
+			for (let index = 0; index < canvases.length; index++) {
+				const rendered = canvases[index];
+				const source = new Image();
+				source.src = sources[index];
+				await source.decode();
+				const original = document.createElement('canvas');
+				original.width = rendered.width;
+				original.height = rendered.height;
+				original.getContext('2d').drawImage(source, 0, 0, original.width, original.height);
+				const left = original.getContext('2d').getImageData(0, 0, original.width, original.height).data;
+				const right = rendered.getContext('2d').getImageData(0, 0, rendered.width, rendered.height).data;
+				let squaredError = 0;
+				for (let pixel = 0; pixel < left.length; pixel++) {
+					if (pixel % 4 === 3) continue;
+					const difference = left[pixel] - right[pixel];
+					squaredError += difference * difference;
+				}
+				const sampleCount = rendered.width * rendered.height * 3;
+				const meanSquaredError = squaredError / sampleCount;
+				output.push({
+					page: index + 1,
+					width: rendered.width,
+					height: rendered.height,
+					psnr: meanSquaredError === 0 ? 1000 : 10 * Math.log10(255 * 255 / meanSquaredError),
+				});
+			}
+			return output;
+		})().then(
+			(result) => { window.__pdfImageFidelity = { state: 'done', output: JSON.stringify(result) }; },
+			(error) => { window.__pdfImageFidelity = { state: 'error', message: String(error?.message ?? error) }; },
+		);
+		true;`);
+		const serialized = await waitFor(async () => {
+			const state = await browser.client.evaluate('window.__pdfImageFidelity') as { state?: string; output?: string; message?: string } | undefined;
+			if (state?.state === 'error') throw new Error(state.message ?? 'PDF fidelity scenario failed');
+			return state?.state === 'done' ? state.output ?? null : null;
+		}, 40_000);
+		return JSON.parse(serialized) as { page: number; width: number; height: number; psnr: number }[];
+	} finally {
+		browser.client.close();
+		browser.process.kill();
+		await browser.process.exited.catch(() => undefined);
+		rmSync(browser.profile, { recursive: true, force: true });
+	}
+}
+
+describe('integrated preview regression corpus', () => {
+	for (const regression of INTEGRATED_REGRESSION_CASES) {
+		test(`${regression.name} is independently reported`, async () => {
+			expect(regression.id).toMatch(/^[a-z0-9-]+$/u);
+			expect(regression.name).not.toHaveLength(0);
+			server = await createPreviewServer({ port: 0 });
+			let browser: PerformanceBrowser | null = null;
+			try {
+				if (regression.id === 'archive-alias-portability') {
+					const canonical = resolveBuiltinTemplateId('grid', 3);
+					expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+					expect(canonical).toBe('catalog');
+					expect(resolveBuiltinTemplateId('grid', 2)).toBeNull();
+					expect(resolveBuiltinTemplateId('architecture', 3)).toBeNull();
+					expect(BUILTIN_TEMPLATE_REGISTRY.get(canonical!)?.archiveVersion).toBe(3);
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const evidence = await publishBuiltinTemplate(browser, canonical!);
+					expectExactPublication(evidence, canonical!, [1440, 900]);
+					return;
+				}
+				if (regression.id === 'recipe-semantic-publication') {
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const evidence = await publishBuiltinTemplate(browser, 'recipe');
+					expectExactPublication(evidence, 'recipe', [1440, 900]);
+					return;
+				}
+				if (regression.id === 'rail-1280-no-overlap-width-recovery') {
+					browser = await openPerformanceBrowser(server.url, 1280, 640);
+					const evidence = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(evidence, 'report', [1280, 640]);
+					const geometry = await measureRailRecovery(browser);
+					expectExactRailRecovery(geometry, [1280, 640]);
+					return;
+				}
+				if (regression.id === 'studio-390-progress-nonblank') {
+					browser = await openPerformanceBrowser(server.url, 390, 844);
+					const initial = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(initial, 'report', [390, 844]);
+					const progress = await exerciseStudioProgress(browser, 'report');
+					expect(progress).toMatchObject({
+						templateLibraryCount: 18,
+						templatesPanelSelected: true,
+						dataPanelSelected: true,
+						repeatEnabled: true,
+					});
+					expect(progress.dataControlCount).toBeGreaterThan(0);
+					expectExactPublication(progress.publication, 'report', [390, 844]);
+					expect(progress.publication.publicationId).not.toBe(initial.publicationId);
+					return;
+				}
+				if (regression.id === 'viewer-exact-width-scroll-retention') {
+					browser = await openPerformanceBrowser(server.url, 1440, 900);
+					const before = await publishBuiltinTemplate(browser, 'report');
+					expectExactPublication(before, 'report', [1440, 900]);
+					const focus = await focusViewerPage(browser, 3);
+					expect(focus).toMatchObject({ viewport: [1440, 900], page: '3' });
+					expect(focus.scrollTop).toBeGreaterThan(0);
+					expect(['auto', 'scroll']).toContain(focus.overflowY);
+					const geometry = await measureRailRecovery(browser);
+					expectExactRailRecovery(geometry, [1440, 900]);
+					expect(geometry.page).toBe('3');
+					expect(geometry.baselineScrollTop).toBe(focus.scrollTop);
+					const after = await readCurrentPublication(browser, 'report');
+					expectExactPublication(after, 'report', [1440, 900]);
+					expect(after.publicationId).toBe(before.publicationId);
+					expect(after.applicationIntentId).toBe(before.applicationIntentId);
+					expect(after.revision).toBe(before.revision);
+					expect(after.generationRevision).toBe(before.generationRevision);
+					expect(after.pdfSha256).toBe(before.pdfSha256);
+					expect(after.byteLength).toBe(before.byteLength);
+					return;
+				}
+				throw new Error(`Unhandled integrated regression: ${JSON.stringify(regression)}`);
+			} finally {
+				if (browser) await closePerformanceBrowser(browser);
+			}
+		}, 180_000);
+	}
+});
+
+describe('integrated built-in viewport matrix', () => {
+	for (const [width, height] of [[1440, 900], [1280, 640], [390, 844]] as const) {
+		test(`all 18 built-ins publish at ${width}x${height} with exact identity and no overlap`, async () => {
+			expect(BUILTIN_TEMPLATE_IDS).toHaveLength(18);
+			server = await createPreviewServer({ port: 0 });
+			let browser: PerformanceBrowser | null = null;
+			const publications: BrowserPublicationEvidence[] = [];
+			try {
+				browser = await openPerformanceBrowser(server.url, width, height);
+				for (const templateId of BUILTIN_TEMPLATE_IDS) {
+					const evidence = await publishBuiltinTemplate(browser, templateId);
+					expectExactPublication(evidence, templateId, [width, height]);
+					publications.push(evidence);
+				}
+				expect(new Set(publications.map((evidence) => evidence.templateId))).toEqual(new Set(BUILTIN_TEMPLATE_IDS));
+				expect(new Set(publications.map((evidence) => evidence.publicationId))).toHaveLength(18);
+				expect(new Set(publications.map((evidence) => evidence.applicationIntentId))).toHaveLength(18);
+				expect(publications.every((evidence) => evidence.layoutNoOverlap && evidence.nonBlank)).toBe(true);
+			} finally {
+				if (browser) await closePerformanceBrowser(browser);
+			}
+		}, 1_200_000);
+	}
+});
+
+describe('2000-page preview performance truth', () => {
+	test('the report stays visually equivalent below twenty-five percent of its measured baseline', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
+			templates: { id: string; html: string; css: string; styleType: 'css' | 'scss' | 'sass' | 'less'; size: string | string[]; mediaArchive: string }[];
+		};
+		const template = archive.templates.find((candidate) => candidate.id === 'report');
+		expect(template).toBeTruthy();
+		const assets = await parseMediaArchive(template!.mediaArchive);
+		const job = {
+			contractVersion: 0,
+			operation: 'render',
+			html: resolveMediaSourceReferences(template!.html, assets),
+			styles: [{ type: template!.styleType, content: resolveMediaSourceReferences(template!.css, assets) }],
+			size: template!.size,
+		};
+		const headers = { 'content-type': 'application/json', origin: server.url };
+		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(job) });
+		expect(finalResponse.status).toBe(200);
+		const optimized = Buffer.from(await finalResponse.arrayBuffer());
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation?: { byteLength: number; sourceByteLength: number; renderDurationMs: number };
+			info?: { pages: number; boxesMm: { w: number; h: number }[] };
+		};
+		expect(optimized.byteLength).toBeLessThanOrEqual(REPORT_MAX_BYTE_LENGTH);
+		expect(session.info?.pages).toBe(3);
+		expect(session.info?.boxesMm).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
+			w: expect.closeTo(210, 0),
+			h: expect.closeTo(297, 0),
+		})));
+		expect(session.generation).toMatchObject({
+			byteLength: optimized.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+		});
+		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
+
+		const fidelityJob = {
+			contractVersion: 0,
+			operation: 'renderBatch',
+			documents: assets.map((asset) => ({
+				html: `<main><img src="${asset.dataUrl}" alt="${asset.alias}"></main>`,
+				styles: [{ type: 'css', content: '@page{size:720pt 480pt;margin:0}html,body,main,img{width:720pt;height:480pt;margin:0;display:block}img{object-fit:fill}' }],
+				size: ['720pt', '480pt'],
+			})),
+			repeatOrder: 'sequential',
+		};
+		const fidelityResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(fidelityJob) });
+		expect(fidelityResponse.status).toBe(200);
+		expect((await fidelityResponse.arrayBuffer()).byteLength).toBeGreaterThan(2_000);
+		const samples = await measurePdfImageFidelity(server.url, assets.map((asset) => asset.dataUrl));
+		expect(samples).toHaveLength(assets.length);
+		for (const sample of samples) {
+			expect(sample.width).toBeGreaterThan(200);
+			expect(sample.height).toBeGreaterThan(100);
+			expect(sample.psnr).toBeGreaterThanOrEqual(MIN_VIEWER_IMAGE_PSNR);
+		}
+	}, 200_000);
+
+	test('a sparse repeated image is interned once and grows by page dictionaries only', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
+			templates: { id: string; mediaArchive: string }[];
+		};
+		const template = archive.templates.find((candidate) => candidate.id === 'report')!;
+		const image = (await parseMediaArchive(template.mediaArchive))[0]!;
+		const render = async (count: number) => {
+			const job = {
+				contractVersion: 0,
+				operation: 'repeat',
+				html: `<main><img src="${image.dataUrl}" alt="shared"></main>`,
+				styles: [{ type: 'css', content: '@page{size:72mm 48mm;margin:0}main,img{width:72mm;height:48mm;margin:0;display:block;object-fit:cover}' }],
+				size: ['72mm', '48mm'],
+				repeat: { count },
+			};
+			expect(job.html.split(image.dataUrl)).toHaveLength(2);
+			const response = await fetch(`${server!.url}/api/render`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: server!.url },
+				body: JSON.stringify(job),
+			});
+			expect(response.status).toBe(200);
+			return Buffer.from(await response.arrayBuffer());
+		};
+		const once = await render(1);
+		const repeated = await render(64);
+		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
+		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
+		expect(dctImageObjects).toHaveLength(1);
+	}, 200_000);
+
+	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
+		const archive = (repeatCount: number) => JSON.stringify({ templates: [{
+			name: { en: 'Large repeat', es: 'Repetición grande' },
+			html: '<main>large</main>',
+			css: '@page{size:20mm 12mm}',
+			size: 'css',
+			repeatCount,
+		}] });
+		expect(parseTemplateArchive(archive(2000))[0]!.repeatCount).toBe(2000);
+		expect(parseTemplateArchive(archive(2001))[0]!.repeatCount).toBe(2000);
+	});
+
+	test('800 percent zoom keeps CSS scale truthful inside the intrinsic pixel budget', () => {
+		const bounds = Array.from({ length: 9 }, () => ({ width: 612, height: 792 }));
+		const layoutScale = calculatePdfScaleAtZoom(bounds[0]!, 8);
+		const raster = boundPdfRasterScales(bounds, bounds.map(() => layoutScale));
+		const pixels = raster.map((scale, index) => bounds[index]!.width * bounds[index]!.height * scale * scale);
+		expect(layoutScale).toBeCloseTo(NATIVE_PDF_CSS_SCALE * 8, 12);
+		expect(pixels.every((count) => count <= MAX_PDF_RASTER_PIXELS_PER_PAGE)).toBe(true);
+		expect(pixels.reduce((sum, count) => sum + count, 0)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL + 1);
+	});
+
+	test('the committed session stores the exact job and optimized generation metadata', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const job = {
+			contractVersion: 0,
+			operation: 'repeat',
+			html: '<main>one source render</main>',
+			styles: [{ type: 'css', content: '@page{size:40mm 30mm;margin:0}main{font:8pt sans-serif}' }],
+			size: ['40mm', '30mm'],
+			repeat: { count: 3 },
+			repeatOrder: 'sequential',
+		};
+		const staged = await fetch(`${server.url}/api/render?staged=1`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify(job),
+		});
+		const stagedError = staged.status === 200 ? '' : await staged.clone().text();
+		expect(staged.status, stagedError).toBe(200);
+		const token = staged.headers.get('x-yampdf-staged-token');
+		expect(token).toBeTruthy();
+		const pdf = Buffer.from(await staged.arrayBuffer());
+		const committed = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token }),
+		});
+		expect(committed.status).toBe(200);
+		const session = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			job?: unknown;
+			generation?: {
+				byteLength?: number;
+				sourceByteLength?: number;
+				renderDurationMs?: number;
+				sourceRenderCount?: number;
+				finalPageCount?: number;
+				publicationId?: string;
+			};
+			info?: { pages: number };
+		};
+		expect(session.job).toEqual(job);
+		expect(session.info?.pages).toBe(3);
+		expect(session.generation).toMatchObject({
+			byteLength: pdf.byteLength,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+			sourceRenderCount: 1,
+			finalPageCount: 3,
+		});
+		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
+		expect(session.generation?.publicationId).toMatch(/^session-/);
+	}, 200_000);
+
+	test('an older staged final render cannot supersede a newer staged render', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const job = (count: number) => ({
+			contractVersion: 0,
+			operation: 'repeat',
+			html: `<main>${count}</main>`,
+			styles: [{ type: 'css', content: '@page{size:20mm 12mm;margin:0}' }],
+			size: ['20mm', '12mm'],
+			repeat: { count },
+			repeatOrder: 'sequential',
+		});
+		const stage = async (count: number) => {
+			const response = await fetch(`${server!.url}/api/render?staged=1`, {
+				method: 'POST',
+				headers: { 'content-type': 'application/json', origin: server!.url },
+				body: JSON.stringify(job(count)),
+			});
+			return { status: response.status, token: response.headers.get('x-yampdf-staged-token') };
+		};
+		const older = await stage(2);
+		const newer = await stage(4);
+		const stale = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: older.token }),
+		});
+		expect(stale.status).toBe(409);
+		expect(await stale.json()).toMatchObject({ code: 'STALE_RENDER' });
+		const current = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: newer.token }),
+		});
+		expect(current.status).toBe(200);
+		expect(await current.json()).toMatchObject({ info: { pages: 4 } });
+	}, 60_000);
+
+	test('2000 copies keep one source render and publish byte-identical PDF bytes', async () => {
+		server = await createPreviewServer({ port: 0 });
+		const job = {
+			contractVersion: 0,
+			operation: 'repeat',
+			html: '<main>2000 optimized copies</main>',
+			styles: [{ type: 'css', content: '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}' }],
+			size: ['20mm', '12mm'],
+			repeat: { count: 2000 },
+			repeatOrder: 'sequential',
+		};
+		const staged = await fetch(`${server.url}/api/render?staged=1`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify(job),
+		});
+		expect(staged.status).toBe(200);
+		expect(staged.headers.get('x-yampdf-pages')).toBe('2000');
+		const token = staged.headers.get('x-yampdf-staged-token');
+		const rendered = Buffer.from(new Uint8Array(await staged.arrayBuffer()));
+		const stagedInfo = await fetch(`${server.url}/api/session/stage?token=${encodeURIComponent(token!)}`)
+			.then((response) => response.json()) as { ok: boolean; info?: { pages: number } };
+		expect(stagedInfo).toMatchObject({ ok: true, info: { pages: 2000 } });
+		const commit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token }),
+		});
+		const committed = await commit.json() as {
+			generation?: { sourceRenderCount: number; sourceByteLength: number; finalPageCount: number; byteLength: number };
+		};
+		expect(committed.generation).toMatchObject({
+			sourceRenderCount: 1,
+			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+			finalPageCount: 2000,
+			byteLength: rendered.byteLength,
+		});
+		const downloadedBytes = await fetch(`${server.url}/api/pdf?download=1`).then((response) => response.arrayBuffer());
+		const downloaded = Buffer.from(new Uint8Array(downloadedBytes));
+		expect(downloaded.equals(rendered)).toBe(true);
+	}, 200_000);
+
+	test('2000-page viewer mounts the full scroll model but rasterizes at most nine canvases', async () => {
+		server = await createPreviewServer({ port: 0 });
+		let browser: Awaited<ReturnType<typeof openPerformanceBrowser>> | null = null;
+		try {
+			browser = await openPerformanceBrowser(server.url);
+			await waitFor(async () => await browser!.client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true ? true : null);
+			const cdpProbe = await browser.client.evaluate(`window.__performanceScenario = { state: 'running' }; 42`);
+			expect(cdpProbe).toBe(42);
+			await browser.client.evaluate(`(async () => {
+				const byId = (id) => document.getElementById(id);
+				const wait = async (predicate, description, timeout = 30000) => {
+					const deadline = Date.now() + timeout;
+					while (Date.now() < deadline) {
+						const value = await predicate();
+						if (value) return value;
+						await new Promise((resolve) => setTimeout(resolve, 25));
+					}
+					throw new Error('2000-page browser condition timed out: ' + description + ' ' + JSON.stringify({
+						status: byId('status')?.textContent,
+						publication: document.documentElement.dataset.committedPublicationId,
+						page: byId('pageJump')?.value,
+						sheets: document.querySelectorAll('#pages .pdf-sheet').length,
+						canvases: document.querySelectorAll('#pages canvas').length,
+					}));
+				};
+				await wait(() => document.readyState === 'complete' && byId('render'), 'editor ready');
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>2000 copies</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('css').value = '@page{size:20mm 12mm;margin:0}main{font:7pt sans-serif}';
+				byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('size').value = 'css';
+				byId('size').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('repeatData').value = '[]';
+				byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('repeatTemplate').value = '';
+				byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('repeatEnabled').checked = true;
+				byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('repeatCount').value = '2000';
+				byId('repeatCount').dispatchEvent(new Event('input', { bubbles: true }));
+				const before = (await fetch('/api/session').then((response) => response.json())).revision;
+				byId('render').click();
+				await wait(async () => {
+					const session = await fetch('/api/session').then((response) => response.json());
+					return session.revision > before && !byId('render').disabled
+						&& document.querySelectorAll('#pages .pdf-sheet').length === 2000
+						&& document.querySelectorAll('#pages canvas').length > 0;
+				}, 'final PDF and viewer ready', 60000);
+				const initialCanvasCount = document.querySelectorAll('#pages canvas').length;
+				byId('pageJump').value = '1500';
+				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+				await wait(() => {
+					const sheet = document.querySelector('.pdf-sheet[data-page="1500"]');
+					const canvasReady = [...document.querySelectorAll('#pages canvas')]
+						.some((canvas) => Number(canvas.closest('.pdf-sheet')?.dataset.page) === 1500);
+					if (!sheet || !canvasReady) return false;
+					const viewer = byId('viewer').getBoundingClientRect();
+					const rect = sheet.getBoundingClientRect();
+					const center = viewer.top + viewer.height / 2;
+					return center >= rect.top && center <= rect.bottom && byId('pageJump').value === '1500';
+				}, 'page 1500 centered and rasterized', 15000);
+				const renderedPages = [...document.querySelectorAll('#pages canvas')]
+					.map((canvas) => Number(canvas.closest('.pdf-sheet')?.dataset.page));
+				const jumpedPage = byId('pageJump').value;
+				byId('fitAllPages').click();
+				const fitRatio = Number(byId('pages').dataset.zoomRatio);
+				byId('zoomIn').click();
+				const zoomRatio = Number(byId('pages').dataset.zoomRatio);
+				byId('zoomLevel').value = '800%';
+				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise((resolve) => setTimeout(resolve, 350));
+				const rasterPixels = [...document.querySelectorAll('#pages canvas')]
+					.reduce((sum, canvas) => sum + canvas.width * canvas.height, 0);
+				const zoom800Ratio = Number(byId('pages').dataset.zoomRatio);
+				byId('zoomLevel').value = '100%';
+				byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+				const session = await fetch('/api/session').then((response) => response.json());
+				const output = {
+					placeholders: document.querySelectorAll('#pages .pdf-sheet').length,
+					initialCanvasCount,
+					finalCanvasCount: document.querySelectorAll('#pages canvas').length,
+					renderedPages,
+					jumpedPage,
+					activePage: byId('pageJump').value,
+					fitRatio,
+					zoomRatio,
+					zoom800Ratio,
+					rasterPixels,
+					percent: byId('zoomLevel').value,
+					generation: session.generation,
+				};
+				return output;
+			})().then(
+				(result) => { window.__performanceScenario = { state: 'done', result }; },
+				(error) => { window.__performanceScenario = { state: 'error', message: String(error?.message ?? error) }; },
+			); true;`);
+			const resolved = await waitFor(async () => {
+				const scenario = await browser!.client.evaluate('window.__performanceScenario') as { state?: string; result?: Record<string, unknown>; message?: string } | undefined;
+				if (scenario?.state === 'error') throw new Error(scenario.message ?? '2000-page browser scenario failed');
+				return scenario?.state === 'done' ? scenario.result ?? null : null;
+			}, 90_000);
+			expect(resolved).toMatchObject({ placeholders: 2000, jumpedPage: '1500', percent: '100%' });
+			expect(Number(resolved.initialCanvasCount)).toBeLessThanOrEqual(9);
+			expect(Number(resolved.finalCanvasCount)).toBeLessThanOrEqual(9);
+			expect((resolved.renderedPages as number[])).toContain(1500);
+			expect(Number(resolved.zoomRatio)).toBeGreaterThan(Number(resolved.fitRatio));
+			expect(Number(resolved.zoom800Ratio)).toBeCloseTo(8, 12);
+			expect(Number(resolved.rasterPixels)).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
+			expect(resolved.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+			await browser.client.evaluate('location.reload(); true');
+			const restored = await waitFor(async () => {
+				const state = await browser!.client.evaluate(`(async () => {
+					if (document.readyState !== 'complete' || document.querySelectorAll('#pages .pdf-sheet').length !== 2000) return null;
+					const session = await fetch('/api/session').then((response) => response.json());
+					return {
+						pages: document.getElementById('pageJumpTotal').textContent,
+						canvases: document.querySelectorAll('#pages canvas').length,
+						files: document.getElementById('summaryFiles').children.length,
+						status: document.getElementById('status').textContent,
+						generation: session.generation,
+					};
+				})()`);
+				return state && typeof state === 'object' ? state : null;
+			}, 30_000) as Record<string, unknown>;
+			expect(restored).toMatchObject({ pages: '2000', files: 4 });
+			expect(Number(restored.canvases)).toBeLessThanOrEqual(9);
+			expect(String(restored.status)).toMatch(/\s·\s/);
+			expect(restored.generation).toMatchObject({ sourceRenderCount: 1, finalPageCount: 2000 });
+		} finally {
+			browser?.client.close();
+			browser?.process.kill();
+			if (browser) await browser.process.exited.catch(() => undefined);
+			if (browser?.profile) rmSync(browser.profile, { recursive: true, force: true });
+		}
+	}, 200_000);
+});
