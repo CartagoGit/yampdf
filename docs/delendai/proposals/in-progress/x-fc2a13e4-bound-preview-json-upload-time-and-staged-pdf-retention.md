@@ -36,6 +36,8 @@ Source audit confirmed ordinary JSON reads were size-limited with no default upl
 - acceptance:
   - "`bun test apps/preview/tests/request-json.spec.ts` proves healthy, cancelled and timed-out JSON reads."
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern "stale"` and `bun test apps/preview/tests/merge-session.spec.ts` prove prior final publication and stale-token behavior."
+- criterion-evidence: 1 fail apps/preview/tests/request-json.spec.ts @815ed17
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @815ed17
 
 ## acceptance
 
