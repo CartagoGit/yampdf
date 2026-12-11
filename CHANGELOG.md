@@ -6,6 +6,24 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.14.1] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.7.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.8.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.8.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.7.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.4. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.4. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.1. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.2.1. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Fixed
+
+- Preserve exact template archive import identity
+- Release provisional PDF objects before validating signatures
+
 ## [0.14.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
