@@ -885,6 +885,28 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
 		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		expect(await author.client.evaluate(`(() => {
+			const ranges = [...document.querySelectorAll('.pdf-merge__output-range')].map(node => node.textContent.trim());
+			return ranges;
+		})()`)).toEqual(['Output pages 1', 'Output pages 2']);
+		await author.client.evaluate(`document.querySelector('.pdf-merge__sort button:last-child').focus()`);
+		await author.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+		await author.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === `wide "draft".pdf`');
+		expect(await author.client.evaluate(`document.activeElement.textContent.trim() === 'Name Z to A'
+			&& document.querySelector('.pdf-merge__row:last-child .pdf-merge__output-range').textContent.trim() === 'Output pages 2'`)).toBe(true);
+		await author.client.evaluate(`document.querySelector('.pdf-merge__sort button:first-of-type').click()`);
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "merge-input-1.pdf"');
+		await author.client.send('Emulation.setDeviceMetricsOverride', { width: 390, height: 844, deviceScaleFactor: 1, mobile: false });
+		await evaluateEventually(author.client, `(() => {
+			const dialog = document.querySelector('.pdf-merge');
+			const body = document.querySelector('.pdf-merge__body');
+			const sort = document.querySelector('.pdf-merge__sort');
+			const bounds = dialog.getBoundingClientRect();
+			return innerWidth === 390 && bounds.left >= 0 && bounds.right <= innerWidth
+				&& body.scrollWidth <= body.clientWidth && sort.scrollWidth <= sort.clientWidth;
+		})()`, 5000);
+		await author.client.send('Emulation.clearDeviceMetricsOverride');
+		expect(await author.client.evaluate(`(() => {
 			const button = [...document.querySelectorAll('.pdf-merge__row button')]
 				.find(candidate => candidate.getAttribute('aria-label') === 'Move down: merge-input-1.pdf');
 			if (!button) return false;
