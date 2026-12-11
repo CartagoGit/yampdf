@@ -2,7 +2,7 @@
 id: f-3b4f3907
 title: "Generate copyable SDK examples for arranging PDF pages"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,7 @@ The native operation is available to TypeScript, JavaScript, Python and PHP. The
   - "`bun test libs/capabilities/sdk-operation-examples.service.spec.ts` verifies generated source and selections for the supported SDKs and omission of browser local-HTTP and unimplemented language modes. `bun run test:worker` separately verifies ordered native output."
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` verifies that page arrangement examples are visible in Preview and copy the exact source to the clipboard."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `b3ab937848a5`
 
 ## acceptance
 
