@@ -127,7 +127,7 @@ test('the preview serves the exact compiled library capability catalog without a
 	const received = await response.json();
 	const expected = await compileCapabilityCatalog(ROOT);
 	expect(received).toEqual(expected);
-	expect(expected.operations).toHaveLength(8);
+	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
 	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 });
 
@@ -160,10 +160,11 @@ for (const width of [1440, 390] as const) {
 	test(`${width}px Preview renders operations and languages from the compiled catalog without overlap`, async () => {
 		server = await createPreviewServer({ port: 0 });
 		const result = await evaluateCapabilityUi(server.url, width);
-		expect([...(result.operationValues as string[])].sort()).toEqual(['compose', 'inspect', 'merge', 'render', 'renderBatch', 'repeat', 'save', 'split']);
-		expect([...(result.languageValues as string[])].sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+		const expected = await compileCapabilityCatalog(ROOT);
+		expect([...(result.operationValues as string[])].sort()).toEqual(expected.operations.map(({ id }) => id).sort());
+		expect([...(result.languageValues as string[])].sort()).toEqual(expected.languages.map(({ id }) => id).sort());
 		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
-		expect(result.operationChips).toBe(8);
+		expect(result.operationChips).toBe(expected.operations.length);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 	}, 180_000);
