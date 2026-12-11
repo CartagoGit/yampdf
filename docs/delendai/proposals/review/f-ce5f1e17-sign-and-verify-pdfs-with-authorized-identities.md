@@ -2,7 +2,7 @@
 id: f-ce5f1e17
 title: "Sign and verify PDFs with authorized identities"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-10
@@ -30,7 +30,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - global_gate: none
 
 ### S1 — Define a signed PDF contract and verify exact signed byte ranges
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/core/src/pdf/signature_service.rs`, `new:product/yampdf/core/tests/pdf_signature_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/src/pdf/mod.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `new:product/yampdf/core/src/pdf/signature_cms_service.rs`, `new:product/yampdf/core/tests/fixtures/signatures/README.md`, `new:product/yampdf/core/tests/fixtures/signatures/certification.pdf`, `new:product/yampdf/core/tests/fixtures/signatures/dual-signed.pdf`, `new:product/yampdf/core/tests/fixtures/signatures/operator-root.pem`, `new:product/yampdf/core/tests/fixtures/signatures/product-root.pem`, `new:product/yampdf/core/tests/fixtures/signatures/attached-cms.der`, `new:product/yampdf/core/tests/fixtures/signatures/.gitattributes`
 - **Gate**: e2e
 - **Decisions**: Support documented PDF ByteRange and CMS detached signatures with explicit trust anchors. Distinguish cryptographic validity, chain trust, subject identity, document changes and DocMDP permissions. Test fixture certificates only; never use their identities outside tests. Verify independent pyHanko artifacts inside the existing toolbox for product parity.
@@ -38,6 +38,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` independently verifies certification and approval fixtures, explicit trust, tamper rejection and exact revisions."
 - ledger: {"activeMs":1871257,"agent":"gpt-6.2-sol","at":"2026-12-11T04:15:08.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S1/verify-pdf-signatures","wallMs":4914257}
+- shipped-in: `00359abb6574`
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
@@ -47,6 +48,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - **Decisions**: Expose an explicit operator-provided signer boundary for key custody and approved selectors. Sign finalized bytes through an incremental PDF revision and a bounded reserved CMS field. Support one certification signature with explicit permitted changes and subsequent permitted approval signatures. A configured YamPdf identity is a separate authorized signer; missing credentials produce an explicit diagnostic. Preserve old signed revisions and atomically publish after verification.
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --features pdf-signatures --test pdf_signing_spec` signs and independently checked synthetic operator and product identities, appends permitted approval, refuses unauthorized and mismatched predecessors, and preserves exact earlier signed bytes and atomic save semantics."
+- shipped-in: `7f80fe16c122`
 
 ### S3 — Verify each signature and its exact revision in a finalized PDF
 - **Status**: pending
@@ -57,6 +59,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` exits 0 and preserves portable bounds and unsigned or malformed document classification."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test pdf_signature_spec` exits 0 and reports exact current and earlier revision coverage, explicit caller trust and ordered signers for certificate and approval fixtures."
+- shipped-in: `a50c479882ca`
 
 ### S4 — Expose optional signature verification through the worker and typed SDKs
 - **Status**: pending
@@ -69,6 +72,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signature_spec` proves verification parity for file and bytes, exact signed coverage, explicit caller trust and finite request fields."
   - "`bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP."
 - ledger: {"activeMs":1784175,"agent":"gpt-6.2-sol","at":"2026-12-11T12:09:17.175Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S4/verify-signatures-in-worker-and-sdks","wallMs":10125175}
+- shipped-in: `c4c4be3e2588`
 
 ### S5 — Route native certification and approval through configured aliases
 - **Status**: pending
@@ -80,6 +84,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves synthetic certification plus distinct approval, coverage of exact revisions, atomic output, configured authority and stable refusal without an authorized alias."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability."
 - ledger: {"activeMs":38475,"agent":"gpt-6.2-sol","at":"2026-12-11T12:13:40.475Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases","wallMs":38475}
+- shipped-in: `74558e6b02c3`
 
 ### S6 — Expose alias-based signing through the typed worker SDKs
 - **Status**: pending
@@ -94,6 +99,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
 - criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @e16ce50
 - ledger: {"activeMs":43708,"agent":"gpt-6.2-sol","at":"2026-12-11T12:15:49.708Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S6/expose-typed-pdf-signing","wallMs":43708}
+- shipped-in: `d8d5becbeb0c`
 
 ### S7 — Build and validate a separate opt-in signing archive
 - **Status**: pending
@@ -105,6 +111,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums."
   - "`bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration."
   - "With YAMPDF_SIGNING_TEST_WORKER pointing to the extracted optional worker, `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --ignored --exact --nocapture` runs the explicit large-file proof of ordered page boxes, exact signed byte prefixes, two distinct trusted synthetic signatures and independent qpdf validity and count. Normal tests leave this profile ignored."
+- ledger: {"activeMs":62019,"agent":"gpt-6.2-sol","at":"2026-12-11T12:20:17.019Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker","wallMs":62019}
+- shipped-in: `54e0f9eee14a`
 
 ## acceptance
 
