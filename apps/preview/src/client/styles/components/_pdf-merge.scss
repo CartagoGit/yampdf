@@ -46,7 +46,14 @@
 	}
 
 	&__footer { justify-content: flex-end; }
-	&__status { margin-block-start: var(--space-2); color: var(--muted); }
+	&__status {
+		min-height: 1.4em;
+		margin-block-start: var(--space-2);
+		color: var(--muted);
+		transition: color var(--speed) var(--motion-standard);
+
+		&--waiting { color: var(--accent); }
+	}
 	&__error { color: var(--danger); }
 	&__trigger {
 		min-height: 32px;

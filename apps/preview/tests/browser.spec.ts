@@ -807,6 +807,7 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		})`);
 		await author.client.evaluate(`(() => {
 			document.querySelector('#pdfMergeMount button').click();
+			window.mergeInitialHint = document.querySelector('.pdf-merge__status')?.textContent?.trim() || '';
 			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))],
 				name, {type: 'application/pdf'});
 			const picker = document.querySelector('.pdf-merge input[type=file]');
@@ -820,9 +821,12 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 				document.querySelector('.pdf-merge__drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
 			};
 		})()`);
+		expect(await author.client.evaluate('window.mergeInitialHint')).toMatch(/two PDFs|dos PDF/i);
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 1');
+		await evaluateEventually(author.client, '/one more PDF|otro PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('window.deliverMergeDrop()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		await evaluateEventually(author.client, '/2 PDFs|2 PDF/i.test(document.querySelector(".pdf-merge__status").textContent)');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
 		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "wide.pdf"');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
@@ -1863,6 +1867,84 @@ test('live preview batches a typing burst into one request with the latest sourc
 		server.stop();
 	}
 }, 45_000);
+
+test('template gallery search localizes, ignores accents, and keeps selection and focus on mobile and desktop', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('html')?.value.includes('<main')`);
+		await evaluateEventually(browser.client, `document.getElementById('lang') && document.getElementById('editorTabTemplates') ? true : null`);
+		await browser.client.evaluate(`(() => {
+			const language = document.getElementById('lang');
+			language.value = 'es';
+			language.dispatchEvent(new Event('change', { bubbles: true }));
+			document.getElementById('editorTabTemplates').click();
+			return true;
+		})()`);
+		await evaluateEventually(browser.client, `document.querySelectorAll('#templateQuickList [data-example-id]').length === 18
+			&& document.querySelector('#templateLibraryHeading')?.textContent === 'Plantillas'`);
+		const matches = await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.focus();
+			search.value = 'arquitectonico';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return {
+				label: document.querySelector('label[for="templateQuickSearch"]')?.textContent,
+				focused: document.activeElement === search,
+				ids: [...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')].map((item) => item.dataset.exampleId),
+			};
+		})()`) as { label: string; focused: boolean; ids: string[] };
+		expect(matches).toEqual({ label: 'Buscar plantillas', focused: true, ids: ['case-study'] });
+		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="case-study"]').click()`);
+		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'case-study'
+			&& document.getElementById('html').value.includes('The calm')`);
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'invoice';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		expect(await browser.client.evaluate(`document.getElementById('examples').value === 'case-study'
+			&& document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden`)).toBe(true);
+		await browser.client.evaluate(`document.getElementById('templateQuickSearchClear').click()`);
+		expect(await browser.client.evaluate(`document.getElementById('templateQuickSearchClear').disabled
+			&& document.activeElement.id === 'templateQuickSearch'
+			&& !document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden
+			&& document.querySelector('#templateQuickList [data-example-id="case-study"]').classList.contains('is-selected')`)).toBe(true);
+		expect(await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'invoice';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			search.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			return !search.value && document.activeElement === search
+				&& !document.querySelector('#templateQuickList [data-example-id="case-study"]').hidden;
+		})()`)).toBe(true);
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'no-such-template';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		expect(await evaluateEventually(browser.client, `document.getElementById('templateQuickEmpty').hidden ? null
+			: document.getElementById('templateQuickEmpty').textContent`)).toBe('No hay plantillas que coincidan con la búsqueda.');
+		await browser.client.send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 900, deviceScaleFactor: 1, mobile: false });
+		await browser.client.evaluate(`(() => {
+			const search = document.getElementById('templateQuickSearch');
+			search.value = 'shipping-label';
+			search.dispatchEvent(new Event('input', { bubbles: true }));
+			return true;
+		})()`);
+		const idMatch = await browser.client.evaluate(`JSON.stringify([...document.querySelectorAll('#templateQuickList [data-example-id]:not([hidden])')].map((item) => item.dataset.exampleId))`);
+		expect(JSON.parse(String(idMatch))).toEqual(['shipping-label']);
+		await browser.client.evaluate(`document.querySelector('#templateQuickList [data-example-id="shipping-label"]').click()`);
+		await evaluateEventually(browser.client, `document.getElementById('examples').value === 'shipping-label'
+			&& document.getElementById('html').value.toLowerCase().includes('shipping')`);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
 
 test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
 	let server = await createPreviewServer({ port: 0 });

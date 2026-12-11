@@ -52,9 +52,17 @@ export interface TemplateFeatureDependencies {
 
 type TemplateSnapshot = Omit<Example, 'id' | 'builtin' | 'name'>;
 
+function templateSearchKey(value: string): string {
+	return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
 export class TemplateFeatureService {
 	private readonly examples: HTMLSelectElement;
 	private readonly quickList: HTMLDivElement;
+	private readonly quickSearch: HTMLInputElement;
+	private readonly quickSearchClear: HTMLButtonElement;
+	private readonly quickEmpty: HTMLParagraphElement;
+	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
 	private readonly dirtyBadge: HTMLElement;
 	private readonly dialog: HTMLDialogElement;
 	private readonly name: HTMLInputElement;
@@ -107,6 +115,9 @@ export class TemplateFeatureService {
 	constructor(private readonly dependencies: TemplateFeatureDependencies) {
 		this.examples = this.element('examples');
 		this.quickList = this.element('templateQuickList');
+		this.quickSearch = this.element('templateQuickSearch');
+		this.quickSearchClear = this.element('templateQuickSearchClear');
+		this.quickEmpty = this.element('templateQuickEmpty');
 		this.dirtyBadge = this.element('templateDirtyBadge');
 		this.dialog = this.element('exampleDialog');
 		this.name = this.element('exampleName');
@@ -254,7 +265,13 @@ export class TemplateFeatureService {
 			this.examples.append(group);
 		}
 		this.examples.value = current;
-		this.quickList.replaceChildren(...records.map((example) => this.quickItem(example)));
+		const presets = allDataPresets(this.dependencies.storage);
+		this.quickSearchItems = records.map((example) => ({
+			button: this.quickItem(example, compatibleDataPresets(presets, example.id).length),
+			searchKey: templateSearchKey(`${example.id} ${example.name.en} ${example.name.es}`),
+		}));
+		this.quickList.replaceChildren(...this.quickSearchItems.map(({ button }) => button));
+		this.filterQuickItems();
 		this.dependencies.syncDropdowns();
 		if (this.dialog.open) this.renderTemplateManager();
 	}
@@ -341,6 +358,18 @@ export class TemplateFeatureService {
 			else void this.loadEmptyTemplate();
 		});
 		this.quickList.addEventListener('click', (event) => this.loadQuickItem(event));
+		this.quickSearch.addEventListener('input', () => this.filterQuickItems());
+		this.quickSearch.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !this.quickSearch.value) return;
+			event.preventDefault();
+			this.quickSearch.value = '';
+			this.filterQuickItems();
+		});
+		this.quickSearchClear.addEventListener('click', () => {
+			this.quickSearch.value = '';
+			this.filterQuickItems();
+			this.quickSearch.focus();
+		});
 		this.list.addEventListener('click', (event) => this.selectRecordFromEvent(event));
 		this.element<HTMLButtonElement>('saveExample').addEventListener('click', () => this.openManager());
 		this.element<HTMLButtonElement>('exampleCancel').addEventListener('click', () => this.dialog.close());
@@ -362,7 +391,18 @@ export class TemplateFeatureService {
 		if (button?.dataset.templateId) this.selectTemplateRecord(button.dataset.templateId);
 	}
 
-	private quickItem(example: Example): HTMLButtonElement {
+	private filterQuickItems(): void {
+		const query = templateSearchKey(this.quickSearch.value.trim());
+		let visible = 0;
+		for (const item of this.quickSearchItems) {
+			item.button.hidden = Boolean(query && !item.searchKey.includes(query));
+			if (!item.button.hidden) visible++;
+		}
+		this.quickSearchClear.disabled = !this.quickSearch.value.trim();
+		this.quickEmpty.hidden = visible > 0;
+	}
+
+	private quickItem(example: Example, variantCount: number): HTMLButtonElement {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'template-quick-item template-library__item';
@@ -386,7 +426,6 @@ export class TemplateFeatureService {
 		const title = document.createElement('strong');
 		title.textContent = example.name[this.dependencies.language()] || example.name.en;
 		const detail = document.createElement('small');
-		const variantCount = compatibleDataPresets(allDataPresets(this.dependencies.storage), example.id).length;
 		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', this.dependencies.language())}`;
 		copy.append(title, detail);
 		button.append(preview, copy);

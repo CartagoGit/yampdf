@@ -1,6 +1,6 @@
 import { t, type Lang, type StringKey } from '../../client/i18n.ui.ts';
 import { bindCopyCodeControl } from '../../client/copy-code.ui.ts';
-import { highlightCallback, highlightJson } from '../../client/highlight.ui.ts';
+import { highlightJson, highlightProjection } from '../../client/highlight.ui.ts';
 import {
 	ACTUAL_DATA_PRESET_ID,
 	allDataPresets,
@@ -52,6 +52,7 @@ export class DataFeatureService {
 	private readonly repeatData: HTMLTextAreaElement;
 	private readonly repeatDataHighlight: HTMLPreElement;
 	private readonly repeatProjection: HTMLTextAreaElement;
+	private readonly runtimeSelect: HTMLSelectElement;
 	private readonly presetSelect: HTMLSelectElement;
 	private readonly examplesSelect: HTMLSelectElement;
 	private readonly editorData: HTMLTextAreaElement;
@@ -79,6 +80,7 @@ export class DataFeatureService {
 	private readonly mediaStatus: HTMLParagraphElement;
 	private readonly mediaAssetsElement: HTMLDivElement;
 	private readonly itemControls: HTMLDivElement;
+	private expandedEditor: { block: HTMLElement; grid: HTMLElement; button: HTMLButtonElement; editor: HTMLTextAreaElement } | null = null;
 	private selectedPresetId = ACTUAL_DATA_PRESET_ID;
 	private editingPresetId: string | null = null;
 	private actualSnapshot: DataSnapshot = { dataJson: '[]', callback: '' };
@@ -91,6 +93,7 @@ export class DataFeatureService {
 		this.repeatData = this.element('repeatData');
 		this.repeatDataHighlight = this.element('repeatDataHl');
 		this.repeatProjection = this.element('repeatTemplate');
+		this.runtimeSelect = this.element('sdkLang');
 		this.presetSelect = this.element('repeatPreset');
 		this.examplesSelect = this.element('examples');
 		this.editorData = this.element('dataEditorJson');
@@ -119,6 +122,19 @@ export class DataFeatureService {
 		this.mediaAssetsElement = this.element('mediaAssets');
 		this.itemControls = this.element('dataItemControls');
 		this.bindCopyControls();
+		this.bindEditorExpansion('expandManagedData', 'dataEditorJson');
+		this.bindEditorExpansion('expandManagedProjection', 'dataEditorCallback');
+		this.dialog.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !this.expandedEditor) return;
+			event.preventDefault();
+			event.stopPropagation();
+			this.collapseEditor();
+		});
+		this.dialog.addEventListener('close', () => this.collapseEditor(false));
+		this.runtimeSelect.addEventListener('change', () => {
+			this.syncDataEditors();
+			this.renderDataSummary();
+		});
 		this.wireEvents();
 	}
 
@@ -224,8 +240,60 @@ export class DataFeatureService {
 		this.presetSummary.textContent = `${selected?.textContent ?? t('dataPresetUndefined', lang)} · ${count} ${t('dataItemsCount', lang)} · ${compatibility}`;
 		const sample = data?.[0];
 		const sampleText = sample === undefined ? '[]' : JSON.stringify(sample, null, 2);
-		this.presetPreview.textContent = `${sampleText}\n\n${this.repeatProjection.value.trim().slice(0, 1600)}`;
+		const projection = this.repeatProjection.value.trim().slice(0, 1600);
+		const runtime = this.runtimeSelect.value;
+		this.presetPreview.innerHTML = `${highlightJson(sampleText)}\n\n${highlightProjection(projection, runtime)}`;
 		this.renderDataItemControls();
+	}
+
+	private bindEditorExpansion(buttonId: string, editorId: string): void {
+		const button = this.element<HTMLButtonElement>(buttonId);
+		const editor = this.element<HTMLTextAreaElement>(editorId);
+		const block = editor.closest<HTMLElement>('.editor-block');
+		const grid = editor.closest<HTMLElement>('.data-editor-grid');
+		if (!block || !grid) throw new Error(`Missing editor layout for ${editorId}`);
+		this.setEditorExpansionState(button, false);
+		button.addEventListener('click', () => {
+			if (this.expandedEditor?.block === block) {
+				this.collapseEditor();
+				return;
+			}
+			this.collapseEditor();
+			block.classList.add('editor-block--expanded');
+			grid.classList.add('data-editor-grid--expanded');
+			this.dialog.classList.add('data-dialog--editor-expanded');
+			this.setEditorExpansionState(button, true);
+			this.expandedEditor = { block, grid, button, editor };
+			requestAnimationFrame(() => {
+				if (this.expandedEditor?.editor === editor) editor.focus();
+			});
+		});
+	}
+
+	private collapseEditor(restoreFocus = true): void {
+		const expanded = this.expandedEditor;
+		if (!expanded) return;
+		expanded.block.classList.remove('editor-block--expanded');
+		expanded.grid.classList.remove('data-editor-grid--expanded');
+		this.dialog.classList.remove('data-dialog--editor-expanded');
+		this.setEditorExpansionState(expanded.button, false);
+		this.expandedEditor = null;
+		if (restoreFocus) expanded.button.focus();
+	}
+
+	private setEditorExpansionState(button: HTMLButtonElement, expanded: boolean): void {
+		const key = expanded ? 'collapseEditor' : 'expandEditor';
+		const label = t(key, this.dependencies.language());
+		const text = button.querySelector<HTMLElement>('[data-i18n]');
+		if (text) {
+			text.dataset.i18n = key;
+			text.textContent = label;
+		}
+		button.dataset.i18nTitle = key;
+		button.dataset.i18nAriaLabel = key;
+		button.title = label;
+		button.setAttribute('aria-label', label);
+		button.setAttribute('aria-expanded', String(expanded));
 	}
 
 	renderDataPresetManager(): void {
@@ -397,7 +465,8 @@ export class DataFeatureService {
 
 	private syncDataEditors(): void {
 		this.dependencies.syncHighlight(this.editorData, this.editorDataHighlight, highlightJson);
-		this.dependencies.syncHighlight(this.editorProjection, this.editorProjectionHighlight, highlightCallback);
+		const runtime = this.runtimeSelect.value;
+		this.dependencies.syncHighlight(this.editorProjection, this.editorProjectionHighlight, (source) => highlightProjection(source, runtime));
 	}
 
 	private dataPresetRecordName(preset: DataPreset): string {

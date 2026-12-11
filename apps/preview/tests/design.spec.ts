@@ -977,6 +977,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const dataOptionIds = [...byId('repeatPreset').options].map((option) => option.value);
 		const dataFilteredToTemplate = dataOptionIds.length === 1 && dataOptionIds[0] === 'custom';
 		const dataPreviewReadable = byId('dataPresetPreview').textContent.trim().length > 20;
+		const dataPreviewHasSyntax = Boolean(byId('dataPresetPreview').querySelector('.tk-st, .tk-kw, .tk-pr'));
 		click('manageData');
 		await wait(30);
 		const dataActualFirst = byId('dataPresetList').firstElementChild.textContent.trim();
@@ -991,6 +992,17 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
+		const enlargeData = byId('expandManagedData');
+		enlargeData.click();
+		await waitFor(() => byId('dataEditorJson').getBoundingClientRect().height > modalDataRect.height * 1.5, 2000).catch(() => undefined);
+		const expandedDataRect = byId('dataEditorJson').getBoundingClientRect();
+		const expandedDataEditor = enlargeData.getAttribute('aria-expanded') === 'true'
+			&& expandedDataRect.height > modalDataRect.height * 1.5
+			&& byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded');
+		byId('dataEditorJson').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+		const expandedEditorRestored = enlargeData.getAttribute('aria-expanded') === 'false'
+			&& !byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded')
+			&& document.activeElement === enlargeData;
 		const modalRows = [
 			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
 			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
@@ -1485,9 +1497,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataAllForUndefined,
 			dataFilteredToTemplate,
 			dataPreviewReadable,
+			dataPreviewHasSyntax,
 			dataSavedSelection,
 			dataFits,
 			modalProjectionEditorsStacked,
+			expandedDataEditor,
+			expandedEditorRestored,
 			dataActionsReachable,
 			modalActionsConsistent,
 			modalScrollsIsolated,
@@ -1618,9 +1633,12 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataAllForUndefined: true,
 				dataFilteredToTemplate: true,
 				dataPreviewReadable: true,
+				dataPreviewHasSyntax: true,
 				dataSavedSelection: true,
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
+				expandedDataEditor: true,
+				expandedEditorRestored: true,
 				dataActionsReachable: true,
 				modalActionsConsistent: true,
 				modalScrollsIsolated: true,
