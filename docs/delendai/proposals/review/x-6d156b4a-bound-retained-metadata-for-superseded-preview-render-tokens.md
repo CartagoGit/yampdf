@@ -2,7 +2,7 @@
 id: x-6d156b4a
 title: "Bound retained metadata for superseded Preview render tokens"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -36,6 +36,9 @@ The staged record count and superseded PDF disposal are already bounded, but eac
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --bail` verifies that two individually allowed large metadata responses evict the oldest once the aggregate cap is exceeded, that stale commit diagnostics survive, and that the exact previous and latest PDF bytes and small metadata remain intact."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @554541f
+- ledger: {"activeMs":50719,"agent":"gpt-6.2-sol","at":"2026-12-11T21:14:28.719Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-6d156b4a-S1/retain-bounded-superseded-stage-metadata","wallMs":50719}
+- shipped-in: `a7249109067b`
 
 ## acceptance
 
