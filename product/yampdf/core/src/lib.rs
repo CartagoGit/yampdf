@@ -32,6 +32,7 @@ pub use pdf::{compose_service, pdf_service};
 pub use io::save_service;
 pub use styles::styles_service;
 pub use transport::worker_service;
+pub use transport::signer_registry_service::{SignerRegistry, SignerRegistryBuilder};
 pub use abi::capi_service;
 
 pub use errors_constant::YamPdfError;
