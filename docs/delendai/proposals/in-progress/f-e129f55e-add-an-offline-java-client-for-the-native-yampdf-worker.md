@@ -44,13 +44,16 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`
+- **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:libs/native/java-toolchain.helper.spec.ts`, `new:libs/native/java-toolchain.helper.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Build the archive-local SNAPSHOT JAR and preserve the package-owned MCP descriptor. Supply validated POM values to a fixed toolbox build script through explicit variables. Git component versioning and public API checks are in S3.
 - acceptance:
   - "`bun tools/scripts/package/java-archive-smoke.script.ts` builds an external Java consumer from the real extracted slim TAR with the network disabled and verifies the packaged worker merges the same expected ordered PDFs. The Java artifact remains an explicitly versioned source snapshot until S3."
   - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` verifies package-owned Java MCP guidance and keeps Java code examples out of Preview projection choices."
   - "`bun run typecheck`, `bun run validate`, and `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` pass with Git-only Java registration still deferred to its API snapshot in S3."
+- criterion-evidence: 2 fail apps/yampdf-mcp/tests/mcp.spec.ts @87e7ee7
+- criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
+- ledger: {"activeMs":63443,"agent":"gpt-6.2-sol","at":"2026-12-11T12:45:30.443Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S2/package-offline-java-sdk","wallMs":63443}
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
