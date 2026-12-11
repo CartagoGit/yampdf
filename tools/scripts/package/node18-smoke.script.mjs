@@ -91,7 +91,10 @@ try {
 		const y = require('yampdf');
 		${exercisePackage}
 	`);
-	const cleanEnv = { YAMPDF_CHROME: engine, YAMPDF_HOME: consumer };
+	const cleanEnv = {
+		YAMPDF_CHROME: engine, YAMPDF_HOME: consumer,
+		...(process.env.YAMPDF_NO_SANDBOX === '1' ? { YAMPDF_NO_SANDBOX: '1' } : {}),
+	};
 	run(process.execPath, ['esm.mjs'], consumer, cleanEnv);
 	run(process.execPath, ['cjs.cjs'], consumer, cleanEnv);
 
