@@ -2,7 +2,7 @@
 id: x-fd5d11f2
 title: "Certify the current Preview export and copy controls"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
