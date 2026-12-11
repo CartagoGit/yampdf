@@ -82,18 +82,73 @@ async function evaluateCapabilityUi(
 			sdk.value = 'c';
 			sdk.dispatchEvent(new Event('change', { bubbles: true }));
 			const cSuppressesCallbacks = byId('repeatSuggestion').hidden;
+			const initialOperation = operation.value;
+			const html = byId('html');
+			const initialHtml = html.value;
+			const initialPublication = document.documentElement.dataset.committedPublicationId;
+			byId('editorTabTemplates').click();
+			await new Promise(requestAnimationFrame);
+			const sources = byId('templateRenderWorkspace');
+			const transport = byId('templateTransportWorkspace');
+			const launch = byId('templateOpenMergeDialog');
+			const dialog = document.querySelector('#pdfMergeMount dialog.pdf-merge');
+			const initialTemplates = byId('templateQuickList').querySelectorAll('button:not([hidden])').length;
+			groups.querySelector('[data-operation-id="merge"]').click();
+			const mergeMode = sources.hidden && !transport.hidden && !launch.hidden && !dialog.open
+				&& byId('templateOperationInputs').textContent.includes('inputs');
+			launch.focus();
+			launch.click();
+			const mergeOpened = dialog.open;
+			const closed = new Promise((resolve) => dialog.addEventListener('close', resolve, { once: true }));
+			dialog.close();
+			await closed;
+			const mergeFocusRestored = document.activeElement === launch;
+			groups.querySelector('[data-operation-id="save"]').click();
+			const saveMode = sources.hidden && !transport.hidden && launch.hidden && !dialog.open;
+			groups.querySelector('[data-operation-id="render"]').click();
+			const templateRoundTrip = !sources.hidden && transport.hidden
+				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
+				&& initialTemplates === 18;
+			const sourcePreserved = html.value === initialHtml
+				&& document.documentElement.dataset.committedPublicationId === initialPublication;
+			byId('editorTabData').click();
+			const chooseOperation = (id) => {
+				operation.value = id;
+				operation.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			const presets = byId('repeatPreset');
+			const renderAllowsRepeatAuthoring = !presets.disabled;
+			chooseOperation('repeat');
+			await new Promise(requestAnimationFrame);
+			const variantId = [...presets.options].find(({ value }) => value !== 'custom')?.value;
+			const choosePreset = (id) => {
+				presets.value = id;
+				presets.dispatchEvent(new Event('change', { bubbles: true }));
+			};
+			if (variantId) choosePreset(variantId);
+			const beforeSwitch = byId('repeatData').value;
+			chooseOperation('save');
+			const otherOperationHasNoPresets = presets.disabled
+				&& !byId('dataPresetOperationNotice').hidden && byId('repeatData').value === beforeSwitch;
+			chooseOperation('repeat');
+			const presetRestored = Boolean(variantId) && !presets.disabled && presets.value === variantId;
+			choosePreset('custom');
+			chooseOperation('save');
+			chooseOperation('repeat');
+			const customRemainsCustom = presets.value === 'custom' && byId('repeatData').value === beforeSwitch;
 			return {
 				operationValues: [...operation.options].map((option) => option.value),
 				languageValues: [...byId('sdkLang').options].map((option) => option.value),
 				summaryLanguageValues: [...byId('summaryLanguage').options].map((option) => option.value),
 				operationChips: groups.querySelectorAll('[data-operation-id]').length,
-				selectedOperation: operation.value,
-				noOverlap,
 				referenceVisible,
 				suggestionVisible,
 				completedSource,
 				restoredFocus,
 				cSuppressesCallbacks,
+				selectedOperation: initialOperation,
+				noOverlap, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
+				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -167,5 +222,15 @@ for (const width of [1440, 390] as const) {
 		expect(result.completedSource).toBe('return item;');
 		expect(result.restoredFocus).toBe(true);
 		expect(result.cSuppressesCallbacks).toBe(true);
+		expect({
+			mergeMode: result.mergeMode, mergeOpened: result.mergeOpened, mergeFocusRestored: result.mergeFocusRestored,
+			saveMode: result.saveMode, templateRoundTrip: result.templateRoundTrip, sourcePreserved: result.sourcePreserved,
+		}).toEqual({
+			mergeMode: true, mergeOpened: true, mergeFocusRestored: true, saveMode: true, templateRoundTrip: true, sourcePreserved: true,
+		});
+		expect(result.renderAllowsRepeatAuthoring).toBe(true);
+		expect(result.otherOperationHasNoPresets).toBe(true);
+		expect(result.presetRestored).toBe(true);
+		expect(result.customRemainsCustom).toBe(true);
 	}, 180_000);
 }

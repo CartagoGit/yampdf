@@ -1,4 +1,6 @@
 import dataVariantsRegistry from '../../templates/data-variants.registry.json';
+import type { CoreOperationCapability } from '../../../../libs/capabilities/capability.model.ts';
+import { dataPresetCapabilityState } from './data-preset-capability.ui.ts';
 import { REPEAT_PRESETS } from './repeat-presets.ui.ts';
 import {
 	assertUniqueRecordName,
@@ -22,6 +24,7 @@ export interface DataPreset {
 	name: LocalizedName;
 	data: unknown[];
 	callback: string;
+	capabilityOperationId?: string;
 	suggestedFor?: string[];
 	templateId?: string;
 	schema?: DataPresetField[];
@@ -52,6 +55,7 @@ interface DataVariantRegistry {
 	format: string;
 	version: number;
 	projection: string;
+	capabilityOperationId?: string;
 	variants: Array<{
 		id: string;
 		templateId: string;
@@ -129,12 +133,19 @@ function normalizeDataPreset(value: unknown): DataPreset | null {
 	const schema = normalizeSchema(raw.schema);
 	const help = raw.help === undefined ? undefined : normalizeLocalizedName(raw.help);
 	if (schema === null || help === null) return null;
+	const capabilityOperationId = raw.capabilityOperationId === undefined
+		? 'repeat'
+		: typeof raw.capabilityOperationId === 'string' && /^[a-z][A-Za-z0-9]*$/.test(raw.capabilityOperationId)
+			? raw.capabilityOperationId
+			: null;
+	if (capabilityOperationId === null) return null;
 	try {
 		return {
 			id: typeof raw.id === 'string' && raw.id ? raw.id : createRecordId('data'),
 			name,
 			data: copyData(raw.data),
 			callback: raw.callback,
+			capabilityOperationId,
 			suggestedFor: Array.isArray(raw.suggestedFor)
 				? raw.suggestedFor.filter((item): item is string => typeof item === 'string' && item.length > 0)
 				: undefined,
@@ -153,6 +164,7 @@ const legacyPresets: DataPreset[] = REPEAT_PRESETS.map((preset) => ({
 	name: { ...preset.name },
 	data: copyData(preset.data),
 	callback: preset.template,
+	capabilityOperationId: 'repeat',
 	suggestedFor: [...preset.suggestedFor],
 	schema: copySchema(preset.schema),
 	help: { ...preset.help },
@@ -164,6 +176,7 @@ if (registry.format !== DATA_VARIANT_REGISTRY_FORMAT
 	|| registry.version !== DATA_VARIANT_REGISTRY_VERSION
 	|| typeof registry.projection !== 'string'
 	|| !registry.projection.trim()
+	|| (registry.capabilityOperationId !== undefined && (typeof registry.capabilityOperationId !== 'string' || !/^[a-z][A-Za-z0-9]*$/.test(registry.capabilityOperationId)))
 	|| !Array.isArray(registry.variants)) {
 	throw new Error('Invalid YamPdf data variant registry');
 }
@@ -180,6 +193,7 @@ const registryPresets: DataPreset[] = registry.variants.map((variant) => {
 		name: normalizeLocalizedName(variant.name)!,
 		data: copyData(variant.data),
 		callback: registry.projection,
+		capabilityOperationId: registry.capabilityOperationId ?? 'repeat',
 		suggestedFor: Array.isArray(variant.suggestedFor) ? [...variant.suggestedFor] : [variant.templateId],
 		...(schema ? { schema } : {}),
 		...(help ? { help } : {}),
@@ -338,6 +352,7 @@ export function dataPresetManagerEntries(
 	actual: Omit<DataPreset, 'id' | 'builtin' | 'name'>,
 	saved: readonly DataPreset[],
 	templateId: string | null = null,
+	operation?: CoreOperationCapability | null,
 ): DataPresetManagerEntry[] {
 	const actualRecord: DataPreset = {
 		...actual,
@@ -346,8 +361,11 @@ export function dataPresetManagerEntries(
 		builtin: false,
 		data: copyData(actual.data),
 	};
-	const builtin = compatibleDataPresets(BUILTIN_DATA_PRESETS, templateId);
-	const compatibleSaved = compatibleDataPresets(saved, templateId);
+	const candidates = operation === undefined
+		? [...BUILTIN_DATA_PRESETS, ...saved]
+		: dataPresetCapabilityState(operation, [...BUILTIN_DATA_PRESETS, ...saved]).presets;
+	const builtin = compatibleDataPresets(candidates.filter(({ builtin: isBuiltin }) => isBuiltin), templateId);
+	const compatibleSaved = compatibleDataPresets(candidates.filter(({ builtin: isBuiltin }) => !isBuiltin), templateId);
 	return [
 		{ id: ACTUAL_DATA_PRESET_ID, kind: 'actual', record: actualRecord },
 		...builtin.map((record) => ({ id: record.id, kind: 'builtin' as const, record })),

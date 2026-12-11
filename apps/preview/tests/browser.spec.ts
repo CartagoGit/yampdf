@@ -1558,6 +1558,77 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 	}, 180_000);
 }
 
+test('CSS hot reload preserves repeat preset identity while a PDF operation hides the selector', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	const originalStyle = statSync(STYLE_PATH);
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const selected = await evaluateEventually(browser.client, `(() => {
+			const preset = document.getElementById('repeatPreset');
+			const option = [...preset.options].find((item) => item.value !== 'custom' && item.value !== 'product-label');
+			if (!option || !document.getElementById('operationType').querySelector('option[value="merge"]')) return null;
+			preset.value = option.value;
+			preset.dispatchEvent(new Event('change', { bubbles: true }));
+			const operation = document.getElementById('operationType');
+			operation.value = 'merge';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return {
+				selected: option.value,
+				hidden: preset.value,
+				operation: operation.value,
+				data: document.getElementById('repeatData').value,
+				projection: document.getElementById('repeatTemplate').value,
+			};
+		})()`);
+		expect(selected).not.toBeNull();
+		const before = selected as { selected: string; hidden: string; operation: string; data: string; projection: string };
+		const chosen = before.selected;
+		await browser.client.evaluate(`window.__presetReloadMarker = true; const css = document.getElementById('css'); css.value += '\\n/* retain preset identity across stylesheet reload */'; css.dispatchEvent(new Event('input', { bubbles: true }));`);
+		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+		await evaluateEventually(browser.client, `(() => !window.__presetReloadMarker
+			&& document.getElementById('operationType').value === 'merge'
+			&& document.getElementById('css').value.includes('retain preset identity across stylesheet reload'))()` , 60_000);
+		const restored = await browser.client.evaluate(`(() => {
+			const operation = document.getElementById('operationType');
+			const data = document.getElementById('repeatData').value;
+			const projection = document.getElementById('repeatTemplate').value;
+			operation.value = 'repeat';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return { selected: document.getElementById('repeatPreset').value, data, projection };
+		})()`);
+		expect(restored).toEqual({ selected: chosen, data: before.data, projection: before.projection });
+
+		await browser.client.evaluate(`(() => {
+			const preset = document.getElementById('repeatPreset');
+			preset.value = 'custom';
+			preset.dispatchEvent(new Event('change', { bubbles: true }));
+			const operation = document.getElementById('operationType');
+			operation.value = 'merge';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			const css = document.getElementById('css');
+			css.value += '\\n/* preserve legacy custom preset snapshot */';
+			css.dispatchEvent(new Event('input', { bubbles: true }));
+			window.__customPresetReloadMarker = true;
+		})()`);
+		utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 2000));
+		await evaluateEventually(browser.client, `(() => !window.__customPresetReloadMarker
+			&& document.getElementById('operationType').value === 'merge'
+			&& document.getElementById('css').value.includes('preserve legacy custom preset snapshot'))()`, 60_000);
+		const legacyCustom = await browser.client.evaluate(`(() => {
+			const operation = document.getElementById('operationType');
+			operation.value = 'repeat';
+			operation.dispatchEvent(new Event('change', { bubbles: true }));
+			return document.getElementById('repeatPreset').value;
+		})()`);
+		expect(legacyCustom).toBe('custom');
+	} finally {
+		utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+		await browser?.close();
+		server.stop();
+	}
+}, 90_000);
+
 test('older template completion cannot replace the newer canvas, Summary, or measurement publication', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
