@@ -2,7 +2,7 @@
 id: f-5f37066f
 title: "Ship a clean Node 18 binding and a native Sass consumer path"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: packaging
 date: 2026-12-09
@@ -60,6 +60,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`bun test bindings/ts/test/distribution.test.ts --bail` exits 0 and proves declaration resolution exposes the existing render, renderBatch, repeat, merge, split, inspect, compose and save signatures without a required source migration."
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":513679,"agent":"gpt-6.2-sol","at":"2026-12-11T00:18:39.679Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S1/node18-distribution","wallMs":513679}
+- shipped-in: `82e32c4c884a`
 
 ### S2 — Resolve the native worker from the installed package on Node 18
 - **Status**: pending
@@ -73,6 +74,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`node tools/scripts/package/node18-smoke.script.mjs` exits 0 and proves Node 18 receives the same framed PDF/error result as Bun contract tests for pure inspect/merge plus an explicitly provisioned render."
   - "`bun test bindings/ts --bail` exits 0."
 - ledger: {"activeMs":35798,"agent":"gpt-6.2-sol","at":"2026-12-11T00:25:37.798Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S2/node18-offline-consumer","wallMs":35798}
+- shipped-in: `2464d70a4140`
 
 ### S3 — Resolve a pinned native Dart Sass executable without Bun or Docker
 - **Status**: pending
@@ -85,6 +87,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`cd core && cargo test --release --test styles_package_spec -- --test-threads=1` exits 0 and a missing or tampered native Sass executable returns COMPILE_FAILED without download, fallback CSS or leftover staging files."
   - "`bun run validate` exits 0 and `bun run test:worker` exits 0."
 - ledger: {"activeMs":655297,"agent":"gpt-6.2-sol","at":"2026-12-11T00:19:37.297Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S3/packaged-native-sass","wallMs":2900297}
+- shipped-in: `4646eff06f10`
 
 ### S4 — Package the native artifacts and update release and license truth
 - **Status**: pending
@@ -97,6 +100,8 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`bun run smoke` exits 0 outside the repository and proves clean Node 18 import, require, worker resolution and SCSS/Sass render with Bun and Docker absent from PATH."
   - "`bun tools/scripts/release/engine/compatibility.script.ts` exits 0 and the release registry declares the built TS and Sass validation inputs without a registry publication."
   - "`bun run validate` exits 0, `bunx tsc --noEmit` exits 0 and the packaging docs no longer tell consumers that Sass requires the toolbox Docker path."
+- ledger: {"activeMs":406573,"agent":"gpt-6.2-sol","at":"2026-12-11T00:34:03.573Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S4/slim-sdk-node18-sass","wallMs":406573}
+- shipped-in: `8b6aecbea53e`
 
 ## dependency graph
 
