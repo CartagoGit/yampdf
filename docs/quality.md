@@ -130,6 +130,14 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   workflow (owner-gated). The monolithic validate.yml is retired. Structural
   audit: `bun tools/scripts/ci/workflows.script.ts` (also runs in the PR gate).
 
+The image-led report template declares its own lossy policy at quality 98.
+The library default remains lossless. On WSL with the pinned Chrome 158
+engine, the report measured 1,055,782 bytes without optimization and 371,990
+bytes with its declared policy, below the 625,000-byte budget. Poppler's
+independent image extraction measured 49.41 dB and 49.10 dB against the
+unoptimized PDF for the two embedded images, both still 720 by 480 pixels.
+The Preview test checks whole-file shrinkage and the same three A4 pages.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and
