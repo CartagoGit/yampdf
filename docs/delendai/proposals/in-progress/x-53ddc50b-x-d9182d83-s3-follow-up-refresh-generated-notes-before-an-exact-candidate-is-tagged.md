@@ -2,7 +2,7 @@
 id: x-53ddc50b
 title: "x-d9182d83 S3 follow-up: Refresh generated notes before an exact candidate is tagged"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-11
