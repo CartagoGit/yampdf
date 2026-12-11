@@ -25,6 +25,7 @@ import {
 	withProjectionRunDirectory,
 } from '../src/server/projection-resource.service.ts';
 import {
+	createNativeProjectionEnvironment,
 	executeServerProjection,
 	validateServerProjectionSource,
 	type ServerProjectionRequest,
@@ -142,6 +143,24 @@ describe('projection adapter', () => {
 		}
 	});
 
+	test('keeps explicit renderer settings local to the trusted native projection worker', () => {
+		const environment = {
+			LANG: 'C.UTF-8',
+			YAMPDF_CHROME: '/operator/chrome',
+			YAMPDF_ENGINE: '/operator/engine',
+			YAMPDF_NO_SANDBOX: '1',
+			YAMPDF_SYNTHETIC_SECRET: 'example-only',
+		};
+		expect(createNativeProjectionEnvironment(environment)).toEqual({
+			LANG: environment.LANG,
+			YAMPDF_CHROME: environment.YAMPDF_CHROME,
+			YAMPDF_ENGINE: environment.YAMPDF_ENGINE,
+			YAMPDF_NO_SANDBOX: '1',
+		});
+		expect(createNativeProjectionEnvironment({ YAMPDF_NO_SANDBOX: '0' })).toEqual({});
+		expect(createNativeProjectionEnvironment({})).toEqual({});
+	});
+
 	test('plans every server runtime with exact read-only host files and bounded tmpfs scratch', async () => {
 		const root = join(import.meta.dir, '../../..');
 		await withProjectionRunDirectory(root, async (runDirectory) => {
@@ -171,6 +190,8 @@ describe('projection adapter', () => {
 						LC_CTYPE: 'C.UTF-8',
 						TZ: 'UTC',
 						PATH: '/usr/local/bin:/usr/bin:/bin',
+						YAMPDF_ENGINE: '/host-only/engine',
+						YAMPDF_NO_SANDBOX: '1',
 						AWS_SECRET_ACCESS_KEY: 'synthetic-secret',
 					},
 					uid: 1000,
@@ -200,6 +221,8 @@ describe('projection adapter', () => {
 				expect(() => buildProjectionContainerPlan({ ...input, scriptPath: join(root, 'README.md') })).toThrow();
 				expect(Object.keys(plan.environment)).toEqual([...PROJECTION_ENVIRONMENT_ALLOWLIST]);
 				expect(JSON.stringify(plan.environment)).not.toContain('synthetic-secret');
+				expect(plan.environment).not.toHaveProperty('YAMPDF_ENGINE');
+				expect(plan.environment).not.toHaveProperty('YAMPDF_NO_SANDBOX');
 				expect(plan.environment.LANG).toBe('en_US.UTF-8');
 				expect(plan.environment.YAMPDF_TOOLBOX_IMAGE).toBe('yampdf-toolbox:policy-test');
 			}
@@ -305,6 +328,24 @@ describe('projection adapter', () => {
 			styles: editedBase.styles,
 			size: ['100mm', '50mm'],
 		});
+	}, 30_000);
+
+	test('native projection reports an unavailable explicitly configured renderer', async () => {
+		const previousEngine = process.env.YAMPDF_ENGINE;
+		const owned = mkdtempSync(join(tmpdir(), 'yampdf-projection-engine-test-'));
+		try {
+			process.env.YAMPDF_ENGINE = join(owned, 'missing-renderer');
+			await expect(executeServerProjection({
+				runtime: 'server-ts',
+				data: [{}],
+				code: 'return { html: "<p>Example</p>" };',
+				assets: {},
+				baseDocument,
+			})).rejects.toMatchObject({ diagnostic: { code: 'ENGINE_UNAVAILABLE' } });
+		} finally {
+			restoreEnvironment('YAMPDF_ENGINE', previousEngine);
+			rmSync(owned, { recursive: true, force: true });
+		}
 	}, 30_000);
 
 	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
