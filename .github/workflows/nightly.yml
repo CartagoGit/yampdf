@@ -91,8 +91,14 @@ jobs:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-158.0.8127.107
       - run: bun run fetch-engine
+      - name: Build toolbox for the pinned Sass runtime
+        run: bun run toolbox build
       - name: Build slim TAR
         run: bun run package
+      - uses: actions/setup-node@v6
+        with:
+          node-version-file: .github/.node-version
+          package-manager-cache: false
       - name: Install smoke (extract outside repo, render, inspect, checksums)
         run: bun run smoke
       - uses: actions/upload-artifact@v7

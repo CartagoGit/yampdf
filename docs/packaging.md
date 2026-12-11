@@ -2,8 +2,9 @@
 
 ## What ships today
 
-`bun tools/scripts/package/build-package.script.ts` builds
-`dist/yampdf-linux-x64-<version>-slim.tar.gz`:
+Run `bun run toolbox build` to prepare the pinned Sass runtime, then
+`bun run package` to build `dist/yampdf-linux-x64-<version>-slim.tar.gz`.
+The one project toolbox is a build dependency.
 
 - `yampdf-worker` — the native Rust contract worker (framed protocol v0;
   no Bun/Node needed at install time). cargo `--release` builds the shipped
@@ -12,22 +13,30 @@
 - `libyampdf.so` + `include/yampdf.h` — the Rust core C ABI for native
   consumers (TS binding: `YAMPDF_NATIVE` or repo build path).
 - `core/contract/job.schema.json` — the neutral contract of record.
-- `bindings/{ts,python,php}` — thin adapters over the native worker.
+- `bindings/ts/dist` — Node >=18 ESM/CommonJS entrypoints and declarations,
+  with a package-local worker link to the TAR's native `yampdf-worker`.
+- `bindings/{python,php}` — thin adapters over the native worker.
+- `runtime/dart-sass/src/{dart,sass.snapshot,LICENSE}` — pinned Dart Sass
+  runtime and its MIT license; the toolbox pin is copied to
+  `core/toolchain/dart-sass-linux-x64.json` and included in the inventory.
 - `LICENSE` (BSD-3-Clause), `THIRD-PARTY.md`, `SHA256SUMS`, `README.md`.
+  The archive also carries the JPEG encoder's upstream MIT, Apache and IJG
+  notices under `licenses/jpeg-encoder/`. Its inventory uses locked Cargo metadata.
 
-`bun tools/scripts/package/smoke-install.script.ts` extracts the TAR to a
-temp dir OUTSIDE the repo and verifies: checksums, honest
-`ENGINE_UNAVAILABLE` without a provisioned engine, a real PDF render with an
-explicit `YAMPDF_ENGINE`, and packaged `inspect` (in-process lopdf).
+`bun run smoke` extracts the TAR outside the repository. It verifies checksums,
+`ENGINE_UNAVAILABLE` without an approved engine, and render and inspect with
+an explicitly approved engine. It also checks the built declarations and runs
+both Node 18 entrypoints against the extracted worker and Sass runtime, with
+an empty consumer `PATH`. Use the Node version from `.github/.node-version` or
+set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 
 ## Slim vs full
 
 - **slim (ships now)**: no HTML runtime bundled. The engine is provisioned
   explicitly (`YAMPDF_ENGINE`, or the pinned fetch script in a repo checkout).
-  Never a PATH search, never a download on import. Pure PDF operations
-  (merge/split/inspect) run in-process via lopdf — no Docker. scss/sass
-  compilation (Dart Sass) and compose imposition (pypdf) use the
-  `yampdf-toolbox` image; docker CLI required for those.
+  Pure PDF operations use the native core, including compose imposition.
+  SCSS/Sass uses the checksum-verified package-local Dart Sass runtime.
+  Docker is needed to build the archive and is absent from the consumer path.
 - **full (deferred)**: bundling chrome-headless-shell requires reviewing the
   Chrome for Testing redistribution terms (product doc: "Do not claim Chrome
   for Testing can be redistributed without reviewing the applicable license
@@ -43,13 +52,17 @@ explicit `YAMPDF_ENGINE`, and packaged `inspect` (in-process lopdf).
   Docker/Linux builds do not prove macOS/Windows (integrations doc). No
   support claimed until native installation tests pass (S8 gate).
 
-## Layout resolution (core/src/engine_service.rs)
+## Layout resolution
 
 1. `YAMPDF_HOME` (explicit install dir containing the `core/` marker).
 2. `CARGO_MANIFEST_DIR` / cwd walk-up to the repo root (native binaries).
 Engine: `YAMPDF_ENGINE` → `<home>/.cache/yampdf/engine/…` →
 `<home>/engine/chrome-headless-shell` (packaged) → worktree walk-up.
 Missing engine = `null` = honest `ENGINE_UNAVAILABLE`, never a guess.
+
+The worker resolves the packaged Sass runtime beside its executable when
+called from an external project. Direct native clients can point
+`YAMPDF_HOME` at the extracted SDK.
 
 ## Registry publication
 
