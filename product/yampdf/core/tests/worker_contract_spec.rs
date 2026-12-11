@@ -505,7 +505,10 @@ fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
     )
     .remove(0);
     let saved: Value = serde_json::from_slice(&saved).unwrap();
-    assert_eq!(std::path::Path::new(saved["path"].as_str().unwrap()), merged_path);
+    assert_eq!(
+        std::path::Path::new(saved["path"].as_str().unwrap()),
+        merged_path.canonicalize().unwrap()
+    );
     assert_eq!(std::fs::read(&merged_path).unwrap(), merged);
     let refusal = refuse_worker(
         &mut stdin,
