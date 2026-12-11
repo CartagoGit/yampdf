@@ -2,7 +2,7 @@
 id: f-7e5bd9dc
 title: "Generate and reconcile linked GitHub release notes from exact tags"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: releases
 date: 2026-12-11
@@ -37,6 +37,8 @@ The audited origin contains 85 annotated tags with title-only messages and zero 
   - "`bun test tools/scripts/release/engine/tests --bail` proves exact changelog extraction, multicomponent links, historical fallbacks, dry-run safety, exact remote tags and idempotent metadata retries."
   - "`bun run release reconcile --json` inventories all 85 existing origin release tags and their planned metadata before making any change. An authorized `bun run release reconcile --apply` backfills missing metadata. A second dry run reports the same tags as existing and the exact remote tag objects are byte-for-byte unchanged."
   - "`bun run typecheck` and `bun run validate` exit zero. The release checker confirms there are no asset upload or third-party package publication actions."
+- ledger: {"activeMs":63490,"agent":"gpt-6.2-sol","at":"2026-12-11T19:07:15.490Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-7e5bd9dc-S1/link-tags-and-release-notes","wallMs":63490}
+- shipped-in: `bb242ba409ce`
 
 ## acceptance
 
