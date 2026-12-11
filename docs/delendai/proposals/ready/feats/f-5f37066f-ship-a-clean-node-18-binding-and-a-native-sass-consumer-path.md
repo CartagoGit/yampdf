@@ -63,7 +63,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 ### S2 — Resolve the native worker from the installed package on Node 18
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `bindings/ts/src/client.service.ts`, `bindings/ts/src/index.ts`, `tools/scripts/bindings/node-smoke.script.mjs`, `new:tools/scripts/package/node18-smoke.script.mjs`
+- **Files**: `bindings/ts/src/index.ts`, `tools/scripts/bindings/node-smoke.script.mjs`, `new:tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
 - **Decisions**: Worker resolution is explicit and format-neutral: YAMPDF_WORKER first when approved, then a package-local yampdf-worker/known install layout, then the repository core/target path only inside a repository development checkout. It never guesses PATH or Bun. ESM and CommonJS builds share one resolver implementation and preserve timeout/error classification. A clean temp npm install runs Node 18 over ESM and CJS, executes a pure PDF operation and a real render with an explicitly supplied engine, and records ENGINE_UNAVAILABLE honestly when no engine exists.
 - acceptance:
