@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-09
@@ -160,7 +160,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `514bb76879cd`
 
 ### S7 — Prove the integrated fidelity, budget and error-preservation truth
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1, S2, S3, S4, S5, S6]
 - **Files**: `apps/preview/tests/performance.spec.ts`, `docs/quality.md`
 - **Gate**: e2e
