@@ -28,7 +28,7 @@
       "version": "0.0.0",
       "registry": null,
       "path": "product/yampdf/bindings/dotnet",
-      "coreVersion": null,
+      "coreVersion": "0.5.0",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -46,7 +46,7 @@
       "version": "0.0.0",
       "registry": null,
       "path": "product/yampdf/bindings/go",
-      "coreVersion": null,
+      "coreVersion": "0.5.0",
       "coreVersionRange": null,
       "contractVersions": [
         0

@@ -2,7 +2,7 @@
 id: f-2892adac
 title: "Expose the native YamPdf worker through Go and .NET SDKs"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -30,13 +30,14 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - global_gate: none
 
 ### S1 — Implement the Go adapter over the native framed worker
-- **Status**: pending
+- **Status**: done
 - **Files**: `new:product/yampdf/bindings/go/go.mod`, `new:product/yampdf/bindings/go/client.go`, `new:product/yampdf/bindings/go/inline_limits.go`, `new:product/yampdf/bindings/go/process_posix.go`, `new:product/yampdf/bindings/go/process_other.go`, `new:product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/README.md`
 - **Gate**: e2e
 - **Decisions**: Use Go standard libraries with context deadlines, exact frame parsing, stable errors and explicit worker discovery. Generate byte request guard constants from the neutral schema when wiring the common adapter generator. Test both path and binary forms with exact ordered outputs and no hidden network or binary discovery on import.
 - acceptance:
   - "`go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned."
 - ledger: {"activeMs":323507,"agent":"gpt-6.2-sol","at":"2026-12-11T04:16:55.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S1/go-native-worker-sdk","wallMs":323507}
+- shipped-in: `1a310a76c6aa`
 
 ### S2 — Implement the .NET adapter over the native framed worker
 - **Status**: pending
@@ -46,6 +47,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - acceptance:
   - "`dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10."
   - "`dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout."
+- shipped-in: `f32f8e4e253b`
 
 ### S3 — Verify Go and .NET SDKs from a clean offline distribution
 - **Status**: pending
@@ -56,6 +58,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - acceptance:
   - "`bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters."
   - "`bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox."
+- shipped-in: `324d9e0ab2c6`
 
 ### S4 — Capture deterministic public Go and .NET API snapshots
 - **Status**: pending
@@ -69,6 +72,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun run validate` exits 0."
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts @d910643
 - ledger: {"activeMs":454453,"agent":"gpt-6.2-sol","at":"2026-12-11T08:19:05.453Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S4/track-go-and-dotnet-public-api-snapshots","wallMs":454453}
+- shipped-in: `4e3ac404dcf4`
 
 ### S5 — Version Go and .NET through the shared Git release engine
 - **Status**: pending
@@ -80,6 +84,8 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun test tools/scripts/release/engine/tests --bail` proves release planning, changelogs, tag selection and reconciliation for registry-null components, without any registry commands or nested Go publication tag."
   - "`bun run release:plan --json` shows deterministic component Git versions derived from reviewed API snapshots and honors the same product lifecycle rules."
   - "`bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions."
+- ledger: {"activeMs":92656,"agent":"gpt-6.2-sol","at":"2026-12-11T08:22:11.656Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S5/version-go-and-dotnet-source-sdk-releases","wallMs":92656}
+- shipped-in: `6e15dd075227`
 
 ## acceptance
 
