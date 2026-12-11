@@ -2,7 +2,7 @@
 id: x-961d663e
 title: "Compare canonical saved PDF paths in the native platform proof"
 kind: fix
-status: review
+status: done
 type: proposal
 track: distribution
 date: 2026-12-11
@@ -30,7 +30,7 @@ Hosted run 48860263295 tied to 7de5674d compiled and ran the real macOS ARM64 wo
 - global_gate: none
 
 ### S1 — Assert saved file identity with the platform canonical path
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Keep the exact native worker test and compare the reported path with the canonical expected file after save. Preserve byte equality, prior output state and overwrite refusal. Prove the alias scenario locally with a private symlink temp directory and rerun the three hosted jobs on the corrected candidate before recording platform proof.
