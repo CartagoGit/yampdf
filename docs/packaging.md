@@ -66,6 +66,9 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
 - **macOS ARM64**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48896968243/job/150377889043)
   installed the same npm SDK and selected its Apple Silicon worker. The
   managed browser rendered an offline document with its sandbox enabled.
+- **macOS Intel**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48900666357/job/150390572670)
+  selected its x64 worker from the same development SDK used on Apple Silicon
+  and Linux ARM64. The managed browser rendered offline with its sandbox enabled.
 - **Windows x64**: the native runner exercises offline merge, save, inspect,
   split and compose from source. The support matrix links the exact job results.
 
