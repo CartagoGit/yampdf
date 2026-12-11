@@ -2,7 +2,7 @@
 id: x-543b2853
 title: "Use culinary photographs in the menu and recipe templates"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
