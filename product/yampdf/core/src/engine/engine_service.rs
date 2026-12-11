@@ -252,12 +252,10 @@ pub fn no_sandbox() -> bool {
         || std::env::var("YAMPDF_NO_SANDBOX").as_deref() == Ok("1")
 }
 
-// Minimal geteuid without a libc dependency (Linux x64 syscall 107).
+// Preserve the Linux root/container sandbox policy on every Linux target.
 #[cfg(target_os = "linux")]
 unsafe fn libc_geteuid() -> u32 {
-    let uid: u64;
-    std::arch::asm!("syscall", inlateout("rax") 107u64 => uid, lateout("rcx") _, lateout("r11") _, options(nostack));
-    uid as u32
+    libc::geteuid()
 }
 #[cfg(not(target_os = "linux"))]
 unsafe fn libc_geteuid() -> u32 { 1000 }

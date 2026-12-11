@@ -8,6 +8,8 @@
 //! cargo test --release --test worker_contract_spec -- --test-threads=1
 use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
+use std::io::{Read, Write};
+use std::process::{Child, ChildStdin, ChildStdout, Command, Stdio};
 use yampdf::transport::worker_service::handle;
 
 /// The diagnostic a frame carries, when the frame is a refusal.
@@ -72,6 +74,69 @@ fn successful_payload(job: Value, kind: &str) -> Vec<u8> {
     assert_eq!(header["kind"], kind, "{header}");
     assert_eq!(header["payloadLength"], frame.len() - header_end, "{header}");
     frame[header_end..].to_vec()
+}
+
+struct WorkerChild(Child);
+
+impl Drop for WorkerChild {
+    fn drop(&mut self) {
+        if self.0.try_wait().ok().flatten().is_none() {
+            let _ = self.0.kill();
+        }
+        let _ = self.0.wait();
+    }
+}
+
+struct WorkerTestDirectory(std::path::PathBuf);
+
+impl Drop for WorkerTestDirectory {
+    fn drop(&mut self) {
+        let _ = std::fs::remove_dir_all(&self.0);
+    }
+}
+
+fn request_worker(
+    stdin: &mut ChildStdin,
+    stdout: &mut ChildStdout,
+    job: Value,
+    frame_count: usize,
+    kind: &str,
+) -> Vec<Vec<u8>> {
+    writeln!(stdin, "{job}").expect("write one worker request");
+    stdin.flush().expect("flush worker request");
+    (0..frame_count)
+        .map(|_| {
+            let mut length = [0; 4];
+            stdout.read_exact(&mut length).expect("worker frame header length");
+            let header_len = u32::from_be_bytes(length) as usize;
+            assert!(header_len > 0 && header_len <= 64 * 1024, "bounded worker header");
+            let mut header_bytes = vec![0; header_len];
+            stdout.read_exact(&mut header_bytes).expect("worker frame header");
+            let header: Value = serde_json::from_slice(&header_bytes).expect("worker JSON header");
+            assert_eq!(header["ok"], true, "{header}");
+            assert_eq!(header["kind"], kind, "{header}");
+            let payload_len = header["payloadLength"].as_u64().expect("worker payload length") as usize;
+            assert!(payload_len <= 16 * 1024 * 1024, "bounded test PDF payload");
+            let mut payload = vec![0; payload_len];
+            stdout.read_exact(&mut payload).expect("worker frame payload");
+            payload
+        })
+        .collect()
+}
+
+fn refuse_worker(stdin: &mut ChildStdin, stdout: &mut ChildStdout, job: Value) -> Value {
+    writeln!(stdin, "{job}").expect("write one worker request");
+    stdin.flush().expect("flush worker request");
+    let mut length = [0; 4];
+    stdout.read_exact(&mut length).expect("worker refusal header length");
+    let header_len = u32::from_be_bytes(length) as usize;
+    assert!(header_len > 0 && header_len <= 64 * 1024, "bounded worker header");
+    let mut header_bytes = vec![0; header_len];
+    stdout.read_exact(&mut header_bytes).expect("worker refusal header");
+    let header: Value = serde_json::from_slice(&header_bytes).expect("worker JSON header");
+    assert_eq!(header["ok"], false, "{header}");
+    assert_eq!(header["payloadLength"].as_u64().unwrap_or(0), 0, "refusal has no PDF payload");
+    header
 }
 
 #[test]
@@ -375,4 +440,177 @@ fn file_merge_diagnoses_malformed_requests_before_io() {
         assert_eq!(code, "INVALID_INPUT");
         assert!(diagnostic.contains(field), "{diagnostic}");
     }
+}
+
+#[test]
+fn spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime() {
+    let nonce = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_nanos();
+    let test_dir = WorkerTestDirectory(std::env::temp_dir().join(format!(
+        "yampdf-worker-offline-{}-{nonce}",
+        std::process::id()
+    )));
+    let root = &test_dir.0;
+    std::fs::create_dir_all(root.join("core")).expect("create isolated package home");
+    let first = root.join("first.pdf");
+    let second = root.join("second.pdf");
+    let merged_path = root.join("merged.pdf");
+    let composed_path = root.join("composed.pdf");
+    std::fs::write(&first, minimal_pdf_with_width(400)).unwrap();
+    std::fs::write(&second, minimal_pdf_with_width(600)).unwrap();
+
+    let absent_engine = root.join("no-engine-installed");
+    let child = Command::new(env!("CARGO_BIN_EXE_yampdf-worker"))
+        .env("YAMPDF_HOME", &root)
+        .env("YAMPDF_ENGINE", &absent_engine)
+        .env("YAMPDF_CHROME", &absent_engine)
+        .env(
+            "YAMPDF_TEST_REVOKE_ENGINE_PIN",
+            yampdf::engine_manager_service::ENGINE_VERSION,
+        )
+        .stdin(Stdio::piped())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn the real native worker");
+    let mut child = WorkerChild(child);
+    let mut stdin = child.0.stdin.take().unwrap();
+    let mut stdout = child.0.stdout.take().unwrap();
+
+    let merged = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "contractVersion": 0,
+            "operation": "merge",
+            "inputs": [first.to_string_lossy(), second.to_string_lossy()],
+        }),
+        1,
+        "pdf",
+    )
+    .remove(0);
+
+    let saved = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "operation": "save",
+            "path": merged_path.to_string_lossy(),
+            "bytesBase64": STANDARD.encode(&merged),
+        }),
+        1,
+        "json",
+    )
+    .remove(0);
+    let saved: Value = serde_json::from_slice(&saved).unwrap();
+    assert_eq!(std::path::Path::new(saved["path"].as_str().unwrap()), merged_path);
+    assert_eq!(std::fs::read(&merged_path).unwrap(), merged);
+    let refusal = refuse_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "operation": "save",
+            "path": merged_path.to_string_lossy(),
+            "bytesBase64": STANDARD.encode(minimal_pdf()),
+        }),
+    );
+    assert_eq!(refusal["code"], "IO_ERROR");
+    assert_eq!(std::fs::read(&merged_path).unwrap(), merged, "default save refusal preserves existing bytes");
+
+    let inspected = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "contractVersion": 0,
+            "operation": "inspect",
+            "inputs": [merged_path.to_string_lossy()],
+        }),
+        1,
+        "json",
+    )
+    .remove(0);
+    let inspected: Value = serde_json::from_slice(&inspected).unwrap();
+    assert_eq!(inspected["pages"], 2);
+    assert!(inspected["boxesMm"][0]["w"].as_f64().unwrap() < inspected["boxesMm"][1]["w"].as_f64().unwrap());
+
+    let split = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "contractVersion": 0,
+            "operation": "split",
+            "inputs": [merged_path.to_string_lossy()],
+            "ranges": ["1-1", "2-2"],
+        }),
+        2,
+        "pdf",
+    );
+    assert_eq!(split.len(), 2);
+    for (index, pdf) in split.iter().enumerate() {
+        let report = request_worker(
+            &mut stdin,
+            &mut stdout,
+            json!({
+                "contractVersion": 0,
+                "operation": "inspect",
+                "bytesBase64": STANDARD.encode(pdf),
+            }),
+            1,
+            "json",
+        )
+        .remove(0);
+        let report: Value = serde_json::from_slice(&report).unwrap();
+        assert_eq!(report["pages"], 1);
+        let expected_width = [141.111, 211.667][index];
+        let actual_width = report["boxesMm"][0]["w"].as_f64().unwrap();
+        assert!((actual_width - expected_width).abs() < 0.001);
+    }
+
+    let composed = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "contractVersion": 0,
+            "operation": "compose",
+            "inputs": [first.to_string_lossy()],
+            "sheet": "A4",
+        }),
+        1,
+        "pdf",
+    )
+    .remove(0);
+    let composed_info = request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "contractVersion": 0,
+            "operation": "inspect",
+            "bytesBase64": STANDARD.encode(&composed),
+        }),
+        1,
+        "json",
+    )
+    .remove(0);
+    let composed_info: Value = serde_json::from_slice(&composed_info).unwrap();
+    assert_eq!(composed_info["pages"], 1);
+
+    request_worker(
+        &mut stdin,
+        &mut stdout,
+        json!({
+            "operation": "save",
+            "path": composed_path.to_string_lossy(),
+            "bytesBase64": STANDARD.encode(&composed),
+        }),
+        1,
+        "json",
+    );
+    assert_eq!(std::fs::read(&composed_path).unwrap(), composed);
+
+    drop(stdin);
+    drop(stdout);
+    assert!(child.0.wait().unwrap().success(), "the worker exits cleanly after stdin closes");
+    assert!(!absent_engine.exists(), "PDF-only operations never provision a browser");
 }
