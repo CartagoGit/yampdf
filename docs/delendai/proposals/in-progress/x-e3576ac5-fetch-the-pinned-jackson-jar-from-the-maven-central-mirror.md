@@ -37,6 +37,7 @@ In GitHub run 48866161973 both Core and Preview stopped at the same Jackson down
   - "`bun run toolbox build` builds the existing single project Dockerfile using the published mirror."
   - "The toolbox `sha256sum /opt/yampdf/java/jackson-core.jar` matches the existing pin; license and notice files are present. `bun test libs/native/java-toolchain.helper.spec.ts --bail` and `bun tools/scripts/package/java-sdk-smoke.script.ts --source` pass."
   - "`bun run validate` passes and the exact hosted Core and Preview suites pass the previously failing toolbox build step."
+- criterion-evidence: 2 fail libs/native/java-toolchain.helper.spec.ts @eba827f
 
 ## acceptance
 
