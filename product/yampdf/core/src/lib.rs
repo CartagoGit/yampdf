@@ -17,6 +17,8 @@ pub mod contract;
 pub mod engine;
 pub mod io;
 pub mod pdf;
+#[cfg(feature = "pdf-signatures")]
+pub use pdf::pdf_signer;
 pub mod render;
 pub mod styles;
 pub mod transport;

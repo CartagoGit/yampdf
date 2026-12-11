@@ -6,3 +6,5 @@ pub mod pdf_service;
 pub mod signature_service;
 #[cfg(feature = "pdf-signatures")]
 pub mod signature_cms_service;
+#[cfg(feature = "pdf-signatures")]
+pub mod pdf_signer;
