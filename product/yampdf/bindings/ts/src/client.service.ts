@@ -6,6 +6,7 @@ import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
+import type { InspectResult } from './index.ts';
 
 export { parseFrames, YamPdfBindingError, type Diagnostic } from './worker-frame.service.ts';
 
@@ -98,8 +99,6 @@ export function callWorker(jobs: unknown[], opts: ClientOptions = {}, results = 
         if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
         return parseFrames(r.stdout, results);
 }
-
-export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
 
 function isInspection(value: unknown): value is InspectResult {
 	if (!value || typeof value !== 'object') return false;

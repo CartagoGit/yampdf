@@ -133,6 +133,19 @@ test('surface: typescript exports are detected', () => {
 	expect(names.some((n) => n.includes('internal'))).toBe(false);
 });
 
+test('surface: TypeScript named export changes are scoped to the exported name', () => {
+	const surface = (source: string) => ({ component: 'ts', symbols: tsSymbols(source) });
+	const before = surface("export { inspect, type Result } from './worker';");
+	const added = diffApi(before, surface('export { type Result, inspect, merge } from "./worker";'));
+	expect(added.changed).toEqual([]);
+	expect(added.removed).toEqual([]);
+	expect(added.added).toEqual(['value:merge']);
+	const modified = diffApi(before, surface("export { alternate as inspect, type Result } from './worker';"));
+	expect(modified.changed).toEqual(['value:inspect']);
+	const moved = diffApi(before, surface("export { inspect } from './other'; export type { Result } from './worker';"));
+	expect(moved.changed).toEqual(['value:inspect']);
+});
+
 test('surface: TypeScript overloads use declarations and exclude implementation bodies', () => {
 	const src = `export function merge(inputs: string[]): Buffer;
 export function merge(inputs: readonly Uint8Array[]): Buffer;
