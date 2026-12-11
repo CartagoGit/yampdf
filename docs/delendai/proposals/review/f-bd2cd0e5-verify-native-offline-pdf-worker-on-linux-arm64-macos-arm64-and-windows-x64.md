@@ -44,7 +44,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 - shipped-in: `bfb979ef1ea1`
 
 ### S2 — Certify the offline worker on native GitHub runners
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `.github/workflows/pr.yml`, `docs/planning/06-quality-ci.md`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
