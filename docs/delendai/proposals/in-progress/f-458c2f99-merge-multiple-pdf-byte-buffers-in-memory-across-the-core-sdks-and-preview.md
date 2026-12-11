@@ -97,7 +97,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`
+- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`, `product/yampdf/bindings/ts/tsconfig.build.json`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
 - **Decisions**: Add mergeBytes(inputs, options) with the only accepted host values Buffer, Uint8Array and ArrayBuffer. Each input is copied into owned transport bytes before base64 encoding so a caller cannot mutate an in-flight request, and the binding mirrors the worker limits before spawning. The existing merge(string[], options) signature and implementation remain source- and behavior-compatible. Blob, File, SharedArrayBuffer and ArrayBufferView types not named by the API are rejected; no browser-native SDK is claimed.
 - acceptance:
@@ -109,7 +109,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`
+- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`, `tools/scripts/validate/validate.script.ts`, `new:tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `new:product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`
 - **Gate**: e2e
 - **Decisions**: Add merge_bytes(inputs, options) for bytes and bytearray only; bytearray values are copied into immutable bytes before validation and base64 encoding. merge(paths) retains its signature and behavior. The binding applies the same count and byte ceilings as the worker before starting a subprocess, while the worker remains authoritative for base64 and PDF validity. Python reports YamPdfError with the same code, operation and indexed PDF diagnostic as the other bindings.
 - acceptance:

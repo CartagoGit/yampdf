@@ -243,6 +243,41 @@ class ContractTests(unittest.TestCase):
             yampdf.repeat(data=[1], template=boom, **OPTS)
         self.assertEqual(ctx.exception.code, "CANCELLED")
 
+    def test_merge_bytes(self):
+        first = yampdf.render(LABEL, **OPTS)
+        second = bytearray(yampdf.render({**LABEL, "size": ["60mm", "30mm"]}, **OPTS))
+        paths = [Path(self.dir.name) / "inline-a.pdf", Path(self.dir.name) / "inline-b.pdf"]
+        for path, data in zip(paths, (first, second)):
+            path.write_bytes(data)
+        expected = yampdf.merge([str(path) for path in paths])
+        for path in paths:
+            path.unlink()
+        self.assertEqual(yampdf.merge_bytes([first, second]), expected)
+
+        for invalid in (memoryview(first), list(first), "path.pdf"):
+            with self.assertRaises(yampdf.YamPdfError) as caught:
+                yampdf.merge_bytes([first, invalid])
+            self.assertEqual(caught.exception.code, "INVALID_INPUT")
+            self.assertIn("inputsBase64[1]", caught.exception.message)
+
+        with self.assertRaises(yampdf.YamPdfError) as caught:
+            yampdf.merge_bytes([first, b"synthetic invalid PDF"])
+        self.assertEqual(caught.exception.code, "PDF_INVALID")
+        self.assertIn("input 1", caught.exception.message)
+
+    def test_merge_bytes_limits_are_checked_before_the_worker(self):
+        source = bytes(32 * 1024 * 1024)
+        cases = [
+            ([b"x"] * 65, "inputsBase64[64]"),
+            ([bytes(len(source) + 1)], "decodedPdfBytes"),
+            ([source] * 4 + [b"x"], "aggregateDecodedBytes"),
+        ]
+        for inputs, field in cases:
+            with self.assertRaises(yampdf.YamPdfError) as caught:
+                yampdf.merge_bytes(inputs)
+            self.assertEqual(caught.exception.code, "INVALID_INPUT")
+            self.assertIn(field, caught.exception.message)
+
     def test_merge_split(self):
         merged = yampdf.merge([self.label_path] * 3, **OPTS)
         mp = str(Path(self.dir.name) / "merged.pdf")

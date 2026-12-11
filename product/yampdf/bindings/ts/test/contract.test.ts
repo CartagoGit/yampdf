@@ -330,6 +330,47 @@ describe('TS binding: contract operations over the worker', () => {
 		expect(yampdf.inspect(p1, opts).pages).toBe(1);
 		expect(yampdf.inspect(p2, opts).pages).toBe(2);
 	}, 60000);
+	test('mergeBytes uses Buffer, exact Uint8Array views and ArrayBuffer in source order', () => {
+		const label = readFileSync(labelPath);
+		const wideJob = yampdf.render({ html: '<p>wide</p>', size: ['100mm', '40mm'] }, opts);
+		const wide = new Uint8Array(wideJob.byteLength + 2);
+		wide.set(wideJob, 1);
+		const third = Uint8Array.from(label).buffer;
+		const widePath = join(dir, 'wide-binary-merge.pdf');
+		yampdf.save(wideJob, widePath);
+		const merged = yampdf.mergeBytes([label, wide.subarray(1, -1), third], opts);
+		expect(merged).toEqual(yampdf.merge([labelPath, widePath, labelPath], opts));
+	});
+
+	test('mergeBytes refuses unsupported or oversized values before resolving the worker', () => {
+		const detached = new ArrayBuffer(4);
+		structuredClone(detached, { transfer: [detached] });
+		const types = [
+			new Blob(['pdf']),
+			new File(['pdf'], 'pdf'),
+			new DataView(new ArrayBuffer(4)),
+			new Uint8ClampedArray(4),
+			new SharedArrayBuffer(4),
+			new Uint8Array(new SharedArrayBuffer(4)),
+			detached,
+			[1, 2, 3],
+			new Uint8Array(32 * 1024 * 1024 + 1),
+		];
+		const previousWorker = process.env.YAMPDF_WORKER;
+		process.env.YAMPDF_WORKER = join(dir, 'worker-does-not-exist');
+		try {
+			expect(refusalCode(() => yampdf.mergeBytes([readFileSync(labelPath)]))).toBe('ENGINE_UNAVAILABLE');
+			for (const input of types) {
+				const unsupported = [input] as unknown as readonly yampdf.PdfBytes[];
+				expect(refusalCode(() => yampdf.mergeBytes(unsupported))).toBe('INVALID_INPUT');
+			}
+			const base = new Uint8Array(32 * 1024 * 1024);
+			expect(refusalCode(() => yampdf.mergeBytes([base, base, base, base, new Uint8Array(1)]))).toBe('INVALID_INPUT');
+		} finally {
+			if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
+			else process.env.YAMPDF_WORKER = previousWorker;
+		}
+	});
 	test('compose labels on A4', () => {
 		const pdf = yampdf.compose(Array.from({ length: 8 }, () => labelPath), 'A4', { ...opts, gap: '2mm', margin: '5mm' });
 		const p = join(dir, 'composed.pdf');
