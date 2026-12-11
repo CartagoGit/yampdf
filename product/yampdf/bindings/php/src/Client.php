@@ -105,6 +105,12 @@ final class Client
         if ($this->enginePath !== null) {
             $env = array_merge(getenv(), ['YAMPDF_CHROME' => $this->enginePath]);
         }
+        if ($workingDirectory !== null) {
+            $env ??= getenv() ?: [];
+            if (!array_key_exists('YAMPDF_HOME', $env)) {
+                $env['YAMPDF_HOME'] = $this->workingDirectory;
+            }
+        }
         // The worker leads its OWN session when setsid is available, so
         // the whole tree it spawns can be killed at the deadline. The
         // command stays an argv array: no shell, no string to escape.

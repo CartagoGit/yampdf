@@ -2,7 +2,7 @@
 // package entry, common fixtures, host callbacks stay host-side, stable codes.
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, writeFileSync, rmSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, mkdirSync, writeFileSync, rmSync, readFileSync, copyFileSync, chmodSync, readlinkSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
@@ -168,6 +168,52 @@ describe('TS binding: contract operations over the worker', () => {
 		yampdf.save(parts[0]!, p1); yampdf.save(parts[1]!, p2);
 		expect(yampdf.inspect(p1, opts).pages).toBe(1);
 		expect(yampdf.inspect(p2, opts).pages).toBe(2);
+	}, 60000);
+	test('relative PDF and render paths use the caller working directory', async () => {
+		const consumer = mkdtempSync(join(dir, 'relative-path-consumer-'));
+		copyFileSync(labelPath, join(consumer, 'input.pdf'));
+		writeFileSync(join(consumer, 'source.html'), '<main>relative render input</main>');
+		writeFileSync(join(consumer, 'style.css'), '@page{size:80mm 40mm;margin:0}');
+		const assets = join(consumer, 'assets');
+		mkdirSync(assets);
+		writeFileSync(join(assets, 'source.html'), '<main>relative base directory</main>');
+		writeFileSync(join(assets, 'style.css'), '@page{size:80mm 40mm;margin:0}');
+		writeFileSync(join(assets, 'style.scss'), '$ink: #123456; main { color: $ink; }');
+		const previousDirectory = process.cwd();
+		try {
+			process.chdir(consumer);
+			const source = { htmlFile: 'source.html', styles: [{ type: 'css' as const, file: 'style.css' }] };
+			expect(yampdf.render(source, opts).subarray(0, 5).toString()).toBe('%PDF-');
+			expect(yampdf.renderJob({ ...source, contractVersion: 0, operation: 'render' }, opts).subarray(0, 5).toString()).toBe('%PDF-');
+			expect(yampdf.renderBatch([source], opts).subarray(0, 5).toString()).toBe('%PDF-');
+			expect((yampdf.repeat({ repeat: { count: 1, ...source } }, opts) as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+			expect((await yampdf.repeat({ repeat: { data: [1], template: () => source } }, opts) as Buffer).subarray(0, 5).toString()).toBe('%PDF-');
+			expect(yampdf.render({ ...source, baseDir: 'assets' }, opts).subarray(0, 5).toString()).toBe('%PDF-');
+			const managed = {
+				htmlFile: 'source.html', baseDir: 'assets',
+				styles: [{ type: 'scss' as const, file: 'style.scss' }], size: ['80mm', '40mm'] as [string, string],
+			};
+			const explicitEnv = new Map<string, string | undefined>();
+			for (const name of ['YAMPDF_HOME', 'YAMPDF_ENGINE', 'YAMPDF_CHROME', 'CARGO_MANIFEST_DIR', 'YAMPDF_WORKER']) {
+				explicitEnv.set(name, process.env[name]);
+				delete process.env[name];
+			}
+			try {
+				expect(yampdf.render(managed).subarray(0, 5).toString()).toBe('%PDF-');
+			} finally {
+				for (const [name, value] of explicitEnv) {
+					if (value === undefined) delete process.env[name];
+					else process.env[name] = value;
+				}
+			}
+			const merged = yampdf.merge(['input.pdf', 'input.pdf'], opts);
+			yampdf.save(merged, 'merged.pdf');
+			expect(yampdf.inspect('merged.pdf', opts).pages).toBe(2);
+			expect(yampdf.split('merged.pdf', ['1', '2'], opts)).toHaveLength(2);
+			expect(yampdf.compose(['input.pdf'], 'A4', opts).subarray(0, 5).toString()).toBe('%PDF-');
+		} finally {
+			process.chdir(previousDirectory);
+		}
 	}, 60000);
 	test('mergeBytes uses Buffer, exact Uint8Array views and ArrayBuffer in source order', () => {
 		const label = readFileSync(labelPath);
