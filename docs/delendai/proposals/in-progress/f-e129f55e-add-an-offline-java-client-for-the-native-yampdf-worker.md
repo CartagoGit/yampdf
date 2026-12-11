@@ -2,7 +2,7 @@
 id: f-e129f55e
 title: "Add an offline Java client for the native YamPdf worker"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-11
