@@ -138,7 +138,8 @@ The preview's composition root still owns state, template/data workflows, render
 - shipped-in: `384bdb712b9f`
 
 ### S4 — Correlate CDP targets and loader IDs and reject stale navigation events
-- **Status**: pending
+- **Status**: retired
+- **Retired**: The historical S2 merge timestamp was carried into this pending slice. The new navigation slice carries the actual implementation and evidence requirements.
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
@@ -219,10 +220,6 @@ graph LR
 - `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and a 100-publication long session returns to bounded canvas/proxy/loading-task counts, with destroyed superseded PDF.js tasks and no retained stale PDF byte buffers beyond the current publication.
 - `bun test apps/preview/tests/performance.spec.ts --bail` exits 0 and records peak/current heap, canvas count, proxy count and retained PDF bytes in a machine-specific evidence object without turning them into API promises.
 - `bunx tsc --noEmit` exits 0.
-- `bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and every browser publication wait is correlated by targetId plus loaderId/navigation generation and rejects a synthetic stale event after a newer navigation.
-- `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and proves late CDP events from a previous target cannot replace PDF bytes, publication ID, Summary, metrics or stale canvas state.
-- `bun test apps/preview/tests/design.spec.ts --bail` exits 0 after repeated reload/hot-reload cycles at 1280 by 640 and 390 by 844 with no detached-target leak, overlap, width drift or reachable-control regression.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
 - `bun test apps/preview/tests/reader.spec.ts --bail` proves verified immutable digest reuse, alternate active and idle raster limits, truthful scale and conservative fallback when device memory is unavailable.
 - `bun test apps/preview/tests/performance.spec.ts --test-name-pattern '2000-page viewer mounts the full scroll model' --bail` preserves at most nine live canvases and truthful page count.
 - `YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries.
