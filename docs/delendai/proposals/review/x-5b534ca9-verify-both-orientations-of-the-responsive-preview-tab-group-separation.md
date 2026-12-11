@@ -2,7 +2,7 @@
 id: x-5b534ca9
 title: "Verify both orientations of the responsive Preview tab group separation"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -36,6 +36,9 @@ Hosted Preview on 7de5674d successfully produced and inspected the exact final P
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --bail` verifies the final PDF stays nonblank across tabs, templates, reload and hot reload on both desktop and wrapped mobile widths."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @35981bd
+- ledger: {"activeMs":69965,"agent":"gpt-6.2-sol","at":"2026-12-11T20:10:34.965Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-5b534ca9-S1/verify-wrapped-preview-tab-separation","wallMs":69965}
+- shipped-in: `149cd042966e`
 
 ## acceptance
 
