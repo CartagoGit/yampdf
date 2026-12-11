@@ -119,5 +119,11 @@ RUN mkdir -p /opt/yampdf/java \
     && mkdir -p /opt/yampdf/java/licenses/jackson-core \
     && unzip -j /opt/yampdf/java/jackson-core.jar 'META-INF/LICENSE*' 'META-INF/NOTICE' -d /opt/yampdf/java/licenses/jackson-core
 
+# Compile the checksum-pinned PHP CLI compatibility runtimes on the same
+# glibc baseline as the worker, without using the runner's system compiler.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      gcc libc6-dev make pkg-config \
+    && rm -rf /var/lib/apt/lists/*
+
 WORKDIR /work
 CMD ["bash"]

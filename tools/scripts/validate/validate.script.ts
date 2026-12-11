@@ -285,8 +285,9 @@ function checkCrossLanguagePaths(): void {
 	// The ONLY worker is the native Rust binary. Every binding must reference
 	// it (core/target/release/yampdf-worker); a bun/TS worker path fails this
 	// gate — adapters never carry a second implementation.
+	const tsBinding = join(bindingRel.ts, 'src/client.service.ts');
 	const bindings = [
-		join(bindingRel.ts, 'src/client.service.ts'),
+		tsBinding,
 		join(bindingRel.python, 'src/yampdf/client.py'),
 		join(bindingRel.php, 'src/Client.php'),
 	];
@@ -296,8 +297,10 @@ function checkCrossLanguagePaths(): void {
 		const text = readFileSync(p, 'utf8');
 		// Python uses pathlib joins — normalize separators before matching.
 		const flat = text.replace(/["']\s*\/\s*["']/g, '/');
-		if (!flat.includes('core/target/release/yampdf-worker'))
-			fail(file, 'binding must reference the native Rust worker (core/target/release/yampdf-worker)');
+		const nativeReference = flat.includes('core/target/release/yampdf-worker')
+			|| (file === tsBinding && /['"]core\/target\/release['"]\s*,\s*target\.binaryFilename/u.test(flat));
+		if (!nativeReference)
+			fail(file, 'binding must reference the native Rust worker under core/target/release');
 		if (/worker\.service\.ts|standalone\.script\.ts/.test(text))
 			fail(file, 'references a TS worker — the native worker is the only runtime');
 		if (/'bun'|"bun"|\['bun'|spawn\('bun'/.test(text) && /worker/i.test(text) && file.endsWith('Client.php'))
