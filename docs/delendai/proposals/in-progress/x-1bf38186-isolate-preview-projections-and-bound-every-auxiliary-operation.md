@@ -118,6 +118,9 @@ Current server projection code copies all of process.env into Bun, Python and PH
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves English/Spanish labels accurately distinguish browser-local from toolbox-isolated server execution and expose the finite resource/network facts."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 1280 by 640 and 390 by 844 in all themes and proves the label, consent control, focus and reduced-motion state do not overlap or hide any existing control."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @cddd0c9
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @cddd0c9
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @cddd0c9
 
 ## dependency graph
 
