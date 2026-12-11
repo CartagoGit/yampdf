@@ -2,7 +2,7 @@
 id: f-d840cad6
 title: "Add one-click exact code copying to Preview source panels"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-10
