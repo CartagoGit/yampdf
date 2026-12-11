@@ -7,12 +7,18 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Dictionary, Document, Object, ObjectId};
+use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
 use std::collections::BTreeMap;
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
 use crate::contract::job_contract::{inline_pdf_limits, InlinePdfLimits};
 use crate::pdf::image_dedup_service::{deduplicate_image_xobjects, reencode_rgb_image_xobjects};
+
+#[path = "pdf_service/bounded_pdf_writer_service.rs"]
+pub(super) mod bounded_pdf_writer_service;
+#[path = "pdf_service/bulk_merge_service.rs"]
+mod bulk_merge_service;
+pub use bulk_merge_service::{BulkMergeLimits, merge_files_to_path};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 
@@ -41,10 +47,14 @@ pub struct InspectResult {
 }
 
 fn load(bytes: &[u8], op: &str) -> Result<Document, YamPdfError> {
+    load_with_options(bytes, op, LoadOptions::default())
+}
+
+fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Document, YamPdfError> {
     if bytes.len() < 5 || &bytes[..5] != b"%PDF-" {
         return Err(YamPdfError::new(PDF_INVALID, op, "not a PDF (missing %PDF- header)"));
     }
-    Document::load_mem(bytes)
+    Document::load_mem_with_options(bytes, options)
         .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("damaged PDF: {e}").chars().take(300).collect::<String>()))
 }
 
@@ -190,6 +200,159 @@ fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
     }
 }
 
+/// Load one source with the caller's decompression cap and indexed diagnostics.
+/// Page-graph validation follows resource limits in the file-backed caller.
+fn load_merge_source(
+    bytes: &[u8],
+    operation: &str,
+    input_index: usize,
+    max_decompressed_stream_bytes: usize,
+) -> Result<Document, YamPdfError> {
+    let src = load_with_options(
+        bytes,
+        operation,
+        LoadOptions::with_max_decompressed_size(max_decompressed_stream_bytes),
+    ).map_err(|error| {
+        let message = if error.message.starts_with("not ") {
+            format!("is {}", error.message)
+        } else {
+            error.message
+        };
+        YamPdfError::new(
+            error.code,
+            error.operation,
+            format!("input {input_index} {message}"),
+        )
+    })?;
+    if src.is_encrypted() {
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} is encrypted; decrypt first"),
+        ));
+    }
+    Ok(src)
+}
+
+/// The per-source mapping and inherited page values needed for a single-pass
+/// object import. IDs come from the caller, so a later sink can allocate IDs
+/// without owning a lopdf `Document`.
+struct MergeSourceImportPlan {
+    mapping: BTreeMap<ObjectId, ObjectId>,
+    inherited_pages: BTreeMap<ObjectId, Vec<(&'static [u8], Object)>>,
+    page_ids: Vec<ObjectId>,
+    selected_ids: Option<std::collections::BTreeSet<ObjectId>>,
+    alias_source_ids: std::collections::BTreeSet<ObjectId>,
+}
+
+fn prepare_merge_source_import<F, C>(
+    src: &Document,
+    source_pages: Vec<ObjectId>,
+    operation: &str,
+    input_index: usize,
+    selected_ids: Option<std::collections::BTreeSet<ObjectId>>,
+    mut allocate_id: F,
+    mut charge_inherited: C,
+) -> Result<MergeSourceImportPlan, YamPdfError>
+where
+    F: FnMut(ObjectId) -> Result<(ObjectId, bool), YamPdfError>,
+    C: FnMut(&[u8], &Object) -> Result<(), YamPdfError>,
+{
+    let mut mapping = BTreeMap::new();
+    let mut alias_source_ids = std::collections::BTreeSet::new();
+    for old_id in src.objects.keys().copied() {
+        if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id)) {
+            continue;
+        }
+        let (new_id, is_alias) = allocate_id(old_id)?;
+        mapping.insert(old_id, new_id);
+        if is_alias {
+            alias_source_ids.insert(old_id);
+        }
+    }
+
+    let mut inherited_pages = BTreeMap::new();
+    let mut page_ids = Vec::new();
+    for old_page_id in source_pages {
+        let source_page = src
+            .get_object(old_page_id)
+            .and_then(Object::as_dict)
+            .map_err(|error| YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} has an invalid page {old_page_id:?}: {error}"),
+            ))?;
+        let new_page_id = *mapping.get(&old_page_id).ok_or_else(|| YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} has a page {old_page_id:?} with no imported object"),
+        ))?;
+        let mut inherited = Vec::new();
+        for key in MERGE_INHERITED_PAGE_KEYS {
+            if source_page.get(key).is_err() {
+                if let Some(value) = inherited_value(src, old_page_id, key) {
+                    charge_inherited(key, value)?;
+                    inherited.push((key, value.clone()));
+                }
+            }
+        }
+        if source_page.get(b"MediaBox").is_err()
+            && inherited.iter().all(|(key, _)| *key != b"MediaBox")
+        {
+            return Err(YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} page {old_page_id:?} has no MediaBox"),
+            ));
+        }
+        if !inherited.is_empty() {
+            inherited_pages.insert(new_page_id, inherited);
+        }
+        page_ids.push(new_page_id);
+    }
+
+    Ok(MergeSourceImportPlan {
+        mapping,
+        inherited_pages,
+        page_ids,
+        selected_ids,
+        alias_source_ids,
+    })
+}
+
+/// Transform and emit each selected source object once. Page inheritance is
+/// materialized before its references are remapped, matching flat page trees.
+fn emit_merge_source<F>(
+    src: Document,
+    plan: MergeSourceImportPlan,
+    operation: &str,
+    mut emit: F,
+) -> Result<Vec<ObjectId>, YamPdfError>
+where
+    F: FnMut(ObjectId, Object) -> Result<(), YamPdfError>,
+{
+    let MergeSourceImportPlan { mapping, mut inherited_pages, page_ids, selected_ids, alias_source_ids } = plan;
+    for (old_id, mut object) in src.objects {
+        if selected_ids.as_ref().is_some_and(|ids| !ids.contains(&old_id))
+            || alias_source_ids.contains(&old_id)
+        {
+            continue;
+        }
+        let new_id = mapping[&old_id];
+        if let Some(inherited) = inherited_pages.remove(&new_id) {
+            let page = object.as_dict_mut().map_err(|_| {
+                YamPdfError::new(PDF_INVALID, operation, "page object is not a dictionary")
+            })?;
+            for (key, value) in inherited {
+                page.set(key, value);
+            }
+        }
+        remap(&mut object, &mapping);
+        emit(new_id, object)?;
+    }
+    Ok(page_ids)
+}
+
 pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
     let mut doc = load(bytes, op)?;
     if doc.is_encrypted() {
@@ -304,6 +467,21 @@ fn estimated_object_bytes(object: &Object) -> usize {
     64usize.saturating_add(payload)
 }
 
+/// Estimate the source graph retained while a regular-file merge imports one
+/// parsed document. Keep weights aligned with inline merge accounting.
+pub(super) fn estimated_document_graph_bytes(doc: &Document, page_count: usize) -> usize {
+    let objects = doc.objects.values().fold(0usize, |total, object| {
+        let mut cost = MergeGraphBudget::OBJECT_INDEX_BYTES.saturating_add(estimated_object_bytes(object));
+        if matches!(object, Object::Stream(_)) {
+            cost = cost.saturating_add(MergeGraphBudget::STREAM_INDEX_BYTES);
+        }
+        total.saturating_add(cost)
+    });
+    objects
+        .saturating_add(page_count.saturating_mul(MergeGraphBudget::PAGE_INDEX_AND_KID_BYTES))
+        .saturating_add(MergeGraphBudget::OUTPUT_ROOT_BYTES)
+}
+
 fn merge_document<T: AsRef<[u8]>>(
     inputs: &[T],
     op: &str,
@@ -346,84 +524,27 @@ fn merge_document<T: AsRef<[u8]>>(
         };
         preserve_pdf_version(&mut out, &src.version);
 
-        let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
-        for old_id in src.objects.keys() {
-            mapping.insert(*old_id, out.new_object_id());
-        }
-
-        let mut materialized_pages = Vec::new();
-        let mut input_pages = Vec::new();
-        for old_page_id in source_pages {
-            let source_page = src
-                .get_object(old_page_id)
-                .and_then(Object::as_dict)
-                .map_err(|error| {
-                    YamPdfError::new(
-                        PDF_INVALID,
-                        op,
-                        format!("input {input_index} has an invalid page {old_page_id:?}: {error}"),
-                    )
-                })?;
-            let new_page_id = *mapping.get(&old_page_id).ok_or_else(|| {
-                YamPdfError::new(
-                    PDF_INVALID,
-                    op,
-                    format!("input {input_index} has a page {old_page_id:?} with no imported object"),
-                )
-            })?;
-            let mut inherited = Vec::new();
-            for key in MERGE_INHERITED_PAGE_KEYS {
-                if source_page.get(key).is_err() {
-                    if let Some(value) = inherited_value(&src, old_page_id, key) {
-                        if let Some(budget) = &mut budget {
-                            let cost = 32usize.saturating_add(key.len()).saturating_add(estimated_object_bytes(value));
-                            budget.charge_bytes(cost, input_index, op)?;
-                        }
-                        inherited.push((key, value.clone()));
-                    }
+        let plan = prepare_merge_source_import(
+            &src,
+            source_pages,
+            op,
+            input_index,
+            None,
+            |_| Ok((out.new_object_id(), false)),
+            |key, value| {
+                if let Some(budget) = &mut budget {
+                    let cost = 32usize
+                        .saturating_add(key.len())
+                        .saturating_add(estimated_object_bytes(value));
+                    budget.charge_bytes(cost, input_index, op)?;
                 }
-            }
-            if source_page.get(b"MediaBox").is_err()
-                && inherited.iter().all(|(key, _)| *key != b"MediaBox")
-            {
-                return Err(YamPdfError::new(
-                    PDF_INVALID,
-                    op,
-                    format!("input {input_index} page {old_page_id:?} has no MediaBox"),
-                ));
-            }
-            materialized_pages.push((new_page_id, inherited));
-            input_pages.push(new_page_id);
-        }
-
-        for (old_id, object) in src.objects {
-            let new_id = mapping[&old_id];
+                Ok(())
+            },
+        )?;
+        let input_pages = emit_merge_source(src, plan, op, |new_id, object| {
             out.objects.insert(new_id, object);
-        }
-        for (new_page_id, inherited) in materialized_pages {
-            let page = out
-                .objects
-                .get_mut(&new_page_id)
-                .and_then(|object| match object {
-                    Object::Dictionary(dictionary) => Some(dictionary),
-                    _ => None,
-                })
-                .ok_or_else(|| {
-                    YamPdfError::new(
-                        PDF_INVALID,
-                        op,
-                        format!("input {input_index} page object is not a dictionary"),
-                    )
-                })?;
-            for (key, value) in inherited {
-                page.set(key, value);
-            }
-        }
-        for new_id in mapping.values() {
-            if let Some(object) = out.objects.get_mut(new_id) {
-                remap(object, &mapping);
-            }
-        }
+            Ok(())
+        })?;
         pages_by_input.push(input_pages);
     }
 

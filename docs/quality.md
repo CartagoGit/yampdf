@@ -68,26 +68,42 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   zero orphans; direct-CLI cold baseline compared.
 - **Bulk merge benchmark**: `cargo test --locked --test
   bulk_merge_benchmark_spec` runs a deterministic 32-document correctness
-  profile. `cargo test --release --locked --test
-  bulk_merge_benchmark_spec -- --ignored --nocapture` opts into 160,000
-  one-page PDFs. The corpus seed is fixed; every document has a unique page
-  width/height, a deterministic 2×2 RGB image, and content that paints that
-  image. Output records input/output bytes, generation/merge/inspection/wall
-  time, peak RSS where `/proc` provides it, OS, architecture and `rustc`.
-  On the opt-in invocation, set `YAMPDF_BULK_MERGE_OUTPUT` to a new path inside the repository (for
-  example `$PWD/.cache/bulk-merge.pdf`) to retain a successful output; then
-  independently run `bun tools/scripts/toolbox/toolbox.script.ts run qpdf
-  --check /work/.cache/bulk-merge.pdf` and `bun
-  tools/scripts/toolbox/toolbox.script.ts run qpdf --show-npages
-  /work/.cache/bulk-merge.pdf`.
-  The ordinary test also checks that image samples survive merge exactly.
+  profile. The opt-in 160,000-document in-memory profile runs with `cargo test
+  --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_documents -- --ignored --nocapture`; the regular-file
+  profile uses the same canonical fixture generator and runs with
+  `cargo test --release --locked --test bulk_merge_benchmark_spec
+  bulk_merge_160000_regular_files -- --ignored --nocapture`. The corpus seed is
+  fixed; every document has a unique page width/height, a deterministic 2×2 RGB
+  image, and content that paints that image. Both profiles report their input
+  and output bytes, generation/merge/wall time, peak RSS where `/proc` provides
+  it, OS, architecture and `rustc`; the in-memory mode also reports inspection
+  time. The ordinary test checks that image samples survive merge exactly.
+  The in-memory mode can retain its output by setting
+  `YAMPDF_BULK_MERGE_OUTPUT` to a new path, then independently running qpdf
+  `--check` and `--show-npages` through the toolbox. The regular-file mode
+  independently checks ordered native page geometry and runs both qpdf checks
+  in the toolbox before deleting its temporary output.
   Measurements depend on the machine and input profile. On WSL2 Linux x86_64
-  with rustc 1.99.0, seed `0x59414d5044460001` produced 160,000 inputs
-  (96,960,000 bytes) and 65,150,662 output bytes. Generation took 3.78 s,
-  merge 9.31 s, inspection 3.17 s, and the complete profile took 16.91 s
-  with 2,907,376 KiB peak RSS. qpdf reported no syntax or stream encoding
-  errors and counted 160,000 pages. An earlier image-free vector profile
+  with rustc 1.99.0, the in-memory seed `0x59414d5044460001` produced 160,000
+  inputs (96,960,000 bytes) and 65,150,662 output bytes. Generation took
+  3.78 s, merge 9.31 s, inspection 3.17 s, and the complete profile took
+  16.91 s with 2,907,376 KiB peak RSS; qpdf checked the output and counted
+  160,000 pages. The regular-file run used the same
+  160,000 inputs (96,960,000 bytes), emitted 69,058,059 bytes, took 8.99 s to
+  generate and 28.72 s to merge, and completed in 62.47 s including structural
+  checks with 67,504 KiB merge-process peak RSS. Native geometry/order checks and qpdf
+  `--check`/`--show-npages` passed. An earlier image-free vector profile
   recorded 4.94 s for merge and 1,442,412 KiB peak RSS for the same count.
+  The file-backed path bounds packed input, individual decoded streams, output,
+  page references, object indexes and cross-reference metadata. The retained
+  source graph is estimated after each parse. Peak parser allocations can exceed
+  that estimate. The deadline is checked between synchronous operations and
+  before publication. In a separate comparison on the same host and seeded
+  16,000-file subset, YamPdf took 4.74 s and 10,672 KiB peak merge RSS. Toolbox
+  qpdf 11.3.0 with `--empty --pages` took 14.24 s and 415,420 KiB peak child
+  RSS. Both outputs passed qpdf syntax and page count checks. These are
+  measurements for this corpus and comparator version.
 - **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
   PR (`pr.yml`): the documents gate, typecheck and workflow audit always
   run. Each functional suite examines accumulated changes since its own
