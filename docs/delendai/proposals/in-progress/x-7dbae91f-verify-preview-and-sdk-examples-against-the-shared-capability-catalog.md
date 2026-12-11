@@ -2,7 +2,7 @@
 id: x-7dbae91f
 title: "Verify Preview and SDK examples against the shared capability catalog"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
