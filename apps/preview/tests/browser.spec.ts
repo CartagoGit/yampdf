@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { closeSync, existsSync, mkdtempSync, openSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -9,6 +9,9 @@ import { onePagePdf } from './synthetic-pdf.helper.ts';
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const STYLE_PATH = join(import.meta.dir, '../src/client/styles/style.scss');
+const IMAGE_EVIDENCE_FIXTURE_SOURCE = readFileSync(join(ROOT, 'product/yampdf/core/tests/render_image_evidence_spec.rs'), 'utf8');
+const IMAGE_EVIDENCE_PNG = /^const PNG_720X480_LOW_DENSITY: &str = "([^"]+)";/m.exec(IMAGE_EVIDENCE_FIXTURE_SOURCE)?.[1];
+if (!IMAGE_EVIDENCE_PNG) throw new Error('The shared 720x480 image evidence fixture is missing');
 const OWN_BROWSER_PROFILES = new Set<string>();
 
 interface CdpReply {
@@ -2201,6 +2204,135 @@ test('SCSS, Sass, and CSS parser failures preserve the previous publication and 
 		server.stop();
 	}
 }, 120_000);
+
+test('final image evidence follows the committed render, survives reload, and fits the measurement rail', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const html = `<!doctype html><html><head><style>@page{size:720pt 480pt;margin:0}html,body{margin:0;width:960px;height:640px}img{display:block;width:960px;height:640px}</style></head><body><img alt="Synthetic image evidence fixture" src="data:image/png;base64,${IMAGE_EVIDENCE_PNG}"></body></html>`;
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (await predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Image evidence publication test timed out');
+			};
+			const html = ${JSON.stringify(html)};
+			await wait(() => document.readyState === 'complete' && byId('imageEvidenceList'));
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('lang').value = 'en';
+			byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('size').value = 'custom';
+			byId('customSizeWidth').value = '720';
+			byId('customSizeHeight').value = '480';
+			byId('customSizeUnit').value = 'pt';
+			byId('customSizeUnit').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('html').value = html;
+			byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('styleType').value = 'css';
+			byId('styleType').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('css').value = '';
+			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('render').click();
+			await wait(async () => {
+				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const placement = session.imageEvidence?.documents?.[0]?.evidence?.placements?.[0];
+				return session.hasPdf && !byId('render').disabled && placement?.embedded?.status === 'exact-pixels';
+			}, 60000);
+			const committed = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+			const placement = committed.imageEvidence.documents[0].evidence.placements[0];
+			const evidenceText = byId('imageEvidenceList').textContent;
+			const beforeFailure = {
+				revision: committed.revision,
+				publicationId: committed.generation.publicationId,
+				pdfSha256: committed.generation.pdfSha256,
+				evidence: committed.imageEvidence,
+				summary: byId('summarySource').textContent,
+			};
+			byId('styleType').value = 'scss';
+			byId('styleType').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('css').value = 'main { color: $missing; }';
+			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('render').click();
+			await wait(() => !byId('render').disabled && Boolean(byId('cssDiagnostic').textContent));
+			const afterFailure = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+			return {
+				scssCompileDiagnostic: byId('cssDiagnostic').textContent.includes('SCSS')
+					&& byId('cssDiagnostic').textContent.includes('compile'),
+				scssCompileStatus: /could not be compiled/i.test(byId('status').textContent),
+				actualExactImage: placement.natural.widthPx === 720 && placement.natural.heightPx === 480
+					&& placement.embedded.widthPx === 720 && placement.embedded.heightPx === 480
+					&& placement.embedded.status === 'exact-pixels' && placement.pageIndex === 0,
+				publicationBound: committed.imageEvidence.publicationId === committed.generation.publicationId
+					&& placement.publicationId === committed.generation.publicationId,
+				railShowsPageSourceDimensionsAndPpi: evidenceText.includes('Page 1')
+					&& evidenceText.includes('Source 1') && evidenceText.includes('720 × 480 px') && evidenceText.includes('72'),
+				failedEditKeptPreviousEvidenceAndSession: afterFailure.revision === beforeFailure.revision
+					&& afterFailure.generation.publicationId === beforeFailure.publicationId
+					&& afterFailure.generation.pdfSha256 === beforeFailure.pdfSha256
+					&& JSON.stringify(afterFailure.imageEvidence) === JSON.stringify(beforeFailure.evidence),
+			};
+		})()`, 70_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			actualExactImage: true,
+			publicationBound: true,
+			railShowsPageSourceDimensionsAndPpi: true,
+			scssCompileDiagnostic: true,
+			scssCompileStatus: true,
+			failedEditKeptPreviousEvidenceAndSession: true,
+		});
+		await browser.client.send('Page.reload');
+		const restored = await evaluateEventually(browser.client, `(async () => {
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline) {
+				const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+				const list = document.getElementById('imageEvidenceList');
+				if (document.readyState === 'complete' && session.imageEvidence?.publicationId === session.generation?.publicationId
+					&& list?.textContent.includes('720 × 480 px')) return { publicationId: session.generation.publicationId, text: list.textContent };
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			throw new Error('Restored image evidence timed out');
+		})()`, 35_000) as { publicationId: string; text: string };
+		expect(restored.text).toContain('Exact pixels');
+		await browser.client.evaluate(`document.getElementById('measurementRailToggle').focus()`);
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+		const keyboardOpen = await browser.client.evaluate(`({ expanded: document.getElementById('measurementRailToggle').getAttribute('aria-expanded'), focused: document.activeElement?.id === 'measurementRailToggle' })`);
+		expect(keyboardOpen).toEqual({ expanded: 'true', focused: true });
+		await evaluateEventually(browser.client, `document.getElementById('imageEvidenceList').clientWidth > 100`);
+		for (const width of [1440, 1280, 390]) {
+			await browser.client.send('Emulation.setDeviceMetricsOverride', { width, height: width < 500 ? 844 : 900, deviceScaleFactor: 1, mobile: false });
+			await evaluateEventually(browser.client, `document.getElementById('imageEvidenceList').clientWidth > 100`);
+			for (const theme of ['brand', 'light', 'dark']) {
+				await browser.client.evaluate(`(() => { const select = document.getElementById('theme'); select.value = ${JSON.stringify(theme)}; select.dispatchEvent(new Event('change', { bubbles: true })); })()`);
+				const layout = await browser.client.evaluate(`(() => {
+					const rail = document.getElementById('measurementRail');
+					const list = document.getElementById('imageEvidenceList');
+					const section = list.closest('.image-evidence');
+					const rect = section.getBoundingClientRect();
+					return { width: innerWidth, theme: document.documentElement.dataset.theme,
+						noHorizontalOverflow: document.documentElement.scrollWidth <= innerWidth + 1 && list.scrollWidth <= list.clientWidth + 1,
+						insideRail: rect.left >= rail.getBoundingClientRect().left - 1 && rect.right <= rail.getBoundingClientRect().right + 1,
+						textVisible: list.textContent.includes('Exact pixels') };
+				})()`);
+				expect(layout).toEqual({ width, theme, noHorizontalOverflow: true, insideRail: true, textVisible: true });
+			}
+		}
+		await browser.client.send('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-reduced-motion', value: 'reduce' }] });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13, text: '\r', unmodifiedText: '\r' });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: 'Enter', code: 'Enter', windowsVirtualKeyCode: 13, nativeVirtualKeyCode: 13 });
+		const reducedMotion = await browser.client.evaluate(`({ expanded: document.getElementById('measurementRailToggle').getAttribute('aria-expanded'), state: document.querySelector('.result-body').dataset.measurementRail })`);
+		expect(reducedMotion).toEqual({ expanded: 'false', state: 'collapsed' });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 180_000);
 
 test('format feedback stays separate from generation status and clears when source changes', async () => {
 	const server = await createPreviewServer({ port: 0 });

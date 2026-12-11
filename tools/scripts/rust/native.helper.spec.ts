@@ -9,6 +9,12 @@ function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
 }
 
 describe('native image evidence frames', () => {
+	test('preserves a worker compile error frame when image evidence was requested', () => {
+		const error = frame({ ok: false, code: 'COMPILE_FAILED', operation: 'styles', message: 'Undefined variable.' }, Buffer.alloc(0));
+		expect(() => decodeNativeImageEvidenceResult(error)).toThrow(NativeError);
+		expect(() => decodeNativeImageEvidenceResult(error)).toThrow('[COMPILE_FAILED] styles: Undefined variable.');
+	});
+
 	test('decodes an unchanged PDF frame and typed source metadata frame', () => {
 		const pdf = Buffer.from('%PDF-test');
 		const metadata = Buffer.from(JSON.stringify({

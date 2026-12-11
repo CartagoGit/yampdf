@@ -45,6 +45,11 @@ export function PdfViewerComponent() {
 					<h3 id="measurementsTitle" data-i18n="measurements">Measurements</h3>
 					<p id="measurementState" className="measurement-state" hidden />
 					<table id="measures"><tbody /></table>
+					<section className="image-evidence" aria-labelledby="imageEvidenceTitle">
+						<h4 id="imageEvidenceTitle" className="image-evidence__heading" data-i18n="imageEvidenceTitle">Image evidence</h4>
+						<p id="imageEvidenceStatus" className="image-evidence__status" role="status" aria-live="polite" />
+						<ol id="imageEvidenceList" className="image-evidence__list" />
+					</section>
 				</aside>
 			</div>
 		</>

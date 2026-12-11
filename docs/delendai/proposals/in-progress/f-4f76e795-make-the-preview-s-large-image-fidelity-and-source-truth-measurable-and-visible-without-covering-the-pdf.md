@@ -147,6 +147,11 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 at 390 by 844 and proves the expanded measurement region is a reachable independently scrollable second row with no horizontal overflow, clipped evidence or hidden viewer control."
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves the familiar icon button has translated English/Spanish title/visible state, aria-expanded, aria-controls, keyboard focus and an operable state in normal motion and prefers-reduced-motion reduce."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 in brand, light and dark themes after repeated expansion/collapse and short-desktop cycles, with every evidence value fitting and no page/canvas/control overlap."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @de5cfe9
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @de5cfe9
+- criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @de5cfe9
+- criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @de5cfe9
+- ledger: {"activeMs":265261,"agent":"gpt-6.2-sol","at":"2026-12-11T13:20:01.261Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail","wallMs":265261}
 
 ### S7 — Prove the integrated fidelity, budget and error-preservation truth
 - **Status**: pending
