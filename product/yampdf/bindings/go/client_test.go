@@ -1,0 +1,166 @@
+package yampdf
+
+import (
+	"bytes"
+	"context"
+	"encoding/binary"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"runtime"
+	"strconv"
+	"strings"
+	"testing"
+	"time"
+)
+
+func frame(header string, data []byte) []byte {
+	buffer := binary.BigEndian.AppendUint32(nil, uint32(len(header)))
+	return append(append(buffer, header...), data...)
+}
+
+func requireCode(t *testing.T, err error, code string) {
+	t.Helper()
+	var diagnostic *Diagnostic
+	if !errors.As(err, &diagnostic) || diagnostic.Code != code {
+		t.Fatalf("wanted %s, got %v", code, err)
+	}
+}
+
+func TestFrames(t *testing.T) {
+	data := []byte{0x25, 0x00, 0xff}
+	raw := frame(`{"ok":true,"kind":"pdf","payloadLength":3}`, data)
+	got, err := decodeFrame(raw, "merge", "pdf")
+	if err != nil || !bytes.Equal(data, got) {
+		t.Fatalf("payload mismatch: %v, %v", got, err)
+	}
+	for _, broken := range [][]byte{
+		raw[:3], raw[:len(raw)-1], append(raw, 0), frame(`{"ok":true,"kind":"pdf"}`, nil),
+		frame(`{"ok":true,"kind":"pdf","payloadLength":1.5}`, data),
+		frame(`{"ok":true,"kind":"json","payloadLength":3}`, data),
+	} {
+		_, err := decodeFrame(broken, "merge", "pdf")
+		requireCode(t, err, "IO_ERROR")
+	}
+	_, err = decodeFrame(frame(`{"ok":false,"code":"PDF_INVALID","operation":"merge","message":"bad source"}`, nil), "merge", "pdf")
+	requireCode(t, err, "PDF_INVALID")
+}
+
+func TestOutputLimitCannotBeBypassedByIOCopy(t *testing.T) {
+	output := &boundedOutput{limit: 3}
+	if _, err := io.Copy(output, bytes.NewReader([]byte("1234"))); err == nil {
+		t.Fatal("oversized output was not refused")
+	}
+}
+
+func TestMergeBytePreflight(t *testing.T) {
+	var client Client
+	for _, inputs := range [][][]byte{nil, {nil}, make([][]byte, maxInputs+1), {make([]byte, maxPdfBytes+1)}} {
+		_, err := client.MergeBytes(context.Background(), inputs)
+		requireCode(t, err, "INVALID_INPUT")
+	}
+}
+
+func TestTimeoutUsesStableCode(t *testing.T) {
+	if runtime.GOOS != "linux" {
+		t.Skip("native Linux execution test")
+	}
+	dir := t.TempDir()
+	file := filepath.Join(dir, "worker")
+	pidFile := filepath.Join(dir, "pid")
+	t.Setenv("YAMPDF_GO_SMOKE_CHILD_PID", pidFile)
+	if err := os.WriteFile(file, []byte("#!/bin/sh\nsleep 30 &\nprintf '%s' \"$!\" > \"$YAMPDF_GO_SMOKE_CHILD_PID\"\nwait\n"), 0700); err != nil {
+		t.Fatal(err)
+	}
+	client, err := New(Config{WorkerPath: file, Timeout: 200 * time.Millisecond})
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = client.Merge(context.Background(), []string{"unused.pdf"})
+	requireCode(t, err, "RENDER_TIMEOUT")
+	marker, err := os.ReadFile(pidFile)
+	if err != nil {
+		t.Fatalf("worker never started its child: %v", err)
+	}
+	pid, err := strconv.Atoi(strings.TrimSpace(string(marker)))
+	if err != nil || pid < 2 {
+		t.Fatalf("invalid child marker: %s", marker)
+	}
+	state, err := os.ReadFile(fmt.Sprintf("/proc/%d/status", pid))
+	if err == nil && !bytes.Contains(state, []byte("	Z (zombie)")) {
+		t.Fatalf("worker child %d still running after cancellation", pid)
+	}
+}
+
+func fixture(width int) []byte {
+	var pdf bytes.Buffer
+	pdf.WriteString("%PDF-1.7\n")
+	objects := []string{
+		"<< /Type /Catalog /Pages 2 0 R >>",
+		"<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+		fmt.Sprintf("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %d 200] /Resources <<>> >>", width),
+	}
+	var offsets []int
+	for n, object := range objects {
+		offsets = append(offsets, pdf.Len())
+		fmt.Fprintf(&pdf, "%d 0 obj\n%s\nendobj\n", n+1, object)
+	}
+	xref := pdf.Len()
+	pdf.WriteString("xref\n0 4\n0000000000 65535 f \n")
+	for _, offset := range offsets {
+		fmt.Fprintf(&pdf, "%010d 00000 n \n", offset)
+	}
+	fmt.Fprintf(&pdf, "trailer\n<< /Size 4 /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", xref)
+	return pdf.Bytes()
+}
+
+func TestActualWorkerByteAndPathParity(t *testing.T) {
+	worker := os.Getenv("YAMPDF_GO_TEST_WORKER")
+	if worker == "" {
+		t.Skip("explicit native worker path required")
+	}
+	client, err := New(Config{WorkerPath: worker})
+	if err != nil {
+		t.Fatal(err)
+	}
+	dir := t.TempDir()
+	input := [][]byte{fixture(174), fixture(250)}
+	paths := []string{filepath.Join(dir, "first.pdf"), filepath.Join(dir, "second.pdf")}
+	for i, path := range paths {
+		if err := os.WriteFile(path, input[i], 0600); err != nil {
+			t.Fatal(err)
+		}
+	}
+	ctx := t.Context()
+	fromPath, err := client.Merge(ctx, paths)
+	if err != nil {
+		t.Fatal(err)
+	}
+	fromBytes, err := client.MergeBytes(ctx, input)
+	if err != nil || !bytes.Equal(fromPath, fromBytes) {
+		t.Fatalf("byte/path parity failure: %v", err)
+	}
+	output := filepath.Join(dir, "merged.pdf")
+	if _, err := client.Save(ctx, fromBytes, output, false); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := client.Save(ctx, fromBytes, output, false); err == nil {
+		t.Fatal("save replaced the previous output")
+	}
+	info, err := client.Inspect(ctx, output)
+	if err != nil {
+		t.Fatal(err)
+	}
+	var report struct {
+		Pages int `json:"pages"`
+		Boxes []struct {
+			Width float64 `json:"w"`
+		} `json:"boxesMm"`
+	}
+	if err := json.Unmarshal(info, &report); err != nil || report.Pages != 2 || len(report.Boxes) != 2 || report.Boxes[0].Width >= report.Boxes[1].Width {
+		t.Fatalf("ordered page metadata mismatch: %s, %v", info, err)
+	}
+}

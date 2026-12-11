@@ -54,12 +54,14 @@ function matchesImageSignature(bytes: Uint8Array, mimeType: MediaImageType): boo
 	return bytes.length >= 6 && ['GIF87a', 'GIF89a'].includes(String.fromCharCode(...bytes.subarray(0, 6)));
 }
 
-function toBase64(bytes: Uint8Array): string {
-	let binary = '';
-	for (let offset = 0; offset < bytes.length; offset += 0x8000) {
-		binary += String.fromCharCode(...bytes.subarray(offset, offset + 0x8000));
+export function toBase64(bytes: Uint8Array): string {
+	// A multiple of three needs no intermediate base64 padding.
+	const chunkSize = 3 * 8192;
+	let encoded = '';
+	for (let offset = 0; offset < bytes.length; offset += chunkSize) {
+		encoded += btoa(String.fromCharCode(...bytes.subarray(offset, offset + chunkSize)));
 	}
-	return btoa(binary);
+	return encoded;
 }
 
 function fromBase64(value: string): Uint8Array {
