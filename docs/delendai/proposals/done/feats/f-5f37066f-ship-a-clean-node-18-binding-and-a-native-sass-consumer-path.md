@@ -2,7 +2,7 @@
 id: f-5f37066f
 title: "Ship a clean Node 18 binding and a native Sass consumer path"
 kind: feat
-status: review
+status: done
 type: proposal
 track: packaging
 date: 2026-12-09
@@ -90,7 +90,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 - shipped-in: `4646eff06f10`
 
 ### S4 — Package the native artifacts and update release and license truth
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2, S3]
 - **Files**: `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `releases/components.json`, `docs/packaging.md`, `bindings/ts/README.md`, `bindings/README.md`, `.github/workflows/pr.yml`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `new:.github/.node-version`
 - **Gate**: e2e
