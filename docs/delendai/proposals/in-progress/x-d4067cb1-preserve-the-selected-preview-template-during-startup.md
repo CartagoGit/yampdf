@@ -2,7 +2,7 @@
 id: x-d4067cb1
 title: "Preserve the selected Preview template during startup"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
