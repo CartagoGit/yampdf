@@ -1,0 +1,43 @@
+---
+id: x-9d353f93
+title: "Cancel superseded native Preview draft renders and reap their browsers"
+kind: fix
+status: ready
+type: proposal
+track: preview
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T20:41:10.386Z
+---
+
+# x-9d353f93 — Cancel superseded native Preview draft renders and reap their browsers
+
+## goal
+
+Release an aborted active draft only after the native worker and its owned browser resources are gone, then admit the next draft with a clean slot.
+
+## why
+
+The current DraftRenderService rejects an active request when the browser cancels it, but its synchronous worker-thread native call keeps running and holds the only rendering slot. Killing only a subprocess PID could strand a Chromium descendant or its profile. The existing Y06 async worker framing and guarded publication give a basis for proving the owned lifetime independently.
+
+## non-goals
+
+- Keep final render staging, image evidence and committed PDF state independent from draft cancellation. Keep unverified platform process-tree behavior separate from the verified Linux proof.
+
+## slices
+
+- global_gate: none
+
+### S1 — Use an owned render worker with a private temporary directory and a serialized slot
+- **Status**: pending
+- **Files**: `apps/preview/src/server/draft-render.service.ts`, `apps/preview/src/server/draft-render.worker.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/performance.spec.ts`, `product/yampdf/bindings/ts/src/client.service.ts`
+- **Gate**: e2e
+- **Decisions**: Reuse the typed asynchronous worker framing from x-4fd388ab. Give active draft render and inspect work the same private temporary root, own the actual browser and worker lifetime, and keep the bounded queue until the owned process closes and cleanup completes. Verify real Linux ownership and register additional platform proof separately. Preserve the exact committed PDF bytes when a draft is aborted.
+- acceptance:
+  - "`bun test apps/preview/tests/performance.spec.ts --bail -t 'cancelling an active draft|draft queue rejects|report draft leaves'` proves an observed live browser is cancelled with no lingering request profile, replacement PDF geometry is correct, and the previous committed PDF is unchanged."
+  - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --bail`, `bun run typecheck` and `bun run validate` preserve other worker ownership behavior."
+
+## acceptance
+
+- `bun test apps/preview/tests/performance.spec.ts --bail -t 'cancelling an active draft|draft queue rejects|report draft leaves'` proves an observed live browser is cancelled with no lingering request profile, replacement PDF geometry is correct, and the previous committed PDF is unchanged.
+- `bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --bail`, `bun run typecheck` and `bun run validate` preserve other worker ownership behavior.
