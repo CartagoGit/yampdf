@@ -21,7 +21,9 @@
           "title": { "type": "string", "minLength": 1 },
           "entrypoint": { "type": "string", "minLength": 1 },
           "fileExtension": { "type": "string", "pattern": "^[a-z0-9]+$" },
-          "transport": { "enum": ["server", "local-http", "c-abi"] },
+          "transport": { "enum": ["server", "local-http", "c-abi", "local-worker"] },
+          "purpose": { "enum": ["projection", "code-example"] },
+          "packageRef": { "type": "string", "minLength": 1 },
           "setup": { "type": "array", "items": { "type": "string" } }
         },
         "additionalProperties": false
