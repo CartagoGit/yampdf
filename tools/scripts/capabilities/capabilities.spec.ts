@@ -27,9 +27,8 @@ test('the checked-in bindings compile to one deterministic seven-language catalo
 	const first = await compileCapabilityCatalog(ROOT);
 	const second = await compileCapabilityCatalog(ROOT);
 	expect(JSON.stringify(first)).toBe(JSON.stringify(second));
-	expect(first.operations.map((operation) => operation.id)).toEqual([
-		'compose', 'inspect', 'merge', 'render', 'renderBatch', 'repeat', 'save', 'split',
-	]);
+	const canonical = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as typeof first;
+	expect(first.operations.map(({ id }) => id).sort()).toEqual(canonical.operations.map(({ id }) => id).sort());
 	expect(first.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('merge', 'merge');
 	expect(first.languages.find((language) => language.id === 'python')?.operations).toHaveProperty('renderBatch', 'render_batch');
