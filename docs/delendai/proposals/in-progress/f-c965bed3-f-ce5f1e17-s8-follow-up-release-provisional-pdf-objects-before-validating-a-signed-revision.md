@@ -2,7 +2,7 @@
 id: f-c965bed3
 title: "f-ce5f1e17 S8 follow-up: Release provisional PDF objects before validating a signed revision"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-11
