@@ -2,7 +2,7 @@
 id: x-cf835641
 title: "Pass the release dry-run version through a quoted environment variable"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
