@@ -38,6 +38,8 @@ Hosted v0.8.0 certification at 2927fba rejected two legacy static assertions. Op
   - "`bun test apps/preview/tests/reader.spec.ts apps/preview/tests/preview.spec.ts --bail` proves both updated contracts and all existing reader/static scenarios."
   - "`bun test apps/preview/tests/design.spec.ts --bail --timeout 120000` proves the loaded page readiness and control behavior at all three viewports."
   - "`bun run test:preview` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @c29ad4e
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @c29ad4e
 
 ## acceptance
 
