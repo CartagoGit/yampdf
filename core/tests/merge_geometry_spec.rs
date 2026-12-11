@@ -217,7 +217,7 @@ fn borrowed_and_owned_merge_keep_the_same_inherited_geometry_and_resources() {
     assert!(page.get(b"CropBox").is_ok());
     assert!(matches!(
         page.get(b"UserUnit"),
-        Ok(Object::Real(value)) if (f64::from(*value) - 2.0).abs() < 0.001
+        Ok(Object::Real(value)) if (*value - 2.0).abs() < 0.001
     ));
     let resources = page
         .get(b"Resources")

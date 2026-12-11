@@ -55,7 +55,7 @@ fn page_with_geometry(rotate: Option<i32>, crop: Option<[i64; 4]>, user_unit: Op
         );
     }
     if let Some(u) = user_unit {
-        page.set("UserUnit", Object::Real(u as f32));
+        page.set("UserUnit", Object::Real(u));
     }
     doc.objects.insert(page_id, Object::Dictionary(page));
 
@@ -133,7 +133,7 @@ fn xobject_bbox(pdf: &[u8]) -> [f64; 4] {
             .expect("the Form XObject must carry a BBox");
         let nums: Vec<f64> = arr
             .iter()
-            .filter_map(|v| v.as_float().ok().map(|f| f as f64).or_else(|| v.as_i64().ok().map(|i| i as f64)))
+            .filter_map(|v| v.as_float_f64().ok())
             .collect();
         assert_eq!(nums.len(), 4, "the BBox must have four numbers");
         return [nums[0], nums[1], nums[2], nums[3]];
