@@ -62,14 +62,13 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 
 ### S3 — Make template archive identity, overwrite and aliases exact
 - **Status**: pending
-- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/editor.spec.ts`
+- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-gallery.registry.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
 - acceptance:
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 for unchanged import skip, changed same-identity update with overwrite, and conflict/skip without overwrite."
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and reserved or inherited aliases such as constructor and __proto__ return null through own-property or Map lookup."
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and unknown future formats/versions are rejected while explicitly supported legacy versions migrate."
-  - "`bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and canonical resources retain ownership evidence without requiring every unused fixture asset to be referenced."
+  - "The editor suite verifies changed same-identity import requires explicit overwrite and preserves the target record ID, while unchanged and bilingual name conflicts leave storage byte-identical."
+  - "The editor suite accepts unversioned legacy records and explicit v2/v3 archives, rejects unsupported format and version, and keeps all 18 built-in portable archives."
+  - "The SDK/media suite verifies canonical versioned aliases, reserved names and media reference ownership."
 
 ## acceptance
 
@@ -80,10 +79,9 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and mutating the same Uint8Array or source object after hashing cannot reuse a stale PDF/source fingerprint.
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and identical immutable publication snapshots still reuse the supplied fingerprint without a second digest.
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and canonical source serialization is locale-independent and rejects unsupported values rather than silently changing JSON meaning.
-- `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 for unchanged import skip, changed same-identity update with overwrite, and conflict/skip without overwrite.
-- `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and reserved or inherited aliases such as constructor and __proto__ return null through own-property or Map lookup.
-- `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and unknown future formats/versions are rejected while explicitly supported legacy versions migrate.
-- `bun test apps/preview/tests/editor.spec.ts --bail` exits 0 and canonical resources retain ownership evidence without requiring every unused fixture asset to be referenced.
+- The editor suite verifies changed same-identity import requires explicit overwrite and preserves the target record ID, while unchanged and bilingual name conflicts leave storage byte-identical.
+- The editor suite accepts unversioned legacy records and explicit v2/v3 archives, rejects unsupported format and version, and keeps all 18 built-in portable archives.
+- The SDK/media suite verifies canonical versioned aliases, reserved names and media reference ownership.
 
 ## Ledger
 
