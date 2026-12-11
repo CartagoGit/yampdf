@@ -4,6 +4,34 @@
 //! before any engine launch.
 
 use serde_json::Value;
+use std::sync::OnceLock;
+
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct InlinePdfLimits {
+    pub decoded_pdf_bytes: usize,
+    pub aggregate_decoded_bytes: usize,
+    pub request_bytes: usize,
+    pub pages: usize,
+    pub object_ids: usize,
+    pub estimated_graph_bytes: usize,
+}
+
+pub(crate) fn inline_pdf_limits() -> (&'static InlinePdfLimits, usize) {
+    static LIMITS: OnceLock<(InlinePdfLimits, usize)> = OnceLock::new();
+    let (limits, max_inputs) = LIMITS.get_or_init(|| {
+        let schema: Value = serde_json::from_str(include_str!("../../contract/job.schema.json"))
+            .expect("embedded job schema is valid JSON");
+        let limits = serde_json::from_value(schema["x-yampdf-inline-pdf-limits"].clone())
+            .expect("embedded job schema specifies inline PDF limits");
+        let max_inputs = schema["properties"]["inputsBase64"]["maxItems"]
+            .as_u64()
+            .and_then(|value| usize::try_from(value).ok())
+            .expect("embedded job schema specifies the maximum number of inline PDFs");
+        (limits, max_inputs)
+    });
+    (limits, *max_inputs)
+}
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
 

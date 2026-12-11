@@ -48,7 +48,7 @@
       "description": "Concatenate existing PDF paths or supported binary inputs while preserving page order and geometry.",
       "resultKind": "pdf",
       "bindingExport": "merge",
-      "requiredFields": ["contractVersion", "operation", "inputs"],
+      "requiredFields": ["contractVersion", "operation", "inputs|inputsBase64"],
       "optionalFields": [],
       "examples": [{ "id": "merge-documents", "title": "Combine ordered PDFs" }]
     },
@@ -72,7 +72,7 @@
       "description": "Return page count, physical boxes and encryption state without rendering or launching the engine.",
       "resultKind": "json",
       "bindingExport": "inspect",
-      "requiredFields": ["contractVersion", "operation", "inputs"],
+      "requiredFields": ["contractVersion", "operation", "inputs|bytesBase64"],
       "optionalFields": [],
       "examples": [{ "id": "inspect-pages", "title": "Read page geometry" }]
     },

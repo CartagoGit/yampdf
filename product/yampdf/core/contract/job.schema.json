@@ -2,7 +2,15 @@
 	"$schema": "http://json-schema.org/draft-07/schema#",
 	"$id": "https://yampdf.dev/schemas/job/v0.json",
 	"title": "YamPdf render job (provisional neutral contract v0)",
-	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Binary resources are referenced, never base64-inlined for large files.",
+	"description": "Versioned neutral job contract (v0, pre-alpha): fields may change before v1; the version field gates compatibility. Merge and inspect support bounded inline PDF bytes using standard padded base64.",
+	"x-yampdf-inline-pdf-limits": {
+		"decodedPdfBytes": 33554432,
+		"aggregateDecodedBytes": 134217728,
+		"requestBytes": 201326592,
+		"pages": 100000,
+		"objectIds": 1000000,
+		"estimatedGraphBytes": 268435456
+	},
 	"type": "object",
 	"required": ["contractVersion", "operation"],
 	"properties": {
@@ -76,7 +84,9 @@
 				"data": { "type": "array" }
 			}
 		},
-		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/compose: explicit PDF paths." },
+		"inputs": { "type": "array", "items": { "type": "string" }, "description": "merge/split/inspect/compose: explicit PDF paths." },
+		"inputsBase64": { "type": "array", "minItems": 1, "maxItems": 64, "items": { "$ref": "#/definitions/inlinePdf" }, "description": "merge: PDF bytes in source order." },
+		"bytesBase64": { "$ref": "#/definitions/inlinePdf", "description": "inspect: a single PDF supplied as bytes." },
 		"sheet": {
 			"description": "compose: physical sheet size (named format or [width, height] with units); no implicit scaling.",
 			"oneOf": [
@@ -88,6 +98,9 @@
 		"ranges": { "type": "array", "items": { "type": "string" }, "description": "split: 1-based public ranges, e.g. '1-3'." },
 		"enginePolicy": { "enum": ["pinned", "offline"], "default": "pinned", "description": "S1: pinned verified engine only; auto/latest-compatible arrive with the S7 updater." },
 		"recycleEvery": { "type": "integer", "minimum": 1, "default": 250, "description": "Planner recycles the engine session every N renders to bound RSS (measured trade-off in S1-RESULTS)." }
+	},
+	"definitions": {
+		"inlinePdf": { "type": "string", "minLength": 4, "contentEncoding": "base64" }
 	},
 	"allOf": [
 		{
@@ -108,8 +121,28 @@
 			"then": { "required": ["repeat"] }
 		},
 		{
-			"if": { "properties": { "operation": { "enum": ["merge", "split", "compose"] } } },
+			"if": { "properties": { "operation": { "enum": ["split", "compose"] } } },
 			"then": { "required": ["inputs"] }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "merge" } } },
+			"then": {
+				"oneOf": [
+					{ "required": ["inputs"], "properties": { "inputs": { "minItems": 1 } }, "not": { "required": ["inputsBase64"] } },
+					{ "required": ["inputsBase64"], "not": { "required": ["inputs"] } }
+				]
+			},
+			"else": { "not": { "required": ["inputsBase64"] } }
+		},
+		{
+			"if": { "properties": { "operation": { "const": "inspect" } } },
+			"then": {
+				"oneOf": [
+					{ "required": ["inputs"], "properties": { "inputs": { "minItems": 1, "maxItems": 1 } }, "not": { "required": ["bytesBase64"] } },
+					{ "required": ["bytesBase64"], "not": { "required": ["inputs"] } }
+				]
+			},
+			"else": { "not": { "required": ["bytesBase64"] } }
 		},
 		{
 			"if": { "properties": { "operation": { "const": "compose" } } },
