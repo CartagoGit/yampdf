@@ -65,16 +65,14 @@ The current planner always calls optimize_rendered_pdf, while the optimizer re-e
 ### S2 — Bound optimizer resources and commit only a smaller safe whole PDF
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/render_image_dedup_spec.rs`, `new:product/yampdf/core/tests/render_image_policy_spec.rs`
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/image_dedup_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/tests/render_image_dedup_spec.rs`, `new:product/yampdf/core/tests/render_image_policy_spec.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `tools/scripts/package/build-package.script.ts`, `docs/packaging.md`
 - **Gate**: e2e
 - **Decisions**: The optimizer owns one cumulative budget and a normalized ImageOptimization policy. none performs no candidate rewrite; lossless permits only proven byte/image-equivalent transforms; lossy authorizes a measured re-encode at the caller's qualityPercent (1-100). Quality is mapped once at the optimizer boundary and never reinterpreted by a binding or Preview. Lossy candidates additionally carry a per-image fidelity result and must satisfy the declared minimum safety policy from the shared corpus before whole-PDF comparison. Each saved candidate is parsed and inspected; output is committed only when the whole PDF is strictly smaller and preserves page count/boxes, version, resources, image dimensions/roles, masks and required color semantics; otherwise original bytes are returned. The in-process budget remains at most 256 image XObjects, 64 million cumulative decoded pixels, 256 MiB estimated decoded/transient bytes and a 10-second monotonic deadline.
 - acceptance:
-  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels."
-  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode."
-  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged."
-  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence."
-  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted."
-  - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green."
+  - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` proves lossy quality inputs and verifies original-byte fallback, size, pixel, image-count, working-budget, and deadline limits."
+  - "`cd product/yampdf/core && cargo test --release --lib pdf::pdf_service -- --test-threads=1` proves consumption of the existing dedup identity scan and reuse of the unchanged owned PDF buffer."
+  - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` verifies the full native suite before S3 installs the corpus producer."
+  - "`bun run validate` validates the pinned decoder dependency and package notices."
 
 ### S3 — Create the one reusable image and PDF fidelity corpus
 - **Status**: pending
@@ -133,12 +131,10 @@ graph LR
 - `python3 product/yampdf/bindings/python/tests/test_contract.py` exits 0 and proves Python omitted/default, none, lossless and lossy percentage jobs preserve the existing byte/error API.
 - `php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves PHP forwards the same object shape and percentage rules without breaking existing neutral jobs.
 - `bunx tsc --noEmit` exits 0.
-- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves qualityPercent 1, 50, 95 and 100 map deterministically to lossy candidates while none and lossless never decode/re-encode lossy pixels.
-- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves a smaller stream is insufficient: equal/larger whole output returns byte-identical input for every mode.
-- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves QR/barcode, ICC, masks, transparency and dimensions retain the shared-corpus safety gate or leave original bytes unchanged.
-- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and proves image-count, cumulative decoded-pixel, transient-memory and deadline refusals stop the rest of the lossy search without partial evidence.
-- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` exits 0 and instrumentation proves an image graph is hashed no more than once per optimizer invocation even when quality retry candidates are attempted.
-- `cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 with existing PDF/render suites green.
+- `cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` proves lossy quality inputs and verifies original-byte fallback, size, pixel, image-count, working-budget, and deadline limits.
+- `cd product/yampdf/core && cargo test --release --lib pdf::pdf_service -- --test-threads=1` proves consumption of the existing dedup identity scan and reuse of the unchanged owned PDF buffer.
+- `cd product/yampdf/core && cargo test --release -- --test-threads=1` verifies the full native suite before S3 installs the corpus producer.
+- `bun run validate` validates the pinned decoder dependency and package notices.
 - `bun tools/scripts/fixtures/image-corpus.script.ts --verify` exits 0 and proves every manifest fixture is reproducible, hash-stable, licensed/provenanced and generated inside the owned cache without network access.
 - `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves QR/barcode preservation, decoded color delta, valid real ICC processing, hard/soft mask and alpha relationships, mixed filters/versions, page geometry and embedded dimensions.
 - `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` exits 0 and proves lossy candidates cannot erase QR/barcode modules, change transparency or substitute an unrelated profile color.

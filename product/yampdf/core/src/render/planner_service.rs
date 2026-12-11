@@ -10,7 +10,7 @@ use serde_json::Value;
 use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{interleave, merge, optimize_rendered_pdf};
+use crate::pdf::pdf_service::{interleave, merge, optimize_owned_rendered_pdf};
 use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
@@ -57,17 +57,21 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
         .unwrap_or(DEFAULT_RECYCLE);
     match job {
         Job::Render(doc) => {
+            let policy = doc.image_optimization.clone();
             let parts = run_documents(&[doc], recycle, opts)?;
-            optimize_rendered_pdf(&parts.into_iter().next().unwrap(), "render")
+            optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &policy, "render")
         }
         Job::Batch(docs) => {
             let parts = run_documents(&docs, recycle, opts)?;
+            let parts = parts.into_iter().zip(&docs).map(|(bytes, doc)| {
+                optimize_owned_rendered_pdf(bytes, &doc.image_optimization, "renderBatch")
+            }).collect::<Result<Vec<_>, _>>()?;
             let rendered = if input.get("repeatOrder").and_then(|value| value.as_str()) == Some("interleaved") {
                 interleave(&parts, "renderBatch")?
             } else {
                 concat(parts)?
             };
-            optimize_rendered_pdf(&rendered, "renderBatch")
+            Ok(rendered)
         }
         Job::Compose(cj) => {
             let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
@@ -83,6 +87,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
             Ok(res.pdf)
         }
         Job::RepeatCount { source, count } => {
+            let source_policy = source.image_optimization.clone();
             // identical source: render ONCE, duplicate via the PDF backend —
             // no per-item engine work (roadmap: repeat idéntico sin browser).
             //
@@ -107,7 +112,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
                 ));
             }
             let parts = run_documents(&[source], recycle, opts)?;
-            let single = parts.into_iter().next().unwrap();
+            let single = optimize_owned_rendered_pdf(parts.into_iter().next().unwrap(), &source_policy, "repeat")?;
             let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
             let total = pages.saturating_mul(count);
             if total > MAX_REPEAT_PAGES {
@@ -120,7 +125,7 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
                 ));
             }
             let repeated = crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")?;
-            optimize_rendered_pdf(&repeated, "repeat")
+            Ok(repeated)
         }
     }
 }
