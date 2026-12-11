@@ -2,7 +2,7 @@
 id: f-1b9464e8
 title: "Collate selected PDF ranges with the shared page order"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: core
 date: 2026-12-11
@@ -39,6 +39,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`bun run test:planner` exercises the shared mapping for real image evidence and unchanged rendered PDF geometry."
   - "`qpdf --check` validates the collated output against independent page geometry and rotation inspection."
 - ledger: {"activeMs":97866,"agent":"gpt-6.2-sol","at":"2026-12-11T23:27:29.866Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S1/shared-round-robin-pdf-page-order","wallMs":97866}
+- shipped-in: `349eb15720a4`
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
 - **Status**: pending
@@ -50,6 +51,8 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`bun test libs/capabilities/sdk-operation-examples.service.spec.ts apps/preview/tests/capabilities.spec.ts --bail` proves the localized copy controls expose executable snippets for the same scan order."
   - "`bun run typecheck` and `bun run validate` pass and the same packed TS declarations compile with the canonical floor and latest versions from the support matrix."
 - criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
+- ledger: {"activeMs":621388,"agent":"gpt-6.2-sol","at":"2026-12-11T23:40:33.388Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S2/expose-pdf-collation-in-sdks-and-preview","wallMs":621388}
+- shipped-in: `9858408c2eba`
 
 ## acceptance
 
