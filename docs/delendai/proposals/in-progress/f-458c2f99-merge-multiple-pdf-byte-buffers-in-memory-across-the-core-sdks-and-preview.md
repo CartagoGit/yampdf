@@ -130,8 +130,8 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/merge-session.spec.ts`
+- **DependsOn**: [S3, S1, S2]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/merge-session.spec.ts`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `new:apps/preview/src/server/pdf-merge.service.ts`, `new:apps/preview/src/server/request-json.service.ts`, `new:apps/preview/tests/synthetic-pdf.helper.ts`
 - **Gate**: e2e
 - **Decisions**: POST /api/merge accepts bounded ordered base64 PDF buffers from the preview client, decodes only through the TypeScript mergeBytes path and inspects the result through the worker's bounded bytesBase64 inspect path. It never writes a PDF temporary. Successful merge atomically replaces the delivered session PDF, inspect data and exact generation metadata with sourceKind merge and no neutral editor job; the editor draft and any previously published document source snapshot are untouched. A failure returns the stable diagnostic and leaves the previous PDF/session byte-identical. Origin/Host guarding and the same request ceilings apply before merge work starts.
 - acceptance:
