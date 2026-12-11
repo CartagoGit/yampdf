@@ -60,6 +60,9 @@ x-1bf38186 S2-S4 are the conceptual and operational prerequisites: this proposal
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and the shared mount policy accepts only canonical explicitly allowed runtime/worker/engine/source/data roles, keeps required inputs read-only and the single owned scratch area writable."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` exits 0 and a missing/decreasing deadline, unresolved path, symlink escape, repository-root/ancestor mount or incomplete exact mount set returns a stable fail-closed diagnostic before any spawn."
   - "`bun run validate` exits 0 and `bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
+- criterion-evidence: 3 fail apps/preview/tests/projection-boundary.spec.ts @28fc115
 
 ### S2 — Enforce exact projection mounts and the end-to-end deadline at runtime
 - **Status**: pending
