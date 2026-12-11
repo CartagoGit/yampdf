@@ -17,7 +17,10 @@ const DOCKER = '/usr/bin/docker';
 
 function run(command: string, args: string[], cwd: string): string {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 120_000 });
-	if (result.status !== 0) throw new Error(`${command} failed: ${result.error ?? result.stderr.trim()}`);
+	if (result.status !== 0) {
+		const diagnostics = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
+		throw new Error(`${command} failed: ${result.error ?? diagnostics}`);
+	}
 	return result.stdout.trim();
 }
 
@@ -76,8 +79,7 @@ try {
 			const consumer = join(temp, `example-${language.id}`);
 			mkdirSync(consumer);
 			writeFileSync(join(consumer, 'package.json'), '{"type":"module"}\n');
-			const runnableEntrypoint = language.id === 'ts' ? 'index.mjs' : source.path;
-			writeFileSync(join(consumer, runnableEntrypoint), source.content);
+			writeFileSync(join(consumer, source.path), source.content);
 			let command: string[];
 			let sdkEnv: Record<string, string> = environment;
 			switch (language.id) {
@@ -85,7 +87,13 @@ try {
 				case 'ts':
 					mkdirSync(join(consumer, 'node_modules'));
 					symlinkSync(join(packageRoot, 'bindings/ts'), join(consumer, 'node_modules/yampdf'), 'dir');
-					command = ['/opt/yampdf-node', runnableEntrypoint];
+					if (language.id === 'ts') {
+						run('bun', [join(ROOT, 'node_modules/typescript/bin/tsc'), '--strict', '--noEmitOnError',
+							'--skipLibCheck', '--module', 'Node18', '--typeRoots', join(ROOT, 'node_modules/@types'),
+							'--types', 'bun', source.path,
+						], consumer);
+					}
+					command = ['/opt/yampdf-node', source.path.replace(/\.ts$/, '.js')];
 					break;
 				case 'python':
 					sdkEnv = { ...environment, PYTHONPATH: join(packageRoot, 'bindings/python/src') };
