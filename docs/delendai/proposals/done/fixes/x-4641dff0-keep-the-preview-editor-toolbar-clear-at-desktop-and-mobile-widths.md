@@ -2,7 +2,7 @@
 id: x-4641dff0
 title: "Keep the Preview editor toolbar clear at desktop and mobile widths"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ A real 1440 pixel render with the current stylesheet shows an editor icon at x28
 - global_gate: none
 
 ### S1 — Align visual and keyboard ordering using intrinsic responsive rows
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/styles/components/_editor.scss`, `apps/preview/src/client/styles/components/_workspace.scss`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use intrinsic rows with BEM elements. Keep heading, controls, and tabs in DOM and visual order. Allow the controls to wrap below the mobile threshold without affecting the viewer workbench alignment.
