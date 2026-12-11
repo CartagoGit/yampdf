@@ -181,7 +181,7 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 		expect(css).toMatch(/button:hover:not\(:disabled\)[^}]*transform/);
 	});
 	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
-		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
+		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*grid-template-rows:\s*auto auto auto/s);
 		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*108px[^}]*height:\s*108px/s);
 		expect(css).toContain('--workbench-heading-row-height: 32px');
 		expect(css).toContain('--workbench-controls-row-height: 48px');
@@ -631,12 +631,13 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const resultPanelRect = document.querySelector('.result-panel').getBoundingClientRect();
 		const workbenchIsStacked = editorPanelRect.bottom <= resultPanelRect.top + 0.5;
 		const headerTitleAligned = headerTitleDelta < 1;
-		const viewerBarDelta = Math.abs(editorTabsRect.top - viewerBarRect.top);
+		const editorControlsRect = document.querySelector('.editor-header-actions').getBoundingClientRect();
+		const viewerBarDelta = Math.abs(editorControlsRect.top - viewerBarRect.top);
 		const alignedWorkbenchHeaders = headerTitleAligned && (workbenchIsStacked || viewerBarDelta <= 1);
 		const workbenchHeaderGeometry = {
 			headerTitleDelta,
 			viewerBarDelta,
-			editorTabsTop: editorTabsRect.top,
+			editorControlsTop: editorControlsRect.top,
 			viewerBarTop: viewerBarRect.top,
 			editorHeaderHeight,
 			resultHeaderHeight,
@@ -1713,6 +1714,90 @@ test('projection trust and one-run consent stay reachable across themes and view
 }, 90_000);
 
 describe('browser acceptance at 1440px and 390px', () => {
+	test('editor heading, controls, tabs, and render stay distinct at desktop/tablet/mobile widths in both languages', async () => {
+		await navigateBrowser(1440, 900);
+		await waitFor(async () => await browser!.evaluate(`(() =>
+			document.getElementById('operationType')?.options.length > 1
+			&& document.getElementById('examples')?.options.length > 1)()`) === true ? true : null, 30000);
+		const selectionExpression = `({ operation: document.getElementById('operationType').value, template: document.getElementById('examples').value })`;
+		const initialSelection = await browser!.evaluate(selectionExpression);
+		expect(initialSelection).toMatchObject({ operation: expect.any(String), template: expect.any(String) });
+		const states: Array<{ width: number; language: string; layout: { pairwiseSeparate: boolean; inToolbar: boolean } }> = [];
+		for (const [width, height] of [[1440, 900], [1280, 800], [390, 844]] as const) {
+			await browser!.send('Emulation.setDeviceMetricsOverride', {
+				width,
+				height,
+				deviceScaleFactor: 1,
+				mobile: width <= 640,
+				screenWidth: width,
+				screenHeight: height,
+			});
+			for (const [language, operationLabel, templateLabel] of [
+				['en', 'Operation', 'Template'],
+				['es', 'Operación', 'Plantilla'],
+			] as const) {
+				await browser!.evaluate(`(() => {
+					const language = document.getElementById('lang');
+					language.value = ${JSON.stringify(language)};
+					language.dispatchEvent(new Event('change', { bubbles: true }));
+				})()`);
+				const layout = await waitFor(async () => await browser!.evaluate(`(() => {
+					const bySelector = (selector) => document.querySelector(selector);
+					const operation = bySelector('.operation-workspace');
+					const template = bySelector('.template-selector-field');
+					const tabs = bySelector('.editor-tabs');
+					const operationControl = operation?.querySelector('.dd');
+					const templateControl = template?.querySelector('.dd');
+					if (!operation || !template
+						|| !tabs
+						|| !operationControl
+						|| !templateControl
+						|| operation.querySelector('.operation-workspace__label')?.textContent.trim() !== ${JSON.stringify(operationLabel)}
+						|| template.querySelector('.template-selector-label')?.textContent.trim() !== ${JSON.stringify(templateLabel)}) return null;
+					const rect = (element) => {
+						const box = element.getBoundingClientRect();
+						return { left: box.left, right: box.right, top: box.top, bottom: box.bottom, width: box.width, height: box.height };
+					};
+					const boxes = {
+						headingIcon: rect(bySelector('.panel-icon')),
+						headingTitle: rect(bySelector('#editorTitle')),
+						operationLabel: rect(operation.querySelector('.operation-workspace__label')),
+						operationControl: rect(operationControl),
+						templateLabel: rect(template.querySelector('.template-selector-label')),
+						templateControl: rect(templateControl),
+						tabs: rect(tabs),
+						render: rect(document.getElementById('render')),
+					};
+					const separated = (left, right) => left.right <= right.left + 1 || right.right <= left.left + 1
+						|| left.bottom <= right.top + 1 || right.bottom <= left.top + 1;
+					const names = Object.keys(boxes);
+					const pairwiseSeparate = names.every((name, index) => names.slice(index + 1).every((other) => separated(boxes[name], boxes[other])));
+					const toolbar = rect(bySelector('.editor-panel-head'));
+					const inToolbar = Object.values(boxes).every((box) => box.width > 0 && box.height > 0
+						&& box.left >= toolbar.left - 1 && box.right <= toolbar.right + 1
+						&& box.top >= toolbar.top - 1 && box.bottom <= toolbar.bottom + 1);
+					return { boxes, pairwiseSeparate, inToolbar };
+				})()`) as { pairwiseSeparate: boolean; inToolbar: boolean } | null, 5000);
+				expect(layout).toMatchObject({ pairwiseSeparate: true, inToolbar: true });
+				const selection = await browser!.evaluate(selectionExpression);
+				expect(selection).toEqual(initialSelection);
+				states.push({ width, language, layout: layout! });
+			}
+		}
+		const keyboard = await browser!.evaluate(`new Promise((resolve) => {
+			const htmlTab = document.getElementById('editorTabHtml');
+			htmlTab.focus();
+			const keydown = new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true });
+			document.querySelector('.editor-tabs').dispatchEvent(keydown);
+			requestAnimationFrame(() => resolve({
+				focusedTab: document.activeElement?.id,
+				selected: document.getElementById('editorTabStyles').getAttribute('aria-selected'),
+			}));
+		})`) as { focusedTab: string; selected: string };
+		expect(keyboard).toEqual({ focusedTab: 'editorTabStyles', selected: 'true' });
+		expect(states).toHaveLength(6);
+	}, 120_000);
+
 	for (const [width, height, size] of [
 		[1440, 900, ['74mm', '52mm']],
 		[1280, 640, ['60mm', '40mm']],
