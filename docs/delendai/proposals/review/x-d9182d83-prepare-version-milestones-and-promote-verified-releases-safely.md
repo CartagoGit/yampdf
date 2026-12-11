@@ -40,6 +40,7 @@ main is tagged v0.6.1 at da1a602 while the ledger still records v0.6.0. develop 
   - "`bun test tools/scripts/release/engine/tests/baseline.spec.ts tools/scripts/release/engine/tests/policy.spec.ts --bail` proves stale ledger recovery, patch/minor transitions, one shared first major on production, and no repeated version bumps."
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run` agrees with plan and changelog; `bun run validate` exits 0 after the mechanical preparation."
 - shipped-in: `c6f8e9b58004`
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/baseline.spec.ts @1cedf30
 
 ### S2 — Use a validated promotion and certified develop rehydration
 - **Status**: pending
