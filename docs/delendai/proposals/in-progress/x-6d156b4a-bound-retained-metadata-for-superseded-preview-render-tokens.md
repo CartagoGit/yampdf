@@ -36,6 +36,7 @@ The staged record count and superseded PDF disposal are already bounded, but eac
 - acceptance:
   - "`bun test apps/preview/tests/preview.spec.ts --bail` verifies that two individually allowed large metadata responses evict the oldest once the aggregate cap is exceeded, that stale commit diagnostics survive, and that the exact previous and latest PDF bytes and small metadata remain intact."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @554541f
 
 ## acceptance
 
