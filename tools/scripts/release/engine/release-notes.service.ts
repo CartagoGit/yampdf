@@ -1,0 +1,272 @@
+#!/usr/bin/env bun
+// Release Engine — deterministic, offline Git release notes. The exact
+// changelog section at the candidate revision is authoritative; Git history
+// is used only when that section does not exist.
+import { createHash } from 'node:crypto';
+import { spawnSync } from 'node:child_process';
+import { dirname, posix } from 'node:path';
+import { loadTargetRegistry, type ComponentDef } from './registry.helper.ts';
+import { componentVersionAt } from './planner.service.ts';
+import { readReleaseSectionBody } from './changelog-section.service.ts';
+import { git, readFile, resolveRevision, tagRevision, type Root } from './git.helper.ts';
+
+export interface BuildReleaseNotesOptions {
+	readonly root: Root;
+	readonly revision: string;
+	readonly repositoryUrl: string;
+	/** Explicit for historical project tags whose manifest is unavailable. */
+	readonly projectTag?: string;
+}
+
+export interface ReleaseNote {
+	readonly tag: string;
+	readonly title: string;
+	readonly version: string;
+	readonly component: string | null;
+	readonly body: string;
+}
+
+export interface BuiltReleaseNotes {
+	readonly revision: string;
+	readonly repositoryUrl: string;
+	readonly project: ReleaseNote;
+	/** Full component/version/tag matrix carried by the exact packaged ledger. */
+	readonly components: readonly ReleaseNote[];
+	/** Bodies keyed by tag for annotation and publisher consumers. */
+	readonly byTag: Readonly<Record<string, string>>;
+}
+
+interface Ledger {
+	versions?: Record<string, string>;
+	lastRelease?: { tag?: string; revision?: string; versions?: Record<string, string> };
+}
+
+function parseRepositoryUrl(value: string): string {
+	let url: URL;
+	try { url = new URL(value); }
+	catch { throw new Error('repositoryUrl must be an HTTPS GitHub repository URL'); }
+	if (url.protocol !== 'https:' || url.hostname !== 'github.com' || url.username || url.password || url.search || url.hash) {
+		throw new Error('repositoryUrl must be an HTTPS GitHub repository URL');
+	}
+	const path = url.pathname.replace(/\/+$/u, '').replace(/\.git$/u, '');
+	if (!/^\/[^/]+\/[^/]+$/u.test(path)) throw new Error('repositoryUrl must identify one GitHub owner/repository');
+	return `https://github.com${path}`;
+}
+
+function escapeExpression(value: string): string {
+	return value.replace(/[.*+?^${}()|[\]\\]/gu, '\\$&');
+}
+
+function tagUrl(repositoryUrl: string, tag: string): string {
+	return `${repositoryUrl}/releases/tag/${tag.split('/').map((part) => encodeURIComponent(part)).join('/')}`;
+}
+
+function markdownCell(value: string): string {
+	return value.replace(/[|\r\n]/gu, ' ').replace(/[<>]/gu, (char) => char === '<' ? '&lt;' : '&gt;');
+}
+
+function markdownText(value: string): string {
+	return value.replace(/[\\`*_{}\[\]<>|]/gu, '\\$&').replace(/[\r\n\t]/gu, ' ');
+}
+
+function pinnedChangelogLinks(body: string, changelogPath: string, revision: string, repositoryUrl: string): string {
+	const lines = body.split('\n');
+	let fence: string | null = null;
+	return lines.map((line) => {
+		const fenceMatch = /^\s*(`{3,}|~{3,})/u.exec(line);
+		if (fenceMatch) {
+			const marker = fenceMatch[1]![0]!;
+			if (fence === null) fence = marker;
+			else if (fence === marker) fence = null;
+			return line;
+		}
+		if (fence !== null) return line;
+		return line.replace(/(!?\[[^\]]*\]\()([^\s)]+)(\s+(?:"[^"]*"|'[^']*'))?(\))/gu,
+			(match, prefix: string, href: string, title: string | undefined, close: string) => {
+				if (/^(?:[a-z][a-z\d+.-]*:|\/\/|\/|#)/iu.test(href)) return match;
+				const split = /([?#].*)$/u.exec(href);
+				const pathPart = split ? href.slice(0, -split[1]!.length) : href;
+				if (!pathPart) return match;
+				const normalized = posix.normalize(posix.join(dirname(changelogPath), pathPart));
+				if (normalized === '..' || normalized.startsWith('../')) return match;
+				const target = normalized.split('/').map((part) => encodeURIComponent(decodeURIComponentSafe(part))).join('/');
+				return `${prefix}${repositoryUrl}/blob/${revision}/${target}${split?.[1] ?? ''}${title ?? ''}${close}`;
+			});
+	}).join('\n');
+}
+
+function decodeURIComponentSafe(value: string): string {
+	try { return decodeURIComponent(value); }
+	catch { return value; }
+}
+
+function validVersion(value: unknown, label: string): string {
+	if (typeof value !== 'string' || !/^\d+\.\d+\.\d+$/u.test(value)) throw new Error(`${label} has an invalid release version`);
+	return value;
+}
+
+function latestReachableTag(prefix: string, revision: string, root: Root, omitRevision = revision): { tag: string; revision: string } | null {
+	const prefixPattern = new RegExp(`^${escapeExpression(prefix)}\\d+\\.\\d+\\.\\d+$`, 'u');
+	const candidates = git(['tag', '--merged', revision, '--list', `${prefix}*`], root)
+		.split('\n').map((tag) => tag.trim()).filter((tag) => prefixPattern.test(tag))
+		.map((tag) => ({ tag, revision: tagRevision(tag, root) }))
+		.filter((item) => item.revision && item.revision !== omitRevision);
+	const semver = (tag: string): number[] => tag.slice(prefix.length).split('.').map(Number);
+	candidates.sort((left, right) => {
+		const a = semver(left.tag); const b = semver(right.tag);
+		for (let index = 0; index < 3; index++) if (a[index] !== b[index]) return b[index]! - a[index]!;
+		return left.tag.localeCompare(right.tag);
+	});
+	return candidates[0] ?? null;
+}
+
+function ledgerBaseline(ledger: Ledger, revision: string, root: Root): { tag: string; revision: string } | null {
+	const tag = ledger.lastRelease?.tag;
+	const expectedRevision = ledger.lastRelease?.revision;
+	if (!tag || !expectedRevision) return null;
+	const actualRevision = tagRevision(tag, root);
+	if (!actualRevision || actualRevision !== expectedRevision || actualRevision === revision) return null;
+	const result = spawnSync('git', ['merge-base', '--is-ancestor', actualRevision, revision], { cwd: root, encoding: 'utf8' });
+	return result.status === 0 ? { tag, revision: actualRevision } : null;
+}
+
+function historyFallback(
+	label: string,
+	version: string,
+	target: string,
+	paths: readonly string[],
+	baseline: { tag: string; revision: string } | null,
+	root: Root,
+): string {
+	const scope = paths.length === 1 && paths[0] === '.' ? 'the repository' : paths.map((path) => `\`${path}\``).join(', ');
+	const header = `No exact ${label} changelog section for ${version} exists at \`${target}\`. This fallback is derived from verified Git history for ${scope}${baseline ? ` since \`${baseline.tag}\` (\`${baseline.revision}\`)` : ' from repository history (no earlier reachable release tag was found)'}.`;
+	const logArgs = baseline
+		? ['log', '--no-merges', '--reverse', '--topo-order', '--format=%h%x09%s', `${baseline.revision}..${target}`, '--', ...paths]
+		: ['log', '--root', '--no-merges', '--reverse', '--topo-order', '--format=%h%x09%s', target, '--', ...paths];
+	const log = git(logArgs, root).trim();
+	const entries = log ? log.split('\n').map((line) => {
+		const [sha, ...subject] = line.split('\t');
+		return `- \`${markdownText(sha ?? '')}\` ${markdownText(subject.join('\t'))}`;
+	}) : ['- No non-merge commits changed this scope in the verified range.'];
+	const objectFormat = git(['rev-parse', '--show-object-format'], root).trim();
+	const emptyTree = createHash(objectFormat).update('tree 0\0').digest('hex');
+	const stat = git(['diff', '--no-ext-diff', '--no-renames', '--stat', baseline?.revision ?? emptyTree, target, '--', ...paths], root).trim();
+	const escapedStat = stat.replace(/```/gu, "'''" ).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, ' ');
+	return [header, '', 'Verified non-merge commits:', ...entries, '', 'Verified Git diff summary:', '```text', escapedStat || '(no file changes)', '```'].join('\n');
+}
+
+function notesBody(section: string | null, label: string, version: string, revision: string, paths: readonly string[], baseline: { tag: string; revision: string } | null, root: Root, changelogPath: string, repositoryUrl: string): string {
+	return section === null
+		? historyFallback(label, version, revision, paths, baseline, root)
+		: pinnedChangelogLinks(section, changelogPath, revision, repositoryUrl);
+}
+
+function sectionForProject(source: string | null, version: string): string | null {
+	const expected = new RegExp(`^## \\[${escapeExpression(version)}\\](?:\\s+-.*)?$`, 'u');
+	return source === null ? null : readReleaseSectionBody(source, (heading) => expected.test(heading));
+}
+
+function sectionForComponent(source: string | null, version: string): string | null {
+	const expected = new RegExp(`^## ${escapeExpression(version)}(?:\\s+-.*)?$`, 'u');
+	return source === null ? null : readReleaseSectionBody(source, (heading) => expected.test(heading));
+}
+
+function componentPaths(definition: ComponentDef): string[] {
+	const legacy = definition.path.replace(/^product\/yampdf\/(?=(?:core|bindings)(?:\/|$))/u, '');
+	return [...new Set([definition.path, legacy])];
+}
+
+/** Build read-only release notes from exact Git objects and packaged metadata. */
+export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltReleaseNotes {
+	const { root } = options;
+	const revision = resolveRevision(options.revision, root);
+	const repositoryUrl = parseRepositoryUrl(options.repositoryUrl);
+	const projectTag = options.projectTag;
+	if (projectTag !== undefined && !/^v\d+\.\d+\.\d+$/u.test(projectTag)) throw new Error(`Invalid project release tag ${projectTag}`);
+	const registryText = readFile(revision, 'releases/components.json', root);
+	const ledgerText = readFile(revision, 'releases/state.json', root);
+	const manifestText = readFile(revision, 'package.json', root);
+	let projectVersion: string;
+	let ledger: Ledger = {};
+	if (projectTag !== undefined) {
+		projectVersion = validVersion(projectTag.slice(1), 'Historical project tag');
+	} else if (manifestText !== null) {
+		let manifest: { version?: unknown };
+		try { manifest = JSON.parse(manifestText) as { version?: unknown }; }
+		catch { throw new Error('Project manifest at target revision is invalid JSON'); }
+		projectVersion = validVersion(manifest.version, 'Project manifest');
+	} else {
+		throw new Error('Release notes require package.json or an explicit historical projectTag at the target revision');
+	}
+	const targetProjectTag = projectTag ?? `v${projectVersion}`;
+	if (ledgerText !== null) {
+		try { ledger = JSON.parse(ledgerText) as Ledger; }
+		catch { throw new Error('Release ledger at target revision is invalid JSON'); }
+	}
+	const registry = registryText === null ? null : loadTargetRegistry(revision, root);
+	if (registry && (!ledger.versions || typeof ledger.versions !== 'object')) throw new Error('Release ledger has no component version matrix');
+	const projectBaseline = ledgerBaseline(ledger, revision, root) ?? latestReachableTag('v', revision, root);
+	const sourceDate = git(['show', '-s', '--format=%cs', revision], root).trim();
+	const sourceCommit = `Source commit: [\`${revision.slice(0, 12)}\`](${repositoryUrl}/commit/${revision}) (${sourceDate}).`;
+	const projectChangelog = `Source changelog: [YamPdf CHANGELOG.md](${repositoryUrl}/blob/${revision}/CHANGELOG.md).`;
+	const projectSection = sectionForProject(readFile(revision, 'CHANGELOG.md', root), projectVersion);
+	const projectBody = notesBody(
+		projectSection,
+		'project', projectVersion, revision, ['.'], projectBaseline, root, 'CHANGELOG.md', repositoryUrl,
+	);
+	const project: ReleaseNote = { tag: targetProjectTag, title: 'YamPdf', version: projectVersion, component: null, body: '' };
+	const components: ReleaseNote[] = [];
+	if (registry) {
+		for (const [id, definition] of Object.entries(registry.components)) {
+			if (!definition.tagPrefix) continue;
+			const entry = ledger.versions?.[id];
+			if (entry === undefined) {
+				const actual = componentVersionAt(revision, id, definition, root);
+				if (actual === '0.0.0' && !definition.publishable) continue;
+				throw new Error(`${id} is missing from the packaged release ledger`);
+			}
+			const version = validVersion(entry, `${id} ledger entry`);
+			if (version === '0.0.0') continue;
+			const actual = componentVersionAt(revision, id, definition, root);
+			if (actual !== version) throw new Error(`${id} manifest version ${actual} disagrees with packaged ledger ${version}`);
+			const tag = `${definition.tagPrefix}${version}`;
+			const paths = componentPaths(definition);
+			const currentChangelogPath = `${definition.path}/CHANGELOG.md`;
+			const legacyChangelogPath = `${paths[1] ?? paths[0]!}/CHANGELOG.md`;
+			const currentSource = readFile(revision, currentChangelogPath, root);
+			const changelogPath = currentSource === null ? legacyChangelogPath : currentChangelogPath;
+			const source = currentSource ?? readFile(revision, legacyChangelogPath, root);
+			const ownTarget = tagRevision(tag, root);
+			const baseline = latestReachableTag(definition.tagPrefix, revision, root, ownTarget || revision);
+			const componentSection = sectionForComponent(source, version);
+			const text = componentSection !== null
+				? pinnedChangelogLinks(componentSection, changelogPath, revision, repositoryUrl)
+				: projectSection !== null
+					? [
+						`No exact component ${id} changelog section for ${version} exists at \`${revision}\`. The project changelog below comes from the same commit.`,
+						'', '### Matching project changelog section (project-wide)',
+						pinnedChangelogLinks(projectSection, 'CHANGELOG.md', revision, repositoryUrl),
+					].join('\n')
+					: historyFallback(`component ${id}`, version, revision, paths, baseline, root);
+			const backlink = `Project release: [YamPdf ${projectVersion} (${targetProjectTag})](${tagUrl(repositoryUrl, targetProjectTag)}).`;
+			const sourceLink = componentSection !== null
+				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
+				: projectSection !== null ? projectChangelog : null;
+			const body = [text, backlink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
+			components.push({ tag, title: definition.title, version, component: id, body });
+		}
+	}
+	const matrix = [
+		'## Release matrix', '', '| Component | Version | GitHub release |', '| --- | --- | --- |',
+		`| ${markdownCell(project.title)} | ${project.version} | [${project.tag}](${tagUrl(repositoryUrl, project.tag)}) |`,
+		...components.map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
+	].join('\n');
+	const body = [projectBody, matrix, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
+	const projectNote: ReleaseNote = { ...project, body };
+	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
+	for (const component of components) {
+		if (byTag[component.tag]) throw new Error(`Duplicate release tag ${component.tag} in release matrix`);
+		byTag[component.tag] = component.body;
+	}
+	return { revision, repositoryUrl, project: projectNote, components, byTag };
+}
