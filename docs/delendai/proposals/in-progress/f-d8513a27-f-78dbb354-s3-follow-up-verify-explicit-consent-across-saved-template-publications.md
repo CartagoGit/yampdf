@@ -2,7 +2,7 @@
 id: f-d8513a27
 title: "f-78dbb354 S3 follow-up: Verify explicit consent across saved template publications"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
