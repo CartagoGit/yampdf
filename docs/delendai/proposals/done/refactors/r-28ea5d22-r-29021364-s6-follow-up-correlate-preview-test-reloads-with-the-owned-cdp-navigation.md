@@ -2,7 +2,7 @@
 id: r-28ea5d22
 title: "r-29021364 S6 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -33,7 +33,7 @@ A proposal in review never returns to work: r-29021364 S6 is delegated here (fol
 - global_gate: none
 
 ### S1 — Correlate Preview test reloads with the owned CDP navigation
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/devtools-browser.helper.ts`, `apps/preview/tests/devtools-target.helper.ts`, `new:apps/preview/tests/navigation-ownership.helper.ts`, `new:apps/preview/tests/devtools-browser.helper.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
