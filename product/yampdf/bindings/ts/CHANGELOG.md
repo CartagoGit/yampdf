@@ -4,6 +4,13 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.8.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/ts/src/index.ts::function:renderJob, bindings/ts/src/index.ts::function:signPdf, bindings/ts/src/index.ts::function:signPdfBytes, bindings/ts/src/index.ts::function:verifySignatures, bindings/ts/src/index.ts::function:verifySignaturesBytes, bindings/ts/src/index.ts::interface:SignatureSigningOptions, bindings/ts/src/index.ts::interface:VerifiedSignature, bindings/ts/src/index.ts::interface:VerifySignaturesResult, bindings/ts/src/index.ts::type:NeutralRenderJob, bindings/ts/src/index.ts::type:SignatureKind, bindings/ts/src/index.ts::type:SignatureVerificationOptions.
+- Changed: bindings/ts/src/index.ts::type:PdfBytes.
+
 ## 0.7.1 - 2026-12-11
 
 ### Changed

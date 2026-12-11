@@ -6,6 +6,43 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.14.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.7.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.8.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.8.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.7.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.3. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.3. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.0. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.2.0. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Added
+
+- Verify PDF signatures through the worker and SDKs
+- Sign PDFs through authorized worker aliases
+- Sign PDFs through authorized aliases
+- Add an offline native worker client
+- Certify an opt-in signing archive
+- Match bounded render image evidence to PDF pages
+- Publish bounded image evidence with the exact PDF
+- Bundle the offline Java SDK and MCP guide
+- Preserve exact authored styles and compile feedback
+- Export exact source bundles across SDKs
+- Show measurements for the exact published image placements
+
+### Fixed
+
+- Preserve keyboard focus when reordering PDFs
+- Update Maven compiler and pin Jackson LTS together
+- Preserve PHP literals and fail on missing project sources
+- Keep source export controls within the mobile toolbar
+- Expose catalog-backed Java merge example
+- Bind retained evidence to the final generation
+- Retain the latest verified generation for an unchanged draft
+
 ## [0.13.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.

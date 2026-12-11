@@ -4,6 +4,29 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.0 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.7.0.
+
+### Added
+
+- Verify PDF signatures through the worker and SDKs
+- Publish bounded image evidence with the exact PDF
+- Preserve exact authored styles and compile feedback
+- Bundle the offline Java SDK and MCP guide
+- Export exact source bundles across SDKs
+- Show measurements for the exact published image placements
+
+### Fixed
+
+- Preserve keyboard focus when reordering PDFs
+- Preserve PHP literals and fail on missing project sources
+- Keep source export controls within the mobile toolbar
+- Expose catalog-backed Java merge example
+- Bind retained evidence to the final generation
+- Retain the latest verified generation for an unchanged draft
+
 ## 0.1.2 - 2026-12-11
 
 ### Compatibility

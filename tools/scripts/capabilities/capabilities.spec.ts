@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test';
-import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
@@ -7,7 +7,8 @@ import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const CORE_CATALOG = join(productPaths(ROOT).core, 'contract/capability.registry.json');
-const BINDING_SCHEMA = join(ROOT, 'product/yampdf/bindings/capability.schema.json');
+const BINDINGS = join(productPaths(ROOT).bindings.ts, '..');
+const BINDING_SCHEMA = join(BINDINGS, 'capability.schema.json');
 
 function capabilityTestRoot(prefix: string): string {
 	const root = mkdtempSync(join(tmpdir(), prefix));
@@ -30,7 +31,20 @@ test('the checked-in bindings compile to one deterministic catalog of projection
 	expect(JSON.stringify(first)).toBe(JSON.stringify(second));
 	const canonical = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as typeof first;
 	expect(first.operations.map(({ id }) => id).sort()).toEqual(canonical.operations.map(({ id }) => id).sort());
-	expect(first.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	const descriptorLanguages = readdirSync(BINDINGS, { withFileTypes: true })
+		.filter((entry) => entry.isDirectory())
+		.map((entry) => join(BINDINGS, entry.name, 'capability.json'))
+		.filter((path) => existsSync(path))
+		.flatMap((path) => {
+			const descriptor = JSON.parse(readFileSync(path, 'utf8')) as { languages: { id: string }[] };
+			return descriptor.languages.map(({ id }) => id);
+		});
+	expect(first.languages.map(({ id }) => id).sort()).toEqual(descriptorLanguages.sort());
+	expect(first.languages.find(({ id }) => id === 'java')).toMatchObject({
+		purpose: 'code-example',
+		transport: 'local-worker',
+		operations: { merge: 'mergeBytes' },
+	});
 	expect(first.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
 	expect(first.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
 	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('merge', 'merge');
