@@ -2,7 +2,7 @@
 id: x-fbc6098b
 title: "Align C ABI documentation and worker save validation with their contracts"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
