@@ -1,6 +1,6 @@
 {
 	"name": "yampdf",
-	"version": "0.3.0",
+	"version": "0.3.1",
 	"description": "YamPdf TS/JS binding (pre-alpha, contract v0): functional PDF generation from HTML/CSS over the native worker binary. No downloads on import; explicit engine provisioning.",
 	"license": "BSD-3-Clause",
 	"yampdfCore": ">=0.2.0 <0.3.0",
