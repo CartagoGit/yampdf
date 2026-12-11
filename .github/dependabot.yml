@@ -39,6 +39,13 @@ updates:
       interval: "weekly"
     labels: ["dependencies"]
 
+  # Java binding (streaming JSON and build tooling).
+  - package-ecosystem: "maven"
+    directory: "/product/yampdf/bindings/java"
+    schedule:
+      interval: "weekly"
+    labels: ["dependencies"]
+
   # CI actions themselves.
   - package-ecosystem: "github-actions"
     directory: "/"

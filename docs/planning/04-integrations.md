@@ -20,6 +20,11 @@ client is an accelerator, never a requirement. The real cost is not only CPU: pa
 - **Tier 3 — community integrations**: Ruby, Dart, Lua, Perl, Julia, Elixir, etc. We ship the public contract, neutral fixtures, C header and docs so anyone can build an adapter; we do not personally maintain these SDKs.
 A language moves tier only with recorded evidence (installation → import → render → real PDF → cleanup), never because it compiles.
 
+The Java source prototype under `product/yampdf/bindings/java/` exercises the
+private local worker only. It is not a verified or published binding. Its
+initial test target is Linux x64 with Java 17 source compatibility, tested on
+the pinned JDK 21 toolbox; the transport does not use JNI or FFM.
+
 | Ecosystem | Planned distribution | Candidate adapter / notes |
 |---|---|---|
 | JS/TS | npm; Bun, pnpm, Yarn consume npm | ESM/CJS if validated, private worker initially; Node-API optional, check Bun separately |

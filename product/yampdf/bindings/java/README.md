@@ -1,0 +1,48 @@
+# YamPdf Java worker client (source prototype)
+
+This Java 17-compatible source client calls the native `yampdf-worker` process
+on demand. It has no JNI, daemon, or engine dependency for merge and inspection.
+The tested source target is Java 17; the repository toolbox runs a pinned JDK 21
+to compile with `javac --release 17`.
+
+```java
+import io.yampdf.YamPdfClient;
+import java.nio.file.Path;
+import java.util.List;
+
+var client = new YamPdfClient(Path.of("/opt/yampdf/yampdf-worker"));
+byte[] merged = client.merge(List.of(Path.of("first.pdf"), Path.of("second.pdf")));
+String metadata = client.inspect(Path.of("merged.pdf"));
+```
+
+`mergeBytes(List<byte[]>)` merges local memory in array order. It reads the
+arrays synchronously while constructing the bounded request; callers should not
+mutate them until the call returns. `merge(List<Path>)` uses the worker's
+path-based merge. `inspect(Path)` returns the worker's neutral inspection JSON
+as UTF-8 text so applications may choose their own result mapping.
+
+Select the executable with a constructor path, `YAMPDF_WORKER`, or
+`YAMPDF_HOME/yampdf-worker`. With no explicit setting the SDK looks only beside
+its loaded Java artifact. It never searches `PATH` or downloads a binary. Use
+the worker from the same YamPdf archive version as this source SDK. Merge and
+inspection do not need a rendering engine.
+
+The adapter derives contract version, input byte limits and request size from the
+neutral worker schema with `bun tools/scripts/bindings/inline-pdf-limits.script.ts`.
+It streams JSON directly to the worker's stdin under the operation deadline and
+counts encoded bytes against the schema request limit without building a second
+full request buffer.
+The schema has no response-size limit, so this SDK applies explicit local caps of
+512 MiB for merged PDF output and 16 MiB for inspection JSON. It reads and
+validates the framed header before allocating the declared payload, then makes
+one payload allocation. On timeout it requests forced termination and waits up
+to 100 ms in a separate cleanup reserve; the timeout diagnostic says whether
+the worker was reaped in that interval. Worker stderr is drained and discarded in 4 KiB chunks. It is not included in
+public exceptions.
+The source build uses Jackson Core streaming JSON (Apache-2.0), pinned in the POM. This is a source-distribution prototype; no Maven Central publication
+or cross-platform support is claimed.
+
+In the repository, run `bun tools/scripts/package/java-sdk-smoke.script.ts
+--source` after the pinned Java/Jackson toolchain has been added to the existing
+`yampdf-toolbox` image. The test compiles for Java 17 and exercises the real
+worker with network disabled.

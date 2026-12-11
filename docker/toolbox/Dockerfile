@@ -81,5 +81,34 @@ RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 240 \
     && ln -s /opt/dotnet/dotnet /usr/local/bin/dotnet \
     && rm /tmp/dotnet-sdk.tar.gz
 
+# JDK 21 (LTS): compile Java adapters for Java 17 and execute offline smokes.
+# Eclipse Temurin's release archive is pinned by its official SHA-256 sidecar.
+ARG JAVA_RELEASE=21.0.13.1
+ARG JAVA_BUILD=2
+ARG JAVA_ARCHIVE_SHA256=bb8a93f9ae6e7a693b2b721e85dbeff26ae1a77447985a8d7afcdd9c7cf6222e
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 300 \
+      "https://github.com/adoptium/temurin21-binaries/releases/download/jdk-${JAVA_RELEASE}%2B${JAVA_BUILD}/OpenJDK21U-jdk_x64_linux_hotspot_${JAVA_RELEASE}_${JAVA_BUILD}.tar.gz" \
+      -o /tmp/java-sdk.tar.gz \
+    && printf '%s  /tmp/java-sdk.tar.gz\n' "${JAVA_ARCHIVE_SHA256}" | sha256sum --check - \
+    && mkdir -p /opt/java \
+    && tar -xzf /tmp/java-sdk.tar.gz -C /opt/java --strip-components=1 \
+    && ln -s /opt/java/bin/java /usr/local/bin/java \
+    && ln -s /opt/java/bin/javac /usr/local/bin/javac \
+    && ln -s /opt/java/bin/jar /usr/local/bin/jar \
+    && rm /tmp/java-sdk.tar.gz
+ENV JAVA_HOME=/opt/java
+
+# Jackson Core supplies bounded streaming JSON without databind or transitive
+# runtime dependencies. The source SDK and offline smoke use this exact JAR.
+ARG JACKSON_CORE_VERSION
+ARG JACKSON_CORE_SHA256=dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6
+RUN mkdir -p /opt/yampdf/java \
+    && curl -fsSL --retry 4 --connect-timeout 15 --max-time 60 \
+      "https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
+      -o /opt/yampdf/java/jackson-core.jar \
+    && printf '%s  /opt/yampdf/java/jackson-core.jar\n' "${JACKSON_CORE_SHA256}" | sha256sum --check - \
+    && mkdir -p /opt/yampdf/java/licenses/jackson-core \
+    && unzip -j /opt/yampdf/java/jackson-core.jar 'META-INF/LICENSE*' 'META-INF/NOTICE' -d /opt/yampdf/java/licenses/jackson-core
+
 WORKDIR /work
 CMD ["bash"]
