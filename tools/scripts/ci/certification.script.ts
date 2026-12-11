@@ -1,11 +1,14 @@
 #!/usr/bin/env bun
-import { appendFileSync, writeFileSync } from 'node:fs';
+import { appendFileSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { evaluateCumulativeCertification } from './certification.service';
 import type {
 	CertificationJobResult,
 	ICertificationCommit,
 	ICertificationJobResult,
 	ICertificationRecord,
+	ICertificationSurface,
 } from './certification.service';
 
 const TOOL_PATHS = ['tools/**', 'package.json', 'bun.lock', 'tsconfig.json', '.github/workflows/**', 'releases/**'];
@@ -35,6 +38,24 @@ interface IWorkflowRun {
 	readonly id: number;
 	readonly run_attempt: number;
 	readonly head_sha: string;
+	readonly head_branch: string;
+	readonly event: string;
+	readonly status: string;
+	readonly conclusion: string | null;
+}
+
+interface IWorkflowJob {
+	readonly name: string;
+	readonly head_sha: string;
+	readonly run_id: number;
+	readonly run_attempt: number;
+	readonly conclusion: string | null;
+}
+
+interface ICertificationAudit {
+	readonly candidateSha: string;
+	readonly sourceRun?: string;
+	readonly advancedRecords: readonly unknown[];
 }
 
 function env(name: string): string {
@@ -100,30 +121,153 @@ async function github<T>(path: string): Promise<T> {
 	return await response.json() as T;
 }
 
+export async function boundedCommandOutput(command: readonly string[], maximumBytes: number): Promise<Uint8Array> {
+	const child = Bun.spawn([...command], { stdout: 'pipe', stderr: 'ignore' });
+	const reader = child.stdout.getReader();
+	const chunks: Uint8Array[] = [];
+	let totalBytes = 0;
+	let exitCode: number;
+	try {
+		while (true) {
+			const chunk = await reader.read();
+			if (chunk.done) break;
+			totalBytes += chunk.value.byteLength;
+			if (totalBytes > maximumBytes) throw new Error('Certification audit artifact output exceeds its size limit');
+			chunks.push(chunk.value);
+		}
+		exitCode = await child.exited;
+	} catch (error) {
+		child.kill();
+		await child.exited;
+		throw error;
+	} finally {
+		reader.releaseLock();
+	}
+	if (exitCode !== 0) throw new Error('Unable to inspect certification audit artifact');
+	const result = new Uint8Array(totalBytes);
+	let offset = 0;
+	for (const chunk of chunks) {
+		result.set(chunk, offset);
+		offset += chunk.byteLength;
+	}
+	return result;
+}
+
+async function downloadAuditArtifact(artifactId: number): Promise<ICertificationAudit> {
+	const response = await fetch(`${env('GITHUB_API_URL')}/repos/${env('GITHUB_REPOSITORY')}/actions/artifacts/${artifactId}/zip`, {
+		headers: { Authorization: `Bearer ${env('GH_TOKEN')}`, Accept: 'application/vnd.github+json' },
+		signal: AbortSignal.timeout(10_000),
+	});
+	if (!response.ok) throw new Error(`Certification artifact download returned HTTP ${response.status}`);
+	const advertisedSize = Number(response.headers.get('content-length'));
+	if (Number.isFinite(advertisedSize) && advertisedSize > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
+	const archive = new Uint8Array(await response.arrayBuffer());
+	if (archive.length === 0 || archive.length > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
+	const directory = mkdtempSync(join(tmpdir(), 'yampdf-certification-audit-'));
+	const path = join(directory, 'audit.zip');
+	try {
+		writeFileSync(path, archive);
+		const listing = await boundedCommandOutput(['unzip', '-Z1', path], 4_096);
+		const files = new TextDecoder().decode(listing).trim().split(/\r?\n/u).filter(Boolean);
+		if (files.length !== 1 || files[0] !== 'yampdf-certification.json') {
+			throw new Error('Certification audit artifact must contain exactly yampdf-certification.json');
+		}
+		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], 1_048_576);
+		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
+		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords)) {
+			throw new Error('Malformed certification audit artifact');
+		}
+		return raw as ICertificationAudit;
+	} finally {
+		rmSync(directory, { recursive: true, force: true });
+	}
+}
+
+/** Select only surface records independently corroborated by this exact completed Actions attempt. */
+export function reusableSurfaceBases(
+	run: IWorkflowRun,
+	jobs: readonly IWorkflowJob[],
+	audit: ICertificationAudit,
+	candidateSha: string,
+	commits: readonly ICertificationCommit[],
+	surfaces: readonly ICertificationSurface[],
+	integrationBranch: string,
+): IRetainedBase[] {
+	if (!Number.isSafeInteger(run.id) || !Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1
+		|| !SHA.test(run.head_sha) || run.head_sha === candidateSha
+		|| !/^(?:success|failure)$/.test(run.conclusion ?? '') || run.status !== 'completed'
+		|| run.event !== 'push' || run.head_branch !== integrationBranch) return [];
+	const graph = new Map(commits.map((commit) => [commit.sha, commit]));
+	if (!graph.has(candidateSha) || !graph.has(run.head_sha)) return [];
+	const ancestors = new Set<string>();
+	const pending = [candidateSha];
+	while (pending.length > 0) {
+		const sha = pending.pop();
+		if (!sha || ancestors.has(sha)) continue;
+		ancestors.add(sha);
+		pending.push(...(graph.get(sha)?.parents ?? []));
+	}
+	if (!ancestors.has(run.head_sha)) return [];
+	const sourceRun = `${run.id}.${run.run_attempt}`;
+	if (audit.candidateSha !== run.head_sha
+		|| (audit.sourceRun !== undefined && audit.sourceRun !== sourceRun)
+		|| (run.conclusion === 'failure' && audit.sourceRun !== sourceRun)) return [];
+	const exactJobs = (name: string) => jobs.filter((job) => job.name === name
+		&& job.head_sha === run.head_sha && job.run_id === run.id && job.run_attempt === run.run_attempt
+		&& job.conclusion === 'success').length === 1;
+	if (!exactJobs('changes') || !exactJobs('gate')) return [];
+	const bases: IRetainedBase[] = [];
+	for (const surface of surfaces) {
+		if (!surface.requiredJobNames.every(exactJobs)) continue;
+		const matching = audit.advancedRecords.filter((value) => {
+			if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+			const record = value as Partial<ICertificationRecord>;
+			return record.surface === surface.name && record.sha === run.head_sha && record.sourceRun === sourceRun;
+		});
+		if (matching.length !== 1) continue;
+		const verified = evaluateCumulativeCertification({
+			candidateSha: run.head_sha,
+			sourceRun,
+			commits,
+			surfaces: [surface],
+			jobResults: [],
+			retainedRecords: matching,
+		});
+		const evidence = verified.surfaces[0]?.evidence;
+		if (verified.covered && evidence?.certifiedSha === run.head_sha && evidence.sourceRun === sourceRun) {
+			bases.push({ name: surface.name, sha: run.head_sha, sourceRun });
+		}
+	}
+	return bases;
+}
+
 async function loadBases(commits: readonly ICertificationCommit[], candidate: string): Promise<IRetainedBase[]> {
 	const ancestors = new Set(commits.map((commit) => commit.sha));
-	const query = new URLSearchParams({ branch: env('YAMPDF_INTEGRATION_BRANCH'), event: 'push', status: 'success', per_page: '20' });
+	const integrationBranch = env('YAMPDF_INTEGRATION_BRANCH');
+	const query = new URLSearchParams({ branch: integrationBranch, event: 'push', status: 'completed', per_page: '20' });
 	const { workflow_runs } = await github<{ workflow_runs: IWorkflowRun[] }>(`workflows/pr.yml/runs?${query}`);
 	const candidates = workflow_runs.filter((run) => SHA.test(run.head_sha) && run.head_sha !== candidate
+		&& (run.conclusion === 'success' || run.conclusion === 'failure') && run.status === 'completed'
+		&& run.head_branch === integrationBranch && run.event === 'push'
 		&& ancestors.has(run.head_sha) && Number.isSafeInteger(run.id) && Number.isSafeInteger(run.run_attempt));
 	const bases = new Map<string, IRetainedBase>();
 	for (let index = 0; index < candidates.length && bases.size < SURFACES.length; index += 4) {
 		const batch = await Promise.all(candidates.slice(index, index + 4).map(async (run) => {
-			const sourceRun = `${run.id}.${run.run_attempt}`;
-			const artifactName = `${ARTIFACT_PREFIX}${run.run_attempt}`;
-			const { artifacts } = await github<{ artifacts: { name: string; expired: boolean }[] }>(
-				`runs/${run.id}/artifacts?name=${artifactName}`,
-			);
-			if (!artifacts.some((artifact) => artifact.name === artifactName && artifact.expired === false)) return [];
-			// GitHub's exact attempt job results are the authority. Artifact contents
-			// are retained for audit and are never parsed as instructions or trusted.
-			const { jobs } = await github<{ jobs: { name: string; head_sha: string; conclusion: string }[] }>(
-				`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
-			);
-			const successful = new Set(jobs.filter((job) => job.head_sha === run.head_sha && job.conclusion === 'success')
-				.map((job) => job.name));
-			return SURFACES.filter((surface) => surface.requiredJobNames.every((name) => successful.has(name)))
-				.map((surface) => ({ name: surface.name, sha: run.head_sha, sourceRun }));
+			try {
+				const artifactName = `${ARTIFACT_PREFIX}${run.run_attempt}`;
+				const { artifacts } = await github<{ artifacts: { id: number; name: string; expired: boolean }[] }>(
+					`runs/${run.id}/artifacts?name=${artifactName}`,
+				);
+				const matchingArtifacts = artifacts.filter((artifact) => artifact.name === artifactName && artifact.expired === false);
+				if (matchingArtifacts.length !== 1) return [];
+				const { jobs } = await github<{ jobs: IWorkflowJob[] }>(
+					`runs/${run.id}/attempts/${run.run_attempt}/jobs?per_page=100`,
+				);
+				const audit = await downloadAuditArtifact(matchingArtifacts[0]!.id);
+				return reusableSurfaceBases(run, jobs, audit, candidate, commits, SURFACES, integrationBranch);
+			} catch {
+				return [];
+			}
 		}));
 		for (const base of batch.flat()) if (!bases.has(base.name)) bases.set(base.name, base);
 	}
@@ -151,7 +295,13 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 	}
 	if (mode !== 'finish') throw new Error('Expected select or finish');
 	const needs = JSON.parse(env('YAMPDF_JOB_RESULTS')) as Record<string, { result: string }>;
-	if (needs.changes?.result !== 'success' || needs.gate?.result !== 'success') {
+	const localGatePassed = needs.changes?.result === 'success' && needs.gate?.result === 'success';
+	const outputPath = env('YAMPDF_CERTIFICATION_FILE');
+	if (!localGatePassed) {
+		writeFileSync(outputPath, JSON.stringify({
+			candidateSha, sourceRun, covered: false, surfaces: [], advancedRecords: [],
+			diagnostics: [`changes:${needs.changes?.result ?? 'missing'}`, `gate:${needs.gate?.result ?? 'missing'}`],
+		}, null, 2));
 		throw new Error('Changed-surface selection and the local gate must succeed');
 	}
 	const jobResults: ICertificationJobResult[] = SURFACES.flatMap(({ requiredJobNames }) => requiredJobNames).flatMap((name) => {
@@ -163,8 +313,9 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
+	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }, null, 2));
+	appendFileSync(env('GITHUB_OUTPUT'), 'audit_upload=true\n');
 	if (!verdict.covered) throw new Error(`Incomplete certification for ${candidateSha}`);
-	writeFileSync(env('YAMPDF_CERTIFICATION_FILE'), JSON.stringify(verdict, null, 2));
 }
 
 if (import.meta.main) await runCertification(Bun.argv[2]);
