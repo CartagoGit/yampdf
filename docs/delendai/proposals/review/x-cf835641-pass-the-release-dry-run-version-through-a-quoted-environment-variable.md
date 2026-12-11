@@ -2,7 +2,7 @@
 id: x-cf835641
 title: "Pass the release dry-run version through a quoted environment variable"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: security
 date: 2026-12-11
@@ -36,6 +36,8 @@ The workflow currently interpolates its dispatch input into the shell script sou
 - acceptance:
   - "`bun tools/scripts/ci/workflows.script.ts` and `bun run validate` pass."
   - "`git diff --check` passes and the Version consistency run block uses the quoted environment variable for both comparison and diagnostic."
+- ledger: {"activeMs":95333,"agent":"gpt-6.2-sol","at":"2026-12-11T09:50:31.333Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-cf835641-S1/bind-release-dry-run-input-as-data","wallMs":95333}
+- shipped-in: `b70950442e3f`
 
 ## acceptance
 
