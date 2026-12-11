@@ -53,6 +53,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun run typecheck`, `bun run validate`, and `bun test tools/scripts/release/engine/tests/release_gates.spec.ts --bail` pass with Git-only Java registration still deferred to its API snapshot in S3."
 - criterion-evidence: 2 fail apps/yampdf-mcp/tests/mcp.spec.ts @87e7ee7
 - criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
+- ledger: {"activeMs":63443,"agent":"gpt-6.2-sol","at":"2026-12-11T12:45:30.443Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S2/package-offline-java-sdk","wallMs":63443}
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
