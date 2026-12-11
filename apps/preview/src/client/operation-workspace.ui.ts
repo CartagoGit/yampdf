@@ -14,7 +14,11 @@ export function OperationWorkspaceComponent() {
 		),
 		h('small', { id: 'operationCapabilitySummary', className: 'operation-workspace__summary', 'data-i18n': 'operationLoading' }, 'Loading operations from YamPdf...'),
 		h('details', { id: 'operationInputReference', className: 'operation-workspace__reference', hidden: true },
-			h('summary', { 'data-i18n': 'operationInputReference' }, 'Inputs'),
+			h('summary', {
+				'data-i18n': 'operationInputReference',
+				'data-i18n-title': 'operationInputReferenceTitle',
+				title: 'Operation capability fields and defaults. Edit document data in the Data tab.',
+			}, 'Fields'),
 			h('dl', { id: 'operationInputFields', className: 'operation-workspace__fields' }),
 		),
 	);
