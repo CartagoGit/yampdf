@@ -216,6 +216,8 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
 		button.classList.toggle('template-operations__chip--active', button.dataset.operationId === operation.id);
 	}
+	if (typeof dataFeature !== 'undefined') dataFeature.fillDataPresets();
+	templateFeature?.syncOperationWorkspace();
 }
 
 function languageGroupLabel(transport: CompiledCapabilityCatalog['languages'][number]['transport']): string {
@@ -762,7 +764,7 @@ function documentStatePatch(): DocumentStatePatch {
 		projection: repeatTemplateTa.value,
 		projectionRuntime: sdkLangSel.value as DocumentStatePatch['projectionRuntime'],
 		templateId: examplesSel.value || null,
-		dataPresetId: repeatPresetSel.value !== 'custom' ? repeatPresetSel.value : null,
+		dataPresetId: dataFeature ? dataFeature.selectedRepeatPresetId() : null,
 		mediaArchive: dataFeature?.mediaArchive ?? '',
 		...repeat,
 		livePreview: livePreview.checked,
@@ -780,6 +782,11 @@ dataFeature = new DataFeatureService({
 	scheduleProjectionValidation,
 	markPreviewDirty,
 	setStatus,
+	// The Data workspace prepares repeat content while composing a regular render.
+	selectedOperation: () => {
+		const selected = operationType.value === 'render' ? 'repeat' : operationType.value;
+		return installedCapabilityCatalog?.operations.find(({ id }) => id === selected) ?? null;
+	},
 	downloadSource,
 });
 const summaryFeature = new SummaryFeatureService({
@@ -843,6 +850,8 @@ const templateFeature = new TemplateFeatureService({
 	setExpectedPublicationIdentity,
 	renderFinalDocument: () => previewCommand.renderFinalDocument(),
 	setStatus,
+	selectedOperation: () => installedCapabilityCatalog?.operations.find(({ id }) => id === operationType.value) ?? null,
+	openMergeDialog: () => document.querySelector<HTMLButtonElement>('#pdfMergeMount .pdf-merge__trigger')?.click(),
 });
 
 function currentDataProjectionEnabled(): boolean {
@@ -987,8 +996,12 @@ repeatEnabledInput.addEventListener('change', () => {
 for (const control of [repeatOrderSequential, repeatOrderInterleaved]) {
 	control.addEventListener('change', markPreviewDirty);
 }
-repeatDataTa.addEventListener('input', () => scheduleProjectionValidation());
+repeatDataTa.addEventListener('input', () => {
+	dataFeature.markActualDataCustom();
+	scheduleProjectionValidation();
+});
 repeatTemplateTa.addEventListener('input', () => {
+	dataFeature.markActualDataCustom();
 	clearProjectionConsent();
 	scheduleProjectionValidation();
 });
@@ -1032,7 +1045,7 @@ function hotReloadSnapshot(): void {
 		repeatEnabled: repeatEnabledInput.checked,
 		repeatOrder: repeatOrderInterleaved.checked ? 'interleaved' : 'sequential',
 		repeatCount: repeatCountInput.value,
-		repeatPreset: repeatPresetSel.value,
+		repeatPreset: dataFeature.selectedRepeatPresetId() ?? 'custom',
 		data: repeatDataTa.value,
 		projection: repeatTemplateTa.value,
 		sdkLanguage: sdkLangSel.value,
@@ -1062,7 +1075,7 @@ function restoreHotReloadSnapshot(): boolean {
 			repeatOrderSequential.checked = snapshot.repeatOrder === 'sequential';
 		}
 		if (typeof snapshot.repeatCount === 'string') repeatCountInput.value = snapshot.repeatCount;
-		if (typeof snapshot.repeatPreset === 'string') repeatPresetSel.value = snapshot.repeatPreset;
+		if (typeof snapshot.repeatPreset === 'string') dataFeature.restoreRepeatPresetSelection(snapshot.repeatPreset);
 		if (typeof snapshot.data === 'string') repeatDataTa.value = snapshot.data;
 		if (typeof snapshot.projection === 'string') repeatTemplateTa.value = snapshot.projection;
 		if (typeof snapshot.sdkLanguage === 'string') sdkLangSel.value = snapshot.sdkLanguage;

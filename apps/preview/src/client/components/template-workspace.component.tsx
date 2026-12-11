@@ -4,20 +4,36 @@ import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 export function TemplateLibraryWorkspace() {
 	return (
 		<section className="template-library-workspace template-library" aria-labelledby="templateLibraryHeading">
-			<div className="template-library-head template-library__head">
-				<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
-				<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="manageTemplates" title="Manage templates" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="manageTemplates">Manage templates</span></button>
-			</div>
-			<div id="templateOperationGroups" className="template-operations" aria-label="Operation groups" />
-			<div className="template-library__search">
-				<label htmlFor="templateQuickSearch" data-i18n="templateSearch">Search templates</label>
-				<div className="template-library__search-controls">
-					<input id="templateQuickSearch" type="search" aria-controls="templateQuickList" />
-					<button id="templateQuickSearchClear" className="ghost" data-i18n="templateSearchClear" type="button" disabled>Clear</button>
+			<div id="templateOperationGroups" className="template-operations" role="group" data-i18n-aria-label="operationGroupsLabel" aria-label="Available operations" />
+			<div id="templateRenderWorkspace" className="template-library__render-workspace">
+				<div className="template-library-head template-library__head">
+					<div><h3 id="templateLibraryHeading" data-i18n="examplesLabel">Templates</h3><p data-i18n="templateSectionHint">Complete workspace snapshots: HTML, styles, data, projection and options.</p></div>
+					<button id="saveExample" className="ghost icon-text-btn" data-i18n-title="manageTemplates" title="Manage templates" type="button"><span className="button-icon" data-ui-icon="template-save" /><span data-i18n="manageTemplates">Manage templates</span></button>
 				</div>
+				<div className="template-library__search">
+					<label htmlFor="templateQuickSearch" data-i18n="templateSearch">Search templates</label>
+					<div className="template-library__search-controls">
+						<input id="templateQuickSearch" type="search" aria-controls="templateQuickList" />
+						<button id="templateQuickSearchClear" className="ghost" data-i18n="templateSearchClear" type="button" disabled>Clear</button>
+					</div>
+				</div>
+				<p id="templateQuickEmpty" className="template-library__empty" role="status" aria-live="polite" data-i18n="templateSearchEmpty" hidden>No templates match your search.</p>
+				<div id="templateQuickList" className="template-quick-list template-library__list" role="list" aria-labelledby="templateLibraryHeading" />
 			</div>
-			<p id="templateQuickEmpty" className="template-library__empty" role="status" aria-live="polite" data-i18n="templateSearchEmpty" hidden>No templates match your search.</p>
-			<div id="templateQuickList" className="template-quick-list template-library__list" role="list" aria-labelledby="templateLibraryHeading" />
+			<section id="templateTransportWorkspace" className="template-library__transport" hidden aria-labelledby="templateTransportHeading">
+				<div className="template-library__transport-copy">
+					<h3 id="templateTransportHeading" data-i18n="templateTransportTitle">PDF operation</h3>
+					<strong id="templateOperationTitle" className="template-library__operation-title" />
+					<p id="templateOperationDescription" className="template-library__operation-description" />
+					<p className="template-library__operation-help" data-i18n="templateNoSourceHelp">This operation works with PDF inputs or transport data. Page templates remain unchanged.</p>
+				</div>
+				<dl className="template-library__operation-meta">
+					<div><dt data-i18n="templateOperationGroupLabel">Capability group</dt><dd id="templateOperationGroup" /></div>
+					<div><dt data-i18n="templateOperationSourceLabel">Capability source</dt><dd id="templateOperationSource" /></div>
+					<div><dt data-i18n="templateOperationInputsLabel">Required inputs</dt><dd id="templateOperationInputs" /></div>
+				</dl>
+				<button id="templateOpenMergeDialog" className="btn template-library__transport-action" data-i18n="templateOpenMerge" type="button" hidden>Open PDF merge</button>
+			</section>
 		</section>
 	);
 }

@@ -68,7 +68,7 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 		setSnapshot(model.current.read());
 		setStatus('idle');
 		setError(undefined);
-		trigger.current?.focus();
+		if (document.activeElement === document.body) trigger.current?.focus();
 	}
 
 	async function perform(kind: 'reading' | 'merging', run: (signal: AbortSignal) => Promise<void>): Promise<void> {

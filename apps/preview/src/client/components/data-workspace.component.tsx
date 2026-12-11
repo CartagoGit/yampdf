@@ -26,6 +26,7 @@ export function DataWorkspaceComponent() {
 							</label>
 							<button id="manageData" className="icon-btn" data-i18n-title="manageData" data-i18n-aria-label="manageData" title="Manage data" aria-label="Manage data" type="button"><span className="button-icon" data-ui-icon="template-save" /></button>
 						</div>
+						<p id="dataPresetOperationNotice" className="data-workspace__operation-notice" role="status" aria-live="polite" hidden />
 						<p id="dataPresetSummary" className="repeat-hint" />
 						<div className="data-preset-preview data-workspace__preset" aria-labelledby="dataPresetPreviewLabel">
 							<div className="data-workspace__preset-head"><span id="dataPresetPreviewLabel" className="field-label" data-i18n="dataPresetPreview">Preset preview</span><CopyCodeControlComponent id="copyDataPresetPreview" statusId="copyDataPresetPreviewStatus" /></div>
