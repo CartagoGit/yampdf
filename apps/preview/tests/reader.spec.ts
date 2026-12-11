@@ -157,10 +157,14 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 		}
 		expect(pdfViewerComponent).not.toContain('aria-pressed=');
 		expect(html).not.toContain('id="save"');
-		expect(html).toContain('href="/api/pdf"');
-		expect(html).toContain('href="/api/pdf?download=1"');
-		expect(html).toContain('download="yampdf-preview.pdf"');
-		expect(html).toContain('rel="noopener"');
+		const openPdf = html.match(/<a(?=[^>]*id="openPdf")[^>]*>/)?.[0];
+		const downloadPdf = html.match(/<a(?=[^>]*id="downloadPdf")[^>]*>/)?.[0];
+		for (const link of [openPdf, downloadPdf]) {
+			expect(link).toContain('aria-disabled="true"');
+			expect(link).not.toContain('href=');
+		}
+		expect(openPdf).toContain('rel="noopener"');
+		expect(downloadPdf).toContain('download="yampdf-preview.pdf"');
 	});
 
 	test('viewer progress remains a stable element with state on a data contract', () => {

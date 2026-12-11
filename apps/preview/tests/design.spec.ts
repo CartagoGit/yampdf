@@ -23,7 +23,7 @@ const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.comp
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 
-interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } } }
+interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }; error?: { message?: string } }
 class CdpClient {
 	private nextId = 1;
 	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
@@ -38,7 +38,8 @@ class CdpClient {
 			if (!request) return;
 			this.pending.delete(message.id);
 			clearTimeout(request.timer);
-			request.resolve(message.result);
+			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
+			else request.resolve(message.result);
 		});
 	}
 
@@ -333,27 +334,35 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	if (browserProcess) await browserProcess.exited.catch(() => undefined);
 	if (browserProfile) rmSync(browserProfile, { recursive: true, force: true });
 	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
-	const debugPort = 39000 + Math.floor(Math.random() * 1000);
 	browserProcess = Bun.spawn([
 		SETSID,
 		ENGINE,
 		'--headless',
 		'--no-sandbox',
 		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
+		'--remote-debugging-port=0',
 		`--window-size=${width},${height}`,
 		`--user-data-dir=${browserProfile}`,
-		'about:blank',
+		browserServer.url,
 	], { stdout: 'ignore', stderr: 'ignore' });
-	const target = await waitFor(async () => {
-		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+	const portFile = join(browserProfile, 'DevToolsActivePort');
+	const loadedTarget = await waitFor(async () => {
+		if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
+		if (!existsSync(portFile)) return null;
+		const port = Number(readFileSync(portFile, 'utf8').split('\n', 1)[0]);
+		if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
+		const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) });
 		if (!response.ok) return null;
-		const targets = await response.json() as { type: string; webSocketDebuggerUrl: string }[];
-		return targets.find((candidate) => candidate.type === 'page')?.webSocketDebuggerUrl ?? null;
+		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
+		return targets.find((candidate) => candidate.type === 'page'
+			&& candidate.url.startsWith(browserServer!.url)
+			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
 	}, 30000);
-	const navigator = new CdpClient(target);
+	browserDebuggerUrl = loadedTarget;
+	const navigator = new CdpClient(loadedTarget);
+	browser = navigator;
 	await navigator.ready();
-	navigator.fire('Runtime.enable');
+	await navigator.send('Runtime.enable');
 	await navigator.send('Emulation.setDeviceMetricsOverride', {
 		width,
 		height,
@@ -362,20 +371,6 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		screenWidth: width,
 		screenHeight: height,
 	});
-	navigator.fire('Runtime.evaluate', {
-		expression: `location.replace(${JSON.stringify(browserServer.url)}); true`,
-		returnByValue: true,
-	});
-	const loadedTarget = await waitFor(async () => {
-		const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-		if (!response.ok) return null;
-		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
-		return targets.find((candidate) => candidate.type === 'page'
-			&& candidate.url.startsWith(browserServer!.url)
-			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
-	}, 30000);
-	browserDebuggerUrl = loadedTarget;
-	browser = navigator;
 	await waitFor(async () => {
 		const ready = await browser!.evaluate("document.readyState === 'complete' && !!document.querySelector('#saveExample')");
 		return ready === true ? true : null;
