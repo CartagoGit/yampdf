@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: done
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
@@ -175,6 +175,15 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - ledger: {"activeMs":51989,"agent":"gpt-6.2-sol","at":"2026-12-11T13:28:13.989Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S7/prove-report-image-fidelity","wallMs":51989}
 - shipped-in: `0aead2631e8b`
 
+### S8 — Verify the neutral render job in both installed Node entry points
+- **Status**: pending
+- **Files**: `product/yampdf/bindings/ts/test/distribution.test.ts`
+- **Gate**: type
+- **Decisions**: Treat renderJob and NeutralRenderJob as deliberate public entry points used by exact Preview reconstruction. Exercise the request through the packaged CommonJS and ESM interfaces and verify its generated declarations.
+- acceptance:
+  - "The Node 18 distribution test asserts renderJob and executes an exact interleaved neutral request through ESM and CommonJS."
+  - "Both generated declarations typecheck a NeutralRenderJob consumer, and Tier-1 worker parity passes."
+
 ## dependency graph
 
 ```mermaid
@@ -241,6 +250,8 @@ graph LR
 - The Preview performance suite covers all 18 canonical archives at 1440 by 900 and 390 by 844 with semantic publication IDs, exact PDF bytes, duration, measurements and Summary reconstruction. It separately exercises the five P0 regressions for alias, recipe synchronization, 1280 by 640 geometry, 390 studio progress and exact viewer-width recovery.
 - The Preview browser and server suites prove CSS, SCSS, Sass and Less failure preserves the previous final PDF, measurements and Summary with the owning editor diagnostic, and checks exact staged and committed publication evidence.
 - The full Preview suite, strict TypeScript check and declared repository validation pass.
+- The Node 18 distribution test asserts renderJob and executes an exact interleaved neutral request through ESM and CommonJS.
+- Both generated declarations typecheck a NeutralRenderJob consumer, and Tier-1 worker parity passes.
 
 ## Ledger
 
