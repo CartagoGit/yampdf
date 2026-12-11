@@ -2,7 +2,7 @@
 id: x-c7d947f2
 title: "Repair historical component changelog links after the product move"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
