@@ -2,7 +2,7 @@
 id: x-3f5dc87d
 title: "Keep the Java dependency pins coherent and update the Maven compiler"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: tooling
 date: 2026-12-11
@@ -38,6 +38,8 @@ Dependabot PR #34 proposes an independent Maven compiler plugin update. PR #36 c
   - "`mvn -B --offline clean test-compile` on Maven 3.10.1 runs compiler plugin 3.16.0 and Java 17 target in the pinned JDK 21 toolbox against its previously obtained dependency cache with network disabled."
   - "`bun run toolbox build` uses the exact POM Jackson version and digest. `bun tools/scripts/package/java-sdk-smoke.script.ts --source` exercises the existing worker with the checksum-verified JAR without a network."
   - "`bun run typecheck` and `bun run validate` pass."
+- ledger: {"activeMs":43019,"agent":"gpt-6.2-sol","at":"2026-12-11T12:33:56.019Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3f5dc87d-S1/update-compiler-and-pin-jackson-lts","wallMs":43019}
+- shipped-in: `2f4f6035f111`
 
 ## acceptance
 
