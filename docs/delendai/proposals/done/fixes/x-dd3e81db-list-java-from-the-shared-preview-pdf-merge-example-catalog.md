@@ -2,7 +2,7 @@
 id: x-dd3e81db
 title: "List Java from the shared Preview PDF merge example catalog"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ The Java worker SDK and merge example are in the shared catalog, but the Preview
 - global_gate: none
 
 ### S1 — Populate the merge example picker from the supported SDK catalog
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/browser.spec.ts`, `libs/capabilities/sdk-source.registry.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing language order and descriptor title for the picker. Keep translated setup keyed by the actual SDK. Reuse the copy control and deterministic duplicate-filename workaround.
