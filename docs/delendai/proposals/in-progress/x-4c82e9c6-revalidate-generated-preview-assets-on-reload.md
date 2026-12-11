@@ -2,7 +2,7 @@
 id: x-4c82e9c6
 title: "Revalidate generated Preview assets on reload"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
