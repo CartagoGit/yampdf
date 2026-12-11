@@ -1,3 +1,4 @@
+import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
 
 export type { GenerationMetadata } from './document-metrics.ui.ts';
@@ -15,6 +16,7 @@ export interface DocumentState {
 	styleType: DocumentStyleType;
 	size: PageSizeValue;
 	pageSizeValid: boolean;
+	imageOptimization: ImageOptimizationPolicy;
 	dataJson: string;
 	projection: string;
 	projectionRuntime: DocumentProjectionRuntime;
@@ -58,6 +60,7 @@ export const DEFAULT_DOCUMENT_STATE: Readonly<DocumentState> = Object.freeze({
 	styleType: 'css',
 	size: 'A4',
 	pageSizeValid: true,
+	imageOptimization: DEFAULT_IMAGE_OPTIMIZATION,
 	dataJson: '[]',
 	projection: '',
 	projectionRuntime: 'web-ts',
@@ -74,6 +77,7 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 	return {
 		...state,
 		size: Array.isArray(state.size) ? [...state.size] : state.size,
+		imageOptimization: { ...state.imageOptimization },
 	};
 }
 
@@ -96,6 +100,8 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 		state.styleType,
 		Array.isArray(state.size) ? [...state.size] : state.size,
 		state.pageSizeValid,
+		state.imageOptimization.mode,
+		state.imageOptimization.mode === 'lossy' ? state.imageOptimization.qualityPercent : null,
 		state.dataJson,
 		state.projection,
 		state.projectionRuntime,

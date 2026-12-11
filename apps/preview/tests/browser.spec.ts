@@ -629,6 +629,137 @@ test('browser leak checks isolate each suite by its exact profile argument', () 
 	expect(ownedBrowserProcesses(`${other}\n${own}`, new Set(['/tmp/yampdf-browser']))).toEqual([own]);
 });
 
+for (const width of [1440, 390]) {
+	test(`${width}px image optimization controls publish the selected quality and label both languages`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | undefined;
+		try {
+			browser = await openBrowser(server.url, width, width < 500 ? 844 : 900);
+			await evaluateEventually(browser.client, "Boolean(document.readyState === 'complete' && document.getElementById('status')?.textContent.includes('Empty document loaded') && document.getElementById('imageOptimization'))");
+			const result = await browser.client.evaluate(`(async () => {
+				const byId = (id) => document.getElementById(id);
+				const option = (mode) => document.querySelector('input[name="imageOptimizationMode"][value="' + mode + '"]');
+				const wait = async (check) => {
+					const deadline = Date.now() + 45000;
+					while (Date.now() < deadline) {
+						const value = await check();
+						if (value) return value;
+						await new Promise((resolve) => setTimeout(resolve, 25));
+					}
+					throw new Error('Image optimization controls or final publication timed out');
+				};
+				${SEMANTIC_PUBLICATION_HELPERS}
+				byId('editorTabOptions').click();
+				await wait(() => !byId('editorOptionsPanel').hidden);
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				const startsLossless = option('lossless').checked && byId('imageOptimizationQuality').hidden;
+				option('none').click();
+				const noneHint = !byId('imageOptimizationNoneHint').hidden && byId('imageOptimizationQuality').hidden;
+				option('lossy').click();
+				const range = byId('imageOptimizationRange');
+				const percentage = byId('imageOptimizationPercent');
+				range.value = '100';
+				range.dispatchEvent(new Event('input', { bubbles: true }));
+				const sliderSync = percentage.value === '100';
+				percentage.value = '50';
+				percentage.dispatchEvent(new Event('input', { bubbles: true }));
+				const numberSync = range.value === '50';
+				byId('editorTabHtml').click();
+				await wait(() => byId('editorOptionsPanel').hidden);
+				byId('editorTabOptions').click();
+				await wait(() => !byId('editorOptionsPanel').hidden);
+				const survivesTabChange = option('lossy').checked && range.value === '50';
+				const english = byId('imageOptimizationLossyHint').textContent.includes('change pixels even at 100%');
+				byId('lang').value = 'es';
+				byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+				await wait(() => byId('imageOptimizationLossyHint').textContent.includes('incluso al 100'));
+				const root = document.documentElement;
+				const previousTheme = root.dataset.theme;
+				const fits = ['brand', 'light', 'dark'].every((theme) => {
+					root.dataset.theme = theme;
+					const group = byId('imageOptimization').getBoundingClientRect();
+					const rangeBox = range.getBoundingClientRect();
+					const percentageBox = percentage.getBoundingClientRect();
+					return rangeBox.right <= percentageBox.left + 1 && percentageBox.right <= group.right;
+				});
+				root.dataset.theme = previousTheme;
+				byId('html').value = '<main>Selected image optimization</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				const session = await wait(() => semanticPublication(null));
+				byId('editorTabSummary').click();
+				const jobButton = await wait(() => document.querySelector('[data-summary-file="job.json"]'));
+				jobButton.click();
+				const summaryMatchesJob = JSON.stringify(JSON.parse(byId('summarySource').textContent)) === JSON.stringify(session.job);
+				byId('editorTabOptions').click();
+				await wait(() => !byId('editorOptionsPanel').hidden);
+				byId('repeatEnabled').click();
+				byId('repeatCount').value = '2';
+				byId('repeatCount').dispatchEvent(new Event('input', { bubbles: true }));
+				range.value = '100';
+				range.dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				const repetition = await wait(async () => {
+					const published = await semanticPublication(null);
+					return published?.job.operation === 'repeat' ? published.job : null;
+				});
+				return {
+					startsLossless, noneHint, sliderSync, numberSync, survivesTabChange, english, fits, summaryMatchesJob,
+					imageOptimization: session.job.imageOptimization,
+					repeatedImageOptimization: repetition.imageOptimization,
+					repeatedCount: repetition.repeat.count,
+				};
+			})()`);
+			expect(result).toEqual({
+				startsLossless: true, noneHint: true, sliderSync: true, numberSync: true, survivesTabChange: true, english: true, fits: true, summaryMatchesJob: true,
+				imageOptimization: { mode: 'lossy', qualityPercent: 50 },
+				repeatedImageOptimization: { mode: 'lossy', qualityPercent: 100 },
+				repeatedCount: 2,
+			});
+		} finally {
+			await browser?.close();
+			await server.stop();
+		}
+	}, 90_000);
+}
+
+test('hot reload restores image quality even when the editor has no HTML or CSS', async () => {
+	const stylesheetTimes = statSync(STYLE_PATH);
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | undefined;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, "Boolean(document.getElementById('status')?.textContent.includes('Empty document loaded'))");
+		await browser.client.evaluate(`(() => {
+			for (const id of ['html', 'css']) {
+				const input = document.getElementById(id);
+				input.value = '';
+				input.dispatchEvent(new Event('input', { bubbles: true }));
+			}
+			document.querySelector('input[name="imageOptimizationMode"][value="lossy"]').click();
+			const range = document.getElementById('imageOptimizationRange');
+			range.value = '50';
+			range.dispatchEvent(new Event('input', { bubbles: true }));
+			window.imageOptimizationBeforeReload = true;
+			return true;
+		})()`);
+		utimesSync(STYLE_PATH, stylesheetTimes.atime, new Date());
+		const restored = await evaluateEventually(browser.client, `Boolean(
+			!window.imageOptimizationBeforeReload
+			&& document.querySelector('input[name="imageOptimizationMode"][value="lossy"]')?.checked
+			&& document.getElementById('imageOptimizationPercent')?.value === '50'
+			&& document.getElementById('html')?.value === ''
+			&& document.getElementById('css')?.value === ''
+		)`, 60_000);
+		expect(restored).toBe(true);
+	} finally {
+		await browser?.close();
+		await server.stop();
+		utimesSync(STYLE_PATH, stylesheetTimes.atime, stylesheetTimes.mtime);
+	}
+}, 90_000);
+
 test('merge dialog orders PDF inputs and updates another tab without changing editor state', async () => {
 	const preview = await createPreviewServer({ port: 0 });
 	let author: BrowserHarness | undefined;

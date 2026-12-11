@@ -858,23 +858,30 @@ describe('integrated built-in viewport matrix', () => {
 });
 
 describe('2000-page preview performance truth', () => {
-	test('the report stays visually equivalent below twenty-five percent of its measured baseline', async () => {
+	test('the report template policy preserves fidelity below twenty-five percent of its measured baseline', async () => {
 		server = await createPreviewServer({ port: 0 });
-		const archive = JSON.parse(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8')) as {
-			templates: { id: string; html: string; css: string; styleType: 'css' | 'scss' | 'sass' | 'less'; size: string | string[]; mediaArchive: string }[];
-		};
-		const template = archive.templates.find((candidate) => candidate.id === 'report');
-		expect(template).toBeTruthy();
-		const assets = await parseMediaArchive(template!.mediaArchive);
+		const archive = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'));
+		const template = archive.find((candidate) => candidate.id === 'report');
+		if (!template || template.imageOptimization?.mode !== 'lossy') {
+			throw new Error('The report template must declare its image optimization policy');
+		}
+		const imageOptimization = template.imageOptimization;
+		const assets = await parseMediaArchive(template.mediaArchive ?? '');
 		const job = {
 			contractVersion: 0,
 			operation: 'render',
-			html: resolveMediaSourceReferences(template!.html, assets),
-			styles: [{ type: template!.styleType, content: resolveMediaSourceReferences(template!.css, assets) }],
-			size: template!.size,
+			html: resolveMediaSourceReferences(template.html, assets),
+			styles: [{ type: template.styleType, content: resolveMediaSourceReferences(template.css, assets) }],
+			size: template.size,
 		};
 		const headers = { 'content-type': 'application/json', origin: server.url };
-		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(job) });
+		const originalResponse = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers, body: JSON.stringify({ ...job, imageOptimization: { mode: 'none' } }),
+		});
+		expect(originalResponse.status).toBe(200);
+		const original = await originalResponse.arrayBuffer();
+		const optimizedJob = { ...job, imageOptimization };
+		const finalResponse = await fetch(`${server.url}/api/render`, { method: 'POST', headers, body: JSON.stringify(optimizedJob) });
 		expect(finalResponse.status).toBe(200);
 		const optimized = Buffer.from(await finalResponse.arrayBuffer());
 		const session = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
@@ -882,6 +889,7 @@ describe('2000-page preview performance truth', () => {
 			info?: { pages: number; boxesMm: { w: number; h: number }[] };
 		};
 		expect(optimized.byteLength).toBeLessThanOrEqual(REPORT_MAX_BYTE_LENGTH);
+		expect(optimized.byteLength).toBeLessThan(original.byteLength);
 		expect(session.info?.pages).toBe(3);
 		expect(session.info?.boxesMm).toEqual(Array.from({ length: 3 }, () => expect.objectContaining({
 			w: expect.closeTo(210, 0),
@@ -889,7 +897,7 @@ describe('2000-page preview performance truth', () => {
 		})));
 		expect(session.generation).toMatchObject({
 			byteLength: optimized.byteLength,
-			sourceByteLength: Buffer.byteLength(JSON.stringify(job), 'utf8'),
+			sourceByteLength: Buffer.byteLength(JSON.stringify(optimizedJob), 'utf8'),
 		});
 		expect(session.generation?.renderDurationMs).toBeGreaterThanOrEqual(0);
 
@@ -900,6 +908,7 @@ describe('2000-page preview performance truth', () => {
 				html: `<main><img src="${asset.dataUrl}" alt="${asset.alias}"></main>`,
 				styles: [{ type: 'css', content: '@page{size:720pt 480pt;margin:0}html,body,main,img{width:720pt;height:480pt;margin:0;display:block}img{object-fit:fill}' }],
 				size: ['720pt', '480pt'],
+				imageOptimization,
 			})),
 			repeatOrder: 'sequential',
 		};
@@ -943,8 +952,9 @@ describe('2000-page preview performance truth', () => {
 		const once = await render(1);
 		const repeated = await render(64);
 		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
-		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
-		expect(dctImageObjects).toHaveLength(1);
+		for (const pdf of [once, repeated]) {
+			expect(pdf.toString('latin1').match(/\/Subtype\s*\/Image\b/g) ?? []).toHaveLength(1);
+		}
 	}, 200_000);
 
 	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
