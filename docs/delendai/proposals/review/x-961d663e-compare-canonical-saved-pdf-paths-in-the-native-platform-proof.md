@@ -2,7 +2,7 @@
 id: x-961d663e
 title: "Compare canonical saved PDF paths in the native platform proof"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-11
@@ -37,6 +37,8 @@ Hosted run 48860263295 tied to 7de5674d compiled and ran the real macOS ARM64 wo
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` passes with a private temp alias and on exact Linux ARM64, macOS ARM64 and Windows x64 hosted source."
   - "`bun run validate` passes on the exact delivery branch."
+- ledger: {"activeMs":37431,"agent":"gpt-6.2-sol","at":"2026-12-11T19:59:39.431Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-961d663e-S1/verify-canonical-native-save-test-path","wallMs":37431}
+- shipped-in: `be593f5dd70d`
 
 ## acceptance
 
