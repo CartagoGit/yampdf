@@ -25,6 +25,7 @@ import {
 	withProjectionRunDirectory,
 } from '../src/server/projection-resource.service.ts';
 import {
+	createNativeProjectionEnvironment,
 	executeServerProjection,
 	validateServerProjectionSource,
 	type ServerProjectionRequest,
@@ -39,6 +40,28 @@ function projectionRunDirectories(): Set<string> {
 	return new Set(readdirSync(tmpdir(), { withFileTypes: true })
 		.filter((entry) => entry.isDirectory() && entry.name.startsWith('yampdf-projection-'))
 		.map((entry) => entry.name));
+}
+
+function projectionContainerStarting(): boolean {
+	return [...projectionRunDirectories()].some((directory) => existsSync(join(tmpdir(), directory, 'container.id')));
+}
+
+async function waitForProjectionContainer(timeoutMs: number): Promise<void> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		if (projectionContainerStarting()) return;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	throw new Error('Projection container did not start before its test deadline');
+}
+
+async function waitForProjectionCleanup(beforeRuns: Set<string>, timeoutMs: number): Promise<void> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		if ([...projectionRunDirectories()].every((directory) => beforeRuns.has(directory))) return;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	throw new Error('Projection run directory cleanup did not finish before its test deadline');
 }
 
 async function projectionContainers(): Promise<Set<string>> {
@@ -120,6 +143,24 @@ describe('projection adapter', () => {
 		}
 	});
 
+	test('keeps explicit renderer settings local to the trusted native projection worker', () => {
+		const environment = {
+			LANG: 'C.UTF-8',
+			YAMPDF_CHROME: '/operator/chrome',
+			YAMPDF_ENGINE: '/operator/engine',
+			YAMPDF_NO_SANDBOX: '1',
+			YAMPDF_SYNTHETIC_SECRET: 'example-only',
+		};
+		expect(createNativeProjectionEnvironment(environment)).toEqual({
+			LANG: environment.LANG,
+			YAMPDF_CHROME: environment.YAMPDF_CHROME,
+			YAMPDF_ENGINE: environment.YAMPDF_ENGINE,
+			YAMPDF_NO_SANDBOX: '1',
+		});
+		expect(createNativeProjectionEnvironment({ YAMPDF_NO_SANDBOX: '0' })).toEqual({});
+		expect(createNativeProjectionEnvironment({})).toEqual({});
+	});
+
 	test('plans every server runtime with exact read-only host files and bounded tmpfs scratch', async () => {
 		const root = join(import.meta.dir, '../../..');
 		await withProjectionRunDirectory(root, async (runDirectory) => {
@@ -149,6 +190,8 @@ describe('projection adapter', () => {
 						LC_CTYPE: 'C.UTF-8',
 						TZ: 'UTC',
 						PATH: '/usr/local/bin:/usr/bin:/bin',
+						YAMPDF_ENGINE: '/host-only/engine',
+						YAMPDF_NO_SANDBOX: '1',
 						AWS_SECRET_ACCESS_KEY: 'synthetic-secret',
 					},
 					uid: 1000,
@@ -178,6 +221,8 @@ describe('projection adapter', () => {
 				expect(() => buildProjectionContainerPlan({ ...input, scriptPath: join(root, 'README.md') })).toThrow();
 				expect(Object.keys(plan.environment)).toEqual([...PROJECTION_ENVIRONMENT_ALLOWLIST]);
 				expect(JSON.stringify(plan.environment)).not.toContain('synthetic-secret');
+				expect(plan.environment).not.toHaveProperty('YAMPDF_ENGINE');
+				expect(plan.environment).not.toHaveProperty('YAMPDF_NO_SANDBOX');
 				expect(plan.environment.LANG).toBe('en_US.UTF-8');
 				expect(plan.environment.YAMPDF_TOOLBOX_IMAGE).toBe('yampdf-toolbox:policy-test');
 			}
@@ -283,6 +328,24 @@ describe('projection adapter', () => {
 			styles: editedBase.styles,
 			size: ['100mm', '50mm'],
 		});
+	}, 30_000);
+
+	test('native projection reports an unavailable explicitly configured renderer', async () => {
+		const previousEngine = process.env.YAMPDF_ENGINE;
+		const owned = mkdtempSync(join(tmpdir(), 'yampdf-projection-engine-test-'));
+		try {
+			process.env.YAMPDF_ENGINE = join(owned, 'missing-renderer');
+			await expect(executeServerProjection({
+				runtime: 'server-ts',
+				data: [{}],
+				code: 'return { html: "<p>Example</p>" };',
+				assets: {},
+				baseDocument,
+			})).rejects.toMatchObject({ diagnostic: { code: 'ENGINE_UNAVAILABLE' } });
+		} finally {
+			restoreEnvironment('YAMPDF_ENGINE', previousEngine);
+			rmSync(owned, { recursive: true, force: true });
+		}
 	}, 30_000);
 
 	test('server TS, JS, Python and PHP runtimes match the browser base snapshot and normalized job', async () => {
@@ -538,6 +601,63 @@ describe('projection adapter', () => {
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	});
+
+	test('projection HTTP body intake consumes the deadline before any work can commit', async () => {
+		const server = await createPreviewServer({ port: 0, projectionTimeoutMs: 200 });
+		const encoder = new TextEncoder();
+		try {
+			for (const endpoint of ['/api/projection', '/api/projection/validate']) {
+				const body = new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(encoder.encode('{"runtime":"server-ts","code":"return {}"'));
+					},
+				});
+				const response = await fetch(`${server.url}${endpoint}`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json', origin: server.url },
+					body,
+					duplex: 'half',
+				} as RequestInit & { duplex: 'half' });
+				expect(response.status).toBe(504);
+				expect(await response.json()).toMatchObject({ ok: false, code: 'RUNTIME_TIMEOUT', operation: 'projection' });
+			}
+			expect(await fetch(`${server.url}/api/session`).then((result) => result.json())).toMatchObject({ hasPdf: false, revision: 0 });
+		} finally {
+			server.stop();
+		}
+	}, 10_000);
+
+	test('client cancellation during projection source execution kills the owned runtime and cannot publish', async () => {
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		const controller = new AbortController();
+		const request: ServerProjectionRequest & { final: true } = {
+			runtime: 'server-ts',
+			code: "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); return { html: '<main>done</main>' };",
+			data: [{}],
+			baseDocument,
+			final: true,
+		};
+		const response = fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
+			signal: controller.signal,
+		}).catch((error: unknown) => error);
+		try {
+			await waitForProjectionContainer(10_000);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			controller.abort();
+			const result = await response;
+			expect(result).toBeInstanceOf(Error);
+			await waitForProjectionCleanup(beforeRuns, 5_000);
+			expect(projectionRunDirectories()).toEqual(beforeRuns);
+			expect(await projectionContainers()).toEqual(beforeContainers);
+			expect(await fetch(`${projectionServer.url}/api/session`).then((response) => response.json())).toMatchObject({ hasPdf: false, revision: 0 });
+		} finally {
+			controller.abort();
+		}
+	}, 20_000);
 
 	test('cancellation kills container descendants that retain inherited pipes', async () => {
 		const beforeRuns = projectionRunDirectories();
