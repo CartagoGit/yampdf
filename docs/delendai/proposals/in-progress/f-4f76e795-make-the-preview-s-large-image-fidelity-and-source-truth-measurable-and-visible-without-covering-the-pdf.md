@@ -151,6 +151,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @de5cfe9
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @de5cfe9
 - criterion-evidence: 4 fail apps/preview/tests/design.spec.ts @de5cfe9
+- ledger: {"activeMs":265261,"agent":"gpt-6.2-sol","at":"2026-12-11T13:20:01.261Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S6/show-measured-images-in-result-rail","wallMs":265261}
 
 ### S7 — Prove the integrated fidelity, budget and error-preservation truth
 - **Status**: pending
