@@ -2,7 +2,7 @@
 id: f-db94e34a
 title: "Merge 150,000 or more PDFs with bounded file-backed resources"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-10
