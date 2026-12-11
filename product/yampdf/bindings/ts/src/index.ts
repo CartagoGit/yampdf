@@ -4,6 +4,8 @@
 // and are expanded to renderBatch before crossing the worker transport.
 import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
 import { resolve } from 'node:path';
+import { types } from 'node:util';
+import jobSchema from '../../../core/contract/job.schema.json';
 
 export { YamPdfBindingError, type ClientOptions, type Diagnostic };
 export { version, type YamPdfVersion } from './version.service.ts';
@@ -55,6 +57,40 @@ export function repeat(
 /** Concatenate PDF files (explicit paths) in order. */
 export function merge(inputs: string[], opts?: ClientOptions): Buffer {
 	return callWorker([{ contractVersion: 0, operation: 'merge', inputs }], opts)[0] as Buffer;
+}
+
+export type PdfBytes = Buffer | Uint8Array | ArrayBuffer;
+
+/** Concatenate in-memory PDFs in input order without staging them to disk. */
+export function mergeBytes(inputs: readonly PdfBytes[], opts?: ClientOptions): Buffer {
+	const maxInputs = jobSchema.properties.inputsBase64.maxItems;
+	const limits = jobSchema['x-yampdf-inline-pdf-limits'];
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'merge', message });
+	if (!Array.isArray(inputs) || inputs.length === 0) throw invalid('inputsBase64 must be a non-empty array');
+	if (inputs.length > maxInputs) throw invalid(`inputsBase64[${maxInputs}] exceeds the ${maxInputs}-input limit`);
+	const views: Uint8Array[] = [];
+	let decodedBytes = 0;
+	for (const [index, input] of inputs.entries()) {
+		const field = `inputsBase64[${index}]`;
+		let view: Uint8Array;
+		if (types.isArrayBuffer(input) && input.byteLength > 0) {
+			view = new Uint8Array(input);
+		} else if (types.isUint8Array(input) && types.isArrayBuffer(input.buffer) && input.byteLength > 0) {
+			view = input;
+		} else {
+			throw invalid(`${field} requires a non-empty Buffer, Uint8Array or ArrayBuffer`);
+		}
+		if (view.byteLength > limits.decodedPdfBytes) {
+			throw invalid(`${field} exceeds decodedPdfBytes (${limits.decodedPdfBytes})`);
+		}
+		decodedBytes += view.byteLength;
+		if (decodedBytes > limits.aggregateDecodedBytes) {
+			throw invalid(`${field} exceeds aggregateDecodedBytes (${limits.aggregateDecodedBytes})`);
+		}
+		views.push(view);
+	}
+	const inputsBase64 = views.map((view) => Buffer.from(view).toString('base64'));
+	return callWorker([{ contractVersion: 0, operation: 'merge', inputsBase64 }], opts)[0] as Buffer;
 }
 
 /** Split a PDF by 1-based ranges; one Buffer per range. */

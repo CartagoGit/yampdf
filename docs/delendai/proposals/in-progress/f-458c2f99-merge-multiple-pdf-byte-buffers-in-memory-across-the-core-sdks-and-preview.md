@@ -83,7 +83,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S2 — Add bounded base64 byte inputs to the worker contract
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/core/tests/worker_types_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/job_contract_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `product/yampdf/core/tests/worker_types_spec.rs`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/src/pdf/pdf_service.rs`, `tools/scripts/validate/validate.script.ts`
 - **Gate**: e2e
 - **Decisions**: The v0 merge job keeps inputs for paths and adds a mutually exclusive inputsBase64 array for decoded PDF bytes. The same bounded binary decode helper supports an inspect job's bytesBase64 so the preview can inspect the merged bytes without staging a PDF. Limits are 64 inputs, 32 MiB per decoded PDF, 128 MiB aggregate decoded input and 192 MiB total UTF-8 worker request. The worker reads a bounded line, validates strict standard base64 and all sizes before decoding, then calls the S1 primitive directly. Invalid shape/base64/empty list/limit is INVALID_INPUT; malformed or encrypted decoded PDF remains PDF_INVALID. Resource paths in diagnostics are not included for byte inputs. Nothing is written to disk. The current decoded-input byte ceilings and 192 MiB request ceiling remain exactly as stated; aggregate graph work additionally allows at most 100000 cumulative pages, 1000000 cumulative PDF object IDs and a 256 MiB estimated parsed/output merge graph, with counters checked before refusal can publish a result. Every shape or graph/resource limit failure uses stable INVALID_INPUT with the bounded field and exact zero-based triggering input index, exposes no source bytes or host path, returns no partial PDF/output frame and creates no temporary file. Path merge remains source- and behavior-compatible, uses its established path inputs and diagnostics, and consumes the same core merge primitive without changing public path semantics.
 - acceptance:
@@ -97,7 +97,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`
+- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`, `product/yampdf/bindings/ts/tsconfig.build.json`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
 - **Decisions**: Add mergeBytes(inputs, options) with the only accepted host values Buffer, Uint8Array and ArrayBuffer. Each input is copied into owned transport bytes before base64 encoding so a caller cannot mutate an in-flight request, and the binding mirrors the worker limits before spawning. The existing merge(string[], options) signature and implementation remain source- and behavior-compatible. Blob, File, SharedArrayBuffer and ArrayBufferView types not named by the API are rejected; no browser-native SDK is claimed.
 - acceptance:
@@ -109,7 +109,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`
+- **Files**: `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `new:product/yampdf/bindings/python/README.md`, `tools/scripts/validate/validate.script.ts`, `new:tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:product/yampdf/bindings/python/src/yampdf/inline_pdf_limits_constant.py`, `new:product/yampdf/bindings/php/src/InlinePdfLimitsConstant.php`
 - **Gate**: e2e
 - **Decisions**: Add merge_bytes(inputs, options) for bytes and bytearray only; bytearray values are copied into immutable bytes before validation and base64 encoding. merge(paths) retains its signature and behavior. The binding applies the same count and byte ceilings as the worker before starting a subprocess, while the worker remains authoritative for base64 and PDF validity. Python reports YamPdfError with the same code, operation and indexed PDF diagnostic as the other bindings.
 - acceptance:

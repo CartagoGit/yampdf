@@ -6,6 +6,22 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.3.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.4.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.4.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.3.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+
+### Added
+
+- Add bounded binary PDF jobs to the worker
+- Merge PDF byte arrays in the TypeScript SDK
+- Merge PDF byte arrays in the Python SDK
+- Merge PDF byte arrays in the PHP SDK
+
 ## [0.8.1] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
