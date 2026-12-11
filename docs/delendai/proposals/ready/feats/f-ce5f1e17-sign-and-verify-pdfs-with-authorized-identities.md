@@ -31,36 +31,36 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 
 ### S1 — Define a signed PDF contract and verify exact signed byte ranges
 - **Status**: pending
-- **Files**: `new:core/src/pdf/signature_service.rs`, `new:core/tests/pdf_signature_spec.rs`, `docs/planning/03-api-contract.md`, `core/src/pdf/mod.rs`
+- **Files**: `new:product/yampdf/core/src/pdf/signature_service.rs`, `new:product/yampdf/core/tests/pdf_signature_spec.rs`, `docs/planning/03-api-contract.md`, `product/yampdf/core/src/pdf/mod.rs`
 - **Gate**: e2e
 - **Decisions**: Support documented PDF ByteRange and CMS detached signatures with explicit trust anchors. Distinguish cryptographic validity, chain trust, subject identity, document changes and DocMDP permissions. Test fixture certificates only; never use their identities outside tests. Verify independent pyHanko artifacts inside the existing toolbox for product parity.
 - acceptance:
-  - "`cargo test --manifest-path core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes."
 
 ### S2 — Append authorized certification and approval signatures to complete PDFs
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:core/src/pdf/pdf_signer.rs`, `new:core/tests/pdf_signing_spec.rs`, `core/src/lib.rs`
+- **Files**: `new:product/yampdf/core/src/pdf/pdf_signer.rs`, `new:product/yampdf/core/tests/pdf_signing_spec.rs`, `product/yampdf/core/src/lib.rs`
 - **Gate**: e2e
 - **Decisions**: Expose an explicit operator-provided signer boundary for key custody and approved selectors. Sign finalized bytes through an incremental PDF revision and a bounded reserved CMS field. Support one certification signature with explicit permitted changes and subsequent permitted approval signatures. A configured YamPdf identity is a separate authorized signer; missing credentials produce an explicit diagnostic. Preserve old signed revisions and atomically publish after verification.
 - acceptance:
-  - "`cargo test --manifest-path core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions."
 
 ### S3 — Expose signed-document operations through the same worker and SDK contracts
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `core/contract/job.schema.json`, `core/src/transport/worker_service.rs`, `bindings/ts/src/index.ts`, `bindings/python/src/yampdf/client.py`, `bindings/php/src/functions.php`, `new:core/tests/pdf_signature_worker_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/php/src/functions.php`, `new:product/yampdf/core/tests/pdf_signature_worker_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Keep private keys behind the approved native signer boundary. Adapt existing structured worker requests and SDK errors to signature inspection and explicit signing of an authorized finalized PDF. Track which revision was signed, which signer was verified, and which change permissions apply. Provide reference examples for an operator signer and a separately configured YamPdf signer without exporting private keys or selecting a trust anchor implicitly.
 - acceptance:
-  - "`cargo test --manifest-path core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration."
+  - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration."
   - "`bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures."
 
 ## acceptance
 
-- `cargo test --manifest-path core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes.
-- `cargo test --manifest-path core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions.
-- `cargo test --manifest-path core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_spec` verifies an independently produced signed fixture, cert trust versus validity, altered byte ranges and post-signature changes.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signing_spec` signs and independently validates a complete PDF with test identities and a permitted second signature, rejects unauthorized and partial publication, and preserves earlier signed revisions.
+- `cargo test --manifest-path product/yampdf/core/Cargo.toml --release --test pdf_signature_worker_spec` proves parity for the worker and native operations, indexed stable errors, and explicit signer configuration.
 - `bun run test:worker` verifies parity through TypeScript, Python and PHP along with the existing unsigned render and merge fixtures.
 
 ## Ledger
