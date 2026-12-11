@@ -2,7 +2,7 @@
 id: f-458c2f99
 title: "Merge multiple PDF byte buffers in memory across the core, SDKs and preview"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: pdf
 date: 2026-12-09
@@ -79,6 +79,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release --test merge_geometry_spec --test pdf_parity_spec -- --test-threads=1` exits 0 and proves the binary merge path preserves the existing path merge's page boxes, rotations, UserUnit, CropBox, resources and qpdf-parity behavior."
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0."
 - ledger: {"activeMs":524055,"agent":"mai-code-2","at":"2026-12-09T20:15:17.055Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-458c2f99-S1/merge-multiple-pdf-byte-buffers-in-memory-across","wallMs":524055}
+- shipped-in: `161fe817b5d8`
 
 ### S2 — Add bounded base64 byte inputs to the worker contract
 - **Status**: pending
@@ -93,6 +94,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves inspect bytesBase64 reports page boxes and encryption metadata without a temporary PDF, and malformed/encrypted bytes fail with PDF_INVALID."
   - "`cd product/yampdf/core && cargo test --release --test worker_contract_spec -- --test-threads=1` exits 0 and proves every graph-limit refusal returns no partial PDF/output frame, makes no temporary-file syscall and preserves byte/path merge behavior plus the established path-merge diagnostic contract."
   - "`bun tools/scripts/validate/validate.script.ts` exits 0 and validates the schema's mutually exclusive path and binary forms plus the documented limits."
+- shipped-in: `30400749a552`
 
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
@@ -105,6 +107,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test product/yampdf/bindings/ts/test/contract.test.ts --bail` exits 0 and proves Blob/File-like objects, non-view arrays, detached buffers and over-limit byte inputs fail as INVALID_INPUT before worker start with no output PDF."
   - "`bun test product/yampdf/bindings/ts --bail` exits 0 and all existing TypeScript binding tests pass with the native worker only."
   - "`bunx tsc --noEmit` exits 0 and the README documents the exact binary types and the absence of a browser SDK."
+- shipped-in: `6170640481c5`
 
 ### S4 — Expose Python merge_bytes for bytes and bytearray
 - **Status**: pending
@@ -116,6 +119,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves bytes and bytearray inputs merge in order with the same geometry as path merge and no output file is required."
   - "`python3 -m unittest discover -s product/yampdf/bindings/python/tests -p 'test_contract.py'` exits 0 and proves memoryview, list[int], str, malformed PDF and encrypted PDF cases receive the stable documented code rather than a raw Python exception."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing Python package and import contract remain green."
+- shipped-in: `25f839e0bd97`
 
 ### S5 — Expose PHP mergeBytes for binary strings
 - **Status**: pending
@@ -127,6 +131,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves binary strings containing NUL merge in exact order with the same geometry as path merge and no temporary PDF is created."
   - "`php product/yampdf/bindings/php/tests/contract.php` exits 0 and proves non-string, malformed, encrypted and over-limit values fail with the stable YamPdfException code and indexed message."
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the existing PHP package, package root and path merge checks remain green."
+- shipped-in: `8a7e1b8e129b`
 
 ### S6 — Publish a bounded in-memory merge session from the preview server
 - **Status**: pending
@@ -139,6 +144,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves the endpoint, merge binding and final inspect succeed with an unwritable/nonexistent TMPDIR and leave no PDF files under the repository cache or system temp."
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves malformed, encrypted, invalid-origin and over-limit requests preserve the previous PDF bytes, page metadata and editor-neutral session job while returning the stable diagnostic."
   - "`bunx tsc --noEmit` exits 0."
+- shipped-in: `a003527db237`
 
 ### S7 — Add accessible ordered multi-PDF upload and drop to the preview
 - **Status**: pending
@@ -153,6 +159,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 - criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @b111df0
 - criterion-evidence: 3 fail apps/preview/tests/browser.spec.ts @b111df0
 - ledger: {"activeMs":52261,"agent":"gpt-6.2-sol","at":"2026-12-11T10:55:15.261Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-458c2f99-S7-G2/export-local-sdk-examples-ordered-merge","wallMs":1737261}
+- shipped-in: `1199d1a92f7c`
 
 ### S8 — Prove cross-language parity, graph-linear performance and document the binary API
 - **Status**: pending
@@ -167,6 +174,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and the same shared corpus bytes produce identical ordered page count, boxes, resources and visual-identity metadata through TypeScript, Python, PHP, path merge and byte merge with no temp-file fallback."
   - "`bun test apps/preview/tests/merge-performance.spec.ts --bail` exits 0 and records end-to-end p50 duration, peak client payload, peak retained bytes and peak estimated merge-graph bytes for one unique shared PDF repeated to reach the Preview minimum, then 8 and 32 shared-corpus inputs plus near-cap synthetic counters, with every measurement below the S2 finite limits, /api/merge bytes equal to the final PDF, no temp file, and the first canvas nonblank without a frozen UI."
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bun test product/yampdf/bindings/ts --bail` exits 0, `bun tools/scripts/bindings/test-bindings.script.ts` exits 0 and `bun run validate` exits 0."
+- shipped-in: `ea45a362d18b`
 
 ## dependency graph
 
