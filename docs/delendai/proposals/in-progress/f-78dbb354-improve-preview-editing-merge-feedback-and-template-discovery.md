@@ -2,7 +2,7 @@
 id: f-78dbb354
 title: "Improve Preview editing, merge feedback and template discovery"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
