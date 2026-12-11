@@ -111,6 +111,29 @@ fn malformed_inline_pdf_emits_only_a_diagnostic_frame() {
     assert!(!header["message"].as_str().unwrap().contains("synthetic invalid PDF"));
 }
 
+#[test]
+fn binary_merge_can_emit_inspection_after_the_exact_pdf() {
+    let inputs = [STANDARD.encode(minimal_pdf_with_width(400)), STANDARD.encode(minimal_pdf())];
+    let mut job = json!({"contractVersion": 0, "operation": "merge", "inputsBase64": inputs});
+    let pdf = successful_payload(job.clone(), "pdf");
+    let inspection = successful_payload(json!({
+        "contractVersion": 0, "operation": "inspect", "bytesBase64": STANDARD.encode(&pdf)
+    }), "json");
+    job["includeInspection"] = json!(true);
+    let response = handle(&job.to_string(), None);
+    let pdf_header_end = 4 + u32::from_be_bytes(response[..4].try_into().unwrap()) as usize;
+    let pdf_header: Value = serde_json::from_slice(&response[4..pdf_header_end]).unwrap();
+    assert_eq!(pdf_header["kind"], "pdf");
+    let pdf_end = pdf_header_end + pdf_header["payloadLength"].as_u64().unwrap() as usize;
+    assert_eq!(&response[pdf_header_end..pdf_end], pdf);
+    let second = &response[pdf_end..];
+    let info_header_end = 4 + u32::from_be_bytes(second[..4].try_into().unwrap()) as usize;
+    let info_header: Value = serde_json::from_slice(&second[4..info_header_end]).unwrap();
+    assert_eq!(info_header["kind"], "json");
+    assert_eq!(info_header["payloadLength"], second.len() - info_header_end);
+    assert_eq!(&second[info_header_end..], inspection);
+}
+
 /// The operations that answer on their own, with a body that does not need
 /// the engine: the inspection of a file that exists.
 fn a_job_per_operation() -> Vec<(&'static str, String)> {

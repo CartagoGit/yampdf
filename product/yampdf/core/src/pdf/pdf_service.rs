@@ -168,10 +168,13 @@ fn inherited_value<'a>(doc: &'a Document, page_id: ObjectId, key: &[u8]) -> Opti
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
-    let doc = load(bytes, op)?;
+    Ok(inspect_document(&load(bytes, op)?))
+}
+
+fn inspect_document(doc: &Document) -> InspectResult {
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
-    let boxes_mm: Vec<(f64, f64)> = pages.values().map(|id| physical_box_mm(&doc, *id)).collect();
-    Ok(InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() })
+    let boxes_mm = pages.values().map(|id| physical_box_mm(doc, *id)).collect();
+    InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() }
 }
 
 /// Remap every indirect reference in `obj` through `mapping` (in place).
@@ -210,18 +213,24 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
 
 /// Merge owned or borrowed PDF byte buffers without touching the filesystem.
 pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    merge_pages(inputs, op, false, None)
+    save_merged_document(merge_document(inputs, op, false, None)?, op)
 }
 
-pub(crate) fn merge_inline_bytes(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    merge_pages(inputs, op, false, Some(MergeGraphBudget::default()))
+pub(crate) fn merge_inline_bytes(
+    inputs: &[Vec<u8>],
+    inspect_merged: bool,
+    op: &str,
+) -> Result<(Vec<u8>, Option<InspectResult>), YamPdfError> {
+    let document = merge_document(inputs, op, false, Some(MergeGraphBudget::default()))?;
+    let info = inspect_merged.then(|| inspect_document(&document));
+    Ok((save_merged_document(document, op)?, info))
 }
 
 /// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
 /// continue with the documents that have extra pages. Source objects are
 /// copied once per document, just like a normal merge.
 pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
-    merge_pages(inputs, op, true, None)
+    save_merged_document(merge_document(inputs, op, true, None)?, op)
 }
 
 #[derive(Default)]
@@ -295,12 +304,12 @@ fn estimated_object_bytes(object: &Object) -> usize {
     64usize.saturating_add(payload)
 }
 
-fn merge_pages<T: AsRef<[u8]>>(
+fn merge_document<T: AsRef<[u8]>>(
     inputs: &[T],
     op: &str,
     interleaved: bool,
     mut budget: Option<MergeGraphBudget>,
-) -> Result<Vec<u8>, YamPdfError> {
+) -> Result<Document, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
@@ -456,9 +465,12 @@ fn merge_pages<T: AsRef<[u8]>>(
     out.prune_objects();
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
     validate_merge_output(&out, op)?;
+    Ok(out)
+}
 
+fn save_merged_document(mut document: Document, op: &str) -> Result<Vec<u8>, YamPdfError> {
     let mut buffer = Vec::new();
-    out.save_to(&mut buffer).map_err(|error| {
+    document.save_to(&mut buffer).map_err(|error| {
         YamPdfError::new(IO_ERROR, op, format!("merge save: {error}"))
     })?;
     Ok(buffer)
@@ -822,7 +834,7 @@ mod tests {
             ("objectIds", MergeGraphBudget { object_ids: limits.object_ids, ..Default::default() }),
             ("estimatedGraphBytes", MergeGraphBudget { estimated_graph_bytes: limits.estimated_graph_bytes, ..Default::default() }),
         ] {
-            let refusal = merge_pages(&inputs, "merge", false, Some(budget)).unwrap_err();
+            let refusal = merge_document(&inputs, "merge", false, Some(budget)).unwrap_err();
             assert_eq!(refusal.code, INVALID_INPUT);
             assert!(refusal.message.contains(&format!("inputsBase64[0] exceeds {field}")));
         }
