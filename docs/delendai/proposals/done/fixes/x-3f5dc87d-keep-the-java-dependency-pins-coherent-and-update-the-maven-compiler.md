@@ -2,7 +2,7 @@
 id: x-3f5dc87d
 title: "Keep the Java dependency pins coherent and update the Maven compiler"
 kind: fix
-status: review
+status: done
 type: proposal
 track: tooling
 date: 2026-12-11
@@ -30,7 +30,7 @@ Dependabot PR #34 proposes an independent Maven compiler plugin update. PR #36 c
 - global_gate: none
 
 ### S1 — Keep Maven compile current and pin the supported Jackson Core artifact
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `product/yampdf/bindings/java/pom.xml`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Take PR #34's exact compiler version. Keep Jackson Core 3.1.9 LTS and its current verified digest. Read both Jackson pins from the Java POM while continuing to verify the downloaded JAR in the one toolbox image. Scope the Dependabot exclusion to non-patch version updates of Jackson Core, leaving the weekly Maven scan and ordinary patch updates.
