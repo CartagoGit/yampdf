@@ -3,6 +3,8 @@
 // format + examples gallery · friendly errors (never raw TypeError).
 import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
+import { authoringFields, projectionSuggestions } from '../client/authoring-assistance.service.ts';
+import { bindCapabilityCompletion } from '../client/capability-completion.ui.ts';
 import { formatHtml, formatStyle } from '../client/format.ui.ts';
 import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
@@ -194,6 +196,21 @@ function selectCapabilityOperation(operationId: string, persist = true): void {
 	const capabilitySummary = operationFieldText(operation);
 	operationCapabilitySummary.textContent = capabilitySummary;
 	operationType.title = capabilitySummary;
+	const fields = authoringFields(operation);
+	const reference = $<HTMLDetailsElement>('operationInputReference');
+	reference.hidden = fields.length === 0;
+	if (reference.hidden) reference.open = false;
+	$<HTMLElement>('operationInputFields').replaceChildren(...fields.map((field) => {
+		const row = document.createElement('div');
+		const name = document.createElement('dt');
+		const details = document.createElement('dd');
+		name.textContent = field.name;
+		const description = field.alternatives?.join(' / ') ?? '';
+		const defaultValue = Object.hasOwn(field, 'defaultValue') ? `${t('operationDefault', lang)} ${JSON.stringify(field.defaultValue)}` : '';
+		details.textContent = [field.types.join(' / '), description, defaultValue].filter(Boolean).join(' · ');
+		row.append(name, details);
+		return row;
+	}));
 	document.documentElement.dataset.selectedOperation = operation.id;
 	if (persist) localStorage.setItem('yampdf-operation', operation.id);
 	for (const button of templateOperationGroups.querySelectorAll<HTMLButtonElement>('[data-operation-id]')) {
@@ -1192,6 +1209,28 @@ void dataFeature.restoreStoredMedia();
 preloadTechnologyIcons();
 operationType.addEventListener('change', () => selectCapabilityOperation(operationType.value));
 await installPreviewCapabilities();
+for (const [id, editor] of [['repeatSuggestion', repeatTemplateTa], ['managedSuggestion', dataCallbackTa]] as const) {
+	const runtimeOptions = $<HTMLElement>(id);
+	const updateVisibility = () => {
+		const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+		runtimeOptions.hidden = !installedCapabilityCatalog || runtime === 'c-job';
+	};
+	bindCapabilityCompletion({
+		editor,
+		trigger: $<HTMLButtonElement>(`${id}Trigger`),
+		list: $<HTMLElement>(`${id}List`),
+		listLabel: t('callbackSuggestions', lang),
+		getSnapshot: () => {
+			const runtime = projectionRuntimeForSdk(sdkLangSel.value as SdkLanguage);
+			return {
+				revision: `${runtime}:${lang}`,
+				items: installedCapabilityCatalog ? projectionSuggestions(runtime, editor.value, lang) : [],
+			};
+		},
+	});
+	sdkLangSel.addEventListener('change', updateVisibility);
+	updateVisibility();
+}
 summaryFeature.languageSelect.value = sdkLangSel.value;
 summaryFeature.modeSelect.value = 'files';
 for (const sel of [examplesSel, langSel, themeSel, styleType, size, customSizeUnit, repeatPresetSel, operationType, sdkLangSel, summaryFeature.languageSelect, summaryFeature.modeSelect]) {

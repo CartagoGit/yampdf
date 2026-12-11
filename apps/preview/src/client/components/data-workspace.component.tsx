@@ -44,7 +44,7 @@ export function DataWorkspaceComponent() {
 								<div className="editor compact"><pre id="repeatDataHl" aria-hidden="true" /><textarea id="repeatData" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="repeatDataErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 							<div className="editor-block projection-editor data-workspace__editor">
-								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label><CopyCodeControlComponent id="copyRepeatProjection" statusId="copyRepeatProjectionStatus" /></div>
+								<div className="editor-label-row"><label htmlFor="repeatTemplate" data-i18n="repeatTemplateLabel">Projection (runtime)</label><div className="editor-label-actions"><ProjectionSuggestionsControl id="repeatSuggestion" /><CopyCodeControlComponent id="copyRepeatProjection" statusId="copyRepeatProjectionStatus" /></div></div>
 								<div className="editor compact"><pre id="repeatTemplateHl" aria-hidden="true" /><textarea id="repeatTemplate" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Projection" /><span id="repeatTemplateErrorMarker" className="editor-error-marker" hidden /></div>
 							</div>
 						</div>
@@ -134,7 +134,8 @@ function PresetEditorComponent({ id, label, labelKey, copyId, expandId }: {
 			<div className="editor-label-row">
 				<label htmlFor={id} data-i18n={labelKey}>{label}</label>
 				<div className="editor-label-actions">
-					<CopyCodeControlComponent id={copyId} statusId={`${copyId}Status`} />
+					{id === 'dataEditorCallback' && <ProjectionSuggestionsControl id="managedSuggestion" />}
+				<CopyCodeControlComponent id={copyId} statusId={`${copyId}Status`} />
 					<button id={expandId} className="mini icon-text-btn" type="button" aria-controls={id} aria-expanded={false}>
 						<span className="button-icon" data-ui-icon="fullscreen" aria-hidden="true" />
 						<span data-i18n="expandEditor">Enlarge editor</span>
@@ -146,6 +147,15 @@ function PresetEditorComponent({ id, label, labelKey, copyId, expandId }: {
 				<textarea id={id} spellcheck={false} />
 				<span id={`${id}ErrorMarker`} className="editor-error-marker" hidden />
 			</div>
+		</div>
+	);
+}
+
+function ProjectionSuggestionsControl({ id }: { id: string }) {
+	return (
+		<div id={id} className="capability-completion" hidden>
+			<button id={`${id}Trigger`} className="mini" type="button" aria-expanded={false} aria-controls={`${id}List`} data-i18n="callbackSuggestions">Suggestions</button>
+			<div id={`${id}List`} className="capability-completion__list" data-i18n-aria-label="callbackSuggestions" hidden />
 		</div>
 	);
 }
