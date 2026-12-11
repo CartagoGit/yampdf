@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, readFileSync, rmSync } from 'node:fs';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -60,14 +60,6 @@ class PerformanceCdp {
 		});
 	}
 
-	async ready(): Promise<void> {
-		if (this.socket.readyState === WebSocket.OPEN) return;
-		await new Promise<void>((resolve, reject) => {
-			this.socket.addEventListener('open', () => resolve(), { once: true });
-			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
-		});
-	}
-
 	async evaluate(expression: string, timeout = 180_000): Promise<unknown> {
 		const id = this.nextId++;
 		const result = await new Promise<CdpReply['result']>((resolve, reject) => {
@@ -85,10 +77,15 @@ class PerformanceCdp {
 	close(): void { this.socket.close(); }
 }
 
-async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Promise<T> {
+async function waitFor<T>(
+	read: () => Promise<T | null>,
+	timeout = 30_000,
+	check?: () => void,
+): Promise<T> {
 	const deadline = Date.now() + timeout;
 	let last: unknown;
 	while (Date.now() < deadline) {
+		check?.();
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -108,36 +105,54 @@ async function openPerformanceBrowser(
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
 	const profile = mkdtempSync(join(root, '.cache/yampdf/performance-browser-'));
-	const debugPort = 43000 + Math.floor(Math.random() * 1000);
-	const process = Bun.spawn([
-		engine,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
-		`--window-size=${width},${height}`,
-		`--user-data-dir=${profile}`,
-		url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	const target = await waitFor(async () => {
+	const portFile = join(profile, 'DevToolsActivePort');
+	const startupLog = join(profile, 'headless-shell.stderr');
+	let chrome: ReturnType<typeof Bun.spawn> | undefined;
+	let client: PerformanceCdp | undefined;
+	try {
+		const stderr = openSync(startupLog, 'w');
 		try {
-			const pages = await fetch(`http://127.0.0.1:${debugPort}/json/list`).then((response) => response.json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
-			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
-		} catch { return null; }
-	});
-	const client = new PerformanceCdp(new WebSocket(target));
-	await client.ready();
-	await waitFor(async () => {
-		try {
-			return await client.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))") === true
-				? true
-				: null;
-		} catch (error) {
-			if (String(error).includes('Execution context was destroyed')) return null;
-			throw error;
+			chrome = Bun.spawn([
+				engine,
+				'--headless',
+				'--no-sandbox',
+				'--disable-dev-shm-usage',
+				'--remote-debugging-port=0',
+				`--window-size=${width},${height}`,
+				`--user-data-dir=${profile}`,
+				url,
+			], { stdout: 'ignore', stderr });
+		} finally {
+			closeSync(stderr);
 		}
-	}, 30_000);
-	return { client, process, profile };
+		const stillRunning = () => {
+			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
+		};
+		const target = await waitFor(async () => {
+			if (!existsSync(portFile)) return null;
+			const port = Number(readFileSync(portFile, 'utf8').split('\n', 1)[0]);
+			if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
+			const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1_000) });
+			if (!response.ok) return null;
+			const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
+			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
+		}, 30_000, stillRunning);
+		const session = new PerformanceCdp(new WebSocket(target));
+		client = session;
+		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, stillRunning);
+		await waitFor(async () => {
+			const ready = await session.evaluate("document.readyState === 'complete' && Boolean(document.getElementById('render'))", 1_000);
+			return ready === true ? true : null;
+		}, 15_000, stillRunning);
+		return { client: session, process: chrome, profile };
+	} catch (error) {
+		client?.close();
+		chrome?.kill();
+		await chrome?.exited.catch(() => undefined);
+		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		rmSync(profile, { recursive: true, force: true });
+		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
+	}
 }
 
 type PerformanceBrowser = Awaited<ReturnType<typeof openPerformanceBrowser>>;
