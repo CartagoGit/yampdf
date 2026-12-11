@@ -2,7 +2,7 @@
 id: x-c7d947f2
 title: "Repair historical component changelog links after the product move"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-11
@@ -36,6 +36,8 @@ The move preserved the component changelog contents. The root changelog still po
 - acceptance:
   - "`bun run validate` passes."
   - "`git diff --check` passes and all relative component changelog targets exist at this revision."
+- ledger: {"activeMs":315265,"agent":"gpt-6.2-sol","at":"2026-12-11T08:20:19.265Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c7d947f2-S1/repair-historical-component-changelog-links","wallMs":315265}
+- shipped-in: `f211e103e72f`
 
 ## acceptance
 
