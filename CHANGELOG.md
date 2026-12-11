@@ -23,6 +23,7 @@ Lifecycle stage: pre-alpha.
 
 - Preserve exact template archive import identity
 - Release provisional PDF objects before validating signatures
+- Preserve version-one template archive imports
 
 ## [0.14.0] - 2026-12-11
 
