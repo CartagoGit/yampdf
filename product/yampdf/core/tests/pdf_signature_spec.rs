@@ -49,14 +49,8 @@ fn pyhanko_cms_verifies_the_extracted_revision_with_explicit_trust() {
     let doc = lopdf::Document::load_mem(&pdf).expect("parse signed PDF");
     let catalog = doc.catalog().unwrap();
     let perms = catalog.get_deref(b"Perms", &doc).unwrap().as_dict().unwrap();
-    let signature = perms.get_deref(b"DocMDP", &doc).unwrap().as_dict().unwrap();
-    let positions = signature.get(b"ByteRange").unwrap().as_array().unwrap().iter()
-        .map(|value| value.as_i64().unwrap()).collect::<Vec<_>>();
-    let positions: [i64; 4] = positions.try_into().expect("four ByteRange integers");
-    let token = positions[1] as usize..positions[2] as usize;
-    assert!(std::str::from_utf8(&pdf[token.start - 10..token.start]).unwrap().starts_with("/Contents"));
-    let contents = signature.get(b"Contents").unwrap().as_str().unwrap();
-    let extracted = DetachedPdfSignature::from_token(&pdf, positions, token, contents).unwrap();
+    let signature = perms.get(b"DocMDP").unwrap().as_reference().unwrap();
+    let extracted = DetachedPdfSignature::from_document(&pdf, &doc, signature).unwrap();
     assert_eq!(extracted.signed_revision_len, pdf.len());
 
     fs::write(fixture.join("envelope.der"), extracted.cms_der).unwrap();
