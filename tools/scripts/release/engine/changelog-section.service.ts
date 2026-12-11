@@ -10,6 +10,12 @@ function headings(source: string): Heading[] {
 	}));
 }
 
+export function formatReleaseSection(heading: string, body: string, lineBreak = '\n'): string {
+	const content = body.trim().replace(/\r?\n/gu, lineBreak);
+	const section = `${heading}${lineBreak}${lineBreak}`;
+	return content ? `${section}${content}${lineBreak}${lineBreak}` : section;
+}
+
 /** Replace one section's body, keeping its heading and all following history intact. */
 export function replaceReleaseSection(
 	source: string,
@@ -23,10 +29,7 @@ export function replaceReleaseSection(
 	const next = sections[index + 1];
 	const end = next?.index ?? source.length;
 	const lineBreak = source.includes('\r\n') ? '\r\n' : '\n';
-	const content = body.trim().replace(/\r?\n/gu, lineBreak);
-	const replacement = content
-		? `${section.text}${lineBreak}${lineBreak}${content}${lineBreak}${lineBreak}`
-		: `${section.text}${lineBreak}${lineBreak}`;
+	const replacement = formatReleaseSection(section.text, body, lineBreak);
 	return `${source.slice(0, section.index)}${replacement}${source.slice(next ? end : source.length)}`;
 }
 
