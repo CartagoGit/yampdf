@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { t, type Lang, type StringKey } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, type PdfMergeEntry } from '../pdf-merge.model.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
@@ -18,6 +18,8 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 	const picker = useRef<HTMLInputElement>(null);
 	const choose = useRef<HTMLButtonElement>(null);
 	const operation = useRef<AbortController | null>(null);
+	const list = useRef<HTMLOListElement>(null);
+	const previousRows = useRef<Map<string, number> | null>(null);
 	const [snapshot, setSnapshot] = useState(() => model.current.read());
 	const [status, setStatus] = useState<'idle' | 'reading' | 'merging'>('idle');
 	const [error, setError] = useState<'invalid' | 'limit' | 'merge'>();
@@ -28,6 +30,36 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 		.replace('{single}', String(PDF_MERGE_LIMITS.maxPdfBytes / 1024 ** 2))
 		.replace('{aggregate}', String(PDF_MERGE_LIMITS.maxTotalBytes / 1024 ** 2))
 		.replace('{pages}', new Intl.NumberFormat(lang).format(PDF_MERGE_LIMITS.maxPages));
+
+	function captureRows(): void {
+		if (window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+			previousRows.current = null;
+			return;
+		}
+		const rows = list.current?.querySelectorAll<HTMLLIElement>('.pdf-merge__row[data-entry-id]');
+		previousRows.current = rows ? new Map([...rows].map((row) => [row.dataset.entryId!, row.getBoundingClientRect().top])) : null;
+	}
+
+	useLayoutEffect(() => {
+		const previous = previousRows.current;
+		previousRows.current = null;
+		if (!previous || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+		const rows = [...list.current?.querySelectorAll<HTMLLIElement>('.pdf-merge__row[data-entry-id]') ?? []];
+		const offsets = rows.flatMap((row) => {
+			const before = previous.get(row.dataset.entryId!);
+			if (before === undefined) return [];
+			return [{ row, offset: before - row.getBoundingClientRect().top }];
+		}).filter(({ offset }) => Math.abs(offset) >= 1);
+		for (const { row, offset } of offsets) {
+			row.style.transition = 'none';
+			row.style.transform = `translateY(${offset}px)`;
+		}
+		if (offsets.length) list.current?.getBoundingClientRect();
+		for (const { row } of offsets) {
+			row.style.transition = '';
+			row.style.transform = '';
+		}
+	}, [snapshot]);
 
 	function close(): void {
 		operation.current?.abort();
@@ -48,10 +80,12 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 		try {
 			await run(controller.signal);
 			if (controller.signal.aborted) return;
+			if (kind === 'reading') captureRows();
 			setSnapshot(model.current.read());
 			if (kind === 'merging') dialog.current?.close();
 		} catch (failure) {
 			if (controller.signal.aborted) return;
+			if (kind === 'reading') previousRows.current = null;
 			setError(kind === 'merging' ? 'merge' : failure instanceof PdfMergeInputError && failure.code === 'PDF_INVALID'
 				? 'invalid' : 'limit');
 		} finally {
@@ -63,16 +97,18 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 	}
 
 	function append(files: readonly File[]): void {
-		if (!files.length) return;
+		if (!files.length || operation.current) return;
 		void perform('reading', async (signal) => { await model.current.addFiles(files, (bytes) => countPages(bytes, signal)); });
 	}
 
 	function update(run: () => void): void {
 		setError(undefined);
 		try {
+			captureRows();
 			run();
 			setSnapshot(model.current.read());
 		} catch {
+			previousRows.current = null;
 			setError('limit');
 		}
 	}
@@ -117,8 +153,8 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 				<button ref={choose} type="button" className="btn" disabled={busy}
 					onClick={() => picker.current?.click()}>{getText('mergePdfChoose')}</button>
 			</div>
-			{snapshot.entries.length > 0 && <ol className="pdf-merge__list" aria-busy={busy}>
-				{snapshot.entries.map((entry, index) => <li className="pdf-merge__row" key={entry.id}>
+			{snapshot.entries.length > 0 && <ol ref={list} className="pdf-merge__list" aria-busy={busy}>
+				{snapshot.entries.map((entry, index) => <li className="pdf-merge__row" data-entry-id={entry.id} key={entry.id}>
 					<div className="pdf-merge__file"><strong>{entry.name}</strong>
 						<span>{getText('pages')}: {entry.pageCount}</span></div>
 					<div className="pdf-merge__row-actions">
