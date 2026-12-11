@@ -37,6 +37,8 @@ The current two primary images are separate crops of a picture of a golf ball an
   - "`bun test apps/preview/tests/sdk-media.spec.ts apps/preview/tests/editor.spec.ts --bail` verifies media digests, attribution records, archive round trips and offline template references."
   - "`bun test apps/preview/tests/preview.spec.ts --bail -t 'renders all 18 canonical templates'` renders the exact local templates via the real worker and inspects the results."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/sdk-media.spec.ts @f643e4b
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @f643e4b
 
 ## acceptance
 
