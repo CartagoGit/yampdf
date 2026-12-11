@@ -2,7 +2,7 @@
 id: x-543b2853
 title: "Use culinary photographs in the menu and recipe templates"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -39,6 +39,8 @@ The current two primary images are separate crops of a picture of a golf ball an
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/sdk-media.spec.ts @f643e4b
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @f643e4b
+- ledger: {"activeMs":65635,"agent":"gpt-6.2-sol","at":"2026-12-11T21:19:27.635Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-543b2853-S1/embed-attributed-culinary-preview-photos","wallMs":65635}
+- shipped-in: `d156f3e41eb8`
 
 ## acceptance
 
