@@ -1,3 +1,4 @@
+import { MAX_MEDIA_ARCHIVE_BYTES, MEDIA_IMAGE_TYPES } from '../media.ui.ts';
 import { ModalActionsComponent } from './modal-actions.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
@@ -51,7 +52,18 @@ export function DataWorkspaceComponent() {
 							<button id="runProjection" className="mini icon-text-btn" data-i18n-title="runProjection" title="Run server projection" type="button" hidden><span className="button-icon" data-ui-icon="refresh" /><span data-i18n="runProjection">Run server projection</span></button>
 						</div>
 						<section className="media-manager data-workspace__media" aria-labelledby="mediaManagerTitle">
-							<div className="media-manager-head data-workspace__media-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
+							<div id="mediaDropZone" className="data-workspace__media-upload">
+								<div className="data-workspace__media-head">
+									<h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3>
+									<label className="file-button">
+										<span data-i18n="importImages">Add images</span>
+										<input id="mediaFile" type="file" accept={MEDIA_IMAGE_TYPES.join(',')} multiple aria-describedby="mediaHelp mediaCapacity" />
+									</label>
+								</div>
+								<p id="mediaHelp" className="dialog-copy" data-i18n="mediaManagerHelp">Drop PNG, JPEG, WebP or GIF here, then select an image for a data item.</p>
+								<progress id="mediaCapacity" value={0} max={MAX_MEDIA_ARCHIVE_BYTES} data-i18n-aria-label="mediaCapacity" aria-label="Image storage used" />
+								<p id="mediaStatus" className="data-workspace__media-status" role="status" aria-live="polite" />
+							</div>
 							<div id="mediaAssets" className="media-assets data-workspace__assets" />
 						</section>
 						<section className="data-items data-workspace__items" aria-labelledby="dataItemsTitle">

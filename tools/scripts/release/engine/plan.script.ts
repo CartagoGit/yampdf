@@ -45,7 +45,7 @@ console.log(`  baseline ${plan.baseline.slice(0, 12)} (${resolved.source}) → t
 console.log(`  YamPdf ${plan.project.currentVersion} → ${plan.project.nextVersion} (${plan.project.stage})`);
 console.log('');
 for (const c of plan.components) {
-	const mark = c.publish ? 'PUBLISH' : c.bump === 'none' ? 'skip   ' : 'held   ';
+	const mark = c.publish ? 'RELEASE' : c.bump === 'none' ? 'skip   ' : 'held   ';
 	console.log(`  ${mark} ${c.component.padEnd(8)} ${c.currentVersion} → ${c.nextVersion}  (${c.rule})`);
 	console.log(`          ${c.reason}`);
 	if (c.apiChange.added.length) console.log(`          added: ${c.apiChange.added.join(', ')}`);
@@ -53,8 +53,8 @@ for (const c of plan.components) {
 	if (c.apiChange.removed.length) console.log(`          removed: ${c.apiChange.removed.join(', ')}`);
 }
 console.log('');
-if (plan.publishOrder.length) console.log(`  publish order: ${plan.publishOrder.join(' → ')}`);
-else console.log('  publish order: (nothing to publish)');
+if (plan.publishOrder.length) console.log(`  release order: ${plan.publishOrder.join(' → ')}`);
+else console.log('  release order: (nothing to publish)');
 if (plan.blockers.length) {
 	console.log('');
 	console.log('  BLOCKERS:');
