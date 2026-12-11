@@ -415,6 +415,62 @@ describe('preview server (localhost only, real core)', () => {
 		});
 		expect(replay.status).toBe(409);
 	}, 60_000);
+	test('selected stylesheet source is bound to the staged generation and survives stale replacement', async () => {
+		const jobFor = (text: string) => ({
+			contractVersion: 0,
+			operation: 'render',
+			html: `<main>${text}</main>`,
+			styles: [{ type: 'css', content: '@page{size:40mm 30mm;margin:0}main{color:#123456}' }],
+			size: ['40mm', '30mm'],
+		});
+		const sourceA = { language: 'less', content: '@ink: #123456; main { color: @ink; }' } as const;
+		const sourceB = { language: 'sass', content: 'main\n  color: #E63946' } as const;
+		const sourceC = { language: 'scss', content: 'main { color: #3FE0D0; }' } as const;
+		const stage = async (text: string, selectedStyleSource: { language: 'css' | 'scss' | 'sass' | 'less'; content: string }) => fetch(`${server.url}/api/render?staged=1`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ job: jobFor(text), selectedStyleSource }),
+		});
+		const first = await stage('source A', sourceA);
+		const firstToken = first.headers.get('x-yampdf-staged-token');
+		expect(first.status).toBe(200);
+		const firstMetadata = await fetch(`${server.url}/api/session/stage?token=${encodeURIComponent(firstToken!)}`).then((response) => response.json()) as {
+			selectedStyleSource: unknown;
+		};
+		expect(firstMetadata.selectedStyleSource).toEqual(sourceA);
+		const identityA = createPublicationIdentity(null, null, 'style-source-a');
+		const firstCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: firstToken, publicationIdentity: identityA, selectedStyleSource: sourceB }),
+		});
+		expect(firstCommit.status).toBe(200);
+		const committedA = await firstCommit.json() as { generation: { selectedStyleSource: unknown } };
+		expect(committedA.generation.selectedStyleSource).toEqual(sourceA);
+
+		const older = await stage('stale source B', sourceB);
+		const olderToken = older.headers.get('x-yampdf-staged-token');
+		const newer = await stage('current source C', sourceC);
+		const newerToken = newer.headers.get('x-yampdf-staged-token');
+		const staleCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: olderToken, publicationIdentity: createPublicationIdentity(null, null, 'style-source-b') }),
+		});
+		expect(staleCommit.status).toBe(409);
+		const afterStale = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			generation: { publicationIndependentToken: string; selectedStyleSource: unknown };
+		};
+		expect(afterStale.generation.publicationIndependentToken).toBe('style-source-a');
+		expect(afterStale.generation.selectedStyleSource).toEqual(sourceA);
+		const latestCommit = await fetch(`${server.url}/api/session/commit`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: server.url },
+			body: JSON.stringify({ token: newerToken, publicationIdentity: createPublicationIdentity(null, null, 'style-source-c') }),
+		});
+		expect(latestCommit.status).toBe(200);
+		expect((await latestCommit.json() as { generation: { selectedStyleSource: unknown } }).generation.selectedStyleSource).toEqual(sourceC);
+	}, 60_000);
 	test('stale and invalid semantic commits preserve the exact previous final snapshot', async () => {
 		const before = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
 			revision: number;

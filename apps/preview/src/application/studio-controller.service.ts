@@ -4,7 +4,7 @@
 import { STRINGS, LANGS, t, type Lang, type StringKey } from '../client/i18n.ui.ts';
 import { highlightHtml, highlightCss, highlightJson, highlightCallback } from '../client/highlight.ui.ts';
 import { formatHtml, formatStyle } from '../client/format.ui.ts';
-import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic } from '../client/code-diagnostics.ui.ts';
+import { sourceDiagnosticFromError, styleSourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource, type SourceDiagnostic, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import type { StorageAdapter, StyleLanguage } from '../client/examples.ui.ts';
 import { createNeutralPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { PdfViewerController } from '../client/components/pdf-viewer.controller.ts';
@@ -110,7 +110,8 @@ let lastMeasures: PdfSessionInfo | null = null;
 let lastStatus: { key: StringKey; kind: '' | 'ok' | 'error' | 'busy'; suffix: string } = { key: 'nothingYet', kind: '', suffix: '' };
 let lastFormatState: { key: StringKey; kind: 'ok' | 'error' | 'busy' } | null = null;
 let lastHtmlDiagnostic: SourceDiagnostic | null = null;
-let lastCssDiagnostic: SourceDiagnostic | null = null;
+let lastCssDiagnostic: StyleSourceDiagnostic | null = null;
+let lastCssCompileDiagnosticRevision: number | null = null;
 let themeTransitionTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewTimer: ReturnType<typeof setTimeout> | null = null;
 let autoPreviewController: AbortController | null = null;
@@ -398,10 +399,14 @@ function syncHighlight(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: str
 type DiagnosticLabelKey = 'htmlDiagnosticLabel' | 'styleDiagnosticLabel' | 'dataDiagnosticLabel' | 'projectionDiagnosticLabel';
 
 function diagnosticText(label: DiagnosticLabelKey, diagnostic: SourceDiagnostic): string {
+	const styleContext = 'language' in diagnostic && typeof diagnostic.language === 'string' && 'phase' in diagnostic
+		&& (diagnostic.phase === 'compile' || diagnostic.phase === 'parse')
+		? ` · ${diagnostic.language.toUpperCase()} ${t(diagnostic.phase === 'compile' ? 'styleCompilePhase' : 'styleParsePhase', lang)}`
+		: '';
 	const location = diagnostic.line
 		? ` · ${t('diagnosticLine', lang)} ${diagnostic.line}${diagnostic.column ? `, ${t('diagnosticColumn', lang)} ${diagnostic.column}` : ''}`
 		: '';
-	return `${t(label, lang)}${location}: ${diagnostic.message}`;
+	return `${t(label, lang)}${styleContext}${location}: ${diagnostic.message}`;
 }
 
 function positionEditorMarker(input: HTMLTextAreaElement, marker: HTMLSpanElement, diagnostic: SourceDiagnostic | null): void {
@@ -477,7 +482,14 @@ async function runSourceDiagnostics(): Promise<void> {
 	]);
 	if (revision !== sourceDiagnosticRevision) return;
 	lastHtmlDiagnostic = htmlResult;
-	lastCssDiagnostic = styleResult;
+	const currentState = documentState.read();
+	if (lastCssCompileDiagnosticRevision === documentState.version
+		&& currentState.css === styleSource && currentState.styleType === styleLanguage) {
+		renderSourceDiagnostics();
+		return;
+	}
+	lastCssCompileDiagnosticRevision = null;
+	lastCssDiagnostic = styleResult ? { ...styleResult, language: styleLanguage, phase: 'parse' } : null;
 	renderSourceDiagnostics();
 }
 
@@ -685,6 +697,11 @@ const previewCommand = new PreviewCommandService({
 	syncDocumentState,
 	setStatus,
 	setCodeState,
+	setStyleDiagnostic: (diagnostic) => {
+		lastCssDiagnostic = diagnostic;
+		lastCssCompileDiagnosticRevision = diagnostic?.phase === 'compile' ? documentState.version : null;
+		renderSourceDiagnostics();
+	},
 	cancelAutoPreview,
 	cancelProjectionValidation,
 	scheduleLivePreview,
@@ -1016,6 +1033,7 @@ function markPreviewDirty(): void {
 async function renderLivePreview(): Promise<void> {
 	const revision = autoPreviewRevision;
 	const token = documentState.capture();
+	const sourceState = documentState.read();
 	const isCurrentDraft = () => revision === autoPreviewRevision && previewCommand.canShowDraft(token);
 	if (!isCurrentDraft()) return;
 	const job = await previewCommand.buildRepeatJob(false);
@@ -1035,8 +1053,17 @@ async function renderLivePreview(): Promise<void> {
 		});
 		if (!response.ok) {
 			if (isCurrentDraft()) {
+				const failure = await response.json().catch(() => null) as { code?: string; message?: string } | null;
+				if (!isCurrentDraft()) return;
+				if (failure?.code === 'COMPILE_FAILED') {
+					const diagnostic = styleSourceDiagnosticFromError(sourceState.css, sourceState.styleType, 'compile', new Error(failure.message ?? 'Stylesheet could not be compiled'));
+					lastCssDiagnostic = diagnostic;
+					renderSourceDiagnostics();
+					setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+				} else {
+					setStatus('previewBlocked', 'error');
+				}
 				setCodeState('previewBlocked', 'error');
-				setStatus('previewBlocked', 'error');
 			}
 			return;
 		}
