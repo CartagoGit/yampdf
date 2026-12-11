@@ -79,3 +79,19 @@ pinned engine emits A4 as 210.227×297.011 mm and a 100×50 mm label as
 
 Contract v0 may change before v1. Linux x64 measured; macOS/Windows
 unverified (no native runners yet).
+
+### PDF certification and approval signatures
+
+The optional `pdf-signatures` Cargo feature enables native verification and
+incremental signing with OpenSSL. `pdf_signer::sign_certification` certifies a
+complete unsigned PDF without existing forms, and creates one blank approval
+field. `pdf_signer::sign_predeclared_approval` signs that field for a different
+authorized identity while preserving the original certification bytes. It
+requires the expected predecessor SHA-256, the certifier fingerprint and
+explicit trust anchors. The caller supplies both identities and their external
+CMS callbacks and keeps private keys under its own custody.
+
+The native API accepts source PDFs up to 256 MiB and reserves 4–64 KiB for
+CMS. `SignedPdf::save` atomically publishes the verified result and uses the
+regular save overwrite policy. Verification checks the exact signed ranges,
+explicit certificate trust and the expected signer fingerprint.
