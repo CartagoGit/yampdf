@@ -42,6 +42,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts --profiles=profiles.json` proves the same two local tarballs against explicit Node and TypeScript runtime profiles, including historical compiler floors."
   - "`bun run typecheck` and `bun run validate` pass without changing the existing public platform identifier."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
+- ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
 
 ### S2 — Provision and launch a verified renderer by native platform
 - **Status**: pending
