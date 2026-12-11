@@ -79,6 +79,8 @@ function readTemplate(id: string): TemplateArchiveRecord {
 
 describe('canonical template registry', () => {
 	test('resolves all built-ins and only explicit versioned aliases', () => {
+		expect(resolveBuiltinTemplateId('constructor')).toBeNull();
+		expect(resolveBuiltinTemplateId('__proto__')).toBeNull();
 		expect(BUILTIN_TEMPLATE_IDS).toEqual(TEMPLATE_IDS);
 		for (const templateId of TEMPLATE_IDS) {
 			const template = readTemplate(templateId);

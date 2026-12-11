@@ -55,6 +55,17 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - ledger: {"activeMs":160825,"agent":"gpt-6.2-sol","at":"2026-12-11T10:51:03.825Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S2-G2/expose-go-dotnet-local-worker-examples","wallMs":3581825}
 - shipped-in: `fefe1aeabd2d`
 
+### S3 — Compile the packaged MCP TypeScript example before running it
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `apps/yampdf-mcp/tests/archive-smoke.helper.ts`
+- **Gate**: bun run validate
+- **Decisions**: none
+- acceptance:
+  - "The original TypeScript resource compiles against extracted declarations, then emits a one-page qpdf-valid PDF under Node 18 without a network in `bun run smoke:mcp`."
+- review-state: delegated
+- follow-up: f-9ecf38ea
+
 ## acceptance
 
 - `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup.
@@ -62,6 +73,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - `bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata.
 - `bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs.
 - `bun tools/scripts/package/smoke-install.script.ts` proves generated Go and .NET local-worker merge examples against the extracted SDK in the network-isolated toolbox and verifies the resulting two page boxes remain ordered.
+- The original TypeScript resource compiles against extracted declarations, then emits a one-page qpdf-valid PDF under Node 18 without a network in `bun run smoke:mcp`.
 
 ## Ledger
 
