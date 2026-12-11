@@ -2,7 +2,7 @@
 id: f-6911d150
 title: "Sort Preview merge inputs and show their planned output pages"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
