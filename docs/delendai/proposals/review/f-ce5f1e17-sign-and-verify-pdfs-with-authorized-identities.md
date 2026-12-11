@@ -137,6 +137,18 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - ledger: {"activeMs":62019,"agent":"gpt-6.2-sol","at":"2026-12-11T12:20:17.019Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker","wallMs":62019}
 - shipped-in: `54e0f9eee14a`
 
+### S8 — Release provisional PDF objects before validating a signed revision
+- **Status**: done
+- **DependsOn**: [S2, S5]
+- **Files**: `product/yampdf/core/src/pdf/pdf_signer.rs`, `docs/quality.md`
+- **Gate**: e2e
+- **Decisions**: Retain only the vetted signature object offset from the provisional document. Preserve final decoding, byte ranges, explicit trust anchors, signer fingerprints and predecessor bytes. Compare cumulative process high-water marks using the existing identical 160000-file signing fixture and two distinct synthetic authorities.
+- acceptance:
+  - "The focused optional signing and worker tests pass for certification, distinct approval and trusted verification."
+  - "The exact 160000-file profile preserves all page geometry, signature trust, byte prefixes and independent qpdf validity and records the worker memory high-water mark with the same input/output sizes."
+- review-state: delegated
+- follow-up: f-c965bed3
+
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
@@ -156,6 +168,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - `bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums.
 - `bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration.
 - With YAMPDF_SIGNING_TEST_WORKER pointing to the extracted optional worker, `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --ignored --exact --nocapture` runs the explicit large-file proof of ordered page boxes, exact signed byte prefixes, two distinct trusted synthetic signatures and independent qpdf validity and count. Normal tests leave this profile ignored.
+- The focused optional signing and worker tests pass for certification, distinct approval and trusted verification.
+- The exact 160000-file profile preserves all page geometry, signature trust, byte prefixes and independent qpdf validity and records the worker memory high-water mark with the same input/output sizes.
 
 ## Ledger
 
