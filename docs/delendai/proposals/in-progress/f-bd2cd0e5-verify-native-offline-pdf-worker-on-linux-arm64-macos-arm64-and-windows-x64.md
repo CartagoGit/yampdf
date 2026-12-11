@@ -53,6 +53,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
   - "`bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage."
   - "`bun run validate` passes and the required CI aggregator reports the actual matrix outcome."
 - criterion-evidence: 2 fail tools/scripts/ci/certification.spec.ts @091442c
+- ledger: {"activeMs":40832,"agent":"gpt-6.2-sol","at":"2026-12-11T19:35:24.832Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-bd2cd0e5-S2/certify-native-offline-worker-platforms","wallMs":40832}
 
 ### S3 — Record hosted offline proof without expanding install support
 - **Status**: pending
