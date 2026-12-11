@@ -6,6 +6,15 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.2.1. See [component changelog](core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.3.1. See [component changelog](bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.3.1. See [component changelog](bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.2.1. See [component changelog](bindings/php/CHANGELOG.md).
+
 ## [0.7.0] - 2026-12-10
 
 Lifecycle stage: pre-alpha.
