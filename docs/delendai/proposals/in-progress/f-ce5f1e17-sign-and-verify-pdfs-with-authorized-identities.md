@@ -92,6 +92,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`python3 product/yampdf/bindings/python/tests/test_signature_signing.py` and `php product/yampdf/bindings/php/tests/signature-signing.php` prove invocation and diagnostic parity with synthetic fake workers."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` proves the bindings advertise the typed export while configured availability comes from the actual core worker."
   - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
+- criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @e16ce50
+- ledger: {"activeMs":43708,"agent":"gpt-6.2-sol","at":"2026-12-11T12:15:49.708Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S6/expose-typed-pdf-signing","wallMs":43708}
 
 ### S7 — Build and validate a separate opt-in signing archive
 - **Status**: pending

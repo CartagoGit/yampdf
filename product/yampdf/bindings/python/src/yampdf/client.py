@@ -420,6 +420,51 @@ def verify_signatures_bytes(pdf: Union[bytes, bytearray], *, trusted_roots_pem: 
     return _run([job], engine_path, timeout)[0]
 
 
+def _signing_options(operation: str, signer_alias: str, signature_kind: str,
+                     certifier_alias: Optional[str], output_path: Optional[str], overwrite: bool) -> dict:
+    if signature_kind not in ("certification", "approval"):
+        raise YamPdfError("INVALID_INPUT", operation, "signature_kind must be certification or approval")
+    if output_path is not None and (not isinstance(output_path, str) or not output_path):
+        raise YamPdfError("INVALID_INPUT", operation, "output_path must be a non-empty path")
+    if not isinstance(overwrite, bool):
+        raise YamPdfError("INVALID_INPUT", operation, "overwrite must be boolean")
+    if output_path is None and overwrite:
+        raise YamPdfError("INVALID_INPUT", operation, "overwrite requires output_path")
+    fields = {"signatureKind": signature_kind, "signerAlias": signer_alias}
+    if certifier_alias is not None:
+        fields["certifierAlias"] = certifier_alias
+    if output_path is not None:
+        fields.update(outputPath=output_path, overwrite=overwrite)
+    return fields
+
+
+def sign_pdf(pdf_path: str, signer_alias: str, *, signature_kind: str = "certification",
+             certifier_alias: Optional[str] = None, output_path: Optional[str] = None,
+             overwrite: bool = False, engine_path: Optional[str] = None,
+             timeout: float = 120.0) -> bytes:
+    if not isinstance(pdf_path, str) or not pdf_path or len(pdf_path.encode("utf-8")) > MAX_SIGNATURE_PATH_BYTES:
+        raise YamPdfError("INVALID_INPUT", "signPdf", f"inputs[0] must be a non-empty path no longer than {MAX_SIGNATURE_PATH_BYTES} bytes")
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "signPdf", "inputs": [pdf_path]}
+    job.update(_signing_options("signPdf", signer_alias, signature_kind, certifier_alias, output_path, overwrite))
+    return _run([job], engine_path, timeout, working_directory=".")[0]
+
+
+def sign_pdf_bytes(pdf: Union[bytes, bytearray], signer_alias: str, *, signature_kind: str = "certification",
+                   certifier_alias: Optional[str] = None, output_path: Optional[str] = None,
+                   overwrite: bool = False, engine_path: Optional[str] = None,
+                   timeout: float = 120.0) -> bytes:
+    if not isinstance(pdf, (bytes, bytearray)) or not pdf:
+        raise YamPdfError("INVALID_INPUT", "signPdf", "bytesBase64 requires non-empty bytes or bytearray")
+    with memoryview(pdf) as view:
+        if view.nbytes > MAX_DECODED_PDF_BYTES:
+            raise YamPdfError("INVALID_INPUT", "signPdf", f"PDF exceeds decodedPdfBytes ({MAX_DECODED_PDF_BYTES})")
+        owned = pdf if type(pdf) is bytes else view.tobytes()
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "signPdf",
+           "bytesBase64": base64.b64encode(owned).decode("ascii")}
+    job.update(_signing_options("signPdf", signer_alias, signature_kind, certifier_alias, output_path, overwrite))
+    return _run([job], engine_path, timeout, working_directory=".")[0]
+
+
 def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
             margin: Optional[str] = None, gap: Optional[str] = None,
             engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:

@@ -60,6 +60,23 @@ test('optional operations require runtime availability and stay absent from HTTP
 	expect(staticCatalog.languages.find(({ id }) => id === 'ts')?.operations.verifySignatures).toBe('verifySignatures');
 	expect(staticCatalog.languages.find(({ id }) => id === 'web-ts')?.operations.verifySignatures).toBeUndefined();
 
+	const signing = source.operations.find(({ id }) => id === 'signPdf');
+	if (!signing) throw new Error('PDF signing capability is missing');
+	expect(staticCatalog.operations.find(({ id }) => id === signing.id)).toMatchObject({
+		requiredFeature: 'pdf-signatures',
+		available: false,
+	});
+	expect(staticCatalog.languages.find(({ id }) => id === 'ts')?.operations.signPdf).toBe('signPdf');
+	expect(staticCatalog.languages.find(({ id }) => id === 'python')?.operations.signPdf).toBe('sign_pdf');
+	expect(staticCatalog.languages.find(({ id }) => id === 'php')?.operations.signPdf).toBe('signPdf');
+	for (const id of ['web-ts', 'web-js']) {
+		expect(staticCatalog.languages.find((language) => language.id === id)?.operations.signPdf).toBeUndefined();
+	}
+
+	signing.available = true;
+	const configuredWorkerCatalog = await compileCapabilityCatalog(ROOT, { coreCatalog: source });
+	expect(configuredWorkerCatalog.operations.find(({ id }) => id === 'signPdf')?.available).toBe(true);
+
 	operation.available = true;
 	expect(parseCoreCatalog(source).operations.find(({ id }) => id === operation.id)?.available).toBe(true);
 	operation.available = 'true';

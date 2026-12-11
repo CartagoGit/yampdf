@@ -228,6 +228,54 @@ function _signatureRoots(array $roots): array
     return array_values($roots);
 }
 
+/** Sign a local PDF with a signer alias installed by the trusted worker bootstrap. */
+function signPdf(string $pdfPath, string $signerAlias, string $signatureKind = 'certification', ?string $certifierAlias = null, ?string $outputPath = null, bool $overwrite = false, ?Client $client = null): string
+{
+    $maxPath = InlinePdfLimitsConstant::MAX_SIGNATURE_PATH_BYTES;
+    if ($pdfPath === '' || strlen($pdfPath) > $maxPath) {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', "inputs[0] must be a non-empty path no longer than {$maxPath} bytes");
+    }
+    $fields = _signingFields($signerAlias, $signatureKind, $certifierAlias, $outputPath, $overwrite);
+    return ($client ?? new Client())->call([array_merge([
+        'contractVersion' => 0, 'operation' => 'signPdf', 'inputs' => [$pdfPath],
+    ], $fields)], workingDirectory: '.')[0];
+}
+
+/** Sign in-memory PDF bytes; optional outputPath uses the core's atomic save. */
+function signPdfBytes(string $pdf, string $signerAlias, string $signatureKind = 'certification', ?string $certifierAlias = null, ?string $outputPath = null, bool $overwrite = false, ?Client $client = null): string
+{
+    if ($pdf === '') {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', 'bytesBase64 requires non-empty PDF bytes');
+    }
+    $maxBytes = InlinePdfLimitsConstant::MAX_DECODED_PDF_BYTES;
+    if (strlen($pdf) > $maxBytes) {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', "PDF exceeds decodedPdfBytes ({$maxBytes})");
+    }
+    $fields = _signingFields($signerAlias, $signatureKind, $certifierAlias, $outputPath, $overwrite);
+    return ($client ?? new Client())->call([array_merge([
+        'contractVersion' => 0, 'operation' => 'signPdf', 'bytesBase64' => base64_encode($pdf),
+    ], $fields)], workingDirectory: '.')[0];
+}
+
+/** @return array<string,mixed> */
+function _signingFields(string $signerAlias, string $signatureKind, ?string $certifierAlias, ?string $outputPath, bool $overwrite): array
+{
+    if (!in_array($signatureKind, ['certification', 'approval'], true)) {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', 'signatureKind must be certification or approval');
+    }
+    if ($outputPath !== null && $outputPath === '') {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', 'outputPath must be a non-empty path');
+    }
+    if ($outputPath === null && $overwrite) {
+        throw new YamPdfException('INVALID_INPUT', 'signPdf', 'overwrite requires outputPath');
+    }
+    return array_filter([
+        'signatureKind' => $signatureKind, 'signerAlias' => $signerAlias,
+        'certifierAlias' => $certifierAlias, 'outputPath' => $outputPath,
+        'overwrite' => $outputPath !== null ? $overwrite : null,
+    ], static fn ($value) => $value !== null);
+}
+
 /** @param list<string> $inputs */
 function compose(array $inputs, string|array $sheet, ?string $margin = null, ?string $gap = null, ?Client $client = null): string
 {

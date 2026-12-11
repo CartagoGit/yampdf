@@ -144,6 +144,52 @@ export interface VerifiedSignature {
 export interface VerifySignaturesResult { signatures: VerifiedSignature[] }
 export type SignatureVerificationOptions = ClientOptions & { trustedRootsPem?: readonly string[] };
 
+export type SignatureKind = 'certification' | 'approval';
+export interface SignatureSigningOptions extends ClientOptions {
+	signatureKind?: SignatureKind;
+	certifierAlias?: string;
+	outputPath?: string;
+	overwrite?: boolean;
+}
+
+function signingFields(signerAlias: string, opts: SignatureSigningOptions | undefined) {
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message });
+	const { signatureKind = 'certification', certifierAlias, outputPath, overwrite = false, ...client } = opts ?? {};
+	if (signatureKind !== 'certification' && signatureKind !== 'approval') throw invalid('signatureKind must be certification or approval');
+	if (outputPath !== undefined && (typeof outputPath !== 'string' || outputPath.length === 0)) throw invalid('outputPath must be a non-empty path');
+	if (typeof overwrite !== 'boolean') throw invalid('overwrite must be boolean');
+	if (outputPath === undefined && overwrite) throw invalid('overwrite requires outputPath');
+	return { signatureKind, signerAlias, ...(certifierAlias !== undefined ? { certifierAlias } : {}), ...(outputPath !== undefined ? { outputPath } : {}), ...(outputPath !== undefined ? { overwrite } : {}), client };
+}
+
+/** Sign a local PDF with an alias installed by the trusted worker bootstrap. */
+export function signPdf(pdfPath: string, signerAlias: string, opts?: SignatureSigningOptions): Buffer {
+	const { signatureKind, certifierAlias, outputPath, overwrite, client } = signingFields(signerAlias, opts);
+	const maxPath = jobSchema['x-yampdf-signing-limits'].pathBytes;
+	if (typeof pdfPath !== 'string' || pdfPath.length === 0 || Buffer.byteLength(pdfPath, 'utf8') > maxPath) {
+		throw new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message: `inputs[0] must be a non-empty path no longer than ${maxPath} bytes` });
+	}
+	return callWorker([{
+		contractVersion: 0, operation: 'signPdf', inputs: [pdfPath], signatureKind, signerAlias,
+		...(certifierAlias !== undefined ? { certifierAlias } : {}), ...(outputPath !== undefined ? { outputPath, overwrite } : {}),
+	}], client, 1, '.')[0] as Buffer;
+}
+
+/** Sign in-memory PDF bytes; optional publication remains an atomic core save. */
+export function signPdfBytes(pdf: PdfBytes, signerAlias: string, opts?: SignatureSigningOptions): Buffer {
+	const { signatureKind, certifierAlias, outputPath, overwrite, client } = signingFields(signerAlias, opts);
+	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation: 'signPdf', message });
+	const view = pdfByteView(pdf);
+	if (!view) throw invalid('bytesBase64 requires non-empty Buffer, Uint8Array or ArrayBuffer');
+	const maxBytes = jobSchema['x-yampdf-inline-pdf-limits'].decodedPdfBytes;
+	if (view.byteLength > maxBytes) throw invalid(`PDF exceeds decodedPdfBytes (${maxBytes})`);
+	return callWorker([{
+		contractVersion: 0, operation: 'signPdf', bytesBase64: Buffer.from(view.buffer, view.byteOffset, view.byteLength).toString('base64'),
+		signatureKind, signerAlias, ...(certifierAlias !== undefined ? { certifierAlias } : {}),
+		...(outputPath !== undefined ? { outputPath, overwrite } : {}),
+	}], client, 1, '.')[0] as Buffer;
+}
+
 function signatureRoots(roots: readonly string[] | undefined): string[] {
 	const limits = jobSchema['x-yampdf-signature-verification-limits'];
 	if (roots === undefined) return [];

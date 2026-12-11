@@ -6,7 +6,16 @@
   "exportPattern": "function\\s+{{export}}\\s*\\(",
   "exportSource": "src/functions.php",
   "languages": [
-    { "id": "php", "title": "PHP", "entrypoint": "index.php", "fileExtension": "php", "transport": "server", "setup": ["composer require yampdf/yampdf"] }
+    {
+      "id": "php",
+      "title": "PHP",
+      "entrypoint": "index.php",
+      "fileExtension": "php",
+      "transport": "server",
+      "setup": [
+        "composer require yampdf/yampdf"
+      ]
+    }
   ],
   "operations": {
     "render": "render",
@@ -17,6 +26,7 @@
     "split": "split",
     "inspect": "inspect",
     "verifySignatures": "verifySignatures",
+    "signPdf": "signPdf",
     "compose": "compose",
     "save": "save"
   }
