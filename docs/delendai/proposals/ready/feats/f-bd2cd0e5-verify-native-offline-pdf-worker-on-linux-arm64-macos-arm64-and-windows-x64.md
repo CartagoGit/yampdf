@@ -44,7 +44,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 ### S2 — Certify the offline worker on native GitHub runners
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `docs/planning/06-quality-ci.md`
+- **Files**: `.github/workflows/pr.yml`, `docs/planning/06-quality-ci.md`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/ci/certification.service.ts`, `tools/scripts/ci/certification.spec.ts`, `tools/scripts/ci/workflows.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use standard ubuntu-24.04-arm, macos-15 and windows-2025 jobs when native or CI inputs require certification. Track the matrix outcome in the cumulative certifier so skipped, failed or cancelled applicable work never certifies a candidate. Keep cache separated by OS and architecture. The platform test runs directly with Rust and does not install a renderer or a toolbox. No support-matrix changes before hosted success.
 - acceptance:
