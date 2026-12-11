@@ -18,6 +18,7 @@ on:
       - 'tools/scripts/package/managed-renderer-smoke.script.ts'
       - 'tools/scripts/rust/chrome-toolchain.helper.ts'
       - 'tools/scripts/rust/engine-process.helper.ts'
+      - 'tools/scripts/rust/native.helper.ts'
 
 permissions:
   contents: read
@@ -75,6 +76,7 @@ jobs:
           YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: bun tools/scripts/package/managed-renderer-smoke.script.ts "$RUNNER_TEMP/yampdf-native-consumer/npm.json" > "$RUNNER_TEMP/yampdf-native-consumer/render.json"
       - uses: actions/upload-artifact@v7
+        if: ${{ !cancelled() }}
         with:
           name: yampdf-${{ matrix.target }}-consumer-${{ github.sha }}
           path: ${{ runner.temp }}/yampdf-native-consumer/*.json
