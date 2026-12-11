@@ -7,7 +7,7 @@
     "core": {
       "component": "core",
       "title": "YamPdf Rust core",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "registry": "crates.io",
       "path": "product/yampdf/core",
       "coreVersion": null,
@@ -25,10 +25,10 @@
     "dotnet": {
       "component": "dotnet",
       "title": "YamPdf .NET SDK (source distribution candidate)",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "registry": null,
       "path": "product/yampdf/bindings/dotnet",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -43,10 +43,10 @@
     "go": {
       "component": "go",
       "title": "YamPdf Go SDK (source distribution candidate)",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "registry": null,
       "path": "product/yampdf/bindings/go",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -61,10 +61,10 @@
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
-      "version": "0.6.0",
+      "version": "0.6.1",
       "registry": "packagist",
       "path": "product/yampdf/bindings/php",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": ">=0.6.0 <0.7.0",
       "contractVersions": [
         0
@@ -79,10 +79,10 @@
     "preview": {
       "component": "preview",
       "title": "YamPdf Preview",
-      "version": "0.1.0",
+      "version": "0.1.1",
       "registry": null,
       "path": "apps/preview",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": null,
       "contractVersions": [
         0
@@ -97,10 +97,10 @@
     "python": {
       "component": "python",
       "title": "YamPdf Python binding",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "registry": "pypi",
       "path": "product/yampdf/bindings/python",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": ">=0.6.0,<0.7.0",
       "contractVersions": [
         0
@@ -115,10 +115,10 @@
     "ts": {
       "component": "ts",
       "title": "YamPdf TypeScript/JavaScript binding",
-      "version": "0.7.0",
+      "version": "0.7.1",
       "registry": "npm",
       "path": "product/yampdf/bindings/ts",
-      "coreVersion": "0.6.0",
+      "coreVersion": "0.6.1",
       "coreVersionRange": ">=0.6.0 <0.7.0",
       "contractVersions": [
         0
