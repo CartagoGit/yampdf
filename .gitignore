@@ -7,6 +7,7 @@ node_modules/
 # Build outputs (populated as sprints land)
 dist/
 target/
+/product/yampdf/core/target
 *.tsbuildinfo
 
 # Local env / secrets
