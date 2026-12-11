@@ -45,6 +45,7 @@ A versioned capability catalog built from the core contract plus binding package
   - "`cd product/yampdf/core && cargo test --release --test worker_capabilities_spec -- --test-threads=1` exits 0 and a synthetic added operation/schema field appears automatically while an undeclared/dangling operation fails the catalog check."
   - "`bun run validate` exits 0 and capability schema, registry, job schema and worker tests agree."
 - ledger: {"activeMs":79669,"agent":"mai-code-2","at":"2026-12-10T14:02:12.669Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S1/core-capability-catalog","wallMs":79669}
+- shipped-in: `3f584702fe6f`
 
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
@@ -60,6 +61,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - criterion-evidence: 3 fail tools/scripts/capabilities/capabilities.spec.ts @fa01ea6
 - ledger: {"activeMs":470626,"agent":"mai-code-2","at":"2026-12-10T14:12:12.626Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S2/binding-capability-compilation","wallMs":470626}
+- shipped-in: `598e13cab32e`
 
 ### S3 — Render operation, language and template workspaces from the compiled catalog
 - **Status**: pending
@@ -76,6 +78,7 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 2 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - ledger: {"activeMs":69487,"agent":"mai-code-2","at":"2026-12-10T14:46:50.487Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces","wallMs":1532487}
+- shipped-in: `45d50d1c5d4e`
 
 ### S4 — Show catalog inputs and offer runtime-specific callback suggestions
 - **Status**: pending
