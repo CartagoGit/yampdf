@@ -94,12 +94,13 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 ### S7 — Build and validate a separate opt-in signing archive
 - **Status**: pending
 - **DependsOn**: [S5, S6]
-- **Files**: `docs/packaging.md`, `package.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`, `product/yampdf/core/tests/worker_signing_spec.rs`
+- **Files**: `docs/packaging.md`, `package.json`, `product/yampdf/core/tests/bulk_merge_benchmark_spec.rs`, `new:product/yampdf/core/tests/support/bulk_pdf_fixture_helper.rs`, `product/yampdf/core/tests/worker_signing_spec.rs`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/smoke-signing.script.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the default slim bundle signerless. Assemble the existing checked slim staging tree with a separately built feature-enabled worker into a distinctly named signing archive and regenerate its checksum manifest. Include no key or certificate configuration. Runtime capability reports actual configured availability. Document local startup configuration and scope the test to synthetic authority and offline operation.
 - acceptance:
   - "`bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums."
   - "`bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration."
+  - "With YAMPDF_SIGNING_TEST_WORKER pointing to the extracted optional worker, `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --ignored --exact --nocapture` runs the explicit large-file proof of ordered page boxes, exact signed byte prefixes, two distinct trusted synthetic signatures and independent qpdf validity and count. Normal tests leave this profile ignored."
 
 ## acceptance
 
@@ -119,6 +120,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - `bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically.
 - `bun run package:signing` builds standard and separate feature-enabled slim archives with verified isolated checksums.
 - `bun run smoke:signing` uses installed archives outside the checkout and proves no config is embedded, the ordinary package remains signerless, and the optional package can verify certification and approval only after loading a synthetic local configuration.
+- With YAMPDF_SIGNING_TEST_WORKER pointing to the extracted optional worker, `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --ignored --exact --nocapture` runs the explicit large-file proof of ordered page boxes, exact signed byte prefixes, two distinct trusted synthetic signatures and independent qpdf validity and count. Normal tests leave this profile ignored.
 
 ## Ledger
 
