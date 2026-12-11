@@ -135,4 +135,31 @@ mod tests {
         assert_eq!(c_string_lossy("plain").to_bytes(), b"plain");
         assert_eq!(c_string_lossy("a\0b").to_bytes(), b"a b");
     }
+
+    #[test]
+    fn worker_only_operations_return_a_diagnostic_instead_of_pdf() {
+        for operation in ["merge", "mergeFiles", "split", "inspect", "save"] {
+            let job = CString::new(serde_json::json!({
+                "contractVersion": 0,
+                "operation": operation,
+            }).to_string()).unwrap();
+            let mut pdf = ptr::null_mut();
+            let mut length = 0;
+            let mut diagnostic = ptr::null_mut();
+            let status = unsafe {
+                yampdf_render_json(
+                    job.as_ptr(), ptr::null(), &mut pdf, &mut length, &mut diagnostic,
+                )
+            };
+            assert_eq!(status, YAMPDF_ERR);
+            assert!(pdf.is_null());
+            assert_eq!(length, 0);
+            assert!(!diagnostic.is_null());
+            let text = unsafe { CStr::from_ptr(diagnostic) }.to_bytes().to_vec();
+            unsafe { yampdf_free(diagnostic.cast(), 0) };
+            let json: serde_json::Value = serde_json::from_slice(&text).unwrap();
+            assert_eq!(json["code"], "INVALID_INPUT");
+            assert_eq!(json["operation"], operation);
+        }
+    }
 }
