@@ -2,7 +2,7 @@
 id: x-3f5dc87d
 title: "Keep the Java dependency pins coherent and update the Maven compiler"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: tooling
 date: 2026-12-11
