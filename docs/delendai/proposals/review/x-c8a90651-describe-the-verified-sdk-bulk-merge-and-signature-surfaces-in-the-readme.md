@@ -2,7 +2,7 @@
 id: x-c8a90651
 title: "Describe the verified SDK, bulk merge and signature surfaces in the README"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-11
@@ -36,6 +36,8 @@ Go and .NET now run from the Linux x64 slim archive, ordered file-backed merge i
 - acceptance:
   - "`bun run validate` passes."
   - "`git diff --check` passes and the new local links resolve to the documented SDK guides and native signature entrypoint."
+- ledger: {"activeMs":51270,"agent":"gpt-6.2-sol","at":"2026-12-11T08:25:06.270Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c8a90651-S1/document-verified-sdk-and-signature-surfaces","wallMs":51270}
+- shipped-in: `e2bbab1b59d1`
 
 ## acceptance
 
