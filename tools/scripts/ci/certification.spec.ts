@@ -1,8 +1,9 @@
 import { expect, test } from 'bun:test';
 import { evaluateCumulativeCertification } from './certification.service.ts';
-import { SURFACES } from './certification.script.ts';
+import { boundedCommandOutput, reusableSurfaceBases, SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
+	ICertificationCommit,
 	ICertificationJobResult,
 	ICertificationRecord,
 	ICertificationSurface,
@@ -20,6 +21,100 @@ const PREVIEW_SURFACE: ICertificationSurface = {
 	requiredJobNames: ['preview-suite'],
 };
 
+const FAILED_RUN_SHA = 'b'.repeat(40);
+const CANDIDATE_SHA = 'c'.repeat(40);
+const BASE_SHA = 'a'.repeat(40);
+const FAILED_RUN = {
+	id: 48832822185,
+	run_attempt: 1,
+	head_sha: FAILED_RUN_SHA,
+	head_branch: 'develop',
+	event: 'push',
+	status: 'completed',
+	conclusion: 'failure',
+} as const;
+
+const FAILED_RUN_COMMITS: ICertificationCommit[] = [
+	{ sha: BASE_SHA, parents: [], changedPaths: [] },
+	{ sha: FAILED_RUN.head_sha, parents: [BASE_SHA], changedPaths: ['core/src/lib.rs', 'apps/preview/src/app.tsx'] },
+	{ sha: CANDIDATE_SHA, parents: [FAILED_RUN.head_sha], changedPaths: ['docs/quality.md'] },
+];
+
+const FAILED_RUN_JOBS = [
+	{ name: 'changes', sha: FAILED_RUN.head_sha, head_sha: FAILED_RUN.head_sha, run_id: FAILED_RUN.id, run_attempt: 1, conclusion: 'success' },
+	{ name: 'gate', sha: FAILED_RUN.head_sha, head_sha: FAILED_RUN.head_sha, run_id: FAILED_RUN.id, run_attempt: 1, conclusion: 'success' },
+	{ name: 'core-suite', sha: FAILED_RUN.head_sha, head_sha: FAILED_RUN.head_sha, run_id: FAILED_RUN.id, run_attempt: 1, conclusion: 'success' },
+	{ name: 'preview-suite', sha: FAILED_RUN.head_sha, head_sha: FAILED_RUN.head_sha, run_id: FAILED_RUN.id, run_attempt: 1, conclusion: 'failure' },
+];
+
+const FAILED_RUN_AUDIT = {
+	candidateSha: FAILED_RUN.head_sha,
+	sourceRun: `${FAILED_RUN.id}.${FAILED_RUN.run_attempt}`,
+	advancedRecords: [record(CORE_SURFACE, FAILED_RUN.head_sha, 'success', [BASE_SHA, FAILED_RUN.head_sha], `${FAILED_RUN.id}.1`)],
+};
+
+test('a failed Preview attempt can contribute only its independently successful, artifact-certified core surface', () => {
+	const bases = reusableSurfaceBases(
+		FAILED_RUN, FAILED_RUN_JOBS, FAILED_RUN_AUDIT, CANDIDATE_SHA, FAILED_RUN_COMMITS,
+		[CORE_SURFACE, PREVIEW_SURFACE], 'develop',
+	);
+	expect(bases).toEqual([{ name: 'core', sha: FAILED_RUN.head_sha, sourceRun: `${FAILED_RUN.id}.1` }]);
+	const result = evaluateCumulativeCertification({
+		candidateSha: CANDIDATE_SHA, sourceRun: 'candidate-run', commits: FAILED_RUN_COMMITS,
+		surfaces: [CORE_SURFACE, PREVIEW_SURFACE], jobResults: [],
+		retainedRecords: FAILED_RUN_AUDIT.advancedRecords,
+	});
+	expect(result.surfaces.find(({ name }) => name === 'core')?.covered).toBe(true);
+	expect(result.surfaces.find(({ name }) => name === 'preview')?.covered).toBe(false);
+	expect(result.covered).toBe(false);
+});
+
+test('legacy green artifact without top-level sourceRun remains eligible only with exact record and jobs', () => {
+	const { sourceRun: _sourceRun, ...legacyAudit } = FAILED_RUN_AUDIT;
+	const successRun = { ...FAILED_RUN, conclusion: 'success' as const };
+	expect(reusableSurfaceBases(
+		successRun, FAILED_RUN_JOBS, legacyAudit, CANDIDATE_SHA, FAILED_RUN_COMMITS, [CORE_SURFACE], 'develop',
+	)).toEqual([{ name: 'core', sha: FAILED_RUN.head_sha, sourceRun: `${FAILED_RUN.id}.1` }]);
+	expect(reusableSurfaceBases(
+		FAILED_RUN, FAILED_RUN_JOBS, legacyAudit, CANDIDATE_SHA, FAILED_RUN_COMMITS, [CORE_SURFACE], 'develop',
+	)).toEqual([]);
+});
+
+test('artifact command output is bounded while streaming', async () => {
+	await expect(boundedCommandOutput(['bun', '-e', 'process.stdout.write("bounded")'], 32))
+		.resolves.toEqual(new TextEncoder().encode('bounded'));
+	await expect(boundedCommandOutput(['bun', '-e', 'process.stdout.write("x".repeat(8192))'], 16))
+		.rejects.toThrow(/size limit/u);
+});
+
+test('failed-attempt reuse rejects gate failures and non-success or mismatched exact-attempt evidence', () => {
+	const select = (
+		jobs: Parameters<typeof reusableSurfaceBases>[1],
+		audit = FAILED_RUN_AUDIT,
+		run: Parameters<typeof reusableSurfaceBases>[0] = FAILED_RUN,
+	) => reusableSurfaceBases(
+		run, jobs, audit, CANDIDATE_SHA, FAILED_RUN_COMMITS, [CORE_SURFACE], 'develop',
+	);
+	expect(select(FAILED_RUN_JOBS.map((job) => job.name === 'gate' ? { ...job, conclusion: 'failure' } : job))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.filter((job) => job.name !== 'gate'))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.map((job) => job.name === 'core-suite' ? { ...job, conclusion: 'neutral' } : job))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.map((job) => job.name === 'core-suite' ? { ...job, run_attempt: 2 } : job))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.map((job) => job.name === 'core-suite' ? { ...job, run_id: FAILED_RUN.id + 1 } : job))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.map((job) => job.name === 'core-suite' ? { ...job, head_sha: BASE_SHA } : job))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS.filter((job) => job.name !== 'changes'))).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, { ...FAILED_RUN_AUDIT, candidateSha: CANDIDATE_SHA })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, {
+		...FAILED_RUN_AUDIT,
+		advancedRecords: [record(CORE_SURFACE, BASE_SHA, 'success', [BASE_SHA], `${FAILED_RUN.id}.1`)],
+	})).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, FAILED_RUN_AUDIT, { ...FAILED_RUN, head_sha: 'd'.repeat(40) })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, { ...FAILED_RUN_AUDIT, sourceRun: `${FAILED_RUN.id}.2` })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, FAILED_RUN_AUDIT, { ...FAILED_RUN, head_branch: 'feature' })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, FAILED_RUN_AUDIT, { ...FAILED_RUN, conclusion: 'cancelled' })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, FAILED_RUN_AUDIT, { ...FAILED_RUN, status: 'in_progress' })).toEqual([]);
+	expect(select(FAILED_RUN_JOBS, { ...FAILED_RUN_AUDIT, advancedRecords: [] })).toEqual([]);
+});
+
 function job(
 	name: string,
 	sha: string,
@@ -34,8 +129,8 @@ function record(
 	sha: string,
 	result: CertificationJobResult = 'success',
 	coveredCommits: readonly string[] = [sha],
+	sourceRun = `${sha}-run`,
 ): ICertificationRecord {
-	const sourceRun = `${sha}-run`;
 	return {
 		surface: surface.name,
 		sha,
