@@ -42,7 +42,7 @@ async function evaluateCapabilityUi(
 		})()`,
 	});
 	try {
-		return await browser.client.evaluate(`(() => {
+		return await browser.client.evaluate(`(async () => {
 			const byId = (id) => document.getElementById(id);
 			const operation = byId('operationType');
 			const template = byId('examples');
@@ -51,6 +51,37 @@ async function evaluateCapabilityUi(
 			const controls = [operation, template, render].map((element) => element.getBoundingClientRect());
 			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) =>
 				rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
+			const reference = byId('operationInputReference');
+			reference.querySelector('summary').click();
+			const fieldList = byId('operationInputFields');
+			const referenceArea = fieldList.getBoundingClientRect();
+			const referenceVisible = reference.open && referenceArea.width > 0
+				&& referenceArea.left >= 0 && referenceArea.right <= innerWidth
+				&& fieldList.textContent.includes('imageOptimization') && fieldList.textContent.includes('lossless');
+
+			reference.querySelector('summary').click();
+
+			byId('editorTabData').click();
+			await new Promise(requestAnimationFrame);
+			const sdk = byId('sdkLang');
+			sdk.value = 'web-js';
+			sdk.dispatchEvent(new Event('change', { bubbles: true }));
+			const editor = byId('repeatTemplate');
+			editor.value = 'return it;';
+			editor.focus();
+			editor.setSelectionRange(9, 9);
+			editor.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', ctrlKey: true, bubbles: true }));
+			const suggestions = byId('repeatSuggestionList');
+			const first = suggestions.querySelector('[data-completion-id="item"]');
+			const menuArea = suggestions.getBoundingClientRect();
+			const suggestionVisible = !suggestions.hidden && document.activeElement === first
+				&& menuArea.width > 0 && menuArea.left >= 0 && menuArea.right <= innerWidth;
+			first?.click();
+			const completedSource = editor.value;
+			const restoredFocus = document.activeElement === editor && suggestions.hidden;
+			sdk.value = 'c';
+			sdk.dispatchEvent(new Event('change', { bubbles: true }));
+			const cSuppressesCallbacks = byId('repeatSuggestion').hidden;
 			return {
 				operationValues: [...operation.options].map((option) => option.value),
 				languageValues: [...byId('sdkLang').options].map((option) => option.value),
@@ -58,6 +89,11 @@ async function evaluateCapabilityUi(
 				operationChips: groups.querySelectorAll('[data-operation-id]').length,
 				selectedOperation: operation.value,
 				noOverlap,
+				referenceVisible,
+				suggestionVisible,
+				completedSource,
+				restoredFocus,
+				cSuppressesCallbacks,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -126,5 +162,10 @@ for (const width of [1440, 390] as const) {
 		expect(result.operationChips).toBe(operationOptionRecords(expected).length);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
+		expect(result.referenceVisible).toBe(true);
+		expect(result.suggestionVisible).toBe(true);
+		expect(result.completedSource).toBe('return item;');
+		expect(result.restoredFocus).toBe(true);
+		expect(result.cSuppressesCallbacks).toBe(true);
 	}, 180_000);
 }
