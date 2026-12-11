@@ -134,6 +134,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - criterion-evidence: 2 fail apps/preview/tests/summary-files.spec.ts @7b1b5df
 - criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @7b1b5df
 - criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @7b1b5df
+- ledger: {"activeMs":369518,"agent":"gpt-6.2-sol","at":"2026-12-11T13:13:08.518Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S5/export-exact-source-project-bundles","wallMs":369518}
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
 - **Status**: pending
