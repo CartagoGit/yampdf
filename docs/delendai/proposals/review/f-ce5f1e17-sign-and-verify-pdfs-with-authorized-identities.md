@@ -10,6 +10,7 @@ delendai-version: 0.4.19
 createdAt: 2026-12-10T23:50:32.776Z
 shipped-in:
   - "74558e6b02c3c203851717fae86a130dc90c21f5"
+  - "66827c01a1d9e3761b3c6cafb2f03cefdba7c3bb"
 ---
 
 # f-ce5f1e17 — Sign and verify PDFs with authorized identities
@@ -92,7 +93,7 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - shipped-in: `c4c4be3e2588`
 
 ### S5 — Route native certification and approval through configured aliases
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4]
 - **Files**: `product/yampdf/core/Cargo.lock`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/contract/capability.registry.json`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/bin/yampdf_worker/main.rs`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/lib.rs`, `product/yampdf/core/src/pdf/pdf_signer.rs`, `product/yampdf/core/src/pdf/signature_cms_service.rs`, `product/yampdf/core/src/transport/mod.rs`, `new:product/yampdf/core/src/transport/signer_config_service.rs`, `new:product/yampdf/core/src/transport/signer_registry_service.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_capabilities_spec.rs`, `new:product/yampdf/core/tests/worker_signing_spec.rs`
 - **Gate**: e2e
@@ -102,6 +103,11 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability."
 - ledger: {"activeMs":38475,"agent":"gpt-6.2-sol","at":"2026-12-11T12:13:40.475Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-ce5f1e17-S5/sign-through-authorized-worker-aliases","wallMs":38475}
 - shipped-in: `74558e6b02c3`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-6-luna
+- review-log: approved by gpt-6-luna — verified at 66827c01a1d9, validate exit 0 and tests 8/9 claimed, no recorded run cited; acceptance 2/2: (1) Candidate worktree result (includes delivering S7 test additions): 5 passed, 1 intentionally ignored (opt-in 160,000-file proof), 0 failed. (2) Candidate worktree result: 3 passed, 0 failed; default worker does not advertise signing. — Verified both S5 acceptance commands from the claimed gpt-6-luna review worktree at the candidate including S7 delivery; 8 passing, 1 intentionally ignored large-file test, 0 failures.
+- review-attribution: gpt-6.2-sol from commit 66827c01a1d9 names refs/heads/wip/implement/gpt-6.2-sol/f-ce5f1e17-S7/package-optional-signed-pdf-worker (66827c01a1d9e3761b3c6cafb2f03cefdba7c3bb), opened by gpt-6-luna
 
 ### S6 — Expose alias-based signing through the typed worker SDKs
 - **Status**: pending
