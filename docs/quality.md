@@ -190,6 +190,28 @@ regenerates and verifies these canonical fixtures before the native test.
 The full performance and design suites also cover publication, responsive
 layout and error preservation.
 
+### Optional certification and approval memory
+
+The local Linux x64 signing profile uses 160,000 regular fixture PDFs
+(96,960,000 input bytes) and two distinct synthetic authorities. The worker
+merges the 160,000 pages, certifies the exact merged bytes, appends the approval
+revision, then checks trusted signer identities and byte-range coverage.
+Independent qpdf validation checks the final page count and structure.
+
+Holding only the provisional signature object's cross-reference offset
+releases that parsed document before the final structural and cryptographic
+checks. For these fixtures, cumulative worker `VmHWM` after certification
+fell from 2,401,972 to 1,610,856 KiB. After approval it fell from 2,496,556 to
+1,628,772 KiB. The certified output was 69,091,577 bytes and the approved
+output was 69,124,708 bytes. The exact predecessor bytes remained prefixes of
+each signed revision.
+
+The opt-in test is
+`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec extracted_signing_archive_worker_handles_160000_regular_pdfs -- --exact --ignored --nocapture`.
+Set `YAMPDF_SIGNING_TEST_WORKER` to the optional signing worker. The recorded
+memory values are high-water marks for this process and fixture, with exact
+input and output sizing independent of the host's available memory.
+
 ## Deferred honestly (not claimed)
 
 - **Visual regression baselines**: needs a calibrated fixed-DPI pipeline and

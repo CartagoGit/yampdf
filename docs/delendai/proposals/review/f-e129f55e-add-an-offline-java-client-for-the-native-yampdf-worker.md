@@ -81,6 +81,18 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - review-state: delegated
 - follow-up: f-fee1cba4
 
+### S5 — Document the verified archive-local Java SDK and MCP discovery
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `README.md`, `docs/planning/04-integrations.md`, `docs/planning/support-matrix.json`
+- **Gate**: type
+- **Decisions**: Describe the archive-local Java SDK with its verified Linux x64 and JDK 21 worker path and Java 17 compile target. Record the extracted-archive install evidence and link the existing local MCP discovery guide. Keep Maven Central as a planned channel.
+- acceptance:
+  - "The README entry links the included Java SDK and local MCP guide, and the support matrix distinguishes the Java compile target from the verified runtime."
+  - "Declared repository validation passes and links resolve; the external Java archive smoke is the named evidence for ordered merge and inspection."
+- review-state: delegated
+- follow-up: f-14d5dcc0
+
 ## acceptance
 
 - `bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in deterministic order, verifies page boxes and covers missing worker, ordinary timeout, diagnostics and resource cleanup.
@@ -95,6 +107,8 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - `bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes.
 - The capability spec compares the complete catalog to package-owned descriptors, checks Java mergeBytes and excludes Java from projection runtimes.
 - The hosted PR workflow runs the capability compiler tests in its existing required gate.
+- The README entry links the included Java SDK and local MCP guide, and the support matrix distinguishes the Java compile target from the verified runtime.
+- Declared repository validation passes and links resolve; the external Java archive smoke is the named evidence for ordered merge and inspection.
 
 ## Ledger
 
