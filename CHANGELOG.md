@@ -6,6 +6,23 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.13.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Go SDK (source distribution candidate) 0.1.2. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.2. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Preview 0.1.2. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Added
+
+- Generate local Go and .NET worker examples
+- Expose local SDK examples for ordered PDF merges
+
+### Fixed
+
+- Generate portable merge example paths
+
 ## [0.12.1] - 2026-12-11
 
 Lifecycle stage: pre-alpha.

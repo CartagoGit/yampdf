@@ -4,7 +4,7 @@ import { join, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
-import { buildSdkSourceSet, SDK_LANGUAGES, type NeutralJob } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { buildMergeBytesExample, buildSdkSourceSet, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_LANGUAGES, type NeutralJob } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
@@ -54,6 +54,10 @@ export const SDK_EXAMPLE_JOB = {
 } satisfies NeutralJob;
 
 export function sdkGuide(language: CompiledLanguageCapability) {
+	if (language.purpose === 'code-example') {
+		const id = SDK_EXAMPLE_ONLY_LANGUAGES.find((candidate) => candidate === language.id);
+		return { ...language, example: id && language.transport === 'local-worker' ? buildMergeBytesExample(id) : null };
+	}
 	const id = SDK_LANGUAGES.find((candidate) => candidate === language.id);
 	return { ...language, example: id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null };
 }

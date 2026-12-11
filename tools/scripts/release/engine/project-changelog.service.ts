@@ -1,4 +1,5 @@
 import { git, type Root } from './git.helper.ts';
+import { insertReleaseAfterSection, replaceReleaseSection } from './changelog-section.service.ts';
 
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Security'] as const;
 type Section = typeof SECTIONS[number];
@@ -27,10 +28,11 @@ export function projectChangeNotes(baseline: string, target: string, paths: read
 }
 
 export function insertProjectRelease(changelog: string, version: string, date: string, summary: readonly string[]): string {
-	const release = `## [${version}]`;
-	if (changelog.includes(`\n${release} - `)) return changelog;
-	const heading = '## [Unreleased]';
-	const boundary = /^## \[Unreleased\][ \t]*\n(?:[ \t]*\n)*/mu;
-	if (!boundary.test(changelog)) throw new Error('CHANGELOG.md has no Unreleased heading');
-	return changelog.replace(boundary, () => `${heading}\n\n${release} - ${date}\n\n${summary.filter(Boolean).join('\n\n')}\n\n`);
+	const releaseHeading = `## [${version}] - `;
+	const existing = replaceReleaseSection(changelog, (heading) => heading.startsWith(releaseHeading), summary.filter(Boolean).join('\n\n'));
+	if (existing !== null) return existing;
+	const inserted = insertReleaseAfterSection(changelog, (heading) => heading === '## [Unreleased]',
+		`${releaseHeading}${date}\n\n${summary.filter(Boolean).join('\n\n')}`);
+	if (inserted === null) throw new Error('CHANGELOG.md has no Unreleased heading');
+	return inserted;
 }
