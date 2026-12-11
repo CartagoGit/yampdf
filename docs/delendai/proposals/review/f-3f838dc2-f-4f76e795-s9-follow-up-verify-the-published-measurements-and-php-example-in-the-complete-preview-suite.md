@@ -2,7 +2,7 @@
 id: f-3f838dc2
 title: "f-4f76e795 S9 follow-up: Verify the published measurements and PHP example in the complete Preview suite"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -41,6 +41,8 @@ A proposal in review never returns to work: f-4f76e795 S9 is delegated here (fol
   - "The existing browser evidence and raw SDK tests continue to pass without changes to production code. — proven by apps/preview/tests/preview.spec.ts"
 - criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @c885355
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @c885355
+- ledger: {"activeMs":42149,"agent":"gpt-6.2-sol","at":"2026-12-11T14:05:13.149Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-3f838dc2-S1/assert-final-measurements-and-php-job","wallMs":42149}
+- shipped-in: `dc3450873e54`
 
 ## acceptance
 
