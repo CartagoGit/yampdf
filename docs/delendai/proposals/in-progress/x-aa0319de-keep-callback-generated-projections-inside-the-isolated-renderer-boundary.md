@@ -43,6 +43,10 @@ Independent read-only review found that callback execution is bounded in a toolb
   - "`bun run validate` exits 0."
   - "`bun test apps/preview/tests/projection.spec.ts apps/preview/tests/projection-boundary.spec.ts --bail` proves a benign callback renders a real PDF through the container worker, default and explicit image policies retain their intended behavior, selected packaged media is readable, and denied or malformed callback output produces no host-side native worker invocation."
   - "`bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the container command, mounts, environment, resource limits, output cap and shared deadline remain bounded; no unselected filesystem root or network capability is introduced."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @06db2f5
+- criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
+- criterion-evidence: 5 fail apps/preview/tests/projection.spec.ts @06db2f5
+- criterion-evidence: 6 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
 
 ## acceptance
 
