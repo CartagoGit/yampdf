@@ -10,7 +10,8 @@ import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
 import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
-import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { buildSdkSourceSet as sharedSdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
@@ -1458,9 +1459,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('SDK source sets remain truthful without mounting an integrations UI', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const sourceRegistry = readFileSync(join(import.meta.dir, '../src/client/sdk-source.registry.ts'), 'utf8');
 		const sourceFiles = readFileSync(join(import.meta.dir, '../src/client/sdk-files.ui.ts'), 'utf8');
-		expect(sourceRegistry).toContain('buildSdkSourceSet');
+		expect(buildSdkSourceSet).toBe(sharedSdkSourceSet);
 		expect(sourceFiles).toContain('sdkSourceSet');
 		expect(appText).not.toContain('renderSdkFileTabs');
 		expect(appText).not.toContain('sdkMode');

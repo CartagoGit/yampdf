@@ -2,7 +2,7 @@
 id: x-7dbae91f
 title: "Verify Preview and SDK examples against the shared capability catalog"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-11
@@ -36,6 +36,9 @@ Exact v0.10.0 hosted Preview found six stale assertions after the new core opera
 - acceptance:
   - "`bun run test:preview` passes all Preview browser and server tests, including the hosted failures."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` passes canonical compiler regressions."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @4d11459
+- ledger: {"activeMs":104591,"agent":"gpt-6.2-sol","at":"2026-12-11T04:58:11.591Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"fix","unit":"wip/fix/gpt-6.2-sol/x-7dbae91f-S1/preview-shared-catalog-assertions","wallMs":104591}
+- shipped-in: `7d629ee06935`
 
 ## acceptance
 
