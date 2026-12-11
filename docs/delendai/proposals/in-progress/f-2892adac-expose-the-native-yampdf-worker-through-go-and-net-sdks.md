@@ -68,6 +68,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols."
   - "`bun run validate` exits 0."
 - criterion-evidence: 2 fail tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts @d910643
+- ledger: {"activeMs":454453,"agent":"gpt-6.2-sol","at":"2026-12-11T08:19:05.453Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S4/track-go-and-dotnet-public-api-snapshots","wallMs":454453}
 
 ### S5 — Version Go and .NET through the shared Git release engine
 - **Status**: pending
