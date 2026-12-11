@@ -123,7 +123,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `21fc14e1b52d`
 
 ### S5 — Reconstruct separate-file Summary without job.json
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S4, S6]
 - **Files**: `apps/preview/package.json`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/summary-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/sdk-files.ui.ts`, `apps/preview/src/client/styles/components/_summary.scss`, `new:apps/preview/src/features/summary/project-archive.service.ts`, `apps/preview/src/features/summary/summary-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/editor.spec.ts`, `new:apps/preview/tests/sdk-language-files.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`, `apps/preview/tests/sdk-truth.spec.ts`, `new:apps/preview/tests/summary-c-files.spec.ts`, `new:apps/preview/tests/summary-files.spec.ts`, `bun.lock`, `new:libs/capabilities/sdk-c-source.service.ts`, `libs/capabilities/sdk-source.registry.ts`, `product/yampdf/bindings/php/README.md`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/python/README.md`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/network-contract.spec.ts`, `product/yampdf/core/include/yampdf.h`
 - **Gate**: e2e
