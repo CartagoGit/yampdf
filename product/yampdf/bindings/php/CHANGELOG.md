@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on packagist);
 nothing here is typed by hand.
 
+## 0.7.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.7.0.
+- Added: bindings/php/src/functions.php::function:renderJob, bindings/php/src/functions.php::function:signPdf, bindings/php/src/functions.php::function:signPdfBytes, bindings/php/src/functions.php::function:verifySignatures, bindings/php/src/functions.php::function:verifySignaturesBytes.
+
 ## 0.6.1 - 2026-12-11
 
 ### Changed
