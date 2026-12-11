@@ -40,6 +40,9 @@ Preview currently exposes multiple HTML, stylesheet, data JSON, projection and S
   - "`bun test apps/preview/tests/browser.spec.ts --bail` exits 0 and proves read-only template source and the selected raw Summary SDK file copy exactly, with localized success/failure feedback in English and Spanish."
   - "`bun test apps/preview/tests/design.spec.ts --bail` exits 0 and proves copy controls are keyboard reachable, announced with accessible names/status, and do not overflow at desktop and mobile sizes."
   - "`bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/editor.spec.ts @3f9cd6d
+- criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @3f9cd6d
+- criterion-evidence: 3 fail apps/preview/tests/design.spec.ts @3f9cd6d
 
 ## acceptance
 
