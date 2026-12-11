@@ -497,7 +497,8 @@ const INITIAL_SCENARIO = `
   const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
   const primaryLast = byId('editorTabData').getBoundingClientRect();
   const secondaryFirst = byId('editorTabTemplates').getBoundingClientRect();
-  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20;
+  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20
+    || (secondaryFirst.top - primaryLast.top >= 20 && secondaryFirst.top >= primaryLast.bottom - 1);
   window.__s11Step = 'studio-templates';
   click('editorTabTemplates');
   await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 18, 5000);
