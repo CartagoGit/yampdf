@@ -2,7 +2,7 @@
 id: x-e95b2166
 title: "Validate native image evidence and its publication references with one model"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -38,6 +38,8 @@ Latest audit Y12 identified shallow shape checks. The native worker metadata and
   - "`bun test apps/preview/tests/image-evidence-shape.spec.ts apps/preview/tests/image-evidence.spec.ts --bail` proves typed rejection of incomplete nested values and invalid descriptors and verifies the real PDF envelope through native rendering, staging and exact publication."
   - "`bun run typecheck` and `bun run validate` exit 0 in the exact implementation worktree."
 - criterion-evidence: 1 fail apps/preview/tests/image-evidence-shape.spec.ts @06f391a
+- ledger: {"activeMs":323015,"agent":"gpt-6.2-sol","at":"2026-12-11T20:49:41.015Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e95b2166-S1/verify-nested-image-evidence-identities","wallMs":2134015}
+- shipped-in: `2ad43a1fe710`
 
 ## acceptance
 
