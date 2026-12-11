@@ -4,6 +4,7 @@ import { existsSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../../libs/native/product-path.helper.ts';
+import { decodeNativeImageEvidenceResult, NativeError, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { parseFrames, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { pageSizeForItem } from '../client/page-size.ui.ts';
 import { projectionCallbackContract } from '../domain/projection-callback.contract.ts';
@@ -57,6 +58,7 @@ export interface ServerProjectionResult {
 	job: RenderBatchJob;
 	info: ProjectionInspection;
 	pdfBase64: string;
+	imageEvidence: NativeProjectionEvidence | null;
 }
 
 export interface ProjectionInspection {
@@ -69,6 +71,8 @@ export interface ServerProjectionOptions {
 	readonly timeoutMs?: number;
 	readonly signal?: AbortSignal;
 	readonly deadline?: ProjectionDeadline;
+	/** Set only by the trusted Preview host for final or staged projections. */
+	readonly includeImageEvidence?: boolean;
 }
 
 interface ProjectionContainerOptions extends ServerProjectionOptions {
@@ -154,6 +158,7 @@ async function runProjectionWorker(
 	runDirectory: string,
 	options: ServerProjectionOptions & { readonly deadline: ProjectionDeadline },
 	stdinLimitBytes = PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes,
+	includeImageEvidence = false,
 ): Promise<unknown> {
 	if (!existsSync(WORKER)) throw projectionError('RUNTIME_UNAVAILABLE', 'The native worker is not available');
 	let engineSelection: ReturnType<typeof prepareProjectionEngine> | undefined;
@@ -189,6 +194,16 @@ async function runProjectionWorker(
 		preserveStdoutBytes: true,
 	});
 	if (!result.stdoutBytes) throw projectionError('IO_ERROR', `Projection ${operation} worker returned no binary frame`);
+	if (includeImageEvidence) {
+		try {
+			return decodeNativeImageEvidenceResult(Buffer.from(result.stdoutBytes));
+		} catch (error) {
+			if (error instanceof NativeError) {
+				throw projectionError(error.diagnostic.code, error.diagnostic.message);
+			}
+			throw error;
+		}
+	}
 	return parseWorkerFrame(result.stdoutBytes, operation);
 }
 
@@ -210,7 +225,7 @@ async function runProjectionRuntime(
 	options: ProjectionContainerOptions & { readonly deadline: ReturnType<typeof startProjectionDeadline> },
 ): Promise<{ stdout: string; stdoutBytes?: Uint8Array; stderr: string }> {
 	const enginePath = options.containedWorker ? options.enginePath : undefined;
-	const { containedWorker: _containedWorker, ...containerOptions } = options;
+	const { containedWorker: _containedWorker, includeImageEvidence: _includeImageEvidence, ...containerOptions } = options;
 	return await runProjectionContainer({
 		runtime,
 		repositoryPath: ROOT,
@@ -388,10 +403,29 @@ export async function executeServerProjection(
 				throw error;
 			}
 			const job = applyProjectionImageOptimization(authorizedJob, selectedPolicy);
+			const evidenceJob = options.includeImageEvidence ? { ...job, includeImageEvidence: true } : job;
 			remainingProjectionTime(deadline, 'projection normalization');
-			const rendered = await runProjectionWorker(job, 'render', runDirectory, { ...options, deadline });
-			if (!Buffer.isBuffer(rendered)) throw projectionError('IO_ERROR', 'Projection render worker returned no PDF bytes');
-			const pdf = rendered;
+			const rendered = await runProjectionWorker(
+				evidenceJob,
+				'render',
+				runDirectory,
+				{ ...options, deadline },
+				PROJECTION_BOUNDARY_POLICY.limits.decodedOutputBytes,
+				options.includeImageEvidence === true,
+			);
+			let pdf: Buffer;
+			let imageEvidence: NativeProjectionEvidence | null = null;
+			if (options.includeImageEvidence) {
+				if (!rendered || typeof rendered !== 'object' || !('pdf' in rendered) || !('imageEvidence' in rendered)
+					|| !Buffer.isBuffer(rendered.pdf)) {
+					throw projectionError('IO_ERROR', 'Projection render worker returned invalid evidence metadata');
+				}
+				pdf = rendered.pdf;
+				imageEvidence = rendered.imageEvidence as NativeProjectionEvidence;
+			} else {
+				if (!Buffer.isBuffer(rendered)) throw projectionError('IO_ERROR', 'Projection render worker returned no PDF bytes');
+				pdf = rendered;
+			}
 			assertDecodedOutputBytes(pdf);
 			remainingProjectionTime(deadline, 'projection inspection');
 			const inspected = await runProjectionWorker({
@@ -401,7 +435,7 @@ export async function executeServerProjection(
 			}, 'inspect', runDirectory, { ...options, deadline }, 20 * 1024 * 1024);
 			const info = assertProjectionInspection(inspected);
 			remainingProjectionTime(deadline, 'projection completion');
-			return { runtime: request.runtime, job, info, pdfBase64: pdf.toString('base64') };
+			return { runtime: request.runtime, job, info, pdfBase64: pdf.toString('base64'), imageEvidence };
 		}, deadline);
 	} catch (error) {
 		if (error instanceof ProjectionRuntimeError) throw error;
