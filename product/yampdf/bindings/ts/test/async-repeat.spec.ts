@@ -1,7 +1,9 @@
 import { afterEach, expect, test } from 'bun:test';
+import { EventEmitter } from 'node:events';
 import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { PassThrough } from 'node:stream';
 import { callWorkerAsync } from '../src/client.service.ts';
 import { repeat } from '../src/index.ts';
 
@@ -73,4 +75,77 @@ test('async worker timeout keeps the shared timeout diagnostic', async () => {
 		diagnostic: { code: 'RENDER_TIMEOUT', operation: 'worker' },
 	});
 	expect(Date.now() - startedAt).toBeLessThan(1000);
+}, 10000);
+
+test('async worker cancellation avoids pre-aborted spawn and waits for active child exit', async () => {
+	temporaryDirectory = mkdtempSync(join(tmpdir(), 'yampdf-async-cancel-'));
+	const worker = join(temporaryDirectory, 'owned-worker.cjs');
+	const pidPath = join(temporaryDirectory, 'worker.pid');
+	writeFileSync(worker, `#!/usr/bin/env node
+const { writeFileSync } = require('node:fs');
+process.stdin.resume();
+process.stdin.on('end', () => {
+  writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+  setInterval(() => {}, 1000);
+});
+`);
+	chmodSync(worker, 0o755);
+	process.env.YAMPDF_WORKER = worker;
+	const preAborted = new AbortController();
+	preAborted.abort();
+	await expect(callWorkerAsync([{ operation: 'merge' }], { signal: preAborted.signal }))
+		.rejects.toHaveProperty('name', 'AbortError');
+	expect(existsSync(pidPath)).toBe(false);
+
+	const active = new AbortController();
+	const pending = callWorkerAsync([{ operation: 'merge' }], { signal: active.signal });
+	const deadline = Date.now() + 2000;
+	while (!existsSync(pidPath) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
+	expect(existsSync(pidPath)).toBe(true);
+	const pid = Number(readFileSync(pidPath, 'utf8'));
+	active.abort();
+	await expect(pending).rejects.toHaveProperty('name', 'AbortError');
+	expect(() => process.kill(pid, 0)).toThrow();
+}, 10000);
+
+test('a timed-out worker retains ownership after kill errors until close', async () => {
+	process.env.YAMPDF_WORKER = process.execPath;
+	let killAttempts = 0;
+	const child = Object.assign(new EventEmitter(), {
+		stdin: new PassThrough(),
+		stdout: new PassThrough(),
+		stderr: new PassThrough(),
+		kill: (_signal: string) => {
+			const attempt = ++killAttempts;
+			queueMicrotask(() => {
+				child.emit('error', Object.assign(new Error('simulated kill failure'), { code: 'EPERM' }));
+				if (attempt === 1) resolveFirstKillError();
+				else resolveSecondKillError();
+			});
+			return false;
+		},
+	});
+	let resolveFirstKillError: () => void = () => {};
+	const firstKillError = new Promise<void>((resolve) => { resolveFirstKillError = resolve; });
+	let resolveSecondKillError: () => void = () => {};
+	const secondKillError = new Promise<void>((resolve) => { resolveSecondKillError = resolve; });
+	let resolveSpawn: () => void = () => {};
+	const spawned = new Promise<void>((resolve) => { resolveSpawn = resolve; });
+	const spawnWorker = (() => {
+		queueMicrotask(() => { child.emit('spawn'); resolveSpawn(); });
+		return child;
+	}) as unknown as typeof import('node:child_process').spawn;
+	const pending = callWorkerAsync([{ operation: 'merge' }], { timeoutMs: 20 }, 1, undefined, spawnWorker);
+	let settled = false;
+	void pending.then(() => { settled = true; }, () => { settled = true; });
+	await spawned;
+	await firstKillError;
+	await Promise.resolve();
+	expect(settled).toBe(false);
+	await secondKillError;
+	expect(killAttempts).toBe(2);
+	expect(settled).toBe(false);
+	child.emit('close', null, 'SIGKILL');
+	await expect(pending).rejects.toMatchObject({ diagnostic: { code: 'RENDER_TIMEOUT', operation: 'worker' } });
+	expect(settled).toBe(true);
 }, 10000);
