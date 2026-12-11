@@ -24,6 +24,7 @@ Lifecycle stage: pre-alpha.
 - Carry one projection deadline from upload to publication
 - Clear delays when reduced motion is enabled
 - Keep data-driven repeat responsive during native rendering
+- Preserve trusted native renderer configuration
 
 ## [0.12.0] - 2026-12-11
 
