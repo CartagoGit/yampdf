@@ -57,6 +57,7 @@ export const STRINGS = {
 	mergePdfExampleCode: { en: 'Generated SDK merge example', es: 'Ejemplo generado de unión con el SDK' },
 	mergePdfExampleSetup: { en: 'SDK setup', es: 'Preparación del SDK' },
 	mergePdfGoSetup: { en: 'Use the Go module in bindings/go from the extracted YamPdf archive; add a local go.mod replace for github.com/CartagoGit/yampdf/product/yampdf/bindings/go so no unpublished registry package is assumed.', es: 'Usa el módulo Go de bindings/go del archivo YamPdf extraído y configura YAMPDF_WORKER o Config.WorkerPath. No requiere motor de renderizado.' },
+	mergePdfJavaSetup: { en: 'Compile with the Java SDK and Jackson Core JARs from bindings/java/lib in the extracted archive and set YAMPDF_WORKER to its worker executable. No rendering engine is required.', es: 'Compila con los JAR de YamPdf y Jackson Core de bindings/java/lib en el archivo extraído. Configura YAMPDF_WORKER con la ruta al ejecutable. No requiere motor de renderizado.' },
 	mergePdfDotnetSetup: { en: 'Reference bindings/dotnet/src/YamPdf.csproj from your application project inside the extracted YamPdf archive; no NuGet feed package is assumed.', es: 'Referencia bindings/dotnet/src/YamPdf.csproj y configura YAMPDF_WORKER o la ruta del worker. No requiere motor de renderizado.' },
 	examplesLabel: { en: 'Templates', es: 'Plantillas' },
 	templateSearch: { en: 'Search templates', es: 'Buscar plantillas' },

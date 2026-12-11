@@ -961,9 +961,10 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		expect(goExample.source).toContain(`paths := []string{${JSON.stringify('wide "draft".pdf')}, "merge-input-1.pdf"}`);
 		expect(goExample.source).toContain('client.MergeBytes(context.Background(), inputs)');
 		expect(goExample.source).not.toContain('render(');
-		expect(goExample.languages).toEqual(['go', 'dotnet']);
+		expect(goExample.languages).toEqual(['go', 'dotnet', 'java']);
 		expect(goExample.runtimeLanguages).not.toContain('go');
 		expect(goExample.runtimeLanguages).not.toContain('dotnet');
+		expect(goExample.runtimeLanguages).not.toContain('java');
 		const dotnet = await author.client.evaluate(`(() => {
 			const select = document.getElementById('mergeSdkLanguage');
 			select.value = 'dotnet';
@@ -972,6 +973,12 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		})()`);
 		expect(dotnet).toBe(true);
 		await evaluateEventually(author.client, `document.querySelector('.pdf-merge__example-source').textContent.includes('client.MergeBytesAsync(inputs)')`);
+		await author.client.evaluate(`(() => {
+			const select = document.getElementById('mergeSdkLanguage');
+			select.value = 'java';
+			select.dispatchEvent(new Event('change', {bubbles: true}));
+		})()`);
+		await evaluateEventually(author.client, `document.querySelector('.pdf-merge__example-source').textContent.includes('client.mergeBytes(inputs)')`);
 		const exactCopy = await author.client.evaluate(`(async () => {
 			window.__mergeSdkCopied = null;
 			Object.defineProperty(navigator, 'clipboard', { configurable: true, value: {
@@ -997,6 +1004,7 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 		})()`) as { exact: boolean; localizedStatus: string; localizedName: string; localizedSetup: string };
 		expect(exactCopy).toMatchObject({ exact: true, localizedStatus: 'Copiado', localizedName: 'Copiar código fuente' });
 		expect(exactCopy.localizedSetup).toContain('YAMPDF_WORKER');
+		expect(exactCopy.localizedSetup).toContain('bindings/java/lib');
 		expect(exactCopy.localizedSetup).toContain('No requiere motor de renderizado');
 		await author.client.evaluate(`(() => {
 			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))], name, {type: 'application/pdf'});
@@ -1011,7 +1019,7 @@ test('merge dialog orders PDF inputs and updates another tab without changing ed
 			source: document.querySelector('.pdf-merge__example-source').textContent,
 			note: document.querySelector('.pdf-merge__example-note')?.textContent,
 		})`) as { source: string; note: string };
-		expect(duplicateNameExample.source).toContain('var paths = new[] { "merge-input-1.pdf", "merge-input-2.pdf", "merge-input-3.pdf" };');
+		expect(duplicateNameExample.source).toContain('String[] paths = new String[] { "merge-input-1.pdf", "merge-input-2.pdf", "merge-input-3.pdf" };');
 		expect(duplicateNameExample.note).toContain('cada entrada usa una ruta de ejemplo merge-input-N.pdf distinta');
 		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
 		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');

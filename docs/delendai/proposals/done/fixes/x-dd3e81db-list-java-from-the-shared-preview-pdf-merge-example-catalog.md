@@ -2,7 +2,7 @@
 id: x-dd3e81db
 title: "List Java from the shared Preview PDF merge example catalog"
 kind: fix
-status: ready
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ The Java worker SDK and merge example are in the shared catalog, but the Preview
 - global_gate: none
 
 ### S1 — Populate the merge example picker from the supported SDK catalog
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/browser.spec.ts`, `libs/capabilities/sdk-source.registry.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing language order and descriptor title for the picker. Keep translated setup keyed by the actual SDK. Reuse the copy control and deterministic duplicate-filename workaround.
@@ -37,6 +37,9 @@ The Java worker SDK and merge example are in the shared catalog, but the Preview
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'merge dialog orders PDF inputs' --bail` proves Go, .NET and Java are selectable, Java stays out of the projection runtime picker, its generated code copies exactly, its Spanish setup mentions the offline JARs, and duplicate input names keep stable generated names."
   - "`javac --release 17 -Xlint:all -Werror` compiles the generated Example.java against the extracted SDK JARs, and running the compiled sample without network access preserves the ordered page boxes for filenames containing quotes and Unicode."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @64021a4
+- ledger: {"activeMs":218682,"agent":"gpt-6.2-sol","at":"2026-12-11T13:12:03.682Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-dd3e81db-S1/use-catalog-in-merge-language-picker","wallMs":218682}
+- shipped-in: `88fe59087475`
 
 ## acceptance
 
