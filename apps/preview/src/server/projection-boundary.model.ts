@@ -81,7 +81,7 @@ export const PROJECTION_BOUNDARY_POLICY = Object.freeze({
 		engine: 'read-only-optional',
 		source: 'read-only',
 		data: 'read-only',
-		scratch: 'read-write',
+		scratch: Object.freeze({ containerPath: '/tmp', type: 'tmpfs', access: 'read-write' }),
 		forbiddenMounts: Object.freeze(['repository-root', 'ancestor', 'home', 'glob']),
 	}),
 	runtime: Object.freeze({
@@ -174,7 +174,7 @@ export function readProjectionDeadline(
 	return deadline.read();
 }
 
-export type ProjectionMountRole = 'worker' | 'engine' | 'source' | 'data' | 'scratch';
+export type ProjectionMountRole = 'worker' | 'engine' | 'source' | 'data';
 export type ProjectionPathAvailability = 'available' | 'unavailable' | 'not-required';
 
 /** A path resolver supplies canonical realpaths and verified file kinds in S2. */
@@ -211,7 +211,7 @@ export type ProjectionMountPlanResult =
 	| { readonly ok: true; readonly plan: ProjectionMountPlan }
 	| ProjectionPolicyFailure;
 
-const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
+export const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
 	containerPath: string;
 	access: 'read-only' | 'read-write';
 	kind: 'file' | 'directory';
@@ -220,7 +220,6 @@ const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
 	engine: Object.freeze({ containerPath: '/runtime/chrome-headless-shell', access: 'read-only', kind: 'file' }),
 	source: Object.freeze({ containerPath: '/projection/source', access: 'read-only', kind: 'file' }),
 	data: Object.freeze({ containerPath: '/projection/data', access: 'read-only', kind: 'file' }),
-	scratch: Object.freeze({ containerPath: '/projection/scratch', access: 'read-write', kind: 'directory' }),
 });
 
 function lexicallyCanonicalAbsolutePath(path: unknown): boolean {
@@ -252,7 +251,7 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 		return policyFailure('INVALID_INPUT', 'mounts', 'Repository and per-run paths must be canonical absolute paths');
 	}
 	if (hostPathsOverlap(input.canonicalRepositoryPath, input.canonicalRunDirectoryPath)) {
-		return policyFailure('INVALID_INPUT', 'scratch', 'Projection run directory must be outside the repository');
+		return policyFailure('INVALID_INPUT', 'runDirectory', 'Projection run directory must be outside the repository');
 	}
 	if (!Array.isArray(input.paths)) return policyFailure('INVALID_INPUT', 'mounts', 'Projection mount paths are required');
 	const paths: readonly ProjectionResolvedPath[] = input.paths;
@@ -282,12 +281,9 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 		if (path.kind !== policy.kind) {
 			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a ${policy.kind}`);
 		}
-		if ((role === 'source' || role === 'data' || role === 'scratch')
+		if ((role === 'source' || role === 'data')
 			&& !path.canonicalHostPath.startsWith(`${input.canonicalRunDirectoryPath}/`)) {
 			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be inside its owned run directory`);
-		}
-		if (role === 'scratch' && hostPathsOverlap(path.canonicalHostPath, input.canonicalRepositoryPath)) {
-			return policyFailure('INVALID_INPUT', role, 'Projection writable scratch must be outside the repository');
 		}
 		mounts.push(Object.freeze({
 			role,
