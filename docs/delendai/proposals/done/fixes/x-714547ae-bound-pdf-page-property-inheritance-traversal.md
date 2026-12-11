@@ -2,7 +2,7 @@
 id: x-714547ae
 title: "Bound PDF page property inheritance traversal"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
@@ -29,7 +29,7 @@ Static inspection found repeated ancestor loops without a hop bound or repeated-
 - global_gate: none
 
 ### S1 — Reuse a bounded page-ancestor walker across PDF operations
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`
 - **Gate**: e2e
 - **Decisions**: Use one finite ancestry limit and track visited object IDs to stop repeated nodes. Preserve closest valid ancestor behavior and established fallbacks. Use inline tracking for shallow pages to avoid a new allocation in the common merge path.
