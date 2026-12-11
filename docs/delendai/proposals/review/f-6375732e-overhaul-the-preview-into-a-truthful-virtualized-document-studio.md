@@ -147,6 +147,16 @@ The current preview presents page measurements as a per-page list, keeps templat
 - review-implementer: mai-code-2
 - shipped-in: `89df5089e3b2`
 
+### S7 — Animate copy feedback and ordered merge queue updates
+- **Status**: done
+- **Files**: `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/styles/components/_buttons.scss`, `apps/preview/src/client/styles/components/_pdf-merge.scss`
+- **Gate**: type
+- **Decisions**: Use shared motion tokens and honor reduced-motion preference. Apply queue changes immediately with keyed surviving entries and preserve keyboard focus and order. The shared copy status remains a polite live region.
+- acceptance:
+  - "The real merge browser case in `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "merge dialog orders PDF inputs"` preserves order and publication; `bun test apps/preview/tests/editor.spec.ts --test-name-pattern "exact-source copy control"` preserves copied text and feedback."
+- review-state: delegated
+- follow-up: f-242792bc
+
 ## acceptance
 
 - `bun test apps/preview/tests/document-state.spec.ts --bail` exits 0 and Scenario pages 1-200 at A4, 201-202 at Letter and 203-205 at A4 produces exactly three contiguous range rows (`1-200`, `201-202`, `203-205`) while total page count remains 205.
@@ -186,6 +196,7 @@ The current preview presents page measurements as a per-page list, keeps templat
 - `bun test apps/preview/tests/preview.spec.ts --bail` exits 0 and Scenario a staged older render completing after a newer final job proves stale output cannot replace PDF bytes, session metadata, Summary exports, measurements, canvases or status.
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0 and the integrated real-browser evidence covers grouped ranges, protection copy, Summary inline/separate copy and five downloads, 54+ variants, licensed local images, per-item/default sizes, equal headers at 1440/390/short heights, loading perimeter, all named transitions, reduced motion and no-overflow scenarios.
 - `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0 with the proposal's global e2e gate green.
+- The real merge browser case in `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "merge dialog orders PDF inputs"` preserves order and publication; `bun test apps/preview/tests/editor.spec.ts --test-name-pattern "exact-source copy control"` preserves copied text and feedback.
 
 ## Ledger
 
