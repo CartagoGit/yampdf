@@ -2,7 +2,7 @@
 id: f-9ecf38ea
 title: "f-5c043f25 S3 follow-up: Compile the packaged MCP TypeScript example before running it"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: packaging
 date: 2026-12-11
