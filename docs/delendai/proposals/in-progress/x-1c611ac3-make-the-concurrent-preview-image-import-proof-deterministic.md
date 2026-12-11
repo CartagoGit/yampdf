@@ -36,6 +36,7 @@ The exact S4-S6 regression run at 369d7e1b timed out waiting for the two file in
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'concurrent image imports from two tabs' --timeout 60000 --bail` verifies the two live tabs, busy-state observations and exact merged local archive on repeated runs."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @85f9cb8
 
 ## acceptance
 
