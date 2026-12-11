@@ -82,6 +82,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --test render_image_evidence_spec -- --test-threads=1` proves a repeated source retains its ordinal and leaves page association unknown when there are multiple candidate invocations. Ordinary requests return the existing PDF frame without evidence."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib render::image_evidence_service::tests` verifies exact decoded identities, ambiguous invocations and the bounds loaded from the neutral job schema."
   - "`bun test tools/scripts/rust/native.helper.spec.ts` verifies the typed optional frame decoding, rejection of malformed metadata and absence of raw source URLs. `bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @85e7284
 
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: pending
