@@ -2,7 +2,7 @@
 id: x-aa0319de
 title: "Keep callback-generated projections inside the isolated renderer boundary"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -47,6 +47,8 @@ Independent read-only review found that callback execution is bounded in a toolb
 - criterion-evidence: 2 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
 - criterion-evidence: 5 fail apps/preview/tests/projection.spec.ts @06db2f5
 - criterion-evidence: 6 fail apps/preview/tests/projection-boundary.spec.ts @06db2f5
+- ledger: {"activeMs":64563,"agent":"gpt-6.2-sol","at":"2026-12-11T21:02:57.563Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-aa0319de-S1/render-callback-pdfs-inside-the-bounded-toolbox","wallMs":64563}
+- shipped-in: `811d87e3f4e5`
 
 ## acceptance
 
