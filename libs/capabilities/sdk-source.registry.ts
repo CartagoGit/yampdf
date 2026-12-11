@@ -89,6 +89,7 @@ export interface SdkMergeBytesExample {
 }
 
 interface SdkRegistryEntry {
+	title: string;
 	kind: BindingLanguageCapability['transport'];
 	entrypoint: string;
 	setup: readonly string[];
@@ -107,6 +108,7 @@ const registryByLanguage = new Map<string, SdkRegistryEntry>();
 for (const descriptor of descriptors) {
 	for (const language of descriptor.languages) {
 		registryByLanguage.set(language.id, {
+			title: language.title,
 			kind: supportedTransport(language.id, language.transport),
 			entrypoint: language.entrypoint,
 			setup: language.setup,
