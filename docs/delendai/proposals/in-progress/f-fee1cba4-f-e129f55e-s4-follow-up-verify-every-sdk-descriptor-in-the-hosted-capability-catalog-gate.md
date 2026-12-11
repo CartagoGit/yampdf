@@ -39,6 +39,8 @@ A proposal in review never returns to work: f-e129f55e S4 is delegated here (fol
 - acceptance:
   - "The capability spec compares the complete catalog to package-owned descriptors, checks Java mergeBytes and excludes Java from projection runtimes. — proven by tools/scripts/capabilities/capabilities.spec.ts"
   - "The hosted PR workflow runs the capability compiler tests in its existing required gate. — proven by tools/scripts/capabilities/capabilities.spec.ts"
+- criterion-evidence: 1 fail tools/scripts/capabilities/capabilities.spec.ts @c23026e
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @c23026e
 
 ## acceptance
 
