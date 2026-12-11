@@ -22,7 +22,7 @@ import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
-import { mergeEncodedWithInspection, YamPdfBindingError, type MergeWork } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { mergeEncodedWithInspectionAsync, YamPdfBindingError, type MergeWork } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
@@ -453,19 +453,42 @@ export async function createPreviewServer(opts: {
 		mergeUploading = true;
 		try {
 			const inputsBase64 = await readMergeRequest(request);
-			if (expectedRevision !== (finalSession?.revision ?? 0)) {
-				return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed while uploading' }, 409);
+			const afterUpload = mergePublicationGuard(expectedRevision, request.signal);
+			if (afterUpload) return afterUpload;
+			const started = performance.now();
+			const merged = await mergeEncodedWithInspectionAsync(inputsBase64,
+				opts.onMergeMetrics ? { includeMergeMetrics: true, signal: request.signal } : { signal: request.signal });
+			const afterWorker = mergePublicationGuard(expectedRevision, request.signal);
+			if (afterWorker) return afterWorker;
+			return publishMerge(inputsBase64, merged, expectedRevision, request.signal, started);
+		} catch (error) {
+			if (request.signal.aborted) {
+				return json({ ok: false, code: 'RUNTIME_CANCELLED', operation: 'merge', message: 'merge was cancelled' }, 409);
 			}
-			return publishMerge(inputsBase64);
+			throw error;
 		} finally {
 			mergeUploading = false;
 		}
 	}
 
-	function publishMerge(inputsBase64: readonly string[]): Response {
-		const started = performance.now();
-		const { pdf, info, mergeMetrics } = mergeEncodedWithInspection(inputsBase64,
-			opts.onMergeMetrics ? { includeMergeMetrics: true } : undefined);
+	function mergePublicationGuard(expectedRevision: number, signal: AbortSignal): Response | null {
+		if (signal.aborted) {
+			return json({ ok: false, code: 'RUNTIME_CANCELLED', operation: 'merge', message: 'merge was cancelled' }, 409);
+		}
+		if (expectedRevision !== (finalSession?.revision ?? 0)) {
+			return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed before the merge was published' }, 409);
+		}
+		return null;
+	}
+
+	function publishMerge(
+		inputsBase64: readonly string[],
+		merged: Awaited<ReturnType<typeof mergeEncodedWithInspectionAsync>>,
+		expectedRevision: number,
+		signal: AbortSignal,
+		started: number,
+	): Response {
+		const { pdf, info, mergeMetrics } = merged;
 		if (mergeMetrics) opts.onMergeMetrics?.(mergeMetrics);
 		const sourceHash = createHash('sha256');
 		let inputBytes = 0;
@@ -483,6 +506,8 @@ export async function createPreviewServer(opts: {
 			'merge',
 			identity,
 		);
+		const beforePublication = mergePublicationGuard(expectedRevision, signal);
+		if (beforePublication) return beforePublication;
 		stagedSessions.clear();
 		latestStagedToken = null;
 		finalSession = snapshot;
