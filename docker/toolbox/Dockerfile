@@ -57,5 +57,29 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 ARG PYPDF_VERSION=5.1.0
 RUN pip3 install --no-cache-dir --break-system-packages "pypdf==${PYPDF_VERSION}"
 
+# Staging toolchains for the Go and .NET worker SDK offline consumers.
+# Runtime versions and checksums are from the upstream Linux x64 distributions.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      libicu72 libssl3 libgssapi-krb5-2 zlib1g \
+    && rm -rf /var/lib/apt/lists/*
+ARG GO_VERSION=1.27.5
+ARG GO_SHA256=174b28eaedab04ef98bf14ee72d24122d14f66fcde618c76028b61d9f88fff91
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 180 \
+      "https://go.dev/dl/go${GO_VERSION}.linux-amd64.tar.gz" -o /tmp/go-sdk.tar.gz \
+    && printf '%s  /tmp/go-sdk.tar.gz\n' "${GO_SHA256}" | sha256sum --check - \
+    && tar -xzf /tmp/go-sdk.tar.gz -C /opt \
+    && ln -s /opt/go/bin/go /usr/local/bin/go \
+    && rm /tmp/go-sdk.tar.gz
+ARG DOTNET_SDK_VERSION=10.0.405
+ARG DOTNET_SDK_SHA512=04194d97c08e371b9a91fa0617ad23dc6b228d3f7c776201c01af1433d569f95f3f30c88c6617c3bbc70f54eb8b4c4333a8b02bdb3ec80fb684dce54e2a37da5
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 240 \
+      "https://builds.dotnet.microsoft.com/dotnet/Sdk/${DOTNET_SDK_VERSION}/dotnet-sdk-${DOTNET_SDK_VERSION}-linux-x64.tar.gz" \
+      -o /tmp/dotnet-sdk.tar.gz \
+    && printf '%s  /tmp/dotnet-sdk.tar.gz\n' "${DOTNET_SDK_SHA512}" | sha512sum --check - \
+    && mkdir -p /opt/dotnet \
+    && tar -xzf /tmp/dotnet-sdk.tar.gz -C /opt/dotnet \
+    && ln -s /opt/dotnet/dotnet /usr/local/bin/dotnet \
+    && rm /tmp/dotnet-sdk.tar.gz
+
 WORKDIR /work
 CMD ["bash"]

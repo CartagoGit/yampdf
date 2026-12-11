@@ -5,24 +5,28 @@ import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 let server: PreviewServer | null = null;
 
-async function evaluateCapabilityUi(url: string, width: number): Promise<Record<string, unknown>> {
+async function evaluateCapabilityUi(
+	url: string,
+	width: number,
+	expected: Awaited<ReturnType<typeof compileCapabilityCatalog>>,
+): Promise<Record<string, unknown>> {
 	if (!existsSync(ENGINE)) {
 		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/capability-browser-'));
-	const port = 45000 + Math.floor(Math.random() * 1000);
 	const process = Bun.spawn([
 		ENGINE,
 		'--headless',
 		'--no-sandbox',
 		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${port}`,
+		'--remote-debugging-port=0',
 		`--window-size=${width},${width <= 640 ? 844 : 900}`,
 		`--user-data-dir=${profile}`,
 		url,
@@ -30,13 +34,11 @@ async function evaluateCapabilityUi(url: string, width: number): Promise<Record<
 	let socket: WebSocket | null = null;
 	try {
 		const deadline = Date.now() + 20_000;
-		let target = '';
+		let target: string | null = null;
 		while (Date.now() < deadline) {
-			try {
-				const pages = await fetch(`http://127.0.0.1:${port}/json/list`).then((response) => response.json()) as { type: string; url: string; webSocketDebuggerUrl: string }[];
-				target = pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? '';
-				if (target) break;
-			} catch {}
+			if (process.exitCode !== null) throw new Error(`capability browser exited with code ${process.exitCode}`);
+			target = await findDevToolsPage(profile, (page) => page.url.startsWith(url)).catch(() => null);
+			if (target) break;
 			await new Promise((resolve) => setTimeout(resolve, 25));
 		}
 		if (!target) throw new Error('capability browser did not expose a page');
@@ -50,7 +52,9 @@ async function evaluateCapabilityUi(url: string, width: number): Promise<Record<
 			const deadline = Date.now() + 15000;
 			while (Date.now() < deadline) {
 				const operation = byId('operationType');
-				if (operation && !operation.disabled && operation.options.length === 8 && byId('sdkLang')?.options.length === 7) break;
+				if (operation && !operation.disabled
+					&& operation.options.length === ${expected.operations.length}
+					&& byId('sdkLang')?.options.length === ${expected.languages.length}) break;
 				await new Promise((resolve) => setTimeout(resolve, 25));
 			}
 			const operation = byId('operationType');
@@ -127,7 +131,7 @@ test('the preview serves the exact compiled library capability catalog without a
 	const received = await response.json();
 	const expected = await compileCapabilityCatalog(ROOT);
 	expect(received).toEqual(expected);
-	expect(expected.operations).toHaveLength(8);
+	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
 	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 });
 
@@ -159,11 +163,12 @@ test('operation and language records are catalog-derived and a synthetic operati
 for (const width of [1440, 390] as const) {
 	test(`${width}px Preview renders operations and languages from the compiled catalog without overlap`, async () => {
 		server = await createPreviewServer({ port: 0 });
-		const result = await evaluateCapabilityUi(server.url, width);
-		expect([...(result.operationValues as string[])].sort()).toEqual(['compose', 'inspect', 'merge', 'render', 'renderBatch', 'repeat', 'save', 'split']);
-		expect([...(result.languageValues as string[])].sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+		const expected = await compileCapabilityCatalog(ROOT);
+		const result = await evaluateCapabilityUi(server.url, width, expected);
+		expect([...(result.operationValues as string[])].sort()).toEqual(expected.operations.map(({ id }) => id).sort());
+		expect([...(result.languageValues as string[])].sort()).toEqual(expected.languages.map(({ id }) => id).sort());
 		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
-		expect(result.operationChips).toBe(8);
+		expect(result.operationChips).toBe(expected.operations.length);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 	}, 180_000);

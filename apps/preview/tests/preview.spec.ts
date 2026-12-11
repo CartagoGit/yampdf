@@ -1,5 +1,5 @@
 import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
-import { existsSync, readFileSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, readFileSync, mkdirSync, mkdtempSync, rmSync, truncateSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -10,7 +10,8 @@ import { STRINGS, LANGS, t } from '../src/client/i18n.ui.ts';
 import { footerHtml, PROFILE_LINKS } from '../src/client/footer.ui.ts';
 import { LANGUAGE_FLAG_PATHS, profileIcon, TECHNOLOGY_ICON_PATHS, uiIcon } from '../src/client/icons.ui.ts';
 import { SDK_LANGUAGES, sdkExample } from '../src/client/sdk-examples.ui.ts';
-import type { NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { buildSdkSourceSet as sharedSdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { calculatePdfPageScales } from '../src/client/pdfview.ui.ts';
 import { formatByteSize } from '../src/client/file-size.ui.ts';
 import { BUILTIN_EXAMPLES } from '../src/client/examples.ui.ts';
@@ -20,6 +21,17 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 
 const root = join(import.meta.dir, '../../..');
 const ENGINE = join(root, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const ENGINE_MANAGER = join(root, 'product/yampdf/core/target/release/yampdf-engine');
+
+function processIsRunning(pid: number): boolean {
+	try {
+		const stat = readFileSync(`/proc/${pid}/stat`, 'utf8');
+		const fields = stat.slice(stat.lastIndexOf(') ') + 2).trim().split(/\s+/u);
+		return fields[0] !== 'Z' && fields[0] !== 'X';
+	} catch {
+		return false;
+	}
+}
 const PREVIEW_SEMANTIC_PUBLICATION_HELPERS = `
 	const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
 		const root = document.documentElement;
@@ -219,7 +231,7 @@ describe('preview server (localhost only, real core)', () => {
 				}
 				descendant = Number(readFileSync(marker, 'utf8').trim());
 				const cleanupDeadline = performance.now() + 1_000;
-				while (existsSync(`/proc/${descendant}`) && performance.now() < cleanupDeadline) {
+				while (processIsRunning(descendant) && performance.now() < cleanupDeadline) {
 					await Bun.sleep(10);
 				}
 				expect(failure).toBeInstanceOf(NativeError);
@@ -228,10 +240,10 @@ describe('preview server (localhost only, real core)', () => {
 					operation: fixture.operation,
 					message: fixture.message,
 				} });
-				expect(existsSync(`/proc/${descendant}`)).toBe(false);
+				expect(processIsRunning(descendant)).toBe(false);
 				expect(performance.now() - started).toBeLessThan(fixture.elapsedUpperMs);
 			} finally {
-				if (descendant > 0 && existsSync(`/proc/${descendant}`)) {
+				if (descendant > 0 && processIsRunning(descendant)) {
 					try { process.kill(descendant, 'SIGKILL'); } catch {}
 				}
 				rmSync(marker, { force: true });
@@ -254,14 +266,14 @@ describe('preview server (localhost only, real core)', () => {
 			while ((!existsSync(marker) || !existsSync(owner)) && performance.now() < markerDeadline) await Bun.sleep(10);
 			descendant = Number(readFileSync(marker, 'utf8').trim());
 			const cleanupDeadline = performance.now() + 1_000;
-			while (existsSync(`/proc/${descendant}`) && performance.now() < cleanupDeadline) await Bun.sleep(10);
+			while (processIsRunning(descendant) && performance.now() < cleanupDeadline) await Bun.sleep(10);
 			expect(readFileSync(owner, 'utf8').trim().length).toBeGreaterThan(0);
 			expect(result.stdout).toEqual(Buffer.alloc(0));
 			expect(result.stderr).toEqual(Buffer.alloc(0));
-			expect(existsSync(`/proc/${descendant}`)).toBe(false);
+			expect(processIsRunning(descendant)).toBe(false);
 			expect(performance.now() - started).toBeLessThan(750);
 		} finally {
-			if (descendant > 0 && existsSync(`/proc/${descendant}`)) {
+			if (descendant > 0 && processIsRunning(descendant)) {
 				try { process.kill(descendant, 'SIGKILL'); } catch {}
 			}
 			rmSync(marker, { force: true });
@@ -270,6 +282,30 @@ describe('preview server (localhost only, real core)', () => {
 	}, 5_000);
 	test('a projection render batch cannot enter FFI before worker and engine checks pass', () => {
 		const previous = process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS;
+		const previousHome = process.env.YAMPDF_HOME;
+		const previousEngine = process.env.YAMPDF_ENGINE;
+		const previousChrome = process.env.YAMPDF_CHROME;
+		const fixtureHome = mkdtempSync(join(tmpdir(), 'yampdf-preview-unverified-engine-'));
+		const pinResult = spawnSync(ENGINE_MANAGER, ['pin'], { cwd: root, encoding: 'utf8' });
+		expect(pinResult.status).toBe(0);
+		const pin = JSON.parse(pinResult.stdout) as { version: string; sha256: string };
+		const engineDirectory = join(fixtureHome, '.cache/yampdf/engine');
+		const binaryDirectory = join(engineDirectory, 'chrome-headless-shell-linux64');
+		const fakeBinary = join(binaryDirectory, 'chrome-headless-shell');
+		mkdirSync(join(fixtureHome, 'core'), { recursive: true });
+		mkdirSync(binaryDirectory, { recursive: true });
+		writeFileSync(fakeBinary, '');
+		// A sparse large candidate keeps the one-millisecond digest budget deterministic;
+		// this unique cache has no verified status from earlier tests.
+		truncateSync(fakeBinary, 256 * 1024 * 1024);
+		writeFileSync(join(engineDirectory, 'engine.lock.json'), JSON.stringify({
+			version: pin.version,
+			sha256: pin.sha256,
+			binarySha256: '0'.repeat(64),
+		}));
+		process.env.YAMPDF_HOME = fixtureHome;
+		delete process.env.YAMPDF_ENGINE;
+		delete process.env.YAMPDF_CHROME;
 		process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS = '1';
 		try {
 			let failure: unknown;
@@ -296,6 +332,13 @@ describe('preview server (localhost only, real core)', () => {
 		} finally {
 			if (previous === undefined) delete process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS;
 			else process.env.YAMPDF_ENGINE_DIGEST_TIMEOUT_MS = previous;
+			if (previousHome === undefined) delete process.env.YAMPDF_HOME;
+			else process.env.YAMPDF_HOME = previousHome;
+			if (previousEngine === undefined) delete process.env.YAMPDF_ENGINE;
+			else process.env.YAMPDF_ENGINE = previousEngine;
+			if (previousChrome === undefined) delete process.env.YAMPDF_CHROME;
+			else process.env.YAMPDF_CHROME = previousChrome;
+			rmSync(fixtureHome, { recursive: true, force: true });
 		}
 	}, 30_000);
 	test('POST /api/templates/export returns a JSON attachment without persisting templates', async () => {
@@ -1416,9 +1459,8 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 	});
 	test('SDK source sets remain truthful without mounting an integrations UI', () => {
 		const appText = readFileSync(join(import.meta.dir, '../src/application/studio-controller.service.ts'), 'utf8');
-		const sourceRegistry = readFileSync(join(import.meta.dir, '../src/client/sdk-source.registry.ts'), 'utf8');
 		const sourceFiles = readFileSync(join(import.meta.dir, '../src/client/sdk-files.ui.ts'), 'utf8');
-		expect(sourceRegistry).toContain('buildSdkSourceSet');
+		expect(buildSdkSourceSet).toBe(sharedSdkSourceSet);
 		expect(sourceFiles).toContain('sdkSourceSet');
 		expect(appText).not.toContain('renderSdkFileTabs');
 		expect(appText).not.toContain('sdkMode');
@@ -1478,8 +1520,9 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		const commandText = readFileSync(join(import.meta.dir, '../src/application/preview-command.service.ts'), 'utf8');
 		const viewerText = readFileSync(join(import.meta.dir, '../src/client/components/pdf-viewer.controller.ts'), 'utf8');
 		const bootstrapInit = appText.slice(appText.indexOf('/* ---------- init ---------- */'));
-		expect(commandText).toContain("fetch('/api/session', { cache: 'no-store' }");
-		expect(commandText).toContain("fetch('/api/pdf', { cache: 'no-store' }");
+		expect(commandText).toContain("const request = { cache: 'no-store' as const");
+		expect(commandText).toContain("fetch('/api/session', request)");
+		expect(commandText).toContain("fetch('/api/pdf', request)");
 		expect(viewerText).toContain('const publicationId = candidate?.publicationId ?? this.publicationId');
 		expect(commandText).toContain('`stage:${stagedToken}`');
 		expect(commandText).toContain('session.generation.publicationId');

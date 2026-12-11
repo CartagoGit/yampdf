@@ -11,6 +11,7 @@ import { createPreviewServer, type PreviewServer } from '../src/server/preview.s
 import { PROFILE_LINKS, OWNER_NAME, copyrightLine, footerHtml } from '../src/client/footer.ui.ts';
 import { profileIcon } from '../src/client/icons.ui.ts';
 import { readPreviewStyleSource, readPreviewViewSource } from './view-source.helper.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -180,7 +181,9 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	});
 	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
 		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
-		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*46px[^}]*height:\s*46px/s);
+		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*108px[^}]*height:\s*108px/s);
+		expect(css).toContain('--workbench-heading-row-height: 32px');
+		expect(css).toContain('--workbench-controls-row-height: 48px');
 		expect(viewer).toContain('data-measurement-rail="collapsed"');
 		expect(viewer).toContain('aria-controls="measurementRail"');
 		expect(viewer).toContain('aria-expanded="false"');
@@ -345,19 +348,12 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 		`--user-data-dir=${browserProfile}`,
 		browserServer.url,
 	], { stdout: 'ignore', stderr: 'ignore' });
-	const portFile = join(browserProfile, 'DevToolsActivePort');
+	const profile = browserProfile;
+	const url = browserServer.url;
 	const loadedTarget = await waitFor(async () => {
 		if (browserProcess?.exitCode !== null) throw new Error(`headless shell exited with code ${browserProcess?.exitCode}`);
-		if (!existsSync(portFile)) return null;
-		const port = Number(readFileSync(portFile, 'utf8').split('\n', 1)[0]);
-		if (!Number.isInteger(port) || port < 1 || port > 65_535) return null;
-		const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(1000) });
-		if (!response.ok) return null;
-		const targets = await response.json() as { type: string; title: string; url: string; webSocketDebuggerUrl: string }[];
-		return targets.find((candidate) => candidate.type === 'page'
-			&& candidate.url.startsWith(browserServer!.url)
-			&& candidate.title.includes('YamPdf'))?.webSocketDebuggerUrl ?? null;
-	}, 30000);
+		return findDevToolsPage(profile, (page) => page.url.startsWith(url) && page.title.includes('YamPdf'));
+	}, 30_000);
 	browserDebuggerUrl = loadedTarget;
 	const navigator = new CdpClient(loadedTarget);
 	browser = navigator;
@@ -1159,10 +1155,37 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let measurementRailWidthRestored = true;
 		let measurementRailRepeatedStable = true;
 		const measurementRailGeometry = [];
+		const waitForRailGeometry = async (expectedState) => {
+			const deadline = performance.now() + 2000;
+			let previous = null;
+			let stableFrames = 0;
+			while (performance.now() < deadline) {
+				const stateMatches = measurementResultBody.dataset.measurementRail === expectedState;
+				const railBounds = documentRect(measurementRail);
+				const rowLayout = innerWidth <= 640;
+				const targetRailSize = Number.parseFloat(getComputedStyle(measurementResultBody)
+					.getPropertyValue(rowLayout ? '--measurement-rail-row' : '--measurement-rail-width')) || 0;
+				const railSize = rowLayout ? railBounds.height : railBounds.width;
+				const targetGeometry = expectedState === 'expanded'
+					? Math.abs(railSize - targetRailSize) <= 0.5
+					: railSize <= 0.5;
+				const geometry = [measurementViewer, measurementRail, byId('viewer'), ...document.querySelectorAll('#pages canvas')]
+					.flatMap((element) => {
+						const bounds = documentRect(element);
+						return [bounds.left, bounds.top, bounds.width, bounds.height];
+					});
+				const unchanged = previous !== null && geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
+				stableFrames = stateMatches && targetGeometry && unchanged ? stableFrames + 1 : 0;
+				if (stableFrames >= 2) return;
+				previous = geometry;
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry');
+		};
 		for (let cycle = 0; cycle < 3; cycle++) {
 			measurementRailToggle.focus({ preventScroll: true });
 			measurementRailToggle.click();
-			await wait(340);
+			await waitForRailGeometry('expanded');
 			measurementRail.scrollIntoView({ block: 'center' });
 			const railRect = measurementRail.getBoundingClientRect();
 			const viewerRect = measurementViewer.getBoundingClientRect();
@@ -1201,7 +1224,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& measurementRail.getAttribute('aria-hidden') === 'false'
 				&& measurementRail.tabIndex === 0;
 			measurementRailToggle.click();
-			await wait(340);
+			await waitForRailGeometry('collapsed');
 			const restoredViewerRect = documentRect(measurementViewer);
 			const restoredPageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
 			const viewerRestored = Math.abs(restoredViewerRect.width - baselineViewerRect.width) <= 1

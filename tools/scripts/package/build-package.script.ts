@@ -10,9 +10,10 @@
 import { spawnSync } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
-import { join, dirname, relative } from 'node:path';
+import { basename, join, dirname, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
@@ -55,6 +56,27 @@ function copyDir(src: string, dest: string, filter?: (p: string) => boolean): vo
 	}
 }
 
+function copyMcpNotices(metaPath: string): void {
+	const meta = JSON.parse(readFileSync(metaPath, 'utf8')) as { inputs: Record<string, unknown> };
+	const seen = new Set<string>();
+	for (const input of Object.keys(meta.inputs)) {
+		const segments = resolve(ROOT, input).split(sep);
+		const modules = segments.lastIndexOf('node_modules');
+		if (modules === -1) continue;
+		const nameIndex = modules + 1;
+		const end = nameIndex + (segments[nameIndex]?.startsWith('@') ? 2 : 1);
+		const directory = segments.slice(0, end).join(sep);
+		if (seen.has(directory)) continue;
+		seen.add(directory);
+		const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name: string; version: string };
+		const names = readdirSync(directory).filter((name) => /^(?:licen[cs]e|notice|copying)(?:[. _-]|$)/i.test(name));
+		if (names.length === 0) throw new Error(`Missing notices for bundled dependency ${manifest.name}`);
+		const target = join(STAGE, 'licenses/mcp', `${manifest.name}@${manifest.version}`);
+		mkdirSync(target, { recursive: true });
+		for (const name of names) copyFileSync(join(directory, name), join(target, name));
+	}
+}
+
 rmSync(STAGE, { recursive: true, force: true });
 mkdirSync(STAGE, { recursive: true });
 
@@ -72,16 +94,39 @@ copyFileSync(join(CORE, 'include/yampdf.h'), join(STAGE, 'include/yampdf.h'));
 // 2. Contract of record (the neutral schema); the implementation is Rust.
 mkdirSync(join(STAGE, 'core/contract'), { recursive: true });
 copyFileSync(join(CORE, 'contract/job.schema.json'), join(STAGE, 'core/contract/job.schema.json'));
+copyFileSync(join(ROOT, 'releases/compatibility.json'), join(STAGE, 'core/contract/compatibility.json'));
 
 // 3. Bindings, including the built Node entrypoints and declarations.
 console.log('building TypeScript ESM/CJS package and declarations…');
 run('bun', [join(ROOT, 'tools/scripts/package/build-ts-binding.script.ts')]);
 copyDir(PRODUCT.bindings.python, join(STAGE, 'bindings/python'), (p) => !p.includes('__pycache__'));
 copyDir(PRODUCT.bindings.php, join(STAGE, 'bindings/php'));
+if (PRODUCT.bindings.go) {
+	copyDir(PRODUCT.bindings.go, join(STAGE, 'bindings/go'));
+}
+if (PRODUCT.bindings.dotnet) {
+	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
+}
 copyDir(PRODUCT.bindings.ts, join(STAGE, 'bindings/ts'), (p) => !p.includes('node_modules') && !p.includes('/test'));
 symlinkSync('../../yampdf-worker', join(STAGE, 'bindings/ts/yampdf-worker'));
 symlinkSync('../../libyampdf.so', join(STAGE, 'bindings/ts/libyampdf.so'));
 copyFileSync(join(PRODUCT.bindings.ts, '..', 'README.md'), join(STAGE, 'bindings/README.md'));
+
+// The optional guide bundles its protocol server but still calls the packaged Rust worker.
+const mcpRoot = join(STAGE, 'mcp');
+mkdirSync(mcpRoot, { recursive: true });
+const mcpMeta = join(DIST, `${NAME}-mcp-build.json`);
+try {
+	run('bun', ['build', 'apps/yampdf-mcp/src/server.script.ts', '--target=node', '--format=esm',
+		'--outfile', join(mcpRoot, 'server.mjs'), `--metafile=${mcpMeta}`]);
+	copyMcpNotices(mcpMeta);
+} finally {
+	rmSync(mcpMeta, { force: true });
+}
+const mcpCatalog = await compileCapabilityCatalog(ROOT);
+writeFileSync(join(mcpRoot, 'catalog.json'), `${JSON.stringify(mcpCatalog, null, 2)}\n`);
+copyFileSync(join(ROOT, 'apps/yampdf-mcp/README.md'), join(mcpRoot, 'README.md'));
+
 
 // 4. The one toolbox is the source of the checksum-pinned native Dart Sass
 // runtime. Copy its actual files; consumers never need Bun, Node or Docker to
@@ -124,7 +169,7 @@ for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
 
 const THIRD_PARTY = `# Third-party components (slim package)
 
-This slim distribution contains the pinned Dart Sass compiler runtime. It declares:
+This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
@@ -151,6 +196,7 @@ const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, c
 - include/yampdf.h   C header for the ABI
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
+- bindings/go|dotnet     experimental source SDKs for the same worker
 - runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 

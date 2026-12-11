@@ -99,3 +99,38 @@ and a raw `subprocess.TimeoutExpired` in Python, and a worker that could not
 be started was `ENGINE_UNAVAILABLE` in one language and `IO_ERROR` in
 another. The contract's whole point is that a caller can rely on the code,
 so the classification is proven in each language rather than assumed.
+
+### Native detached signature verification
+
+The optional Rust `pdf-signatures` feature uses OpenSSL 3 to verify detached
+CMS data from `adbe.pkcs7.detached` and `ETSI.CAdES.detached` signatures.
+`DetachedPdfSignature::from_document` binds the hexadecimal `Contents` token
+to its indirect object and requires its `ByteRange` to cover the signed PDF
+revision through `%%EOF`. The caller supplies the parsed document and the
+signature object identifier from that same document.
+
+`verify_detached_cms` returns the cryptographic result, the signer certificate
+SHA-256 fingerprints, and the optional chain trust result. Supply each trusted
+anchor as one PEM X.509 certificate. An empty set leaves chain trust unevaluated.
+Trust is evaluated against those supplied anchors. Signer authorization and
+review of changes after the signed revision are separate application checks.
+
+### File-backed PDF merge
+
+The local worker accepts `mergeFiles` through the same framed protocol as the
+other worker operations. Send `filePaths` as an ordered array of existing
+regular PDF paths and `outputPath` as the destination. An existing destination
+is preserved by default. Set `overwrite` explicitly to replace it. The success
+frame has kind `json` and contains the published path.
+
+```json
+{"contractVersion":0,"operation":"mergeFiles","filePaths":["a.pdf","b.pdf"],"outputPath":"merged.pdf"}
+```
+
+The native worker bounds the number and size of inputs, per-stream decoding,
+page counts, retained object estimates and output. `deadlineMs` can lower the
+cooperative deadline in the neutral job schema. One parse or synchronous I/O
+operation can exceed a checkpoint interval. Source graph limits are evaluated
+after each source is parsed. The output is visible only after complete atomic
+publication. In-memory `merge` remains appropriate when the caller needs PDF
+bytes in its response.

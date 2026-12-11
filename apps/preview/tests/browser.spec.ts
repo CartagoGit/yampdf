@@ -1,8 +1,10 @@
 import { afterAll, beforeAll, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { closeSync, existsSync, mkdtempSync, openSync, rmSync, statSync, utimesSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+import { findDevToolsPage } from './devtools-target.helper.ts';
+import { onePagePdf } from './synthetic-pdf.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -32,13 +34,6 @@ class CdpClient {
 		});
 	}
 
-	async ready(): Promise<void> {
-		if (this.socket.readyState === WebSocket.OPEN) return;
-		await new Promise<void>((resolve, reject) => {
-			this.socket.addEventListener('open', () => resolve(), { once: true });
-			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
-		});
-	}
 
 	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
 		const id = this.nextId++;
@@ -65,15 +60,14 @@ class CdpClient {
 
 interface BrowserHarness {
 	client: CdpClient;
-	process: ReturnType<typeof Bun.spawn>;
-	profile: string;
 	close(): Promise<void>;
 }
 
-async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Promise<T> {
+async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000, verify?: () => void): Promise<T> {
 	const deadline = Date.now() + timeout;
 	let lastError: unknown;
 	while (Date.now() < deadline) {
+		verify?.();
 		try {
 			const value = await read();
 			if (value !== null) return value;
@@ -97,42 +91,52 @@ async function evaluateEventually(client: CdpClient, expression: string, timeout
 	}
 }
 
-async function openBrowser(url: string, width: number, height: number): Promise<BrowserHarness> {
+async function openBrowser(
+	url: string,
+	width: number,
+	height: number,
+	{ expectedPageUrl = url, startupTimeoutMs = 20_000 } = {},
+): Promise<BrowserHarness> {
 	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
 	OWN_BROWSER_PROFILES.add(profile);
-	const debugPort = 42000 + Math.floor(Math.random() * 1000);
-	const process = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		`--remote-debugging-port=${debugPort}`,
-		`--window-size=${width},${height}`,
-		`--user-data-dir=${profile}`,
-		url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	const target = await waitFor(async () => {
+	const startupLog = join(profile, 'headless-shell.stderr');
+	let chrome: ReturnType<typeof Bun.spawn> | undefined;
+	let client: CdpClient | undefined;
+	async function close(): Promise<void> {
+		client?.close();
+		chrome?.kill();
+		await chrome?.exited.catch(() => undefined);
+		rmSync(profile, { recursive: true, force: true });
+	}
+	try {
+		const stderr = openSync(startupLog, 'w');
 		try {
-			const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
-			const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
-			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
-		} catch {
-			return null;
+			chrome = Bun.spawn([
+				ENGINE,
+				'--headless',
+				'--no-sandbox',
+				'--disable-dev-shm-usage',
+				'--remote-debugging-port=0',
+				`--window-size=${width},${height}`,
+				`--user-data-dir=${profile}`,
+				url,
+			], { stdout: 'ignore', stderr });
+		} finally {
+			closeSync(stderr);
 		}
-	}, 20_000);
-	const client = new CdpClient(new WebSocket(target));
-	await client.ready();
-	return {
-		client,
-		process,
-		profile,
-		async close() {
-			client.close();
-			process.kill();
-			await process.exited.catch(() => undefined);
-			rmSync(profile, { recursive: true, force: true });
-		},
-	};
+		const running = () => {
+			if (chrome?.exitCode !== null) throw new Error(`headless shell exited with code ${chrome?.exitCode}`);
+		};
+		const target = await waitFor(() => findDevToolsPage(profile, (page) => page.url.startsWith(expectedPageUrl)), startupTimeoutMs, running);
+		const session = new CdpClient(new WebSocket(target));
+		client = session;
+		await waitFor(async () => session.socket.readyState === WebSocket.OPEN ? true : null, 10_000, running);
+		return { client: session, close };
+	} catch (error) {
+		const diagnostic = await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '');
+		await close();
+		throw new Error(`Preview browser startup failed for ${width}×${height}: ${error}\n${diagnostic}`);
+	}
 }
 
 const SEMANTIC_PUBLICATION_HELPERS = `
@@ -453,10 +457,31 @@ const INITIAL_SCENARIO = `
   const tabsRenderStable = sameRect(initialRender, rect(byId('render')));
   const tabsStable = tabsCanvasNonBlank && tabsHeaderStable && tabsRenderStable;
   const fitResults = {};
+  const fitExpectedRatios = {};
+  const fitExpectedRatio = (id) => {
+    const pages = [...document.querySelectorAll('#pages canvas')];
+    const currentRatio = Number(byId('pages').dataset.zoomRatio);
+    const sizes = pages.map((canvas) => ({
+      width: Number.parseFloat(canvas.style.width) / currentRatio,
+      height: Number.parseFloat(canvas.style.height) / currentRatio,
+    }));
+    const activeIndex = Math.max(0, Math.min(sizes.length - 1, Number(byId('pageJump').value) - 1));
+    const active = sizes[activeIndex];
+    const viewer = byId('viewer');
+    const style = getComputedStyle(viewer);
+    const width = Math.max(180, viewer.clientWidth - parseFloat(style.paddingLeft) - parseFloat(style.paddingRight));
+    const height = Math.max(100, viewer.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom));
+    const widthBase = id === 'fitAllPages' ? Math.max(...sizes.map((page) => page.width)) : active.width;
+    const widthRatio = width / widthBase;
+    if (id === 'fitWidth') return Math.min(8, Math.max(0.02, widthRatio));
+    const heightBase = id === 'fitPageHeight' ? active.height : sizes.reduce((total, page) => total + page.height, 0);
+    return Math.min(8, Math.max(0.02, Math.min(widthRatio, height / heightBase)));
+  };
   for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
-    const previousRatio = byId('pages').dataset.zoomRatio;
+    const expectedRatio = fitExpectedRatio(id);
     click(id);
-    await wait(() => byId('pages').dataset.zoomRatio !== previousRatio);
+    await wait(() => Math.abs(Number(byId('pages').dataset.zoomRatio) - expectedRatio) < 0.02);
+    fitExpectedRatios[id] = { expected: expectedRatio, actual: Number(byId('pages').dataset.zoomRatio) };
     fitResults[id] = rect(document.querySelector('#pages canvas'));
   }
   let zoomIn = 0;
@@ -471,8 +496,9 @@ const INITIAL_SCENARIO = `
     zoomOut++;
   }
   const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
+  const fitGeometryMatches = Object.values(fitExpectedRatios)
+    .every((fit) => Math.abs(fit.actual - fit.expected) < 0.02);
   const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
-    && new Set(Object.values(fitResults).map((box) => Math.round(box[2]) + ':' + Math.round(box[3]))).size > 1
     && nonBlank(document.querySelector('#pages canvas'));
   const measuresBefore = [...document.querySelectorAll('#measures tr')].map((row) => row.textContent);
   const html = byId('html');
@@ -541,6 +567,8 @@ const INITIAL_SCENARIO = `
     tabsHeaderStable,
     tabsRenderStable,
     fitBounded,
+    fitGeometryMatches,
+    fitExpectedRatios,
     zoomMaxBounded,
     zoomMinBounded,
     draftKeepsMeasurements,
@@ -574,11 +602,118 @@ function ownedBrowserProcesses(processList: string, profiles: ReadonlySet<string
 	));
 }
 
+test('browser target timeout reaps Chrome and removes its profile', async () => {
+	const server = Bun.serve({ port: 0, hostname: '127.0.0.1', fetch: () => new Response('browser target') });
+	const previous = new Set(OWN_BROWSER_PROFILES);
+	let opened: BrowserHarness | undefined;
+	try {
+		const launch = openBrowser(server.url.href, 1440, 900, {
+			expectedPageUrl: new URL('/missing-target', server.url).href,
+			startupTimeoutMs: 1_000,
+		}).then((browser) => { opened = browser; });
+		await expect(launch).rejects.toThrow(/Browser condition timed out/);
+		const spawned = [...OWN_BROWSER_PROFILES].filter((profile) => !previous.has(profile));
+		expect(spawned).toHaveLength(1);
+		expect(existsSync(spawned[0]!)).toBe(false);
+		const processes = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+		expect(ownedBrowserProcesses(processes.stdout ?? '', new Set(spawned))).toEqual([]);
+	} finally {
+		await opened?.close();
+		await server.stop(true);
+	}
+});
+
 test('browser leak checks isolate each suite by its exact profile argument', () => {
 	const own = '456 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser';
 	const other = '789 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser-other';
 	expect(ownedBrowserProcesses(`${other}\n${own}`, new Set(['/tmp/yampdf-browser']))).toEqual([own]);
 });
+
+test('merge dialog orders PDF inputs and updates another tab without changing editor state', async () => {
+	const preview = await createPreviewServer({ port: 0 });
+	let author: BrowserHarness | undefined;
+	let observer: BrowserHarness | undefined;
+	try {
+		author = await openBrowser(preview.url, 390, 844);
+		observer = await openBrowser(preview.url, 1440, 900);
+		await evaluateEventually(observer.client, 'Boolean(document.querySelector("#pdfMergeMount button"))');
+		await evaluateEventually(author.client, 'Boolean(document.querySelector("#pdfMergeMount button"))');
+		await author.client.evaluate(`(() => {
+			const html = document.getElementById('html');
+			html.value = '<p>Editor source before merging</p>';
+			html.dispatchEvent(new Event('input', {bubbles: true}));
+			document.getElementById('render').click();
+		})()`);
+		await evaluateEventually(author.client, 'Boolean(document.documentElement.dataset.committedPublicationId)', 30_000);
+		const before = await author.client.evaluate(`({
+			html: document.getElementById('html').value,
+			css: document.getElementById('css').value,
+			summary: document.getElementById('summaryFiles').textContent,
+			publication: document.documentElement.dataset.committedPublicationId ?? null
+		})`);
+		await author.client.evaluate(`(() => {
+			document.querySelector('#pdfMergeMount button').click();
+			const pdf = (base64, name) => new File([Uint8Array.from(atob(base64), byte => byte.charCodeAt(0))],
+				name, {type: 'application/pdf'});
+			const picker = document.querySelector('.pdf-merge input[type=file]');
+			const selected = new DataTransfer();
+			selected.items.add(pdf(${JSON.stringify(onePagePdf(400))}, 'narrow.pdf'));
+			picker.files = selected.files;
+			picker.dispatchEvent(new Event('change', {bubbles: true}));
+			window.deliverMergeDrop = () => {
+				const drop = new DataTransfer();
+				drop.items.add(pdf(${JSON.stringify(onePagePdf(612))}, 'wide.pdf'));
+				document.querySelector('.pdf-merge__drop').dispatchEvent(new DragEvent('drop', {bubbles: true, dataTransfer: drop}));
+			};
+		})()`);
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 1');
+		await author.client.evaluate('window.deliverMergeDrop()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(2)").click()');
+		await evaluateEventually(author.client, 'document.querySelector(".pdf-merge__row strong").textContent === "wide.pdf"');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row button:nth-child(3)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 3');
+		await author.client.evaluate('document.querySelector(".pdf-merge__row:last-child button:nth-child(4)").click()');
+		await evaluateEventually(author.client, 'document.querySelectorAll(".pdf-merge__row").length === 2');
+		const overflows = await author.client.evaluate(`(() => {
+			const node = document.querySelector('.pdf-merge');
+			const root = document.documentElement;
+			const original = root.dataset.theme;
+			const dimensions = ['brand', 'light', 'dark'].map(theme => {
+				root.dataset.theme = theme;
+				return node.scrollWidth - node.clientWidth;
+			});
+			root.dataset.theme = original;
+			return dimensions;
+		})()`);
+		expect(overflows).toEqual([0, 0, 0]);
+		await author.client.evaluate('document.querySelector(".pdf-merge__footer button:last-child").click()');
+		await evaluateEventually(author.client, `!document.querySelector('.pdf-merge').open
+			&& document.getElementById('openPdf').href.startsWith('blob:')`, 30_000);
+		await evaluateEventually(observer.client, 'document.getElementById("openPdf").href.startsWith("blob:")', 30_000);
+		const after = await author.client.evaluate(`({
+			html: document.getElementById('html').value,
+			css: document.getElementById('css').value,
+			summary: document.getElementById('summaryFiles').textContent,
+			publication: document.documentElement.dataset.committedPublicationId ?? null
+		})`);
+		expect(after).toEqual(before);
+		const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
+		expect(session).toMatchObject({ sourceKind: 'merge', job: null, info: { pages: 2, boxesMm: [{ w: 215.9 }, { w: 141.111 }] } });
+		for (const browser of [author, observer]) {
+			expect(await browser.client.evaluate(`(async () => {
+				const href = document.getElementById('openPdf').href;
+				const pdf = await fetch(href).then((response) => response.arrayBuffer());
+				const digest = await crypto.subtle.digest('SHA-256', pdf);
+				return Array.from(new Uint8Array(digest), byte => byte.toString(16).padStart(2, '0')).join('');
+			})()`)).toBe(session.generation.pdfSha256);
+		}
+	} finally {
+		await author?.close();
+		await observer?.close();
+		preview.stop();
+	}
+}, 120_000);
 
 test('zoom during final verification preserves the verified publication', async () => {
 	const server = await createPreviewServer({ port: 0 });
@@ -806,6 +941,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				initialNonBlank: true,
 				tabsStable: true,
 				fitBounded: true,
+				fitGeometryMatches: true,
 				zoomMaxBounded: true,
 				zoomMinBounded: true,
 				draftKeepsMeasurements: true,

@@ -111,6 +111,29 @@ fn malformed_inline_pdf_emits_only_a_diagnostic_frame() {
     assert!(!header["message"].as_str().unwrap().contains("synthetic invalid PDF"));
 }
 
+#[test]
+fn binary_merge_can_emit_inspection_after_the_exact_pdf() {
+    let inputs = [STANDARD.encode(minimal_pdf_with_width(400)), STANDARD.encode(minimal_pdf())];
+    let mut job = json!({"contractVersion": 0, "operation": "merge", "inputsBase64": inputs});
+    let pdf = successful_payload(job.clone(), "pdf");
+    let inspection = successful_payload(json!({
+        "contractVersion": 0, "operation": "inspect", "bytesBase64": STANDARD.encode(&pdf)
+    }), "json");
+    job["includeInspection"] = json!(true);
+    let response = handle(&job.to_string(), None);
+    let pdf_header_end = 4 + u32::from_be_bytes(response[..4].try_into().unwrap()) as usize;
+    let pdf_header: Value = serde_json::from_slice(&response[4..pdf_header_end]).unwrap();
+    assert_eq!(pdf_header["kind"], "pdf");
+    let pdf_end = pdf_header_end + pdf_header["payloadLength"].as_u64().unwrap() as usize;
+    assert_eq!(&response[pdf_header_end..pdf_end], pdf);
+    let second = &response[pdf_end..];
+    let info_header_end = 4 + u32::from_be_bytes(second[..4].try_into().unwrap()) as usize;
+    let info_header: Value = serde_json::from_slice(&second[4..info_header_end]).unwrap();
+    assert_eq!(info_header["kind"], "json");
+    assert_eq!(info_header["payloadLength"], second.len() - info_header_end);
+    assert_eq!(&second[info_header_end..], inspection);
+}
+
 /// The operations that answer on their own, with a body that does not need
 /// the engine: the inspection of a file that exists.
 fn a_job_per_operation() -> Vec<(&'static str, String)> {
@@ -197,5 +220,69 @@ fn the_save_is_a_transport_operation_and_declares_no_version() {
             !message.contains("contractVersion"),
             "the save must not be refused for the contract version: {message}"
         );
+    }
+}
+
+#[test]
+fn file_merge_publishes_one_ordered_local_pdf_and_refuses_overwrite_by_default() {
+    let root = std::env::temp_dir().join(format!("yampdf-file-worker-{}", std::process::id()));
+    std::fs::create_dir(&root).expect("create file merge fixture directory");
+    let first = root.join("a.pdf");
+    let second = root.join("b.pdf");
+    let output = root.join("merged.pdf");
+    std::fs::write(&first, minimal_pdf_with_width(400)).unwrap();
+    std::fs::write(&second, minimal_pdf_with_width(600)).unwrap();
+    let job = json!({
+        "contractVersion": 0,
+        "operation": "mergeFiles",
+        "filePaths": [&first, &second],
+        "outputPath": &output,
+    });
+    let result: Value = serde_json::from_slice(&successful_payload(job.clone(), "json")).unwrap();
+    assert_eq!(
+        std::path::Path::new(result["path"].as_str().unwrap()),
+        output.canonicalize().unwrap()
+    );
+    let before = std::fs::read(&output).unwrap();
+    let inspected = successful_payload(
+        json!({"contractVersion": 0, "operation": "inspect", "inputs": [&output]}),
+        "json",
+    );
+    let report: Value = serde_json::from_slice(&inspected).unwrap();
+    let boxes = report["boxesMm"].as_array().unwrap();
+    assert_eq!(boxes.len(), 2);
+    assert!(boxes[0]["w"].as_f64().unwrap() < boxes[1]["w"].as_f64().unwrap());
+    let refused = handle(&job.to_string(), None);
+    let diagnostic: Value = serde_json::from_slice(&refused[4..]).unwrap();
+    assert_eq!(diagnostic["code"], "IO_ERROR");
+    assert_eq!(diagnostic["operation"], "mergeFiles");
+    assert_eq!(std::fs::read(&output).unwrap(), before);
+
+    let mut invalid_late = job;
+    invalid_late["overwrite"] = json!(true);
+    let invalid = root.join("invalid.pdf");
+    std::fs::write(&invalid, b"%PDF-1.4\nbroken").unwrap();
+    invalid_late["filePaths"] = json!([first, invalid]);
+    assert_eq!(refusal(&invalid_late.to_string()).0, "PDF_INVALID");
+    assert_eq!(std::fs::read(&output).unwrap(), before);
+    assert_eq!(std::fs::read_dir(&root).unwrap().count(), 4);
+    std::fs::remove_dir_all(&root).unwrap();
+}
+
+#[test]
+fn file_merge_diagnoses_malformed_requests_before_io() {
+    for (field, invalid) in [
+        ("filePaths", json!([])),
+        ("filePaths", json!(["x\0y"])),
+        ("filePaths", json!(["x".repeat(4097)])),
+        ("outputPath", json!(null)),
+        ("deadlineMs", json!(600001)),
+        ("overwrite", json!("yes")),
+    ] {
+        let mut job = json!({"contractVersion": 0, "operation": "mergeFiles", "filePaths": ["not-read.pdf"], "outputPath": "unused.pdf"});
+        job[field] = invalid;
+        let (code, diagnostic) = refusal(&job.to_string());
+        assert_eq!(code, "INVALID_INPUT");
+        assert!(diagnostic.contains(field), "{diagnostic}");
     }
 }

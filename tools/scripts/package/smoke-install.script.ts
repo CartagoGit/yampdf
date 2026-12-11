@@ -80,6 +80,68 @@ function smokeNodeArchive(packageRoot: string): void {
 	}
 }
 
+function smokeOfflineWorkerSdks(packageRoot: string): void {
+	const { components } = JSON.parse(readFileSync(join(packageRoot, 'core/contract/compatibility.json'), 'utf8')) as {
+		components: Record<string, { version: string }>;
+	};
+	const hasGo = existsSync(join(packageRoot, 'bindings/go/go.mod'));
+	const hasDotnet = existsSync(join(packageRoot, 'bindings/dotnet/src/YamPdf.csproj'));
+	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet)) {
+		throw new Error('Packaged SDK sources disagree with the compatibility manifest');
+	}
+	if (!hasGo && !hasDotnet) return;
+	const home = join(tmp, 'worker-sdk-home');
+	const worker = join(packageRoot, 'yampdf-worker');
+	mkdirSync(home);
+	const sdkEnvironment = {
+		HOME: home,
+		YAMPDF_HOME: packageRoot,
+		YAMPDF_CHROME: '/yampdf-engine/chrome-headless-shell',
+		YAMPDF_NO_SANDBOX: '1',
+		GOPROXY: 'off',
+		GOSUMDB: 'off',
+		GOTOOLCHAIN: 'local',
+		YAMPDF_GO_TEST_WORKER: worker,
+		YAMPDF_GO_TEST_RENDER: '1',
+		YAMPDF_DOTNET_TEST_WORKER: worker,
+		DOTNET_CLI_HOME: home,
+		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
+		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
+		DOTNET_NOLOGO: '1',
+	};
+	const docker = (cwd: string, args: string[]): void => {
+		const result = spawnSync('/usr/bin/docker', [
+			'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
+			'-v', `${tmp}:${tmp}`, '-v', `${dirname(ENGINE)}:/yampdf-engine:ro`, '-w', cwd,
+			...Object.entries(sdkEnvironment).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
+			'yampdf-toolbox', ...args,
+		], { encoding: 'utf8', timeout: 180_000 });
+		if (result.status !== 0) {
+			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
+		}
+	};
+	if (components.go) {
+		docker(join(packageRoot, 'bindings/go'), ['go', 'test', '-count=1', './...']);
+		check(true, 'extracted Go SDK renders, merges and inspects with the offline worker');
+	}
+	if (components.dotnet) {
+		const binding = join(packageRoot, 'bindings/dotnet');
+		const consumer = join(tmp, 'nuget-consumer');
+		const packages = join(tmp, 'nuget-feed');
+		const emptyFeed = join(tmp, 'empty-nuget-feed');
+		const version = `-p:YamPdfReleaseVersion=${components.dotnet.version}`;
+		mkdirSync(packages);
+		mkdirSync(emptyFeed);
+		const copy = spawnSync('cp', ['-R', join(binding, 'smoke'), consumer]);
+		if (copy.status !== 0) throw new Error('Could not stage the external NuGet consumer');
+		docker(binding, ['dotnet', 'restore', 'src/YamPdf.csproj', '--source', emptyFeed]);
+		docker(binding, ['dotnet', 'pack', 'src/YamPdf.csproj', '--no-restore', '-o', packages, version]);
+		docker(consumer, ['dotnet', 'restore', 'Consumer.csproj', '--source', packages, '--packages', join(tmp, 'installed-nuget'), version]);
+		docker(consumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);
+		check(true, 'externally installed NuGet SDK renders, merges and inspects with the offline worker');
+	}
+}
+
 function workerFrame(pkgDir: string, job: unknown, env: Record<string, string> = {}): { ok: boolean; code?: string; pdf?: Buffer } {
 	const r = spawnSync(join(pkgDir, 'yampdf-worker'), {
 		input: JSON.stringify(job), cwd: pkgDir, encoding: null, timeout: 60000,
@@ -123,6 +185,7 @@ try {
 	check(relative(ROOT, pkgDir).startsWith(`..${sep}`), 'install location is outside the repository');
 
 	smokeNodeArchive(pkgDir);
+	smokeOfflineWorkerSdks(pkgDir);
 } finally {
 	rmSync(tmp, { recursive: true, force: true });
 }

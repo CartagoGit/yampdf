@@ -7,7 +7,8 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { installedCapabilityCatalog } from '../src/catalog.service.ts';
+import { buildSdkSourceSet, SDK_LANGUAGES } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { installedCapabilityCatalog, SDK_EXAMPLE_JOB } from '../src/catalog.service.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const SERVER = join(import.meta.dir, '../src/server.script.ts');
@@ -31,7 +32,11 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 		expect(JSON.parse(resourceText(await client.readResource({ uri: 'yampdf://capabilities' })))).toEqual(catalog);
 		for (const language of catalog.languages) {
 			const result = await client.readResource({ uri: `yampdf://sdk/${encodeURIComponent(language.id)}` });
-			expect(JSON.parse(resourceText(result))).toEqual(language);
+			const id = SDK_LANGUAGES.find((candidate) => candidate === language.id);
+			expect(JSON.parse(resourceText(result))).toEqual({
+				...language,
+				example: id ? buildSdkSourceSet(id, 'inline', SDK_EXAMPLE_JOB) : null,
+			});
 		}
 		await expect(client.readResource({ uri: 'yampdf://sdk/missing' })).rejects.toThrow();
 		await expect(client.readResource({ uri: 'file:///etc/hosts' })).rejects.toThrow();

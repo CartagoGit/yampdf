@@ -49,8 +49,20 @@
       "resultKind": "pdf",
       "bindingExport": "merge",
       "requiredFields": ["contractVersion", "operation", "inputs|inputsBase64"],
-      "optionalFields": [],
+      "optionalFields": ["includeInspection"],
       "examples": [{ "id": "merge-documents", "title": "Combine ordered PDFs" }]
+    },
+    {
+      "id": "mergeFiles",
+      "source": "job",
+      "group": "pdf",
+      "title": "Merge PDF files",
+      "description": "Combine ordered regular PDF files into one atomic local destination with bounded native resources.",
+      "resultKind": "json",
+      "bindingExport": "mergeFiles",
+      "requiredFields": ["contractVersion", "operation", "filePaths", "outputPath"],
+      "optionalFields": ["overwrite", "deadlineMs"],
+      "examples": [{ "id": "merge-files", "title": "Combine PDF files into a local destination" }]
     },
     {
       "id": "split",

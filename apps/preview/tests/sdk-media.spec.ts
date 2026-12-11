@@ -160,7 +160,8 @@ describe('SDK source sets', () => {
 			expect(external.files.some((file) => file.path === 'data.json')).toBe(false);
 			if (language === 'web-ts' || language === 'web-js') {
 				expect(external.files[0]!.content).toContain("fetch('/api/render'");
-				expect(external.setup[0]).toContain('local HTTP preview');
+				expect(external.setup[0]).toContain('bun run preview');
+				expect(external.setup[0]).toContain('local HTTP');
 			}
 		}
 	});
@@ -184,7 +185,8 @@ describe('SDK source sets', () => {
 			const set = entrypoint('php', mode);
 			expect(set.setup).toContain('composer require yampdf/yampdf');
 			const main = set.files.find((file) => file.path === set.entrypoint)!;
-			expect(main.content).toContain("require __DIR__ . '/vendor/autoload.php'");
+			expect(main.content).toContain("getenv('YAMPDF_PHP_AUTOLOAD')");
+			expect(main.content).toContain("?: __DIR__ . '/vendor/autoload.php'");
 		}
 	});
 
