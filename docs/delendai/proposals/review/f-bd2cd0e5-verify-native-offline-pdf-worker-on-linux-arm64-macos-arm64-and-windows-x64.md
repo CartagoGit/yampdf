@@ -32,7 +32,7 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 - global_gate: none
 
 ### S1 — Make the PDF-only worker portable without changing renderer policy
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Use the existing Unix libc dependency for the two Linux calls and keep the non-Linux engine policy. Reject invalid process identifiers. Portability smoke reuses the existing worker contract corpus and spawns the actual binary with the renderer unavailable.
