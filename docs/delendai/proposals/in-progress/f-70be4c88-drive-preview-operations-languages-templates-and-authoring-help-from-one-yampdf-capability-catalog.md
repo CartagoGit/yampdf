@@ -36,7 +36,7 @@ A versioned capability catalog built from the core contract plus binding package
 
 ### S1 — Compile and expose the core operation capability catalog
 - **Status**: pending
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`, `core/contract/capabilities.schema.json`, `core/contract/capability.registry.json`, `core/src/contract/capability_registry.rs`, `core/src/contract/mod.rs`, `core/src/transport/worker_service.rs`, `core/tests/capability_catalog_spec.rs`, `core/tests/worker_capabilities_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The registry owns library capabilities. It is versioned and compiled from the neutral contract; operation names, field shapes, requiredness, binary/path input kinds, result kinds and example identifiers are validated centrally. Existing worker operations remain unchanged and the capability response is additive.
 - acceptance:
