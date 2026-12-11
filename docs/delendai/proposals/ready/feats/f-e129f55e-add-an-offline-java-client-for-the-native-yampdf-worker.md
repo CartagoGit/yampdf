@@ -1,0 +1,63 @@
+---
+id: f-e129f55e
+title: "Add an offline Java client for the native YamPdf worker"
+kind: feat
+status: ready
+type: proposal
+track: bindings
+date: 2026-12-11
+delendai-version: 0.4.19
+createdAt: 2026-12-11T09:59:11.029Z
+---
+
+# f-e129f55e — Add an offline Java client for the native YamPdf worker
+
+## goal
+
+A Java application can install the source SDK from the slim archive and merge ordered PDF bytes or paths and inspect PDF metadata through the same local YamPdf worker.
+
+## why
+
+The integration plan places JVM consumers in Tier 2. A source SDK using the current framed worker protocol serves Java, Kotlin and Scala hosts through one Java API and one installed worker.
+
+## non-goals
+
+- Keep the first proof on Linux x64 and the installed archives. Maven Central, broader platform support, direct native interop and Preview projection are separate certification decisions.
+- Keep callback execution and UI concerns outside the initial Java client.
+
+## slices
+
+- global_gate: none
+
+### S1 — Build a bounded Java worker adapter with ordered merge and inspection
+- **Status**: pending
+- **Files**: `docker/toolbox/Dockerfile`, `docs/planning/04-integrations.md`, `new:product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/pom.xml`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `new:product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `new:tools/scripts/package/java-sdk-smoke.script.ts`
+- **Gate**: e2e
+- **Decisions**: Use one verified Linux JDK toolchain in the existing toolbox. Compile for Java 17 and certify the toolchain version explicitly. Select one pinned JSON library with recorded license and checksums. Copy the ordered input list, use an explicit configured worker or YAMPDF_WORKER and locate the package-local binary without PATH search. Use argument-safe ProcessBuilder, separate bounded output and diagnostics, one operation deadline, on-demand cleanup and shared worker contract limits. Java owns application API and process transport only.
+- acceptance:
+  - "`bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in a deterministic order, verifies page boxes independently and covers missing worker, ordinary timeout, diagnostics and resource cleanup."
+  - "`bun run validate` passes and the worker contract remains the sole source of operation field limits."
+
+### S2 — Package a local Java consumer and expose accurate capability guidance
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `new:product/yampdf/bindings/java/CHANGELOG.md`, `new:product/yampdf/bindings/java/capability.json`, `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `libs/capabilities/sdk-source.registry.ts`, `apps/yampdf-mcp/src/catalog.service.ts`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `new:tools/scripts/package/java-archive-smoke.script.ts`
+- **Gate**: e2e
+- **Decisions**: Build a versioned archive-local Java source/distribution path. Reuse package-owned descriptor and offline worker example selection from Go and .NET. Declare the Java component Git-only in the Release Engine until external publication is approved.
+- acceptance:
+  - "`bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs."
+  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example."
+  - "`bun run validate` passes and registry publication remains absent."
+
+## acceptance
+
+- `bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in a deterministic order, verifies page boxes independently and covers missing worker, ordinary timeout, diagnostics and resource cleanup.
+- `bun run validate` passes and the worker contract remains the sole source of operation field limits.
+- `bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs.
+- `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example.
+- `bun run validate` passes and registry publication remains absent.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-11T09:59:14.343Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-e129f55e-all/add-offline-java-worker-sdk"}
