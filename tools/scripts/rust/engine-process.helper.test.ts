@@ -1,9 +1,12 @@
 import { afterEach, expect, test } from 'bun:test';
 import { spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, copyFileSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
-import { orphanEnginePids, orphanEnginePidsForScope, processExecutable } from './engine-process.helper.ts';
+import { readFileSync, rmSync } from 'node:fs';
+import {
+	createSyntheticEngineFixture,
+	orphanEnginePids,
+	orphanEnginePidsForScope,
+	processExecutable,
+} from './engine-process.helper.ts';
 
 let tempDir: string | undefined;
 const children: ChildProcess[] = [];
@@ -21,19 +24,28 @@ afterEach(async () => {
 });
 
 test('engine scan detects owned leftovers and ignores a concurrent unrelated engine', async () => {
-	tempDir = mkdtempSync(join(tmpdir(), 'yampdf-engine-scope-'));
+	const fixture = createSyntheticEngineFixture(process.env.YAMPDF_TEST_WORKER_FIXTURE);
+	tempDir = fixture.directory;
 	const ownedScope = `helper-test-owned-${process.pid}-${Date.now()}`;
 	const unrelatedScope = `${ownedScope}-unrelated`;
-	const ownedPath = join(tempDir, 'owned-chrome-headless-shell');
-	const unrelatedPath = join(tempDir, 'unrelated-chrome-headless-shell');
-	for (const path of [ownedPath, unrelatedPath]) {
-		copyFileSync('/bin/sleep', path);
-		chmodSync(path, 0o755);
-	}
-	const owned = spawn(ownedPath, ['300'], { env: { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: ownedScope }, stdio: 'ignore' });
+	const ownedEnv: Record<string, string | undefined> = { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: ownedScope };
+	const unrelatedEnv: Record<string, string | undefined> = { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: unrelatedScope };
+	if (fixture.args.length > 0) delete ownedEnv.BASH_ENV;
+	if (fixture.args.length > 0) delete unrelatedEnv.BASH_ENV;
+	const owned = spawn(fixture.executablePath, fixture.args, {
+		env: ownedEnv, stdio: ['pipe', 'ignore', 'pipe'],
+	});
 	children.push(owned);
-	const unrelated = spawn(unrelatedPath, ['300'], { env: { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: unrelatedScope }, stdio: 'ignore' });
+	const unrelated = spawn(fixture.executablePath, fixture.args, {
+		env: unrelatedEnv, stdio: ['pipe', 'ignore', 'pipe'],
+	});
 	children.push(unrelated);
+	let ownedStderr = '';
+	let unrelatedStderr = '';
+	owned.stderr?.setEncoding('utf8');
+	owned.stderr?.on('data', (chunk: string) => { ownedStderr = (ownedStderr + chunk).slice(-4096); });
+	unrelated.stderr?.setEncoding('utf8');
+	unrelated.stderr?.on('data', (chunk: string) => { unrelatedStderr = (unrelatedStderr + chunk).slice(-4096); });
 	const ownedPid = owned.pid;
 	const unrelatedPid = unrelated.pid;
 	expect(ownedPid).toBeDefined();
@@ -48,10 +60,10 @@ test('engine scan detects owned leftovers and ignores a concurrent unrelated eng
 		try { executable = processExecutable(ownedPid); } catch { executable = ''; }
 		globalPids = orphanEnginePids();
 		scopedPids = orphanEnginePidsForScope(ownedScope);
-		if (executable.endsWith('/owned-chrome-headless-shell') && globalPids.includes(ownedPid) && globalPids.includes(unrelatedPid) && scopedPids.includes(ownedPid)) break;
+		if (executable.endsWith('/chrome-headless-shell') && globalPids.includes(ownedPid) && globalPids.includes(unrelatedPid) && scopedPids.includes(ownedPid)) break;
 		await Bun.sleep(25);
 	}
-	if (!executable.endsWith('/owned-chrome-headless-shell') || !globalPids.includes(ownedPid) || !globalPids.includes(unrelatedPid) || !scopedPids.includes(ownedPid) || scopedPids.includes(unrelatedPid)) {
+	if (!executable.endsWith('/chrome-headless-shell') || !globalPids.includes(ownedPid) || !globalPids.includes(unrelatedPid) || !scopedPids.includes(ownedPid) || scopedPids.includes(unrelatedPid)) {
 		const facts = (pid: number) => {
 			let state = 'gone';
 			let comm = 'gone';
@@ -62,6 +74,6 @@ test('engine scan detects owned leftovers and ignores a concurrent unrelated eng
 			try { comm = readFileSync(`/proc/${pid}/comm`, 'utf8').trim(); } catch { /* process ended */ }
 			return `pid=${pid} state=${state} comm=${comm}`;
 		};
-		throw new Error(`engine ownership proof failed: owned(${facts(ownedPid)}) unrelated(${facts(unrelatedPid)}) exe=${executable || 'unreadable'} global=${JSON.stringify(globalPids)} scoped=${JSON.stringify(scopedPids)}`);
+		throw new Error(`engine ownership proof failed: owned(${facts(ownedPid)}) unrelated(${facts(unrelatedPid)}) exe=${executable || 'unreadable'} global=${JSON.stringify(globalPids)} scoped=${JSON.stringify(scopedPids)} stderr=${JSON.stringify([ownedStderr, unrelatedStderr])}`);
 	}
 });
