@@ -11,11 +11,13 @@ on:
       - 'product/yampdf/core/src/engine/**'
       - 'product/yampdf/core/src/render/**'
       - 'product/yampdf/core/Cargo.lock'
+      - 'product/yampdf/core/build.rs'
       - 'product/yampdf/bindings/ts/package.json'
       - 'product/yampdf/bindings/ts/src/client.service.ts'
       - 'tools/scripts/package/*native*.script.ts'
       - 'tools/scripts/package/managed-renderer-smoke.script.ts'
       - 'tools/scripts/rust/chrome-toolchain.helper.ts'
+      - 'tools/scripts/rust/engine-process.helper.ts'
 
 permissions:
   contents: read
@@ -25,9 +27,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  linux-arm64:
-    name: Linux ARM64 npm and managed renderer
-    runs-on: ubuntu-24.04-arm
+  arm64:
+    name: ${{ matrix.target }} npm and managed renderer
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - target: linux-arm64
+            runner: ubuntu-24.04-arm
+            machine: aarch64
+            no_sandbox: '1'
+          - target: macos-arm64
+            runner: macos-15
+            machine: arm64
+            no_sandbox: '0'
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v7
@@ -48,7 +62,7 @@ jobs:
         with:
           path: .cache/yampdf/engine
           key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
-      - run: test "$(uname -m)" = aarch64
+      - run: test "$(uname -m)" = "${{ matrix.machine }}"
       - run: bun install --frozen-lockfile
       - run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --lib --bin yampdf-worker --bin yampdf-engine
       - run: bun run fetch-engine
@@ -58,10 +72,10 @@ jobs:
           bun tools/scripts/package/npm-native-smoke.script.ts > "$RUNNER_TEMP/yampdf-native-consumer/npm.json"
       - name: Render with the verified offline ARM64 engine
         env:
-          YAMPDF_NO_SANDBOX: '1'
+          YAMPDF_NO_SANDBOX: ${{ matrix.no_sandbox }}
         run: bun tools/scripts/package/managed-renderer-smoke.script.ts "$RUNNER_TEMP/yampdf-native-consumer/npm.json" > "$RUNNER_TEMP/yampdf-native-consumer/render.json"
       - uses: actions/upload-artifact@v7
         with:
-          name: yampdf-linux-arm64-consumer-${{ github.sha }}
+          name: yampdf-${{ matrix.target }}-consumer-${{ github.sha }}
           path: ${{ runner.temp }}/yampdf-native-consumer/*.json
           retention-days: 7

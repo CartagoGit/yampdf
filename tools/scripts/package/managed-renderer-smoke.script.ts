@@ -8,7 +8,7 @@ import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-pac
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
 import { managedChromeTarget, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
-import { orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
+import { createSyntheticEngineFixture, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
 import { nativeEngineStatus } from '../rust/native.helper.ts';
 
 const [receiptPath, ...extraArgs] = process.argv.slice(2);
@@ -16,7 +16,7 @@ assert.ok(receiptPath && extraArgs.length === 0, 'Pass the local npm install smo
 const receipt = JSON.parse(readFileSync(receiptPath, 'utf8')) as Record<string, unknown>;
 const target = nativeTargetForCurrentRuntime();
 const pin = managedChromeTarget(target?.id);
-assert.ok(target && pin && process.platform === 'linux', 'The smoke requires a managed Linux GNU target.');
+assert.ok(target && pin && ['linux', 'darwin'].includes(process.platform), 'The smoke requires a supported managed browser on Linux or macOS.');
 assert.equal(receipt.result, 'passed');
 assert.equal(receipt.platform, target.id);
 
@@ -35,6 +35,21 @@ assert.equal(engine.version, chromeToolchain.version);
 assert.ok(engine.path?.endsWith(join(pin.archiveRoot, pin.executable)));
 
 const scope = `managed-renderer-${process.pid}-${randomUUID()}`;
+const fixture = createSyntheticEngineFixture(worker);
+const probe = Bun.spawn([fixture.executablePath, ...fixture.args], {
+	env: { ...process.env, YAMPDF_TEST_ENGINE_SCOPE: scope },
+	stdin: 'pipe',
+	stdout: 'ignore',
+	stderr: 'ignore',
+});
+try {
+	assert.ok(orphanEnginePidsForScope(scope).includes(probe.pid), 'The process scan detects a live worker under the browser executable name.');
+	assert.deepEqual(orphanEnginePidsForScope(`${scope}-other`), [], 'The process scan ignores a different scope.');
+} finally {
+	probe.kill();
+	await probe.exited;
+	rmSync(fixture.directory, { recursive: true, force: true });
+}
 process.env.YAMPDF_TEST_ENGINE_SCOPE = scope;
 const scratch = mkdtempSync(join(tmpdir(), 'yampdf-managed-renderer-'));
 let dimensions: { readonly w: number; readonly h: number };
