@@ -2,7 +2,7 @@
 id: x-5b534ca9
 title: "Verify both orientations of the responsive Preview tab group separation"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
