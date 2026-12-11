@@ -2,7 +2,7 @@
 id: x-b8bc6ea5
 title: "Keep Preview responsive during native draft rendering"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
