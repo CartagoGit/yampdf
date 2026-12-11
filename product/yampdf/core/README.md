@@ -79,3 +79,11 @@ pinned engine emits A4 as 210.227×297.011 mm and a 100×50 mm label as
 
 Contract v0 may change before v1. Linux x64 measured; macOS/Windows
 unverified (no native runners yet).
+
+### Large ordered file merges
+
+Run `yampdf-worker` and write a newline-terminated `mergeFiles` request on stdin.
+The worker reads ordered regular PDFs in the local filesystem, merges through the
+file-backed native path, and returns a framed JSON object with the published
+path. See the [neutral API contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
+for the request fields, overwrite policy and resource limits.
