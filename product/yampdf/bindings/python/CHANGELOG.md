@@ -4,6 +4,12 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on pypi);
 nothing here is typed by hand.
 
+## 0.6.0 - 2026-12-11
+
+### Changed
+- Updated YamPdf Core to 0.5.0.
+- Added: bindings/python/src/yampdf/client.py::def:merge_files.
+
 ## 0.5.0 - 2026-12-11
 
 ### Changed
