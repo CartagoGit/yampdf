@@ -104,7 +104,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/app.ui.tsx`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/document-state.spec.ts`
+- **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `new:apps/preview/src/domain/selected-style.model.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/document-state.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Compiler and parser failures become a typed safe diagnostic with the selected style language, stable phase, exact bounded cause and optional one-based line/column. The CSS, SCSS, Sass and Less paths preserve the original selected source in the final publication while the compiled CSS remains the neutral runtime input. Every blocked change shows the bilingual UI wrapper plus the safe exact reason; a generic status alone is forbidden. Live-preview and final-render fetch errors read the framed or JSON diagnostic instead of substituting Changes not applied. Source diagnostics never include a data URL, credentials, absolute temporary path or unbounded compiler output.
 - acceptance:
@@ -127,7 +127,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 
 ### S6 — Move measurements into a lateral accessible collapsible panel
 - **Status**: pending
-- **DependsOn**: [S3, S5]
+- **DependsOn**: [S3, S4]
 - **Files**: `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/style.scss`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/browser.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Build on x-f683995c S2's restored collapse/non-overlap contract rather than re-owning its current-regression proof. The result workspace is a real lateral grid at 1440 by 900 and 1280 by 640 and a stacked second-row grid at 390 by 844; the panel never uses position:absolute and never intersects a PDF canvas or viewer control. A familiar icon button is the accessible command, with bilingual title/aria-label, aria-expanded, aria-controls, visible translated state and focus retention. Collapse releases the entire panel track and recovers the exact prior viewer width/page position within one CSS pixel; repeated cycles may not accumulate drift. Width/content transitions are tokenized and normal motion remains coherent; prefers-reduced-motion changes state immediately while preserving focus and status. S6 owns final evidence content/UX richness, while x-f683995c owns the P0 current-regression closure and semantic publication readiness.
