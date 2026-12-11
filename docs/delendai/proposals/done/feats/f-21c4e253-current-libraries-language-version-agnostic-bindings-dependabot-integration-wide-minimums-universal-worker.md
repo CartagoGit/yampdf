@@ -2,7 +2,7 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
@@ -86,7 +86,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: pyproject requires-python '>=3.8', composer php '>=7.4'; YamPdfException has plain typed props + explicit constructor (no readonly/p…
 
 ### S5 — Resolve caller-relative document paths and retain trusted SDK package discovery
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`
 - **Gate**: type
 - **Decisions**: Use the caller directory for PDF inputs and render source files across TypeScript, Python and PHP. Keep each binding’s trusted source/package home independent of CWD and reuse the operator’s explicit home and renderer settings. Relative baseDir resolves from the caller without field rewriting. Leave signature paths, approved renderer policy and public signatures unchanged.
