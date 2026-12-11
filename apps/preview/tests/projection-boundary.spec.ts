@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import {
 	PROJECTION_BOUNDARY_POLICY,
+	buildProjectionMountPlan,
+	createProjectionDeadline,
+	readProjectionDeadline,
 	PROJECTION_ENVIRONMENT_ALLOWLIST,
 	PROJECTION_SERVER_RUNTIMES,
 	createProjectionEnvironment,
@@ -165,6 +168,107 @@ describe('projection boundary policy', () => {
 			cpuCount: policy.cpuCount,
 			network: policy.network,
 		})).toEqual({ ok: true });
+	});
+
+	 test('uses one monotonic projection deadline without resetting phase allowances', () => {
+		let now = 100;
+		const created = createProjectionDeadline(1_000, () => now);
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+		const deadline = created.deadline;
+		expect(deadline.expiresAtMs).toBe(1_100);
+		expect(readProjectionDeadline(deadline)).toMatchObject({ ok: true, remainingMs: 1_000, expired: false });
+		now = 450;
+		expect(readProjectionDeadline(deadline)).toMatchObject({ ok: true, remainingMs: 650, expired: false });
+		now = 1_100;
+		expect(readProjectionDeadline(deadline)).toMatchObject({ ok: true, remainingMs: 0, expired: true });
+		expect(readProjectionDeadline(undefined)).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+		expect(createProjectionDeadline(undefined, () => now)).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+	});
+
+	test('rejects a backwards monotonic clock and invalid deadline arithmetic', () => {
+		let now = 500;
+		const created = createProjectionDeadline(100, () => now);
+		expect(created.ok).toBe(true);
+		if (!created.ok) return;
+		now = 499;
+		expect(readProjectionDeadline(created.deadline)).toMatchObject({ ok: false, field: 'deadline' });
+		expect(createProjectionDeadline(10, () => Number.NaN)).toMatchObject({ ok: false, field: 'deadline' });
+	});
+
+	test('builds exact host mounts and declares bounded tmpfs scratch separately', () => {
+		const result = buildProjectionMountPlan({
+			toolboxAvailable: true,
+			runtime: 'server-ts',
+			engineRequired: false,
+			canonicalRepositoryPath: '/work/yampdf',
+			canonicalRunDirectoryPath: '/tmp/yampdf-run',
+			paths: [
+				{ role: 'worker', availability: 'available', canonicalHostPath: '/opt/yampdf/bin/yampdf-worker', kind: 'file' },
+				{ role: 'engine', availability: 'not-required' },
+				{ role: 'source', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/source.js', kind: 'file' },
+				{ role: 'data', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/data.json', kind: 'file' },
+			],
+		});
+		expect(result.ok).toBe(true);
+		if (!result.ok) return;
+		expect(result.plan.runtime).toEqual({ selection: 'server-ts', origin: 'toolbox-image', hostMount: false });
+		expect(result.plan.mounts.map(({ role, access }) => [role, access])).toEqual([
+			['worker', 'read-only'], ['source', 'read-only'], ['data', 'read-only'],
+		]);
+		expect(result.plan.mounts.map(({ containerPath }) => containerPath)).toEqual([
+			'/runtime/yampdf-worker', '/projection/source', '/projection/data',
+		]);
+		expect(PROJECTION_BOUNDARY_POLICY.filesystem.scratch).toEqual({ containerPath: '/tmp', type: 'tmpfs', access: 'read-write' });
+		const withEngine = buildProjectionMountPlan({
+			toolboxAvailable: true, runtime: 'server-python', engineRequired: true,
+			canonicalRepositoryPath: '/work/yampdf', canonicalRunDirectoryPath: '/tmp/yampdf-run',
+			paths: [
+				{ role: 'worker', availability: 'available', canonicalHostPath: '/opt/yampdf/bin/yampdf-worker', kind: 'file' },
+				{ role: 'engine', availability: 'available', canonicalHostPath: '/opt/yampdf/chrome-headless-shell', kind: 'file' },
+				{ role: 'source', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/projection.py', kind: 'file' },
+				{ role: 'data', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/input.json', kind: 'file' },
+			],
+		});
+		expect(withEngine.ok && withEngine.plan.mounts.find(({ role }) => role === 'engine')).toMatchObject({
+			role: 'engine', hostPath: '/opt/yampdf/chrome-headless-shell', access: 'read-only',
+		});
+	});
+
+	test('fails closed for unavailable resources, unknown roles, noncanonical paths and overlaps', () => {
+		const paths = [
+			{ role: 'worker', availability: 'available', canonicalHostPath: '/opt/yampdf/bin/yampdf-worker', kind: 'file' },
+			{ role: 'engine', availability: 'not-required' },
+			{ role: 'source', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/source.js', kind: 'file' },
+			{ role: 'data', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/data.json', kind: 'file' },
+		] as const;
+		const plan = (nextPaths: readonly unknown[], toolboxAvailable = true, runDirectoryPath = '/tmp/yampdf-run') => buildProjectionMountPlan({
+			toolboxAvailable,
+			runtime: 'server-ts',
+			engineRequired: false,
+			canonicalRepositoryPath: '/work/yampdf',
+			canonicalRunDirectoryPath: runDirectoryPath,
+			paths: nextPaths as never,
+		});
+		expect(plan(paths, false)).toMatchObject({ ok: false, code: 'RUNTIME_UNAVAILABLE' });
+		expect(plan(paths.map((path) => path.role === 'worker' ? { ...path, availability: 'unavailable' } : path))
+		).toMatchObject({ ok: false, code: 'RUNTIME_UNAVAILABLE', field: 'worker' });
+		expect(plan([...paths, { role: 'repository' }])).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+		expect(plan(paths.map((path) => path.role === 'source' ? { ...path, canonicalHostPath: '/tmp/yampdf-run/../source.js' } : path))
+		).toMatchObject({ ok: false, code: 'INVALID_INPUT', field: 'source' });
+		expect(plan(paths.map((path) => path.role === 'source' ? { ...path, canonicalHostPath: '/tmp/yampdf-run/data.json' } : path))
+		).toMatchObject({ ok: false, code: 'INVALID_INPUT', message: expect.stringContaining('overlap') });
+		expect(plan(paths, true, '/work/yampdf/.cache/run')).toMatchObject({ ok: false, code: 'INVALID_INPUT', field: 'runDirectory' });
+		expect(plan(paths.map((path) => path.role === 'data' ? { ...path, canonicalHostPath: '/work/yampdf/secret.json' } : path))
+		).toMatchObject({ ok: false, code: 'INVALID_INPUT', field: 'data' });
+		expect(plan(paths.filter((path) => path.role !== 'data'))).toMatchObject({ ok: false, code: 'INVALID_INPUT' });
+		expect(plan([...paths, { role: 'scratch', availability: 'available', canonicalHostPath: '/tmp/yampdf-run/scratch', kind: 'directory' }]))
+			.toMatchObject({ ok: false, code: 'INVALID_INPUT', field: 'mounts' });
+		expect(buildProjectionMountPlan({
+			toolboxAvailable: true, runtime: 'server-js', engineRequired: true,
+			canonicalRepositoryPath: '/work/yampdf', canonicalRunDirectoryPath: '/tmp/yampdf-run',
+			paths: paths.map((path) => path.role === 'engine' ? { ...path, availability: 'unavailable' } : path),
+		})).toMatchObject({ ok: false, code: 'RUNTIME_UNAVAILABLE', field: 'engine' });
 	});
 
 	test('rejects omitted and permissive network policies', () => {

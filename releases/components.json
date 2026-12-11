@@ -1,5 +1,5 @@
 {
-  "$comment": "Component registry \u2014 the single source of truth for what YamPdf publishes, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
+  "$comment": "Component registry \u2014 the single source of truth for what YamPdf releases, where it lives, what it depends on and how it is versioned. Consumed by the deterministic Release Engine (tools/scripts/release/engine/). Nothing here is advisory: the engine reads it, the CI audit checks it, and the owner never edits versions by hand.",
   "schemaVersion": 1,
   "components": {
     "core": {
@@ -111,12 +111,14 @@
       "registry": null,
       "manifest": null,
       "versionField": null,
-      "tagPrefix": null,
+      "tagPrefix": "go/v",
       "dependsOn": [
         "core"
       ],
       "publishable": false,
-      "publicApi": [],
+      "publicApi": [
+        "product/yampdf/bindings/go/api.snapshot.json"
+      ],
       "validations": [
         "slim-package-smoke"
       ]
@@ -128,24 +130,26 @@
       "registry": null,
       "manifest": null,
       "versionField": null,
-      "tagPrefix": null,
+      "tagPrefix": "dotnet/v",
       "dependsOn": [
         "core"
       ],
       "publishable": false,
-      "publicApi": [],
+      "publicApi": [
+        "product/yampdf/bindings/dotnet/api.snapshot.json"
+      ],
       "validations": [
         "slim-package-smoke"
       ]
     },
     "preview": {
-      "title": "YamPdf preview inspector (developer app, never published)",
+      "title": "YamPdf Preview",
       "path": "apps/preview",
       "kind": "typescript",
       "registry": null,
       "manifest": null,
       "versionField": null,
-      "tagPrefix": null,
+      "tagPrefix": "preview/v",
       "dependsOn": [
         "core"
       ],

@@ -7,7 +7,7 @@
 import { test, expect } from 'bun:test';
 import { existsSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { loadRegistry, ROOT } from '../registry.helper.ts';
+import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
 import {
 	buildCompatibility,
 	checkCompatibility,
@@ -65,9 +65,7 @@ test('the manifest records every component with its contract versions', () => {
 		expect(c.contractVersions, id).toEqual([0]);
 		expect(c.workerProtocolVersions, id).toEqual([0]);
 		expect(c.abiVersions, id).toEqual([0]);
-		// The core needs no core; a component that is never published
-		// (the preview tool) ships no package and targets nothing.
-		if (id === 'core' || !registry.components[id]!.publishable) {
+		if (id === 'core' || !releasesFromGit(registry.components[id]!)) {
 			expect(c.coreVersion, id).toBeNull();
 		} else {
 			expect(c.coreVersion, id).toBe(ledger.versions.core ?? null);

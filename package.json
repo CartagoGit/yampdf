@@ -1,7 +1,7 @@
 {
 	"name": "yampdf",
 	"private": true,
-	"version": "0.11.0",
+	"version": "0.12.0",
 	"description": "Language-agnostic PDF generation — specification and planning workspace (pre-alpha).",
 	"type": "module",
 	"workspaces": [
@@ -18,6 +18,7 @@
 		"toolbox": "bun tools/scripts/toolbox/toolbox.script.ts",
 		"fetch-engine": "bun tools/scripts/engine/fetch-engine.script.ts",
 		"release:compatibility": "bun tools/scripts/release/engine/compatibility.script.ts",
+		"release:sdk-api-snapshot": "bun tools/scripts/release/engine/sdk-api-snapshot.script.ts",
 		"release:plan": "bun tools/scripts/release/engine/plan.script.ts",
 		"release:plan:delendai": "delendai release plan",
 		"release": "bun tools/scripts/release/release.script.ts",

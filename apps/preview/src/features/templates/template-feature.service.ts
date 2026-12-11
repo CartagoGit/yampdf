@@ -52,9 +52,17 @@ export interface TemplateFeatureDependencies {
 
 type TemplateSnapshot = Omit<Example, 'id' | 'builtin' | 'name'>;
 
+function templateSearchKey(value: string): string {
+	return value.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+}
+
 export class TemplateFeatureService {
 	private readonly examples: HTMLSelectElement;
 	private readonly quickList: HTMLDivElement;
+	private readonly quickSearch: HTMLInputElement;
+	private readonly quickSearchClear: HTMLButtonElement;
+	private readonly quickEmpty: HTMLParagraphElement;
+	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
 	private readonly dirtyBadge: HTMLElement;
 	private readonly dialog: HTMLDialogElement;
 	private readonly name: HTMLInputElement;
@@ -107,6 +115,9 @@ export class TemplateFeatureService {
 	constructor(private readonly dependencies: TemplateFeatureDependencies) {
 		this.examples = this.element('examples');
 		this.quickList = this.element('templateQuickList');
+		this.quickSearch = this.element('templateQuickSearch');
+		this.quickSearchClear = this.element('templateQuickSearchClear');
+		this.quickEmpty = this.element('templateQuickEmpty');
 		this.dirtyBadge = this.element('templateDirtyBadge');
 		this.dialog = this.element('exampleDialog');
 		this.name = this.element('exampleName');
@@ -163,6 +174,17 @@ export class TemplateFeatureService {
 		return this.dialog.open;
 	}
 
+	async initializeEmptyTemplateIfIdle(): Promise<void> {
+		const initialHtml = this.html.value;
+		const initialCss = this.css.value;
+		if (this.applyRevision !== 0 || initialHtml.trim() || initialCss.trim()) return;
+		const inputToken = this.dependencies.documentState.capture();
+		await this.dependencies.dataFeature.restoreStoredMedia();
+		if (this.applyRevision !== 0 || !this.dependencies.documentState.isCurrent(inputToken)
+			|| this.html.value !== initialHtml || this.css.value !== initialCss) return;
+		await this.loadEmptyTemplate(false, { preserveMedia: true });
+	}
+
 	async applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<boolean> {
 		this.dependencies.cancelPendingFinalRender();
 		this.dependencies.syncDocumentState();
@@ -186,6 +208,12 @@ export class TemplateFeatureService {
 			this.dependencies.renderTemplateIdentity();
 			return false;
 		}
+		const mediaApplied = await this.dependencies.dataFeature.applyTemplateMedia(
+			loadedMedia,
+			typeof example.mediaArchive === 'string',
+			() => applyRevision === this.applyRevision && this.dependencies.documentState.isCurrent(inputToken),
+		);
+		if (!mediaApplied || applyRevision !== this.applyRevision || !this.dependencies.documentState.isCurrent(inputToken)) return false;
 		this.html.value = formattedHtml;
 		this.css.value = formattedCss;
 		this.styleType.value = styleLanguage;
@@ -204,9 +232,7 @@ export class TemplateFeatureService {
 		this.repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
 		this.repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
 		this.repeatCount.value = String(migratedRepeat.repeatCount);
-		this.dependencies.dataFeature.setMediaAssets(loadedMedia);
 		if (example.dataJson !== undefined || example.projection !== undefined) this.presetSelect.value = 'custom';
-		this.dependencies.dataFeature.persistMediaArchive();
 		this.dependencies.syncHighlight(this.html, this.element('htmlHl'), highlightHtml);
 		this.dependencies.syncHighlight(this.css, this.element('cssHl'), highlightCss);
 		this.dependencies.syncHighlight(this.repeatData, this.element('repeatDataHl'), highlightJson);
@@ -250,15 +276,19 @@ export class TemplateFeatureService {
 			this.examples.append(group);
 		}
 		this.examples.value = current;
-		this.quickList.replaceChildren(...records.map((example) => this.quickItem(example)));
+		const presets = allDataPresets(this.dependencies.storage);
+		this.quickSearchItems = records.map((example) => ({
+			button: this.quickItem(example, compatibleDataPresets(presets, example.id).length),
+			searchKey: templateSearchKey(`${example.id} ${example.name.en} ${example.name.es}`),
+		}));
+		this.quickList.replaceChildren(...this.quickSearchItems.map(({ button }) => button));
+		this.filterQuickItems();
 		this.dependencies.syncDropdowns();
 		if (this.dialog.open) this.renderTemplateManager();
 	}
 
-	async loadEmptyTemplate(dirty = true): Promise<void> {
-		this.dependencies.cancelPendingFinalRender();
-		this.applyRevision++;
-		await this.applyTemplateToActual({
+	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
+		const applied = await this.applyTemplateToActual({
 			name: { en: 'Empty', es: 'Vacío' },
 			html: '<main></main>',
 			css: '',
@@ -271,8 +301,9 @@ export class TemplateFeatureService {
 			repeatEnabled: false,
 			repeatOrder: 'sequential',
 			repeatCount: 1,
-			mediaArchive: '',
+			mediaArchive: preserveMedia ? undefined : '',
 		}, dirty);
+		if (!applied) return;
 		this.examples.value = '';
 		this.dependencies.documentState.clearTemplate();
 		this.dependencies.documentState.clearDataPreset();
@@ -337,6 +368,18 @@ export class TemplateFeatureService {
 			else void this.loadEmptyTemplate();
 		});
 		this.quickList.addEventListener('click', (event) => this.loadQuickItem(event));
+		this.quickSearch.addEventListener('input', () => this.filterQuickItems());
+		this.quickSearch.addEventListener('keydown', (event) => {
+			if (event.key !== 'Escape' || !this.quickSearch.value) return;
+			event.preventDefault();
+			this.quickSearch.value = '';
+			this.filterQuickItems();
+		});
+		this.quickSearchClear.addEventListener('click', () => {
+			this.quickSearch.value = '';
+			this.filterQuickItems();
+			this.quickSearch.focus();
+		});
 		this.list.addEventListener('click', (event) => this.selectRecordFromEvent(event));
 		this.element<HTMLButtonElement>('saveExample').addEventListener('click', () => this.openManager());
 		this.element<HTMLButtonElement>('exampleCancel').addEventListener('click', () => this.dialog.close());
@@ -358,7 +401,18 @@ export class TemplateFeatureService {
 		if (button?.dataset.templateId) this.selectTemplateRecord(button.dataset.templateId);
 	}
 
-	private quickItem(example: Example): HTMLButtonElement {
+	private filterQuickItems(): void {
+		const query = templateSearchKey(this.quickSearch.value.trim());
+		let visible = 0;
+		for (const item of this.quickSearchItems) {
+			item.button.hidden = Boolean(query && !item.searchKey.includes(query));
+			if (!item.button.hidden) visible++;
+		}
+		this.quickSearchClear.disabled = !this.quickSearch.value.trim();
+		this.quickEmpty.hidden = visible > 0;
+	}
+
+	private quickItem(example: Example, variantCount: number): HTMLButtonElement {
 		const button = document.createElement('button');
 		button.type = 'button';
 		button.className = 'template-quick-item template-library__item';
@@ -382,7 +436,6 @@ export class TemplateFeatureService {
 		const title = document.createElement('strong');
 		title.textContent = example.name[this.dependencies.language()] || example.name.en;
 		const detail = document.createElement('small');
-		const variantCount = compatibleDataPresets(allDataPresets(this.dependencies.storage), example.id).length;
 		detail.textContent = `${typeof example.size === 'string' ? example.size : example.size.join(' × ')} · ${(example.styleType ?? 'css').toUpperCase()} · ${variantCount} ${t('dataVariantsAvailable', this.dependencies.language())}`;
 		copy.append(title, detail);
 		button.append(preview, copy);

@@ -12,22 +12,33 @@ import { assertCertification, assertExactPullRequestRun, assertGreenChecks, asse
 import { resolveTag } from '../tag.script.ts';
 import type { CommandResult, CommandRunner } from '../../release.script.ts';
 import { SURFACES } from '../../../ci/certification.script.ts';
-import { loadRegistry, ROOT } from '../registry.helper.ts';
+import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
 import { checkChangelogs, changelogPath, renderChangelog } from '../changelog_files.service.ts';
 import { extractSurface } from '../surface.analyzer.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
 
-test('every publishable component has a changelog next to it', () => {
+test('every released component has a changelog next to it', () => {
 	for (const [id, def] of Object.entries(registry.components)) {
-		if (!def.publishable) continue;
+		if (!releasesFromGit(def) || !ledger.versions[id]) continue;
 		const path = changelogPath(def.path);
 		expect(existsSync(join(ROOT, path)), `${id} → ${path}`).toBe(true);
 	}
 });
 
-test('every publishable changelog documents the version the ledger records', () => {
+test('Go and .NET stay Git-only and use non-registry release tags', () => {
+	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v']] as const) {
+		const component = registry.components[id]!;
+		expect(component.tagPrefix).toBe(prefix);
+		expect(component.registry).toBeNull();
+		expect(component.manifest).toBeNull();
+		expect(component.publishable).toBe(false);
+		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
+	}
+});
+
+test('every component changelog documents the version the ledger records', () => {
 	const problems = checkChangelogs(registry, ledger.versions, ROOT);
 	expect(problems.map((p) => `${p.component}: ${p.problem}`)).toEqual([]);
 });
@@ -39,9 +50,9 @@ test('a stale changelog is detected and named (the check is not vacuous)', () =>
 	expect(problems.some((p) => p.component === 'ts')).toBe(true);
 });
 
-test('a component that is never published needs no changelog', () => {
-	const problems = checkChangelogs(registry, ledger.versions, ROOT);
-	expect(problems.some((p) => p.component === 'preview')).toBe(false);
+test('a Git-only component changelog must match its recorded version', () => {
+	const problems = checkChangelogs(registry, { ...ledger.versions, preview: '99.0.0' }, ROOT);
+	expect(problems.some((p) => p.component === 'preview')).toBe(true);
 });
 
 test('the changelog entry describes the consumer view, not the internals', () => {
@@ -65,20 +76,15 @@ test('the core changelog does not claim to adopt a core', () => {
 	expect(text).not.toContain('Updated YamPdf Core to');
 });
 
-test('the registry declares a tag prefix for every publishable component', () => {
-	for (const [id, def] of Object.entries(registry.components)) {
-		if (!def.publishable) continue;
-		expect(def.tagPrefix, `${id} declares no tag prefix`).toBeTruthy();
-		expect(def.tagPrefix!.endsWith('/v'), `${id} tag prefix must end with /v`).toBe(true);
-	}
+test('every registry package and Preview declare a component Git tag prefix', () => {
+	const required = Object.entries(registry.components).filter(([id, def]) => def.publishable || id === 'preview');
+	for (const [id, def] of required) expect(def.tagPrefix, id).toBe(`${id}/v`);
 });
 
-test('the per-component tags are distinct from the project tag', () => {
-	const prefixes = Object.entries(registry.components)
-		.filter(([, d]) => d.publishable)
-		.map(([id, d]) => `${d.tagPrefix}${ledger.versions[id]}`);
+test('Git release prefixes are unique', () => {
+	const prefixes = Object.values(registry.components).filter(releasesFromGit).map((definition) => definition.tagPrefix);
 	expect(new Set(prefixes).size).toBe(prefixes.length);
-	expect(prefixes.some((p) => !p.includes('/'))).toBe(false);
+	expect(prefixes.every((prefix) => prefix?.endsWith('/v'))).toBe(true);
 });
 
 // --- regressions found by the independent review -----------------------------

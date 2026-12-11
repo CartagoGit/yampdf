@@ -2,47 +2,50 @@
   "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
   "schemaVersion": 1,
   "versions": {
-    "core": "0.5.0",
-    "ts": "0.6.0",
-    "python": "0.6.0",
-    "php": "0.5.0"
+    "core": "0.6.0",
+    "ts": "0.7.0",
+    "python": "0.7.0",
+    "php": "0.6.0",
+    "go": "0.1.0",
+    "dotnet": "0.1.0",
+    "preview": "0.1.0"
   },
   "published": {},
   "lastRelease": {
-    "tag": "v0.10.0",
-    "revision": "10be33c537489441787709adb313afa2d48288b9",
+    "tag": "v0.11.0",
+    "revision": "9603a73059ff2867be67ed749a74f0e4917eb41c",
     "versions": {
-      "core": "0.4.0",
-      "ts": "0.5.0",
-      "python": "0.5.0",
-      "php": "0.4.0"
+      "core": "0.5.0",
+      "ts": "0.6.0",
+      "python": "0.6.0",
+      "php": "0.5.0"
     }
   },
   "publishedAt": "",
   "publishedBy": "",
   "components": {
     "core": {
-      "releasedVersion": "0.4.0",
-      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
+      "releasedVersion": "0.5.0",
+      "releasedCommit": "9603a73059ff2867be67ed749a74f0e4917eb41c",
       "publishedVersion": null
     },
     "ts": {
-      "releasedVersion": "0.5.0",
-      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
+      "releasedVersion": "0.6.0",
+      "releasedCommit": "9603a73059ff2867be67ed749a74f0e4917eb41c",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.4.0"
+      "adoptedCoreVersion": "0.5.0"
     },
     "python": {
-      "releasedVersion": "0.5.0",
-      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
+      "releasedVersion": "0.6.0",
+      "releasedCommit": "9603a73059ff2867be67ed749a74f0e4917eb41c",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.4.0"
+      "adoptedCoreVersion": "0.5.0"
     },
     "php": {
-      "releasedVersion": "0.4.0",
-      "releasedCommit": "10be33c537489441787709adb313afa2d48288b9",
+      "releasedVersion": "0.5.0",
+      "releasedCommit": "9603a73059ff2867be67ed749a74f0e4917eb41c",
       "publishedVersion": null,
-      "adoptedCoreVersion": "0.4.0"
+      "adoptedCoreVersion": "0.5.0"
     }
   }
 }

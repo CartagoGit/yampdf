@@ -16,7 +16,7 @@ import { diffApi, type ApiChange, type ApiSurface } from './analyzer.model.ts';
 import { classify, type FingerprintDelta } from './classify.service.ts';
 import { applyBump, formatVersion, maxBump, parseVersion, type Bump } from './version.helper.ts';
 import { contractHash, dependenciesHash, implementationHash, packageHash, stripVersion } from './fingerprint.service.ts';
-import { dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
+import { dependentsOf, legacyComponentLayout, loadRegistry, loadRegistryAt, releasesFromGit, topoOrder, type ComponentDef, type Registry } from './registry.helper.ts';
 
 const LIFECYCLE_STAGES = ['pre-alpha', 'alpha', 'beta', 'production'] as const;
 export type LifecycleStage = typeof LIFECYCLE_STAGES[number];
@@ -40,7 +40,7 @@ export interface ComponentPlan {
 	bump: Bump;
 	rule: string;
 	reason: string;
-	/** True when the component must be published in this plan. */
+	/** True when this plan releases the component through Git. */
 	publish: boolean;
 	/** Validation suites this component requires. */
 	validations: string[];
@@ -111,6 +111,17 @@ export function manifestVersion(revision: string, def: ComponentDef, root?: Root
 	const raw = readFile(revision, def.manifest, root);
 	if (raw === null) throw new Error(`${def.title}: manifest not found at ${def.manifest}`);
 	return readManifestVersion(raw, def);
+}
+
+/** Read manifest-backed versions or the ledger for Git-only products. */
+export function componentVersionAt(revision: string, id: string, def: ComponentDef, root?: Root): string {
+	if (def.manifest && def.versionField) return manifestVersion(revision, def, root);
+	if (!releasesFromGit(def)) return '0.0.0';
+	const raw = readFile(revision, 'releases/state.json', root);
+	const version = raw ? (JSON.parse(raw) as { versions?: Record<string, string> }).versions?.[id] : undefined;
+	if (version === undefined) return '0.0.0';
+	if (!/^\d+\.\d+\.\d+$/.test(version)) throw new Error(`${id}: invalid version ${version} in the release ledger`);
+	return version;
 }
 
 /** Parse the same version field in release objects and in prepared manifests. */
@@ -206,25 +217,26 @@ export function planRelease(
 			packageChanged: pkgNow !== pkgBefore,
 		};
 		const classification = classify({ delta, api: apiChange });
-		const joinsProduction = firstProduction && def.publishable;
+		const releases = releasesFromGit(def);
+		const firstGitRelease = releases && !def.publishable && !componentBase.version;
+		const joinsProduction = firstProduction && releases;
+		const firstGitBump = maxBump(classification.bump, 'minor');
 		const { bump, rule } = joinsProduction
 			? { bump: 'breaking', rule: 'production-milestone' } as const
-			: classification;
+			: firstGitRelease
+				? { bump: firstGitBump, rule: 'first-git-release' } as const
+				: classification;
 
-		// A non-publishable component (a developer tool) has no version: it
-		// is reported but never released.
-		const carriedVersion = def.manifest && def.versionField
-			? manifestVersion(target, def, root)
-			: '0.0.0';
+		const carriedVersion = componentVersionAt(target, id, def, root);
 		// The REFERENCE version is the one the component carried at its own
 		// last release. A component that was never released has no
 		// reference: the version it carries IS the version to publish (a
 		// first release is not a bump).
-		const referenceVersion = componentBase.version || carriedVersion;
-		let nextVersion = referenceVersion;
-		if (def.manifest && def.versionField) {
-                        nextVersion = nextPublishedVersion(componentBase.version, carriedVersion, bump, policy.preReleaseBumpAsMinor);
-		}
+		const taggedVersion = firstGitRelease ? '0.0.0' : componentBase.version;
+		const referenceVersion = taggedVersion || carriedVersion;
+		let nextVersion = releases
+			? nextPublishedVersion(taggedVersion, carriedVersion, bump, policy.preReleaseBumpAsMinor)
+			: carriedVersion;
 		if (joinsProduction) {
 			if (compareVersions(carriedVersion, '1.0.0') > 0) blockers.push(`${id} already exceeds the shared 1.0.0 baseline`);
 			nextVersion = '1.0.0';
@@ -241,8 +253,8 @@ export function planRelease(
 			baselineVersion: referenceVersion,
 			bump,
 			rule,
-			reason: joinsProduction ? 'first shared production version' : describe(delta, apiChange, rule),
-			publish: def.publishable && bump !== 'none',
+			reason: joinsProduction ? 'first shared production version' : rule === 'first-git-release' ? 'first component release through Git' : describe(delta, apiChange, rule),
+			publish: releases && bump !== 'none',
 			validations: def.validations,
 			fingerprints: {
 				implementation: implNow,
@@ -262,15 +274,14 @@ export function planRelease(
 		for (const dep of def.dependsOn) {
 			const depPlan = plans.find((p) => p.component === dep);
 			if (!depPlan || depPlan.bump === 'none') continue;
+			if (!releasesFromGit(def)) continue;
 			if (plan.bump === 'none') {
 				plan.bump = policy.adoptDependencyAs;
 				plan.rule = 'adopts-dependency';
 				plan.reason = `adopts ${dep} ${depPlan.nextVersion} (${depPlan.rule}); own public API unchanged`;
-				plan.nextVersion = def.manifest && def.versionField
-					? nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor)
-					: plan.currentVersion;
-				plan.publish = def.publishable;
-			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking' && plan.rule !== 'production-milestone') {
+				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
+				plan.publish = true;
+			} else if (policy.propagateBreakingToDependents && depPlan.bump === 'breaking' && plan.baselineTag && plan.rule !== 'production-milestone') {
 				plan.bump = maxBump(plan.bump, 'patch');
 				plan.nextVersion = nextPublishedVersion(plan.baselineTag ? plan.baselineVersion : '', plan.currentVersion, plan.bump, policy.preReleaseBumpAsMinor);
 				plan.reason += `; dependency ${dep} has a breaking change`;
@@ -285,7 +296,7 @@ export function planRelease(
 		for (const dep of def.dependsOn) {
 			const depPlan = plans.find((p) => p.component === dep);
 			if (!depPlan || depPlan.bump === 'none') continue;
-			if (!depPlan.publish) blockers.push(`${plan.component} would ship without ${dep} ${depPlan.nextVersion} (not publishable)`);
+			if (!depPlan.publish) blockers.push(`${plan.component} would ship without ${dep} ${depPlan.nextVersion} (missing Git release)`);
 		}
 	}
 

@@ -9,6 +9,8 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import type { Registry } from './registry.helper.ts';
+import { projectChangeNotes } from './project-changelog.service.ts';
+import { tagRevision } from './git.helper.ts';
 
 /** The changelog of a component lives next to it. */
 export function changelogPath(componentPath: string): string {
@@ -37,10 +39,13 @@ export function changelogEntry(plan: ChangelogFacts, adoptedCore: string | null)
 	if (plan.apiChange.changed.length) changed.push(`Changed: ${plan.apiChange.changed.join(', ')}.`);
 	if (plan.apiChange.deprecated.length) changed.push(`Deprecated: ${plan.apiChange.deprecated.join(', ')}.`);
 	if (plan.apiChange.removed.length) changed.push(`Removed: ${plan.apiChange.removed.join(', ')}.`);
-	if (!changed.length) changed.push(plan.reason);
-	lines.push('### Changed');
-	for (const c of changed) lines.push(`- ${c}`);
-	lines.push('');
+	if (!changed.length && !plan.notes) changed.push(plan.reason);
+	if (changed.length) {
+		lines.push(plan.notes ? '### Compatibility' : '### Changed');
+		for (const c of changed) lines.push(`- ${c}`);
+		lines.push('');
+	}
+	if (plan.notes) lines.push(plan.notes, '');
 	return lines.join('\n');
 }
 
@@ -52,6 +57,7 @@ export function changelogEntry(plan: ChangelogFacts, adoptedCore: string | null)
 export interface ChangelogFacts {
 	nextVersion: string;
 	reason: string;
+	notes?: string;
 	apiChange: { added: string[]; changed: string[]; deprecated: string[]; removed: string[] };
 }
 
@@ -82,7 +88,7 @@ export function renderChangelog(
  * changelog reads as its own release line.
  */
 export function writeComponentChangelogs(
-	plan: { components: Array<{ component: string; reason: string; apiChange: { added: string[]; changed: string[]; deprecated: string[]; removed: string[] } }> },
+	plan: { baseline: string; target: string; componentBaselines?: Record<string, string>; components: Array<{ component: string } & Omit<ChangelogFacts, 'nextVersion'>> },
 	registry: Registry,
 	versions: Record<string, string>,
 	coreVersion: string | null,
@@ -91,7 +97,7 @@ export function writeComponentChangelogs(
 	const written: string[] = [];
 	for (const entry of plan.components) {
 		const def = registry.components[entry.component];
-		if (!def || !def.publishable) continue;
+		if (!def?.tagPrefix) continue;
 		const version = versions[entry.component];
 		if (!version) continue;
 		const path = changelogPath(def.path);
@@ -99,15 +105,14 @@ export function writeComponentChangelogs(
 		const existing = existsSync(abs) ? readFileSync(abs, 'utf8') : null;
 		// Already documented? Then the changelog is already in step.
 		if (existing && existing.includes(`## ${version}`)) continue;
-		const plan2 = {
-			nextVersion: version,
-			reason: entry.reason,
-			apiChange: entry.apiChange,
-		};
+		const componentBaseline = plan.componentBaselines?.[entry.component];
+		const baseline = (componentBaseline && tagRevision(componentBaseline, root)) || plan.baseline;
+		const notes = !def.publishable ? projectChangeNotes(baseline, plan.target, [def.path], root) : undefined;
+		const facts = { ...entry, nextVersion: version, notes };
 		// The core does not adopt a core: it IS the core. Only a component
 		// that depends on it mentions the core version.
 		const adopts = def.dependsOn.includes('core') ? coreVersion : null;
-		const text = renderChangelog(existing, plan2, def.title, def.registry, adopts);
+		const text = renderChangelog(existing, facts, def.title, def.registry, adopts);
 		writeFileSync(abs, text);
 		written.push(path);
 	}
@@ -132,11 +137,11 @@ export function checkChangelogs(
 ): ChangelogProblem[] {
 	const problems: ChangelogProblem[] = [];
 	for (const [id, def] of Object.entries(registry.components)) {
-		if (!def.publishable) continue;
+		if (!def.tagPrefix || (!def.publishable && !versions[id])) continue;
 		const path = changelogPath(def.path);
 		const abs = join(root, path);
 		if (!existsSync(abs)) {
-			problems.push({ component: id, problem: `${path} is missing — every publishable component keeps its own changelog` });
+			problems.push({ component: id, problem: `${path} is missing — every released component keeps its own changelog` });
 			continue;
 		}
 		const text = readFileSync(abs, 'utf8');
