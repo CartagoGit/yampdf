@@ -12,9 +12,14 @@ import { createHash } from 'node:crypto';
 import { mkdirSync, writeFileSync, readFileSync, copyFileSync, existsSync, renameSync, rmSync, readdirSync, statSync, symlinkSync } from 'node:fs';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
+const { contractVersion, workerProtocolVersion } = JSON.parse(
+	readFileSync(join(ROOT, 'releases/compatibility.json'), 'utf8'),
+) as { contractVersion: number; workerProtocolVersion: number };
+const { lifecycleStage } = loadReleasePolicy(ROOT);
 const VERSION = pkg.version;
 const TARGET = 'linux-x64';
 const NAME = `yampdf-${TARGET}-${VERSION}-slim`;
@@ -117,12 +122,10 @@ work of the Independent JPEG Group. No GPL components. No Bun runtime embedded. 
 for a FULL package (bundled runtime) is tracked in docs/packaging.md.
 `;
 writeFileSync(join(STAGE, 'THIRD-PARTY.md'), THIRD_PARTY);
-const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (pre-alpha, contract v0)
-
-Contract v0 may change before v1. No registry publication yet.
+const README = `# YamPdf ${VERSION} — ${TARGET} slim SDK (${lifecycleStage}, contract v${contractVersion})
 
 ## Layout
-- yampdf-worker      NATIVE Rust contract worker (stdin JSON jobs -> framed PDF)
+- yampdf-worker      Rust worker (protocol v${workerProtocolVersion}, stdin JSON jobs -> framed PDF)
 - yampdf-engine      native engine manager (status/ensure/pin)
 - libyampdf.so       Rust core C ABI (available to the TS native client on Bun)
 - include/yampdf.h   C header for the ABI
