@@ -210,18 +210,38 @@ interface FinalSessionSnapshot {
 }
 type SessionSource = { kind: 'render'; job: Record<string, unknown> }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
+const MAX_STAGED_RECORDS = 4;
+const MAX_SUPERSEDED_STAGE_METADATA_BYTES = 16 * 1024 * 1024;
+
 interface StagedSession {
-	readonly pdf: Buffer | null;
+	readonly kind: 'ready';
+	readonly pdf: Buffer;
 	readonly byteLength: number;
 	readonly info: SessionInfo;
 	readonly job: Record<string, unknown>;
 	readonly selectedStyleSource: SelectedStyleSource | null;
 	readonly renderDurationMs: number;
-	readonly createdAt: number;
+	readonly jobBytes: number;
 	readonly projectionDeadline?: ReturnType<typeof startProjectionDeadline>;
 	readonly projectionSignal?: AbortSignal;
 	readonly imageEvidence: PublishedImageEvidence | null;
 	readonly publicationId: string;
+}
+
+type StageEntry = StagedSession | { readonly kind: 'superseded'; readonly metadata: Buffer | null };
+
+function stagedMetadata(staged: StagedSession) {
+	const { info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource } = staged;
+	return { ok: true, info, job, byteLength, renderDurationMs, publicationId, imageEvidence, selectedStyleSource };
+}
+
+function compactSupersededStage(staged: StagedSession): StageEntry {
+	const stylesheetBytes = staged.selectedStyleSource ? Buffer.byteLength(staged.selectedStyleSource.content) : 0;
+	// The serialized job and stylesheet alone can already exceed the retention budget.
+	if (staged.jobBytes + stylesheetBytes > MAX_SUPERSEDED_STAGE_METADATA_BYTES) return { kind: 'superseded', metadata: null };
+	const json = JSON.stringify(stagedMetadata(staged));
+	const metadata = Buffer.byteLength(json) <= MAX_SUPERSEDED_STAGE_METADATA_BYTES ? Buffer.from(json) : null;
+	return { kind: 'superseded', metadata };
 }
 
 export async function createPreviewServer(opts: {
@@ -233,7 +253,7 @@ export async function createPreviewServer(opts: {
 	const drafts = new DraftRenderService();
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
-	const stagedSessions = new Map<string, StagedSession>();
+	const stagedSessions = new Map<string, StageEntry>();
 	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
@@ -525,24 +545,33 @@ export async function createPreviewServer(opts: {
 	): { token: string; info: SessionInfo; byteLength: number; publicationId: string } {
 		const token = randomUUID();
 		const publicationId = nextPublicationId(token.slice(0, 8));
-		// A newer staged render makes every existing candidate uncommittable.
-		// Keep its metadata for the stale-token response and inspector route,
-		// but release the superseded PDF bytes immediately.
-		for (const [stagedToken, staged] of stagedSessions) {
-			stagedSessions.set(stagedToken, { ...staged, pdf: null });
-		}
-		stagedSessions.set(token, {
-			pdf, byteLength: pdf.byteLength, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now(),
+		const serializedJob = JSON.stringify(job);
+		const next: StagedSession = {
+			kind: 'ready', pdf, byteLength: pdf.byteLength, info, job: JSON.parse(serializedJob) as Record<string, unknown>,
+			renderDurationMs, jobBytes: Buffer.byteLength(serializedJob),
 			imageEvidence: deepFreeze(publishImageEvidence(imageEvidence, publicationId)),
 			publicationId,
 			selectedStyleSource,
 			...(projectionBudget ? { projectionDeadline: projectionBudget.deadline, projectionSignal: projectionBudget.signal } : {}),
-		});
+		};
+		// The previous PDF and projection ownership are released when the token is superseded.
+		const previous = latestStagedToken ? stagedSessions.get(latestStagedToken) : undefined;
+		if (latestStagedToken && previous?.kind === 'ready') stagedSessions.set(latestStagedToken, compactSupersededStage(previous));
+		stagedSessions.set(token, next);
 		latestStagedToken = token;
-		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
-		while (stagedSessions.size > 4 && oldest.length > 0) {
-			const expired = oldest.shift();
-			if (expired) stagedSessions.delete(expired[0]);
+		for (const oldest of stagedSessions.keys()) {
+			if (stagedSessions.size <= MAX_STAGED_RECORDS) break;
+			stagedSessions.delete(oldest);
+		}
+		let retainedBytes = 0;
+		for (const staged of stagedSessions.values()) {
+			if (staged.kind === 'superseded') retainedBytes += staged.metadata?.byteLength ?? 0;
+		}
+		for (const [stagedToken, staged] of stagedSessions) {
+			if (retainedBytes <= MAX_SUPERSEDED_STAGE_METADATA_BYTES) break;
+			if (staged.kind !== 'superseded' || !staged.metadata) continue;
+			retainedBytes -= staged.metadata.byteLength;
+			stagedSessions.set(stagedToken, { kind: 'superseded', metadata: null });
 		}
 		return { token, info, byteLength: pdf.byteLength, publicationId };
 	}
@@ -555,11 +584,10 @@ export async function createPreviewServer(opts: {
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
-		if (token !== latestStagedToken) {
+		if (staged.kind === 'superseded' || token !== latestStagedToken) {
 			stagedSessions.delete(token);
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
-		if (!staged.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
 		try {
 			if (staged.projectionDeadline && staged.projectionSignal) {
 				ensureProjectionRequestActive(staged.projectionSignal, staged.projectionDeadline, 'commit');
@@ -860,8 +888,9 @@ export async function createPreviewServer(opts: {
 					const token = url.searchParams.get('token');
 					if (!token) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged token is required' }, 400);
 					const staged = stagedSessions.get(token);
-					if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: 'staged PDF is no longer available' }, 409);
-					return json({ ok: true, info: staged.info, job: staged.job, byteLength: staged.byteLength, renderDurationMs: staged.renderDurationMs, publicationId: staged.publicationId, imageEvidence: staged.imageEvidence, selectedStyleSource: staged.selectedStyleSource });
+					if (staged?.kind === 'ready') return json(stagedMetadata(staged));
+					if (staged?.metadata) return new Response(new Uint8Array(staged.metadata), { headers: { 'content-type': 'application/json; charset=utf-8' } });
+					return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.stage', message: staged ? 'staged metadata is no longer available' : 'staged PDF is no longer available' }, 409);
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
 					const commitDeadline = startProjectionDeadline(opts.projectionTimeoutMs);
