@@ -57,6 +57,28 @@ Go and .NET are widely deployed for local services and batch processing yet have
   - "`bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters."
   - "`bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox."
 
+### S4 — Capture deterministic public Go and .NET API snapshots
+- **Status**: pending
+- **DependsOn**: [S3]
+- **Files**: `.github/workflows/pr.yml`, `package.json`, `new:product/yampdf/bindings/dotnet/api.snapshot.json`, `new:product/yampdf/bindings/go/api.snapshot.json`, `new:tools/dotnet/api-snapshot/ApiSnapshot.csproj`, `new:tools/dotnet/api-snapshot/Program.cs`, `new:tools/go/api-snapshot/README.md`, `new:tools/go/api-snapshot/cmd/apisnap/main.go`, `new:tools/go/api-snapshot/go.mod`, `new:tools/go/api-snapshot/snapshot.go`, `new:tools/go/api-snapshot/snapshot_test.go`, `new:tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Use Go standard AST and type APIs for exported declarations and .NET reflection for declared consumer-visible APIs. The language-native analysis tools live outside distributed bindings and run in the pinned toolbox. Normalize deterministic snapshots for the Release Engine. Preserve generic constraints, base and interface contracts and nullability while excluding private bodies and build paths.
+- acceptance:
+  - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains."
+  - "`bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols."
+  - "`bun run validate` exits 0."
+
+### S5 — Version Go and .NET through the shared Git release engine
+- **Status**: pending
+- **DependsOn**: [S4, S3]
+- **Files**: `docs/packaging.md`, `releases/compatibility.json`, `releases/components.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Use the existing planner, snapshots, state, changelogs and exact main promotion proof. Internal Git component tags go/v and dotnet/v advance using the existing lifecycle rules. Registry remains null until separately authorized. Do not generate the nested Go module release tag, invoke NuGet publishing, or infer a registry milestone from a Git-only tag. Build and verify local package versions from the single prepared plan.
+- acceptance:
+  - "`bun test tools/scripts/release/engine/tests --bail` proves release planning, changelogs, tag selection and reconciliation for registry-null components, without any registry commands or nested Go publication tag."
+  - "`bun run release:plan --json` shows deterministic component Git versions derived from reviewed API snapshots and honors the same product lifecycle rules."
+  - "`bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions."
+
 ## acceptance
 
 - `go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned.
@@ -64,6 +86,12 @@ Go and .NET are widely deployed for local services and batch processing yet have
 - `dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout.
 - `bun run validate` verifies generated neutral limits and the mechanical compatibility manifest for the registered experimental adapters.
 - `bun run smoke` extracts the package into a clean directory and verifies the Go and externally installed .NET SDKs with the packaged worker in the offline toolbox.
+- `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` regenerates both public API snapshots deterministically using pinned offline toolchains.
+- `bun test tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts --bail` proves private/body-only edits preserve the fingerprint and public additions, changes, deprecations, and removals are classified with meaningful stable symbols.
+- `bun run validate` exits 0.
+- `bun test tools/scripts/release/engine/tests --bail` proves release planning, changelogs, tag selection and reconciliation for registry-null components, without any registry commands or nested Go publication tag.
+- `bun run release:plan --json` shows deterministic component Git versions derived from reviewed API snapshots and honors the same product lifecycle rules.
+- `bun run package` and `bun run smoke` verify a clean offline Go and .NET consumer with the prepared component versions.
 
 ## Ledger
 
