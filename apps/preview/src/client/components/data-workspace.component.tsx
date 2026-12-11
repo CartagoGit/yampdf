@@ -1,5 +1,7 @@
+import { MAX_MEDIA_ARCHIVE_BYTES, MEDIA_IMAGE_TYPES } from '../media.ui.ts';
 import { ModalActionsComponent } from './modal-actions.component.tsx';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
+import type { StringKey } from '../i18n.ui.ts';
 
 export function DataWorkspaceComponent() {
 	return (
@@ -51,7 +53,18 @@ export function DataWorkspaceComponent() {
 							<button id="runProjection" className="mini icon-text-btn" data-i18n-title="runProjection" title="Run server projection" type="button" hidden><span className="button-icon" data-ui-icon="refresh" /><span data-i18n="runProjection">Run server projection</span></button>
 						</div>
 						<section className="media-manager data-workspace__media" aria-labelledby="mediaManagerTitle">
-							<div className="media-manager-head data-workspace__media-head"><div><h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3></div><label className="file-button"><span data-i18n="importImages">Import images</span><input id="mediaFile" type="file" accept="image/png,image/jpeg,image/webp,image/gif" multiple /></label></div>
+							<div id="mediaDropZone" className="data-workspace__media-upload">
+								<div className="data-workspace__media-head">
+									<h3 id="mediaManagerTitle" data-i18n="mediaManager">Local images</h3>
+									<label className="file-button">
+										<span data-i18n="importImages">Add images</span>
+										<input id="mediaFile" type="file" accept={MEDIA_IMAGE_TYPES.join(',')} multiple aria-describedby="mediaHelp mediaCapacity" />
+									</label>
+								</div>
+								<p id="mediaHelp" className="dialog-copy" data-i18n="mediaManagerHelp">Drop PNG, JPEG, WebP or GIF here, then select an image for a data item.</p>
+								<progress id="mediaCapacity" value={0} max={MAX_MEDIA_ARCHIVE_BYTES} data-i18n-aria-label="mediaCapacity" aria-label="Image storage used" />
+								<p id="mediaStatus" className="data-workspace__media-status" role="status" aria-live="polite" />
+							</div>
 							<div id="mediaAssets" className="media-assets data-workspace__assets" />
 						</section>
 						<section className="data-items data-workspace__items" aria-labelledby="dataItemsTitle">
@@ -78,14 +91,8 @@ export function DataPresetDialog() {
 				<section className="record-editor-pane data-editor-pane">
 					<label><span data-i18n="dataPresetName">Data preset name</span><input type="text" id="dataPresetName" maxLength={60} /></label>
 					<div className="data-editor-grid">
-						<div className="editor-block compact-block">
-						<div className="editor-label-row"><label htmlFor="dataEditorJson" data-i18n="repeatDataLabel">Data (JSON)</label><CopyCodeControlComponent id="copyManagedData" statusId="copyManagedDataStatus" /></div>
-							<div className="editor compact"><pre id="dataEditorJsonHl" aria-hidden="true" /><textarea id="dataEditorJson" spellcheck={false} data-i18n-aria-label="repeatDataLabel" aria-label="Data JSON" /><span id="dataEditorJsonErrorMarker" className="editor-error-marker" hidden /></div>
-						</div>
-						<div className="editor-block compact-block">
-						<div className="editor-label-row"><label htmlFor="dataEditorCallback" data-i18n="repeatTemplateLabel">Browser callback (JS)</label><CopyCodeControlComponent id="copyManagedProjection" statusId="copyManagedProjectionStatus" /></div>
-							<div className="editor compact"><pre id="dataEditorCallbackHl" aria-hidden="true" /><textarea id="dataEditorCallback" spellcheck={false} data-i18n-aria-label="repeatTemplateLabel" aria-label="Template JS" /><span id="dataEditorCallbackErrorMarker" className="editor-error-marker" hidden /></div>
-						</div>
+						<PresetEditorComponent id="dataEditorJson" label="Data (JSON)" labelKey="repeatDataLabel" copyId="copyManagedData" expandId="expandManagedData" />
+						<PresetEditorComponent id="dataEditorCallback" label="Projection (runtime)" labelKey="repeatTemplateLabel" copyId="copyManagedProjection" expandId="expandManagedProjection" />
 					</div>
 					<div className="manager-actions">
 						<button id="dataLoad" data-i18n="applyDataActual" type="button">Apply to Actual</button>
@@ -111,5 +118,34 @@ export function DataPresetDialog() {
 				}
 			/>
 		</>
+	);
+}
+
+
+function PresetEditorComponent({ id, label, labelKey, copyId, expandId }: {
+	id: string;
+	label: string;
+	labelKey: StringKey;
+	copyId: string;
+	expandId: string;
+}) {
+	return (
+		<div className="editor-block compact-block">
+			<div className="editor-label-row">
+				<label htmlFor={id} data-i18n={labelKey}>{label}</label>
+				<div className="editor-label-actions">
+					<CopyCodeControlComponent id={copyId} statusId={`${copyId}Status`} />
+					<button id={expandId} className="mini icon-text-btn" type="button" aria-controls={id} aria-expanded={false}>
+						<span className="button-icon" data-ui-icon="fullscreen" aria-hidden="true" />
+						<span data-i18n="expandEditor">Enlarge editor</span>
+					</button>
+				</div>
+			</div>
+			<div className="editor compact">
+				<pre id={`${id}Hl`} aria-hidden="true" />
+				<textarea id={id} spellcheck={false} />
+				<span id={`${id}ErrorMarker`} className="editor-error-marker" hidden />
+			</div>
+		</div>
 	);
 }

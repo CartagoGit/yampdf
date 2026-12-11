@@ -30,12 +30,61 @@ dialog h2 { font-size: .98rem; margin-bottom: var(--space-2); }
 .manager-actions { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
 .manager-actions .compact-check { margin: 0 0 0 auto; }
 button.danger { color: var(--danger); border-color: color-mix(in srgb, var(--danger) 45%, var(--line)); }
-.data-dialog { width: min(1080px, calc(100vw - 2 * var(--space-5))); max-height: min(840px, calc(100dvh - 2 * var(--space-5))); overflow: hidden; }
+.data-dialog {
+	width: min(1080px, calc(100vw - 2 * var(--space-5)));
+	max-height: min(840px, calc(100dvh - 2 * var(--space-5)));
+	overflow: hidden;
+	transition: width var(--speed-slow) var(--motion-emphasized), max-height var(--speed-slow) var(--motion-emphasized);
+
+	&--editor-expanded {
+		width: min(1200px, calc(100vw - 2 * var(--space-3)));
+		height: min(900px, calc(100dvh - 2 * var(--space-3)));
+		max-height: calc(100dvh - 2 * var(--space-3));
+
+		.data-manager-layout { grid-template-columns: minmax(0, 1fr); overflow: hidden; height: 100%; }
+		.record-list-pane { display: none; }
+		.record-editor-pane {
+			display: flex;
+			flex-direction: column;
+			min-height: 0;
+			height: 100%;
+
+			> label, > .manager-actions { display: none; }
+		}
+		.data-editor-grid {
+			flex: 1 1 auto;
+			min-height: 0;
+			height: 100%;
+			grid-template-rows: minmax(0, 1fr);
+
+			&--expanded .editor-block:not(.editor-block--expanded) { display: none; }
+
+			.editor-block {
+				&--expanded {
+					display: flex;
+					flex-direction: column;
+					flex: 1 1 auto;
+					min-height: 0;
+					padding: var(--space-2);
+					border: 1px solid var(--line);
+					border-radius: var(--radius-md);
+					background: var(--panel-soft);
+					animation: fade-in var(--speed) var(--motion-standard) both;
+
+					.editor { flex: 1 1 auto; min-height: 0; }
+					.editor textarea, .editor pre { height: 100%; min-height: 0; }
+				}
+			}
+		}
+	}
+}
 .data-manager-layout { grid-template-columns: 190px minmax(0, 1fr); }
 .data-manager-layout .manager-actions { margin-top: var(--space-2); }
 .data-editor-grid { display: grid; grid-template-columns: 1fr; gap: var(--space-3); }
 .data-editor-grid .editor textarea { height: 190px; }
 .data-editor-grid .editor pre { height: auto; }
+.editor-label-actions { display: flex; align-items: center; gap: var(--space-1); }
+
 .file-button { display: inline-flex !important; align-items: center; flex: 0 0 auto; min-height: 36px; padding: 7px 12px; border: 1px solid var(--line); border-radius: var(--radius-md); background: var(--panel-soft); color: var(--ink) !important; cursor: pointer; }
 .file-button input { position: absolute; width: 1px; height: 1px; opacity: 0; pointer-events: none; }
 .template-code-summary {

@@ -2,9 +2,15 @@ import { YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/c
 
 // Keep the pinned Bun server's existing limit on ordinary Preview requests.
 export const PREVIEW_JSON_LIMIT = 128 * 1024 * 1024;
+export const PREVIEW_REQUEST_BODY_TIMEOUT_MS = 30_000;
 const INITIAL_CAPACITY = 64 * 1024;
 
-export async function readBoundedJson(request: Request, operation: string, limit: number, timeoutMs = 0): Promise<unknown> {
+export async function readBoundedJson(
+	request: Request,
+	operation: string,
+	limit: number,
+	timeoutMs = PREVIEW_REQUEST_BODY_TIMEOUT_MS,
+): Promise<unknown> {
 	const invalid = (message: string) => new YamPdfBindingError({ code: 'INVALID_INPUT', operation, message });
 	const declared = request.headers.get('content-length');
 	if (declared !== null && Number(declared) > limit) throw invalid('requestBytes exceeds the request limit');

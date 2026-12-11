@@ -32,9 +32,9 @@ fn c_string_lossy(s: &str) -> CString {
 /// yampdf_free), *out_pdf is NULL, returns YAMPDF_ERR.
 ///
 /// `chrome_override` may be NULL (resolve the pinned engine) or an explicit
-/// approved binary path. All operations (render / renderBatch / repeat-count
-/// / compose / merge / split / inspect) execute in the planner; repeat-count
-/// renders once and duplicates pages in-process.
+/// approved binary path. The planner accepts render, renderBatch, repeat
+/// (count), and compose. A count repeat renders once and duplicates pages
+/// in-process. The framed worker handles merge, split, inspect, and save.
 ///
 /// # Safety
 /// `job_json` must be a valid NUL-terminated UTF-8 string; out pointers must
@@ -134,5 +134,33 @@ mod tests {
         // instead, because a panic must never cross the FFI boundary.
         assert_eq!(c_string_lossy("plain").to_bytes(), b"plain");
         assert_eq!(c_string_lossy("a\0b").to_bytes(), b"a b");
+    }
+
+    #[test]
+    fn worker_only_operations_return_a_diagnostic_instead_of_pdf() {
+        for operation in ["merge", "mergeFiles", "split", "inspect", "save"] {
+            let job = CString::new(serde_json::json!({
+                "contractVersion": 0,
+                "operation": operation,
+            }).to_string()).unwrap();
+            let mut pdf = ptr::null_mut();
+            let mut length = 0;
+            let mut diagnostic = ptr::null_mut();
+            let status = unsafe {
+                yampdf_render_json(
+                    job.as_ptr(), ptr::null(), &mut pdf, &mut length, &mut diagnostic,
+                )
+            };
+            assert_eq!(status, YAMPDF_ERR);
+            assert!(pdf.is_null());
+            assert_eq!(length, 0);
+            assert!(!diagnostic.is_null());
+            let text = unsafe { CStr::from_ptr(diagnostic) }.to_bytes().to_vec();
+            unsafe { yampdf_free(diagnostic.cast(), 0) };
+            let json: serde_json::Value = serde_json::from_slice(&text).unwrap();
+            assert_eq!(json["code"], "INVALID_INPUT");
+            assert_eq!(json["operation"], "validate");
+            assert!(json["message"].as_str().unwrap().ends_with(operation));
+        }
     }
 }

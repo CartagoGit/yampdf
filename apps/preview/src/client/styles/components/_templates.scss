@@ -25,7 +25,30 @@
 		display: grid;
 		grid-template-columns: repeat(2, minmax(0, 1fr));
 		gap: var(--space-2);
-		counter-reset: template-index;
+	}
+
+	&__search {
+		display: grid;
+		gap: var(--space-1);
+
+		> label {
+			color: var(--muted);
+			font-size: .72rem;
+		}
+	}
+
+	&__search-controls {
+		display: flex;
+		gap: var(--space-2);
+
+		input { flex: 1; min-width: 0; }
+		button { flex: 0 0 auto; }
+	}
+
+	&__empty {
+		margin: 0;
+		color: var(--muted);
+		font-size: .75rem;
 	}
 
 	&__item {
@@ -45,21 +68,8 @@
 		border-left: 3px solid var(--line);
 		border-radius: var(--radius-sm);
 		font-size: .74rem;
-		counter-increment: template-index;
 		transition: transform var(--speed-fast) var(--motion-standard), border-color var(--speed) var(--motion-standard), background-color var(--speed) var(--motion-standard), color var(--speed) var(--motion-standard), box-shadow var(--speed) var(--motion-standard);
-
-		&::before {
-			content: counter(template-index, decimal-leading-zero);
-			position: absolute;
-			z-index: 1;
-			left: 6px;
-			top: 5px;
-			padding: 1px 4px;
-			background: color-mix(in srgb, var(--panel) 88%, transparent);
-			color: var(--accent);
-			border-radius: 2px;
-			font: .62rem var(--font-code);
-		}
+		&[hidden] { display: none; }
 
 		&:nth-child(3n + 2) { border-left-color: var(--accent-2); }
 		&:nth-child(3n) { border-left-color: var(--danger); }

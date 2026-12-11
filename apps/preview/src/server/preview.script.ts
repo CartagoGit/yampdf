@@ -9,9 +9,9 @@
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
+import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
-import { nativeExecute, nativeInspect, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
 import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
@@ -24,6 +24,8 @@ import { mergeEncodedWithInspection, YamPdfBindingError, type MergeWork } from '
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
 import { PREVIEW_JSON_LIMIT, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
+import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
+import { inspectPreviewPdf } from './preview-pdf.service.ts';
 import {
 	executeServerProjection,
 	ProjectionRuntimeError,
@@ -170,7 +172,7 @@ interface FinalSessionSnapshot {
 type SessionSource = { kind: 'render'; job: Record<string, unknown> }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 interface StagedSession {
-	readonly pdf: Buffer;
+	readonly pdf: Buffer | null;
 	readonly info: SessionInfo;
 	readonly job: Record<string, unknown>;
 	readonly renderDurationMs: number;
@@ -182,6 +184,7 @@ export async function createPreviewServer(opts: {
 	onMergeMetrics?: (metrics: MergeWork) => void;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	const drafts = new DraftRenderService();
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StagedSession>();
@@ -246,6 +249,7 @@ export async function createPreviewServer(opts: {
 		return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json; charset=utf-8' } });
 	}
 	function errJson(e: unknown): Response {
+		if (e instanceof DraftRenderUnavailable) return json({ ok: false, code: 'RUNTIME_UNAVAILABLE', operation: 'preview', message: e.message }, 503);
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
 		if (e instanceof YamPdfBindingError) {
 			const status = e.diagnostic.code === 'ENGINE_UNAVAILABLE' ? 503
@@ -268,18 +272,7 @@ export async function createPreviewServer(opts: {
 		}
 		return json({ ok: false, code: 'IO_ERROR', operation: 'preview', message: String((e as Error).message ?? e).slice(0, 300) }, 500);
 	}
-	/** Inspect PDF bytes through the Rust worker (staged under the repo cache so
-	 * the path is stable); measurements never leave the machine. */
-	function inspectPdf(pdf: Buffer): SessionInfo {
-		const cache = join(ROOT, '.cache/yampdf');
-		mkdirSync(cache, { recursive: true });
-		const dir = mkdtempSync(join(cache, 'preview-inspect-'));
-		try {
-			const path = join(dir, 'session.pdf');
-			writeFileSync(path, pdf);
-			return nativeInspect(path);
-		} finally { rmSync(dir, { recursive: true, force: true }); }
-	}
+
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
 	}
@@ -429,7 +422,13 @@ export async function createPreviewServer(opts: {
 	}
 	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: SessionInfo } {
 		const token = randomUUID();
-		const info = inspectPdf(pdf);
+		const info = inspectPreviewPdf(pdf);
+		// A newer staged render makes every existing candidate uncommittable.
+		// Keep its metadata for the stale-token response and inspector route,
+		// but release the superseded PDF bytes immediately.
+		for (const [stagedToken, staged] of stagedSessions) {
+			stagedSessions.set(stagedToken, { ...staged, pdf: null });
+		}
 		stagedSessions.set(token, { pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now() });
 		latestStagedToken = token;
 		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
@@ -447,6 +446,7 @@ export async function createPreviewServer(opts: {
 			stagedSessions.delete(token);
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
+		if (!staged.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
@@ -595,7 +595,7 @@ export async function createPreviewServer(opts: {
 						stagedToken = staged.token;
 						info = staged.info;
 					} else if (final) {
-						const publishedInfo = inspectPdf(pdf);
+						const publishedInfo = inspectPreviewPdf(pdf);
 						const snapshot = createFinalSessionSnapshot(
 							pdf,
 							{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
@@ -610,7 +610,7 @@ export async function createPreviewServer(opts: {
 						revision = snapshot.revision;
 						info = snapshot.info;
 					} else {
-						info = inspectPdf(pdf);
+						info = inspectPreviewPdf(pdf);
 					}
 					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
 				}
@@ -637,14 +637,13 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
-					const pdf = nativeExecute(canonicalJob);
-					const info = inspectPdf(pdf);
-					return new Response(new Uint8Array(pdf), {
+					const { pdf, pages } = await drafts.render(canonicalJob, req.signal);
+					return new Response(pdf, {
 						headers: {
 							'content-type': 'application/pdf',
 							'cache-control': 'no-store',
 							'x-yampdf-draft': '1',
-							'x-yampdf-pages': String(info.pages),
+							'x-yampdf-pages': String(pages),
 						},
 					});
 				}
@@ -662,7 +661,7 @@ export async function createPreviewServer(opts: {
 							'x-yampdf-staged-token': staged.token,
 						} });
 					}
-					const publishedInfo = inspectPdf(pdf);
+					const publishedInfo = inspectPreviewPdf(pdf);
 					const snapshot = createFinalSessionSnapshot(
 						pdf,
 						{ kind: 'render', job: canonicalJob },
@@ -731,6 +730,7 @@ export async function createPreviewServer(opts: {
 		port: server.port ?? opts.port ?? 4780,
 		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
 		stop() {
+			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
 			for (const watcher of watchers) watcher.close();
 			for (const client of liveClients) {
