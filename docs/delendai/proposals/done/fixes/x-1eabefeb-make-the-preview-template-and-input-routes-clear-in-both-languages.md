@@ -2,7 +2,7 @@
 id: x-1eabefeb
 title: "Make the Preview template and input routes clear in both languages"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ Native browser QA observed that Template and Templates appeared next to each oth
 - global_gate: none
 
 ### S1 — Use task-specific labels from the existing EN/ES dictionary
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Distinguish Starting template from Library, Fields from editable Data, and give the existing render affordance a final PDF name. Keep the compact icon where product geometry requires it and verify both languages through the real responsive toolbar.
