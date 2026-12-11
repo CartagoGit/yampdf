@@ -44,25 +44,36 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/compatibility.spec.ts @68f9551
 - ledger: {"activeMs":81621,"agent":"gpt-6.2-sol","at":"2026-12-11T22:26:42.621Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e70bcb91-S1/install-the-matching-native-npm-worker","wallMs":2116621}
 
-### S2 — Provision and launch a verified renderer by native platform
+### S2 — Share managed Linux GNU browser pins across the engine and tooling
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/engine_startup_spec.rs`, `apps/preview/tests/devtools-browser.helper.ts`, `tools/scripts/package/build-package.script.ts`
+- **Files**: `.github/workflows/nightly.yml`, `.github/workflows/pr.yml`, `.github/workflows/release.yml`, `docs/engine-management.md`, `new:product/yampdf/core/build.rs`, `new:product/yampdf/core/src/engine/engine_toolchain.rs`, `new:product/yampdf/core/toolchain/chrome-headless-shell.json`, `new:tools/scripts/rust/chrome-toolchain.helper.ts`, `new:tools/scripts/rust/chrome-toolchain.spec.ts`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/mod.rs`, `product/yampdf/core/tests/engine_spec.rs`, `product/yampdf/core/tests/engine_status_spec.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `product/yampdf/core/tests/worker_engine_trust_spec.rs`, `tools/scripts/bindings/test-bindings.script.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/rust/engine-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/worker-parity.script.ts`
 - **Gate**: e2e
-- **Decisions**: Reuse the existing pinned and offline engine policy, activation trust and process ownership with a digest and executable path for each certified browser archive. Provision independently for Linux glibc x64/ARM64, macOS Intel/ARM64 and Windows x64 when official pinned artifacts are available. Chrome for Testing does not currently list Windows ARM64; prove offline worker there and investigate separate native browser provenance before claiming render. Treat Linux musl similarly until its renderer is verified. Feed the catalog to Preview browser setup and native archives from the same source; retain the local installed browser override and documented trust model.
+- **Decisions**: Use one Chrome for Testing manifest keyed by the native package target for Linux GNU x64 and ARM64. Preserve the existing x64 archive, digest and cache path, and keep both explicit engine overrides. The Rust manager owns verification and activation; tool scripts consume the same target data across native fixtures, parity and binding tests. Key hosted caches by manifest hash and architecture. Record ARM64 archive integrity separately from real native ARM64 execution in S3.
 - acceptance:
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` verifies local integrity, corrupt-pin refusal, successful native launch and cleanup."
-  - "`bun test apps/preview/tests/design.spec.ts --bail` exercises the installed browser, published output, preset and both locales at real viewport sizes."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test engine_spec --test engine_status_spec --test engine_trust_spec --test worker_engine_trust_spec -- --test-threads=1` verifies local integrity, corrupt-pin refusal, status shape and owned process cleanup."
+  - "`bun test tools/scripts/rust/chrome-toolchain.spec.ts` and `bun run test:engine:status` verify the manifest mapping, override precedence and x64 pin compatibility."
+  - "`bun run test:fixtures`, `bun run test:worker` and `bun run validate` pass with a provisioned managed x64 engine; record the exact upstream ARM64 archive URL, SHA-256 and executable architecture."
 
 ### S3 — Run clean npm install and Preview on native targets and record exact evidence
 - **Status**: pending
 - **DependsOn**: [S2]
 - **Files**: `new:.github/workflows/native-consumer.yml`, `docs/packaging.md`, `docs/planning/support-matrix.json`, `docs/planning/es/support-matrix.json`
 - **Gate**: e2e
-- **Decisions**: Reuse the exact native platform job evidence from f-bd2cd0e5 and exercise the real local package from a temporary consumer directory on corresponding standard hosted runners. Expand to hosted Intel macOS and Windows ARM64 by demonstrated stage, plus Linux musl in an isolated Linux test where feasible. Report exact runner, architecture, tool versions, browser mode and retained no-network install/render/cleanup checks; announce only combinations independently proven. Keep optional signing and projections explicit in support results.
+- **Decisions**: Reuse the exact native platform job evidence from f-bd2cd0e5 and exercise the real local package from a temporary consumer directory on corresponding standard hosted runners. Run real managed Linux ARM64 rendering and cleanup on a native runner. Report offline worker evidence for browser targets until S4 verifies their native render path. Expand hosted legs only with actual supported runner and artifact evidence. Report exact runner, architecture, tool versions, browser mode and retained no-network install/render/cleanup checks; announce only combinations independently proven. Keep optional signing and projections explicit in support results.
 - acceptance:
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` and `bun test apps/preview/tests/design.spec.ts --bail` pass on native platforms for every claimed stage, with exact hosted evidence linked."
   - "`bun run validate` verifies synchronized support matrix statements and release gates."
+
+### S4 — Qualify native macOS and Windows browser ownership
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `product/yampdf/core/toolchain/chrome-headless-shell.json`, `product/yampdf/core/build.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/Cargo.toml`, `product/yampdf/core/Cargo.lock`, `docs/engine-management.md`
+- **Gate**: e2e
+- **Decisions**: Qualify official pins on macOS Intel/ARM64 and Windows x64 only when the managed browser launches, renders and cleans up on native runners. Own the renderer and version verifier through their native process lifetime, using a private Windows Job Object when the runner supports it. Keep configured renderer overrides available on unsupported targets. Qualify Windows ARM64 and Linux musl only when suitable upstream artifacts and runtime evidence exist.
+- acceptance:
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test engine_startup_spec -- --test-threads=1` passes with the matching verified browser on each target it qualifies."
+  - "`bun test apps/preview/tests/design.spec.ts --bail` verifies installed browser use, published output, both locales and native viewports on supported Preview targets."
 
 ## acceptance
 
