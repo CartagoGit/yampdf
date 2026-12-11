@@ -2,7 +2,7 @@
 id: x-c98e60c9
 title: "The orphan-engine check counts the engine, not any command line that mentions it"
 kind: fix
-status: in-progress
+status: done
 type: proposal
 track: general
 date: 2026-12-05
@@ -49,7 +49,7 @@ The three binding suites and the worker parity gate look for leftover engines wi
 - review-log: approved by gpt-6-luna — verified at 2a055ad28121, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) Fresh reviewer ran the aggregate worker gate to exit 0. Each binding and the parity gate prove the check by copying the real worker under the chrome-headless-s… (2) Independent implementation evidence ran a live mention-only PID containing the engine path and yampdf-command-line-only in argv; its PID was excluded, then it … (3) Read-only comparison found the same /proc/PID/exe + ps comm/zombie shell pipeline in TS, Python, PHP and worker-parity; fresh worker gate exited 0 (TS 25, Pyth… — Fresh independent review: the four callsites use the identical executable-based command, tests are anti-vacuous, mention-only command lines are excluded, and `bun run test:worker` plus `delendai validate` both exit 0 in this unit. No blocking findings.
 
 ### S2 — Verify only engine processes owned by the active SDK test run
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `new:tools/scripts/rust/engine-process.helper.test.ts`, `new:tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/worker-parity.script.ts`, `tools/scripts/rust/fixtures.script.ts`, `tools/scripts/rust/parity.script.ts`
 - **Gate**: e2e
@@ -58,6 +58,8 @@ The three binding suites and the worker parity gate look for leftover engines wi
   - "The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive."
   - "Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass."
   - "With an unrelated Chrome-named process alive, `bun run test:fixtures` checks all native PDFs against qpdf and reports no suite-owned orphan. `bun run test:parity` reports the scoped cleanup proof."
+- ledger: {"activeMs":27222,"agent":"gpt-6.2-sol","at":"2026-12-11T16:18:13.222Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c98e60c9-S2/isolate-native-engine-proof-runs","wallMs":27222}
+- shipped-in: `5b3f1df2db4b`
 
 ## acceptance
 

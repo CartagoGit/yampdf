@@ -7,6 +7,15 @@ declare(strict_types=1);
 
 namespace YamPdf;
 
+// Worker parity supplies one marker to all Tier-1 suites. A direct PHP run
+// creates its own marker before loading the SDK so an import-time child is
+// attributable to this suite.
+$engineScope = getenv('YAMPDF_TEST_ENGINE_SCOPE');
+if (!is_string($engineScope) || $engineScope === '') {
+    $engineScope = 'php-contract-' . getmypid() . '-' . bin2hex(random_bytes(8));
+    putenv('YAMPDF_TEST_ENGINE_SCOPE=' . $engineScope);
+}
+
 require_once __DIR__ . '/../src/functions.php';
 
 $root = dirname(__DIR__, 3);
@@ -61,6 +70,36 @@ function orphanPids(): array
         }
     }
     return $pids;
+}
+
+function orphanPidsForScope(string $scope): array
+{
+    // Keep this test-local filter in PHP's standard runtime; worker parity
+    // remains the authoritative aggregate scan across all Tier-1 suites.
+    if ($scope === '' || str_contains($scope, "\0") || str_contains($scope, "\n")) {
+        throw new \InvalidArgumentException('engine process scope must be a non-empty single-line value');
+    }
+    $marker = 'YAMPDF_TEST_ENGINE_SCOPE=' . $scope;
+    $self = @stat('/proc/self');
+    $selfUid = is_array($self) ? ($self['uid'] ?? null) : null;
+    $owned = [];
+    foreach (orphanPids() as $pid) {
+        $environment = @file_get_contents('/proc/' . $pid . '/environ');
+        if (!is_string($environment)) {
+            $candidate = @stat('/proc/' . $pid);
+            if (!is_array($candidate)) {
+                continue; // The candidate exited between enumeration and inspection.
+            }
+            if ($selfUid !== null && ($candidate['uid'] ?? null) !== $selfUid) {
+                continue;
+            }
+            throw new \RuntimeException('cannot read environment for same-user engine candidate ' . $pid);
+        }
+        if (in_array($marker, explode("\0", $environment), true)) {
+            $owned[] = $pid;
+        }
+    }
+    return $owned;
 }
 
 $label = [
@@ -120,6 +159,8 @@ foreach ($sharedNames as $name) {
 }
 check($identical, 'the three bindings read the SAME shared corruption fixtures');
 
+check(count(orphanPidsForScope($engineScope)) === 0, 'require is inert (no suite-owned engine running)');
+
 // The check is not vacuous: a REAL leftover engine — a process whose
 // EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
 // counted. The leftover's OWN executable is read back first, so a failure
@@ -135,6 +176,8 @@ $leftover = proc_open([$fakeEngine], [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 
 $leftoverExe = '';
 $leftoverPid = 0;
 $seenPids = [];
+$seenOwnedPids = [];
+$scopeReadError = null;
 if (is_resource($leftover)) {
     $leftoverPid = (int) (proc_get_status($leftover)['pid'] ?? 0);
     // The child is a FORK of PHP until it execs, and until then its own
@@ -168,6 +211,12 @@ if (is_resource($leftover)) {
     // The check runs WHILE the leftover is still alive: a check that ran
     // after the kill would find nothing and prove nothing.
     $seenPids = orphanPids();
+    try {
+        $seenOwnedPids = orphanPidsForScope($engineScope);
+    } catch (\Throwable $error) {
+        // Defer reporting until after the fake child is reaped below.
+        $scopeReadError = $error->getMessage();
+    }
     foreach ($pipes as $pipe) {
         if (is_resource($pipe)) {
             fclose($pipe);
@@ -190,7 +239,11 @@ if (!in_array($leftoverPid, $seenPids, true) && in_array($state, ['Z', 'gone'], 
 }
 @unlink($fakeEngine);
 
-check(count(orphanPids()) === 0, 'include is inert (no engine running)');
+check($scopeReadError === null, 'the scoped process scan completed' . ($scopeReadError === null ? '' : ': ' . $scopeReadError));
+if (in_array($leftoverPid, $seenPids, true) && $scopeReadError === null) {
+    check(in_array($leftoverPid, $seenOwnedPids, true), 'the suite scope identifies its live synthetic engine: pid=' . $leftoverPid . ' seen=' . implode(',', $seenOwnedPids));
+}
+check(count(orphanPidsForScope($engineScope)) === 0, 'the synthetic orphan is removed from this suite scope');
 
 $dir = $repoRoot . '/.cache/yampdf/php-binding-' . bin2hex(random_bytes(4));
 mkdir($dir, 0777, true);
@@ -497,7 +550,7 @@ $bigClient = new Client($engine, 60.0);
 $bigPdf = render(['html' => '<p>x</p>', 'size' => 'A5', 'padding' => str_repeat('x', 300000)], $bigClient);
 check(substr($bigPdf, 0, 5) === '%PDF-', 'a big job is delivered whole to a worker that reads it');
 
-$endOrphans = orphanPids();
+$endOrphans = orphanPidsForScope($engineScope);
 $detail = [];
 foreach ($endOrphans as $pid) {
     $stat = @file_get_contents("/proc/$pid/stat");
