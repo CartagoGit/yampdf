@@ -75,7 +75,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 
 ### S3 — Resolve a pinned native Dart Sass executable without Bun or Docker
 - **Status**: pending
-- **Files**: `core/src/styles/styles_service.rs`, `tools/scripts/toolbox/sass-docker.script.ts`, `docker/toolbox/Dockerfile`, `new:core/tests/styles_package_spec.rs`
+- **Files**: `core/src/styles/styles_service.rs`, `tools/scripts/toolbox/sass-docker.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`, `docker/toolbox/Dockerfile`, `new:core/toolchain/dart-sass-linux-x64.json`, `new:core/tests/styles_package_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The styles service resolves Sass in this order: explicit YAMPDF_SASS_COMPILER, the pinned package-local native Dart Sass executable, then the repository development-only toolbox wrapper. A clean installed package therefore compiles SCSS/Sass without Bun, Node or Docker. The one toolbox image retains a pinned Dart Sass development path for repository checks and Node 18 packaging evidence, but is never a consumer dependency. Missing/invalid packaged Sass remains a stable COMPILE_FAILED diagnostic; the service does not silently pass SCSS/Sass through or fetch at runtime.
 - acceptance:
@@ -83,6 +83,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
   - "`cd core && cargo test --release --test styles_package_spec -- --test-threads=1` exits 0 and proves explicit compiler, package-local compiler and repository toolbox fallback have deterministic precedence and identical CSS output."
   - "`cd core && cargo test --release --test styles_package_spec -- --test-threads=1` exits 0 and a missing or tampered native Sass executable returns COMPILE_FAILED without download, fallback CSS or leftover staging files."
   - "`bun run validate` exits 0 and `bun run test:worker` exits 0."
+- ledger: {"activeMs":655297,"agent":"gpt-6.2-sol","at":"2026-12-11T00:19:37.297Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5f37066f-S3/packaged-native-sass","wallMs":2900297}
 
 ### S4 — Package the native artifacts and update release and license truth
 - **Status**: pending
