@@ -2,7 +2,7 @@
 id: x-71954d1a
 title: "Keep the same SDK declarations compatible with older TypeScript compilers"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-11
@@ -38,6 +38,8 @@ Strict synthetic consumers using TypeScript 4.1.6 and normal Node package lookup
   - "`bun tools/scripts/package/build-ts-binding.script.ts` emits both declarations and unchanged runtime entrypoints."
   - "`bun tools/scripts/package/consumer-runtime-smoke.script.ts --binding=ts` proves strict old Node lookup and modern ESM/CJS compiler profiles with the same locally packed artifact."
   - "`bun run typecheck` and `bun run validate` exit 0."
+- ledger: {"activeMs":397093,"agent":"gpt-6.2-sol","at":"2026-12-11T20:48:08.093Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-71954d1a-S1/preserve-legacy-typescript-declarations","wallMs":2228093}
+- shipped-in: `3cb2ffa47655`
 
 ## acceptance
 
