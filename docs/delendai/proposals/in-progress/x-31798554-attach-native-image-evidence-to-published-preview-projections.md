@@ -36,6 +36,7 @@ Native rendering already produces image evidence for the Inspector. Final callba
 - acceptance:
   - "`bun test apps/preview/tests/projection.spec.ts --bail` verifies draft, stage, direct publication and commit behavior, evidence identity and validation, fail-closed worker responses, and the callback boundary."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/projection.spec.ts @cb35d29
 
 ## acceptance
 
