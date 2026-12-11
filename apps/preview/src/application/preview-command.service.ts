@@ -18,10 +18,12 @@ import {
 	type ServerProjectionPayload,
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
+import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
 import { repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
+import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 
 export interface PreviewCommandDependencies {
 	readonly documentState: DocumentStateStore;
@@ -30,6 +32,7 @@ export interface PreviewCommandDependencies {
 	readonly syncDocumentState: () => void;
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
 	readonly setCodeState: (key: StringKey, kind: 'idle' | 'busy' | 'ok' | 'error') => void;
+	readonly setStyleDiagnostic: (diagnostic: StyleSourceDiagnostic | null) => void;
 	readonly cancelAutoPreview: () => void;
 	readonly cancelProjectionValidation: () => void;
 	readonly scheduleLivePreview: () => void;
@@ -62,6 +65,7 @@ interface SessionGeneration {
 	readonly publicationIndependentToken: string;
 	readonly generationRevision: number;
 	readonly pdfSha256: string;
+	readonly selectedStyleSource?: SelectedStyleSource | null;
 }
 
 interface CommittedStagedPdf {
@@ -131,6 +135,7 @@ export class PreviewCommandService {
 		const publicationIdentity = this.dependencies.expectedPublicationIdentity();
 		this.dependencies.setCodeState('previewUpdating', 'busy');
 		const state = this.dependencies.documentState.read();
+		const selectedStyleSource = { language: state.styleType, content: state.css } satisfies SelectedStyleSource;
 		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
 		const serverFinal = this.dependencies.currentRepeatMode() === 'data' && isServerProjection(runtime);
 		const job = serverFinal ? null : await this.buildRepeatJob();
@@ -169,30 +174,45 @@ export class PreviewCommandService {
 				const response = await fetch('/api/render?staged=1', {
 					method: 'POST',
 					headers: { 'content-type': 'application/json' },
-					body: JSON.stringify(job),
+					body: JSON.stringify({
+						job,
+						selectedStyleSource,
+					}),
 					signal: controller.signal,
 				});
 				if (!response.ok) {
 					const error = await response.json() as { code: string; message: string };
 					if (!this.dependencies.documentState.isCurrent(token)) return;
+					if (error.code === 'COMPILE_FAILED') {
+						const diagnostic = styleSourceDiagnosticFromError(state.css, state.styleType, 'compile', new Error(error.message));
+						this.dependencies.setStyleDiagnostic(diagnostic);
+						this.dependencies.setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+					} else {
+						this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
+					}
 					this.dependencies.setCodeState('previewBlocked', 'error');
-					this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
 					return;
 				}
 				stagedToken = response.headers.get('x-yampdf-staged-token');
 				renderedPdf = await response.arrayBuffer();
 				if (!this.dependencies.documentState.isCurrent(token)) return;
-				if (stagedToken) {
-					const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, {
-						cache: 'no-store',
-						signal: controller.signal,
-					});
-					const stagedBody = await staged.json() as { ok?: boolean; info?: PdfSessionInfo };
-					if (!staged.ok || !stagedBody.ok || !stagedBody.info) throw new Error(t('previewBlocked', this.dependencies.language()));
-					finalInfo = stagedBody.info;
-				}
 			}
-			if (!stagedToken || !finalInfo) throw new Error(t('previewBlocked', this.dependencies.language()));
+			if (!stagedToken) throw new Error(t('previewBlocked', this.dependencies.language()));
+			const staged = await fetch(`/api/session/stage?token=${encodeURIComponent(stagedToken)}`, {
+				cache: 'no-store',
+				signal: controller.signal,
+			});
+			const stagedBody = await staged.json() as {
+				ok?: boolean;
+				info?: PdfSessionInfo;
+				selectedStyleSource?: SelectedStyleSource | null;
+			};
+			if (!staged.ok || !stagedBody.ok || !stagedBody.info
+				|| !this.sameSelectedStyleSource(stagedBody.selectedStyleSource, selectedStyleSource)) {
+				throw new Error(t('previewBlocked', this.dependencies.language()));
+			}
+			finalInfo = stagedBody.info;
+			if (!finalInfo) throw new Error(t('previewBlocked', this.dependencies.language()));
 			if (!this.isNeutralJob(finalJob)) throw new Error(t('previewBlocked', this.dependencies.language()));
 			const isCurrent = () => this.dependencies.documentState.isCurrent(token)
 				&& this.samePublicationIdentity(publicationIdentity, this.dependencies.expectedPublicationIdentity());
@@ -226,6 +246,7 @@ export class PreviewCommandService {
 			this.finalReady = true;
 			const publication = this.dependencies.documentState.publishFinal(token, {
 				neutralJob: committed.job,
+				selectedStyleSource: committed.generation.selectedStyleSource ?? null,
 				generation: {
 					byteLength: committed.generation.byteLength,
 					humanByteLength: formatByteSize(committed.generation.byteLength),
@@ -251,8 +272,15 @@ export class PreviewCommandService {
 		} catch (error) {
 			if (error instanceof DOMException && error.name === 'AbortError') return;
 			if (!this.dependencies.documentState.isCurrent(token)) return;
+			const message = String((error as Error).message ?? error);
+			if (/\[COMPILE_FAILED\]/u.test(message)) {
+				const diagnostic = styleSourceDiagnosticFromError(state.css, state.styleType, 'compile', error);
+				this.dependencies.setStyleDiagnostic(diagnostic);
+				this.dependencies.setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+			} else {
+				this.dependencies.setStatus('errorPrefix', 'error', `: ${this.dependencies.friendlyError(error)}`);
+			}
 			this.dependencies.setCodeState('previewBlocked', 'error');
-			this.dependencies.setStatus('errorPrefix', 'error', `: ${this.dependencies.friendlyError(error)}`);
 			void this.dependencies.health();
 		} finally {
 			if (this.finalController === controller) {
@@ -331,6 +359,7 @@ export class PreviewCommandService {
 			if (confirmed.revision !== session.revision
 				|| confirmed.generation?.publicationId !== generation.publicationId
 				|| confirmed.generation?.pdfSha256 !== generation.pdfSha256
+				|| JSON.stringify(confirmed.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
 				|| !isCurrent()) return false;
 			if (merged) {
 				const viewer = await this.prepareFinalViewer({ pdf, info: session.info, publicationId: generation.publicationId }, isCurrent);
@@ -362,6 +391,7 @@ export class PreviewCommandService {
 				const restoreToken = this.dependencies.documentState.capture();
 				this.dependencies.documentState.publishFinal(restoreToken, {
 					neutralJob: session.job,
+					selectedStyleSource: session.generation.selectedStyleSource ?? null,
 					generation: {
 						byteLength: session.generation.byteLength,
 						humanByteLength: formatByteSize(session.generation.byteLength),
@@ -426,6 +456,7 @@ export class PreviewCommandService {
 				size: state.size,
 				imageOptimization: state.imageOptimization,
 			},
+			selectedStyleSource: final ? { language: state.styleType, content: state.css } : null,
 			repeatOrder: state.repeatOrder,
 			final,
 			stageFinal: final,
@@ -633,6 +664,7 @@ export class PreviewCommandService {
 			|| session.generation?.applicationIntentId !== publicationIdentity.applicationIntentId
 			|| session.generation?.publicationIndependentToken !== publicationIdentity.publicationIndependentToken
 			|| session.generation?.generationRevision !== committed.revision
+			|| JSON.stringify(session.generation?.selectedStyleSource ?? null) !== JSON.stringify(generation.selectedStyleSource ?? null)
 			|| session.info?.pages !== committed.info.pages
 			|| !this.samePdfBytes(committedPdf, pdf)) return null;
 		return committedPdf;
@@ -669,6 +701,12 @@ export class PreviewCommandService {
 			&& left.publicationIndependentToken === right.publicationIndependentToken;
 	}
 
+	private sameSelectedStyleSource(left: unknown, right: SelectedStyleSource): boolean {
+		if (!left || typeof left !== 'object' || Array.isArray(left)) return false;
+		const candidate = left as Partial<SelectedStyleSource>;
+		return candidate.language === right.language && candidate.content === right.content;
+	}
+
 	private isNeutralJob(value: unknown): value is Record<string, unknown> {
 		if (!value || typeof value !== 'object' || Array.isArray(value)) return false;
 		return ['render', 'renderBatch', 'repeat'].includes(String((value as { operation?: unknown }).operation));
@@ -678,6 +716,7 @@ export class PreviewCommandService {
 		try {
 			if (type === 'css' || type === 'scss' || type === 'sass' || type === 'less') {
 				const resolved = await compilePreviewStyle(type, content);
+				this.setSelectedStyleDiagnostic(type, content, null);
 				return resolved.content === undefined
 					? resolved
 					: {
@@ -687,13 +726,18 @@ export class PreviewCommandService {
 			}
 			return { type, content };
 		} catch (error) {
-			if (notify) this.dependencies.setStatus(
-				'styleCompileError',
-				'error',
-				`: ${String((error as Error).message ?? error).slice(0, 180)}`,
-			);
+			const diagnostic = styleSourceDiagnosticFromError(content, type as StyleSourceDiagnostic['language'], 'compile', error);
+			this.setSelectedStyleDiagnostic(type, content, diagnostic);
+			if (notify) {
+				this.dependencies.setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+			}
 			return null;
 		}
+	}
+
+	private setSelectedStyleDiagnostic(type: string, content: string, diagnostic: StyleSourceDiagnostic | null): void {
+		const state = this.dependencies.documentState.read();
+		if (state.styleType === type && state.css === content) this.dependencies.setStyleDiagnostic(diagnostic);
 	}
 
 	private async resolveDocumentStyles(document: RepeatDocument, notify: boolean): Promise<RepeatDocument | null> {
