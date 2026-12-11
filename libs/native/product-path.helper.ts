@@ -17,6 +17,7 @@ export interface ProductPaths {
 		php: string;
 		go?: string;
 		dotnet?: string;
+		java?: string;
 	};
 }
 
@@ -48,6 +49,7 @@ export function productPaths(repoRoot: string): ProductPaths {
 			php: pathFor('php'),
 			go: components.go ? pathFor('go') : undefined,
 			dotnet: components.dotnet ? pathFor('dotnet') : undefined,
+			java: components.java ? pathFor('java') : undefined,
 		},
 	};
 }
