@@ -102,15 +102,14 @@ A versioned capability catalog built from the core contract plus binding package
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
-- **DependsOn**: [S4, S5]
-- **Files**: `apps/preview/src/client/sdk-source.registry.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `new:apps/preview/tests/capability-summary.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **DependsOn**: [S4, S5, S3]
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/image-optimization.model.ts`, `apps/preview/src/client/image-optimization.ui.ts`, `new:apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/src/client/styles/components/_templates.scss`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-options.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`, `new:libs/capabilities/sdk-operation-examples.service.spec.ts`, `new:libs/capabilities/sdk-operation-examples.service.ts`
 - **Gate**: e2e
-- **Decisions**: Summary code generation consumes the same compiled capability catalog and language descriptor as the workspace. Library options, including image optimization, are generated from typed option metadata. The Preview is a consumer of the catalog, never its owner.
+- **Decisions**: Reuse the shared render source generator for exact inline and split-file exports. Use compiled capability descriptors and result kinds for local non-render SDK examples. Source code is copied exactly, with local sample paths, and its selection leaves the publication unchanged. Schema defaults and limits drive image options, and hidden options retain the selected values.
 - acceptance:
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file."
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch."
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+  - "`bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels."
+  - "`bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy."
+  - "`bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass."
 
 ## acceptance
 
@@ -133,10 +132,9 @@ A versioned capability catalog built from the core contract plus binding package
 - `bun test apps/preview/tests/template-operation.spec.ts --bail` proves that the workspace derives from the catalog, all 18 render archive records stay portable, and legacy Repeat presets and custom selection retain their exact state.
 - `bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication.
 - `bun run typecheck` and `bun run validate` pass.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- `bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels.
+- `bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy.
+- `bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass.
 
 ## Ledger
 
