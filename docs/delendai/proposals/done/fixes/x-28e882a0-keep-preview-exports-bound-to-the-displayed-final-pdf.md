@@ -2,7 +2,7 @@
 id: x-28e882a0
 title: "Keep Preview exports bound to the displayed final PDF"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ A live Chromium check with a held commit response proves the server can advance 
 - global_gate: none
 
 ### S1 — Share one acknowledged final PDF across Preview viewer and export links
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Keep the displayed final PDF and its export URLs managed by the viewer, with replacement and page lifecycle cleanup. Confirm bootstrap publication identity before accepting PDF bytes. Keep Open and Download disabled until an acknowledged final is present.
