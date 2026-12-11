@@ -60,6 +60,33 @@ pub(crate) fn signature_verification_limits() -> &'static SignatureVerificationL
     })
 }
 
+#[cfg(feature = "pdf-signatures")]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SignatureSigningLimits {
+    pub pdf_bytes: usize,
+    pub path_bytes: usize,
+    pub config_bytes: usize,
+    pub pkcs12_bytes: usize,
+    pub passphrase_bytes: usize,
+    pub signer_alias_bytes: usize,
+    pub max_signer_aliases: usize,
+    pub trust_anchors: usize,
+    pub trust_anchor_pem_bytes: usize,
+    pub aggregate_trust_anchor_pem_bytes: usize,
+    pub minimum_reserved_cms_bytes: usize,
+    pub maximum_reserved_cms_bytes: usize,
+}
+
+#[cfg(feature = "pdf-signatures")]
+pub(crate) fn signature_signing_limits() -> &'static SignatureSigningLimits {
+    static LIMITS: OnceLock<SignatureSigningLimits> = OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_value(embedded_job_schema()["x-yampdf-signing-limits"].clone())
+            .expect("embedded job schema specifies signature signing limits")
+    })
+}
+
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
 
 pub const CONTRACT_VERSION: u64 = 0;

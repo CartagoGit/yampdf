@@ -102,6 +102,19 @@
       "examples": [{ "id": "verify-signatures", "title": "Verify a signed local PDF" }]
     },
     {
+      "id": "signPdf",
+      "source": "job",
+      "group": "sign",
+      "title": "Sign a PDF revision",
+      "description": "Append an authorized certification or distinct predeclared approval using a signer alias installed by the trusted worker bootstrap.",
+      "resultKind": "pdf",
+      "bindingExport": "signPdf",
+      "requiredFields": ["contractVersion", "operation", "signatureKind", "signerAlias", "inputs|bytesBase64"],
+      "optionalFields": ["certifierAlias", "outputPath", "overwrite"],
+      "requiredFeature": "pdf-signatures",
+      "examples": [{ "id": "sign-certified-pdf", "title": "Append an authorized certification" }]
+    },
+    {
       "id": "compose",
       "source": "job",
       "group": "pdf",
