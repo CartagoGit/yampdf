@@ -36,11 +36,13 @@ switch (cmd) {
 		};
 		const javaPom = readFileSync(join(ROOT, 'product/yampdf/bindings/java/pom.xml'), 'utf8');
 		const jacksonVersion = /<jackson-core\.version>(\d+\.\d+\.\d+)<\/jackson-core\.version>/.exec(javaPom)?.[1];
-		if (!jacksonVersion) throw new Error('Java POM must pin a Jackson Core version');
+		const jacksonSha256 = /<jackson-core\.sha256>([a-f0-9]{64})<\/jackson-core\.sha256>/.exec(javaPom)?.[1];
+		if (!jacksonVersion || !jacksonSha256) throw new Error('Java POM must pin the Jackson Core version and SHA-256');
 		process.exit(run(['build', '-t', IMAGE,
 			'--build-arg', `SASS_VERSION=${pin.version}`,
 			'--build-arg', `SASS_ARCHIVE_SHA256=${pin.archiveSha256}`,
 			'--build-arg', `JACKSON_CORE_VERSION=${jacksonVersion}`,
+			'--build-arg', `JACKSON_CORE_SHA256=${jacksonSha256}`,
 			join(ROOT, 'docker/toolbox'),
 		]));
 	}

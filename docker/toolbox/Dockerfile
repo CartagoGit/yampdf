@@ -101,7 +101,7 @@ ENV JAVA_HOME=/opt/java
 # Jackson Core supplies bounded streaming JSON without databind or transitive
 # runtime dependencies. The source SDK and offline smoke use this exact JAR.
 ARG JACKSON_CORE_VERSION
-ARG JACKSON_CORE_SHA256=dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6
+ARG JACKSON_CORE_SHA256
 RUN mkdir -p /opt/yampdf/java \
     && curl -fsSL --retry 4 --connect-timeout 15 --max-time 60 \
       "https://repo.maven.apache.org/maven2/tools/jackson/core/jackson-core/${JACKSON_CORE_VERSION}/jackson-core-${JACKSON_CORE_VERSION}.jar" \
