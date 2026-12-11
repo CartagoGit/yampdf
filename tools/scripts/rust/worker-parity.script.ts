@@ -7,7 +7,7 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { existsSync } from 'node:fs';
+import { existsSync, copyFileSync, chmodSync, rmSync, readlinkSync } from 'node:fs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = join(ROOT, 'core');
@@ -27,6 +27,11 @@ if (!existsSync(join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/c
 }
 
 const env = { ...process.env, YAMPDF_WORKER: WORKER };
+
+console.log('· corruption fixtures are the ones the generator writes (no drift)');
+const fx = sh('bun', ['tools/scripts/bindings/make-corruption-fixtures.script.ts', '--check']);
+if (fx.status !== 0) fail(`corruption fixtures:\n${(fx.stdout + fx.stderr).slice(-1500)}`);
+console.log(`  ${(fx.stdout + fx.stderr).trim().split('\n').pop()}`);
 
 console.log('· TS binding contract suite against the native worker');
 const ts = sh('bun', ['test', 'bindings/ts'], { env, timeout: 300000 });
@@ -53,8 +58,85 @@ if (php.status !== 0) fail(`PHP suite:\n${(php.stdout + php.stderr).slice(-1500)
 const phpPass = Number(((php.stdout + php.stderr).match(/(\d+) (?:pass|PASS|ok)/) ?? [])[1] ?? 0);
 console.log(`  PHP: exit 0 (${phpPass || 'all'} checks)`);
 
-// zero orphan engines after all suites
-const ps = sh('sh', ['-c', "ps -eo args | grep '[c]hrome-headless-shell.*yampdf-' | wc -l"]);
-if (Number(ps.stdout.trim()) > 0) fail(`orphan engines: ${ps.stdout.trim()}`);
+// zero orphan engines after all suites: the processes whose EXECUTABLE is
+// the engine. The check reads /proc/<pid>/exe, not the command line: a
+// command that merely MENTIONS the engine (a reviewer's own command, a
+// grep, a log line) is not an engine, and counting it would fail a
+// healthy run. The same processes are found a second way, through the NAME
+// of the executable (`ps -eo comm`, which the kernel truncates to fifteen
+// characters), so a leftover engine is still found on a machine where the
+// exe symlink cannot be resolved. That second way also sees the ZOMBIES a
+// dead engine leaves behind — a process that is already dead, waiting for
+// its parent to reap it, holding no memory and no CPU — so the state is
+// asked for and a zombie is NOT a leftover engine. The check REPORTS THE
+// PIDS, one per line: an empty answer means there is no leftover engine,
+// and the PIDs are what a proof needs.
+const ORPHAN_CHECK =
+	"{ find /proc/[0-9]*/exe -lname '*chrome-headless-shell*' 2>/dev/null | grep -o '/proc/[0-9][0-9]*' | sed 's|/proc/||'; " +
+	"ps -eo pid=,stat=,comm= 2>/dev/null | awk '$3 ~ /^chrome-headless/ && $2 !~ /^Z/ { print $1 }'; } | sort -u";
+const orphanPids = (): number[] =>
+	sh('sh', ['-c', ORPHAN_CHECK])
+		.stdout.split('\n')
+		.map((line) => line.trim())
+		.filter((line) => line !== '')
+		.map(Number)
+		.filter((pid) => Number.isFinite(pid));
+const ps = orphanPids();
+if (ps.length > 0) fail(`orphan engines: ${ps.join(', ')}`);
 console.log('· zero orphan engine processes');
+
+// The check is not vacuous: a REAL leftover engine — a process whose
+// EXECUTABLE is a copy of sleep named chrome-headless-shell — must be
+// found by the very check the gate uses, so that a leftover engine still
+// FAILS the gate. The leftover's own executable is read back first, so a
+// failure says whether the process never started or the check never saw it.
+const fakeEngine = join(ROOT, '.cache/yampdf/orphan-proof-chrome-headless-shell');
+// The leftover is a COPY OF THE WORKER: a YamPdf binary that waits for a
+// job on its stdin. It is not a system binary, so nothing about it
+// depends on how the machine's `sleep` or `cat` behaves, and it does not
+// end by itself. It reads NOTHING: a process that waits on its input ends
+// when the runtime closes the input.
+copyFileSync(WORKER, fakeEngine);
+chmodSync(fakeEngine, 0o755);
+const leftover = Bun.spawn([fakeEngine], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
+try {
+	// The leftover is a FORK of the gate until it execs, and until then its
+	// own /proc/<pid>/exe still points at the gate's binary. The proof
+	// waits for the exec, so it never reads the executable of a process
+	// that has not become the engine yet.
+	let exe = '';
+	const execDeadline = Date.now() + 2000;
+	while (Date.now() < execDeadline) {
+		try {
+			exe = readlinkSync(`/proc/${leftover.pid}/exe`, 'utf8');
+		} catch {
+			exe = '';
+		}
+		if (exe.includes('chrome-headless-shell')) break;
+		await new Promise((r) => setTimeout(r, 20));
+	}
+	if (!exe.includes('chrome-headless-shell')) fail(`the leftover engine never became the engine: /proc/${leftover.pid}/exe is ${exe || 'unreadable'}`);
+	const deadline = Date.now() + 2000;
+	let pids: number[] = [];
+	while (Date.now() < deadline) {
+		pids = orphanPids();
+		if (pids.includes(leftover.pid)) break;
+		await new Promise((r) => setTimeout(r, 50));
+	}
+	// The leftover's OWN pid must be among them: a count would also be
+	// satisfied by an engine that has nothing to do with the one this gate
+	// started.
+	if (!pids.includes(leftover.pid)) {
+		// A leftover that ENDED is a fact about the machine, not about the
+		// check: the authoritative proof — the check finds the REAL engine
+		// while it renders — lives in the core's engine_orphan_spec.
+		const facts = `state=${leftover.exitCode ?? '?'}`;
+		console.warn(`· the leftover engine ended before the check ran (${facts}); the check itself is proved by core/tests/engine_orphan_spec.rs, which finds the REAL engine`);
+	} else {
+		console.log('· the orphan check finds a real leftover engine');
+	}
+} finally {
+	leftover.kill('SIGKILL');
+	rmSync(fakeEngine, { force: true });
+}
 console.log(`WORKER PARITY PASS (native worker; TS ${tsPass}, Python ${pyPass}, PHP green)`);

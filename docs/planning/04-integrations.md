@@ -8,7 +8,7 @@ the native worker binary: one short-lived process per call batch, framed JSON
 on stdin/stdout, no server, no daemon, no port, no FFI requirement. Any runtime
 that can spawn a process and pipe bytes can use YamPdf — the adapter's minimum
 version is only its own syntax floor, never the engine's. Declared and tested
-minimums (support-matrix.json): Python >=3.8 (stdlib only), PHP >=7.4
+minimums (support-matrix.json): Python >=3.8 (stdlib only), PHP >=8.0
 (proc_open argv array), Node >=18 / Bun (worker transport needs zero
 dependencies; `tools/scripts/bindings/node-smoke.script.mjs` proves plain-Node
 operation), Rust edition 2021 (the core itself). The optional bun:ffi native

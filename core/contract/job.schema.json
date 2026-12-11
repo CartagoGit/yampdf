@@ -36,11 +36,37 @@
 		},
 		"margin": { "type": "string", "pattern": "^[0-9]+(\\.[0-9]+)?(mm|cm|in|pt)$" },
 		"js": { "type": "boolean", "default": false, "description": "Explicit opt-in; trusted content only (ADR-011)." },
+		"network": { "type": "boolean", "default": false, "description": "Explicit opt-in: may the document reach the NETWORK? False by default (docs/planning/05-runtime-security.md: document JS and network disabled unless authorized); a document that names an external URL must not make the machine contact it." },
 		"waitForNetwork": { "type": "boolean", "default": false },
+		"imageOptimization": {
+			"description": "Optional image optimization policy. Omission normalizes to lossless; qualityPercent only applies to lossy.",
+			"default": { "mode": "lossless" },
+			"oneOf": [
+				{
+					"type": "object",
+					"required": ["mode"],
+					"properties": { "mode": { "enum": ["none", "lossless"] } },
+					"not": { "required": ["qualityPercent"] }
+				},
+				{
+					"type": "object",
+					"required": ["mode", "qualityPercent"],
+					"properties": {
+						"mode": { "const": "lossy" },
+						"qualityPercent": { "type": "integer", "minimum": 1, "maximum": 100 }
+					}
+				}
+			]
+		},
 		"documents": {
 			"type": "array",
 			"description": "renderBatch: ordered independent jobs (each a render-shaped object).",
 			"items": { "type": "object" }
+		},
+		"repeatOrder": {
+			"enum": ["sequential", "interleaved"],
+			"default": "sequential",
+			"description": "renderBatch: concatenate complete documents or interleave corresponding pages while preserving item order."
 		},
 		"repeat": {
 			"type": "object",

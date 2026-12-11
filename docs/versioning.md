@@ -16,7 +16,7 @@ its own SemVer line, its own changelog and its own publication cycle.
 | `ts` (TypeScript/JavaScript) | `bindings/ts/` | npm | `ts/v` | `core` |
 | `python` | `bindings/python/` | PyPI | `python/v` | `core` |
 | `php` | `bindings/php/` | Packagist | `php/v` | `core` |
-| `preview` (developer tool) | `tools/scripts/preview/` | — (never published) | — | `core` |
+| `preview` (developer app) | `apps/preview/` | — (never published) | — | `core` |
 
 The registry is the single source of truth: [`releases/components.json`](../releases/components.json).
 The rules live in [`releases/policy.json`](../releases/policy.json). What is
@@ -89,6 +89,68 @@ bun tools/scripts/release/engine/changelog.script.ts    # render the changelog e
 
 Everything the engine does is reproducible: the same revisions always yield
 the same plan.
+
+## 4.1 What each component needs, and what you are running
+
+`releases/compatibility.json` is GENERATED (never hand-edited) and states, for
+every component: its version, the core version it was certified against, the
+core range it requires and the contract / worker-protocol / ABI versions it
+understands. The gate fails when it drifts from the repository.
+
+Every binding also declares the core range it requires in its own manifest —
+the file the user installs carries the requirement with it:
+
+| Ecosystem | Where the requirement lives |
+|---|---|
+| npm | `package.json` → `"yampdfCore"` |
+| PyPI | `pyproject.toml` → `[tool.yampdf] core` |
+| Packagist | `composer.json` → `extra["yampdf-core"]` |
+
+And every binding can report what it is running, offline and without side
+effects:
+
+```ts
+import { version } from 'yampdf';
+version();
+// { binding: 'ts', bindingVersion: '0.2.1', coreVersion: '0.1.1',
+//   coreVersionRange: '>=0.1.0 <0.2.0', contractVersion: 0,
+//   workerProtocolVersion: 0, abiVersion: 0, platform: 'linux-x64' }
+```
+
+```python
+import yampdf
+yampdf.version()   # the same facts, as a dict
+```
+
+```php
+use function YamPdf\version;
+version();          // the same facts, as an array
+```
+
+The values come from generated constant files the Release Engine writes, so
+they can never disagree with the ledger.
+
+## 4.2 Each component's own changelog and tag
+
+Every publishable component keeps its own changelog, written by the engine
+from the plan's own classification — the public symbols added, changed,
+deprecated or removed, and the core version a binding now adopts:
+
+| Component | Changelog | Tag |
+|---|---|---|
+| core | `core/CHANGELOG.md` | `core/v0.1.1` |
+| ts | `bindings/ts/CHANGELOG.md` | `ts/v0.2.1` |
+| python | `bindings/python/CHANGELOG.md` | `python/v0.2.1` |
+| php | `bindings/php/CHANGELOG.md` | `php/v0.1.1` |
+
+The gate fails when a component's changelog is missing or does not document
+the version the ledger records.
+
+The per-component tags point at the same main merge commit as the project
+tag and are created in dependency order. The tag script refuses to tag a
+revision that is not on `main` (PROJECT-POLICY §2.4) and never tags a
+version the ledger does not record — a tag always means exactly what the
+ledger says.
 
 ## 5. What the owner does
 

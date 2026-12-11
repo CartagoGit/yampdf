@@ -16,28 +16,73 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   negative tests), paths (repo + packaged layout).
 - **Shared fixtures gate**: `bun tools/scripts/rust/fixtures.script.ts` —
   every case rendered by the native core, qpdf-judged, zero orphans.
+- **Preview final browser gate**: `apps/preview/tests/browser.spec.ts` runs
+  the real Preact/PDF.js surface at 1440x900 and 390x844. It samples rendered
+  canvas pixels through tab changes, template application, normal reload and
+  hot reload; proves fit/zoom geometry, measurements, byte-identical Open and
+  Download responses, and no layout shift in the header, render control or
+  viewer. A separate server-down scenario proves that the optional loopback
+  host can stop and restart on the same origin without a hard page reload,
+  while the active draft and final export state remain honest. Every scenario
+  terminates its own browser and asserts that no S11 engine process remains.
+- **Preview integrated publication and performance gate**:
+  `bun test apps/preview/tests/performance.spec.ts --bail` reports five named
+  regressions independently, then publishes all 18 canonical templates at
+  1440x900, 1280x640 and 390x844. Each publication must correlate the expected
+  template, application intent, committed PDF bytes, generation metadata,
+  viewer state and nonblank canvas pixels without horizontal overflow or
+  viewer/measurement overlap. Collapse recovery requires literal zero width,
+  page, viewer-scroll and document-scroll drift while the publication and PDF
+  digest stay identical. The same file retains the 2000-page byte, canvas,
+  raster-budget, stale-render and reload assertions.
 - **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
   engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
   + independent qpdf oracle; never another yampdf path as judge.
 - **Hardening negatives**: damaged/truncated PDFs, permission errors, engine
   failure cleanup (zero orphan processes asserted), two simultaneous jobs,
   blocked network resources (bounded RENDER_TIMEOUT, not infinite hang).
+- **Render geometry measured on the real PDF**: the margin the contract
+  declares is measured on the produced document (the content's shift in the
+  page's content stream), not on the options that reached Rust. The
+  contract's margin is the LAST WORD: it wins over a document's own page
+  margin, it applies when the page size comes from the document's CSS, and
+  it applies to every page. A job that declares no margin keeps the
+  document's own margin unchanged. The same rule applies to the
+  imposition: the rotation and the `/UserUnit` are ONE affine transform,
+  proven by transforming the page's four corners and checking that they
+  span exactly the cell the caller reserved.
 - **Bindings**: TS (bun), Python (stdlib, host python3), PHP (toolbox php +
   docker socket shim) — same fixtures, host callbacks stay host-side, stable
   error codes, inert import.
+- **Preview projection policy (S1)**:
+  `bun test apps/preview/tests/projection-boundary.spec.ts --bail` proves the
+  pure policy removes synthetic inherited secrets, retains only the declared
+  YamPdf/locale/runtime keys, denies same-user host fallback for every server
+  runtime, and rejects omitted or over-limit code/input/output/wall/memory/
+  process/CPU/network values. This is a policy test, not evidence that container
+  enforcement has been added to the projection service.
 - **Packaging**: slim TAR built + install smoke OUTSIDE the repo (checksums,
   honest ENGINE_UNAVAILABLE, real render with explicit engine).
 - **Benchmark**: 1/100/1000 labels on the described reference machine; both
   roadmap throughput hypotheses met (2.55 s/100, 29.93 s/1000); RSS recorded;
   zero orphans; direct-CLI cold baseline compared.
 - **Tiered CI (S12)**: four levels per `docs/planning/06-quality-ci.md`.
-  PR (`pr.yml`): changed-surface selection — docs-only PRs run just the
-  documents gate + typecheck + workflow audit; core/tools changes add the
+  PR (`pr.yml`): the documents gate, typecheck and workflow audit always
+  run. Each functional suite examines accumulated changes since its own
+  last fully certified ancestor SHA. Core/tools changes add the
   Rust suite + fixtures + pdf-parity (qpdf oracle from the toolbox image);
   core/bindings changes add every Tier-1
   consumer (TS bun suite, Python stdlib suite, plain-Node zero-dep smoke,
-  worker-parity with PHP in the toolbox) + the preview suite; one aggregator
-  ALWAYS runs for branch protection; obsolete runs cancelled. Nightly
+  worker-parity with PHP in the toolbox) + the preview suite. The preview
+  suite builds the toolbox before its projection tests. A docs-only follow-up
+  inherits coverage only when the surface has stayed unchanged since the
+  retained ancestor. Failed or cancelled runs never advance that base. A
+  missing or expired record selects the functional suite. The always-on
+  aggregator records exact-candidate and inherited evidence in an immutable
+  artifact after the required jobs succeed. Delendai proposal reviews and
+  release validation track their own evidence. The workflow audit runs a
+  cancelled-functional-then-docs fixture to verify that untested changes
+  still require the relevant suites. Nightly
   (`nightly.yml`, cron): declared Tier-1 runtime matrix (bun/node/python/php
   on linux-x64 only), full parity battery, slim-TAR package + clean-install
   smoke, comparable bench record retained as artifacts. Release
@@ -63,6 +108,13 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   `bun tools/scripts/bindings/test-bindings.script.ts`.
 - **Security scanning** (scheduled dependency/container advisories beyond
   Dependabot version updates).
+- **Preview projection container enforcement**: S1 proves only the pure,
+  fail-closed policy. The projection runtime does not yet consume it, so this
+  repository does not yet claim isolated server execution, bounded streams,
+  read-only mounts, network denial, per-run cleanup or same-user fallback
+  removal. S2 owns those controls and their process-level tests; the documented
+  container boundary is not an OS sandbox or a claim against kernel, daemon or
+  container escapes.
 - **Phase-2 engine updater** (auto/latest-compatible, signed metadata/TUF):
   phase 1 is a verified fixed pin; see docs/engine-management.md.
 - **Registry publication** (npm/PyPI/Packagist): owner-permission gated.

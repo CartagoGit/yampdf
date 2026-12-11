@@ -9,31 +9,39 @@ import { fileURLToPath } from 'node:url';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
 
+/**
+ * The repository the engine reads. It is a PARAMETER with the project root
+ * as its default, so every existing caller keeps analysing THIS project
+ * unchanged — while a test can point the engine at a synthetic repository
+ * it builds itself and prove the same decision there.
+ */
+export type Root = string;
+
 /** Run a git command in the repository root; throws on failure. */
-export function git(args: string[]): string {
-	const r = spawnSync('git', args, { cwd: ROOT, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
+export function git(args: string[], root: Root = ROOT): string {
+	const r = spawnSync('git', args, { cwd: root, encoding: 'utf8', maxBuffer: 256 * 1024 * 1024 });
 	if (r.status !== 0) throw new Error(`git ${args.join(' ')}: ${(r.stderr ?? '').slice(0, 400)}`);
 	return r.stdout ?? '';
 }
 
 /** List files under a path at a revision (repo-relative, sorted). */
-export function listFiles(revision: string, path: string): string[] {
-	const out = git(['ls-tree', '-r', '--name-only', revision, '--', path]);
+export function listFiles(revision: string, path: string, root: Root = ROOT): string[] {
+	const out = git(['ls-tree', '-r', '--name-only', revision, '--', path], root);
 	return out.split('\n').map((l) => l.trim()).filter(Boolean).sort();
 }
 
 /** Read one file at a revision (returns null when absent). */
-export function readFile(revision: string, path: string): string | null {
+export function readFile(revision: string, path: string, root: Root = ROOT): string | null {
 	try {
-		return git(['show', `${revision}:${path}`]);
+		return git(['show', `${revision}:${path}`], root);
 	} catch {
 		return null;
 	}
 }
 
 /** Resolve a revision to a full SHA (once). */
-export function resolveRevision(rev: string): string {
-	return git(['rev-parse', rev]).trim();
+export function resolveRevision(rev: string, root: Root = ROOT): string {
+	return git(['rev-parse', rev], root).trim();
 }
 
 /**
@@ -42,18 +50,18 @@ export function resolveRevision(rev: string): string {
  * the parent of the target commit: a diff against HEAD~1 would only see
  * the last commit and would miss every change since the release.
  */
-export function lastReleaseTag(): string {
+export function lastReleaseTag(root: Root = ROOT): string {
 	try {
-		return git(['describe', '--tags', '--abbrev=0']).trim();
+		return git(['describe', '--tags', '--abbrev=0'], root).trim();
 	} catch {
 		return '';
 	}
 }
 
 /** The commit a tag points at (empty when the tag does not exist). */
-export function tagRevision(tag: string): string {
+export function tagRevision(tag: string, root: Root = ROOT): string {
 	try {
-		return git(['rev-list', '-n', '1', tag]).trim();
+		return git(['rev-list', '-n', '1', tag], root).trim();
 	} catch {
 		return '';
 	}
@@ -64,11 +72,43 @@ export function tagRevision(tag: string): string {
  * not reachable from the target (e.g. a release cut on another branch) is
  * not a valid baseline for the comparison.
  */
-export function lastMergedTag(revision: string): string {
+export function lastMergedTag(revision: string, root: Root = ROOT): string {
 	try {
-		const out = git(['tag', '--merged', revision, '--sort=-creatordate']);
+		const out = git(['tag', '--merged', revision, '--sort=-creatordate'], root);
 		return out.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
 	} catch {
 		return '';
 	}
+}
+
+/**
+ * The newest tag of a COMPONENT that is reachable from the given revision:
+ * `core/v0.1.1`, `ts/v0.2.1`, … Each component ships its own release tag,
+ * so each component's baseline is its own — a component that did not change
+ * since its tag is never re-versioned because ANOTHER component moved.
+ */
+export function newestComponentTag(component: string, revision: string, root: Root = ROOT): string {
+	try {
+		const out = git(['tag', '--merged', revision, '--list', `${component}/v*`, '--sort=-creatordate'], root);
+		return out.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
+	} catch {
+		return '';
+	}
+}
+
+/** The version a component tag carries (`core/v0.1.1` → `0.1.1`). */
+export function versionFromTag(tag: string): string {
+	const m = /\/v(\d+\.\d+\.\d+)$/.exec(tag);
+	return m ? m[1]! : '';
+}
+
+/**
+ * The revision a component's release tag points at, or '' when the component
+ * has never been released.
+ */
+export function componentBaseline(component: string, revision: string, root: Root = ROOT): { tag: string; revision: string; version: string } {
+	const tag = newestComponentTag(component, revision, root);
+	if (!tag) return { tag: '', revision: '', version: '' };
+	const rev = tagRevision(tag, root);
+	return { tag, revision: rev, version: versionFromTag(tag) };
 }

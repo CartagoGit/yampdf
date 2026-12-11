@@ -19,13 +19,13 @@ Operational source of truth for **every** agent. It complements (does not replac
 
 ## 2. Releases (ALWAYS, no exceptions)
 
-1. When `develop` is ready for a release, open a **PR `develop` → `main`**.
-2. The PR must pass **all validations** (local gate + CI once it exists) before merging.
-3. The merge into `main` happens through that PR; **`main` never receives direct commits**.
-4. The **version tag is created only on `main`**, on the PR merge commit.
-5. After tagging, **`develop` is rehydrated from `main`** (merge `main` into `develop` through the delendai flow, or fast-forward when possible) so both branches share history.
-6. No publishing of packages, registries or binaries without the owner's explicit authorization (inherited from AGENTS.md).
-7. The owner has authorized git releases: cut the first **minor** (0.1.0) when S0 evidence lands, then **patches** on `main` as convenient — always through the PR → tag → rehydrate mechanism above.
+1. The Release Engine computes project and component versions and changelogs. Never type versions into manifests by hand. Prepare and validate the candidate on `develop`, then require the local gate and a successful hosted `pr.yml` run for the exact `origin/develop` SHA. The run must contain a successful `ci` certification artifact whose `candidateSha` is that exact SHA and whose surfaces are all covered.
+2. Open the promotion with `delendai release promote main` when that route is configured. If no promotion route is configured, the release helper may use `gh pr create` only after the same clean-tree, exact-SHA, local-gate, and hosted-certification checks. Either route must produce one PR with `develop` as its head, `main` as its base, and the certified candidate SHA as its exact head. Before merging, require successful `gate` and `ci` checks on that PR and no failed, pending or cancelled checks; conditional suites may be skipped only when the CI certification still covers every surface.
+3. Merge into `main` through the validated PR; **`main` never receives direct commits**. The merge commit must be the exact merge commit reported by that PR, and `origin/main` must point to it before any tag is created.
+4. Create project and component Git tags only at that exact validated main merge commit. Existing tags are idempotent only when they already point to that same commit; a conflicting tag is a hard failure. A failed stage stops later release actions.
+5. Rehydrate `develop` with `delendai release follow` when that route is configured, or with a certified Delendai work unit that includes `main`; a permitted fast-forward is also safe. Never merge or push `main` into `develop` directly. Record the tagged commit and component versions with the Release Engine in an owned Delendai worktree, then publish that work only through its normal certified route.
+6. Git release tags and changelogs are authorized. Package, registry and binary publication remain prohibited without the owner's explicit authorization. Release tooling must not invoke a registry publish command.
+7. The owner authorizes periodic Git patch releases at stable checkpoints, minor releases for lifecycle transitions or substantial improvements, and one shared **1.0.0** at the certified production transition. Lifecycle claims require recorded acceptance evidence; do not skip lifecycle stages or infer production readiness from a version plan alone.
 
 ## 2.1 License (decided by the owner)
 
@@ -41,10 +41,33 @@ The project license is **BSD 3-Clause** (`LICENSE`, Copyright (c) 2026, Cartago)
 
 ## 3.1 Naming convention (owner rule, ALWAYS — every source file)
 
+The top-level folders declare ownership:
+
+- **Application under `apps/`**: a runnable product surface with its own
+  manifest, tests and app-owned source. `apps/preview/` is one application;
+  a future extension or local host is another application.
+- **Library under `libs/`**: importable shared code used by applications,
+  tools or published libraries. A library has no command of its own, so it
+  must not contain `*.script.ts` entrypoints.
+- **Utility under `tools/`**: a repository command that is run by people or
+  automation, such as a validator, release utility or parity harness.
+- **Published libraries at the root**: `core/` is the Rust product library and
+  `bindings/` contains the published per-language SDK adapters. They remain at
+  the top level because these paths are part of the compatibility and package
+  contracts, not shared repository implementation.
+- **NEW app**: copy the application pattern under `apps/<name>/`; its manifest
+  must be named `@yampdf/<name>` and it must bring its own tests. Adding an app
+  therefore changes no ownership rule and needs no new layout decision.
+
+`assets/` contains canonical shared assets. An application must not be placed
+under `tools/`, and a reusable product library must not be placed under `apps/`.
+The preview application uses Preact TSX and Sass source; its `/app.js` and
+`/style.css` responses are generated in memory by the loopback development
+server and are never committed as source artifacts.
+
 Every source file in the repository is named `{name}.{type}.{ext}`: the middle
 segment declares WHAT the file is (its kind), the extension declares the
-language. Example: `pepe.service.ts`. This binds product sources (core,
-bindings) exactly as it binds tools — not only `tools/`.
+language. Example: `pepe.service.ts`. This binds product sources, apps and tools.
 
 - **Kinds (vocabulary, extend when a new kind appears)**: `service` (logic with
   behavior), `model` (data shape/types), `interface` (pure type contracts),
@@ -70,11 +93,13 @@ bindings) exactly as it binds tools — not only `tools/`.
 - **Tools**: every project tool lives under `tools/`, named `{name}.{type}.{ext}`.
   - **Language direction (owner rule)**: the product core is Rust, and repo
     tooling defaults to Rust as well. **Exception by explicit owner request**:
-    the owner is a JS/TS programmer, so developer-facing tools that the owner
-    runs directly — the preview inspector, validation gates, parity harnesses
-    and thin CLI wrappers — are written in **TypeScript** and run with **Bun**
-    (`bun tools/scripts/{purpose}/{name}.script.ts`). This is a sanctioned
-    exception, not a drift: anything not covered by it follows the Rust
+    the owner is a JS/TS programmer, so developer-facing apps and tools that
+    the owner runs directly are written in **TypeScript** and run with **Bun**.
+    Runnable apps live under `apps/` (for example
+    `apps/preview/src/server/preview.script.ts`); validation gates, parity
+    harnesses and thin CLI wrappers remain under `tools/`, with executable
+    TypeScript entrypoints at `tools/scripts/{purpose}/{name}.script.ts`. This is
+    a sanctioned exception, not a drift: anything not covered by it follows the Rust
     default. New Rust tools use `{name}_{type}.rs` under `tools/` with a
     necessity note when they wrap host runtimes.
   - **Shortcuts**: `package.json` exposes the owner-facing commands
@@ -115,6 +140,9 @@ Everything visual in the project (web docs, the PDF playground/preview of `docs/
 
 ## 6. Validation gates
 
-- Local gate declared in `package.json` → `bun run validate` (today: documents stage; it grows real typecheck/test steps as product code lands).
+- The local gate in `delendai.config.json` runs `bun run validate` and the
+  Rust all-target check. A known merge delta containing only unrelated paths
+  can skip Cargo. Rust source, fixtures, toolchain and gate changes require
+  compilation on the merge candidate. Missing merge context runs Cargo.
 - `delendai work publish` runs the gate on the merge candidate; nothing lands uncertified.
 - Release PRs to `main` must pass the same gate and the repo CI once it exists.

@@ -1,0 +1,15 @@
+{
+	"proposalId": "x-44b50cac",
+	"slice": "all",
+	"phase": "create",
+	"agent": "qwen-4-max",
+	"unit": "wip/create/qwen-4-max/x-44b50cac-all-G2/render-margin",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-04T21:23:54.330Z"
+}

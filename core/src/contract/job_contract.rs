@@ -16,6 +16,19 @@ pub struct StyleSpec {
     pub file: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImageOptimization {
+    None,
+    Lossless,
+    Lossy { quality_percent: u8 },
+}
+
+impl Default for ImageOptimization {
+    fn default() -> Self {
+        Self::Lossless
+    }
+}
+
 #[derive(Debug, Clone)]
 pub struct RenderJob {
     pub html: Option<String>,
@@ -24,8 +37,16 @@ pub struct RenderJob {
     pub styles: Vec<StyleSpec>,
     /// ["100mm","50mm"] | named format | "css"
     pub size: Option<Value>,
+    /// Page margin, as declared ("20mm"). None = no margin (the default).
+    pub margin: Option<String>,
     pub js: bool,
+    /// Whether the document may reach the NETWORK. False by default: the
+    /// threat model (docs/planning/05-runtime-security.md) says "document JS
+    /// and network disabled unless authorized", and a document that names an
+    /// external URL must not make the machine contact it.
+    pub network: bool,
     pub wait_for_network: bool,
+    pub image_optimization: ImageOptimization,
     pub engine_policy: String,
     pub recycle_every: Option<u64>,
 }
@@ -45,7 +66,8 @@ fn fail(operation: &str, msg: impl Into<String>) -> YamPdfError {
 }
 
 fn is_length(v: &Value) -> bool {
-    let Some(s) = v.as_str() else { return false };
+    let Some(raw) = v.as_str() else { return false };
+    let s = raw.trim();
     // ^[0-9]+(\.[0-9]+)?(mm|cm|in|pt)$
     let bytes = s.as_bytes();
     let mut i = 0;
@@ -74,10 +96,11 @@ fn valid_size(v: &Value) -> bool {
 
 /// Parse a contract length string to millimeters.
 pub fn length_to_mm(value: &str) -> Result<f64, YamPdfError> {
-    let unit_start = value
+    let trimmed = value.trim();
+    let unit_start = trimmed
         .find(|c: char| c.is_alphabetic())
         .ok_or_else(|| fail("units", format!("bad length: {value}")))?;
-    let (num, unit) = value.split_at(unit_start);
+    let (num, unit) = trimmed.split_at(unit_start);
     let n: f64 = num.parse().map_err(|_| fail("units", format!("bad length: {value}")))?;
     if num.is_empty() || !num.bytes().all(|b| b.is_ascii_digit() || b == b'.') {
         return Err(fail("units", format!("bad length: {value}")));
@@ -107,14 +130,92 @@ pub fn format_to_mm(size: &Value) -> Option<[f64; 2]> {
 pub fn size_mm(job: &RenderJob) -> Result<Option<[f64; 2]>, YamPdfError> {
     let Some(size) = &job.size else { return Ok(None) };
     if let Some(arr) = size.as_array() {
-        let w = length_to_mm(arr[0].as_str().unwrap())?;
-        let h = length_to_mm(arr[1].as_str().unwrap())?;
-        return Ok(Some([w, h]));
+        // A validated job carries a size of exactly two lengths, but this
+        // function is PUBLIC: a hand-built job must not make it panic.
+        let bad = || fail("size", "size must be [width,height] with units");
+        let w = arr.get(0).and_then(|v| v.as_str()).ok_or_else(bad)?;
+        let h = arr.get(1).and_then(|v| v.as_str()).ok_or_else(bad)?;
+        return Ok(Some([length_to_mm(w)?, length_to_mm(h)?]));
     }
     Ok(format_to_mm(size))
 }
 
+/// Effective page margin in mm for a validated render job (None = no margin).
+///
+/// The margin is converted with the SAME rules as the size, so "20mm" and
+/// the other length forms a caller may write all mean the same thing.
+pub fn margin_mm(job: &RenderJob) -> Result<Option<f64>, YamPdfError> {
+    let Some(margin) = &job.margin else { return Ok(None) };
+    Ok(Some(length_to_mm(margin)?))
+}
+
+/// A field of the WRONG type is REFUSED, never quietly ignored.
+///
+/// A job that asks for the network to be waited for with a string would
+/// otherwise be rendered as if it had not asked, and a base directory that
+/// is a number would be dropped: the document's relative resources would
+/// resolve against the wrong directory. The refusal names the field, so the
+/// caller knows what to fix.
+fn typed_field(
+    job: &Value,
+    field: &str,
+    operation: &str,
+    ok: impl Fn(&Value) -> bool,
+) -> Result<(), YamPdfError> {
+    match job.get(field) {
+        // An absent field keeps the default it had, and a null field is
+        // the same absence: neither is a wrong type.
+        None | Some(Value::Null) => Ok(()),
+        Some(value) => {
+            if ok(value) {
+                Ok(())
+            } else {
+                Err(fail(operation, format!("{field} has the wrong type")))
+            }
+        }
+    }
+}
+
+fn parse_image_optimization(j: &Value, operation: &str) -> Result<ImageOptimization, YamPdfError> {
+    let Some(value) = j.get("imageOptimization") else {
+        return Ok(ImageOptimization::default());
+    };
+    let policy = value.as_object()
+        .ok_or_else(|| fail(operation, "imageOptimization must be an object"))?;
+    let mode = policy.get("mode").and_then(Value::as_str)
+        .ok_or_else(|| fail(operation, "imageOptimization.mode must be none/lossless/lossy"))?;
+    let quality = policy.get("qualityPercent");
+    match mode {
+        "none" | "lossless" => {
+            if quality.is_some() {
+                return Err(fail(operation, "qualityPercent has no effect for none/lossless image optimization"));
+            }
+            Ok(if mode == "none" { ImageOptimization::None } else { ImageOptimization::Lossless })
+        }
+        "lossy" => {
+            let quality_percent = quality.and_then(Value::as_u64)
+                .filter(|value| (1..=100).contains(value))
+                .ok_or_else(|| fail(operation, "lossy imageOptimization requires integer qualityPercent from 1 through 100"))?;
+            Ok(ImageOptimization::Lossy { quality_percent: quality_percent as u8 })
+        }
+        _ => Err(fail(operation, "imageOptimization.mode must be none/lossless/lossy")),
+    }
+}
+
 fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
+    // The types of the fields that carry a meaning are checked BEFORE the
+    // job is read, so a field of the wrong type is refused and named.
+    typed_field(j, "html", operation, |v| v.is_string())?;
+    typed_field(j, "htmlFile", operation, |v| v.is_string())?;
+    typed_field(j, "baseDir", operation, |v| v.is_string())?;
+    typed_field(j, "waitForNetwork", operation, |v| v.is_boolean())?;
+    typed_field(j, "js", operation, |v| v.is_boolean())?;
+    typed_field(j, "network", operation, |v| v.is_boolean())?;
+    typed_field(j, "styles", operation, |v| v.is_array())?;
+    typed_field(j, "size", operation, |v| v.is_array() || v.is_string())?;
+    typed_field(j, "margin", operation, |v| v.is_string())?;
+    typed_field(j, "recycleEvery", operation, |v| v.is_u64())?;
+    typed_field(j, "enginePolicy", operation, |v| v.is_string())?;
     let has_html = j.get("html").map(|v| v.is_string()).unwrap_or(false);
     let has_file = j.get("htmlFile").map(|v| v.is_string()).unwrap_or(false);
     if has_html == has_file {
@@ -151,6 +252,9 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
     if let Some(js) = j.get("js") {
         if !js.is_boolean() { return Err(fail(operation, "js must be boolean")); }
     }
+    if let Some(n) = j.get("network") {
+        if !n.is_boolean() { return Err(fail(operation, "network must be boolean")); }
+    }
     if let Some(r) = j.get("recycleEvery") {
         let ok = r.as_u64().map(|n| n >= 1).unwrap_or(false);
         if !ok { return Err(fail(operation, "recycleEvery must be a positive integer")); }
@@ -160,14 +264,18 @@ fn parse_render(j: &Value, operation: &str) -> Result<RenderJob, YamPdfError> {
             return Err(fail(operation, "enginePolicy must be pinned/offline"));
         }
     }
+    let image_optimization = parse_image_optimization(j, operation)?;
     Ok(RenderJob {
         html: j.get("html").and_then(|v| v.as_str()).map(String::from),
         html_file: j.get("htmlFile").and_then(|v| v.as_str()).map(String::from),
         base_dir: j.get("baseDir").and_then(|v| v.as_str()).map(String::from),
         styles,
         size: j.get("size").filter(|v| !v.is_null()).cloned(),
+        margin: j.get("margin").and_then(|v| v.as_str()).map(String::from),
         js: j.get("js").and_then(|v| v.as_bool()).unwrap_or(false),
+        network: j.get("network").and_then(|v| v.as_bool()).unwrap_or(false),
         wait_for_network: j.get("waitForNetwork").and_then(|v| v.as_bool()).unwrap_or(false),
+        image_optimization,
         engine_policy: j.get("enginePolicy").and_then(|v| v.as_str()).unwrap_or("pinned").to_string(),
         recycle_every: j.get("recycleEvery").and_then(|v| v.as_u64()),
     })
@@ -185,13 +293,24 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
     match input.get("operation").and_then(|v| v.as_str()) {
         Some("render") => Ok(Job::Render(parse_render(input, "render")?)),
         Some("renderBatch") => {
+            typed_field(input, "repeatOrder", "renderBatch", |v| matches!(v.as_str(), Some("sequential" | "interleaved")))?;
             let docs = input.get("documents").and_then(|v| v.as_array())
                 .ok_or_else(|| fail("renderBatch", "renderBatch requires a non-empty documents array"))?;
             if docs.is_empty() {
                 return Err(fail("renderBatch", "renderBatch requires a non-empty documents array"));
             }
             let mut out = Vec::new();
-            for d in docs {
+            for (index, d) in docs.iter().enumerate() {
+                // The renderer stamps the operation into the document it is
+                // given, and stamping a NUMBER is a panic, not an error: a
+                // caller that sends a number instead of a job would take the
+                // worker down. Every entry is proved to be an object first.
+                if !d.is_object() {
+                    return Err(fail(
+                        "renderBatch",
+                        format!("documents[{index}] must be a job object"),
+                    ));
+                }
                 let mut d = d.clone();
                 d["contractVersion"] = serde_json::json!(CONTRACT_VERSION);
                 d["operation"] = serde_json::json!("render");
@@ -202,6 +321,9 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         Some("repeat") => {
             let rep = input.get("repeat").filter(|v| v.is_object())
                 .ok_or_else(|| fail("repeat", "repeat requires a repeat object"))?;
+            typed_field(rep, "count", "repeat", |v| v.is_u64())?;
+            typed_field(rep, "data", "repeat", |v| v.is_array())?;
+            typed_field(rep, "template", "repeat", |v| v.is_string())?;
             let count = rep.get("count").and_then(|v| v.as_u64()).filter(|n| *n >= 1);
             let has_data = rep.get("data").map(|v| v.is_array()).unwrap_or(false);
             if count.is_some() == has_data {
@@ -219,10 +341,19 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             }
             let mut src = input.clone();
             src["operation"] = serde_json::json!("render");
-            src.as_object_mut().unwrap().remove("repeat");
+            // The job IS an object: `validate_job` proved it at the top.
+            // The removal is written so that it cannot panic even if that
+            // ever stops being true.
+            if let Some(obj) = src.as_object_mut() {
+                obj.remove("repeat");
+            }
             Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
         }
         Some("compose") => {
+            typed_field(input, "inputs", "compose", |v| v.is_array())?;
+            typed_field(input, "sheet", "compose", |v| v.is_array() || v.is_string())?;
+            typed_field(input, "margin", "compose", |v| v.is_string())?;
+            typed_field(input, "gap", "compose", |v| v.is_string())?;
             let inputs = input.get("inputs").and_then(|v| v.as_array())
                 .filter(|a| !a.is_empty() && a.iter().all(|p| p.is_string()))
                 .ok_or_else(|| fail("compose", "compose requires a non-empty inputs array of PDF paths"))?;

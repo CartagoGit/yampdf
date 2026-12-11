@@ -5,13 +5,36 @@ engine or an explicit engine_path. No downloads on import.
 """
 from __future__ import annotations
 
+from .version_constant import (
+    ABI_VERSION,
+    BINDING,
+    BINDING_VERSION,
+    CONTRACT_VERSION,
+    CORE_VERSION,
+    CORE_VERSION_RANGE,
+    WORKER_PROTOCOL_VERSION,
+)
+
+import base64
 import json
 import os
 import struct
 import subprocess
 import tempfile
 from pathlib import Path
-from typing import Any, Callable, Iterable, Optional, Sequence, Union
+from typing import Any, Callable, Iterable, Literal, Optional, Sequence, TypedDict, Union
+
+
+class _ImageOptimizationRequired(TypedDict):
+    mode: Literal["none", "lossless", "lossy"]
+
+
+class ImageOptimization(_ImageOptimizationRequired, total=False):
+    qualityPercent: int
+
+
+# The cap on a frame header: JSON metadata, never a document.
+HEADER_CAP = 64 * 1024
 
 # Workspace layout: bindings/python/src/yampdf/client.py -> repo root.
 # abspath, not resolve(): the toolbox mounts the repo at /work and the worker
@@ -21,6 +44,36 @@ _ROOT = Path(os.path.abspath(__file__)).parents[4]
 # at the package root) or the repo build (core/target/release/yampdf-worker).
 _COMPILED_WORKER = _ROOT / "yampdf-worker"
 _NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
+
+
+def version() -> dict:
+    """What am I running? Binding version, certified core version, the
+    contract / worker-protocol / ABI versions and the platform.
+
+    Cheap, offline and side-effect free: it reads the GENERATED constants
+    the Release Engine writes.
+    """
+    return {
+        "binding": BINDING,
+        "bindingVersion": BINDING_VERSION,
+        "coreVersion": CORE_VERSION,
+        "coreVersionRange": CORE_VERSION_RANGE,
+        "contractVersion": CONTRACT_VERSION,
+        "workerProtocolVersion": WORKER_PROTOCOL_VERSION,
+        "abiVersion": ABI_VERSION,
+        "platform": _platform_id(),
+    }
+
+
+def _platform_id() -> str:
+    """The platform vocabulary the project uses everywhere ('linux-x64')."""
+    import platform as _platform
+    import sys as _sys
+
+    os_name = {"linux": "linux", "darwin": "macos", "win32": "windows"}.get(_sys.platform, _sys.platform)
+    machine = (_platform.machine() or "").lower()
+    arch = {"x86_64": "x64", "amd64": "x64", "aarch64": "arm64", "arm64": "arm64"}.get(machine, machine or "unknown")
+    return f"{os_name}-{arch}"
 
 
 def _worker_cmd() -> list:
@@ -60,29 +113,130 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             stdout=subprocess.PIPE, stderr=subprocess.PIPE,
             timeout=timeout, env=env,
         )
-    except FileNotFoundError as e:
-        raise YamPdfError("IO_ERROR", "worker", f"native worker binary not available: {e}") from e
+    except subprocess.TimeoutExpired as e:
+        # A worker that ran out of time is a TIMEOUT, not a broken transport:
+        # the core has always classified it that way
+        # (core/src/contract/errors_constant.rs, classify_engine_failure),
+        # and the contract's whole point is that a caller can rely on the
+        # code. Without this the timeout escaped as a native
+        # subprocess.TimeoutExpired, so a caller catching YamPdfError to
+        # handle a timeout never saw it.
+        #
+        # The original exception is chained, so the cause is never lost.
+        raise YamPdfError(
+            "RENDER_TIMEOUT",
+            "worker",
+            f"worker exceeded {timeout}s",
+        ) from e
+    except (FileNotFoundError, PermissionError) as e:
+        # A worker that could not be STARTED is an UNAVAILABLE engine — the
+        # core's own rule maps a spawn failure and "No such file" to
+        # ENGINE_UNAVAILABLE, and TypeScript and PHP already answered that
+        # way for this very failure. The binary is missing (FileNotFoundError)
+        # or it is there but cannot be executed (PermissionError); both are
+        # the same failure to a caller: the worker never ran.
+        #
+        # The original exception is chained, so the cause is never lost.
+        raise YamPdfError(
+            "ENGINE_UNAVAILABLE",
+            "worker",
+            f"native worker binary could not be started: {e}",
+        ) from e
     if r.returncode != 0:
         raise YamPdfError("IO_ERROR", "worker",
                           f"worker exit {r.returncode}: {r.stderr[:300].decode('utf-8', 'replace')}")
-    return _parse_frames(r.stdout, expected if expected is not None else len(jobs))
+    return parse_frames(r.stdout, expected if expected is not None else len(jobs))
 
 
-def _parse_frames(buf: bytes, expected: int) -> list:
+def parse_frames(buf: bytes, expected: int) -> list:
+    """Parse the worker's framed answer.
+
+    Public so the corruption cases can be proven against the very bytes a
+    hostile or broken transport would send.
+    """
     results: list = []
     pos = 0
     while pos < len(buf):
         if len(buf) - pos < 4:
             raise YamPdfError("IO_ERROR", "worker", "truncated frame header")
         (hlen,) = struct.unpack(">I", buf[pos:pos + 4])
-        header = json.loads(buf[pos + 4:pos + 4 + hlen])
-        if not header.get("ok"):
-            raise YamPdfError(header["code"], header["operation"], header["message"])
-        plen = header.get("payloadLength", 0)
+        # The header is JSON METADATA: a header that announces more than the
+        # cap allows is a lie, and it is refused before anything is allocated
+        # for it.
+        if hlen > HEADER_CAP:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"frame header too large: {hlen} bytes announced "
+                              f"(the cap is {HEADER_CAP})")
+        # The header must be WHOLE: a header that announces more bytes than
+        # arrived is a truncated frame, not a shorter one.
+        if len(buf) - pos - 4 < hlen:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"truncated frame header: {hlen} bytes announced, "
+                              f"{max(0, len(buf) - pos - 4)} available")
+        # The header must be JSON: a raw parse error is the LANGUAGE's
+        # exception, and the contract promises the binding's own stable
+        # diagnostic.
+        try:
+            header = json.loads(buf[pos + 4:pos + 4 + hlen])
+        except (ValueError, UnicodeDecodeError):
+            raise YamPdfError("IO_ERROR", "worker", "frame header is not JSON")
+        if not isinstance(header, dict):
+            raise YamPdfError("IO_ERROR", "worker", "frame header is not an object")
+        if header.get("ok") is False:
+            # An error frame must CARRY its diagnostic: a frame that says
+            # "not ok" and names no code is still a broken frame.
+            code = header.get("code")
+            operation = header.get("operation")
+            message = header.get("message")
+            if not (isinstance(code, str) and isinstance(operation, str)
+                    and isinstance(message, str)):
+                raise YamPdfError("IO_ERROR", "worker",
+                                  "the error frame carries no diagnostic")
+            raise YamPdfError(code, operation, message)
+        if header.get("ok") is not True:
+            raise YamPdfError("IO_ERROR", "worker", "the frame header has no ok flag")
+        # The kind is WHITELISTED: an unknown kind is not a document and not
+        # an answer, and parsing it as JSON would throw the language's own
+        # exception.
+        kind = header.get("kind")
+        if kind not in ("pdf", "json"):
+            raise YamPdfError("IO_ERROR", "worker", f"unknown frame kind: {kind}")
+        # The payloadLength is a NON-NEGATIVE INTEGER: a string makes the
+        # slice arithmetic throw, a fraction truncates it and a negative one
+        # produces an empty payload where a document was announced.
+        # A MISSING length is refused too: a frame that says "ok" and names
+        # no length is a frame that lies about carrying a document, and
+        # reading it as an empty payload hands the caller a document with no
+        # pages.
+        if "payloadLength" not in header:
+            raise YamPdfError("IO_ERROR", "worker",
+                              "the frame header announces no payload length")
+        plen = header["payloadLength"]
+        if isinstance(plen, bool) or not isinstance(plen, int) or plen < 0:
+            raise YamPdfError("IO_ERROR", "worker",
+                              "the frame header announces an invalid payload "
+                              f"length: {header.get('payloadLength')}")
+        # The payload must be EXACTLY as long as it announces: a shorter one is
+        # a truncated document, and returning those bytes would hand the
+        # caller half a PDF as if it were whole.
+        available = len(buf) - pos - 4 - hlen
+        if available < plen:
+            raise YamPdfError("IO_ERROR", "worker",
+                              f"truncated frame payload: {plen} bytes announced, "
+                              f"{max(0, available)} available")
         payload = buf[pos + 4 + hlen:pos + 4 + hlen + plen]
-        results.append(payload if header["kind"] == "pdf" else json.loads(payload))
+        if kind == "pdf":
+            results.append(payload)
+        else:
+            # A JSON answer is JSON: a payload that is not JSON is a broken
+            # frame, answered with the stable code.
+            try:
+                results.append(json.loads(payload))
+            except (ValueError, UnicodeDecodeError):
+                raise YamPdfError("IO_ERROR", "worker", "the frame payload is not JSON")
         pos += 4 + hlen + plen
-    if len(results) < expected:
+    # The count is EXACT: extra frames are as much a lie as missing ones.
+    if len(results) != expected:
         raise YamPdfError("IO_ERROR", "worker",
                           f"expected {expected} results, got {len(results)}")
     return results
@@ -155,20 +309,18 @@ def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
 
 
 def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:
-    """Explicit atomic write; refuses overwrite by default."""
-    target = Path(path).resolve()
-    if target.exists() and not overwrite:
-        raise YamPdfError("IO_ERROR", "save",
-                          f"refusing to overwrite existing file (pass overwrite=True): {target}")
-    if not target.parent.is_dir():
-        raise YamPdfError("RESOURCE_MISSING", "save",
-                          f"directory does not exist: {target.parent}")
-    fd, tmp = tempfile.mkstemp(dir=str(target.parent), prefix=".yampdf-save-")
-    try:
-        with os.fdopen(fd, "wb") as f:
-            f.write(pdf)
-        os.replace(tmp, target)
-    finally:
-        if os.path.exists(tmp):
-            os.unlink(tmp)
-    return str(target)
+    """Explicit atomic write; refuses overwrite by default.
+
+    The write happens in the CORE (the worker calls the core's save), so the
+    guarantee is the core's: the target is created with an exclusive create,
+    which never replaces an existing file and never leaves a partial one.
+    This binding keeps no second implementation that could drift from it.
+    """
+    target = str(Path(path).resolve())
+    result = _run([{
+        "operation": "save",
+        "path": target,
+        "bytesBase64": base64.b64encode(pdf).decode("ascii"),
+        "overwrite": overwrite,
+    }], None, 120.0, 1)[0]
+    return str(result["path"])

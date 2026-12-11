@@ -17,7 +17,7 @@
 //   python      → `def|class` at module level that do not start with `_`.
 //   php         → `public function|const` methods of the public classes.
 // Tools convention §3.1 (TS+Bun).
-import { listFiles, readFile } from './git.helper.ts';
+import { listFiles, readFile, type Root } from './git.helper.ts';
 import type { ApiSymbol, ApiSurface } from './analyzer.model.ts';
 
 /**
@@ -75,6 +75,29 @@ export function tsSymbols(src: string): ApiSymbol[] {
 		const sig = normalizeSource(tail.split(/\nexport\s/)[0]!.slice(0, 220));
 		out.push({ name: `${kind}:${name}`, signature: sig, deprecated: /@deprecated/.test(tail.slice(0, 220)) });
 	}
+	// Re-exports are part of the published surface too:
+	//   export { version, type YamPdfVersion } from './version.service.ts';
+	//   export { a, b };
+	// Without them a binding that only re-exports its API would look empty.
+	const reExport = /export\s*(?:type\s*)?\{([^}]*)\}(?:\s*from\s*'[^']*')?/g;
+	while ((m = reExport.exec(src)) !== null) {
+		const tail = src.slice(m.index, m.index + 400);
+		for (const raw of (m[1] ?? '').split(',')) {
+			const piece = raw.trim().replace(/^type\s+/, '');
+			if (!piece) continue;
+			const alias = /\bas\s+([A-Za-z0-9_$]+)$/.exec(piece);
+			const name = alias ? alias[1]! : piece;
+			const kind = /^[A-Z]/.test(name) ? 'type' : 'value';
+			// A re-export is the SAME symbol as the declaration elsewhere:
+			// it must not be counted twice (a false "added" on every plan).
+			// Its signature is the RE-EXPORT STATEMENT ITSELF, never the
+			// text that follows it: capturing the surroundings would make an
+			// unchanged re-export look "changed" whenever a neighbouring
+			// export moved — a false breaking release.
+			const statement = normalizeSource(src.slice(m.index, m.index + m[0].length));
+			out.push({ name: `${kind}:${name}`, signature: statement, deprecated: false, reExport: true });
+		}
+	}
 	return out;
 }
 
@@ -93,11 +116,22 @@ export function pythonSymbols(src: string): ApiSymbol[] {
 
 export function phpSymbols(src: string): ApiSymbol[] {
 	const out: ApiSymbol[] = [];
+	// Class methods (public API of the client class).
 	const re = /public\s+(?:static\s+)?function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/g;
 	let m: RegExpExecArray | null;
 	while ((m = re.exec(src)) !== null) {
 		const name = m[1]!;
 		if (name.startsWith('_')) continue;
+		out.push({ name: `function:${name}`, signature: normalizeSource(`${name}(${m[2]})`), deprecated: false });
+	}
+	// Namespace-level functions: the PHP binding's FUNCTIONAL API (render,
+	// renderBatch, repeat, merge, split, inspect, compose, save, version).
+	// They are the package's published surface, not class internals.
+	const fn = /^\s*function\s+([A-Za-z_][A-Za-z0-9_]*)\s*\(([^)]*)\)/gm;
+	while ((m = fn.exec(src)) !== null) {
+		const name = m[1]!;
+		if (name.startsWith('_')) continue;
+		if (out.some((s) => s.name === `function:${name}`)) continue;
 		out.push({ name: `function:${name}`, signature: normalizeSource(`${name}(${m[2]})`), deprecated: false });
 	}
 	return out;
@@ -108,17 +142,33 @@ export function phpSymbols(src: string): ApiSymbol[] {
  * `publicApi` lists the files that define the published surface; the
  * registry decides which files those are — the engine does not guess.
  */
-export function extractSurface(revision: string, component: string, kind: string, publicApi: string[], header?: string): ApiSurface {
-	const symbols: ApiSymbol[] = [];
-	const seen = new Set<string>();
+export function extractSurface(
+	revision: string,
+	component: string,
+	kind: string,
+	publicApi: string[],
+	header?: string,
+	// A DECLARED file that does not exist is a registry bug — UNLESS this
+	// is the BASELINE revision, where a file added later simply does not
+	// exist yet (its symbols are new, not missing).
+	options: { strict?: boolean } = {},
+	root?: Root,
+): ApiSurface {
+	const strict = options.strict ?? true;
+	// One symbol per NAME across the component's public files: a re-export
+	// and its declaration are the same published symbol.
+	const byName = new Map<string, ApiSymbol>();
 	for (const file of publicApi) {
-		const src = readFile(revision, file);
+		const src = readFile(revision, file, root);
 		// A DECLARED public-API file that does not exist is a registry bug.
 		// Silently yielding an empty surface would blind the breaking/minor
 		// detection for that component, so it is a hard error (reviewer
 		// finding: the python path pointed at a file that never existed).
 		if (src === null) {
-			throw new Error(`${component}: declared public API file not found at this revision: ${file}`);
+			if (strict) {
+				throw new Error(`${component}: declared public API file not found at this revision: ${file}`);
+			}
+			continue;
 		}
 		let found: ApiSymbol[] = [];
 		if (kind === 'rust') found = rustSymbols(src);
@@ -126,31 +176,36 @@ export function extractSurface(revision: string, component: string, kind: string
 		else if (kind === 'python') found = pythonSymbols(src);
 		else if (kind === 'php') found = phpSymbols(src);
 		for (const s of found) {
-			const key = `${file}::${s.name}`;
-			if (seen.has(key)) continue;
-			seen.add(key);
-			symbols.push({ ...s, name: `${file}::${s.name}` });
+			// The key is the EXPORTED NAME, not the kind: a re-export
+			// (\`value:version\`) and its declaration (\`function:version\`)
+			// are the same published symbol.
+			const key = s.name.slice(s.name.indexOf(':') + 1);
+			const previous = byName.get(key);
+			// A declaration beats a re-export; otherwise the first wins.
+			if (previous && !(previous.reExport && !s.reExport)) continue;
+			byName.set(key, { ...s, name: `${file}::${s.name}` });
 		}
 	}
 	if (header) {
-		const src = readFile(revision, header);
+		const src = readFile(revision, header, root);
 		if (src === null) {
-			throw new Error(`${component}: declared public header not found at this revision: ${header}`);
-		}
-		{
+			if (strict) {
+				throw new Error(`${component}: declared public header not found at this revision: ${header}`);
+			}
+		} else {
 			for (const s of cAbiSymbols(src)) {
-				const key = `${header}::${s.name}`;
-				if (seen.has(key)) continue;
-				seen.add(key);
-				symbols.push({ ...s, name: `${header}::${s.name}` });
+				const key = s.name.slice(s.name.indexOf(':') + 1);
+				const previous = byName.get(key);
+				if (previous && !(previous.reExport && !s.reExport)) continue;
+				byName.set(key, { ...s, name: `${header}::${s.name}` });
 			}
 		}
 	}
-	symbols.sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
+	const symbols = [...byName.values()].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0));
 	return { component, symbols };
 }
 
 /** Files of a component that ship (implementation fingerprint). */
-export function implementationFiles(revision: string, path: string, exclude: RegExp): string[] {
-	return listFiles(revision, path).filter((f) => !exclude.test(f));
+export function implementationFiles(revision: string, path: string, exclude: RegExp, root?: Root): string[] {
+	return listFiles(revision, path, root).filter((f) => !exclude.test(f));
 }

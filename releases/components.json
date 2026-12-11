@@ -16,7 +16,10 @@
         "core/src/lib.rs",
         "core/include/yampdf.h"
       ],
-      "contract": "core/contract/job.schema.json",
+      "contract": [
+        "core/contract/job.schema.json",
+        "core/src/transport"
+      ],
       "validations": [
         "cargo-test",
         "fixtures",
@@ -37,12 +40,16 @@
       ],
       "publishable": true,
       "publicApi": [
-        "bindings/ts/src/index.ts"
+        "bindings/ts/src/index.ts",
+        "bindings/ts/src/version.service.ts"
       ],
       "validations": [
         "ts-suite",
         "node-smoke",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "python": {
@@ -63,6 +70,9 @@
       "validations": [
         "python-suite",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "php": {
@@ -78,16 +88,21 @@
       ],
       "publishable": true,
       "publicApi": [
-        "bindings/php/src/Client.php"
+        "bindings/php/src/Client.php",
+        "bindings/php/src/functions.php",
+        "bindings/php/src/VersionConstant.php"
       ],
       "validations": [
         "php-suite",
         "worker-parity"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     },
     "preview": {
-      "title": "YamPdf preview inspector (developer tool, never published)",
-      "path": "tools/scripts/preview",
+      "title": "YamPdf preview inspector (developer app, never published)",
+      "path": "apps/preview",
       "kind": "typescript",
       "registry": null,
       "manifest": null,
@@ -100,6 +115,9 @@
       "publicApi": [],
       "validations": [
         "preview-suite"
+      ],
+      "contract": [
+        "core/src/transport"
       ]
     }
   }

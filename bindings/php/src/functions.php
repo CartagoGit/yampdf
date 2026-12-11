@@ -4,12 +4,39 @@ declare(strict_types=1);
 namespace YamPdf;
 
 require_once __DIR__ . '/Client.php';
+require_once __DIR__ . '/VersionConstant.php';
 
 /**
  * Functional API (pre-alpha, contract v0). Nothing runs on include.
  * Host callbacks stay in PHP; the worker only sees resolved render jobs.
  */
 
+/**
+ * The absolute path of a target that does not exist yet.
+ *
+ * The worker runs in the PACKAGE root, not in the caller's directory: a
+ * relative path handed to it would land in the wrong place. `realpath`
+ * cannot be used here, because it answers false for a file that does not
+ * exist — and the file not existing is the whole point of a save. The
+ * DIRECTORY is what gets resolved, and the file name is appended to it.
+ */
+function absolutePath(string $path): string
+{
+    if ($path === '' || $path[0] === DIRECTORY_SEPARATOR) {
+        return $path;
+    }
+    $dir = realpath(dirname($path));
+    if ($dir !== false) {
+        return $dir . DIRECTORY_SEPARATOR . basename($path);
+    }
+    $cwd = getcwd();
+    return $cwd === false ? $path : $cwd . DIRECTORY_SEPARATOR . $path;
+}
+
+/**
+ * @phpstan-type ImageOptimization array{mode:'none'|'lossless'|'lossy',qualityPercent?:int}
+ * @param array<string,mixed> $job The optional imageOptimization field uses the ImageOptimization shape.
+ */
 function render(array $job, ?Client $client = null): string
 {
     $c = $client ?? new Client();
@@ -93,24 +120,62 @@ function compose(array $inputs, string|array $sheet, ?string $margin = null, ?st
     return $c->call([$job])[0];
 }
 
-function save(string $pdf, string $path, bool $overwrite = false): string
+function save(string $pdf, string $path, bool $overwrite = false, ?Client $client = null): string
 {
-    $target = realpath($path) ?: $path;
-    if (file_exists($target) && !$overwrite) {
-        throw new YamPdfException('IO_ERROR', 'save',
-            "refusing to overwrite existing file (pass overwrite: true): {$target}");
-    }
-    $dir = dirname($target);
-    if (!is_dir($dir)) {
-        throw new YamPdfException('RESOURCE_MISSING', 'save', "directory does not exist: {$dir}");
-    }
-    $tmp = tempnam($dir, '.yampdf-save-');
-    if ($tmp === false || file_put_contents($tmp, $pdf) === false) {
-        throw new YamPdfException('IO_ERROR', 'save', 'write failed');
-    }
-    if (!rename($tmp, $target)) {
-        @unlink($tmp);
-        throw new YamPdfException('IO_ERROR', 'save', 'atomic rename failed');
-    }
-    return $target;
+    // The write happens in the CORE (the worker calls the core's save), so
+    // the guarantee is the core's: the target is created with an exclusive
+    // create, which never replaces an existing file and never leaves a
+    // partial one. This binding keeps no second implementation that could
+    // drift from it.
+    $c = $client ?? new Client();
+    $target = absolutePath($path);
+    $frames = $c->call([[
+        'operation' => 'save',
+        'path' => $target,
+        'bytesBase64' => base64_encode($pdf),
+        'overwrite' => $overwrite,
+    ]], 1);
+    $result = $frames[0];
+    return (string) ($result['path'] ?? $target);
+}
+
+/**
+ * What am I running? Binding version, certified core version, the
+ * contract / worker-protocol / ABI versions and the platform.
+ *
+ * Cheap, offline and side-effect free: it reads the GENERATED constants
+ * the Release Engine writes.
+ *
+ * @return array{binding:string,bindingVersion:string,coreVersion:string,coreVersionRange:string,contractVersion:int,workerProtocolVersion:int,abiVersion:int,platform:string}
+ */
+function version(): array
+{
+    return [
+        'binding' => VersionConstant::BINDING,
+        'bindingVersion' => VersionConstant::BINDING_VERSION,
+        'coreVersion' => VersionConstant::CORE_VERSION,
+        'coreVersionRange' => VersionConstant::CORE_VERSION_RANGE,
+        'contractVersion' => VersionConstant::CONTRACT_VERSION,
+        'workerProtocolVersion' => VersionConstant::WORKER_PROTOCOL_VERSION,
+        'abiVersion' => VersionConstant::ABI_VERSION,
+        'platform' => _platform_id(),
+    ];
+}
+
+/** The platform vocabulary the project uses everywhere ('linux-x64'). */
+function _platform_id(): string
+{
+    $os = strtolower(PHP_OS);
+    $os = match ($os) {
+        'linux' => 'linux',
+        'darwin' => 'macos',
+        default => 'windows',
+    };
+    $machine = strtolower(php_uname('m'));
+    $arch = match ($machine) {
+        'x86_64', 'amd64' => 'x64',
+        'aarch64', 'arm64' => 'arm64',
+        default => $machine !== '' ? $machine : 'unknown',
+    };
+    return $os . '-' . $arch;
 }

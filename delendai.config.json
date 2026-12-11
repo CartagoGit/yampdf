@@ -180,8 +180,10 @@
 		// Available, but not enabled by the swarm preset.
 		// Options: docs/delendai/plugins/auto-generated/changelog.md
 		"changelog": {
-			"enabled": false,
-			"options": {}
+			"enabled": true,
+			"options": {
+				"versioning": { "strategy": "components", "directory": "releases" }
+			}
 		},
 		// Container inspection + lint (docker ps/images, k8s, Dockerfile rules).
 		// Available, but not enabled by the swarm preset.
@@ -450,6 +452,10 @@
 			"full": [
 				{
 					"command": "bun run validate",
+					"expect": "exit0"
+				},
+				{
+					"command": "bun tools/scripts/ci/rust-all-targets.script.ts",
 					"expect": "exit0"
 				}
 			]

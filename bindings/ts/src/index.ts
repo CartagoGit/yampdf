@@ -3,15 +3,21 @@
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
 import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
-import { writeFileSync, renameSync, existsSync, mkdtempSync, rmSync } from 'node:fs';
-import { join, dirname, resolve } from 'node:path';
+import { resolve } from 'node:path';
 
 export { YamPdfBindingError, type ClientOptions, type Diagnostic };
+export { version, type YamPdfVersion } from './version.service.ts';
+
+export type ImageOptimization = {
+	mode: 'none' | 'lossless' | 'lossy';
+	qualityPercent?: number;
+};
 
 type RenderFields = {
 	html?: string; htmlFile?: string; baseDir?: string;
 	styles?: { type: 'css' | 'scss' | 'sass'; content?: string; file?: string }[];
-	size?: string | [string, string]; margin?: string; js?: boolean; waitForNetwork?: boolean;
+	size?: string | [string, string]; margin?: string; js?: boolean; network?: boolean; waitForNetwork?: boolean;
+	imageOptimization?: ImageOptimization;
 };
 
 /** Render one resolved HTML document to PDF bytes. */
@@ -70,17 +76,19 @@ export function compose(inputs: string[], sheet: string | [string, string], opts
 
 /** Explicit atomic write; refuses overwrite unless opts.overwrite. */
 export function save(pdf: Buffer, path: string, opts: { overwrite?: boolean } = {}): string {
-	const target = resolve(path);
-	if (existsSync(target) && !opts.overwrite) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'save', message: `refusing to overwrite existing file (pass overwrite:true): ${target}` });
-	const dir = dirname(target);
-	if (!existsSync(dir)) throw new YamPdfBindingError({ code: 'RESOURCE_MISSING', operation: 'save', message: `directory does not exist: ${dir}` });
-	const staging = mkdtempSync(join(dir, '.yampdf-save-'));
-	try {
-		const tmp = join(staging, 'out.pdf');
-		writeFileSync(tmp, pdf);
-		renameSync(tmp, target);
-		return target;
-	} finally { rmSync(staging, { recursive: true, force: true }); }
+    const target = resolve(path);
+    // The write happens in the CORE (the worker calls the core's save), so
+    // the guarantee is the core's: the target is created with an exclusive
+    // create, which never replaces an existing file and never leaves a
+    // partial one. This binding keeps no second implementation that could
+    // drift from it.
+    const result = callWorker([{
+        operation: 'save',
+        path: target,
+        bytesBase64: pdf.toString('base64'),
+        overwrite: opts.overwrite === true,
+    }], {})[0] as { path: string };
+    return result.path;
 }
 // Native core: direct transport through the C ABI (bun:ffi). The worker
 // binary is the universal transport; both run the same Rust core.

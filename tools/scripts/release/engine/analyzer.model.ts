@@ -14,6 +14,8 @@ export interface ApiSymbol {
 	signature: string;
 	/** Whether the symbol is deprecated (still published, still working). */
 	deprecated: boolean;
+	/** True when the symbol was found as a re-export, not a declaration. */
+	reExport?: boolean;
 }
 
 /** The public surface of a component at a given revision. */

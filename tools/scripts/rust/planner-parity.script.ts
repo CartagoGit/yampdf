@@ -39,14 +39,15 @@ try {
 		return { status: 0, stderr: '' };
 	};
 
-	const jobs: { name: string; job: Record<string, unknown>; expect: { pages: number; boxes: [number, number][] } }[] = [
-		{ name: 'label', expect: { pages: 1, boxes: [[100.161, 50.123]] }, job: { contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>', size: ['100mm', '50mm'] } },
-		{ name: 'batch-mixed', expect: { pages: 3, boxes: [[100.161, 50.123], [210.227, 297.011], [148.167, 210.227]] }, job: { contractVersion: 0, operation: 'renderBatch', documents: [
+	const jobs: { name: string; job: Record<string, unknown>; expect: { pages: number; boxes: [number, number][]; contentBoxes?: [number, number][]; contentMarginsMm?: number[] } }[] = [
+		{ name: 'label', expect: { pages: 1, boxes: [[99.822, 50.123]] }, job: { contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}h1{font-size:12pt}</style><h1>label</h1>', size: ['100mm', '50mm'] } },
+		{ name: 'a4-margin-20mm', expect: { pages: 1, boxes: [[209.889, 297.011]], contentBoxes: [[169.672, 256.794]], contentMarginsMm: [20] }, job: { contractVersion: 0, operation: 'render', html: '<h1>margin</h1>', size: 'A4', margin: '20mm' } },
+		{ name: 'batch-mixed', expect: { pages: 3, boxes: [[99.822, 50.123], [209.889, 297.011], [148.167, 209.889]] }, job: { contractVersion: 0, operation: 'renderBatch', documents: [
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>a</h1>', size: ['100mm', '50mm'] },
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A4;margin:20mm}</style><h1>b</h1>', size: 'A4' },
 			{ contractVersion: 0, operation: 'render', html: '<style>@page{size:A5;margin:10mm}</style><h1>c</h1>', size: 'A5' },
 		] } },
-		{ name: 'repeat-25', expect: { pages: 25, boxes: Array.from({ length: 25 }, () => [100.161, 50.123] as [number, number]) }, job: { contractVersion: 0, operation: 'repeat', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>x</h1>', size: ['100mm', '50mm'], repeat: { count: 25 } } },
+		{ name: 'repeat-25', expect: { pages: 25, boxes: Array.from({ length: 25 }, () => [99.822, 50.123] as [number, number]) }, job: { contractVersion: 0, operation: 'repeat', html: '<style>@page{size:100mm 50mm;margin:0}</style><h1>x</h1>', size: ['100mm', '50mm'], repeat: { count: 25 } } },
 	];
 	for (const { name, job, expect } of jobs) {
 		const jp = join(dir, `${name}.json`);
@@ -62,8 +63,21 @@ try {
 			const dw = Math.abs(ri.boxesMm[i]!.w - expect.boxes[i]![0]);
 			const dh = Math.abs(ri.boxesMm[i]!.h - expect.boxes[i]![1]);
 			if (dw > 0.2 || dh > 0.2) fail(`${name} page ${i} delta ${dw.toFixed(3)}/${dh.toFixed(3)}mm`);
+			if (expect.contentBoxes) {
+				const contentBox = ri.contentBoxesMm?.[i];
+				if (!contentBox) fail(`${name} page ${i} qpdf content box unavailable`);
+				const cw = Math.abs(contentBox.w - expect.contentBoxes[i]![0]);
+				const ch = Math.abs(contentBox.h - expect.contentBoxes[i]![1]);
+				if (cw > 0.3 || ch > 0.3) fail(`${name} page ${i} content delta ${cw.toFixed(3)}/${ch.toFixed(3)}mm`);
+				const marginMm = expect.contentMarginsMm?.[i];
+				if (marginMm !== undefined) {
+					const relationW = Math.abs(contentBox.w - (ri.boxesMm[i]!.w - 2 * marginMm));
+					const relationH = Math.abs(contentBox.h - (ri.boxesMm[i]!.h - 2 * marginMm));
+					if (relationW > 0.3 || relationH > 0.3) fail(`${name} page ${i} content box does not equal page minus ${marginMm}mm margins: ${relationW.toFixed(3)}/${relationH.toFixed(3)}mm`);
+				}
+			}
 		}
-		console.log(`· ${name}: ${ri.pages} pages, Δ≤0.2mm vs recorded baseline — rust ${rustMs.toFixed(0)}ms`);
+		console.log(`· ${name}: ${ri.pages} pages, Δ≤0.3mm content / 0.2mm page vs recorded baseline — rust ${rustMs.toFixed(0)}ms`);
 	}
 	// stable error parity before engine
 	for (const [job, code] of [

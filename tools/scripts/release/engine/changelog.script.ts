@@ -7,12 +7,12 @@
 // Usage:
 //   bun tools/scripts/release/engine/changelog.script.ts [--component=<id>] [--json]
 // Tools convention §3.1 (TS+Bun).
-import { readFileSync } from 'node:fs';
-import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
-import { planRelease, loadPublishedState, resolveBaseline, type PolicyOptions } from './planner.service.ts';
+import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
+import { writeComponentChangelogs } from './changelog_files.service.ts';
 
 const args = process.argv.slice(2);
+const write = args.includes('--write');
 const flag = (name: string): string | undefined => {
 	const hit = args.find((a) => a.startsWith(`--${name}=`));
 	return hit?.slice(name.length + 3);
@@ -21,20 +21,17 @@ const asJson = args.includes('--json');
 const only = flag('component');
 
 const registry = loadRegistry(ROOT);
-const policyRaw = JSON.parse(readFileSync(join(ROOT, 'releases/policy.json'), 'utf8')) as {
-	versioning: { preReleaseBumpAsMinor: boolean };
-	propagation: { adoptDependencyAs: 'patch' | 'minor' | 'breaking'; propagateBreakingToDependents: boolean };
-};
-const policy: PolicyOptions = {
-	preReleaseBumpAsMinor: policyRaw.versioning.preReleaseBumpAsMinor,
-	adoptDependencyAs: policyRaw.propagation.adoptDependencyAs,
-	propagateBreakingToDependents: policyRaw.propagation.propagateBreakingToDependents,
-};
+const policy = loadReleasePolicy(ROOT);
 
 const published = loadPublishedState(ROOT);
 const target = 'HEAD';
 const resolved = resolveBaseline(published, target);
 const plan = planRelease(registry, published, resolved.revision, target, policy);
+
+if (plan.blockers.length) {
+	for (const blocker of plan.blockers) console.error(blocker);
+	process.exit(1);
+}
 
 const entries = plan.components
 	.filter((c) => c.publish && (!only || c.component === only))
@@ -49,6 +46,14 @@ const entries = plan.components
 		removed: c.apiChange.removed,
 		deprecated: c.apiChange.deprecated,
 	}));
+
+// --write: also write each component's own changelog entry, so the file a
+// consumer reads describes the release they are getting.
+if (write) {
+	const written = writeComponentChangelogs(plan, registry, published.versions, published.versions.core ?? null, ROOT);
+	for (const p of written) console.log(`wrote ${p}`);
+	if (!written.length) console.log('every component changelog already documents the current version');
+}
 
 if (asJson) {
 	console.log(JSON.stringify(entries, null, 2));

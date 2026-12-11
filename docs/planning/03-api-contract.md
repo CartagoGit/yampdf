@@ -30,6 +30,11 @@ pdf = render(html='<h1>Product A</h1>',
 
 Proposed API, not yet executable. TS asynchronous and `Uint8Array`; PHP binary in a string; Python bytes with a sync API and, if validated, optional async. Rust Vec/Read/Write with typed errors. Avoid a `render` that sometimes returns a PDF and sometimes a print dialog.
 
+## Preview SDK examples
+The optional `apps/preview` is a loopback development host, not a YamPdf runtime requirement and not a browser-native SDK. Generated TypeScript/JavaScript server examples use the shipped YamPdf package; PHP and Python examples use their public bindings; C examples consume the neutral JSON job through the checked-in C ABI. TypeScript/JavaScript client examples only send that same resolved job to the preview's local `POST /api/render` endpoint. Inline and file views are different presentations of one canonical neutral job: they never invent a callback that crossed the worker boundary.
+
+Server projections in the preview execute only after an explicit user action. Browser projections remain in the page host; C is neutral job mode. If a server projection has not run, its SDK panel must not claim that a new job or PDF exists.
+
 ## Sources and data
 `html` is already-generated text; `htmlFile` reads HTML without interpreting additional syntax. Styles inline (`content`) or file (`file`), not both in the same stylesheet. Explicit `baseDir`, paths relative to the source file for its imports. Initially supported types css/scss/sass; others require a registered plugin. The API may offer a repetition callback, but the callback runs in the host SDK; arbitrary functions are never sent to Rust. Example: `repeat({data: products, template: p => renderLabel(p), styles, size})`. The adapter normalizes the result into render jobs; callback errors cancel the batch and resources are cleaned up. HTML escaping in the host or an explicit utility; do not pretend that concatenating strings is safe. An ORM object is not serialized behind the scenes. The user may use their own template engine or their language, without YamPdf imposing one.
 
@@ -55,3 +60,42 @@ Expose ABI version, job creation/execution with buffer and length, cancellation 
 
 ## Stable errors
 `INVALID_INPUT`, `UNSUPPORTED_PLATFORM`, `UNSUPPORTED_CAPABILITY`, `ENGINE_UNAVAILABLE`, `ENGINE_VERSION_MISMATCH`, `SECURITY_POLICY`, `RESOURCE_MISSING`, `COMPILE_FAILED`, `RENDER_TIMEOUT`, `OVERFLOW`, `PDF_INVALID`, `CANCELLED`, `IO_ERROR`. Diagnostics without sensitive data by default; include version, operation and safe cause. Never silent fallback to raster, another size, remote or insecure mode.
+
+### The codes a caller may rely on
+The same failure carries the same code in EVERY language. The table below is
+what a caller writes against; it is the vocabulary of the core
+(`core/src/contract/errors_constant.rs`, `classify_engine_failure`) and every
+binding maps its own failures onto it. The binding suites prove the mapping
+(`bindings/ts/test/contract-codes.spec.ts`,
+`bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`),
+so the table is checked rather than asserted.
+
+The rule behind the table is the one the core already applies: a failure
+BEFORE the worker ran is an unavailable engine, a failure AFTER it ran is a
+broken transport. The core's own classifier maps a spawn failure and
+"No such file" to `ENGINE_UNAVAILABLE`, so that is the code every binding
+uses for a worker that could not be started.
+
+| Code | The failure it names |
+|---|---|
+| `RENDER_TIMEOUT` | The worker ran out of time. A timeout is a timeout in every language: never `IO_ERROR`, never a raw language exception. |
+| `ENGINE_UNAVAILABLE` | The worker could not be STARTED: the binary is missing, it cannot be executed, or its interpreter is not there. Nothing ran, so nothing can have broken. |
+| `IO_ERROR` | The worker STARTED and then the transport failed: a non-zero exit, a broken pipe, a truncated frame. |
+| `INVALID_INPUT` | The job is not valid: a missing field, a bad range, a malformed request. |
+| `CANCELLED` | The host cancelled the operation, or a host callback failed. |
+| `ENGINE_VERSION_MISMATCH` | The engine present is not the engine that was certified. |
+
+The three rows every binding proves, for the same cases, with the exact
+code — the row names are the join between the three languages:
+
+| Row | How it is produced | Code |
+|---|---|---|
+| `timeout` | a worker that sleeps | `RENDER_TIMEOUT` |
+| `cannot-be-started` | a worker file that cannot be executed | `ENGINE_UNAVAILABLE` |
+| `failed-after-start` | a worker that exits non-zero | `IO_ERROR` |
+
+The three bindings once disagreed: a timeout was `IO_ERROR` in TypeScript
+and a raw `subprocess.TimeoutExpired` in Python, and a worker that could not
+be started was `ENGINE_UNAVAILABLE` in one language and `IO_ERROR` in
+another. The contract's whole point is that a caller can rely on the code,
+so the classification is proven in each language rather than assumed.

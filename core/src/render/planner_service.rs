@@ -7,16 +7,21 @@ use std::path::PathBuf;
 
 use serde_json::Value;
 
-use crate::contract::errors_constant::{YamPdfError, CANCELLED, IO_ERROR};
+use crate::contract::errors_constant::{YamPdfError, CANCELLED, INVALID_INPUT, IO_ERROR};
 use crate::contract::job_contract::{validate_job, Job, RenderJob};
-use crate::pdf::pdf_service::merge;
+use crate::engine::engine_service::ApprovedEngine;
+use crate::pdf::pdf_service::{interleave, merge, optimize_rendered_pdf};
 use crate::render::render_service::{render_options, stage_html, staging_dir, RenderSession};
 use crate::styles::styles_service::compile_styles;
 
 const DEFAULT_RECYCLE: u64 = 250;
 
 pub struct PlannerOptions {
-    pub chrome: Option<String>,
+    /// The engine the renderer may run, when the caller already approved one.
+    ///
+    /// The type is `ApprovedEngine`, not a path: a bare path would let any
+    /// caller hand the renderer an unverified binary.
+    pub chrome: Option<ApprovedEngine>,
     pub recycle_every: Option<u64>,
 }
 
@@ -53,11 +58,16 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
     match job {
         Job::Render(doc) => {
             let parts = run_documents(&[doc], recycle, opts)?;
-            Ok(parts.into_iter().next().unwrap())
+            optimize_rendered_pdf(&parts.into_iter().next().unwrap(), "render")
         }
         Job::Batch(docs) => {
             let parts = run_documents(&docs, recycle, opts)?;
-            concat(parts)
+            let rendered = if input.get("repeatOrder").and_then(|value| value.as_str()) == Some("interleaved") {
+                interleave(&parts, "renderBatch")?
+            } else {
+                concat(parts)?
+            };
+            optimize_rendered_pdf(&rendered, "renderBatch")
         }
         Job::Compose(cj) => {
             let inputs = cj.get("inputs").and_then(|v| v.as_array()).unwrap();
@@ -75,10 +85,42 @@ pub fn execute(input: &Value, opts: &PlannerOptions) -> Result<Vec<u8>, YamPdfEr
         Job::RepeatCount { source, count } => {
             // identical source: render ONCE, duplicate via the PDF backend —
             // no per-item engine work (roadmap: repeat idéntico sin browser).
+            //
+            // The document is repeated, not the BYTES: the core's repeat
+            // imports the body once and gives every page its own page
+            // dictionary that points at it. Cloning the rendered bytes once
+            // per page would ask for the whole document count times.
+            //
+            // The count is bounded: every page is a dictionary, and a job
+            // that asks for ten billion of them would ask for ten billion
+            // dictionaries. The bound is on the TOTAL number of pages: the
+            // pages of the document multiplied by the count. The count is
+            // checked on its own FIRST, so that an absurd count is refused
+            // before the render, and the total is checked after it, because
+            // only the document knows how many pages it has.
+            const MAX_REPEAT_PAGES: u64 = crate::pdf::pdf_service::MAX_REPEAT_PAGES as u64;
+            if count > MAX_REPEAT_PAGES {
+                return Err(YamPdfError::new(
+                    INVALID_INPUT,
+                    "repeat",
+                    format!("the count is too large: {count} (the maximum is {MAX_REPEAT_PAGES})"),
+                ));
+            }
             let parts = run_documents(&[source], recycle, opts)?;
             let single = parts.into_iter().next().unwrap();
-            let copies: Vec<Vec<u8>> = (0..count).map(|_| single.clone()).collect();
-            merge(&copies, "repeat")
+            let pages = crate::pdf::pdf_service::inspect(&single, "repeat")?.pages as u64;
+            let total = pages.saturating_mul(count);
+            if total > MAX_REPEAT_PAGES {
+                return Err(YamPdfError::new(
+                    INVALID_INPUT,
+                    "repeat",
+                    format!(
+                        "the repeat asks for too many pages: {pages} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})"
+                    ),
+                ));
+            }
+            let repeated = crate::pdf::pdf_service::repeat(&single, count as usize, "repeat")?;
+            optimize_rendered_pdf(&repeated, "repeat")
         }
     }
 }
@@ -98,7 +140,7 @@ fn run_documents(docs: &[RenderJob], recycle_every: u64, opts: &PlannerOptions) 
             let html_path = stage_doc(doc, &staging)?;
             if session.is_none() || used >= recycle_every {
                 if let Some(mut s) = session.take() { s.close(); }
-                session = Some(RenderSession::start(opts.chrome.as_deref(), 30000)?);
+                session = Some(RenderSession::start(opts.chrome.as_ref(), 30000)?);
                 used = 0;
             }
             let ropts = render_options(doc)?;

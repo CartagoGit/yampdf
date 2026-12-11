@@ -1,0 +1,104 @@
+{
+  "format": "yampdf-capabilities",
+  "catalogVersion": 1,
+  "contractVersion": 0,
+  "sourceSchema": "job.schema.json",
+  "operations": [
+    {
+      "id": "render",
+      "source": "job",
+      "group": "generate",
+      "title": "Render a document",
+      "description": "Generate one PDF from resolved HTML, optional styles, page options and render policy.",
+      "resultKind": "pdf",
+      "bindingExport": "render",
+      "requiredFields": ["contractVersion", "operation", "html|htmlFile"],
+      "optionalFields": ["baseDir", "styles", "size", "margin", "js", "network", "waitForNetwork", "imageOptimization", "enginePolicy", "recycleEvery"],
+      "examples": [{ "id": "render-label", "title": "Printable label" }]
+    },
+    {
+      "id": "renderBatch",
+      "source": "job",
+      "group": "generate",
+      "title": "Render a batch",
+      "description": "Render independent documents and publish them in sequential or interleaved page order.",
+      "resultKind": "pdf",
+      "bindingExport": "renderBatch",
+      "requiredFields": ["contractVersion", "operation", "documents"],
+      "optionalFields": ["repeatOrder", "enginePolicy", "recycleEvery"],
+      "examples": [{ "id": "batch-documents", "title": "Different documents in one PDF" }]
+    },
+    {
+      "id": "repeat",
+      "source": "job",
+      "group": "generate",
+      "title": "Repeat a document or data set",
+      "description": "Repeat one source by count or expand host-language data callbacks into a batch.",
+      "resultKind": "pdf",
+      "bindingExport": "repeat",
+      "requiredFields": ["contractVersion", "operation", "repeat"],
+      "optionalFields": ["html", "htmlFile", "styles", "size", "repeatOrder", "imageOptimization"],
+      "examples": [{ "id": "repeat-count", "title": "One source, many copies" }]
+    },
+    {
+      "id": "merge",
+      "source": "job",
+      "group": "pdf",
+      "title": "Merge PDFs",
+      "description": "Concatenate existing PDF paths or supported binary inputs while preserving page order and geometry.",
+      "resultKind": "pdf",
+      "bindingExport": "merge",
+      "requiredFields": ["contractVersion", "operation", "inputs"],
+      "optionalFields": [],
+      "examples": [{ "id": "merge-documents", "title": "Combine ordered PDFs" }]
+    },
+    {
+      "id": "split",
+      "source": "job",
+      "group": "pdf",
+      "title": "Split a PDF",
+      "description": "Extract explicit one-based page ranges into separate PDF outputs.",
+      "resultKind": "pdf-list",
+      "bindingExport": "split",
+      "requiredFields": ["contractVersion", "operation", "inputs", "ranges"],
+      "optionalFields": [],
+      "examples": [{ "id": "split-ranges", "title": "Separate selected pages" }]
+    },
+    {
+      "id": "inspect",
+      "source": "job",
+      "group": "inspect",
+      "title": "Inspect PDF structure",
+      "description": "Return page count, physical boxes and encryption state without rendering or launching the engine.",
+      "resultKind": "json",
+      "bindingExport": "inspect",
+      "requiredFields": ["contractVersion", "operation", "inputs"],
+      "optionalFields": [],
+      "examples": [{ "id": "inspect-pages", "title": "Read page geometry" }]
+    },
+    {
+      "id": "compose",
+      "source": "job",
+      "group": "pdf",
+      "title": "Impose PDF pages",
+      "description": "Place PDF pages onto physical sheets without implicit scaling.",
+      "resultKind": "pdf",
+      "bindingExport": "compose",
+      "requiredFields": ["contractVersion", "operation", "inputs", "sheet"],
+      "optionalFields": ["margin", "gap"],
+      "examples": [{ "id": "compose-sheet", "title": "Impose labels on A4" }]
+    },
+    {
+      "id": "save",
+      "source": "transport",
+      "group": "save",
+      "title": "Save PDF bytes atomically",
+      "description": "Write exact PDF bytes with exclusive no-overwrite semantics by default.",
+      "resultKind": "json",
+      "bindingExport": "save",
+      "requiredFields": ["path", "bytesBase64"],
+      "optionalFields": ["overwrite"],
+      "examples": [{ "id": "save-output", "title": "Save without overwrite" }]
+    }
+  ]
+}

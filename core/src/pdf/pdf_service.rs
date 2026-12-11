@@ -7,12 +7,30 @@
 //!  - damaged/invalid PDFs → PDF_INVALID; empty inputs → INVALID_INPUT
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
-use lopdf::{Document, Object, ObjectId};
+use lopdf::{Dictionary, Document, Object, ObjectId};
 use std::collections::BTreeMap;
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
+use crate::pdf::image_dedup_service::{deduplicate_image_xobjects, reencode_rgb_image_xobjects};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
+
+/// The most pages a repeat may produce. Every page of a repeated document
+/// is a page dictionary, so a job that asks for ten billion of them would
+/// ask for ten billion dictionaries.
+pub const MAX_REPEAT_PAGES: usize = 100_000;
+
+/// The keys a page INHERITS from the page tree: the visible box, the turn
+/// and the scale. A repeated document has a FLAT page tree, so the
+/// inherited state has to be written on the page itself.
+const INHERITED_PAGE_KEYS: [&[u8]; 3] = [b"CropBox", b"Rotate", b"UserUnit"];
+const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
+    b"MediaBox",
+    b"CropBox",
+    b"Rotate",
+    b"UserUnit",
+    b"Resources",
+];
 
 #[derive(Debug, Clone)]
 pub struct InspectResult {
@@ -62,11 +80,98 @@ fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     (0.0, 0.0)
 }
 
+/// The box a reader SEES, in millimetres.
+///
+/// The declared MediaBox is not what is on the sheet: a page rotated 90 or
+/// 270 degrees shows its sides the other way round, a page that declares a
+/// /UserUnit is scaled by it, and a page whose visible area is a CropBox
+/// shows that box, not the whole sheet. All three are inherited from the
+/// page tree, exactly like the MediaBox is.
+fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
+    // The visible box: the CropBox when the page declares one.
+    let crop = inherited_box(doc, page_id, b"CropBox");
+    let media = inherited_box(doc, page_id, b"MediaBox");
+    let (w, h) = crop.unwrap_or(media.unwrap_or((0.0, 0.0)));
+    // The rotation swaps the sides. A reader turns the page by the
+    // rotation MODULO 360: a page turned -90 degrees is turned the same
+    // way a page turned 270 degrees is, and a page turned 450 degrees is
+    // turned the same way a page turned 90 degrees is.
+    let rotate = inherited_number(doc, page_id, b"Rotate").unwrap_or(0.0) as i64;
+    let rotate = rotate.rem_euclid(360);
+    let (w, h) = if rotate == 90 || rotate == 270 { (h, w) } else { (w, h) };
+    // The /UserUnit scales the page.
+    let unit = inherited_number(doc, page_id, b"UserUnit").unwrap_or(1.0);
+    if unit <= 0.0 {
+        return (w, h);
+    }
+    (
+        (w * unit * 1000.0).round() / 1000.0,
+        (h * unit * 1000.0).round() / 1000.0,
+    )
+}
+
+/// The size of an inherited box, in millimetres: (width, height).
+fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Ok(arr) = value.as_array() {
+                if arr.len() == 4 {
+                    if let (Some(x0), Some(y0), Some(x1), Some(y1)) =
+                        (num(&arr[0]), num(&arr[1]), num(&arr[2]), num(&arr[3]))
+                    {
+                        return Some((
+                            ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                            ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
+                        ));
+                    }
+                }
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// An inherited number: the page's own value, or the closest ancestor's.
+fn inherited_number(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<f64> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            if let Some(n) = num(value) {
+                return Some(n);
+            }
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
+/// The value a page INHERITS for a key: its own, or the closest
+/// ancestor's. The merged tree is flat, so an inherited value has to be
+/// written on the page itself.
+fn inherited_value(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<Object> {
+    let mut current = Some(page_id);
+    while let Some(id) = current {
+        let Ok(obj) = doc.get_object(id) else { break };
+        let Ok(dict) = obj.as_dict() else { break };
+        if let Ok(value) = dict.get(key) {
+            return Some(value.clone());
+        }
+        current = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+    }
+    None
+}
+
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
 pub fn inspect(bytes: &[u8], op: &str) -> Result<InspectResult, YamPdfError> {
     let doc = load(bytes, op)?;
     let pages = doc.get_pages(); // BTreeMap<page_number, ObjectId> in order
-    let boxes_mm: Vec<(f64, f64)> = pages.values().map(|id| page_box_mm(&doc, *id)).collect();
+    let boxes_mm: Vec<(f64, f64)> = pages.values().map(|id| physical_box_mm(&doc, *id)).collect();
     Ok(InspectResult { pages: pages.len(), boxes_mm, encrypted: doc.is_encrypted() })
 }
 
@@ -83,48 +188,366 @@ fn remap(obj: &mut Object, mapping: &BTreeMap<ObjectId, ObjectId>) {
     }
 }
 
+pub fn optimize_rendered_pdf(bytes: &[u8], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    let mut doc = load(bytes, op)?;
+    if doc.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    deduplicate_image_xobjects(&mut doc);
+    reencode_rgb_image_xobjects(&mut doc);
+    deduplicate_image_xobjects(&mut doc);
+    let mut buffer = Vec::new();
+    doc.save_to(&mut buffer).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("image optimization save: {e}")))?;
+    Ok(buffer)
+}
+
 /// Concatenate PDFs in order; mixed sizes preserve source MediaBoxes.
 /// Pure in-process page-tree merge: objects are renumbered into the output
 /// document, references remapped, page order and boxes untouched. Inherited
 /// MediaBox/Resources are materialized per page using the per-input mapping.
 pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_bytes(inputs, op)
+}
+
+/// Merge owned or borrowed PDF byte buffers without touching the filesystem.
+pub fn merge_bytes<T: AsRef<[u8]>>(inputs: &[T], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_pages(inputs, op, false)
+}
+
+/// Concatenate corresponding pages across documents (A1, B1, A2, B2), then
+/// continue with the documents that have extra pages. Source objects are
+/// copied once per document, just like a normal merge.
+pub fn interleave(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
+    merge_pages(inputs, op, true)
+}
+
+fn merge_pages<T: AsRef<[u8]>>(inputs: &[T], op: &str, interleaved: bool) -> Result<Vec<u8>, YamPdfError> {
     if inputs.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "merge requires at least one input"));
     }
-    let mut out = Document::with_version("1.5");
-    let mut page_ids: Vec<ObjectId> = Vec::new();
+    let mut out = Document::with_version("1.0");
+    let mut pages_by_input: Vec<Vec<ObjectId>> = Vec::with_capacity(inputs.len());
 
-    for (i, bytes) in inputs.iter().enumerate() {
-        let src = load(bytes, op)?;
+    for (input_index, bytes) in inputs.iter().enumerate() {
+        let src = load(bytes.as_ref(), op).map_err(|error| {
+            let message = if error.message.starts_with("not ") {
+                format!("is {}", error.message)
+            } else {
+                error.message
+            };
+            YamPdfError::new(
+                error.code,
+                error.operation,
+                format!("input {input_index} {message}"),
+            )
+        })?;
         if src.is_encrypted() {
-            return Err(YamPdfError::new(PDF_INVALID, op, format!("input {i} is encrypted; decrypt first")));
+            return Err(YamPdfError::new(
+                PDF_INVALID,
+                op,
+                format!("input {input_index} is encrypted; decrypt first"),
+            ));
         }
-        // 1. copy every object with a fresh id, recording the mapping
+        validate_merge_source(&src, op, input_index)?;
+        preserve_pdf_version(&mut out, &src.version);
+
         let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
-        for (old_id, obj) in &src.objects {
-            let new_id = out.new_object_id();
-            mapping.insert(*old_id, new_id);
-            out.objects.insert(new_id, obj.clone());
+        for old_id in src.objects.keys() {
+            mapping.insert(*old_id, out.new_object_id());
         }
-        // 2. remap references inside the copied objects
-        for new_id in mapping.values() {
-            if let Some(obj) = out.objects.get_mut(new_id) { remap(obj, &mapping); }
-        }
-        // 3. materialize inherited MediaBox/Resources on each page BEFORE
-        //    flattening (the new flat parent carries no ancestor state).
-        for (_num, old_page_id) in src.get_pages() {
-            let new_page_id = mapping[&old_page_id];
-            // effective box from the source tree
-            let (w, h) = page_box_mm(&src, old_page_id);
-            // effective resources: walk source ancestors
-            let mut inherited_res: Option<Object> = None;
-            let mut cur = Some(old_page_id);
-            while let Some(id) = cur {
-                let Ok(dict) = src.get_object(id).and_then(|o| o.as_dict()) else { break };
-                if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
-                cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+
+        let mut materialized_pages = Vec::new();
+        let mut input_pages = Vec::new();
+        for old_page_id in src.get_pages().values().copied() {
+            let source_page = src
+                .get_object(old_page_id)
+                .and_then(Object::as_dict)
+                .map_err(|error| {
+                    YamPdfError::new(
+                        PDF_INVALID,
+                        op,
+                        format!("input {input_index} has an invalid page {old_page_id:?}: {error}"),
+                    )
+                })?;
+            let new_page_id = *mapping.get(&old_page_id).ok_or_else(|| {
+                YamPdfError::new(
+                    PDF_INVALID,
+                    op,
+                    format!("input {input_index} has a page {old_page_id:?} with no imported object"),
+                )
+            })?;
+            let mut inherited = Vec::new();
+            for key in MERGE_INHERITED_PAGE_KEYS {
+                if source_page.get(key).is_err() {
+                    if let Some(value) = inherited_value(&src, old_page_id, key) {
+                        inherited.push((key, value));
+                    }
+                }
             }
-            if let Some(Object::Dictionary(d)) = out.objects.get_mut(&new_page_id) {
+            if source_page.get(b"MediaBox").is_err()
+                && inherited.iter().all(|(key, _)| *key != b"MediaBox")
+            {
+                return Err(YamPdfError::new(
+                    PDF_INVALID,
+                    op,
+                    format!("input {input_index} page {old_page_id:?} has no MediaBox"),
+                ));
+            }
+            materialized_pages.push((new_page_id, inherited));
+            input_pages.push(new_page_id);
+        }
+
+        for (old_id, object) in src.objects {
+            let new_id = mapping[&old_id];
+            out.objects.insert(new_id, object);
+        }
+        for (new_page_id, inherited) in materialized_pages {
+            let page = out
+                .objects
+                .get_mut(&new_page_id)
+                .and_then(|object| match object {
+                    Object::Dictionary(dictionary) => Some(dictionary),
+                    _ => None,
+                })
+                .ok_or_else(|| {
+                    YamPdfError::new(
+                        PDF_INVALID,
+                        op,
+                        format!("input {input_index} page object is not a dictionary"),
+                    )
+                })?;
+            for (key, value) in inherited {
+                page.set(key, value);
+            }
+        }
+        for new_id in mapping.values() {
+            if let Some(object) = out.objects.get_mut(new_id) {
+                remap(object, &mapping);
+            }
+        }
+        pages_by_input.push(input_pages);
+    }
+
+    let page_ids = if interleaved {
+        let max_pages = pages_by_input.iter().map(Vec::len).max().unwrap_or(0);
+        let mut ordered = Vec::with_capacity(pages_by_input.iter().map(Vec::len).sum());
+        for page_index in 0..max_pages {
+            for input_pages in &pages_by_input {
+                if let Some(page_id) = input_pages.get(page_index) {
+                    ordered.push(*page_id);
+                }
+            }
+        }
+        ordered
+    } else {
+        pages_by_input.into_iter().flatten().collect()
+    };
+
+    let pages_id = out.new_object_id();
+    for page_id in &page_ids {
+        if let Some(Object::Dictionary(dictionary)) = out.objects.get_mut(page_id) {
+            dictionary.set("Parent", Object::Reference(pages_id));
+        }
+    }
+    let count = page_ids.len() as i64;
+    out.objects.insert(pages_id, Object::Dictionary(Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Pages".to_vec())),
+        ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
+        ("Count", Object::Integer(count)),
+    ])));
+    let catalog_id = out.new_object_id();
+    out.objects.insert(catalog_id, Object::Dictionary(Dictionary::from_iter(vec![
+        ("Type", Object::Name(b"Catalog".to_vec())),
+        ("Pages", Object::Reference(pages_id)),
+    ])));
+    out.trailer.set("Root", Object::Reference(catalog_id));
+
+    deduplicate_image_xobjects(&mut out);
+    out.prune_objects();
+    out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
+    validate_merge_output(&out, op)?;
+
+    let mut buffer = Vec::new();
+    out.save_to(&mut buffer).map_err(|error| {
+        YamPdfError::new(IO_ERROR, op, format!("merge save: {error}"))
+    })?;
+    Ok(buffer)
+}
+
+fn preserve_pdf_version(out: &mut Document, source_version: &str) {
+    let current = pdf_version_key(&out.version).unwrap_or_default();
+    let source = pdf_version_key(source_version).unwrap_or_default();
+    if source > current {
+        out.version = source_version.to_string();
+    }
+}
+
+fn pdf_version_key(version: &str) -> Option<(u32, u32)> {
+    let (major, minor) = version.split_once('.')?;
+    Some((major.parse().ok()?, minor.parse().ok()?))
+}
+
+fn validate_merge_source(
+    document: &Document,
+    operation: &str,
+    input_index: usize,
+) -> Result<(), YamPdfError> {
+    if let Some((owner, missing)) = first_dangling_reference(document) {
+        let owner = owner
+            .map(|id| format!("object {id:?}"))
+            .unwrap_or_else(|| "the trailer".to_string());
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!(
+                "input {input_index} damaged PDF: {owner} references missing object {missing:?}"
+            ),
+        ));
+    }
+    let catalog = document.catalog().map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid catalog: {error}"),
+        )
+    })?;
+    let pages_id = catalog
+        .get(b"Pages")
+        .and_then(Object::as_reference)
+        .map_err(|error| {
+            YamPdfError::new(
+                PDF_INVALID,
+                operation,
+                format!("input {input_index} damaged PDF: missing or invalid page tree: {error}"),
+            )
+        })?;
+    let pages = document.get_object(pages_id).and_then(Object::as_dict).map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid page tree: {error}"),
+        )
+    })?;
+    pages.get(b"Kids").and_then(Object::as_array).map_err(|error| {
+        YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("input {input_index} damaged PDF: missing or invalid page-tree kids: {error}"),
+        )
+    })?;
+    Ok(())
+}
+
+fn validate_merge_output(document: &Document, operation: &str) -> Result<(), YamPdfError> {
+    if let Some((owner, missing)) = first_dangling_reference(document) {
+        let owner = owner
+            .map(|id| format!("object {id:?}"))
+            .unwrap_or_else(|| "the trailer".to_string());
+        return Err(YamPdfError::new(
+            PDF_INVALID,
+            operation,
+            format!("merge output {owner} references missing object {missing:?}"),
+        ));
+    }
+    Ok(())
+}
+
+fn first_dangling_reference(document: &Document) -> Option<(Option<ObjectId>, ObjectId)> {
+    for (owner, object) in &document.objects {
+        if let Some(missing) = missing_reference(object, document) {
+            return Some((Some(*owner), missing));
+        }
+    }
+    for (_, object) in document.trailer.iter() {
+        if let Some(missing) = missing_reference(object, document) {
+            return Some((None, missing));
+        }
+    }
+    None
+}
+
+fn missing_reference(object: &Object, document: &Document) -> Option<ObjectId> {
+    match object {
+        Object::Reference(id) => (!document.objects.contains_key(id)).then_some(*id),
+        Object::Array(values) => values
+            .iter()
+            .find_map(|value| missing_reference(value, document)),
+        Object::Dictionary(dictionary) => dictionary
+            .iter()
+            .find_map(|(_, value)| missing_reference(value, document)),
+        Object::Stream(stream) => stream
+            .dict
+            .iter()
+            .find_map(|(_, value)| missing_reference(value, document)),
+        _ => None,
+    }
+}
+
+/// Repeat a document `count` times.
+///
+/// The merge copies EVERY object of EVERY input, so repeating a document N
+/// times copies its body N times: a 700 KB document repeated 1000 times
+/// writes a 700 MB PDF whose body is a thousand times bigger than it needs
+/// to be. The repeated document does not need that: the BODY is imported
+/// ONCE and every page points at it, so the output grows with the page count
+/// (a page dictionary each) and not with the body.
+///
+/// The pages are NEW page dictionaries, not the same page object repeated:
+/// a page that appears twice in the page tree is unusual and some readers
+/// dislike it, while distinct page dictionaries that point at the same body
+/// are the ordinary PDF shape.
+pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    if count == 0 {
+        return Err(YamPdfError::new(INVALID_INPUT, op, "repeat requires a count of at least 1"));
+    }
+    let src = load(bytes, op)?;
+    if src.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the source is encrypted; decrypt first"));
+    }
+    let mut out = Document::with_version("1.5");
+
+    // 1. copy every object of the source ONCE, recording the mapping
+    let mut mapping: BTreeMap<ObjectId, ObjectId> = BTreeMap::new();
+    for (old_id, obj) in &src.objects {
+        let new_id = out.new_object_id();
+        mapping.insert(*old_id, new_id);
+        out.objects.insert(new_id, obj.clone());
+    }
+    // 2. remap the references inside the copied objects
+    for new_id in mapping.values() {
+        if let Some(obj) = out.objects.get_mut(new_id) {
+            remap(obj, &mapping);
+        }
+    }
+
+    // 3. the pages: the source's page dictionaries, materialized ONCE as
+    //    templates and then copied per repetition. Only the dictionary is
+    //    new; the content streams, the fonts and the images are shared by
+    //    every page.
+    //
+    //    The templates are prepared BEFORE the repetitions, so the repeated
+    //    document reads the source's page sequence ONCE PER REPETITION: a
+    //    three-page document repeated twice is A B C A B C, and not
+    //    A A A B B B.
+    let pages_id = out.new_object_id();
+    let mut templates: Vec<Dictionary> = Vec::new();
+    for old_page_id in src.get_pages().values().copied() {
+        let new_page_id = mapping[&old_page_id];
+        // the effective box from the source tree
+        let (w, h) = page_box_mm(&src, old_page_id);
+        // the effective resources: walk the source ancestors
+        let mut inherited_res: Option<Object> = None;
+        let mut cur = Some(old_page_id);
+        while let Some(id) = cur {
+            let Ok(dict) = src.get_object(id).and_then(|o| o.as_dict()) else { break };
+            if let Ok(res) = dict.get(b"Resources") { inherited_res = Some(res.clone()); break; }
+            cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+        }
+        let template = match out.objects.get(&new_page_id) {
+            Some(Object::Dictionary(d)) => {
+                let mut d = d.clone();
+                // materialize the inherited state BEFORE the pages are copied:
+                // the new flat parent carries no ancestor state.
                 if d.get(b"MediaBox").is_err() {
                     d.set("MediaBox", Object::Array(vec![
                         Object::Integer(0), Object::Integer(0),
@@ -137,23 +560,58 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
                         d.set("Resources", res);
                     }
                 }
+                // the visible box, the turn and the scale are INHERITED too:
+                // a page that takes its CropBox, its Rotate or its UserUnit
+                // from the page tree must carry it on its own, because the
+                // flat tree has no ancestor left to inherit it from.
+                for key in INHERITED_PAGE_KEYS {
+                    if d.get(key).is_err() {
+                        if let Some(mut value) = inherited_value(&src, old_page_id, key) {
+                            remap(&mut value, &mapping);
+                            d.set(key, value);
+                        }
+                    }
+                }
+                d
             }
-            page_ids.push(new_page_id);
+            _ => continue,
+        };
+        templates.push(template);
+    }
+    if templates.is_empty() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "the document has no page to repeat"));
+    }
+    // the bound is on the TOTAL number of pages: the pages of the document
+    // multiplied by the count, because every page is a dictionary and a job
+    // that asks for ten billion of them asks for ten billion dictionaries.
+    let total = templates.len().saturating_mul(count);
+    if total > MAX_REPEAT_PAGES {
+        return Err(YamPdfError::new(
+            INVALID_INPUT,
+            op,
+            format!(
+                "the repeat asks for too many pages: {} pages repeated {count} times is {total} pages (the maximum is {MAX_REPEAT_PAGES})",
+                templates.len()
+            ),
+        ));
+    }
+    let mut page_ids: Vec<ObjectId> = Vec::new();
+    for _ in 0..count {
+        for template in &templates {
+            let mut page = template.clone();
+            page.set("Parent", Object::Reference(pages_id));
+            let id = out.new_object_id();
+            out.objects.insert(id, Object::Dictionary(page));
+            page_ids.push(id);
         }
     }
 
-    // Build a fresh flat page tree in the output document.
-    let pages_id = out.new_object_id();
-    for pid in &page_ids {
-        if let Some(Object::Dictionary(d)) = out.objects.get_mut(pid) {
-            d.set("Parent", Object::Reference(pages_id));
-        }
-    }
-    let count = page_ids.len() as i64;
+    // 4. the fresh flat page tree
+    let total = page_ids.len() as i64;
     out.objects.insert(pages_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
         ("Type", Object::Name(b"Pages".to_vec())),
         ("Kids", Object::Array(page_ids.into_iter().map(Object::Reference).collect())),
-        ("Count", Object::Integer(count)),
+        ("Count", Object::Integer(total)),
     ])));
     let catalog_id = out.new_object_id();
     out.objects.insert(catalog_id, Object::Dictionary(lopdf::Dictionary::from_iter(vec![
@@ -163,8 +621,10 @@ pub fn merge(inputs: &[Vec<u8>], op: &str) -> Result<Vec<u8>, YamPdfError> {
     out.trailer.set("Root", Object::Reference(catalog_id));
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0) + 1;
 
+    deduplicate_image_xobjects(&mut out);
+
     let mut buf = Vec::new();
-    out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("merge save: {e}")))?;
+    out.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("repeat save: {e}")))?;
     Ok(buf)
 }
 

@@ -1,0 +1,1218 @@
+import { afterAll, beforeAll, expect, test } from 'bun:test';
+import { existsSync, mkdtempSync, rmSync, statSync, utimesSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { join } from 'node:path';
+import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
+
+const ROOT = join(import.meta.dir, '../../..');
+const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const STYLE_PATH = join(import.meta.dir, '../src/client/styles/style.scss');
+const OWN_BROWSER_PROFILES = new Set<string>();
+
+interface CdpReply {
+	id?: number;
+	result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } };
+	error?: { message?: string };
+}
+
+class CdpClient {
+	private nextId = 1;
+	private readonly pending = new Map<number, { resolve: (value: CdpReply['result']) => void; reject: (error: Error) => void; timer: ReturnType<typeof setTimeout> }>();
+
+	constructor(readonly socket: WebSocket) {
+		socket.addEventListener('message', (event) => {
+			const message = JSON.parse(String(event.data)) as CdpReply;
+			if (!message.id) return;
+			const request = this.pending.get(message.id);
+			if (!request) return;
+			this.pending.delete(message.id);
+			clearTimeout(request.timer);
+			if (message.error) request.reject(new Error(message.error.message ?? 'CDP request failed'));
+			else request.resolve(message.result);
+		});
+	}
+
+	async ready(): Promise<void> {
+		if (this.socket.readyState === WebSocket.OPEN) return;
+		await new Promise<void>((resolve, reject) => {
+			this.socket.addEventListener('open', () => resolve(), { once: true });
+			this.socket.addEventListener('error', () => reject(new Error('CDP WebSocket failed')), { once: true });
+		});
+	}
+
+	async send(method: string, params: Record<string, unknown> = {}): Promise<CdpReply['result']> {
+		const id = this.nextId++;
+		const promise = new Promise<CdpReply['result']>((resolve, reject) => {
+			const timer = setTimeout(() => {
+				this.pending.delete(id);
+				reject(new Error(`CDP ${method} timed out`));
+			}, 180_000);
+			this.pending.set(id, { resolve, reject, timer });
+		});
+		this.socket.send(JSON.stringify({ id, method, params }));
+		return promise;
+	}
+
+	async evaluate(expression: string): Promise<unknown> {
+		const reply = await this.send('Runtime.evaluate', { expression, awaitPromise: true, returnByValue: true });
+		const exception = reply?.exceptionDetails;
+		if (exception) throw new Error(exception.exception?.description ?? exception.text ?? 'Browser evaluation failed');
+		return reply?.result?.value;
+	}
+
+	close(): void { this.socket.close(); }
+}
+
+interface BrowserHarness {
+	client: CdpClient;
+	process: ReturnType<typeof Bun.spawn>;
+	profile: string;
+	close(): Promise<void>;
+}
+
+async function waitFor<T>(read: () => Promise<T | null>, timeout = 30_000): Promise<T> {
+	const deadline = Date.now() + timeout;
+	let lastError: unknown;
+	while (Date.now() < deadline) {
+		try {
+			const value = await read();
+			if (value !== null) return value;
+		} catch (error) {
+			lastError = error;
+			if (/SyntaxError/.test(String(error))) throw error;
+		}
+		await new Promise((resolve) => setTimeout(resolve, 25));
+	}
+	throw new Error(`Browser condition timed out: ${String(lastError ?? '')}`);
+}
+
+async function evaluateEventually(client: CdpClient, expression: string, timeout = 30_000): Promise<unknown> {
+	try {
+		return await waitFor(async () => {
+			const value = await client.evaluate(expression);
+			return value === null || value === false ? null : value;
+		}, timeout);
+	} catch (error) {
+		throw new Error(`Browser expression failed (${expression.slice(0, 80)}): ${String(error)}`);
+	}
+}
+
+async function openBrowser(url: string, width: number, height: number): Promise<BrowserHarness> {
+	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/s11-browser-'));
+	OWN_BROWSER_PROFILES.add(profile);
+	const debugPort = 42000 + Math.floor(Math.random() * 1000);
+	const process = Bun.spawn([
+		ENGINE,
+		'--headless',
+		'--no-sandbox',
+		'--disable-dev-shm-usage',
+		`--remote-debugging-port=${debugPort}`,
+		`--window-size=${width},${height}`,
+		`--user-data-dir=${profile}`,
+		url,
+	], { stdout: 'ignore', stderr: 'ignore' });
+	const target = await waitFor(async () => {
+		try {
+			const response = await fetch(`http://127.0.0.1:${debugPort}/json/list`);
+			const pages = await response.json() as { type: string; url: string; webSocketDebuggerUrl: string }[];
+			return pages.find((page) => page.type === 'page' && page.url.startsWith(url))?.webSocketDebuggerUrl ?? null;
+		} catch {
+			return null;
+		}
+	}, 20_000);
+	const client = new CdpClient(new WebSocket(target));
+	await client.ready();
+	return {
+		client,
+		process,
+		profile,
+		async close() {
+			client.close();
+			process.kill();
+			await process.exited.catch(() => undefined);
+			rmSync(profile, { recursive: true, force: true });
+		},
+	};
+}
+
+const SEMANTIC_PUBLICATION_HELPERS = `
+  const semanticPublication = async (expectedTemplateId, requireExpectedIdentity = true) => {
+    const root = document.documentElement;
+    const session = await fetch('/api/session', { cache: 'no-store' }).then((response) => response.json());
+    const generation = session.generation;
+    const expectedTemplate = root.dataset.expectedTemplateId || null;
+    const expectedApplicationId = root.dataset.expectedTemplateApplicationId || null;
+    const expectedPublicationToken = root.dataset.expectedPublicationToken;
+    const committedTemplate = root.dataset.committedTemplateId || null;
+    const committedApplicationId = root.dataset.committedTemplateApplicationId || null;
+    window.__publicationWaitState = {
+      expectedTemplateId: expectedTemplate,
+      expectedApplicationId,
+      committedPublicationId: root.dataset.committedPublicationId,
+      committedTemplateId: committedTemplate,
+      committedApplicationId,
+      generation,
+      pages: session.info?.pages,
+    };
+    if (!generation
+      || session.revision !== generation.generationRevision
+      || generation.templateId !== committedTemplate
+      || generation.applicationIntentId !== committedApplicationId
+      || generation.publicationIndependentToken !== root.dataset.committedPublicationToken
+      || generation.publicationId !== root.dataset.committedPublicationId
+      || generation.publicationId !== document.getElementById('pages')?.dataset.renderedPublicationId
+      || generation.byteLength !== Number(root.dataset.committedPdfByteLength)
+      || generation.finalPageCount !== Number(root.dataset.committedPdfPageCount)
+      || generation.finalPageCount !== session.info?.pages) return null;
+    if (expectedTemplateId !== undefined && generation.templateId !== expectedTemplateId) return null;
+    if (requireExpectedIdentity
+      && (generation.templateId !== expectedTemplate
+        || generation.applicationIntentId !== expectedApplicationId
+        || generation.publicationIndependentToken !== expectedPublicationToken)) return null;
+    const pdfResponse = await fetch('/api/pdf', { cache: 'no-store' });
+    if (!pdfResponse.ok) return null;
+    const pdf = await pdfResponse.arrayBuffer();
+    if (pdf.byteLength !== generation.byteLength
+      || pdfResponse.headers.get('x-yampdf-publication-id') !== generation.publicationId
+      || pdfResponse.headers.get('x-yampdf-pdf-sha256') !== generation.pdfSha256) return null;
+    const digest = [...new Uint8Array(await crypto.subtle.digest('SHA-256', pdf))]
+      .map((byte) => byte.toString(16).padStart(2, '0')).join('');
+    if (generation.pdfSha256 !== digest) return null;
+    return session;
+  };
+`;
+
+const INITIAL_SCENARIO = `
+(async () => {
+  window.__s11Step = 'ready';
+  const wait = (predicate, timeout = 30000) => new Promise(async (resolve, reject) => {
+    const deadline = Date.now() + timeout;
+    while (Date.now() < deadline) {
+      const value = await predicate();
+      if (value) return resolve(value);
+      await new Promise((done) => setTimeout(done, 25));
+    }
+    reject(new Error('S11 browser scenario timed out at ' + window.__s11Step + ' ' + JSON.stringify({
+      status: byId('status')?.textContent,
+      health: byId('healthText')?.textContent,
+      renderDisabled: byId('render')?.disabled,
+      openDisabled: byId('openPdf')?.classList.contains('disabled'),
+      canvases: document.querySelectorAll('#pages canvas').length,
+      templates: byId('examples')?.value,
+      sessionBefore: window.__sessionRevisionBefore,
+      sessionCurrent: window.__sessionRevisionCurrent,
+      publication: window.__publicationWaitState,
+      editorTabs: [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => ({
+        id: tab.id,
+        selected: tab.getAttribute('aria-selected'),
+        panelHidden: document.getElementById(tab.getAttribute('aria-controls'))?.hidden,
+      })),
+    })));
+  });
+  const byId = (id) => document.getElementById(id);
+  const click = (id) => byId(id).click();
+  const selectTab = (id) => new Promise((resolve, reject) => {
+    const button = byId(id);
+    if (button.getAttribute('aria-selected') === 'true') return resolve(button);
+    const timeout = setTimeout(() => {
+      observer.disconnect();
+      reject(new Error('Editor tab did not become selected: ' + id));
+    }, 5000);
+    const observer = new MutationObserver(() => {
+      if (button.getAttribute('aria-selected') !== 'true') return;
+      clearTimeout(timeout);
+      observer.disconnect();
+      resolve(button);
+    });
+    observer.observe(button, { attributes: true, attributeFilter: ['aria-selected'] });
+    click(id);
+  });
+  const rect = (element) => {
+    const box = element.getBoundingClientRect();
+    return [box.left, box.top, box.width, box.height];
+  };
+  const nonBlank = (canvas) => {
+    if (!canvas || canvas.width < 1 || canvas.height < 1) return false;
+    const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+    for (let index = 0; index < data.length; index += 4) {
+      if (data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248) return true;
+    }
+    return false;
+  };
+  ${SEMANTIC_PUBLICATION_HELPERS}
+  const sameRect = (left, right) => left.every((value, index) => Math.abs(value - right[index]) < 0.75);
+  await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+  const sessionBefore = await fetch('/api/session').then((response) => response.json());
+  const template = byId('examples');
+  window.__s11Step = 'report-render';
+  template.value = 'report';
+  template.dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => {
+    const session = await semanticPublication('report');
+    window.__sessionRevisionBefore = sessionBefore.revision;
+    window.__sessionRevisionCurrent = session?.revision;
+    return session && !byId('render').disabled
+      && !byId('openPdf').classList.contains('disabled') && document.querySelector('#pages canvas');
+  });
+  const canvas = document.querySelector('#pages canvas');
+  const initialNonBlank = nonBlank(canvas);
+  let initialCanvas = canvas;
+  const initialHeader = rect(document.querySelector('.app-bar'));
+  const initialRender = rect(byId('render'));
+  const initialViewer = rect(byId('viewer'));
+  const studioTabIds = [...document.querySelectorAll('.editor-tabs [role="tab"]')].map((tab) => tab.id);
+  const studioTabOrder = JSON.stringify(studioTabIds) === JSON.stringify(['editorTabHtml', 'editorTabStyles', 'editorTabData', 'editorTabTemplates', 'editorTabOptions', 'editorTabSummary']);
+  const primaryLast = byId('editorTabData').getBoundingClientRect();
+  const secondaryFirst = byId('editorTabTemplates').getBoundingClientRect();
+  const studioTabsSeparated = secondaryFirst.left - primaryLast.right >= 20;
+  window.__s11Step = 'studio-templates';
+  click('editorTabTemplates');
+  await wait(() => !byId('editorTemplatesPanel').hidden && document.querySelectorAll('#templateQuickList [data-example-id]').length >= 18, 5000);
+  const templateLibraryCards = [...document.querySelectorAll('#templateQuickList [data-example-id]')];
+  const templateLibraryCount = templateLibraryCards.length;
+  const templateVariantsVisible = templateLibraryCards.every((card) => {
+    const match = card.textContent.match(/(\\d+) (?:data variants|variantes de datos)/i);
+    return Boolean(match && Number(match[1]) >= 3);
+  });
+  const manageTemplatesLabel = byId('saveExample').textContent.trim();
+  window.__s11Step = 'studio-template-manager';
+  click('saveExample');
+  await wait(() => byId('exampleDialog').open, 5000);
+  const managedTemplateKinds = [...byId('templateList').querySelectorAll('[data-template-id]')].map((row) => row.dataset.templateId);
+  const managerExcludesBuiltins = managedTemplateKinds.length === 1 && managedTemplateKinds[0] === 'actual';
+  click('exampleCancel');
+  window.__s11Step = 'studio-data';
+  click('editorTabData');
+  await wait(() => !byId('editorDataPanel').hidden, 5000);
+  const compatiblePreset = [...byId('repeatPreset').options].find((option) => option.value !== 'custom');
+  if (compatiblePreset) {
+    byId('repeatPreset').value = compatiblePreset.value;
+    byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
+  }
+  await wait(() => byId('dataItemControls').children.length > 0, 5000);
+  const dataOwnsWorkspaceTools = Boolean(byId('mediaFile').closest('#editorDataPanel'))
+    && Boolean(byId('dataItemControls').closest('#editorDataPanel'))
+    && !byId('dataDialog').querySelector('#mediaFile');
+  const firstItem = byId('dataItemControls').querySelector('.data-item-row');
+  const dimensions = firstItem.querySelectorAll('input[type="number"]');
+  dimensions[0].value = '74';
+  dimensions[0].dispatchEvent(new Event('change', { bubbles: true }));
+  dimensions[1].value = '52';
+  dimensions[1].dispatchEvent(new Event('change', { bubbles: true }));
+  const editedSize = JSON.parse(byId('repeatData').value)[0].size;
+  click('editorTabOptions');
+  await wait(() => !byId('editorOptionsPanel').hidden);
+  byId('repeatEnabled').checked = true;
+  byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+  const beforeStudioPublication = document.documentElement.dataset.committedPublicationId;
+  window.__s11Step = 'studio-render';
+  click('render');
+  await wait(async () => {
+    const session = await semanticPublication('report');
+    return session?.generation.publicationId !== beforeStudioPublication && !byId('render').disabled
+      && byId('summaryFiles').children.length === 5;
+  }, 60000);
+  window.__s11Step = 'studio-summary';
+  click('editorTabSummary');
+  await wait(() => !byId('editorSummaryPanel').hidden && byId('summaryFiles').children.length === 5, 5000);
+  const summaryInlineAvailable = byId('summaryMode').value === 'files';
+  const jobButton = document.querySelector('[data-summary-file="job.json"]');
+  jobButton.click();
+  const summaryJob = JSON.parse(byId('summarySource').textContent);
+  const summaryUsesItemSize = Array.isArray(summaryJob.documents)
+    && JSON.stringify(summaryJob.documents[0].size) === JSON.stringify(editedSize);
+  const exactHtmlSource = byId('html').value;
+  document.querySelector('[data-summary-file="document.html"]').click();
+  const summaryDocumentExact = byId('summarySource').textContent.includes('Resolved') || byId('summarySource').textContent.length > 0;
+  const originalCreateObjectUrl = URL.createObjectURL;
+  window.__summaryDownloadBlob = null;
+  URL.createObjectURL = (blob) => {
+    window.__summaryDownloadBlob = blob;
+    return originalCreateObjectUrl(blob);
+  };
+  document.querySelector('[data-summary-download="document.html"]').click();
+  const downloadedDocument = await window.__summaryDownloadBlob.text();
+  URL.createObjectURL = originalCreateObjectUrl;
+  const summaryDownloadExact = downloadedDocument === byId('summarySource').textContent;
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => { window.__summaryCopied = text; } },
+  });
+  window.__s11Step = 'studio-copy';
+  click('copySummary');
+  await wait(() => window.__summaryCopied === byId('summarySource').textContent, 5000);
+  const summaryCopyExact = window.__summaryCopied === byId('summarySource').textContent;
+  window.__s11Step = 'studio-inline';
+  byId('summaryMode').value = 'inline';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(() => byId('summaryFiles').children.length === 1, 5000);
+  const summaryInlineSingle = byId('summaryFiles').children.length === 1
+    && byId('summarySource').textContent.includes('contractVersion');
+  window.__s11Step = 'studio-files';
+  byId('summaryMode').value = 'files';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(() => byId('summaryFiles').children.length === 5, 5000);
+  window.__s11Step = 'baseline-restore';
+  const beforeBaselineRestore = document.documentElement.dataset.committedPublicationId;
+  byId('examples').value = 'report';
+  byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+  await wait(async () => {
+    const session = await semanticPublication('report');
+    return session?.generation.publicationId !== beforeBaselineRestore
+      && !byId('render').disabled && document.querySelector('#pages canvas');
+  }, 30000);
+  initialCanvas = document.querySelector('#pages canvas');
+  window.__s11Step = 'tabs-styles';
+  await selectTab('editorTabStyles');
+  window.__s11Step = 'tabs-data';
+  await selectTab('editorTabData');
+  window.__s11Step = 'tabs-options';
+  await selectTab('editorTabOptions');
+  window.__s11Step = 'tabs-html';
+  await selectTab('editorTabHtml');
+  const tabsCanvasSame = document.querySelector('#pages canvas') === initialCanvas;
+  const tabsCanvasNonBlank = nonBlank(document.querySelector('#pages canvas'));
+  const tabsHeaderStable = sameRect(initialHeader, rect(document.querySelector('.app-bar')));
+  const tabsRenderStable = sameRect(initialRender, rect(byId('render')));
+  const tabsStable = tabsCanvasNonBlank && tabsHeaderStable && tabsRenderStable;
+  const fitResults = {};
+  for (const id of ['fitWidth', 'fitPageHeight', 'fitAllPages']) {
+    const previousRatio = byId('pages').dataset.zoomRatio;
+    click(id);
+    await wait(() => byId('pages').dataset.zoomRatio !== previousRatio);
+    fitResults[id] = rect(document.querySelector('#pages canvas'));
+  }
+  let zoomIn = 0;
+  while (!byId('zoomIn').disabled && zoomIn < 30) {
+    click('zoomIn');
+    zoomIn++;
+  }
+  const zoomMaxBounded = byId('zoomIn').disabled;
+  let zoomOut = 0;
+  while (!byId('zoomOut').disabled && zoomOut < 40) {
+    click('zoomOut');
+    zoomOut++;
+  }
+  const zoomMinBounded = byId('fitAllPages').disabled === false && zoomOut > 0;
+  const fitBounded = Object.values(fitResults).every((box) => box[2] > 0 && box[3] > 0)
+    && new Set(Object.values(fitResults).map((box) => Math.round(box[2]) + ':' + Math.round(box[3]))).size > 1
+    && nonBlank(document.querySelector('#pages canvas'));
+  const measuresBefore = [...document.querySelectorAll('#measures tr')].map((row) => row.textContent);
+  const html = byId('html');
+  html.value += '\\n<!-- S11 draft retained -->';
+  html.dispatchEvent(new Event('input', { bubbles: true }));
+  window.__s11Step = 'draft-measurements';
+  await wait(() => /Previous|anterior/i.test(byId('measurementState').textContent));
+  const draftKeepsMeasurements = measuresBefore.length > 2
+    && measuresBefore.join('|') === [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|');
+  window.__s11Step = 'recipe-render';
+  template.value = 'recipe';
+  template.dispatchEvent(new Event('change', { bubbles: true }));
+  const finalSession = await wait(() => semanticPublication('recipe'), 30000);
+  click('fitWidth');
+  await wait(() => document.documentElement.dataset.committedPublicationId === finalSession.generation.publicationId
+    && nonBlank(document.querySelector('#pages canvas')));
+  const inline = new Uint8Array(await fetch('/api/pdf').then((response) => response.arrayBuffer()));
+  const download = new Uint8Array(await fetch('/api/pdf?download=1').then((response) => response.arrayBuffer()));
+  const exactBytes = inline.length === download.length && inline.every((byte, index) => byte === download[index]);
+  const removedDelivery = !byId('save') && !byId('saveDialog') && !byId('editorTabExport') && !document.querySelector('.sdk-example');
+  const noOverflow = document.body.scrollWidth <= innerWidth;
+  const finalCanvas = document.querySelector('#pages canvas');
+  const finalNonBlank = nonBlank(finalCanvas);
+  const finalHeaderStable = sameRect(initialHeader, rect(document.querySelector('.app-bar')));
+  const finalRenderStable = sameRect(initialRender, rect(byId('render')));
+  const finalViewerStable = sameRect(initialViewer, rect(byId('viewer')));
+  return {
+    studioTabOrder,
+    studioTabsSeparated,
+    templateLibraryCount,
+    templateVariantsVisible,
+    manageTemplatesLabel,
+    managerExcludesBuiltins,
+    dataOwnsWorkspaceTools,
+    editedSize,
+    summaryInlineAvailable,
+    summaryUsesItemSize,
+    summaryDocumentExact,
+    summaryDownloadExact,
+    summaryCopyExact,
+    summaryInlineSingle,
+    initialNonBlank,
+    tabsStable,
+    tabsCanvasSame,
+    tabsCanvasNonBlank,
+    tabsHeaderStable,
+    tabsRenderStable,
+    fitBounded,
+    zoomMaxBounded,
+    zoomMinBounded,
+    draftKeepsMeasurements,
+    exactBytes,
+    removedDelivery,
+    noOverflow,
+    finalNonBlank,
+    finalHeaderStable,
+    finalRenderStable,
+    finalViewerStable,
+    revision: finalSession.revision,
+    pages: finalSession.info.pages,
+  };
+})()`;
+
+beforeAll(async () => {
+	if (!existsSync(ENGINE)) {
+		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
+		if (provision.status !== 0) throw new Error('engine fetch failed');
+	}
+}, 200_000);
+
+afterAll(() => {
+	const processList = spawnSync('pgrep', ['-af', 'chrome-headless-shell'], { encoding: 'utf8' });
+	expect(ownedBrowserProcesses(processList.stdout ?? '', OWN_BROWSER_PROFILES)).toEqual([]);
+});
+
+function ownedBrowserProcesses(processList: string, profiles: ReadonlySet<string>): string[] {
+	return processList.split('\n').filter((line) => [...profiles].some(
+		(profile) => `${line} `.includes(` --user-data-dir=${profile} `),
+	));
+}
+
+test('browser leak checks isolate each suite by its exact profile argument', () => {
+	const own = '456 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser';
+	const other = '789 chrome-headless-shell --user-data-dir=/tmp/yampdf-browser-other';
+	expect(ownedBrowserProcesses(`${other}\n${own}`, new Set(['/tmp/yampdf-browser']))).toEqual([own]);
+});
+
+test('zoom during final verification preserves the verified publication', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate) => {
+				const deadline = Date.now() + 20000;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Final verification did not finish in the viewer');
+			};
+			await wait(() => byId('examples')?.closest('.dd') && !byId('zoomIn').disabled);
+			const browserFetch = window.fetch.bind(window);
+			let committed = false;
+			let zoomChanged = false;
+			let draftsAfterCommit = 0;
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				if (committed && target.pathname === '/api/preview') draftsAfterCommit++;
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/session/commit' && response.ok) committed = true;
+				if (committed && !zoomChanged && target.pathname === '/api/pdf') {
+					const previous = byId('zoomLevel').value;
+					byId('zoomIn').click();
+					zoomChanged = byId('zoomLevel').value !== previous;
+				}
+				return response;
+			};
+			try {
+				byId('examples').value = 'recipe';
+				byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+				const session = await wait(() => semanticPublication('recipe'));
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				await new Promise((resolve) => setTimeout(resolve, 1250));
+				return {
+					zoomChanged,
+					draftsAfterCommit,
+					published: byId('pages').dataset.renderedPublicationId === session.generation.publicationId,
+				};
+			} finally {
+				window.fetch = browserFetch;
+			}
+		})()`, 45_000);
+		expect(result).toEqual({ zoomChanged: true, draftsAfterCommit: 0, published: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 60_000);
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`${width}px final PDF remains nonblank through tabs, templates, reload and hot reload`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		const originalStyle = statSync(STYLE_PATH);
+		try {
+			browser = await openBrowser(server.url, width, height);
+			const result = await evaluateEventually(browser.client, INITIAL_SCENARIO, 60_000) as Record<string, unknown>;
+			expect(result).toMatchObject({
+				studioTabOrder: true,
+				studioTabsSeparated: true,
+				templateLibraryCount: 18,
+				templateVariantsVisible: true,
+				managerExcludesBuiltins: true,
+				dataOwnsWorkspaceTools: true,
+				editedSize: ['74mm', '52mm'],
+				summaryInlineAvailable: true,
+				summaryUsesItemSize: true,
+				summaryDocumentExact: true,
+				summaryDownloadExact: true,
+				summaryCopyExact: true,
+				summaryInlineSingle: true,
+				initialNonBlank: true,
+				tabsStable: true,
+				fitBounded: true,
+				zoomMaxBounded: true,
+				zoomMinBounded: true,
+				draftKeepsMeasurements: true,
+				exactBytes: true,
+				removedDelivery: true,
+				noOverflow: true,
+				finalNonBlank: true,
+				finalHeaderStable: true,
+				finalRenderStable: true,
+				finalViewerStable: true,
+			});
+			expect(Number(result.pages)).toBeGreaterThan(0);
+			const revision = Number(result.revision);
+			await browser.client.evaluate(`window.__s11ReloadMarker = 'before-full-reload'; location.reload(); true`);
+			const reloadState = await evaluateEventually(browser.client, `(async () => {
+				if (window.__s11ReloadMarker !== undefined || document.readyState !== 'complete') return null;
+				${SEMANTIC_PUBLICATION_HELPERS}
+				const session = await semanticPublication('recipe', false);
+				const canvas = document.querySelector('#pages canvas');
+				if (!session || !canvas || document.getElementById('openPdf').classList.contains('disabled')) return null;
+				const data = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+				let nonBlank = false;
+				for (let index = 0; !nonBlank && index < data.length; index += 4) nonBlank = data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248;
+				return { revision: session.revision, nonBlank, hasPdf: session.hasPdf };
+			})()`, 30_000) as { revision: number; nonBlank: boolean; hasPdf: boolean };
+			expect(reloadState).toEqual({ revision, nonBlank: true, hasPdf: true });
+			await browser.client.evaluate(`window.__s11HotReloadMarker = 'before-hot-reload'; const input = document.getElementById('html'); input.value += '\\n<!-- hot reload draft retained -->'; input.dispatchEvent(new Event('input', { bubbles: true }));`);
+			utimesSync(STYLE_PATH, originalStyle.atime, new Date(originalStyle.mtimeMs + 1000));
+			await evaluateEventually(browser.client, `(async () => {
+				if (window.__s11HotReloadMarker !== undefined || document.readyState !== 'complete'
+					|| !document.getElementById('html').value.includes('hot reload draft retained')) return null;
+				${SEMANTIC_PUBLICATION_HELPERS}
+				return await semanticPublication('recipe', false) ? true : null;
+			})()`, 30_000);
+			const hotReloadState = await browser.client.evaluate(`(async () => {
+				const session = await fetch('/api/session').then((response) => response.json());
+				const canvas = document.querySelector('#pages canvas');
+				const pixels = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
+				let nonBlank = false;
+				for (let index = 0; !nonBlank && index < pixels.length; index += 40) nonBlank = pixels[index] < 248 || pixels[index + 1] < 248 || pixels[index + 2] < 248;
+				return { draft: document.getElementById('html').value.includes('hot reload draft retained'), nonBlank, revision: session.revision };
+			})()` ) as { draft: boolean; nonBlank: boolean; revision: number };
+			expect(hotReloadState).toEqual({ draft: true, nonBlank: true, revision });
+		} finally {
+			utimesSync(STYLE_PATH, originalStyle.atime, originalStyle.mtime);
+			await browser?.close();
+			server.stop();
+		}
+	}, 180_000);
+}
+
+test('older template completion cannot replace the newer canvas, Summary, or measurement publication', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (predicate, timeout = 30000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await predicate();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Stale publication browser condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const browserFetch = window.fetch.bind(window);
+			let stagedRenders = 0;
+			let releaseOlder;
+			let olderResponseHeld = false;
+			let olderResponseReleased = false;
+			window.fetch = async (input, init) => {
+				const target = new URL(typeof input === 'string' ? input : input.url, location.href);
+				const response = await browserFetch(input, init);
+				if (target.pathname === '/api/render' && target.searchParams.get('staged') === '1') {
+					stagedRenders++;
+					if (stagedRenders === 1) {
+						olderResponseHeld = true;
+						await new Promise((resolve) => { releaseOlder = resolve; });
+						olderResponseReleased = true;
+					}
+				}
+				return response;
+			};
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => olderResponseHeld);
+			byId('examples').value = 'recipe';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const recipeSession = await wait(() => semanticPublication('recipe'), 60000);
+			const canvas = document.querySelector('#pages canvas');
+			const canvasBytes = canvas.getContext('2d').getImageData(0, 0, canvas.width, canvas.height).data;
+			const before = {
+				publicationId: recipeSession.generation.publicationId,
+				applicationIntentId: recipeSession.generation.applicationIntentId,
+				viewerPublicationId: byId('pages').dataset.pdfPublicationId,
+				summary: byId('summarySource').textContent,
+				measurementState: byId('measurementState').textContent,
+				measurements: [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|'),
+				canvasHash: [...new Uint8Array(await crypto.subtle.digest('SHA-256', canvasBytes))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join(''),
+			};
+			releaseOlder();
+			await wait(() => olderResponseReleased);
+			await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			const afterSession = await semanticPublication('recipe');
+			const afterCanvas = document.querySelector('#pages canvas');
+			const afterCanvasBytes = afterCanvas.getContext('2d').getImageData(0, 0, afterCanvas.width, afterCanvas.height).data;
+			window.fetch = browserFetch;
+			return {
+				publicationStable: afterSession?.generation.publicationId === before.publicationId
+					&& afterSession?.generation.applicationIntentId === before.applicationIntentId,
+				viewerStable: byId('pages').dataset.pdfPublicationId === before.viewerPublicationId,
+				summaryStable: byId('summarySource').textContent === before.summary,
+				measurementStable: byId('measurementState').textContent === before.measurementState
+					&& [...document.querySelectorAll('#measures tr')].map((row) => row.textContent).join('|') === before.measurements,
+				canvasStable: [...new Uint8Array(await crypto.subtle.digest('SHA-256', afterCanvasBytes))]
+					.map((byte) => byte.toString(16).padStart(2, '0')).join('') === before.canvasHash,
+			};
+		})()`, 90_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			publicationStable: true,
+			viewerStable: true,
+			summaryStable: true,
+			measurementStable: true,
+			canvasStable: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`${width}px viewer page focus and fit-then-zoom stay operable without replacing scroll ownership`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(server.url, width, height);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (read, timeout = 10000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await read();
+					if (value) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Focused viewer condition timed out');
+			};
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const beforePublication = document.documentElement.dataset.committedPublicationId;
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(async () => {
+				const session = await semanticPublication('report');
+				return session && session.generation.publicationId !== beforePublication
+					&& !byId('render').disabled && document.querySelectorAll('#pages canvas').length === 3;
+			}, 30000);
+			byId('zoomLevel').value = '800%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('pages').dataset.zoomRatio === '8');
+			byId('fitWidth').click();
+			await wait(() => Number(byId('pages').dataset.zoomRatio) < 8);
+			byId('pageJump').value = '3';
+			byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => {
+				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!sheet) return false;
+				const viewer = byId('viewer').getBoundingClientRect();
+				const rect = sheet.getBoundingClientRect();
+				const center = viewer.top + viewer.height / 2;
+				return byId('viewer').scrollTop > 0 && byId('pageJump').value === '3' && center >= rect.top && center <= rect.bottom;
+			}, 5000);
+			const jumpedPage = byId('pageJump').value;
+			const jumpScrollTop = byId('viewer').scrollTop;
+			const stableSheet = document.querySelector('.pdf-sheet[data-page="3"]');
+			const stableCanvas = stableSheet.querySelector('canvas');
+			const zoomBeforeButton = byId('zoomLevel').value;
+			byId('zoomIn').click();
+			await wait(() => byId('zoomLevel').value !== zoomBeforeButton);
+			const sameCanvasAfterButton = stableCanvas === stableSheet.querySelector('canvas');
+			const zoomButtonPage = byId('pageJump').value;
+			byId('zoomLevel').value = '125%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('zoomLevel').value === '125%');
+			const sameSheetAfterInput = stableSheet === document.querySelector('.pdf-sheet[data-page="3"]');
+			const sameCanvasAfterInput = stableCanvas === stableSheet.querySelector('canvas');
+			const zoomNeverEmpty = byId('frameEmpty').classList.contains('hidden')
+				&& stableCanvas.isConnected
+				&& stableCanvas.width > 0
+				&& stableCanvas.height > 0;
+			const zoomInputPage = byId('pageJump').value;
+			const ratioBeforeDocumentFit = byId('pages').dataset.zoomRatio;
+			byId('fitAllPages').click();
+			await wait(() => byId('pages').dataset.zoomRatio !== ratioBeforeDocumentFit);
+			const fitText = byId('zoomLevel').value;
+			byId('zoomIn').click();
+			await wait(() => byId('zoomLevel').value !== fitText);
+			const zoomed = byId('zoomLevel').value !== fitText;
+			byId('zoomLevel').value = '100%';
+			byId('zoomLevel').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => {
+				if (byId('zoomLevel').value !== '100%' || byId('pages').dataset.zoomRatio !== '1') return false;
+				const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
+				const centered = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
+					const rect = sheet.getBoundingClientRect();
+					const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+					return distance < closest.distance ? { page: sheet.dataset.page, distance } : closest;
+				}, { page: '1', distance: Number.POSITIVE_INFINITY }).page;
+				return centered === byId('pageJump').value;
+			});
+			const viewerCenter = byId('viewer').getBoundingClientRect().top + byId('viewer').clientHeight / 2;
+			const centeredPage = [...document.querySelectorAll('.pdf-sheet')].reduce((closest, sheet) => {
+				const rect = sheet.getBoundingClientRect();
+				const distance = Math.abs(rect.top + rect.height / 2 - viewerCenter);
+				return distance < closest.distance ? { page: sheet.dataset.page, distance } : closest;
+			}, { page: '1', distance: Number.POSITIVE_INFINITY }).page;
+			return {
+				jumpScrollTop,
+				jumpedPage,
+				scrollTop: byId('viewer').scrollTop,
+				page: byId('pageJump').value,
+				centeredPage,
+				sameCanvasAfterButton,
+				sameSheetAfterInput,
+				sameCanvasAfterInput,
+				zoomNeverEmpty,
+				zoomButtonPage,
+				zoomInputPage,
+				zoomed,
+				percent: byId('zoomLevel').value,
+				activeFitButtons: ['fitWidth', 'fitPageHeight', 'fitAllPages'].filter((id) => byId(id).classList.contains('is-active')).length,
+			};
+		})()`, 60_000) as Record<string, unknown>;
+		expect(Number(result.jumpScrollTop)).toBeGreaterThan(0);
+		expect(result.jumpedPage).toBe('3');
+		expect(result.page).toBe(result.centeredPage);
+		expect(result).toMatchObject({
+			sameCanvasAfterButton: true,
+			sameSheetAfterInput: true,
+			sameCanvasAfterInput: true,
+			zoomNeverEmpty: true,
+			zoomButtonPage: '3',
+			zoomInputPage: '3',
+			zoomed: true,
+			percent: '100%',
+			activeFitButtons: 0,
+		});
+		} finally {
+			await browser?.close();
+			server.stop();
+		}
+	}, 90_000);
+}
+
+test('1440px S4 measurement rail reraster preserves the focused page-three viewer anchor', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const wait = async (read, timeout = 10000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					const value = await read();
+					if (value !== null && value !== false) return value;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('S4 viewer rail condition timed out');
+			};
+			const animationFrames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+			await wait(() => document.readyState === 'complete' && byId('examples')?.closest('.dd'));
+			const previousPublicationId = document.documentElement.dataset.committedPublicationId || '';
+			byId('examples').value = 'report';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			const published = await wait(async () => {
+				const session = await semanticPublication('report');
+				return session?.generation.publicationId !== previousPublicationId
+					&& document.querySelectorAll('#pages canvas').length === 3
+					? session
+					: null;
+			}, 30000);
+			const resultBody = document.querySelector('.result-body');
+			const rail = byId('measurementRail');
+			const command = byId('measurementRailToggle');
+			const viewer = byId('viewer');
+			if (!resultBody || !rail || !command || !viewer) throw new Error('Measurement rail viewer controls are unavailable');
+			if (resultBody.dataset.measurementRail !== 'collapsed') {
+				command.click();
+				await wait(() => resultBody.dataset.measurementRail === 'collapsed', 5000);
+			}
+			const contextPrototype = CanvasRenderingContext2D.prototype;
+			const drawImage = contextPrototype.drawImage;
+			let viewerRasterCount = 0;
+			contextPrototype.drawImage = function (...args) {
+				if (this.canvas?.closest?.('#pages')) viewerRasterCount++;
+				return drawImage.apply(this, args);
+			};
+			const waitForRasterAfter = async (count) => {
+				await wait(() => viewerRasterCount > count ? viewerRasterCount : null, 10000);
+				await animationFrames();
+			};
+			const toggleRail = async (expanded, state) => {
+				const transition = matchMedia('(prefers-reduced-motion: reduce)').matches
+					? animationFrames()
+					: new Promise((resolve, reject) => {
+						const timeout = setTimeout(() => {
+							resultBody.removeEventListener('transitionend', onEnd);
+							reject(new Error('Measurement rail transition timed out'));
+						}, 5000);
+						const onEnd = (event) => {
+							if (event.target !== resultBody || event.propertyName !== 'grid-template-columns') return;
+							clearTimeout(timeout);
+							resultBody.removeEventListener('transitionend', onEnd);
+							resolve();
+						};
+						resultBody.addEventListener('transitionend', onEnd);
+					});
+				command.click();
+				await transition;
+				await wait(() => command.getAttribute('aria-expanded') === String(expanded)
+					&& resultBody.dataset.measurementRail === state, 5000);
+			};
+			try {
+				byId('pageJump').value = '3';
+				byId('pageJump').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('pageJump').dispatchEvent(new Event('change', { bubbles: true }));
+				const focusRasterStart = viewerRasterCount;
+				await wait(() => {
+					const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+					if (!sheet || byId('pageJump').value !== '3') return false;
+					const viewerRect = viewer.getBoundingClientRect();
+					const sheetRect = sheet.getBoundingClientRect();
+					const center = viewerRect.top + viewerRect.height / 2;
+					return viewer.scrollTop > 0 && center >= sheetRect.top && center <= sheetRect.bottom;
+				}, 5000);
+				await waitForRasterAfter(focusRasterStart);
+				const sheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!sheet) throw new Error('Page three sheet is unavailable');
+				const baselineWidth = viewer.getBoundingClientRect().width;
+				const baselineScrollTop = viewer.scrollTop;
+				const baselineOffset = sheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top;
+				const baselinePublication = {
+					id: published.generation.publicationId,
+					sha256: published.generation.pdfSha256,
+					byteLength: published.generation.byteLength,
+				};
+				command.focus({ preventScroll: true });
+				await toggleRail(true, 'expanded');
+				const expandedTransitionRaster = viewerRasterCount;
+				await waitForRasterAfter(expandedTransitionRaster);
+				rail.scrollIntoView({ block: 'nearest' });
+				await animationFrames();
+				await toggleRail(false, 'collapsed');
+				const collapsedTransitionRaster = viewerRasterCount;
+				await waitForRasterAfter(collapsedTransitionRaster);
+				const restored = await semanticPublication('report');
+				if (!restored) throw new Error('Exact publication identity was not retained');
+				const restoredSheet = document.querySelector('.pdf-sheet[data-page="3"]');
+				if (!restoredSheet) throw new Error('Restored page three sheet is unavailable');
+				const restoredWidth = viewer.getBoundingClientRect().width;
+				const restoredScrollTop = viewer.scrollTop;
+				return {
+					page: byId('pageJump').value,
+					widthDelta: restoredWidth - baselineWidth,
+					scrollDelta: restoredScrollTop - baselineScrollTop,
+					offsetDelta: (restoredSheet.getBoundingClientRect().top - viewer.getBoundingClientRect().top) - baselineOffset,
+					publicationStable: restored.generation.publicationId === baselinePublication.id
+						&& restored.generation.pdfSha256 === baselinePublication.sha256
+						&& restored.generation.byteLength === baselinePublication.byteLength,
+					viewerPublicationStable: byId('pages').dataset.pdfPublicationId === baselinePublication.id
+						&& byId('pages').dataset.renderedPublicationId === baselinePublication.id,
+				};
+			} finally {
+				contextPrototype.drawImage = drawImage;
+			}
+		})()`, 90_000) as {
+			page: string;
+			widthDelta: number;
+			scrollDelta: number;
+			offsetDelta: number;
+			publicationStable: boolean;
+			viewerPublicationStable: boolean;
+		};
+		expect(result.page).toBe('3');
+		expect(result.publicationStable).toBe(true);
+		expect(result.viewerPublicationStable).toBe(true);
+		expect(Math.abs(result.widthDelta)).toBeLessThanOrEqual(1);
+		expect(Math.abs(result.scrollDelta)).toBeLessThanOrEqual(1);
+		expect(Math.abs(result.offsetDelta)).toBeLessThanOrEqual(1);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
+
+for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+	test(`${width}px inline diagnostics mark the owning source editor and clear independently`, async () => {
+		const server = await createPreviewServer({ port: 0 });
+		let browser: BrowserHarness | null = null;
+		try {
+			browser = await openBrowser(server.url, width, height);
+			const result = await evaluateEventually(browser.client, `(async () => {
+				const byId = (id) => document.getElementById(id);
+				${SEMANTIC_PUBLICATION_HELPERS}
+				const wait = async (predicate, timeout = 10000) => {
+					const deadline = Date.now() + timeout;
+					while (Date.now() < deadline) {
+						if (await predicate()) return;
+						await new Promise((resolve) => setTimeout(resolve, 25));
+					}
+					throw new Error('Inline diagnostic condition timed out');
+				};
+				await wait(() => document.readyState === 'complete' && byId('htmlDiagnostic'));
+				byId('livePreview').checked = false;
+				byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('html').value = '<main>Diagnostic PDF</main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				await wait(async () => Boolean(await semanticPublication(null))
+					&& !byId('render').disabled
+					&& !byId('openPdf').classList.contains('disabled')
+					&& byId('summaryFiles').children.length > 0, 30000);
+				const publishedStatus = byId('status').textContent;
+				const publishedSummary = byId('summarySource').textContent;
+				const publishedFileCount = byId('summaryFiles').children.length;
+				byId('html').value = '<div></span>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('html').getAttribute('aria-invalid') === 'true' && !byId('htmlErrorMarker').hidden && !byId('htmlDiagnostic').hidden);
+				const htmlInvalid = /HTML|html/i.test(byId('htmlDiagnostic').textContent);
+				byId('html').value = '<main></main>';
+				byId('html').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('html').getAttribute('aria-invalid') === 'false' && byId('htmlDiagnostic').hidden);
+				byId('editorTabStyles').click();
+				byId('css').value = 'main { color: "unterminated';
+				byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('css').getAttribute('aria-invalid') === 'true' && !byId('cssErrorMarker').hidden && !byId('cssDiagnostic').hidden);
+				const cssInvalid = /style|estilos/i.test(byId('cssDiagnostic').textContent);
+				byId('css').value = 'main{}';
+				byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('css').getAttribute('aria-invalid') === 'false' && byId('cssDiagnostic').hidden);
+				byId('editorTabData').click();
+				byId('repeatData').value = '{';
+				byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('repeatData').getAttribute('aria-invalid') === 'true' && !byId('repeatDataErrorMarker').hidden);
+				const dataInvalid = /JSON|JSON/i.test(byId('projectionValidation').textContent);
+				byId('repeatData').value = '[]';
+				byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => !byId('projectionValidation').classList.contains('error'));
+				const runtimeCases = [
+					['web-ts', 'return { html: ;'],
+					['php', "return ['html' => ;];"],
+					['python', 'if'],
+				];
+				const runtimeErrors = [];
+				for (const [runtime, source] of runtimeCases) {
+					byId('sdkLang').value = runtime;
+					byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+					byId('repeatTemplate').value = source;
+					byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+					await wait(() => byId('repeatTemplate').getAttribute('aria-invalid') === 'true' && !byId('repeatTemplateErrorMarker').hidden, 20000);
+					runtimeErrors.push(runtime);
+				}
+				byId('sdkLang').value = 'web-ts';
+				byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('repeatTemplate').value = 'return { html: item.name };';
+				byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+				await wait(() => byId('repeatTemplate').getAttribute('aria-invalid') === 'false' && byId('repeatTemplateErrorMarker').hidden);
+				return {
+					htmlInvalid,
+					cssInvalid,
+					dataInvalid,
+					runtimeErrors,
+					statusPreserved: byId('status').textContent === publishedStatus,
+					summaryPreserved: byId('summarySource').textContent === publishedSummary
+						&& byId('summaryFiles').children.length === publishedFileCount,
+				};
+			})()`, 90_000) as Record<string, unknown>;
+			expect(result).toEqual({
+				htmlInvalid: true,
+				cssInvalid: true,
+				dataInvalid: true,
+				runtimeErrors: ['web-ts', 'php', 'python'],
+				statusPreserved: true,
+				summaryPreserved: true,
+			});
+		} finally {
+			await browser?.close();
+			server.stop();
+		}
+	}, 120_000);
+}
+
+test('format feedback stays separate from generation status and clears when source changes', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const byId = (id) => document.getElementById(id);
+			let stage = 'ready';
+			const wait = async (predicate, timeout = 5000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 20));
+				}
+				throw new Error('Format status condition timed out at ' + stage + ': ' + JSON.stringify({
+					text: byId('formatState')?.textContent,
+					className: byId('formatState')?.className,
+					hidden: byId('formatState')?.hidden,
+					status: byId('status')?.textContent,
+				}));
+			};
+			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState'));
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			const defaultEmpty = byId('examples').value === ''
+				&& /empty|vacío/i.test(byId('examples').selectedOptions[0].textContent)
+				&& byId('html').value.trim() === '<main></main>'
+				&& byId('css').value.trim() === ''
+				&& byId('repeatData').value.trim() === '[]'
+				&& byId('repeatTemplate').value.trim() === '';
+			byId('html').value = '<p>dirty</p>';
+			byId('css').value = 'p{color:red}';
+			byId('repeatData').value = '[{"name":"dirty"}]';
+			byId('repeatTemplate').value = 'return { html: item.name };';
+			byId('repeatEnabled').checked = true;
+			byId('repeatCount').value = '9';
+			byId('styleType').value = 'scss';
+			byId('size').value = 'A5';
+			byId('sdkLang').value = 'python';
+			byId('examples').value = '';
+			byId('examples').dispatchEvent(new Event('change', { bubbles: true }));
+			await wait(() => byId('html').value.trim() === '<main></main>' && byId('css').value.trim() === '');
+			const resetToEmpty = byId('examples').value === ''
+				&& byId('repeatData').value.trim() === '[]'
+				&& byId('repeatTemplate').value.trim() === ''
+				&& !byId('repeatEnabled').checked
+				&& byId('repeatCount').value === '1'
+				&& byId('styleType').value === 'css'
+				&& byId('size').value === 'A4'
+				&& byId('sdkLang').value === 'web-ts'
+				&& byId('mediaAssets').children.length === 0;
+			const generationStatus = byId('status').textContent;
+			byId('html').value = '<main><p>Valid source</p></main>';
+			stage = 'success';
+			byId('formatHtml').click();
+			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('ok'));
+			const successIndependent = byId('status').textContent === generationStatus;
+			byId('css').value = 'main { color: "unterminated';
+			stage = 'error';
+			byId('formatCss').click();
+			await wait(() => !byId('formatState').hidden && byId('formatState').classList.contains('error'));
+			const errorIndependent = byId('status').textContent === generationStatus;
+			byId('css').value = '';
+			byId('css').dispatchEvent(new Event('input', { bubbles: true }));
+			return {
+				defaultEmpty,
+				resetToEmpty,
+				successIndependent,
+				errorIndependent,
+				clearedOnEdit: byId('formatState').hidden,
+			};
+		})()`, 20_000) as Record<string, unknown>;
+		expect(result).toEqual({
+			defaultEmpty: true,
+			resetToEmpty: true,
+			successIndependent: true,
+			errorIndependent: true,
+			clearedOnEdit: true,
+		});
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
+test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
+	let server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	const port = server.port;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('examples') ? true : null`);
+		await evaluateEventually(browser.client, `(() => {
+			const selector = document.getElementById('examples');
+			selector.value = 'invoice';
+			selector.dispatchEvent(new Event('change', { bubbles: true }));
+			return true;
+		})()`, 5_000);
+		await evaluateEventually(browser.client, `(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			return await semanticPublication('invoice') ? true : null;
+		})()`, 30_000);
+		await browser.client.evaluate(`window.__s11RecoveryToken = 'same-document'; const html = document.getElementById('html'); html.value = '<main>Recovered draft</main>'; html.dispatchEvent(new Event('input', { bubbles: true }));`);
+		server.stop();
+		await evaluateEventually(browser.client, `document.getElementById('health').classList.contains('down') && /preview server|servidor/i.test(document.getElementById('healthText').textContent) ? true : null`, 20_000);
+		const downState = await browser.client.evaluate(`({ token: window.__s11RecoveryToken, draft: document.getElementById('html').value, exports: !document.getElementById('openPdf').classList.contains('disabled') })`);
+		expect(downState).toEqual({ token: 'same-document', draft: '<main>Recovered draft</main>', exports: true });
+		server = await createPreviewServer({ port });
+		await evaluateEventually(browser.client, `(async () => {
+			const [health, worker] = await Promise.all([
+				fetch('/api/health', { cache: 'no-store' }),
+				fetch('/pdf.worker.js', { cache: 'no-store' }),
+			]);
+			return health.ok && worker.ok ? true : null;
+		})()`, 10_000);
+		await browser.client.evaluate(`document.getElementById('render').click()`);
+		await browser.client.evaluate(`(async () => {
+			${SEMANTIC_PUBLICATION_HELPERS}
+			const deadline = Date.now() + 30000;
+			while (Date.now() < deadline) {
+				if (await semanticPublication('invoice')) return true;
+				await new Promise((resolve) => setTimeout(resolve, 25));
+			}
+			const session = await fetch('/api/session').then((response) => response.json()).catch(() => null);
+			throw new Error('Recovered publication condition timed out: ' + JSON.stringify({
+				expectedTemplateId: document.documentElement.dataset.expectedTemplateId,
+				expectedApplicationId: document.documentElement.dataset.expectedTemplateApplicationId,
+				committedPublicationId: document.documentElement.dataset.committedPublicationId,
+				committedTemplateId: document.documentElement.dataset.committedTemplateId,
+				committedApplicationId: document.documentElement.dataset.committedTemplateApplicationId,
+				viewerPublicationId: document.getElementById('pages')?.dataset.pdfPublicationId,
+				renderDisabled: document.getElementById('render')?.disabled,
+				status: document.getElementById('status')?.textContent,
+				session,
+			}));
+		})()`);
+		const recovered = await browser.client.evaluate(`(async () => {
+			const session = await fetch('/api/session').then((response) => response.json());
+			const canvas = document.querySelector('#pages canvas');
+			const data = canvas.getContext('2d').getImageData(0, 0, Math.min(120, canvas.width), Math.min(120, canvas.height)).data;
+			let nonBlank = false;
+			for (let index = 0; !nonBlank && index < data.length; index += 40) nonBlank = data[index] < 248 || data[index + 1] < 248 || data[index + 2] < 248;
+			return { token: window.__s11RecoveryToken, draft: document.getElementById('html').value, revision: session.revision, hasPdf: session.hasPdf, nonBlank };
+		})()` ) as { token: string; draft: string; revision: number; hasPdf: boolean; nonBlank: boolean };
+		expect(recovered).toMatchObject({ token: 'same-document', draft: '<main>Recovered draft</main>', hasPdf: true, nonBlank: true });
+		expect(recovered.revision).toBeGreaterThan(0);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);

@@ -16,32 +16,32 @@ updates:
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
-    labels: ["dependencies", "javascript"]
+    labels: ["dependencies"]
 
   # TS binding package metadata.
   - package-ecosystem: "npm"
     directory: "/bindings/ts"
     schedule:
       interval: "weekly"
-    labels: ["dependencies", "javascript"]
+    labels: ["dependencies"]
 
   # Python binding (stdlib-only runtime; build tooling updates).
   - package-ecosystem: "pip"
     directory: "/bindings/python"
     schedule:
       interval: "weekly"
-    labels: ["dependencies", "python"]
+    labels: ["dependencies"]
 
   # PHP binding (proc_open wrapper; platform metadata updates).
   - package-ecosystem: "composer"
     directory: "/bindings/php"
     schedule:
       interval: "weekly"
-    labels: ["dependencies", "php"]
+    labels: ["dependencies"]
 
   # CI actions themselves.
   - package-ecosystem: "github-actions"
     directory: "/"
     schedule:
       interval: "weekly"
-    labels: ["dependencies", "ci"]
+    labels: ["dependencies"]

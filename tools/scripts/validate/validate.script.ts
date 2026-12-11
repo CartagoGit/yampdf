@@ -8,10 +8,15 @@
 //  4. Every proposal markdown carries id/status frontmatter.
 //  5. English-only rule stated in policy and agent files.
 //  6. Tools convention: no .sh/.mjs tools outside documented necessity exceptions.
+//  7. Repository layout: apps own manifests, libraries have no commands,
+//     and app imports do not depend on repository tools.
 // When product code lands, this gate grows real typecheck/test steps; until
 // then it must never claim to test code that does not exist.
 import { spawnSync } from 'node:child_process';
 import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
+import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
+import { checkCompatibility } from '../release/engine/compatibility.service.ts';
+import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -133,12 +138,70 @@ function checkEnglishRule(): void {
 function walkFiles(dir: string, acc: string[] = []): string[] {
 	if (!existsSync(dir)) return acc;
 	for (const name of readdirSync(dir)) {
-		if (name === 'node_modules' || name.startsWith('.')) continue;
-		const p = join(dir, name);
-		if (statSync(p).isDirectory()) walkFiles(p, acc);
-		else acc.push(p);
+		if (['node_modules', 'target', 'dist'].includes(name) || name.startsWith('.')) continue;
+		const path = join(dir, name);
+		let isDirectory = false;
+		try {
+			isDirectory = statSync(path).isDirectory();
+		} catch (error) {
+			if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue;
+			throw error;
+		}
+		if (isDirectory) walkFiles(path, acc);
+		else acc.push(path);
 	}
 	return acc;
+}
+
+function checkRepositoryLayout(): void {
+	const startFailures = failures.length;
+	const appsDir = join(root, 'apps');
+	if (!existsSync(appsDir)) fail('apps/', 'application directory is missing');
+	else {
+		for (const app of readdirSync(appsDir).filter((name) => !name.startsWith('.'))) {
+			const appRoot = join(appsDir, app);
+			if (!statSync(appRoot).isDirectory()) continue;
+			const label = `apps/${app}`;
+			const manifestPath = join(appRoot, 'package.json');
+			if (!existsSync(manifestPath)) {
+				fail(label, 'missing package.json; every app must declare @yampdf/<name>');
+				continue;
+			}
+			try {
+				const manifest = JSON.parse(readFileSync(manifestPath, 'utf8')) as { name?: unknown };
+				if (typeof manifest.name !== 'string' || !manifest.name.startsWith('@yampdf/')) {
+					fail(label, `package.json name must start with @yampdf/ (found ${JSON.stringify(manifest.name)})`);
+				}
+			} catch (error) {
+				fail(label, `package.json does not parse: ${(error as Error).message}`);
+			}
+			for (const path of walkFiles(appRoot)) {
+				if (!/\.[cm]?[jt]sx?$/u.test(path)) continue;
+				const source = readFileSync(path, 'utf8');
+				const imports = /(?:\bfrom\s+|\bimport\s*(?:\(\s*)?|\brequire\(\s*)['"]([^'"]+)['"]/gu;
+				for (const match of source.matchAll(imports)) {
+					const specifier = match[1]!;
+					const absolute = specifier.startsWith('.') ? join(dirname(path), specifier) : join(root, specifier);
+					const target = absolute.slice(root.length + 1).replaceAll('\\', '/');
+					if (!target.startsWith('tools/')) continue;
+					if (target === 'tools/scripts/rust/native.helper.ts') continue;
+					fail(label, `${path.slice(root.length + 1)} imports ${target}; only tools/scripts/rust/native.helper.ts is temporarily allowed`);
+				}
+			}
+		}
+	}
+	const librariesDir = join(root, 'libs');
+	if (existsSync(librariesDir)) {
+		for (const library of readdirSync(librariesDir).filter((name) => !name.startsWith('.'))) {
+			const libraryRoot = join(librariesDir, library);
+			if (!statSync(libraryRoot).isDirectory()) continue;
+			for (const path of walkFiles(libraryRoot)) {
+				if (!path.endsWith('.script.ts')) continue;
+				fail(`libs/${library}`, `${path.slice(root.length + 1)} is a command; libraries cannot contain *.script.ts`);
+			}
+		}
+	}
+	if (failures.length === startFailures) ok('repository layout: apps, libraries and app imports follow the ownership rules');
 }
 
 function checkToolsConvention(): void {
@@ -287,7 +350,7 @@ function checkNoBytecode(): void {
 	// designed from scratch (honest status: 'pre-alpha, contract v0'). Recursive
 	// sweep — a hardcoded list missed bindings/ts/README.md once (reviewer
 	// finding); the gate now walks every product file, not a fixed set.
-	const productDirs = ['bindings', 'core', 'tools'];
+	const productDirs = ['bindings', 'core', 'apps', 'tools'];
 	const productFiles = ['README.md', 'docs/packaging.md', 'docs/engine-management.md', 'docs/quality.md'];
 	const offenders: string[] = [];
 	const self = join(root, 'tools/scripts/validate/validate.script.ts');
@@ -301,13 +364,85 @@ function checkNoBytecode(): void {
 	else ok('no legacy PROVISIONAL wording (recursive product sweep)');
 }
 
+function checkPreviewApp(): void {
+	const appRoot = join(root, 'apps/preview');
+	for (const path of ['package.json', 'public/index.html', 'src/client/app.ui.tsx', 'src/client/styles/style.scss', 'src/server/preview.script.ts', 'tests/preview.spec.ts']) {
+		if (!existsSync(join(appRoot, path))) fail('apps/preview', `missing ${path}`);
+	}
+	const tracked = spawnSync('git', ['ls-files', 'apps/preview'], { cwd: root, encoding: 'utf8' });
+	const generated = (tracked.stdout ?? '').split('\n').filter((path) => /\.(?:js|css|map)$/u.test(path));
+	if (generated.length > 0) fail('apps/preview', `generated artifacts must not be committed: ${generated.join(', ')}`);
+	else ok('apps/preview app workspace has SCSS/TSX sources and no committed generated artifacts');
+}
+
+function checkBuildOutputExclusions(): void {
+	const tsconfigPath = join(root, 'tsconfig.json');
+	const settingsPath = join(root, '.vscode/settings.json');
+	try {
+		const tsconfig = JSON.parse(readFileSync(tsconfigPath, 'utf8')) as { exclude?: unknown };
+		const excluded = new Set(Array.isArray(tsconfig.exclude) ? tsconfig.exclude.filter((path): path is string => typeof path === 'string') : []);
+		for (const path of ['node_modules', '**/node_modules', 'dist', '.cache', 'core/target', '**/target']) {
+			if (!excluded.has(path)) fail('build output exclusions', `tsconfig.json is missing ${path}`);
+		}
+	} catch (error) {
+		fail('build output exclusions', `tsconfig.json does not parse: ${(error as Error).message}`);
+	}
+	try {
+		const settings = JSON.parse(readFileSync(settingsPath, 'utf8')) as {
+			'files.watcherExclude'?: Record<string, unknown>;
+			'search.exclude'?: Record<string, unknown>;
+		};
+		for (const section of ['files.watcherExclude', 'search.exclude'] as const) {
+			const excluded = settings[section] ?? {};
+			for (const path of ['core/target/**', 'dist/**']) {
+				if (excluded[path] !== true) fail('build output exclusions', `.vscode/settings.json ${section} is missing ${path}`);
+			}
+		}
+	} catch (error) {
+		fail('build output exclusions', `.vscode/settings.json does not parse: ${(error as Error).message}`);
+	}
+	if (!failures.some((failure) => failure.startsWith('build output exclusions: '))) {
+		ok('build output is excluded from the TypeScript project and the editor');
+	}
+}
+
 function checkShortcuts(): void {
 	// Owner ergonomics (explicit request): bun run preview and the other
 	// owner-facing commands are package.json shortcuts to real tool paths.
 	const pkg = JSON.parse(readFileSync(join(root, 'package.json'), 'utf8')) as { scripts?: Record<string, string> };
 	const scripts = pkg.scripts ?? {};
+	const previewPkg = JSON.parse(readFileSync(join(root, 'apps/preview/package.json'), 'utf8')) as {
+		scripts?: Record<string, string>;
+		dependencies?: Record<string, string>;
+		devDependencies?: Record<string, string>;
+	};
+	const previewScripts = previewPkg.scripts ?? {};
+	if (!previewPkg.dependencies?.sass || previewPkg.devDependencies?.sass) {
+		fail('apps/preview/package.json', 'sass must be an app runtime dependency');
+	}
+	const delegated: Record<string, { command: string; script: string; target: string; path: string }> = {
+		preview: {
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview dev',
+			script: 'dev',
+			target: 'src/server/preview.script.ts',
+			path: 'apps/preview/src/server/preview.script.ts',
+		},
+		'test:preview': {
+			command: 'bun install --frozen-lockfile && bun run --cwd apps/preview test',
+			script: 'test',
+			target: 'tests/*.spec.ts',
+			path: 'apps/preview/tests',
+		},
+	};
+	for (const [name, expected] of Object.entries(delegated)) {
+		const cmd = scripts[name];
+		if (cmd !== expected.command) fail('package.json', `shortcut ${name} must delegate with: ${expected.command}`);
+		const workspaceCmd = previewScripts[expected.script];
+		if (!workspaceCmd) fail('apps/preview/package.json', `missing workspace shortcut: ${expected.script}`);
+		else if (!workspaceCmd.includes(expected.target)) fail('apps/preview/package.json', `shortcut ${expected.script} does not point at ${expected.target}`);
+		else if (!existsSync(join(root, expected.path))) fail('apps/preview/package.json', `shortcut ${expected.script} target missing: ${expected.path}`);
+	}
 	const required: Record<string, string> = {
-		preview: 'tools/scripts/preview/preview.script.ts',
 		build: 'tools/scripts/rust/build.script.ts',
 		validate: 'tools/scripts/validate/validate.script.ts',
 		test: 'tools/scripts/rust/fixtures.script.ts',
@@ -345,7 +480,118 @@ function checkWorkflows(): void {
 		if (!/^jobs:/mu.test(text)) fail(n, 'workflow missing jobs:');
 		if (/\t/u.test(text)) fail(n, 'YAML must not contain tabs');
 	}
-	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs`);
+	const prWorkflow = readFileSync(join(wfDir, 'pr.yml'), 'utf8');
+	if (!prWorkflow.includes('cargo check --locked --all-targets --manifest-path core/Cargo.toml')) {
+		fail('.github/workflows/pr.yml', 'core-suite missing all-target Rust compilation');
+	}
+	ok(`tiered workflows present (${names.join(', ')}) with name/on/jobs and all-target Rust compilation`);
+}
+
+/**
+ * Every state-changing route of the preview server must be GUARDED.
+ *
+ * The preview binds 127.0.0.1 and exposes routes that render a document,
+ * run a projection and write a file. The guard is the only thing that
+ * keeps a page in the user's browser — or a rebound name on the network —
+ * from reaching them, and the origin check used to cover two routes out
+ * of seven.
+ *
+ * A rule that is only written down is a rule that decays: the next route
+ * someone adds would be unguarded and nothing would say so. This check
+ * compares the two declarations the server itself uses — the routes it
+ * handles with a state-changing method, and the set it declares as
+ * guarded — and fails when one is missing from the other.
+ */
+function checkPreviewGuardedRoutes(): void {
+	const serverPath = join(root, 'apps/preview/src/server/preview.script.ts');
+	if (!existsSync(serverPath)) { fail('preview guard', 'the preview server source is missing'); return; }
+	const source = readFileSync(serverPath, 'utf8');
+
+	// The routes the server handles with a state-changing method.
+	const postRoutes = new Set<string>();
+	for (const match of source.matchAll(/url\.pathname === '(\/api\/[^']+)' && req\.method === 'POST'/g)) {
+		postRoutes.add(match[1]!);
+	}
+
+	// The set the server declares as guarded.
+	const guarded = new Set<string>();
+	const declaration = /const STATE_CHANGING_ROUTES = new Map<string, string>\(\[([\s\S]*?)\]\);/.exec(source);
+	if (!declaration) {
+		fail('preview guard', 'the preview server declares no STATE_CHANGING_ROUTES set — the guarded routes are not declared at all');
+		return;
+	}
+	for (const match of declaration[1]!.matchAll(/\['(\/api\/[^']+)',\s*'[^']*'\]/g)) {
+		guarded.add(match[1]!);
+	}
+
+	// A check that finds nothing proves nothing: if the scan finds no
+	// POST route, the server was restructured and this check is blind.
+	if (postRoutes.size === 0) {
+		fail('preview guard', 'no state-changing route was found in the preview server — this check cannot prove anything');
+		return;
+	}
+	if (guarded.size === 0) {
+		fail('preview guard', 'the preview server declares an empty guarded set');
+		return;
+	}
+	const unguarded = [...postRoutes].filter((route) => !guarded.has(route)).sort();
+	if (unguarded.length > 0) {
+		fail('preview guard', `these state-changing routes are not guarded: ${unguarded.join(', ')} — add them to STATE_CHANGING_ROUTES`);
+		return;
+	}
+	ok(`every state-changing route of the preview server is guarded (${postRoutes.size} routes)`);
+}
+
+/**
+ * The network option must be declared, READ and APPLIED.
+ *
+ * The threat model (docs/planning/05-runtime-security.md) says the network
+ * is disabled unless a job authorizes it. The option is the kind of thing
+ * that is added to one layer and forgotten in another: declared in the
+ * schema but never read, or read but never applied — and then the promise
+ * is a sentence in a document rather than a behaviour.
+ *
+ * The three layers are checked against each other, and the check names the
+ * one that dropped it.
+ */
+function checkNetworkOption(): void {
+	const schemaPath = join(root, 'core/contract/job.schema.json');
+	const contractPath = join(root, 'core/src/contract/job_contract.rs');
+	const rendererPath = join(root, 'core/src/render/render_service.rs');
+	for (const p of [schemaPath, contractPath, rendererPath]) {
+		if (!existsSync(p)) { fail('network option', `missing ${p.slice(root.length + 1)}`); return; }
+	}
+	const schema = readFileSync(schemaPath, 'utf8');
+	const contract = readFileSync(contractPath, 'utf8');
+	const renderer = readFileSync(rendererPath, 'utf8');
+
+	// 1. Declared: the neutral schema names the field, and it is off.
+	if (!/"network"\s*:\s*\{[^}]*"default"\s*:\s*false/.test(schema)) {
+		fail('network option', 'the neutral schema does not declare "network" with default false');
+		return;
+	}
+	// 2. Read: the contract validates the field and takes it from the job.
+	if (!/typed_field\(j,\s*"network"/.test(contract)) {
+		fail('network option', 'the job contract does not validate the "network" field');
+		return;
+	}
+	if (!/network:\s*j\.get\("network"\)/.test(contract)) {
+		fail('network option', 'the job contract does not read the "network" field from the job');
+		return;
+	}
+	// 3. Applied: the renderer blocks the network unless it is authorized.
+	// The command name is matched EXACTLY: a substring match would still
+	// accept a renamed command, and the check would pass on a renderer
+	// that blocks nothing.
+	if (!/"Network\.setBlockedURLs"/.test(renderer)) {
+		fail('network option', 'the renderer does not block the network — the promise is not kept');
+		return;
+	}
+	if (!/if\s*!\s*opts\.network\s*\{/.test(renderer)) {
+		fail('network option', 'the renderer does not gate the blocking on the option');
+		return;
+	}
+	ok('the network option is declared in the schema, read by the contract and applied by the renderer');
 }
 
 /**
@@ -362,17 +608,20 @@ function checkReleaseEngine(): void {
 	for (const p of [registryPath, ledgerPath, policyPath]) {
 		if (!existsSync(p)) { fail('releases', `missing ${p.replace(`${root}/`, '')}`); return; }
 	}
-	let registry: { components: Record<string, { manifest: string | null; versionField: string | null; publishable: boolean; dependsOn: string[] }> };
-	let ledger: { versions: Record<string, string>; published: Record<string, string> };
+	let componentRegistry: Registry;
+	let ledgerVersions: Record<string, string>;
+	let ledgerPublished: Record<string, string>;
 	try {
-		registry = JSON.parse(readFileSync(registryPath, 'utf8'));
-		ledger = JSON.parse(readFileSync(ledgerPath, 'utf8'));
+		componentRegistry = loadRegistry(root);
+		const ledger = JSON.parse(readFileSync(ledgerPath, 'utf8')) as { versions: Record<string, string>; published: Record<string, string> };
+		ledgerVersions = ledger.versions;
+		ledgerPublished = ledger.published;
 	} catch (e) {
-		fail('releases', `registry/ledger not valid JSON: ${(e as Error).message}`);
+		fail('releases', `registry/ledger not valid: ${(e as Error).message}`);
 		return;
 	}
 	const semver = /^\d+\.\d+\.\d+$/;
-	for (const [id, c] of Object.entries(registry.components)) {
+	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		if (!c.publishable) continue;
 		if (!c.manifest || !c.versionField) { fail('releases', `${id}: publishable without manifest/versionField`); continue; }
 		const manifestPath = join(root, c.manifest);
@@ -382,23 +631,34 @@ function checkReleaseEngine(): void {
 		if (!m) { fail('releases', `${id}: no version field in ${c.manifest}`); continue; }
 		const manifestVersion = m[1]!;
 		if (!semver.test(manifestVersion)) fail('releases', `${id}: manifest version is not plain semver: ${manifestVersion}`);
-		const declared = ledger.versions[id];
+		const declared = ledgerVersions[id];
 		if (declared && !semver.test(declared)) fail('releases', `${id}: ledger version is not plain semver: ${declared}`);
 		// The manifest and the ledger must agree: the engine writes both, so
 		// a mismatch means a version was edited by hand.
 		if (declared && manifestVersion !== declared) {
 			fail('releases', `${id}: manifest version ${manifestVersion} differs from the ledger ${declared} — versions are decided by the Release Engine, never by hand`);
 		}
-		const published = ledger.published[id];
+		const published = ledgerPublished[id];
 		if (published && !semver.test(published)) fail('releases', `${id}: published version is not plain semver: ${published}`);
 	}
-	for (const [id, c] of Object.entries(registry.components)) {
+	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		for (const dep of c.dependsOn) {
-			if (!registry.components[dep]) fail('releases', `${id}: unknown dependency ${dep}`);
+			if (!componentRegistry.components[dep]) fail('releases', `${id}: unknown dependency ${dep}`);
 		}
-		if (c.publishable && !ledger.versions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
+		if (c.publishable && !ledgerVersions[id]) fail('releases', `${id}: publishable component missing from the release ledger`);
 	}
 	if (!failures.some((f) => f.startsWith('releases: '))) ok('release engine registry, policy and ledger agree (versions are engine-decided)');
+
+	// The compatibility manifest and the per-component changelogs are
+	// GENERATED: they must describe the repository as it is, never as it
+	// was remembered. Both drift checks name the component at fault.
+	const drift = checkCompatibility(componentRegistry, ledgerVersions, root, 'releases/compatibility.json');
+	for (const d of drift) fail('releases', `${d.component}: ${d.problem}`);
+	if (!drift.length) ok('compatibility manifest matches the repository (no drift)');
+
+	const changelogProblems = checkChangelogs(componentRegistry, ledgerVersions, root);
+	for (const c of changelogProblems) fail('releases', `${c.component}: ${c.problem}`);
+	if (!changelogProblems.length) ok('every publishable component has its own changelog');
 }
 
 const steps: Record<string, () => void> = {
@@ -407,11 +667,16 @@ const steps: Record<string, () => void> = {
 	language: checkEnglishRule,
 	config: checkConfig,
 	proposals: checkProposals,
+	layout: checkRepositoryLayout,
 	tools: checkToolsConvention,
 	bindingPaths: checkCrossLanguagePaths,
 	dependabot: checkDependabot,
 	rustNaming: checkRustNaming,
 	bytecode: checkNoBytecode,
+	apps: checkPreviewApp,
+	buildExclusions: checkBuildOutputExclusions,
+	previewGuard: checkPreviewGuardedRoutes,
+	networkOption: checkNetworkOption,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,

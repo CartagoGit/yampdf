@@ -1,0 +1,436 @@
+// YamPdf preview — PDF rendering via pdf.js (Mozilla, Apache-2.0, bundled).
+// The native iframe PDF viewer is unreliable across browsers/embedded
+// contexts (empty gray frame); pdf.js paints pages to canvases everywhere.
+// The worker module is bundled too and served as /pdf.worker.js (same
+// origin) — no CDN, no runtime downloads, real worker off the main thread.
+import * as pdfjs from 'pdfjs-dist/build/pdf.mjs';
+
+pdfjs.GlobalWorkerOptions.workerSrc = '/pdf.worker.js';
+
+/** pdf.js v6 loads binary resources (standard fonts, CMaps, ICC profiles,
+ * wasm decoders) from same-origin URLs — served by the preview from
+ * node_modules, never a CDN, never a runtime download. */
+const PDFJS_RESOURCES = {
+	standardFontDataUrl: '/pdfjs/standard_fonts/',
+	cMapUrl: '/pdfjs/cmaps/',
+	cMapPacked: true,
+	iccUrl: '/pdfjs/iccs/',
+	wasmUrl: '/pdfjs/wasm/',
+};
+
+import type { PDFDocumentLoadingTask, PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist/types/src/display/api';
+
+export const NATIVE_PDF_CSS_SCALE = 96 / 72;
+export const PDF_ZOOM_MIN = 0.0001;
+export const PDF_ZOOM_MAX = 8;
+export const MAX_PDF_RENDER_PAGES = 9;
+export const MAX_CACHED_PDF_PAGES = 18;
+export const MAX_PDF_RASTER_PIXELS_PER_PAGE = 16_000_000;
+export const MAX_PDF_RASTER_PIXELS_TOTAL = 48_000_000;
+
+const DEFAULT_OVERSCAN_PAGES = 3;
+const MAX_OVERSCAN_PAGES = 4;
+
+export type PdfFitMode = 'width' | 'page-height' | 'document-height';
+export type PdfFitCommand = PdfFitMode | 'fit-width' | 'fit-page' | 'fit-document';
+export interface PdfPageBounds { width: number; height: number }
+export interface PdfScaleOptions {
+	maxWidthPx: number;
+	maxHeightPx?: number;
+	zoom?: number;
+	fitMode?: PdfFitMode;
+	pageGapPx?: number;
+	pageLabelHeightPx?: number;
+}
+export interface PdfFitViewport {
+	width?: number;
+	height?: number;
+	maxWidthPx?: number;
+	maxHeightPx?: number;
+}
+export interface PdfPlaceholderChrome {
+	labelHeightPx?: number;
+	gapPx?: number;
+}
+export interface PdfCanvasRender {
+	canvases: HTMLCanvasElement[];
+	bounds: PdfPageBounds[];
+}
+export interface PdfPageCanvasRender {
+	pageNumber: number;
+	canvas: HTMLCanvasElement;
+	bounds: PdfPageBounds;
+}
+export interface PdfWindowRenderOptions {
+	zoomRatio?: number;
+	maxWidthPx?: number;
+	maxHeightPx?: number;
+	zoom?: number;
+	fitMode?: PdfFitMode;
+	pageGapPx?: number;
+	pageLabelHeightPx?: number;
+	signal?: AbortSignal;
+	revision?: number;
+	publicationId?: string;
+}
+
+export class BoundedLruPageCache<T> {
+	private readonly entries = new Map<number, T>();
+
+	constructor(private readonly capacity = MAX_CACHED_PDF_PAGES) {
+		if (!Number.isInteger(capacity) || capacity < 1) throw new Error('Page cache capacity must be a positive integer');
+	}
+
+	get size(): number { return this.entries.size; }
+
+	has(pageNumber: number): boolean { return this.entries.has(pageNumber); }
+
+	keys(): number[] { return [...this.entries.keys()]; }
+
+	get(pageNumber: number): T | undefined {
+		if (!this.entries.has(pageNumber)) return undefined;
+		const value = this.entries.get(pageNumber)!;
+		this.entries.delete(pageNumber);
+		this.entries.set(pageNumber, value);
+		return value;
+	}
+
+	set(pageNumber: number, value: T): void {
+		this.entries.delete(pageNumber);
+		this.entries.set(pageNumber, value);
+		while (this.entries.size > this.capacity) {
+			const oldest = this.entries.keys().next().value as number | undefined;
+			if (oldest === undefined) break;
+			this.entries.delete(oldest);
+		}
+	}
+
+	delete(pageNumber: number): boolean { return this.entries.delete(pageNumber); }
+
+	clear(): void { this.entries.clear(); }
+}
+
+interface CachedPdfDocument {
+	cacheKey: string;
+	revision: number;
+	loadingTask: PDFDocumentLoadingTask;
+	document: Promise<PDFDocumentProxy>;
+	pageProxies: BoundedLruPageCache<Promise<PDFPageProxy>>;
+}
+
+let cachedDocument: CachedPdfDocument | null = null;
+
+function bounded(value: number, minimum: number, maximum: number): number {
+	return Math.min(maximum, Math.max(minimum, value));
+}
+
+function finitePositive(value: number | undefined, fallback: number): number {
+	return value !== undefined && Number.isFinite(value) && value > 0 ? value : fallback;
+}
+
+function finiteNonNegative(value: number | undefined, fallback = 0): number {
+	return value !== undefined && Number.isFinite(value) && value >= 0 ? value : fallback;
+}
+
+function clampPdfZoom(zoomRatio: number): number {
+	return bounded(Number.isFinite(zoomRatio) ? zoomRatio : 1, PDF_ZOOM_MIN, PDF_ZOOM_MAX);
+}
+
+function clampPageNumber(pageNumber: number, pageCount: number): number {
+	const requested = Number.isFinite(pageNumber) ? Math.floor(pageNumber) : 1;
+	return bounded(requested, 1, Math.max(1, pageCount));
+}
+
+export async function pdfDocumentCacheKey(
+	bytes: ArrayBuffer,
+	revision = 0,
+	publicationId = '',
+): Promise<string> {
+	const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes.slice(0)));
+	const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+	const publication = publicationId.trim() || 'unscoped';
+	const safeRevision = Number.isFinite(revision) ? Math.floor(revision) : 0;
+	return `${publication}:${safeRevision}:${hex}`;
+}
+
+export function boundPdfRasterScales(
+	bounds: readonly PdfPageBounds[],
+	scales: readonly number[],
+	perPagePixelBudget = MAX_PDF_RASTER_PIXELS_PER_PAGE,
+	totalPixelBudget = MAX_PDF_RASTER_PIXELS_TOTAL,
+): number[] {
+	const perPage = Math.max(1, perPagePixelBudget);
+	const total = Math.max(1, totalPixelBudget);
+	const individuallyBound = bounds.map((bound, index) => {
+		const scale = finitePositive(scales[index], 1);
+		const pixelsAtScaleOne = Math.max(1, bound.width) * Math.max(1, bound.height);
+		const requestedPixels = pixelsAtScaleOne * scale * scale;
+		return requestedPixels > perPage ? scale * Math.sqrt(perPage / requestedPixels) : scale;
+	});
+	const requestedTotal = individuallyBound.reduce((pixels, scale, index) => {
+		const bound = bounds[index]!;
+		return pixels + Math.max(1, bound.width) * Math.max(1, bound.height) * scale * scale;
+	}, 0);
+	const sharedFactor = requestedTotal > total ? Math.sqrt(total / requestedTotal) : 1;
+	return individuallyBound.map((scale) => scale * sharedFactor);
+}
+
+function fitCommand(command: PdfFitCommand): PdfFitMode {
+	if (command === 'fit-width') return 'width';
+	if (command === 'fit-page') return 'page-height';
+	if (command === 'fit-document') return 'document-height';
+	return command;
+}
+
+/** Return one bounded, ordered render window around a 1-based active page. */
+export function visiblePageNumbers(pageCount: number, activePage: number, overscan = DEFAULT_OVERSCAN_PAGES): number[] {
+	if (!Number.isFinite(pageCount) || pageCount <= 0) return [];
+	const count = Math.max(0, Math.floor(pageCount));
+	if (count === 0) return [];
+	const page = clampPageNumber(activePage, count);
+	const radius = bounded(Number.isFinite(overscan) ? Math.floor(overscan) : DEFAULT_OVERSCAN_PAGES, 0, MAX_OVERSCAN_PAGES);
+	const windowSize = Math.min(count, radius * 2 + 1);
+	const start = bounded(page - radius, 1, count - windowSize + 1);
+	return Array.from({ length: windowSize }, (_, index) => start + index);
+}
+
+/** Predict the reserved height of one page placeholder without rasterizing it. */
+export function pagePlaceholderHeight(
+	pageBounds: PdfPageBounds,
+	scale: number,
+	chrome: PdfPlaceholderChrome | number = {},
+	gapPx = 0,
+): number {
+	const safeScale = finiteNonNegative(scale);
+	const labelHeightPx = typeof chrome === 'number'
+		? finiteNonNegative(chrome)
+		: finiteNonNegative(chrome.labelHeightPx);
+	const chromeGapPx = typeof chrome === 'number'
+		? finiteNonNegative(gapPx)
+		: finiteNonNegative(chrome.gapPx);
+	return finiteNonNegative(pageBounds.height) * safeScale + labelHeightPx + chromeGapPx;
+}
+
+/** Calculate the pdf.js scale for a truthful zoom ratio: 1 means 100% print scale. */
+export function calculatePdfScaleAtZoom(_bounds: PdfPageBounds, zoomRatio: number): number {
+	return NATIVE_PDF_CSS_SCALE * clampPdfZoom(zoomRatio);
+}
+
+/** Convert a one-shot fit command into a global print-scale zoom ratio. */
+export function calculateFitZoom(
+	pages: PdfPageBounds[],
+	command: PdfFitCommand,
+	viewport: PdfFitViewport,
+	activePage = 1,
+): number {
+	const validPages = pages.filter((page) => Number.isFinite(page.width) && page.width > 0 && Number.isFinite(page.height) && page.height > 0);
+	if (validPages.length === 0) return 1;
+	const width = finitePositive(viewport.width ?? viewport.maxWidthPx, 0);
+	const height = finitePositive(viewport.height ?? viewport.maxHeightPx, 0);
+	const activeIndex = clampPageNumber(activePage, validPages.length) - 1;
+	const active = validPages[activeIndex]!;
+	const mode = fitCommand(command);
+	const widthZoom = width > 0
+		? (mode === 'document-height' ? width / (Math.max(...validPages.map((page) => page.width)) * NATIVE_PDF_CSS_SCALE) : width / (active.width * NATIVE_PDF_CSS_SCALE))
+		: Number.POSITIVE_INFINITY;
+	if (mode === 'width') return clampPdfZoom(widthZoom);
+	const contentHeight = mode === 'page-height'
+		? active.height
+		: validPages.reduce((total, page) => total + page.height, 0);
+	const heightZoom = height > 0 ? height / (contentHeight * NATIVE_PDF_CSS_SCALE) : Number.POSITIVE_INFINITY;
+	const zoom = Math.min(widthZoom, heightZoom);
+	return clampPdfZoom(Number.isFinite(zoom) ? zoom : 1);
+}
+
+/** Calculate one legacy scale per page for existing fit-state callers. */
+export function calculatePdfPageScales(pages: PdfPageBounds[], options: PdfScaleOptions): number[] {
+	if (pages.length === 0) return [];
+	const zoom = options.zoom ?? 1;
+	const fitMode = options.fitMode ?? 'width';
+	const widthFits = pages.map((page) => bounded(options.maxWidthPx / page.width, 0.02, 2));
+	if (fitMode === 'width' || options.maxHeightPx === undefined) {
+		return widthFits.map((scale) => bounded(scale * zoom, 0.02, 6));
+	}
+	const labelHeight = options.pageLabelHeightPx ?? 18;
+	const gap = options.pageGapPx ?? 16;
+	if (fitMode === 'page-height') {
+		const availableHeight = Math.max(40, options.maxHeightPx - labelHeight);
+		return pages.map((page, index) => bounded(Math.min(widthFits[index]!, availableHeight / page.height) * zoom, 0.02, 6));
+	}
+	const chromeHeight = pages.length * labelHeight + Math.max(0, pages.length - 1) * gap;
+	const availableHeight = Math.max(40, options.maxHeightPx - chromeHeight);
+	const documentHeight = pages.reduce((total, page) => total + page.height, 0);
+	const documentFit = Math.min(Math.min(...widthFits), availableHeight / documentHeight);
+	return pages.map(() => bounded(documentFit * zoom, 0.02, 6));
+}
+
+function cancelledError(message = 'PDF render cancelled'): DOMException {
+	return new DOMException(message, 'AbortError');
+}
+
+function assertRenderCurrent(cached: CachedPdfDocument, signal?: AbortSignal): void {
+	if (signal?.aborted) throw cancelledError();
+	if (cachedDocument !== cached) throw cancelledError('PDF revision changed during render');
+}
+
+async function waitForCurrentPdfWork<T>(promise: Promise<T>, cached: CachedPdfDocument, signal?: AbortSignal): Promise<T> {
+	assertRenderCurrent(cached, signal);
+	if (!signal) {
+		const result = await promise;
+		assertRenderCurrent(cached);
+		return result;
+	}
+	let onAbort: (() => void) | undefined;
+	try {
+		return await new Promise<T>((resolve, reject) => {
+			onAbort = () => reject(cancelledError());
+			signal.addEventListener('abort', onAbort, { once: true });
+			void promise.then(resolve, reject);
+		}).then((result) => {
+			assertRenderCurrent(cached, signal);
+			return result;
+		});
+	} finally {
+		if (onAbort) signal.removeEventListener('abort', onAbort);
+	}
+}
+
+async function loadCachedDocument(bytes: ArrayBuffer, revision: number, publicationId = ''): Promise<CachedPdfDocument> {
+	const cacheKey = await pdfDocumentCacheKey(bytes, revision, publicationId);
+	if (cachedDocument?.cacheKey === cacheKey) return cachedDocument;
+	const previous = cachedDocument;
+	const loadingTask = pdfjs.getDocument({ data: bytes.slice(0), ...PDFJS_RESOURCES });
+	const cached: CachedPdfDocument = {
+		cacheKey,
+		revision,
+		loadingTask,
+		document: loadingTask.promise,
+		pageProxies: new BoundedLruPageCache<Promise<PDFPageProxy>>(),
+	};
+	cachedDocument = cached;
+	if (previous) void previous.loadingTask.destroy().catch(() => undefined);
+	return cached;
+}
+
+function loadCachedPage(cached: CachedPdfDocument, pageNumber: number): Promise<PDFPageProxy> {
+	const existing = cached.pageProxies.get(pageNumber);
+	if (existing) return existing;
+	const page = cached.document.then((document) => document.getPage(pageNumber));
+	cached.pageProxies.set(pageNumber, page);
+	void page.catch(() => {
+		if (cached.pageProxies.get(pageNumber) === page) cached.pageProxies.delete(pageNumber);
+	});
+	return page;
+}
+
+function selectedPageNumbers(pageNumbers: readonly number[], pageCount: number, maximum = MAX_PDF_RENDER_PAGES): number[] {
+	const requested = pageNumbers
+		.map((pageNumber) => Number.isFinite(pageNumber) ? Math.floor(pageNumber) : 0)
+		.filter((pageNumber) => pageNumber >= 1 && pageNumber <= pageCount);
+	const unique = [...new Set(requested)].sort((left, right) => left - right);
+	return maximum === Number.POSITIVE_INFINITY ? unique : unique.slice(0, maximum);
+}
+
+async function renderCachedPages(
+	cached: CachedPdfDocument,
+	pageNumbers: readonly number[],
+	scalesForBounds: (bounds: PdfPageBounds[]) => number[],
+	signal?: AbortSignal,
+	maximum = MAX_PDF_RENDER_PAGES,
+): Promise<PdfPageCanvasRender[]> {
+	const pdfDocument = await waitForCurrentPdfWork(cached.document, cached, signal);
+	const numbers = selectedPageNumbers(pageNumbers, pdfDocument.numPages, maximum);
+	const pages = await Promise.all(numbers.map((pageNumber) => waitForCurrentPdfWork(loadCachedPage(cached, pageNumber), cached, signal)));
+	const bounds = pages.map((page) => {
+		const viewport = page.getViewport({ scale: 1 });
+		return { width: viewport.width, height: viewport.height };
+	});
+	const scales = boundPdfRasterScales(bounds, scalesForBounds(bounds));
+	const results: PdfPageCanvasRender[] = [];
+	for (let index = 0; index < pages.length; index++) {
+		assertRenderCurrent(cached, signal);
+		const page = pages[index]!;
+		const pageNumber = numbers[index]!;
+		const viewport = page.getViewport({ scale: scales[index] ?? 1 });
+		const canvas = document.createElement('canvas');
+		canvas.width = Math.max(1, Math.floor(viewport.width));
+		canvas.height = Math.max(1, Math.floor(viewport.height));
+		canvas.className = 'pdf-page';
+		const ctx = canvas.getContext('2d');
+		if (!ctx) throw new Error('Canvas 2D rendering is unavailable');
+		const renderTask = page.render({ canvas, viewport, intent: 'print' });
+		const cancelRender = () => renderTask.cancel();
+		if (signal) {
+			if (signal.aborted) {
+				cancelRender();
+				throw cancelledError();
+			}
+			signal.addEventListener('abort', cancelRender, { once: true });
+		}
+		try {
+			await renderTask.promise;
+			assertRenderCurrent(cached, signal);
+			results.push({ pageNumber, canvas, bounds: bounds[index]! });
+		} finally {
+			if (signal) signal.removeEventListener('abort', cancelRender);
+		}
+	}
+	return results;
+}
+
+export async function destroyPdfRenderCache(): Promise<void> {
+	const previous = cachedDocument;
+	cachedDocument = null;
+	previous?.pageProxies.clear();
+	if (previous) await previous.loadingTask.destroy();
+}
+
+/** Render only the requested page window with an optional truthful zoom ratio. */
+export async function renderPdfPageWindow(
+	bytes: ArrayBuffer,
+	pageNumbers: readonly number[],
+	options: PdfWindowRenderOptions | number = {},
+	legacyZoom = 1,
+	legacyFit: Omit<PdfScaleOptions, 'maxWidthPx' | 'zoom'> = {},
+	legacyRevision = 0,
+): Promise<PdfPageCanvasRender[]> {
+	const normalized: PdfWindowRenderOptions = typeof options === 'number'
+		? { ...legacyFit, maxWidthPx: options, zoom: legacyZoom, revision: legacyRevision }
+		: options;
+	const cached = await loadCachedDocument(bytes, normalized.revision ?? 0, normalized.publicationId);
+	const directZoom = normalized.zoomRatio;
+	return renderCachedPages(cached, pageNumbers, (bounds) => directZoom !== undefined || normalized.maxWidthPx === undefined
+		? bounds.map((page) => calculatePdfScaleAtZoom(page, directZoom ?? 1))
+		: calculatePdfPageScales(bounds, {
+			maxWidthPx: normalized.maxWidthPx!,
+			maxHeightPx: normalized.maxHeightPx,
+			zoom: normalized.zoom,
+			fitMode: normalized.fitMode,
+			pageGapPx: normalized.pageGapPx,
+			pageLabelHeightPx: normalized.pageLabelHeightPx,
+		}), normalized.signal);
+}
+
+/** Render every page while retaining the legacy all-pages result contract. */
+export async function renderPdfToCanvases(
+	bytes: ArrayBuffer,
+	maxWidthPx: number,
+	zoom = 1,
+	fit: Omit<PdfScaleOptions, 'maxWidthPx' | 'zoom'> = {},
+	revision = 0,
+): Promise<PdfCanvasRender> {
+	const cached = await loadCachedDocument(bytes, revision);
+	const pdfDocument = await waitForCurrentPdfWork(cached.document, cached);
+	const pageNumbers = Array.from({ length: pdfDocument.numPages }, (_, index) => index + 1);
+	const rendered = await renderCachedPages(
+		cached,
+		pageNumbers,
+		(bounds) => calculatePdfPageScales(bounds, { maxWidthPx, zoom, ...fit }),
+		undefined,
+		Number.POSITIVE_INFINITY,
+	);
+	return {
+		canvases: rendered.map((page) => page.canvas),
+		bounds: rendered.map((page) => page.bounds),
+	};
+}

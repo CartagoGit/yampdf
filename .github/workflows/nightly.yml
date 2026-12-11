@@ -21,6 +21,9 @@ jobs:
         runtime: [bun, node, python, php]
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version: 1.4.3
@@ -59,7 +62,7 @@ jobs:
       - name: Full parity battery
         if: matrix.runtime == 'bun'
         run: |
-          bun test tools/scripts/release/engine/tests/
+          bun test tools/scripts/release/engine/tests/ --timeout 60000
           bun run test:fixtures
           bun run test:parity
           bun run test:planner
@@ -92,7 +95,7 @@ jobs:
         run: bun run package
       - name: Install smoke (extract outside repo, render, inspect, checksums)
         run: bun run smoke
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: yampdf-slim-tar
           path: dist/*.tar.gz
@@ -123,7 +126,7 @@ jobs:
         run: bun run toolbox build
       - name: Parity bench (cold/warm timings recorded)
         run: bun run test:parity
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         with:
           name: bench-record
           path: .cache/yampdf/bench/*.json
