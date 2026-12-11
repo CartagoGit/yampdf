@@ -33,12 +33,13 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
 
 ### S1 — Select and rotate pages in a native PDF-only operation
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/transport/worker_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`, `new:product/yampdf/core/tests/page_arrangement_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `product/yampdf/core/src/contract/job_contract.rs`, `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/src/pdf/pdf_service/bulk_merge_service.rs`, `product/yampdf/core/src/transport/bulk_merge_request.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/page_arrangement_spec.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
-- **Decisions**: Use the PDFtk Server manual (https://www.pdflabs.com/docs/pdftk-man-page/) as the product reference for ordered selection (cat), reversed ranges, odd/even scanning workflows, and relative quarter-turn rotation. Use one typed neutral range plan and share one-based range normalization with split. Reuse page-resource and inherited geometry handling and the existing output path. Never expose PDFtk command syntax or require PDFtk at runtime. Validate the entire plan and preserved output bytes/metadata before saving, keep explicit resource ceilings, and refuse unsupported document-wide semantics. Treat interleaved scanned fronts/backs (shuffle), stamps/backgrounds, and AcroForm fill/flatten as separate candidates after the ordered core path is proven.
+- **Decisions**: Accept ordered ranges over several local PDF sources, one-based inclusive page positions with reverse, parity and optional clockwise quarter-turns, and cached exact duplicate input paths. Reuse shared page-range, native parser, page reachability, graph budgets and flat page-tree helpers. Parse one full source at a time and retain only selected reachable closures. Repeated selections receive distinct page dictionaries. Refuse tagged structure by default; only the explicit discardTaggedStructure option can remove accessibility tag metadata. Continue refusing unsupported form, outline, annotation, action and signature semantics.
 - acceptance:
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` covers repeated and reordered source pages, open-ended 1-based ranges, inherited rotation, blank selections, off-by-one bounds, missing inputs, typed rejection, native offline output and unaffected split/merge behavior."
-  - "`bun run validate` passes and actual output pages are independently inspected for ordering, rotation and page geometry."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` verifies local page selection, source order, geometry, resources, rotation, repeated and invalid selections, bounded native execution, and opt-in refusal or stripping of document tags."
+  - "`qpdf --check` validates an ordered synthetic output and an opt-in arrangement of an actual tagged YamPdf-rendered document. Compare its MediaBox and prove tags are retained by default through refusal."
+  - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test merge_geometry_spec --test merge_binary_spec --test merge_binary_performance_spec -- --test-threads=1` and `bun run validate` preserve existing merge and split contracts."
 
 ### S2 — Expose the operation through supported SDKs and the capability catalog
 - **Status**: pending
@@ -52,7 +53,8 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
 
 ## acceptance
 
-- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` covers repeated and reordered source pages, open-ended 1-based ranges, inherited rotation, blank selections, off-by-one bounds, missing inputs, typed rejection, native offline output and unaffected split/merge behavior.
-- `bun run validate` passes and actual output pages are independently inspected for ordering, rotation and page geometry.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test page_arrangement_spec --test worker_contract_spec -- --test-threads=1` verifies local page selection, source order, geometry, resources, rotation, repeated and invalid selections, bounded native execution, and opt-in refusal or stripping of document tags.
+- `qpdf --check` validates an ordered synthetic output and an opt-in arrangement of an actual tagged YamPdf-rendered document. Compare its MediaBox and prove tags are retained by default through refusal.
+- `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test merge_geometry_spec --test merge_binary_spec --test merge_binary_performance_spec -- --test-threads=1` and `bun run validate` preserve existing merge and split contracts.
 - `bun run test:worker` verifies the same ordered geometry and typed input errors in the supported public SDKs through the shared native worker.
 - `bun run validate` verifies catalog and example generation without duplicating implementation logic.
