@@ -133,15 +133,12 @@ export class PreviewCommandService {
 		const state = this.dependencies.documentState.read();
 		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
 		const serverFinal = this.dependencies.currentRepeatMode() === 'data' && isServerProjection(runtime);
-		const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
 		const job = serverFinal ? null : await this.buildRepeatJob();
 		if (!this.dependencies.documentState.isCurrent(token)) return;
-		if ((!payload && !job) || (payload && !this.dependencies.useProjectionConsent(payload.runtime, payload.code))) {
+		if (!serverFinal && !job) {
 			this.dependencies.setCodeState('previewBlocked', 'error');
 			return;
 		}
-		this.dependencies.markMeasurementsPrevious();
-		this.dependencies.pdfViewer.setEnabled(this.dependencies.pdfViewer.hasPdf, this.finalReady);
 		const controller = new AbortController();
 		this.finalController = controller;
 		this.renderButton.disabled = true;
@@ -149,6 +146,14 @@ export class PreviewCommandService {
 		this.renderLabel.textContent = t('rendering', this.dependencies.language());
 		this.dependencies.setStatus('rendering', 'busy');
 		try {
+			const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
+			if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+			if (serverFinal && (!payload || !this.dependencies.useProjectionConsent(payload.runtime, payload.code))) {
+				this.dependencies.setCodeState('previewBlocked', 'error');
+				return;
+			}
+			this.dependencies.markMeasurementsPrevious();
+			this.dependencies.pdfViewer.setEnabled(this.dependencies.pdfViewer.hasPdf, this.finalReady);
 			let renderedPdf: ArrayBuffer;
 			let stagedToken: string | null = null;
 			let finalJob: unknown = job;
