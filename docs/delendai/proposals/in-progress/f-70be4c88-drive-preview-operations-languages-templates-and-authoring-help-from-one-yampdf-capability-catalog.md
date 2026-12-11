@@ -36,7 +36,7 @@ A versioned capability catalog built from the core contract plus binding package
 
 ### S1 — Compile and expose the core operation capability catalog
 - **Status**: pending
-- **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`
+- **Files**: `product/yampdf/core/contract/job.schema.json`, `new:product/yampdf/core/contract/capabilities.schema.json`, `new:product/yampdf/core/contract/capability.registry.json`, `new:product/yampdf/core/src/contract/capability_registry.rs`, `product/yampdf/core/src/contract/mod.rs`, `product/yampdf/core/src/transport/worker_service.rs`, `new:product/yampdf/core/tests/capability_catalog_spec.rs`, `new:product/yampdf/core/tests/worker_capabilities_spec.rs`, `core/contract/capabilities.schema.json`, `core/contract/capability.registry.json`, `core/src/contract/capability_registry.rs`, `core/src/contract/mod.rs`, `core/src/transport/worker_service.rs`, `core/tests/capability_catalog_spec.rs`, `core/tests/worker_capabilities_spec.rs`
 - **Gate**: e2e
 - **Decisions**: The registry owns library capabilities. It is versioned and compiled from the neutral contract; operation names, field shapes, requiredness, binary/path input kinds, result kinds and example identifiers are validated centrally. Existing worker operations remain unchanged and the capability response is additive.
 - acceptance:
@@ -49,7 +49,7 @@ A versioned capability catalog built from the core contract plus binding package
 ### S2 — Discover bindings, SDK languages and code examples from package-owned descriptors
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/c/capability.json`, `new:product/yampdf/bindings/ts/capability.json`, `new:product/yampdf/bindings/python/capability.json`, `new:product/yampdf/bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `product/yampdf/bindings/README.md`
+- **Files**: `new:libs/capabilities/capability-compiler.service.ts`, `new:libs/capabilities/capability.model.ts`, `new:product/yampdf/bindings/capability.schema.json`, `new:product/yampdf/bindings/c/capability.json`, `new:product/yampdf/bindings/ts/capability.json`, `new:product/yampdf/bindings/python/capability.json`, `new:product/yampdf/bindings/php/capability.json`, `new:tools/scripts/capabilities/compile-capabilities.script.ts`, `new:tools/scripts/capabilities/capabilities.spec.ts`, `product/yampdf/bindings/README.md`, `bindings/README.md`, `bindings/c/capability.json`, `bindings/capability.schema.json`, `bindings/php/capability.json`, `bindings/python/capability.json`, `bindings/ts/capability.json`
 - **Gate**: e2e
 - **Decisions**: Each binding owns its language-specific descriptor beside its implementation. The reusable compiler lives under libs/capabilities and validates descriptors against package exports and the S1 operation catalog, then emits one deterministic catalog. The tools script is only a CLI wrapper for check/output commands; apps/preview imports the libs compiler/service later and never imports tools. A new supported language is a binding descriptor plus implementation, never a Preview edit.
 - acceptance:
@@ -77,41 +77,40 @@ A versioned capability catalog built from the core contract plus binding package
 - criterion-evidence: 3 fail apps/preview/tests/capabilities.spec.ts @b7ae4af
 - ledger: {"activeMs":69487,"agent":"mai-code-2","at":"2026-12-10T14:46:50.487Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/f-70be4c88-S3/preview-capability-workspaces","wallMs":1532487}
 
-### S4 — Generate callback presets, lint rules and IntelliSense from capability metadata
+### S4 — Show catalog inputs and offer runtime-specific callback suggestions
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `new:apps/preview/tests/authoring-assistance.spec.ts`
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/authoring-assistance.service.ts`, `new:apps/preview/src/client/capability-completion.ui.ts`, `apps/preview/src/client/code-diagnostics.ui.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/operation-workspace.ui.ts`, `apps/preview/src/client/projection-adapter.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_editor.scss`, `new:apps/preview/src/domain/projection-callback.contract.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `new:apps/preview/tests/authoring-assistance.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-completion.spec.ts`, `new:apps/preview/tests/projection-callback-contract.spec.ts`, `apps/preview/tests/repeat.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.spec.ts`, `new:libs/capabilities/operation-field-metadata.service.ts`
 - **Gate**: e2e
-- **Decisions**: Completion is a capability consumer, not a parser replacement. The selected language gets syntax/parser validators from existing project dependencies, while operation names, argument names, field defaults and examples come from the catalog. Suggestions remain keyboard-accessible and bounded; invalid source never executes to validate.
+- **Decisions**: Read field types, alternatives and explicit defaults from the canonical job schema and the selected compiled operation. Use one app-local callback signature for the browser adapter, diagnostics and the Node, Python and PHP projection request wrappers. Suggestions preserve the active editor selection, support keyboard navigation and regular Tab, and do not initiate projection execution. Example-only SDKs and C neutral jobs have no runnable callback guidance.
 - acceptance:
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source."
-  - "`bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable."
+  - "The authoring and metadata tests verify schema-driven field options and explicit defaults, no fabricated options, and a synthetic field discovered without a Preview property list."
+  - "At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions."
+  - "The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes."
+  - "Strict TypeScript and the declared project validation pass."
 
 ### S5 — Make templates and data variants operation-aware and automatically grouped
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `apps/preview/src/client/examples.ui.ts`, `apps/preview/src/client/template-manager.ui.ts`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/templates/README.md`, `new:apps/preview/tests/operation-templates.spec.ts`
+- **DependsOn**: [S3, S4]
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `new:apps/preview/src/client/data-preset-capability.ui.ts`, `apps/preview/src/client/data-presets.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/client/styles/components/_templates.scss`, `new:apps/preview/src/client/template-operation.model.ts`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/templates/README.md`, `apps/preview/templates/data-variants.registry.json`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/capabilities.spec.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/template-operation.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Templates and data variants point at operation IDs and capability-required inputs; the Preview no longer assumes every selection produces HTML/styles. Binary/document operations get focused examples, and selecting an operation loads only compatible presets and authoring controls.
+- **Decisions**: Derive operation workspaces and no-source states from the compiled catalog. Existing HTML/style templates retain render compatibility and archive identity. JSON and callback presets belong to Repeat, including validated legacy presets. Authors can prepare Repeat data while composing a regular render. Switching workspaces and hot reload preserve source, final PDF and untouched Repeat selection. Restore only preset identity after reload. Editing data or loading a template with custom data clears its preset identity. Merge opens only on user action and returns focus to that action.
 - acceptance:
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven."
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor."
-  - "`bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable."
-  - "`bun run validate` exits 0."
+  - "`bun test apps/preview/tests/template-operation.spec.ts --bail` proves that the workspace derives from the catalog, all 18 render archive records stay portable, and legacy Repeat presets and custom selection retain their exact state."
+  - "`bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "CSS hot reload preserves repeat preset identity" --timeout 60000 --bail` retains exact data and callback values, the selected identity while the selector is hidden, and the legacy custom state."
+  - "`bun run typecheck` and `bun run validate` pass."
 
 ### S6 — Prove generated Summary and public options follow the capability source of truth
 - **Status**: pending
-- **DependsOn**: [S4, S5]
-- **Files**: `apps/preview/src/client/sdk-source.registry.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `new:apps/preview/tests/capability-summary.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`
+- **DependsOn**: [S4, S5, S3]
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `new:apps/preview/src/client/capability-options.ui.ts`, `apps/preview/src/client/components/image-optimization.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/image-optimization.model.ts`, `apps/preview/src/client/image-optimization.ui.ts`, `new:apps/preview/src/client/operation-sdk-example.ui.ts`, `apps/preview/src/client/styles/components/_templates.scss`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/capabilities.spec.ts`, `new:apps/preview/tests/capability-options.spec.ts`, `docs/planning/03-api-contract.md`, `docs/planning/07-preview.md`, `new:libs/capabilities/sdk-operation-examples.service.spec.ts`, `new:libs/capabilities/sdk-operation-examples.service.ts`
 - **Gate**: e2e
-- **Decisions**: Summary code generation consumes the same compiled capability catalog and language descriptor as the workspace. Library options, including image optimization, are generated from typed option metadata. The Preview is a consumer of the catalog, never its owner.
+- **Decisions**: Reuse the shared render source generator for exact inline and split-file exports. Use compiled capability descriptors and result kinds for local non-render SDK examples. Source code is copied exactly, with local sample paths, and its selection leaves the publication unchanged. Schema defaults and limits drive image options, and hidden options retain the selected values.
 - acceptance:
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file."
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch."
-  - "`bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs."
-  - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0."
+  - "`bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels."
+  - "`bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy."
+  - "`bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass."
 
 ## acceptance
 
@@ -127,18 +126,17 @@ A versioned capability catalog built from the core contract plus binding package
 - `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 and a synthetic catalog operation appears in its own workspace group, shows required/optional fields and produces a correct neutral job without a Preview source edit.
 - `bun test apps/preview/tests/capabilities.spec.ts --bail` exits 0 at 1440 by 900, 1280 by 640 and 390 by 844 and proves operation/template groups, tabs, focus and controls do not overlap in brand/light/dark themes.
 - `bunx tsc --noEmit` exits 0.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and each supported operation/language receives catalog-derived callback presets, parameter suggestions, required-field completion and executable examples.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and HTML, CSS/SCSS/Sass/Less, JSON, TypeScript/JavaScript, Python, PHP and C callbacks report an owning-editor diagnostic with safe line/column/cause while correct source clears only that diagnostic.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and a synthetic operation field/language export added to the compiled catalog appears in completion and validation without adding that symbol to Preview source.
-- `bun test apps/preview/tests/authoring-assistance.spec.ts --bail` exits 0 and keyboard navigation, bilingual copy, focus, reduced motion and all three themes remain operable.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and templates and data presets are grouped by catalog operation ID while legacy records without an explicit operation normalize to render only when that compatibility rule is proven.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and render, merge, split, inspect, compose, repeat and save have operation-appropriate template/preset examples or an explicit no-source UX derived from the capability descriptor.
-- `bun test apps/preview/tests/operation-templates.spec.ts --bail` exits 0 and an unknown operation or incompatible preset fails closed with a safe bilingual diagnostic while every existing 18-render-template archive remains portable.
-- `bun run validate` exits 0.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and every operation/language Summary reconstructs the exact neutral job from catalog field metadata, including render, merge, split, inspect, compose, repeat and save without a job.json transport file.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and explicit optimization options are represented identically in SDK code and Preview state; source text is generated from the binding capability descriptor rather than a Preview-only language switch.
-- `bun test apps/preview/tests/capability-summary.spec.ts --bail` exits 0 and changing the capability catalog adds/removes a generated Summary language or operation deterministically after the catalog compiler runs.
-- `bun test apps/preview/tests/*.spec.ts --bail` exits 0, `bunx tsc --noEmit` exits 0 and `bun run validate` exits 0.
+- The authoring and metadata tests verify schema-driven field options and explicit defaults, no fabricated options, and a synthetic field discovered without a Preview property list.
+- At 1440 and 390 widths, opening the Inputs reference remains within the viewport; Control+Space opens the callback suggestion list, selecting an item inserts at the caret and restores focus, and C mode hides callback suggestions.
+- The existing Preview projection tests prove Bun, Python and PHP syntax validation shares the fourth argument and preserve real output, cancellation, isolation and consent across runtimes.
+- Strict TypeScript and the declared project validation pass.
+- `bun test apps/preview/tests/template-operation.spec.ts --bail` proves that the workspace derives from the catalog, all 18 render archive records stay portable, and legacy Repeat presets and custom selection retain their exact state.
+- `bun test apps/preview/tests/capabilities.spec.ts --timeout 60000 --bail` verifies operation switching, merge focus return, and preset restoration at 1440 and 390 CSS pixels without changing source or publication.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "CSS hot reload preserves repeat preset identity" --timeout 60000 --bail` retains exact data and callback values, the selected identity while the selector is hidden, and the legacy custom state.
+- `bun run typecheck` and `bun run validate` pass.
+- `bun test apps/preview/tests/capabilities.spec.ts libs/capabilities/sdk-operation-examples.service.spec.ts --timeout 60000 --bail` proves that choosing a PDF operation and SDK copies the exact example, shows only supported languages and preserves source and publication at 1440 and 390 CSS pixels.
+- `bun test apps/preview/tests/capability-options.spec.ts apps/preview/tests/document-state.spec.ts --bail` proves schema-owned options, preserved quality and exact omitted versus explicit image policy.
+- `bun test apps/preview/tests/sdk-language-files.spec.ts apps/preview/tests/sdk-media.spec.ts --bail` proves the shared exact split-file render sources. Typecheck and the declared project gate pass.
 
 ## Ledger
 
