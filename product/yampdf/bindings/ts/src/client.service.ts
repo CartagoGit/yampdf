@@ -7,6 +7,7 @@ import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
 import { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 import type { InspectResult } from './index.ts';
+import { nativeTargetForCurrentRuntime } from '../../../../../libs/native/platform-package.service.ts';
 
 export { parseFrames, YamPdfBindingError } from './worker-frame.service.ts';
 export type { Diagnostic } from './worker-frame.service.ts';
@@ -24,14 +25,30 @@ export const slimRoot = productLayout && existsSync(join(productRoot, 'core/cont
 
 function workerCmd(): { cmd: string; args: string[]; cwd: string } {
 	const explicit = process.env.YAMPDF_WORKER;
-	const candidates = explicit ? [resolve(explicit)] : [join(packageRoot, 'yampdf-worker')];
-	if (!explicit && slimRoot) candidates.push(join(slimRoot, 'yampdf-worker'));
-	if (!explicit && checkout) candidates.push(join(productRoot, 'core/target/release/yampdf-worker'));
+	const target = explicit ? null : nativeTargetForCurrentRuntime();
+	const candidates = explicit ? [resolve(explicit)] : [];
+	if (!explicit && target) {
+		try {
+			const nativeManifest = packageRequire.resolve(`${target.packageName}/package.json`);
+			candidates.push(join(dirname(nativeManifest), target.binaryFilename));
+		} catch {
+			// The matching optional platform package may be absent on an old TAR
+			// install. Keep the existing bundled and checkout worker fallbacks.
+		}
+		candidates.push(join(packageRoot, target.binaryFilename));
+		if (slimRoot) candidates.push(join(slimRoot, target.binaryFilename));
+		if (checkout) candidates.push(join(productRoot, 'core/target/release', target.binaryFilename));
+	}
 	const cmd = candidates.find((candidate) => existsSync(candidate));
 	if (cmd) return { cmd, args: [], cwd: checkout ? workspaceRoot : process.cwd() };
+	const guidance = explicit
+		? 'the configured YAMPDF_WORKER path does not exist; correct it or unset the override'
+		: target
+			? `matching optional package ${target.packageName}@the certified core version is not installed; set YAMPDF_WORKER to an explicit binary path`
+			: `unsupported native target ${process.platform}/${process.arch} (or libc could not be detected); set YAMPDF_WORKER to an explicit binary path`;
 	throw new YamPdfBindingError({
 		code: 'ENGINE_UNAVAILABLE', operation: 'worker',
-		message: 'native yampdf-worker not found in package; build core or set YAMPDF_WORKER to an explicit binary path',
+		message: `native yampdf-worker not found: ${guidance}`,
 	});
 }
 
