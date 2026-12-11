@@ -135,6 +135,12 @@ func TestActualWorkerByteAndPathParity(t *testing.T) {
 		}
 	}
 	ctx := t.Context()
+	if os.Getenv("YAMPDF_GO_TEST_RENDER") == "1" {
+		rendered, err := client.Render(ctx, Job{"html": "<p>Packaged Go SDK</p>", "size": "A5"})
+		if err != nil || !bytes.HasPrefix(rendered, []byte("%PDF-")) {
+			t.Fatalf("native render did not return a PDF: %v", err)
+		}
+	}
 	fromPath, err := client.Merge(ctx, paths)
 	if err != nil {
 		t.Fatal(err)

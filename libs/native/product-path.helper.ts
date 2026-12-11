@@ -15,6 +15,8 @@ export interface ProductPaths {
 		ts: string;
 		python: string;
 		php: string;
+		go?: string;
+		dotnet?: string;
 	};
 }
 
@@ -44,6 +46,8 @@ export function productPaths(repoRoot: string): ProductPaths {
 			ts: pathFor('ts'),
 			python: pathFor('python'),
 			php: pathFor('php'),
+			go: components.go ? pathFor('go') : undefined,
+			dotnet: components.dotnet ? pathFor('dotnet') : undefined,
 		},
 	};
 }

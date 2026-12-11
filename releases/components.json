@@ -104,6 +104,40 @@
         "product/yampdf/core/src/transport"
       ]
     },
+    "go": {
+      "title": "YamPdf Go SDK (source distribution candidate)",
+      "path": "product/yampdf/bindings/go",
+      "kind": "go",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": null,
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
+    "dotnet": {
+      "title": "YamPdf .NET SDK (source distribution candidate)",
+      "path": "product/yampdf/bindings/dotnet",
+      "kind": "dotnet",
+      "registry": null,
+      "manifest": null,
+      "versionField": null,
+      "tagPrefix": null,
+      "dependsOn": [
+        "core"
+      ],
+      "publishable": false,
+      "publicApi": [],
+      "validations": [
+        "slim-package-smoke"
+      ]
+    },
     "preview": {
       "title": "YamPdf preview inspector (developer app, never published)",
       "path": "apps/preview",
