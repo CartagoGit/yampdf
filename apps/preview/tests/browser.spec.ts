@@ -931,6 +931,154 @@ test('zoom during final verification preserves the verified publication', async 
 	}
 }, 60_000);
 
+test('imported server projections require one-run consent before toolbox validation and execution', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('sdkLang')?.options.length > 1 ? true : null`);
+		await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 15000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 20));
+				}
+				throw new Error('Projection consent condition timed out');
+			};
+			await wait(() => byId('sdkLang')?.options.length > 1 && byId('projectionConsent'));
+			byId('editorDataPanel').hidden = false;
+			byId('livePreview').checked = false;
+			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatEnabled').checked = true;
+			byId('repeatEnabled').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatData').value = '[{"label":"consent-proof"}]';
+			byId('repeatData').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>' + item.label + '</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			byId('sdkLang').value = 'ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			performance.clearResourceTimings();
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			const apiRequests = () => performance.getEntriesByType('resource')
+				.map((entry) => new URL(entry.name).pathname)
+				.filter((path) => path === '/api/projection/validate' || path === '/api/projection');
+			const consent = byId('projectionConsent');
+			const beforeConsent = {
+				serverLabel: !byId('projectionTrustServer').hidden && /imported code/i.test(byId('projectionTrustServer').textContent),
+				browserLabelHidden: byId('projectionTrustBrowser').hidden,
+				consentVisible: !byId('projectionConsentControl').hidden,
+				unchecked: !consent.checked,
+				noNetworkRequest: apiRequests().length === 0,
+				blockedValidationAttempt: byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'),
+				documentSnapshot: [byId('html').value, byId('css').value, byId('repeatData').value, byId('repeatTemplate').value,
+					document.documentElement.dataset.expectedPublicationToken],
+			};
+			consent.focus();
+			window.__beforeConsentSnapshot = beforeConsent;
+		})()`);
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyDown', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+		await browser.client.send('Input.dispatchKeyEvent', { type: 'keyUp', key: ' ', code: 'Space', windowsVirtualKeyCode: 32 });
+		const afterKeyboard = await browser.client.evaluate(`({ checked: document.getElementById('projectionConsent').checked, validation: document.getElementById('projectionValidation').className, text: document.getElementById('projectionValidation').textContent })`) as Record<string, unknown>;
+		expect(afterKeyboard.checked).toBe(true);
+		const result = await browser.client.evaluate(`(async () => {
+			const byId = (id) => document.getElementById(id);
+			const wait = async (predicate, timeout = 20000) => {
+				const deadline = Date.now() + timeout;
+				while (Date.now() < deadline) {
+					if (predicate()) return;
+					await new Promise((resolve) => setTimeout(resolve, 25));
+				}
+				throw new Error('Projection consent execution timed out');
+			};
+			const apiRequests = () => performance.getEntriesByType('resource')
+				.map((entry) => new URL(entry.name).pathname)
+				.filter((path) => path === '/api/projection/validate' || path === '/api/projection');
+			await wait(() => byId('projectionValidation').classList.contains('valid') || byId('projectionValidation').classList.contains('error'));
+			if (byId('projectionValidation').classList.contains('error')) throw new Error('Consent validation error: ' + byId('projectionValidation').textContent);
+			const validationNetworkCount = apiRequests().filter((path) => path === '/api/projection/validate').length;
+			const consent = byId('projectionConsent');
+			const consentState = consent.checked;
+			byId('runProjection').click();
+			await wait(() => apiRequests().includes('/api/projection') && !byId('runProjection').disabled);
+			const consumed = !consent.checked;
+			const runNetworkCount = apiRequests().filter((path) => path === '/api/projection').length;
+			byId('render').click();
+			await wait(() => byId('status').textContent.toLowerCase().includes('select one-run consent'));
+			const finalRequiresFreshConsent = apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount;
+			const snapshot = window.__beforeConsentSnapshot.documentSnapshot;
+			const unchangedByConsent = JSON.stringify(snapshot) === JSON.stringify([
+				byId('html').value, byId('css').value, byId('repeatData').value, byId('repeatTemplate').value,
+				document.documentElement.dataset.expectedPublicationToken,
+			]);
+			byId('repeatTemplate').value = "return { html: '<main>changed source</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => byId('projectionValidation').textContent.toLowerCase().includes('select one-run consent'));
+			const revokedOnCodeChange = !consent.checked && apiRequests().filter((path) => path === '/api/projection/validate').length === validationNetworkCount;
+			byId('sdkLang').value = 'python';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			const revokedOnRuntimeChange = !consent.checked;
+			byId('lang').value = 'es';
+			byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+			const spanishTrust = /código importado/i.test(byId('projectionTrustServer').textContent);
+			byId('sdkLang').value = 'web-ts';
+			byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
+			byId('repeatTemplate').value = "return { html: '<main>browser local</main>' };";
+			byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+			await wait(() => byId('projectionValidation').classList.contains('valid'));
+			const browserTrustSpanish = byId('projectionTrustBrowser').textContent;
+			byId('lang').value = 'en';
+			byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+			return {
+				beforeConsent: window.__beforeConsentSnapshot,
+				keyboardConsent: consentState,
+				validationNetworkCount,
+				runNetworkCount,
+				finalRequiresFreshConsent,
+				consumed,
+				unchangedByConsent,
+				revokedOnCodeChange,
+				revokedOnRuntimeChange,
+				spanishTrust,
+				browserTrustEnglish: byId('projectionTrustBrowser').textContent,
+				browserTrustSpanish,
+				serverConsentHidden: byId('projectionConsentControl').hidden,
+				browserNoServerRequest: apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount,
+				consentStored: Object.keys(localStorage).some((key) => /projection.*consent/i.test(key)),
+			};
+		})()`);
+		expect(result).toMatchObject({
+			keyboardConsent: true,
+			validationNetworkCount: 1,
+			runNetworkCount: 1,
+			finalRequiresFreshConsent: true,
+			consumed: true,
+			unchangedByConsent: true,
+			revokedOnCodeChange: true,
+			revokedOnRuntimeChange: true,
+			spanishTrust: true,
+			serverConsentHidden: true,
+			browserNoServerRequest: true,
+			consentStored: false,
+		});
+		expect((result as { beforeConsent: Record<string, unknown> }).beforeConsent).toMatchObject({
+			serverLabel: true,
+			browserLabelHidden: true,
+			consentVisible: true,
+			unchecked: true,
+			noNetworkRequest: true,
+			blockedValidationAttempt: true,
+		});
+		expect((result as { runNetworkCount: number }).runNetworkCount).toBe(1);
+		expect((result as { browserTrustEnglish: string }).browserTrustEnglish).toMatch(/Browser TS\/JS projections run in this page/);
+		expect((result as { browserTrustSpanish: string }).browserTrustSpanish).toMatch(/Las proyecciones TS\/JS del navegador/);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 120_000);
+
 test('lost commit acknowledgement keeps visible final exports on the acknowledged browser snapshot', async () => {
 	const server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;
