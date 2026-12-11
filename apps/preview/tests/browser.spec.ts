@@ -1659,6 +1659,109 @@ test('format feedback stays separate from generation status and clears when sour
 	}
 }, 45_000);
 
+test('local images show partial import results and survive a page reload', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 390, 844);
+		await evaluateEventually(browser.client, `document.readyState === 'complete' && document.getElementById('html')?.value.includes('<main')`);
+		await evaluateEventually(browser.client, `(() => {
+			const zone = document.getElementById('mediaDropZone');
+			if (!zone || !document.getElementById('html')?.value.includes('<main')) return null;
+			const png = Uint8Array.from(atob('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M8AAAQBAgDg4uQ0AAAAAElFTkSuQmCC'), (character) => character.charCodeAt(0));
+			const transfer = new DataTransfer();
+			transfer.items.add(new File([png], 'logo.png'));
+			transfer.items.add(new File(['broken'], 'bad.png', { type: 'image/png' }));
+			zone.dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+			return true;
+		})()`);
+		const status = await evaluateEventually(browser.client, `document.getElementById('mediaStatus').textContent || null`);
+		expect(status).toMatch(/added|añadidas/i);
+		expect(status).toMatch(/invalid|no válidas/i);
+		expect(await browser.client.evaluate(`document.getElementById('mediaCapacity').value > 0`)).toBe(true);
+		const before = await browser.client.evaluate(`({ epoch: performance.timeOrigin, source: document.querySelector('#mediaAssets img').src })`) as { epoch: number; source: string };
+		await browser.client.send('Page.navigate', { url: server.url });
+		const restored = await evaluateEventually(browser.client, `(async () => {
+			if (performance.timeOrigin <= ${before.epoch} || !document.getElementById('html')?.value.includes('<main')) return null;
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			return document.querySelector('#mediaAssets img')?.src ?? null;
+		})()`);
+		expect(restored).toBe(before.source);
+		const quota = await browser.client.evaluate(`(async () => {
+			const stash = Storage.prototype.setItem;
+			const mediaKey = 'yampdf-media';
+			const before = localStorage.getItem(mediaKey);
+			Storage.prototype.setItem = function (key, value) {
+				if (key === mediaKey) throw new DOMException('Quota exceeded', 'QuotaExceededError');
+				return stash.call(this, key, value);
+			};
+			try {
+				const canvas = document.createElement('canvas');
+				canvas.width = canvas.height = 2;
+				canvas.getContext('2d').fillRect(0, 0, 2, 2);
+				const bytes = Uint8Array.from(atob(canvas.toDataURL().split(',')[1]), (value) => value.charCodeAt(0));
+				const transfer = new DataTransfer();
+				transfer.items.add(new File([bytes], 'second.png', { type: 'image/png' }));
+				document.getElementById('mediaDropZone').dispatchEvent(new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer: transfer }));
+				const input = document.getElementById('mediaFile');
+				while (input.disabled) await new Promise((resolve) => setTimeout(resolve, 20));
+				return {
+					status: document.getElementById('mediaStatus').textContent,
+					count: document.querySelectorAll('#mediaAssets img').length,
+					unchanged: localStorage.getItem(mediaKey) === before,
+				};
+			} finally {
+				Storage.prototype.setItem = stash;
+			}
+		})()`);
+		expect(quota).toMatchObject({ status: expect.stringMatching(/storage|almacenamiento/i), count: 1, unchanged: true });
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
+test('live preview batches a typing burst into one request with the latest source', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	let browser: BrowserHarness | null = null;
+	try {
+		browser = await openBrowser(server.url, 1440, 900);
+		const result = await evaluateEventually(browser.client, `(async () => {
+			const html = document.getElementById('html');
+			if (!html?.value.includes('<main')) return null;
+			const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+			const originalFetch = window.fetch;
+			const edits = ['One', 'Two', 'Three', 'Latest'];
+			const seen = [];
+			let finalEditTime = 0;
+			window.fetch = (input, init) => {
+				if (new URL(String(input), location.href).pathname !== '/api/preview') return originalFetch(input, init);
+				seen.push({ body: String(init?.body), time: performance.now() });
+				return Promise.resolve(new Response('', { status: 422 }));
+			};
+			try {
+				for (const edit of edits) {
+					html.value = '<main>' + edit + '</main>';
+					finalEditTime = performance.now();
+					html.dispatchEvent(new Event('input', { bubbles: true }));
+					await sleep(80);
+				}
+				const timeout = performance.now() + 4000;
+				while (!seen.length && performance.now() < timeout) await sleep(20);
+				return { count: seen.length, lastIncluded: seen[0]?.body.includes('<main>Latest</main>'), delay: seen[0]?.time - finalEditTime };
+			} finally {
+				window.fetch = originalFetch;
+			}
+		})()`) as { count: number; lastIncluded?: boolean; delay: number };
+		expect(result).toMatchObject({ count: 1, lastIncluded: true });
+		expect(result.delay).toBeGreaterThanOrEqual(420);
+		console.info(`Preview request after last edit: ${Math.round(result.delay)} ms`);
+	} finally {
+		await browser?.close();
+		server.stop();
+	}
+}, 45_000);
+
 test('server-down state remains an optional preview-host error and recovers without a reload', async () => {
 	let server = await createPreviewServer({ port: 0 });
 	let browser: BrowserHarness | null = null;

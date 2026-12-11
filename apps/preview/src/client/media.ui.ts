@@ -1,4 +1,5 @@
 export const MAX_MEDIA_IMAGE_BYTES = 2 * 1024 * 1024;
+export const MAX_MEDIA_ARCHIVE_BYTES = 2 * 1024 * 1024;
 export const MEDIA_ARCHIVE_FORMAT = 'yampdf-media';
 export const MEDIA_ARCHIVE_VERSION = 1;
 export const MEDIA_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif'] as const;
@@ -106,7 +107,24 @@ export async function createMediaAsset(
 
 export async function importLocalImage(file: File, alias?: string): Promise<MediaAsset> {
 	if (file.size > MAX_MEDIA_IMAGE_BYTES) throw new Error(`Image exceeds ${MAX_MEDIA_IMAGE_BYTES} bytes`);
-	return createMediaAsset(file.name, file.type, new Uint8Array(await file.arrayBuffer()), alias);
+	const bytes = new Uint8Array(await file.arrayBuffer());
+	const mimeType = file.type || MEDIA_IMAGE_TYPES.find((type) => matchesImageSignature(bytes, type));
+	if (!mimeType) throw new Error('Unsupported image type');
+	return createMediaAsset(file.name, mimeType, bytes, alias);
+}
+
+export function addMediaAsset(assets: readonly MediaAsset[], asset: MediaAsset): readonly MediaAsset[] {
+	if (assets.some(({ id }) => id === asset.id)) return assets;
+	const totalBytes = assets.reduce((total, entry) => total + entry.size, asset.size);
+	if (totalBytes > MAX_MEDIA_ARCHIVE_BYTES) throw new Error('Image archive exceeds the storage limit');
+
+	const aliases = new Set(assets.map((entry) => entry.alias));
+	let alias = asset.alias;
+	for (let suffix = 2; aliases.has(alias); suffix++) {
+		const ending = `-${suffix}`;
+		alias = `${asset.alias.slice(0, 48 - ending.length)}${ending}`;
+	}
+	return [...assets, { ...asset, alias }];
 }
 
 function decodeMediaAsset(value: unknown): { mimeType: string; bytes: Uint8Array } | null {
@@ -148,7 +166,7 @@ export async function parseMediaArchive(source: string): Promise<MediaAsset[]> {
 		const raw = candidate as Partial<MediaAsset> | null;
 		if (!decoded || !raw || typeof raw.name !== 'string' || typeof raw.id !== 'string') continue;
 		try {
-			if (decodedBytes + decoded.bytes.byteLength > MAX_MEDIA_IMAGE_BYTES) continue;
+			if (decodedBytes + decoded.bytes.byteLength > MAX_MEDIA_ARCHIVE_BYTES) continue;
 			const generated = await createMediaAsset(raw.name, decoded.mimeType, decoded.bytes, typeof raw.alias === 'string' ? raw.alias : undefined);
 			if (generated.id !== raw.id || ids.has(generated.id) || aliases.has(generated.alias)) continue;
 			ids.add(generated.id);

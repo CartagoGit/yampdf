@@ -255,7 +255,7 @@ export class TemplateFeatureService {
 		if (this.dialog.open) this.renderTemplateManager();
 	}
 
-	async loadEmptyTemplate(dirty = true): Promise<void> {
+	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
 		this.dependencies.cancelPendingFinalRender();
 		this.applyRevision++;
 		await this.applyTemplateToActual({
@@ -271,7 +271,7 @@ export class TemplateFeatureService {
 			repeatEnabled: false,
 			repeatOrder: 'sequential',
 			repeatCount: 1,
-			mediaArchive: '',
+			mediaArchive: preserveMedia ? undefined : '',
 		}, dirty);
 		this.examples.value = '';
 		this.dependencies.documentState.clearTemplate();

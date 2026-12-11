@@ -123,7 +123,7 @@ const pdfViewer = new PdfViewerController({
 	setStatus,
 });
 const HOT_RELOAD_SNAPSHOT_KEY = 'yampdf-hot-reload-snapshot';
-const LIVE_PREVIEW_DELAY_MS = 1000;
+const LIVE_PREVIEW_DELAY_MS = 450;
 
 // Custom accessible dropdowns over the native selects (values/listeners stay).
 const dds: Dropdown[] = [];
@@ -1045,6 +1045,9 @@ syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!hotReloadRestored && !html.value.trim() && !css.value.trim()) await templateFeature.loadEmptyTemplate(false);
+if (!hotReloadRestored && !html.value.trim() && !css.value.trim()) {
+	await dataFeature.restoreStoredMedia();
+	await templateFeature.loadEmptyTemplate(false, { preserveMedia: true });
+}
 await previewCommand.bootstrapFinalSession();
 void health();

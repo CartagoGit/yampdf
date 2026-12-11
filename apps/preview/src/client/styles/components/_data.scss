@@ -112,6 +112,28 @@
 		}
 	}
 
+	&__media-upload {
+		padding: var(--space-3);
+		border: 1px dashed var(--line-soft);
+		border-radius: var(--radius-sm);
+
+		&--dragging,
+		&:focus-within { border-color: var(--accent); }
+
+		progress {
+			width: 100%;
+			height: 5px;
+			accent-color: var(--accent);
+		}
+	}
+
+	&__media-status {
+		margin: var(--space-2) 0 0;
+		font-size: .75rem;
+
+		&:empty { display: none; }
+	}
+
 	&__media-head {
 		display: flex;
 		align-items: flex-start;

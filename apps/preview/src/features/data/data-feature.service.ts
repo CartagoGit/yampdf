@@ -19,6 +19,7 @@ import {
 import type { StorageAdapter } from '../../client/examples.ui.ts';
 import type { DocumentStatePatch, DocumentStateStore } from '../../client/document-state.model.ts';
 import {
+	addMediaAsset,
 	assignMediaAsset,
 	exportMediaArchive,
 	importLocalImage,
@@ -69,13 +70,18 @@ export class DataFeatureService {
 	private readonly importButton: HTMLButtonElement;
 	private readonly importFile: HTMLInputElement;
 	private readonly mediaFile: HTMLInputElement;
+	private readonly mediaDropZone: HTMLDivElement;
+	private readonly mediaCapacity: HTMLProgressElement;
+	private readonly mediaStatus: HTMLParagraphElement;
 	private readonly mediaAssetsElement: HTMLDivElement;
 	private readonly itemControls: HTMLDivElement;
 	private selectedPresetId = ACTUAL_DATA_PRESET_ID;
 	private editingPresetId: string | null = null;
 	private actualSnapshot: DataSnapshot = { dataJson: '[]', callback: '' };
 	private selectedSnapshot: DataSnapshot = this.actualSnapshot;
-	private assets: MediaAsset[] = [];
+	private assets: readonly MediaAsset[] = [];
+	private restoringMedia?: Promise<void>;
+	private importingMedia = false;
 
 	constructor(private readonly dependencies: DataFeatureDependencies) {
 		this.repeatData = this.element('repeatData');
@@ -103,6 +109,9 @@ export class DataFeatureService {
 		this.importButton = this.element('importDataPresets');
 		this.importFile = this.element('importDataPresetsFile');
 		this.mediaFile = this.element('mediaFile');
+		this.mediaDropZone = this.element('mediaDropZone');
+		this.mediaCapacity = this.element('mediaCapacity');
+		this.mediaStatus = this.element('mediaStatus');
 		this.mediaAssetsElement = this.element('mediaAssets');
 		this.itemControls = this.element('dataItemControls');
 		this.bindCopyControls();
@@ -125,7 +134,7 @@ export class DataFeatureService {
 		bind('copyManagedProjection', 'copyManagedProjectionStatus', () => this.editorProjection.value);
 	}
 
-	get mediaAssets(): MediaAsset[] {
+	get mediaAssets(): readonly MediaAsset[] {
 		return this.assets;
 	}
 
@@ -233,16 +242,22 @@ export class DataFeatureService {
 		this.selectDataPresetRecord(this.selectedPresetId);
 	}
 
-	persistMediaArchive(): void {
-		try { localStorage.setItem('yampdf-media', this.mediaArchive); }
-		catch { this.transferStatus.textContent = t('mediaStorageFailed', this.dependencies.language()); }
+	persistMediaArchive(): boolean {
+		try {
+			this.dependencies.storage.set('yampdf-media', this.mediaArchive);
+			return true;
+		} catch {
+			this.mediaStatus.textContent = t('mediaStorageFailed', this.dependencies.language());
+			return false;
+		}
 	}
 
-	setMediaAssets(assets: MediaAsset[]): void {
+	setMediaAssets(assets: readonly MediaAsset[]): void {
 		this.assets = assets;
 	}
 
 	renderMediaAssets(): void {
+		this.mediaCapacity.value = this.assets.reduce((total, asset) => total + asset.size, 0);
 		this.mediaAssetsElement.replaceChildren(...this.assets.map((asset) => {
 			const item = document.createElement('div');
 			item.className = 'media-asset data-workspace__asset';
@@ -258,12 +273,20 @@ export class DataFeatureService {
 		this.renderDataItemControls();
 	}
 
-	async restoreStoredMedia(): Promise<void> {
-		const stored = localStorage.getItem('yampdf-media');
-		if (!stored) return;
+	restoreStoredMedia(): Promise<void> {
+		return this.restoringMedia ??= this.loadStoredMedia();
+	}
+
+	private async loadStoredMedia(): Promise<void> {
 		try {
-			this.assets = await parseMediaArchive(stored);
-			this.renderMediaAssets();
+			const stored = this.dependencies.storage.get('yampdf-media');
+			if (!stored) return;
+			const current = this.assets;
+			const restored = await parseMediaArchive(stored);
+			if (this.assets === current) {
+				this.assets = restored;
+				this.renderMediaAssets();
+			}
 		} catch {}
 	}
 
@@ -292,7 +315,28 @@ export class DataFeatureService {
 		this.exportButton.addEventListener('click', () => this.exportPresets());
 		this.importButton.addEventListener('click', () => this.importFile.click());
 		this.importFile.addEventListener('change', () => void this.importPresets());
-		this.mediaFile.addEventListener('change', () => void this.importMedia());
+		this.mediaFile.addEventListener('change', () => {
+			void this.importMedia(Array.from(this.mediaFile.files ?? []));
+			this.mediaFile.value = '';
+		});
+		const markDrag = (dragging: boolean): void => {
+			this.mediaDropZone.classList.toggle('data-workspace__media-upload--dragging', dragging);
+		};
+		this.mediaDropZone.addEventListener('dragover', (event) => {
+			if (!event.dataTransfer?.types.includes('Files')) return;
+			event.preventDefault();
+			event.dataTransfer.dropEffect = this.importingMedia ? 'none' : 'copy';
+			markDrag(!this.importingMedia);
+		});
+		this.mediaDropZone.addEventListener('dragleave', (event) => {
+			if (!(event.relatedTarget instanceof Node && this.mediaDropZone.contains(event.relatedTarget))) markDrag(false);
+		});
+		this.mediaDropZone.addEventListener('drop', (event) => {
+			if (!event.dataTransfer?.types.includes('Files')) return;
+			event.preventDefault();
+			markDrag(false);
+			void this.importMedia(Array.from(event.dataTransfer.files));
+		});
 		this.presetSelect.addEventListener('change', () => this.handlePresetChange());
 	}
 
@@ -459,20 +503,62 @@ export class DataFeatureService {
 		this.importFile.value = '';
 	}
 
-	private async importMedia(): Promise<void> {
-		const files = Array.from(this.mediaFile.files ?? []);
-		for (const file of files) {
-			try {
-				const asset = await importLocalImage(file);
-				this.assets = [...this.assets.filter((candidate) => candidate.id !== asset.id), asset];
-			} catch (error) {
-				this.transferStatus.textContent = String((error as Error).message ?? error);
+	private async importMedia(files: readonly File[]): Promise<void> {
+		if (!files.length || this.importingMedia) return;
+		this.importingMedia = true;
+		this.mediaFile.disabled = true;
+		let added = 0;
+		let duplicates = 0;
+		let rejected = 0;
+		let full = 0;
+		try {
+			await this.restoreStoredMedia();
+			const priorAssets = this.assets;
+			let imported = priorAssets;
+			for (const file of files) {
+				let asset: MediaAsset;
+				try {
+					asset = await importLocalImage(file);
+				} catch {
+					rejected++;
+					continue;
+				}
+				try {
+					const updated = addMediaAsset(imported, asset);
+					if (updated === imported) duplicates++;
+					else {
+						imported = updated;
+						added++;
+					}
+				} catch {
+					full++;
+				}
 			}
+			if (this.assets !== priorAssets) {
+				this.mediaStatus.textContent = t('mediaWorkspaceChanged', this.dependencies.language());
+				return;
+			}
+			let persisted = true;
+			if (added) {
+				this.assets = imported;
+				persisted = this.persistMediaArchive();
+				if (persisted) {
+					this.renderMediaAssets();
+					this.dependencies.markPreviewDirty();
+				} else {
+					this.assets = priorAssets;
+					added = 0;
+				}
+			}
+			const lang = this.dependencies.language();
+			const amounts = [['mediaAdded', added], ['mediaDuplicates', duplicates], ['mediaRejected', rejected], ['mediaFull', full]] as const;
+			const status = amounts.filter(([, count]) => count > 0).map(([key, count]) => `${t(key, lang)} (${count})`);
+			if (!persisted) status.push(t('mediaStorageFailed', lang));
+			this.mediaStatus.textContent = status.join(' · ');
+		} finally {
+			this.mediaFile.disabled = false;
+			this.importingMedia = false;
 		}
-		this.persistMediaArchive();
-		this.renderMediaAssets();
-		this.mediaFile.value = '';
-		this.dependencies.markPreviewDirty();
 	}
 
 	private handlePresetChange(): void {
