@@ -10,7 +10,7 @@ use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use lopdf::{Document, Object};
 use sha2::{Digest, Sha256};
 use yampdf::contract::job_contract::ImageOptimization;
-use yampdf::pdf_service::{inspect, optimize_rendered_pdf_with_policy};
+use yampdf::pdf_service::{inspect, merge, optimize_rendered_pdf_with_policy};
 
 #[test]
 fn export_deterministic_jpeg_source() {
@@ -199,4 +199,126 @@ fn corpus_masks_icc_and_dimensions_stay_byte_identical_when_no_safe_candidate_ex
     let path = corpus_dir().join("pdf-v1.4-flate-masks-colors.pdf");
     let source = std::fs::read(path).expect("run image-corpus.script.ts --verify first");
     assert_eq!(optimize_rendered_pdf_with_policy(&source, &ImageOptimization::Lossy { quality_percent: 95 }, "image-corpus").unwrap(), source);
+}
+
+
+#[test]
+fn accepted_corpus_reencoding_preserves_profile_masks_and_color_fidelity() {
+    let dir = corpus_dir();
+    let photo_bytes = std::fs::read(dir.join("pdf-v1.7-dct-icc.pdf")).unwrap();
+    let mut photo = Document::load_mem(&photo_bytes).unwrap();
+    let photo_stream = photo
+        .objects
+        .values_mut()
+        .filter_map(|object| object.as_stream_mut().ok())
+        .find(|stream| {
+            stream.dict.get(b"Filter").and_then(Object::as_name).ok() == Some(b"DCTDecode")
+        })
+        .expect("corpus photo");
+    let (source_width, source_height) = (32, 24);
+    let source_pixels = jpeg_decoder::Decoder::new(&photo_stream.content[..]).decode().unwrap();
+    assert_eq!(source_pixels.len(), source_width * source_height * 3);
+    let (width, height) = (source_width * 8, source_height * 8);
+    let mut random = 0x4d59_5df4_d0f3_3173_u64;
+    let mut pixels = Vec::with_capacity(width * height * 3);
+    for y in 0..height {
+        for x in 0..width {
+            let start = ((y / 8) * source_width + x / 8) * 3;
+            for sample in &source_pixels[start..start + 3] {
+                // Add low-amplitude texture so Flate does not reduce the enlarged photo to repeated blocks.
+                random ^= random << 13;
+                random ^= random >> 7;
+                random ^= random << 17;
+                let noise = (random % 5) as i16 - 2;
+                pixels.push((i16::from(*sample) + noise).clamp(0, 255) as u8);
+            }
+        }
+    }
+    photo_stream.dict.remove(b"Filter");
+    photo_stream.dict.set("Width", width as i64);
+    photo_stream.dict.set("Height", height as i64);
+    photo_stream.content = pixels.clone();
+    photo_stream.compress().unwrap();
+    let mut photo_bytes = Vec::new();
+    photo.save_to(&mut photo_bytes).unwrap();
+
+    let masks = std::fs::read(dir.join("pdf-v1.4-flate-masks-colors.pdf")).unwrap();
+    let input = merge(&[masks, photo_bytes], "image-corpus").unwrap();
+    let output = optimize_rendered_pdf_with_policy(
+        &input,
+        &ImageOptimization::Lossy { quality_percent: 95 },
+        "image-corpus",
+    ).unwrap();
+    assert!(output.len() < input.len(), "a lossy rewrite must be committed");
+    assert_eq!(
+        inspect(&output, "image-corpus").unwrap().boxes_mm,
+        inspect(&input, "image-corpus").unwrap().boxes_mm,
+    );
+
+    let original = Document::load_mem(&input).unwrap();
+    let optimized = Document::load_mem(&output).unwrap();
+    let (photo_id, original_photo) = original
+        .objects
+        .iter()
+        .filter_map(|(id, object)| object.as_stream().ok().map(|stream| (id, stream)))
+        .find(|(_, stream)| {
+            stream.dict.get(b"Width").and_then(Object::as_i64).ok() == Some(width as i64)
+        })
+        .expect("composed ICC photo");
+    assert_eq!(original_photo.decompressed_content().unwrap(), pixels);
+    let optimized_photo = optimized.get_object(*photo_id).and_then(Object::as_stream).unwrap();
+    let color_space = original_photo.dict.get(b"ColorSpace").unwrap().as_array().unwrap();
+    assert_eq!(color_space[0].as_name().unwrap(), b"ICCBased");
+    let profile_id = color_space[1].as_reference().unwrap();
+    assert_eq!(
+        optimized_photo.dict.get(b"ColorSpace").unwrap(),
+        original_photo.dict.get(b"ColorSpace").unwrap(),
+    );
+    assert_eq!(
+        optimized.get_object(profile_id).unwrap(),
+        original.get_object(profile_id).unwrap(),
+    );
+    assert_eq!(
+        optimized_photo.dict.get(b"Filter").and_then(Object::as_name).unwrap(),
+        b"DCTDecode",
+    );
+
+    let mut decoder = jpeg_decoder::Decoder::new(&optimized_photo.content[..]);
+    let decoded = decoder.decode().unwrap();
+    let info = decoder.info().unwrap();
+    assert_eq!((usize::from(info.width), usize::from(info.height)), (width, height));
+    assert_eq!(info.pixel_format, jpeg_decoder::PixelFormat::RGB24);
+    assert_eq!(decoded.len(), pixels.len());
+    let squared_error: f64 = pixels
+        .iter()
+        .zip(decoded)
+        .map(|(before, after)| (f64::from(*before) - f64::from(after)).powi(2))
+        .sum();
+    let root_mean_squared_error = (squared_error / pixels.len() as f64).sqrt();
+    eprintln!(
+        "corpus JPEG: RGB RMSE {root_mean_squared_error:.3}, PDF {} → {} bytes",
+        input.len(),
+        output.len(),
+    );
+    assert!(
+        root_mean_squared_error <= 2.55,
+        "decoded color error {root_mean_squared_error:.3} exceeds the 40 dB fidelity bound",
+    );
+
+    for key in [b"Mask".as_slice(), b"SMask".as_slice()] {
+        let (image_id, mask) = original.objects.iter().find_map(|(id, object)| {
+            let stream = object.as_stream().ok()?;
+            Some((id, stream.dict.get(key).ok()?))
+        }).expect("composed image mask");
+        assert_eq!(
+            optimized.get_object(*image_id).unwrap(),
+            original.get_object(*image_id).unwrap(),
+        );
+        if let Ok(reference) = mask.as_reference() {
+            assert_eq!(
+                optimized.get_object(reference).unwrap(),
+                original.get_object(reference).unwrap(),
+            );
+        }
+    }
 }
