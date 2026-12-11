@@ -2,7 +2,7 @@
 id: x-714547ae
 title: "Bound PDF page property inheritance traversal"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: security
 date: 2026-12-11
