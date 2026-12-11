@@ -51,9 +51,9 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 
 ### S1 — Build dual ESM/CJS Node 18 artifacts and declarations
 - **Status**: pending
-- **Files**: `bindings/ts/package.json`, `new:bindings/ts/tsconfig.build.json`, `new:tools/scripts/package/build-ts-binding.script.ts`, `new:bindings/ts/test/distribution.test.ts`
+- **Files**: `bindings/ts/package.json`, `bindings/ts/src/client.service.ts`, `bindings/ts/src/native.client.ts`, `new:bindings/ts/tsconfig.build.json`, `new:tools/scripts/package/build-ts-binding.script.ts`, `new:bindings/ts/test/distribution.test.ts`
 - **Gate**: e2e
-- **Decisions**: The TypeScript build emits one public ESM entry, one CommonJS entry and complete declaration output from the same source. Conditional exports select import/require/types for the dot package entry, package engines declare Node >=18, files include only built/public artifacts and package.json no longer points consumers at src/index.ts. The build is deterministic from the root frozen toolchain, contains no Bun-specific source in distributable JavaScript, and preserves every current named export. No package-public ESM/CJS path imports TypeScript at runtime.
+- **Decisions**: Produce reproducible Node 18 ESM and CommonJS entrypoints with format-specific declarations generated from the same public source. No Bun module is loaded during entrypoint evaluation. Preserve direct FFI exports on Bun and give a stable unsupported capability diagnostic when invoked on Node. Both formats resolve the same approved or package-local worker, with the original development checkout and slim archive routes preserved.
 - acceptance:
   - "`bun tools/scripts/package/build-ts-binding.script.ts` exits 0 and emits one loadable ESM entry, one loadable CommonJS entry and declarations for the complete public surface."
   - "`bun test bindings/ts/test/distribution.test.ts --bail` exits 0 and proves Node 18 can statically import and require the same package artifact without Bun globals or a TypeScript loader."
