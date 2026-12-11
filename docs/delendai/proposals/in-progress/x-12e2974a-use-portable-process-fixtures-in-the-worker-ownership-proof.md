@@ -2,7 +2,7 @@
 id: x-12e2974a
 title: "Use portable process fixtures in the worker ownership proof"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
