@@ -8,7 +8,7 @@
 // (builds the native core on demand — single deployable command).
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { mkdtempSync, writeFileSync, rmSync, existsSync, renameSync, mkdirSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
 import { nativeExecute, nativeInspect, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
@@ -20,6 +20,9 @@ import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper
 // The core's save, through the public binding: the preview demonstrates the
 // same API a consumer uses, and keeps no second save implementation.
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
+import { mergeEncodedWithInspection, YamPdfBindingError } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
+import { PREVIEW_JSON_LIMIT, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import {
 	executeServerProjection,
@@ -44,6 +47,7 @@ function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runti
  * visibly not in it.
  */
 const STATE_CHANGING_ROUTES = new Map<string, string>([
+	['/api/merge', 'merge'],
 	['/api/render', 'render'],
 	['/api/preview', 'preview'],
 	['/api/session/commit', 'session.commit'],
@@ -114,6 +118,7 @@ interface SessionGeneration {
 	readonly sourceByteLength: number;
 	readonly renderDurationMs: number;
 	readonly sourceRenderCount: number;
+	readonly mergeInputCount?: number;
 	readonly finalPageCount: number;
 	readonly publicationId: string;
 	readonly templateId: string | null;
@@ -157,10 +162,13 @@ interface FinalSessionSnapshot {
 	readonly revision: number;
 	readonly pdf: Buffer;
 	readonly info: SessionInfo;
-	readonly job: Record<string, unknown>;
+	readonly sourceKind: SessionSource['kind'];
+	readonly job: Record<string, unknown> | null;
 	readonly publication: DocumentPublicationModel;
 	readonly generation: SessionGeneration;
 }
+type SessionSource = { kind: 'render'; job: Record<string, unknown> }
+	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 interface StagedSession {
 	readonly pdf: Buffer;
 	readonly info: SessionInfo;
@@ -171,6 +179,7 @@ interface StagedSession {
 
 export async function createPreviewServer(opts: { port?: number } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StagedSession>();
 	let latestStagedToken: string | null = null;
@@ -202,7 +211,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	let rebuildQueue = Promise.resolve();
 	const watchers: FSWatcher[] = [];
 
-	function notifyLiveClients(message: 'reload' | 'rebuild-error'): void {
+	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
 		const frame = liveEncoder.encode(`data: ${message}\n\n`);
 		for (const client of liveClients) {
 			try { client.enqueue(frame); }
@@ -235,6 +244,11 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	function errJson(e: unknown): Response {
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
+		if (e instanceof YamPdfBindingError) {
+			const status = e.diagnostic.code === 'ENGINE_UNAVAILABLE' ? 503
+				: e.diagnostic.code === 'RENDER_TIMEOUT' ? 504 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
+			return json({ ok: false, ...e.diagnostic }, status);
+		}
 		if (e instanceof PreviewRequestError) {
 			// The preview refuses the request: the caller is not the preview.
 			return json({ ok: false, ...e.diagnostic }, e.diagnostic.code === 'INVALID_ORIGIN' ? 403 : 400);
@@ -276,16 +290,17 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	function sessionGeneration(
 		pdf: Buffer,
-		job: Record<string, unknown>,
+		source: SessionSource,
 		info: SessionInfo,
 		renderDurationMs: number,
 		publication: DocumentPublicationModel,
 	): SessionGeneration {
 		return Object.freeze({
 			byteLength: pdf.byteLength,
-			sourceByteLength: sourceJobByteLength(job),
+			sourceByteLength: source.kind === 'render' ? sourceJobByteLength(source.job) : source.inputBytes,
 			renderDurationMs,
-			sourceRenderCount: sourceRenderCount(job),
+			sourceRenderCount: source.kind === 'render' ? sourceRenderCount(source.job) : 0,
+			...(source.kind === 'merge' ? { mergeInputCount: source.inputCount } : {}),
 			finalPageCount: info.pages,
 			publicationId: publication.publicationId,
 			templateId: publication.identity.templateId,
@@ -303,39 +318,109 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 	}
 	function createFinalSessionSnapshot(
 		pdf: Buffer,
-		job: Record<string, unknown>,
+		source: SessionSource,
 		info: SessionInfo,
 		renderDurationMs: number,
 		publicationSuffix: string,
 		identity: PublicationIdentity,
 	): FinalSessionSnapshot {
 		const revision = (finalSession?.revision ?? 0) + 1;
-		const committedPdf = Buffer.from(pdf);
+		const committedPdf = source.kind === 'render' ? Buffer.from(pdf) : pdf;
 		const committedInfo = deepFreeze({
 			...info,
 			boxesMm: info.boxesMm.map((box) => ({ ...box })),
 		});
-		const committedJob = deepFreeze(cloneJob(job));
+		const committedJob = source.kind === 'render' ? deepFreeze(cloneJob(source.job)) : null;
+		const fingerprints = source.kind === 'render'
+			? fingerprintService.publication(committedPdf, committedJob!)
+			: {
+				pdfSha256: createHash('sha256').update(committedPdf).digest('hex'),
+				sourceSha256: source.sourceSha256,
+			};
 		const publication = createDocumentPublicationModel(
 			`session-${revision}-${publicationSuffix}`,
 			revision,
 			identity,
-			fingerprintService.publication(committedPdf, committedJob),
+			fingerprints,
 		);
 		return Object.freeze({
 			revision,
 			pdf: committedPdf,
 			info: committedInfo,
+			sourceKind: source.kind,
 			job: committedJob,
 			publication,
 			generation: sessionGeneration(
 				committedPdf,
-				committedJob,
+				source,
 				committedInfo,
 				renderDurationMs,
 				publication,
 			),
 		});
+	}
+	function finalPdfResponse(snapshot: FinalSessionSnapshot, download = false): Response {
+		const { generation } = snapshot;
+		return new Response(new Uint8Array(snapshot.pdf), { headers: {
+			'content-type': 'application/pdf',
+			'content-disposition': `${download ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
+			'cache-control': 'no-store',
+			'x-yampdf-publication-id': generation.publicationId,
+			'x-yampdf-template-id': generation.templateId ?? '',
+			'x-yampdf-application-intent-id': generation.applicationIntentId ?? '',
+			'x-yampdf-generation-revision': String(generation.generationRevision),
+			'x-yampdf-byte-length': String(generation.byteLength),
+			'x-yampdf-page-count': String(generation.finalPageCount),
+			'x-yampdf-render-duration-ms': String(generation.renderDurationMs),
+			'x-yampdf-pdf-sha256': generation.pdfSha256,
+			'x-yampdf-source-kind': snapshot.sourceKind,
+		} });
+	}
+
+	async function commitMerge(request: Request): Promise<Response> {
+		const expectedRevision = expectedMergeRevision(request);
+		if (expectedRevision !== (finalSession?.revision ?? 0)) {
+			return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed before the merge' }, 409);
+		}
+		if (mergeUploading) {
+			return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'another PDF upload is already in progress' }, 409);
+		}
+		mergeUploading = true;
+		try {
+			const inputsBase64 = await readMergeRequest(request);
+			if (expectedRevision !== (finalSession?.revision ?? 0)) {
+				return json({ ok: false, code: 'STALE_RENDER', operation: 'merge', message: 'the preview changed while uploading' }, 409);
+			}
+			return publishMerge(inputsBase64);
+		} finally {
+			mergeUploading = false;
+		}
+	}
+
+	function publishMerge(inputsBase64: readonly string[]): Response {
+		const started = performance.now();
+		const { pdf, info } = mergeEncodedWithInspection(inputsBase64);
+		const sourceHash = createHash('sha256');
+		let inputBytes = 0;
+		for (const encoded of inputsBase64) {
+			sourceHash.update(encoded).update('\0');
+			const padding = encoded.endsWith('==') ? 2 : Number(encoded.endsWith('='));
+			inputBytes += encoded.length / 4 * 3 - padding;
+		}
+		const identity = createNeutralPublicationIdentity(`merge:${randomUUID()}`);
+		const snapshot = createFinalSessionSnapshot(
+			pdf,
+			{ kind: 'merge', inputCount: inputsBase64.length, inputBytes, sourceSha256: sourceHash.digest('hex') },
+			info,
+			Math.max(0, Math.round(performance.now() - started)),
+			'merge',
+			identity,
+		);
+		stagedSessions.clear();
+		latestStagedToken = null;
+		finalSession = snapshot;
+		notifyLiveClients('session-merge');
+		return finalPdfResponse(snapshot);
 	}
 	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: SessionInfo } {
 		const token = randomUUID();
@@ -360,7 +445,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
-			staged.job,
+			{ kind: 'render', job: staged.job },
 			staged.info,
 			staged.renderDurationMs,
 			token.slice(0, 8),
@@ -376,6 +461,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 		hostname: '127.0.0.1', // localhost only — never exposed to the network
 		port: opts.port ?? 4780,
 		idleTimeout: 0,
+		maxRequestBodySize: MERGE_REQUEST_LIMIT,
 		async fetch(req) {
 			const url = new URL(req.url);
 			const hosts = ownHosts(server.port ?? opts.port ?? 4780);
@@ -388,6 +474,9 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 				const operation = STATE_CHANGING_ROUTES.get(url.pathname);
 				const changesState = operation !== undefined && req.method !== 'GET' && req.method !== 'HEAD';
 				assertTrustedRequest(req, hosts, operation ?? 'preview', changesState);
+				if (url.pathname === '/api/merge' && req.method === 'POST') {
+					return await commitMerge(req);
+				}
 				if (url.pathname === '/' || url.pathname === '/index.html') {
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
@@ -464,7 +553,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
-					const body = await req.json() as { runtime?: unknown; code?: unknown };
+					const body = await readBoundedJson(req, 'projection', PREVIEW_JSON_LIMIT) as { runtime?: unknown; code?: unknown };
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A server runtime and projection source are required' });
@@ -473,7 +562,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, runtime });
 				}
 				if (url.pathname === '/api/projection' && req.method === 'POST') {
-					const body = await req.json() as Record<string, unknown>;
+					const body = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
@@ -504,7 +593,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						const publishedInfo = inspectPdf(pdf);
 						const snapshot = createFinalSessionSnapshot(
 							pdf,
-							result.job as unknown as Record<string, unknown>,
+							{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
 							publishedInfo,
 							renderDurationMs,
 							'direct',
@@ -541,7 +630,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					});
 				}
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
-					const job = await req.json() as Record<string, unknown>;
+					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
 					const pdf = nativeExecute(canonicalJob);
 					const info = inspectPdf(pdf);
@@ -555,7 +644,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					});
 				}
 				if (url.pathname === '/api/render' && req.method === 'POST') {
-					const job = await req.json() as Record<string, unknown>;
+					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
 					const generationStartedAt = performance.now();
 					const pdf = nativeExecute(canonicalJob);
@@ -571,7 +660,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					const publishedInfo = inspectPdf(pdf);
 					const snapshot = createFinalSessionSnapshot(
 						pdf,
-						canonicalJob,
+						{ kind: 'render', job: canonicalJob },
 						publishedInfo,
 						renderDurationMs,
 						'direct',
@@ -594,7 +683,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					return json({ ok: true, info: staged.info, job: staged.job, renderDurationMs: staged.renderDurationMs });
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
-					const body = await req.json() as { token?: unknown; publicationIdentity?: unknown };
+					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT) as { token?: unknown; publicationIdentity?: unknown };
 					return commitSession(body.token, body.publicationIdentity);
 				}
 				if (url.pathname === '/api/session') {
@@ -602,6 +691,7 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 						ok: true,
 						revision: finalSession?.revision ?? 0,
 						hasPdf: finalSession !== null,
+						sourceKind: finalSession?.sourceKind ?? null,
 						info: finalSession?.info ?? null,
 						job: finalSession?.job ?? null,
 						generation: finalSession?.generation ?? null,
@@ -615,25 +705,11 @@ export async function createPreviewServer(opts: { port?: number } = {}): Promise
 					// The last rendered PDF, served inline so the browser's real PDF
 					// viewer can open it in a tab, or download it for any reader.
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
-					const dl = url.searchParams.get('download') === '1';
-					const headers = new Headers({
-						'content-type': 'application/pdf',
-						'content-disposition': `${dl ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
-						'cache-control': 'no-store',
-						'x-yampdf-publication-id': finalSession.generation.publicationId,
-						'x-yampdf-template-id': finalSession.generation.templateId ?? '',
-						'x-yampdf-application-intent-id': finalSession.generation.applicationIntentId ?? '',
-						'x-yampdf-generation-revision': String(finalSession.generation.generationRevision),
-						'x-yampdf-byte-length': String(finalSession.generation.byteLength),
-						'x-yampdf-page-count': String(finalSession.generation.finalPageCount),
-						'x-yampdf-render-duration-ms': String(finalSession.generation.renderDurationMs),
-						'x-yampdf-pdf-sha256': finalSession.generation.pdfSha256,
-					});
-					return new Response(new Uint8Array(finalSession.pdf), { headers });
+					return finalPdfResponse(finalSession, url.searchParams.get('download') === '1');
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
-     const { path, overwrite } = await req.json() as { path: string; overwrite?: boolean };
+     const { path, overwrite } = await readBoundedJson(req, 'save', PREVIEW_JSON_LIMIT) as { path: string; overwrite?: boolean };
      // The write happens in the CORE (the worker calls the core's save),
      // so the guarantee is the core's: an exclusive create that never
      // replaces an existing file. The preview keeps no second save
