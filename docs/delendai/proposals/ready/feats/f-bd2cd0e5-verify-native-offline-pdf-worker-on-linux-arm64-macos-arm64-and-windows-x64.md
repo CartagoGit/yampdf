@@ -33,11 +33,12 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 
 ### S1 — Make the PDF-only worker portable without changing renderer policy
 - **Status**: pending
-- **Files**: `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/tests/offline_platform_spec.rs`
+- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/engine/engine_service.rs`, `product/yampdf/core/tests/worker_contract_spec.rs`
 - **Gate**: e2e
-- **Decisions**: Replace Linux x64-specific inline syscalls with the existing Unix libc dependency under Linux. Check the owner PID before probing liveness, treating permission denial as alive. Preserve non-Linux behavior for engine sandbox settings and lock probes. Validate merge, split, inspect, compose and save with actual PDF fixtures and no renderer or toolbox.
+- **Decisions**: Use the existing Unix libc dependency for the two Linux calls and keep the non-Linux engine policy. Reject invalid process identifiers. Portability smoke reuses the existing worker contract corpus and spawns the actual binary with the renderer unavailable.
 - acceptance:
-  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on the development host; it exercises native merge, split, inspect, compose, overwrite refusal and PDF save with the renderer unavailable."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` exercises the real worker executable through merge, save, inspect, split and compose while the renderer is unavailable."
+  - "`cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib linux_pid_probe -- --test-threads=1` proves a stale Linux lock is distinguished from a live process, including permission denial and invalid PID values."
   - "`cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2."
 
 ### S2 — Certify the offline worker on native GitHub runners
@@ -62,7 +63,8 @@ The current distributed SDK covers Linux x64 glibc. The core assumes Linux x64 r
 
 ## acceptance
 
-- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on the development host; it exercises native merge, split, inspect, compose, overwrite refusal and PDF save with the renderer unavailable.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test worker_contract_spec spawned_worker_runs_pdf_only_operations_without_a_browser_or_sass_runtime -- --test-threads=1` exercises the real worker executable through merge, save, inspect, split and compose while the renderer is unavailable.
+- `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --lib linux_pid_probe -- --test-threads=1` proves a stale Linux lock is distinguished from a live process, including permission denial and invalid PID values.
 - `cargo build --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker --lib` and `bun run validate` pass locally. Native cross-target evidence is gathered by S2.
 - `cargo test --release --manifest-path product/yampdf/core/Cargo.toml --test offline_platform_spec -- --test-threads=1` passes on all three native runner labels in the GitHub run corresponding to the exact delivered source.
 - `bun test tools/scripts/ci/certification.spec.ts --bail` verifies that a failed or missing applicable matrix job fails certification, while a docs-only change reuses valid preceding coverage.
