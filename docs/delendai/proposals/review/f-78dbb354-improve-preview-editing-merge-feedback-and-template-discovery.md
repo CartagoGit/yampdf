@@ -2,7 +2,7 @@
 id: f-78dbb354
 title: "Improve Preview editing, merge feedback and template discovery"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -43,6 +43,8 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @fe52515
 - criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @fe52515
 - criterion-evidence: 4 fail apps/preview/tests/browser.spec.ts @fe52515
+- ledger: {"activeMs":166048,"agent":"gpt-6.2-sol","at":"2026-12-11T08:16:48.048Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S1/improve-preview-preset-merge-and-gallery","wallMs":166048}
+- shipped-in: `e4ea799d0970`
 
 ## acceptance
 
