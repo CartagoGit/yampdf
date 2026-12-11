@@ -31,7 +31,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
 
 ### S1 — Serve installed core and SDK capability facts over local stdio
 - **Status**: pending
-- **Files**: `package.json`, `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`
+- **Files**: `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`, `libs/capabilities/capability-compiler.service.ts`
 - **Gate**: e2e
 - **Decisions**: Use the official stable TypeScript MCP SDK over stdio. Launch only the configured package-local worker. Serve engine-free core facts from its embedded capabilities command and binding facts from the same package descriptors that feed Preview. Accept only declared resources and catalog identifiers. Validate startup configuration and bound request size, output size and worker lifetime. Return language guidance backed by descriptors, with executable generated examples handled in S2.
 - acceptance:
