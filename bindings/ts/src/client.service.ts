@@ -3,25 +3,27 @@
 // Never searches PATH for an engine; never downloads anything on import.
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
-import { join, dirname } from 'node:path';
-import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
+import { basename, dirname, join, resolve } from 'node:path';
 
-const HERE = dirname(fileURLToPath(import.meta.url));
-/** Repo root (workspace layout; packaging resolves this at build time). */
-const ROOT = join(HERE, '../../..');
-/** The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
- * at the package root, slim TAR) or the repo build (core/target/release).
- * Missing binary is an actionable diagnostic, never a silent degraded path. */
-const COMPILED_WORKER = join(ROOT, 'yampdf-worker');
-const NATIVE_WORKER = join(ROOT, 'core/target/release/yampdf-worker');
-function workerCmd(_runtime?: string): { cmd: string; args: string[] } {
+export const packageRequire = createRequire(import.meta.url);
+export const packageRoot = dirname(packageRequire.resolve('../package.json'));
+const productRoot = join(packageRoot, '../..');
+const productLayout = basename(packageRoot) === 'ts' && basename(dirname(packageRoot)) === 'bindings';
+const checkout = productLayout && existsSync(join(productRoot, 'core/Cargo.toml'));
+export const slimRoot = productLayout && existsSync(join(productRoot, 'core/contract/job.schema.json'))
+	? productRoot : null;
+
+function workerCmd(): { cmd: string; args: string[]; cwd: string } {
 	const explicit = process.env.YAMPDF_WORKER;
-	if (explicit && existsSync(explicit)) return { cmd: explicit, args: [] };
-	if (existsSync(COMPILED_WORKER)) return { cmd: COMPILED_WORKER, args: [] };
-	if (existsSync(NATIVE_WORKER)) return { cmd: NATIVE_WORKER, args: [] };
+	const candidates = explicit ? [resolve(explicit)] : [join(packageRoot, 'yampdf-worker')];
+	if (!explicit && slimRoot) candidates.push(join(slimRoot, 'yampdf-worker'));
+	if (!explicit && checkout) candidates.push(join(productRoot, 'core/target/release/yampdf-worker'));
+	const cmd = candidates.find((candidate) => existsSync(candidate));
+	if (cmd) return { cmd, args: [], cwd: checkout ? productRoot : process.cwd() };
 	throw new YamPdfBindingError({
 		code: 'ENGINE_UNAVAILABLE', operation: 'worker',
-		message: 'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER to the binary',
+		message: 'native yampdf-worker not found in package; build core or set YAMPDF_WORKER to an explicit binary path',
 	});
 }
 
@@ -87,10 +89,10 @@ function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
 export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer | unknown)[] {
-        const w = workerCmd(opts.runtime);
+        const w = workerCmd();
         const r = spawnSync(w.cmd, w.args, {
                 input: jobs.map((j) => JSON.stringify(j)).join('\n'),
-                cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                cwd: w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
                 timeout: opts.timeoutMs ?? 120000,
                 env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
         });
@@ -101,9 +103,9 @@ export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer |
 
 /** split emits one pdf frame per range; collect them all. */
 export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}): Buffer[] {
-        const w = workerCmd(opts.runtime);
+        const w = workerCmd();
         const r = spawnSync(w.cmd, w.args, {
-                input: JSON.stringify(job), cwd: ROOT, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                input: JSON.stringify(job), cwd: w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
                 timeout: opts.timeoutMs ?? 120000,
                 env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
         });
