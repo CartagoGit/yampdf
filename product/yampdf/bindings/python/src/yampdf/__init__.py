@@ -10,6 +10,7 @@ from .client import (
     render_batch,
     repeat,
     merge,
+    merge_bytes,
     split,
     inspect,
     compose,
@@ -20,6 +21,6 @@ from .client import (
 
 __all__ = [
     "YamPdfError", "render", "render_batch", "repeat",
-    "merge", "split", "inspect", "compose", "save", "version",
+    "merge", "merge_bytes", "split", "inspect", "compose", "save", "version",
     "parse_frames",
 ]
