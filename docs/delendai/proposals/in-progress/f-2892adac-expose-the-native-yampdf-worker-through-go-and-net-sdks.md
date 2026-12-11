@@ -70,8 +70,8 @@ Go and .NET are widely deployed for local services and batch processing yet have
 
 ### S5 — Version Go and .NET through the shared Git release engine
 - **Status**: pending
-- **DependsOn**: [S4]
-- **Files**: `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/planner.service.ts`, `tools/scripts/release/engine/compatibility.service.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/prepare.script.ts`, `tools/scripts/release/engine/plan.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/changelog_files.service.ts`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/release/engine/tests/source-only-versions.spec.ts`, `docs/packaging.md`
+- **DependsOn**: [S4, S3]
+- **Files**: `docs/packaging.md`, `releases/compatibility.json`, `releases/components.json`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing planner, snapshots, state, changelogs and exact main promotion proof. Internal Git component tags go/v and dotnet/v advance using the existing lifecycle rules. Registry remains null until separately authorized. Do not generate the nested Go module release tag, invoke NuGet publishing, or infer a registry milestone from a Git-only tag. Build and verify local package versions from the single prepared plan.
 - acceptance:
