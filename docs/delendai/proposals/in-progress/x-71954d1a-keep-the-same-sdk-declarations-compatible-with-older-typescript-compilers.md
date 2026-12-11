@@ -2,7 +2,7 @@
 id: x-71954d1a
 title: "Keep the same SDK declarations compatible with older TypeScript compilers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-11
