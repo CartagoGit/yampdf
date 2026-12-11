@@ -2,7 +2,7 @@
 id: f-2892adac
 title: "Expose the native YamPdf worker through Go and .NET SDKs"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
@@ -31,11 +31,12 @@ Go and .NET are widely deployed for local services and batch processing yet have
 
 ### S1 — Implement the Go adapter over the native framed worker
 - **Status**: pending
-- **Files**: `new:product/yampdf/bindings/go/go.mod`, `new:product/yampdf/bindings/go/client.go`, `new:product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/README.md`
+- **Files**: `new:product/yampdf/bindings/go/go.mod`, `new:product/yampdf/bindings/go/client.go`, `new:product/yampdf/bindings/go/inline_limits.go`, `new:product/yampdf/bindings/go/process_posix.go`, `new:product/yampdf/bindings/go/process_other.go`, `new:product/yampdf/bindings/go/client_test.go`, `new:product/yampdf/bindings/go/README.md`
 - **Gate**: e2e
 - **Decisions**: Use Go standard libraries with context deadlines, exact frame parsing, stable errors and explicit worker discovery. Generate byte request guard constants from the neutral schema when wiring the common adapter generator. Test both path and binary forms with exact ordered outputs and no hidden network or binary discovery on import.
 - acceptance:
   - "`go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned."
+- ledger: {"activeMs":323507,"agent":"gpt-6.2-sol","at":"2026-12-11T04:16:55.507Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-2892adac-S1/go-native-worker-sdk","wallMs":323507}
 
 ### S2 — Implement the .NET adapter over the native framed worker
 - **Status**: pending
