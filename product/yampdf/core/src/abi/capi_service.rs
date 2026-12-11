@@ -159,7 +159,8 @@ mod tests {
             unsafe { yampdf_free(diagnostic.cast(), 0) };
             let json: serde_json::Value = serde_json::from_slice(&text).unwrap();
             assert_eq!(json["code"], "INVALID_INPUT");
-            assert_eq!(json["operation"], operation);
+            assert_eq!(json["operation"], "validate");
+            assert!(json["message"].as_str().unwrap().ends_with(operation));
         }
     }
 }
