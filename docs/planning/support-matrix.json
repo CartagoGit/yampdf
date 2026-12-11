@@ -204,6 +204,16 @@
       "date": "2026-12-11"
     },
     {
+      "os": "macos",
+      "arch": "arm64",
+      "libc": "system",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (macos-15)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "artifact": "npm-0.9.0",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48896968243/job/150377889043 verifies ESM and CommonJS installation, sandboxed offline HTML rendering, page geometry and process cleanup at 55dd42963c45ff3640f7cb72ec4bd77cc443778d",
+      "date": "2026-12-12"
+    },
+    {
       "os": "windows",
       "arch": "x64",
       "libc": "msvc",
@@ -267,7 +277,7 @@
       "date": "2026-12-11"
     }
   ],
-  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc has native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
+  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc and macOS ARM64 have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
   "ciTiers": {
     "pr": {
       "workflow": "pr.yml",
@@ -344,6 +354,17 @@
           "ownedOrphans": 0,
           "revision": "391cfd1791954c5200a29f9a829551cb2b01e6de",
           "run": "https://github.com/CartagoGit/yampdf/actions/runs/48893049441"
+        },
+        {
+          "target": "macos-arm64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "ccfe3109c4114637e1572d1f3c16d03b9fa4eb37597a7976c3007d6c3645adb6",
+          "workerBinarySha256": "11c8fd7b4ef3ed0f67bc505f2e32c42f8f5a1b60a4a39b6707063a3bf11bacbc",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "revision": "55dd42963c45ff3640f7cb72ec4bd77cc443778d",
+          "run": "https://github.com/CartagoGit/yampdf/actions/runs/48896968243"
         }
       ]
     },

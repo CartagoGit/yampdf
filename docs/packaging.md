@@ -63,9 +63,11 @@ set `YAMPDF_NODE_RUNTIME` to its absolute executable path.
   158.0.8127.107 rendered a local HTML document in offline mode and released
   its processes. The [support matrix](planning/support-matrix.json) records
   both worker digests and the exact hosted revision.
-- **macOS ARM64 and Windows x64**: GitHub's native runners compile and exercise
-  offline merge, save, inspect, split and compose from source. The support
-  matrix links the exact job results.
+- **macOS ARM64**: the [native runner](https://github.com/CartagoGit/yampdf/actions/runs/48896968243/job/150377889043)
+  installed the same npm SDK and selected its Apple Silicon worker. The
+  managed browser rendered an offline document with its sandbox enabled.
+- **Windows x64**: the native runner exercises offline merge, save, inspect,
+  split and compose from source. The support matrix links the exact job results.
 
 ## Layout resolution
 
