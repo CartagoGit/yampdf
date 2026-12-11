@@ -39,6 +39,7 @@ The repository policy originally kept the published libraries at the root for co
   - "`bun test tools/scripts/release/engine/tests/path-migration.spec.ts --bail` proves that identical content moved beneath product/yampdf keeps its historical release fingerprints and a later true feature is classified normally."
   - "`bun test tools/scripts/release/engine/tests/ --bail` and `bun run validate` exit 0."
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/path-migration.spec.ts @e013d20
+- ledger: {"activeMs":158968,"agent":"gpt-6.2-sol","at":"2026-12-11T01:54:33.968Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-95adccf5-S1/release-layout-history","wallMs":158968}
 
 ### S2 — Move the product sources and update active consumers atomically
 - **Status**: pending
