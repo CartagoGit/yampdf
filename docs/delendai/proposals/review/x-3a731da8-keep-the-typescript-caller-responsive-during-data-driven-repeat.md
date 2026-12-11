@@ -2,7 +2,7 @@
 id: x-3a731da8
 title: "Keep the TypeScript caller responsive during data-driven repeat"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-11
@@ -39,6 +39,8 @@ Host callbacks are awaited sequentially today, but the final synchronous renderB
   - "`bun test product/yampdf/bindings/ts/test/distribution.test.ts --bail` proves pinned Node 18 ESM and CommonJS package loading, callback order, and responsive data-driven repeat with existing synchronous entry points."
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @81bed00
+- ledger: {"activeMs":82396,"agent":"gpt-6.2-sol","at":"2026-12-11T09:49:07.396Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3a731da8-S1/keep-data-repeat-nonblocking","wallMs":82396}
+- shipped-in: `e60af478b7a3`
 
 ## acceptance
 
