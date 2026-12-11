@@ -141,13 +141,17 @@ function clampPageNumber(pageNumber: number, pageCount: number): number {
 	return bounded(requested, 1, Math.max(1, pageCount));
 }
 
+export async function pdfBytesSha256(bytes: ArrayBuffer): Promise<string> {
+	const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes));
+	return [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+}
+
 export async function pdfDocumentCacheKey(
 	bytes: ArrayBuffer,
 	revision = 0,
 	publicationId = '',
 ): Promise<string> {
-	const digest = new Uint8Array(await globalThis.crypto.subtle.digest('SHA-256', bytes.slice(0)));
-	const hex = [...digest].map((byte) => byte.toString(16).padStart(2, '0')).join('');
+	const hex = await pdfBytesSha256(bytes);
 	const publication = publicationId.trim() || 'unscoped';
 	const safeRevision = Number.isFinite(revision) ? Math.floor(revision) : 0;
 	return `${publication}:${safeRevision}:${hex}`;

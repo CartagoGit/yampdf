@@ -211,6 +211,22 @@ const INITIAL_SCENARIO = `
   });
   const byId = (id) => document.getElementById(id);
   const click = (id) => byId(id).click();
+  window.__copyFailure = false;
+  window.__copiedSource = null;
+  Object.defineProperty(navigator, 'clipboard', {
+    configurable: true,
+    value: { writeText: async (text) => {
+      if (window.__copyFailure) throw new Error('Clipboard unavailable');
+      window.__copiedSource = text;
+    } },
+  });
+  const copyExact = async (buttonId, statusId, source) => {
+    window.__copiedSource = null;
+    click(buttonId);
+    await wait(() => window.__copiedSource === source
+      && byId(statusId).textContent === (byId('lang').value === 'es' ? 'Copiado' : 'Copied'), 5000);
+    return window.__copiedSource === source;
+  };
   const selectTab = (id) => new Promise((resolve, reject) => {
     const button = byId(id);
     if (button.getAttribute('aria-selected') === 'true') return resolve(button);
@@ -254,6 +270,55 @@ const INITIAL_SCENARIO = `
     return session && !byId('render').disabled
       && !byId('openPdf').classList.contains('disabled') && document.querySelector('#pages canvas');
   });
+  window.__s11Step = 'copy-html';
+  byId('copyHtml').focus();
+  const copyControlKeyboardFocusable = document.activeElement === byId('copyHtml') && byId('copyHtml').tabIndex >= 0;
+  const copyButtonAccessibleName = byId('copyHtml').getAttribute('aria-label') === 'Copy source code';
+  const htmlCopyExact = await copyExact('copyHtml', 'copyHtmlStatus', byId('html').value);
+  const clipboardApi = navigator.clipboard;
+  const originalExecCommand = document.execCommand;
+  let fallbackSource = null;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: undefined });
+  document.execCommand = (command) => {
+    if (command === 'copy') {
+      const field = document.querySelector('textarea[readonly]');
+      fallbackSource = field instanceof HTMLTextAreaElement ? field.value : null;
+      return true;
+    }
+    return originalExecCommand.call(document, command);
+  };
+  byId('copyHtml').focus();
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'Copied', 5000);
+  const fallbackCopyExact = fallbackSource === byId('html').value;
+  const fallbackFocusRetained = document.activeElement === byId('copyHtml');
+  byId('lang').value = 'es';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  document.execCommand = () => false;
+  byId('copyHtml').focus();
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'No se pudo copiar', 5000);
+  const fallbackFailureLocalized = byId('copyHtmlStatus').textContent === 'No se pudo copiar';
+  const fallbackFailureFocusRetained = document.activeElement === byId('copyHtml');
+  document.execCommand = originalExecCommand;
+  Object.defineProperty(navigator, 'clipboard', { configurable: true, value: clipboardApi });
+  byId('lang').value = 'en';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  window.__copyFailure = true;
+  click('copyHtml');
+  await wait(() => byId('copyHtmlStatus').textContent === 'Copy failed', 5000);
+  const copyFailureAnnounced = byId('copyHtmlStatus').getAttribute('role') === 'status'
+    && byId('copyHtmlStatus').getAttribute('aria-live') === 'polite';
+  window.__copyFailure = false;
+  await selectTab('editorTabStyles');
+  byId('lang').value = 'es';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  const stylesCopyExact = await copyExact('copyStyles', 'copyStylesStatus', byId('css').value);
+  const localizedCopyFeedback = byId('copyStylesStatus').textContent === 'Copiado';
+  const localizedCopyName = byId('copyStyles').getAttribute('aria-label') === 'Copiar código fuente';
+  byId('lang').value = 'en';
+  byId('lang').dispatchEvent(new Event('change', { bubbles: true }));
+  await selectTab('editorTabHtml');
   const canvas = document.querySelector('#pages canvas');
   const initialNonBlank = nonBlank(canvas);
   let initialCanvas = canvas;
@@ -278,6 +343,10 @@ const INITIAL_SCENARIO = `
   window.__s11Step = 'studio-template-manager';
   click('saveExample');
   await wait(() => byId('exampleDialog').open, 5000);
+  const templateHtmlCopyExact = await copyExact('copyTemplateHtml', 'copyTemplateHtmlStatus', byId('templateHtmlPreview').dataset.copySource);
+  const templateStylesCopyExact = await copyExact('copyTemplateStyles', 'copyTemplateStylesStatus', byId('templateStylePreview').dataset.copySource);
+  const templateDataCopyExact = await copyExact('copyTemplateData', 'copyTemplateDataStatus', byId('templateDataPreview').dataset.copySource);
+  const templateProjectionCopyExact = await copyExact('copyTemplateProjection', 'copyTemplateProjectionStatus', byId('templateProjectionPreview').dataset.copySource);
   const managedTemplateKinds = [...byId('templateList').querySelectorAll('[data-template-id]')].map((row) => row.dataset.templateId);
   const managerExcludesBuiltins = managedTemplateKinds.length === 1 && managedTemplateKinds[0] === 'actual';
   click('exampleCancel');
@@ -289,6 +358,14 @@ const INITIAL_SCENARIO = `
     byId('repeatPreset').value = compatiblePreset.value;
     byId('repeatPreset').dispatchEvent(new Event('change', { bubbles: true }));
   }
+  const repeatDataCopyExact = await copyExact('copyRepeatData', 'copyRepeatDataStatus', byId('repeatData').value);
+  const repeatProjectionCopyExact = await copyExact('copyRepeatProjection', 'copyRepeatProjectionStatus', byId('repeatTemplate').value);
+  const dataPresetCopyExact = await copyExact('copyDataPresetPreview', 'copyDataPresetPreviewStatus', byId('dataPresetPreview').textContent);
+  click('manageData');
+  await wait(() => byId('dataDialog').open, 5000);
+  const managedDataCopyExact = await copyExact('copyManagedData', 'copyManagedDataStatus', byId('dataEditorJson').value);
+  const managedProjectionCopyExact = await copyExact('copyManagedProjection', 'copyManagedProjectionStatus', byId('dataEditorCallback').value);
+  click('dataCancel');
   await wait(() => byId('dataItemControls').children.length > 0, 5000);
   const dataOwnsWorkspaceTools = Boolean(byId('mediaFile').closest('#editorDataPanel'))
     && Boolean(byId('dataItemControls').closest('#editorDataPanel'))
@@ -340,8 +417,8 @@ const INITIAL_SCENARIO = `
   });
   window.__s11Step = 'studio-copy';
   click('copySummary');
-  await wait(() => window.__summaryCopied === byId('summarySource').textContent, 5000);
-  const summaryCopyExact = window.__summaryCopied === byId('summarySource').textContent;
+  await wait(() => window.__summaryCopied === downloadedDocument, 5000);
+  const summaryCopyExact = window.__summaryCopied === downloadedDocument;
   window.__s11Step = 'studio-inline';
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
@@ -427,10 +504,30 @@ const INITIAL_SCENARIO = `
     studioTabsSeparated,
     templateLibraryCount,
     templateVariantsVisible,
+    htmlCopyExact,
+    stylesCopyExact,
+    copyControlKeyboardFocusable,
+    copyButtonAccessibleName,
+    fallbackCopyExact,
+    fallbackFocusRetained,
+    fallbackFailureLocalized,
+    fallbackFailureFocusRetained,
+    copyFailureAnnounced,
+    localizedCopyFeedback,
+    localizedCopyName,
+    templateHtmlCopyExact,
+    templateStylesCopyExact,
+    templateDataCopyExact,
+    templateProjectionCopyExact,
     manageTemplatesLabel,
     managerExcludesBuiltins,
     dataOwnsWorkspaceTools,
     editedSize,
+    repeatDataCopyExact,
+    repeatProjectionCopyExact,
+    dataPresetCopyExact,
+    managedDataCopyExact,
+    managedProjectionCopyExact,
     summaryInlineAvailable,
     summaryUsesItemSize,
     summaryDocumentExact,
@@ -677,9 +774,29 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				studioTabsSeparated: true,
 				templateLibraryCount: 18,
 				templateVariantsVisible: true,
+				htmlCopyExact: true,
+				stylesCopyExact: true,
+				copyControlKeyboardFocusable: true,
+				copyButtonAccessibleName: true,
+				fallbackCopyExact: true,
+				fallbackFocusRetained: true,
+				fallbackFailureLocalized: true,
+				fallbackFailureFocusRetained: true,
+				copyFailureAnnounced: true,
+				localizedCopyFeedback: true,
+				localizedCopyName: true,
+				templateHtmlCopyExact: true,
+				templateStylesCopyExact: true,
+				templateDataCopyExact: true,
+				templateProjectionCopyExact: true,
 				managerExcludesBuiltins: true,
 				dataOwnsWorkspaceTools: true,
 				editedSize: ['74mm', '52mm'],
+				repeatDataCopyExact: true,
+				repeatProjectionCopyExact: true,
+				dataPresetCopyExact: true,
+				managedDataCopyExact: true,
+				managedProjectionCopyExact: true,
 				summaryInlineAvailable: true,
 				summaryUsesItemSize: true,
 				summaryDocumentExact: true,
