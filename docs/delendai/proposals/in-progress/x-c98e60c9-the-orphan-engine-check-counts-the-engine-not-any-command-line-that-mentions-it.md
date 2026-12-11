@@ -2,7 +2,7 @@
 id: x-c98e60c9
 title: "The orphan-engine check counts the engine, not any command line that mentions it"
 kind: fix
-status: done
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-05
@@ -48,8 +48,22 @@ The three binding suites and the worker parity gate look for leftover engines wi
 - review-reviewer: gpt-6-luna
 - review-log: approved by gpt-6-luna — verified at 2a055ad28121, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) Fresh reviewer ran the aggregate worker gate to exit 0. Each binding and the parity gate prove the check by copying the real worker under the chrome-headless-s… (2) Independent implementation evidence ran a live mention-only PID containing the engine path and yampdf-command-line-only in argv; its PID was excluded, then it … (3) Read-only comparison found the same /proc/PID/exe + ps comm/zombie shell pipeline in TS, Python, PHP and worker-parity; fresh worker gate exited 0 (TS 25, Pyth… — Fresh independent review: the four callsites use the identical executable-based command, tests are anti-vacuous, mention-only command lines are excluded, and `bun run test:worker` plus `delendai validate` both exit 0 in this unit. No blocking findings.
 
+### S2 — Verify only engine processes owned by the active SDK test run
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/test/native.contract.test.ts`, `new:tools/scripts/rust/engine-process.helper.test.ts`, `new:tools/scripts/rust/engine-process.helper.ts`, `tools/scripts/rust/worker-parity.script.ts`
+- **Gate**: e2e
+- **Decisions**: Give each worker parity run one inherited process marker and use exact process environment matches. Standalone language checks retain a scoped import and cleanup proof without new binding dependencies. The aggregate verifies only its own markers and leaves unrelated live processes untouched.
+- acceptance:
+  - "The focused ownership test sees both engine-shaped candidates and reports only the matching process scope."
+  - "The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive."
+  - "Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass."
+
 ## acceptance
 
 - `bun run test:worker` exits 0 and the orphan check counts a process whose EXECUTABLE is the engine, not a process whose command line mentions it
 - `bun run test:worker` exits 0 and a command line that contains the engine path and the string yampdf- (a reviewer's own command, a grep, a log line) is not reported as an orphan engine
 - `bun run test:worker` exits 0 and the TypeScript, Python and PHP suites and the worker parity gate all use the SAME check, so the three bindings and the gate cannot drift apart
+- The focused ownership test sees both engine-shaped candidates and reports only the matching process scope.
+- The complete Node 18/TS, Python and toolbox PHP worker parity succeeds while an unrelated live engine-shaped process matches the historical broad census. That process remains alive.
+- Exact owned fake-engine and real native cleanup, import inertness and the declared project gate pass.
