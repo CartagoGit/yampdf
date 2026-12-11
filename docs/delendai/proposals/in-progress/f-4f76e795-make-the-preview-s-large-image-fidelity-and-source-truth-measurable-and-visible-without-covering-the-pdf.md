@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-09
@@ -69,6 +69,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`cd product/yampdf/core && cargo test --release --test render_image_policy_spec -- --test-threads=1` proves unsupported, larger, or expired candidates keep original PDF bytes."
   - "`bun tools/scripts/fixtures/image-corpus.script.ts --verify` and `cd product/yampdf/core && cargo test --release --test image_corpus_spec -- --test-threads=1` use the shared x-ee977e75 fixture authority for QR/barcode, ICC, mask/transparency and color fidelity without new corpus files."
   - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` preserves the full native rendering and merge suite."
+- ledger: {"activeMs":806240,"agent":"gpt-6.2-sol","at":"2026-12-11T11:01:10.240Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-4f76e795-S1/prove-large-image-fidelity-using-shared-policy","wallMs":2626240}
 
 ### S2 — Capture per-image fidelity evidence at the real render boundary
 - **Status**: pending

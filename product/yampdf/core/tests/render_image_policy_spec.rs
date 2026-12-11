@@ -121,6 +121,47 @@ fn smooth_pixels(width: usize, height: usize) -> Vec<u8> {
     pixels
 }
 
+fn large_photo_pixels(width: usize, height: usize) -> Vec<u8> {
+    let mut random = 0x4d59_5df4_d0f3_3173_u64;
+    let mut pixels = Vec::with_capacity(width * height * 3);
+    for y in 0..height {
+        for x in 0..width {
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            let noise = (random % 3) as i16 - 1;
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            let green_noise = (random % 3) as i16 - 1;
+            random ^= random << 13;
+            random ^= random >> 7;
+            random ^= random << 17;
+            let blue_noise = (random % 3) as i16 - 1;
+            pixels.extend_from_slice(&[
+                (28 + x as i16 + (y / 2) as i16 + noise).rem_euclid(256) as u8,
+                (74 + (x / 2) as i16 + y as i16 + green_noise).rem_euclid(256) as u8,
+                (126 + (x / 3) as i16 + (y / 2) as i16 + blue_noise).rem_euclid(256) as u8,
+            ]);
+        }
+    }
+    pixels
+}
+
+fn decoded_psnr(source: &[u8], decoded: &[u8]) -> f64 {
+    assert_eq!(source.len(), decoded.len());
+    let mean_squared_error = source
+        .iter()
+        .zip(decoded)
+        .map(|(before, after)| (f64::from(*before) - f64::from(*after)).powi(2))
+        .sum::<f64>()
+        / source.len() as f64;
+    if mean_squared_error == 0.0 {
+        return f64::INFINITY;
+    }
+    10.0 * (255_f64.powi(2) / mean_squared_error).log10()
+}
+
 #[test]
 fn none_and_lossless_never_reencode_eligible_rgb_images() {
     let pixels = smooth_pixels(256, 192);
@@ -210,6 +251,66 @@ fn accepted_lossy_candidate_reports_its_measured_psnr() {
     let fidelity = result.fidelity.iter().find(|item| item.accepted).expect("accepted image has a fidelity result");
     assert!(fidelity.psnr_db.unwrap() >= 40.0);
     assert_eq!((fidelity.width, fidelity.height), (256, 192));
+}
+
+#[test]
+fn large_synthetic_rgb_image_keeps_exact_dimensions_and_independent_fidelity() {
+    let (width, height) = (2_400, 1_600);
+    let pixels = large_photo_pixels(width, height);
+    let source = rgb_pdf(width, height, &pixels, true);
+    let output = policy_merge(&source, "lossy", Some(98));
+    let original_image = image_streams(&source);
+    assert_eq!(original_image.len(), 1);
+    assert_eq!(
+        original_image[0]
+            .0
+            .get_object(original_image[0].1)
+            .unwrap()
+            .as_stream()
+            .unwrap()
+            .dict
+            .get(b"Filter")
+            .and_then(Object::as_name)
+            .ok(),
+        Some(b"FlateDecode" as &[u8]),
+        "the fixture exercises the Flate-to-JPEG optimizer path"
+    );
+    assert!(
+        output.len() < source.len(),
+        "only a strictly smaller whole PDF is accepted"
+    );
+
+    let document = Document::load_mem(&output).expect("load optimized PDF");
+    let (image_id, image) = document
+        .objects
+        .iter()
+        .find_map(|(id, object)| {
+            let image = object.as_stream().ok()?;
+            (image.dict.get(b"Subtype").ok()?.as_name().ok()? == b"Image")
+                .then_some((*id, image))
+        })
+        .expect("one embedded image");
+    assert_eq!(
+        image.dict.get(b"Width").and_then(Object::as_i64).ok(),
+        Some(width as i64)
+    );
+    assert_eq!(
+        image.dict.get(b"Height").and_then(Object::as_i64).ok(),
+        Some(height as i64)
+    );
+    assert_eq!(
+        image.dict.get(b"Filter").and_then(Object::as_name).ok(),
+        Some(b"DCTDecode" as &[u8])
+    );
+    let mut decoder = jpeg_decoder::Decoder::new(&image.content[..]);
+    let decoded = decoder.decode().expect("independently decode embedded JPEG");
+    let info = decoder.info().expect("read embedded JPEG dimensions");
+    assert_eq!((usize::from(info.width), usize::from(info.height)), (width, height));
+    assert_eq!(info.pixel_format, jpeg_decoder::PixelFormat::RGB24);
+    let psnr = decoded_psnr(&pixels, &decoded);
+    assert!(psnr >= 40.0, "independent RGB decode must meet 40 dB, got {psnr:.2}");
+    eprintln!("large RGB PDF: {} → {} bytes; independent RGB PSNR {psnr:.2} dB", source.len(), output.len());
+    assert!(document.get_object(image_id).is_ok());
 }
 
 #[test]
