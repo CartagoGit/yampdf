@@ -37,6 +37,7 @@ A proposal in review never returns to work: f-6375732e S7 is delegated here (fol
 - **Decisions**: none
 - acceptance:
   - "The real merge browser case in `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "merge dialog orders PDF inputs"` preserves order and publication; `bun test apps/preview/tests/editor.spec.ts --test-name-pattern "exact-source copy control"` preserves copied text and feedback. — proven by a spec `delendai work deliver` runs"
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @5a85b2f
 
 ## acceptance
 
