@@ -2,7 +2,7 @@
 id: x-fd5d11f2
 title: "Certify the current Preview export and copy controls"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -30,7 +30,7 @@ Hosted v0.8.0 certification at 2927fba rejected two legacy static assertions. Op
 - global_gate: none
 
 ### S1 — Assert acknowledged export and BEM copy behavior in the complete Preview suite
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/reader.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Assert disabled export controls carry no initial href and retain their useful attributes. Assert the exact direct-child label styling under the header element. Connect browser readiness to the loaded page and reject CDP errors, keeping the real Chromium scenarios and core runtime quotas.
