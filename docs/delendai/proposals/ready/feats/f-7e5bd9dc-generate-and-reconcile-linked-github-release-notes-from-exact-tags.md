@@ -30,7 +30,7 @@ The audited origin contains 85 annotated tags with title-only messages and zero 
 
 ### S1 — Reuse the exact release matrix and changelogs for tag annotation and GitHub Releases
 - **Status**: pending
-- **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/packaging.md`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `new:tools/scripts/release/engine/release-notes.service.ts`, `new:tools/scripts/release/engine/publish.script.ts`, `new:tools/scripts/release/engine/release-publication.service.ts`, `new:tools/scripts/release/engine/tests/release-notes.spec.ts`, `new:tools/scripts/release/engine/tests/release-publication.spec.ts`
+- **Files**: `docs/delendai/PROJECT-POLICY.md`, `docs/packaging.md`, `tools/scripts/release/release.script.ts`, `tools/scripts/release/engine/tag.script.ts`, `new:tools/scripts/release/engine/release-notes.service.ts`, `new:tools/scripts/release/engine/publish.script.ts`, `new:tools/scripts/release/engine/release-publication.service.ts`, `new:tools/scripts/release/engine/tests/release-notes.spec.ts`, `new:tools/scripts/release/engine/tests/release-publication.spec.ts`, `tools/scripts/release/engine/changelog-section.service.ts`
 - **Gate**: e2e
 - **Decisions**: Derive release bodies from tagged Git trees, the component registry and the recorded exact version matrix. Link project and component releases bidirectionally and link fixed-revision changelogs. Treat historical missing component headings with an exact conservative Git-derived fallback. Publish metadata only after the remote tags peel to verified main history. Reconcile nonempty/missing/empty release entries idempotently; new release metadata never moves a tag.
 - acceptance:
