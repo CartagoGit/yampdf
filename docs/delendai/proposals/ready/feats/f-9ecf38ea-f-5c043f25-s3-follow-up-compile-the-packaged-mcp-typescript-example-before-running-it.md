@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-5c043f25 S3 is delegated here (fol
 
 ### S1 — Compile the packaged MCP TypeScript example before running it
 - **Status**: pending
-- **Files**: `apps/yampdf-mcp/tests/archive-smoke.helper.ts`
+- **Files**: `apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `package.json`
 - **Gate**: bun run validate
 - **Decisions**: none
 - acceptance:
