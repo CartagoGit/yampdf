@@ -2,7 +2,7 @@
 id: x-dd3e81db
 title: "List Java from the shared Preview PDF merge example catalog"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: product
 date: 2026-12-11
