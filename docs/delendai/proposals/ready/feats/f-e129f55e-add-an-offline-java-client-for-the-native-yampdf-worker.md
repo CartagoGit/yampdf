@@ -51,6 +51,17 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example."
   - "`bun run validate` passes and registry publication remains absent."
 
+### S3 — Version the Java archive through the shared Git release engine
+- **Status**: pending
+- **DependsOn**: [S2]
+- **Files**: `releases/components.json`, `releases/compatibility.json`, `releases/state.json`, `libs/native/product-path.helper.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `new:product/yampdf/bindings/java/api.snapshot.json`, `new:tools/java/api-snapshot/ApiSnapshot.java`, `tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/package/smoke-install.script.ts`, `docs/packaging.md`
+- **Gate**: e2e
+- **Decisions**: Generate the public surface from compiled Java classes without executing their initializers. Reuse the manifestless Git version and API snapshot mechanisms used by Go and .NET. Leave the local Maven POM as a source snapshot until Maven publication has owner approval.
+- acceptance:
+  - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` reproduces the checked-in Java public symbol data from the pinned offline toolbox. The snapshot reports public types, fields, methods and constructors, with overload identities and deprecation flags."
+  - "`bun test tools/scripts/release/engine/tests --bail` proves Java is independently versioned through the one Git release matrix, classifies public API changes, prepares and records the Java changelog and tag idempotently and keeps registry publication empty."
+  - "`bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes."
+
 ## acceptance
 
 - `bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in deterministic order, verifies page boxes and covers missing worker, ordinary timeout, diagnostics and resource cleanup.
@@ -60,6 +71,9 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - `bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs.
 - `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example.
 - `bun run validate` passes and registry publication remains absent.
+- `bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` reproduces the checked-in Java public symbol data from the pinned offline toolbox. The snapshot reports public types, fields, methods and constructors, with overload identities and deprecation flags.
+- `bun test tools/scripts/release/engine/tests --bail` proves Java is independently versioned through the one Git release matrix, classifies public API changes, prepares and records the Java changelog and tag idempotently and keeps registry publication empty.
+- `bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes.
 
 ## Ledger
 
