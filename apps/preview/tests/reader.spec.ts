@@ -14,12 +14,14 @@ import {
 	MAX_PDF_RASTER_PIXELS_PER_PAGE,
 	MAX_PDF_RASTER_PIXELS_TOTAL,
 	NATIVE_PDF_CSS_SCALE,
+	adaptivePdfRasterBudget,
 	boundPdfRasterScales,
 	calculateFitZoom,
 	calculatePdfPageScales,
 	calculatePdfScaleAtZoom,
 	pagePlaceholderHeight,
 	pdfDocumentCacheKey,
+	pdfBytesSha256,
 	visiblePageNumbers,
 } from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -67,6 +69,17 @@ describe('bounded PDF virtualization', () => {
 		expect(pdfview).toContain('renderTask.cancel()');
 	});
 
+	test('the viewer supplies physical viewport, device class, and active/idle state to the raster policy', () => {
+		expect(pdfViewerController).toContain('adaptivePdfRasterBudget({');
+		expect(pdfViewerController).toContain('viewportWidthCssPx: this.viewer.clientWidth');
+		expect(pdfViewerController).toContain('viewportHeightCssPx: this.viewer.clientHeight');
+		expect(pdfViewerController).toContain('devicePixelRatio: window.devicePixelRatio');
+		expect(pdfViewerController).toContain('deviceMemoryGiB');
+		expect(pdfViewerController).toContain("this.lastInteractionAt !== null");
+		expect(pdfViewerController).toContain('scheduleIdleRasterRender');
+		expect(pdfview).toContain('normalized.rasterBudget');
+	});
+
 	test('equal revision and byte length still distinguish different PDF bytes', async () => {
 		const left = new Uint8Array([1, 2, 3, 4]).buffer;
 		const right = new Uint8Array([4, 3, 2, 1]).buffer;
@@ -75,6 +88,66 @@ describe('bounded PDF virtualization', () => {
 		expect(left.byteLength).toBe(right.byteLength);
 		expect(leftKey).not.toBe(rightKey);
 		expect(await pdfDocumentCacheKey(left.slice(0), 7, 'session-same')).toBe(leftKey);
+	});
+
+	test('verified publication digest avoids a viewer cache re-hash while unverified bytes use the safe fallback', async () => {
+		const bytes = new Uint8Array([9, 8, 7, 6]).buffer;
+		const verifiedDigest = await pdfBytesSha256(bytes);
+		const subtle = globalThis.crypto.subtle;
+		const originalDigest = subtle.digest.bind(subtle);
+		const originalDescriptor = Object.getOwnPropertyDescriptor(subtle, 'digest');
+		let digestCalls = 0;
+		Object.defineProperty(subtle, 'digest', {
+			configurable: true,
+			value: (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+				digestCalls++;
+				return originalDigest(algorithm, data);
+			},
+		});
+		try {
+			const verifiedKey = await pdfDocumentCacheKey(bytes, 4, 'session-verified', verifiedDigest);
+			expect(verifiedKey.endsWith(`:${verifiedDigest}`)).toBe(true);
+			expect(digestCalls).toBe(0);
+			await pdfDocumentCacheKey(bytes, 4, 'unverified');
+			expect(digestCalls).toBe(1);
+		} finally {
+			if (originalDescriptor) Object.defineProperty(subtle, 'digest', originalDescriptor);
+			else delete (subtle as unknown as { digest?: SubtleCrypto['digest'] }).digest;
+		}
+	});
+
+	test('an unverified PDF digest cannot complete cache-key admission after its render is cancelled', async () => {
+		const bytes = new Uint8Array([37, 80, 68, 70, 45, 99, 97, 110, 99, 101, 108]).buffer;
+		const subtle = globalThis.crypto.subtle;
+		const originalDigest = subtle.digest.bind(subtle);
+		const originalDescriptor = Object.getOwnPropertyDescriptor(subtle, 'digest');
+		let releaseDigest!: () => void;
+		let digestStarted!: () => void;
+		const started = new Promise<void>((resolve) => { digestStarted = resolve; });
+		Object.defineProperty(subtle, 'digest', {
+			configurable: true,
+			value: async (algorithm: AlgorithmIdentifier, data: BufferSource) => {
+				digestStarted();
+				await new Promise<void>((resolve) => { releaseDigest = resolve; });
+				return originalDigest(algorithm, data);
+			},
+		});
+		const controller = new AbortController();
+		try {
+			const key = pdfDocumentCacheKey(bytes, 9, 'cancelled-draft', undefined, controller.signal);
+			await started;
+			controller.abort();
+			releaseDigest();
+			await expect(key).rejects.toMatchObject({ name: 'AbortError' });
+		} finally {
+			if (originalDescriptor) Object.defineProperty(subtle, 'digest', originalDescriptor);
+			else delete (subtle as unknown as { digest?: SubtleCrypto['digest'] }).digest;
+		}
+	});
+
+	test('replacing a PDF during active interaction schedules a fresh idle raster pass', () => {
+		expect(pdfViewerController).toMatch(/setPdf\([\s\S]*?scheduleIdleRasterRender\(\)/u);
+		expect(pdfViewerController).toContain('this.lastInteractionAt !== null');
 	});
 
 	test('page proxy retention is bounded and least-recent access order is real', () => {
@@ -103,6 +176,29 @@ describe('bounded PDF virtualization', () => {
 		expect(raster.every((scale) => bounds[0]!.width * bounds[0]!.height * scale * scale <= MAX_PDF_RASTER_PIXELS_PER_PAGE)).toBe(true);
 		expect(pixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL + 1);
 		expect(raster[0]).toBeLessThan(layoutScale);
+	});
+
+	test('adaptive raster budgets use physical viewport, device memory, and active versus idle state within hard ceilings', () => {
+		const input = { viewportWidthCssPx: 390, viewportHeightCssPx: 844, devicePixelRatio: 2, deviceMemoryGiB: 2 } as const;
+		const activeLow = adaptivePdfRasterBudget({ ...input, interaction: 'active' });
+		const idleLow = adaptivePdfRasterBudget({ ...input, interaction: 'idle' });
+		const idleHigh = adaptivePdfRasterBudget({ ...input, deviceMemoryGiB: 8, interaction: 'idle' });
+		const lowerPhysicalSurface = adaptivePdfRasterBudget({
+			...input,
+			viewportWidthCssPx: 390,
+			viewportHeightCssPx: 844,
+			devicePixelRatio: 1,
+			deviceMemoryGiB: 8,
+			interaction: 'idle',
+		});
+		expect(activeLow.totalPixels).toBeLessThan(idleLow.totalPixels);
+		expect(idleHigh.totalPixels).toBeGreaterThan(idleLow.totalPixels);
+		expect(lowerPhysicalSurface.totalPixels).toBeLessThan(idleHigh.totalPixels);
+		for (const budget of [activeLow, idleLow, idleHigh, lowerPhysicalSurface]) {
+			expect(budget.perPagePixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_PER_PAGE);
+			expect(budget.totalPixels).toBeLessThanOrEqual(MAX_PDF_RASTER_PIXELS_TOTAL);
+			expect(budget.perPagePixels).toBeLessThanOrEqual(budget.totalPixels);
+		}
 	});
 });
 

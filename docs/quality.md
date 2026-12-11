@@ -35,6 +35,26 @@ Binding obligations: `docs/delendai/PROJECT-POLICY.md`. Spec:
   page, viewer-scroll and document-scroll drift while the publication and PDF
   digest stay identical. The same file retains the 2000-page byte, canvas,
   raster-budget, stale-render and reload assertions.
+- **Adaptive PDF.js raster policy**: the viewer scales its raster allowance
+  from the measured CSS viewport, device-pixel ratio, the browser's optional
+  `deviceMemory` hint and active-versus-idle interaction state. The allowance
+  always stays within 16 million pixels per page and 48 million total; it caps
+  raster quality without changing the truthful CSS zoom or page geometry.
+  Reader unit tests exercise low/high memory and active/idle profiles, and the
+  real 2000-page viewer test still verifies the nine-canvas window. A real
+  100-publication browser stress run forced GC every ten publications and kept
+  the final PDF readable: JS heap was 9.43–9.82 MB, DOM nodes stayed at 5,480,
+  the viewer retained one canvas (444,080 backing pixels), and exactly one
+  final-PDF object URL remained live at each checkpoint. The run verifies
+  publication replacement and bounded visible resources, but does not directly
+  count PDF.js's module-private loading-task/page-proxy objects or retained
+  ArrayBuffer backing stores; proving those exact counts would require adding
+  test instrumentation inside the PDF cache. This 338-second stress case is
+  opt-in. Run it with:
+
+  ```sh
+  YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail
+  ```
 - **Parity gates**: `tools/scripts/rust/{parity,planner-parity,pdf-parity,
   engine-parity,worker-parity}.script.ts` — recorded qpdf-measured baselines
   + independent qpdf oracle; never another yampdf path as judge.
