@@ -26,6 +26,9 @@ foreign-types = { version = "0.3", optional = true }
 [features]
 pdf-signatures = ["dep:openssl", "dep:openssl-sys", "dep:foreign-types"]
 
+[target.'cfg(unix)'.dependencies]
+libc = "0.2"
+
 [[bin]]
 name = "yampdf-worker"
 path = "src/bin/yampdf_worker/main.rs"

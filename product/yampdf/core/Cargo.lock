@@ -1450,6 +1450,7 @@ dependencies = [
  "foreign-types",
  "jpeg-decoder",
  "jpeg-encoder",
+ "libc",
  "lopdf",
  "openssl",
  "openssl-sys",
