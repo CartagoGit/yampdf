@@ -414,19 +414,32 @@ const INITIAL_SCENARIO = `
   await wait(async () => {
     const session = await semanticPublication('report');
     return session?.generation.publicationId !== beforeStudioPublication && !byId('render').disabled
-      && byId('summaryFiles').children.length === 5;
+      && byId('summaryFiles').children.length > 1;
   }, 60000);
   window.__s11Step = 'studio-summary';
   click('editorTabSummary');
-  await wait(() => !byId('editorSummaryPanel').hidden && byId('summaryFiles').children.length === 5, 5000);
-  const summaryInlineAvailable = byId('summaryMode').value === 'files';
-  const jobButton = document.querySelector('[data-summary-file="job.json"]');
-  jobButton.click();
-  const summaryJob = JSON.parse(byId('summarySource').textContent);
+  await wait(() => !byId('editorSummaryPanel').hidden && byId('summaryFiles').children.length > 1, 5000);
+  const summaryInlineAvailable = byId('summaryMode').value === 'files'
+    && !document.querySelector('[data-summary-file="job.json"]');
+  const previousRuntime = byId('summaryLanguage').value;
+  byId('summaryLanguage').value = 'web-js';
+  byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  byId('summaryMode').value = 'inline';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+  const inlineSource = byId('summarySource').textContent;
+  const jobStart = inlineSource.indexOf('const job = ') + 'const job = '.length;
+  const jobEnd = inlineSource.indexOf('const response = await fetch', jobStart);
+  const summaryJob = JSON.parse(inlineSource.slice(jobStart, jobEnd).trim().slice(0, -1));
+  byId('summaryLanguage').value = previousRuntime;
+  byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+  byId('summaryMode').value = 'files';
+  byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
   const summaryUsesItemSize = Array.isArray(summaryJob.documents)
     && JSON.stringify(summaryJob.documents[0].size) === JSON.stringify(editedSize);
   const exactHtmlSource = byId('html').value;
-  document.querySelector('[data-summary-file="document.html"]').click();
+  const documentButton = document.querySelector('[data-summary-file$="document.html"]');
+  const documentPath = documentButton.dataset.summaryFile;
+  documentButton.click();
   const summaryDocumentExact = byId('summarySource').textContent.includes('Resolved') || byId('summarySource').textContent.length > 0;
   const originalCreateObjectUrl = URL.createObjectURL;
   window.__summaryDownloadBlob = null;
@@ -434,7 +447,9 @@ const INITIAL_SCENARIO = `
     window.__summaryDownloadBlob = blob;
     return originalCreateObjectUrl(blob);
   };
-  document.querySelector('[data-summary-download="document.html"]').click();
+  const downloadButton = [...document.querySelectorAll('[data-summary-download]')]
+    .find((button) => button.dataset.summaryDownload === documentPath);
+  downloadButton.click();
   const downloadedDocument = await window.__summaryDownloadBlob.text();
   URL.createObjectURL = originalCreateObjectUrl;
   const summaryDownloadExact = downloadedDocument === byId('summarySource').textContent;
@@ -446,6 +461,16 @@ const INITIAL_SCENARIO = `
   click('copySummary');
   await wait(() => window.__summaryCopied === downloadedDocument, 5000);
   const summaryCopyExact = window.__summaryCopied === downloadedDocument;
+  window.__summaryZipBlob = null;
+  URL.createObjectURL = (blob) => {
+    if (blob.type === 'application/zip') window.__summaryZipBlob = blob;
+    return originalCreateObjectUrl(blob);
+  };
+  click('downloadSummaryProject');
+  await wait(() => window.__summaryZipBlob, 5000);
+  URL.createObjectURL = originalCreateObjectUrl;
+  const zipPrefix = new Uint8Array(await window.__summaryZipBlob.slice(0, 4).arrayBuffer());
+  const summaryProjectZip = zipPrefix.join(',') === '80,75,3,4';
   window.__s11Step = 'studio-inline';
   byId('summaryMode').value = 'inline';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
@@ -455,7 +480,7 @@ const INITIAL_SCENARIO = `
   window.__s11Step = 'studio-files';
   byId('summaryMode').value = 'files';
   byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
-  await wait(() => byId('summaryFiles').children.length === 5, 5000);
+  await wait(() => byId('summaryFiles').children.length > 1, 5000);
   window.__s11Step = 'baseline-restore';
   const beforeBaselineRestore = document.documentElement.dataset.committedPublicationId;
   byId('examples').value = 'report';
@@ -582,6 +607,7 @@ const INITIAL_SCENARIO = `
     summaryDocumentExact,
     summaryDownloadExact,
     summaryCopyExact,
+    summaryProjectZip,
     summaryInlineSingle,
     initialNonBlank,
     tabsStable,
@@ -712,9 +738,15 @@ for (const width of [1440, 390]) {
 				byId('render').click();
 				const session = await wait(() => semanticPublication(null));
 				byId('editorTabSummary').click();
-				const jobButton = await wait(() => document.querySelector('[data-summary-file="job.json"]'));
-				jobButton.click();
-				const summaryMatchesJob = JSON.stringify(JSON.parse(byId('summarySource').textContent)) === JSON.stringify(session.job);
+				await wait(() => !byId('editorSummaryPanel').hidden);
+				byId('summaryLanguage').value = 'web-js';
+				byId('summaryLanguage').dispatchEvent(new Event('change', { bubbles: true }));
+				byId('summaryMode').value = 'inline';
+				byId('summaryMode').dispatchEvent(new Event('change', { bubbles: true }));
+				const source = byId('summarySource').textContent;
+				const start = source.indexOf('const job = ') + 'const job = '.length;
+				const end = source.indexOf('const response = await fetch', start);
+				const summaryMatchesJob = JSON.stringify(JSON.parse(source.slice(start, end).trim().slice(0, -1))) === JSON.stringify(session.job);
 				byId('editorTabOptions').click();
 				await wait(() => !byId('editorOptionsPanel').hidden);
 				byId('repeatEnabled').click();
@@ -1437,6 +1469,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 				summaryDocumentExact: true,
 				summaryDownloadExact: true,
 				summaryCopyExact: true,
+				summaryProjectZip: true,
 				summaryInlineSingle: true,
 				initialNonBlank: true,
 				tabsStable: true,

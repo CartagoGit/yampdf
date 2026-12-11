@@ -279,7 +279,7 @@ describe('document studio workspaces', () => {
 		expect(readFileSync(summaryPath, 'utf8')).toContain('id="summaryFileHint"');
 	});
 
-	test('files Summary exports exact job, HTML, CSS, data and runtime entrypoint', () => {
+	test('files Summary exports the runtime, resolved HTML and stylesheet', () => {
 		const job = {
 			contractVersion: 0 as const,
 			operation: 'renderBatch' as const,
@@ -294,16 +294,14 @@ describe('document studio workspaces', () => {
 		};
 		const sourceSet = buildSdkSourceSet('ts', 'files', job);
 		expect(sourceSet.files.map(({ path }) => path).sort()).toEqual([
-			'data.json',
 			'document.html',
 			'index.ts',
-			'job.json',
-			'styles.css',
+			'styles-00.css',
 		]);
-		expect(JSON.parse(sourceSet.files.find(({ path }) => path === 'job.json')!.content)).toEqual(job);
+		expect(sourceSet.job).toEqual(job);
 		expect(sourceSet.files.find(({ path }) => path === 'document.html')!.content).toBe('<main>Exact</main>');
-		expect(sourceSet.files.find(({ path }) => path === 'styles.css')!.content).toBe('main{color:#0A1E5E}');
-		expect(JSON.parse(sourceSet.files.find(({ path }) => path === 'data.json')!.content)).toEqual(job.documents);
+		expect(sourceSet.files.find(({ path }) => path === 'styles-00.css')!.content).toBe('main{color:#0A1E5E}');
+		expect(sourceSet.files[0]?.content).toContain('document.html');
 	});
 
 	test('files Summary omits tabs for empty optional HTML, CSS and data sources', () => {
@@ -314,7 +312,7 @@ describe('document studio workspaces', () => {
 			styles: [],
 			size: 'A4',
 		});
-		expect(sourceSet.files.map(({ path }) => path).sort()).toEqual(['index.ts', 'job.json']);
+		expect(sourceSet.files.map(({ path }) => path).sort()).toEqual(['index.ts']);
 	});
 });
 

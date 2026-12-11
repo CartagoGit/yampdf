@@ -44,6 +44,13 @@ function render(array $job, ?Client $client = null): string
     return $c->call([array_merge($job, ['contractVersion' => 0, 'operation' => 'render'])])[0];
 }
 
+/** Send an already-formed neutral render job without adding or removing contract fields. */
+function renderJob(array $job, ?Client $client = null): string
+{
+    $c = $client ?? new Client();
+    return $c->call([$job])[0];
+}
+
 /** @param list<array<string,mixed>> $documents */
 function renderBatch(array $documents, ?Client $client = null): string
 {
