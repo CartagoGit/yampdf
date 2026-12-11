@@ -34,7 +34,7 @@ Template overwrite is checked after identity skipping, legacy aliases use inheri
 
 ### S1 — Validate capability descriptor identity and schema strictly
 - **Status**: pending
-- **Files**: `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/capability.model.ts`, `bindings/capability.schema.json`, `tools/scripts/capabilities/capabilities.spec.ts`
+- **Files**: `libs/capabilities/capability-compiler.service.ts`, `libs/capabilities/capability.model.ts`, `product/yampdf/bindings/capability.schema.json`, `tools/scripts/capabilities/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use explicit Set.has()/Map ownership checks and schema-first validation; do not infer a capability from text in a comment or inherited object property.
 - acceptance:

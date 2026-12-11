@@ -57,6 +57,15 @@
 			font: 11px/1.45 var(--font-code);
 			white-space: pre;
 		}
+
+	}
+
+	&__preset-head {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+		min-width: 0;
 	}
 
 	&__runtime {

@@ -12,8 +12,9 @@ if (process.versions.node.split('.')[0] !== '18') {
 	throw new Error(`Node 18 is required for this smoke, got ${process.versions.node}`);
 }
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '../../..');
-const sourcePackage = join(root, 'bindings/ts');
-const sourceWorker = join(root, 'core/target/release/yampdf-worker');
+const components = JSON.parse(await readFile(join(root, 'releases/components.json'), 'utf8')).components;
+const sourcePackage = resolve(root, components.ts.path);
+const sourceWorker = join(resolve(root, components.core.path), 'target/release/yampdf-worker');
 const engine = process.env.YAMPDF_CHROME;
 if (!engine) throw new Error('set YAMPDF_CHROME to the explicitly provisioned engine');
 const temp = await mkdtemp(join(tmpdir(), 'yampdf-node18-npm-smoke-'));

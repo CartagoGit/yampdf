@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { evaluateCumulativeCertification } from './certification.service.ts';
+import { SURFACES } from './certification.script.ts';
 import type {
 	CertificationJobResult,
 	ICertificationJobResult,
@@ -68,6 +69,22 @@ test('a docs-only descendant retains a cancelled functional selection', () => {
 	expect(core?.reasons).toContain('candidate-job-not-success:core-suite:skipped');
 	expect(result.covered).toBeFalse();
 	expect(result.advancedRecords).toEqual([]);
+});
+
+test('moved product paths require core, binding and preview surfaces', () => {
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [{ sha: 'candidate', parents: [], changedPaths: [
+			'product/yampdf/core/src/pdf/pdf_service.rs',
+			'product/yampdf/bindings/ts/src/index.ts',
+		] }],
+		surfaces: SURFACES,
+		jobResults: [],
+		retainedRecords: [],
+	});
+	expect(result.surfaces.filter((surface) => surface.selected).map((surface) => surface.name).sort())
+		.toEqual(['bindings', 'core', 'preview']);
 });
 
 test('classifies functional changes from every merged ancestry path', () => {

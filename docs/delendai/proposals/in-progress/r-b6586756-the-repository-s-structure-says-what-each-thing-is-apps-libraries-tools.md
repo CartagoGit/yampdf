@@ -16,7 +16,7 @@ shipped-in:
 
 ## goal
 
-A repository layout that tells the reader what each thing IS: an application under apps/, a library under libs/, a utility under tools/, the Rust core and the published adapters where they are. The preview keeps its own app folder, the repo's own app gets apps/yampdf/, and the shared code stops hiding inside tools/.
+A repository layout that tells the reader what each thing IS: an application under apps/, a library under libs/, a utility under tools/, the Rust core and the published adapters in the product directory. The preview keeps its own app folder, the repo's own app gets apps/yampdf/, and the shared code stops hiding inside tools/.
 
 ## why
 
@@ -24,7 +24,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 
 ## non-goals
 
-- No move of core/ or bindings/: they are the published libraries and their paths are part of the published contract (the compatibility manifest and the packages reference core/), so they stay where they are.
+- The published archive retains its established core/ and bindings/ paths. Proposal r-95adccf5 defines the separate repository source layout.
 - No move of the Release Engine in this proposal: its library leaves tools/ in a slice of its own, because the version decision is the most delicate machinery in the repository and it deserves a move of its own.
 - No change to the core's behaviour, the contract v0 or the bindings' public API.
 - No registry publication (owner-gated): the new app is declared like the preview, never published.
@@ -69,7 +69,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - **Decisions**: The three helpers that bridge to the Rust core (native, qpdf, worker) are libraries, not utilities: their command and preview consumers are shared code, so they leave tools/ for libs/native/. The library keeps the same names and the same behaviour - it is a move, not a rewrite - and every listed importer changes paths only. That includes every listed app consumer of native.helper: apps/preview/src/server/preview.script.ts, apps/preview/src/server/projection-runtime.service.ts, apps/preview/tests/preview.spec.ts, and apps/preview/tests/projection.spec.ts. The preview client under apps/preview/src/client/ is not touched. S3 does not own tools/scripts/validate/validate.script.ts: S2 owns the final removal of the temporary native-helper exception after S3 has moved the helper and updated these consumers. Executable tool invocations remain allowed; only app module imports from tools/ are eliminated.
 - acceptance:
   - "`git grep -nE 'from [^ ]*tools/scripts' -- apps/` finds no app import of a module under tools/; executable tool invocations such as the preview's engine provisioning remain allowed because they are runs by path, not module imports"
-  - "`cd core && cargo test --release -- --test-threads=1` exits 0 and `bun run validate` exits 0: the core suite and the gate are untouched by the move"
+  - "`cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 and `bun run validate` exits 0: the core suite and the gate are untouched by the move"
   - "`bun test apps/preview/tests/*.spec.ts --bail` exits 0: the preview still works with every listed consumer now importing the helper from libs/"
   - "`bun run test:fixtures` exits 0 and `bun run test:parity` exits 0: the commands that use the moved helpers still work"
 
@@ -110,7 +110,7 @@ The owner asked for it and the tree shows why it is needed. Measured on this rep
 - `bun run validate` exits 0 and the gate still accepts the repository as it is today (no false positive: the preview's manifest, the core and the bindings are all read correctly)
 - `bun run validate` exits 0 after S3 moves the native helper, the temporary native-helper exception text is absent from tools/scripts/validate/validate.script.ts, and a synthetic app-to-tools import fails absolutely (the negative proof names the app and imported tool, the synthetic file is removed, and the gate passes again)
 - `git grep -nE 'from [^ ]*tools/scripts' -- apps/` finds no app import of a module under tools/; executable tool invocations such as the preview's engine provisioning remain allowed because they are runs by path, not module imports
-- `cd core && cargo test --release -- --test-threads=1` exits 0 and `bun run validate` exits 0: the core suite and the gate are untouched by the move
+- `cd product/yampdf/core && cargo test --release -- --test-threads=1` exits 0 and `bun run validate` exits 0: the core suite and the gate are untouched by the move
 - `bun test apps/preview/tests/*.spec.ts --bail` exits 0: the preview still works with every listed consumer now importing the helper from libs/
 - `bun run test:fixtures` exits 0 and `bun run test:parity` exits 0: the commands that use the moved helpers still work
 - `bun run yampdf -- render <script> <out.pdf>` exits 0 and produces a real PDF whose page boxes are measured by the core's own inspect, so the app renders through the real core and keeps no second implementation.

@@ -1,3 +1,5 @@
+import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
+
 export function SummaryWorkspaceComponent() {
 	return (
 		<section className="summary-workspace" aria-labelledby="summaryHeading">
@@ -22,7 +24,7 @@ export function SummaryWorkspaceComponent() {
 						<option value="files" data-i18n="summaryFiles">Separate files</option>
 					</select>
 				</label>
-				<button id="copySummary" className="icon-text-btn" type="button" data-i18n-title="copySummary" title="Copy visible source"><span className="button-icon" data-ui-icon="code" /><span data-i18n="copy">Copy</span></button>
+				<CopyCodeControlComponent id="copySummary" statusId="summaryCopyStatus" />
 			</div>
 			<ol id="summarySetup" className="summary-setup summary-workspace__setup" data-i18n-aria-label="summarySetup" aria-label="Setup steps" />
 			<div id="summaryFiles" className="summary-files summary-workspace__files" role="list" data-i18n-aria-label="summaryFiles" aria-label="Generated files" />

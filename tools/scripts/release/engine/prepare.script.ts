@@ -13,12 +13,13 @@
 import { readFileSync, writeFileSync, existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
-import { loadRegistry, ROOT } from './registry.helper.ts';
+import { loadRegistry, loadRegistryAt, ROOT } from './registry.helper.ts';
 import { planRelease, loadPublishedState, resolveBaseline, loadReleasePolicy } from './planner.service.ts';
 import type { ComponentDef } from './registry.helper.ts';
 import { readCoreRequirement, satisfiesRange } from './compatibility.service.ts';
 import { applyBump, formatVersion, parseVersion } from './version.helper.ts';
 import { writeComponentChangelogs } from './changelog_files.service.ts';
+import { insertProjectRelease, projectChangeNotes } from './project-changelog.service.ts';
 
 const args = process.argv.slice(2);
 const dryRun = args.includes('--dry-run');
@@ -95,17 +96,18 @@ function prepareProject(): void {
 	}
 	const changelogPath = join(ROOT, 'CHANGELOG.md');
 	const changelog = readFileSync(changelogPath, 'utf8');
-	const release = `## [${nextVersion}]`;
-	if (!changelog.includes(`\n${release} - `)) {
-		const heading = '## [Unreleased]';
-		const boundary = /^## \[Unreleased\][ \t]*\n(?:[ \t]*\n)*/m;
-		if (!boundary.test(changelog)) throw new Error('CHANGELOG.md has no Unreleased heading');
-		const date = new Date().toISOString().slice(0, 10);
-		const components = plan.components.filter((component) => component.publish)
-			.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
-		const summary = [`Lifecycle stage: ${stage}.`, components.join('\n')].filter(Boolean).join('\n\n');
-		writeFileSync(changelogPath, changelog.replace(boundary, () => `${heading}\n\n${release} - ${date}\n\n${summary}\n\n`));
-	}
+	const historical = loadRegistryAt(plan.baseline)?.components ?? {};
+	const paths = [
+		...Object.values(registry.components).map((component) => component.path),
+		...Object.values(historical).map((component) => component.path),
+		'tools/scripts/package', 'docker/toolbox', '.github/dependabot.yml',
+	];
+	const components = plan.components.filter((component) => component.publish)
+		.map((component) => `- ${component.title} ${component.nextVersion}. See [component changelog](${registry.components[component.component]!.path}/CHANGELOG.md).`);
+	const updated = insertProjectRelease(changelog, nextVersion, new Date().toISOString().slice(0, 10), [
+		`Lifecycle stage: ${stage}.`, components.join('\n'), projectChangeNotes(plan.baseline, plan.target, paths, ROOT),
+	]);
+	if (updated !== changelog) writeFileSync(changelogPath, updated);
 	writeFileSync(path, raw.replace(/("version"\s*:\s*")[^"]+(")/, `$1${nextVersion}$2`));
 }
 

@@ -30,7 +30,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
         uses: actions/cache@v6
@@ -44,21 +44,21 @@ jobs:
         run: bun run toolbox build
       - name: TS binding (bun)
         if: matrix.runtime == 'bun'
-        run: bun test bindings/ts --timeout 60000
+        run: bun test product/yampdf/bindings/ts --timeout 60000
       - name: Plain-Node zero-dep smoke
         if: matrix.runtime == 'node'
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Python binding (stdlib)
         if: matrix.runtime == 'python'
-        run: python3 bindings/python/tests/test_contract.py
+        run: python3 product/yampdf/bindings/python/tests/test_contract.py
       - name: PHP binding (toolbox container)
         if: matrix.runtime == 'php'
         run: |
           docker run --rm -v "$PWD:/work" -w /work \
-            -e YAMPDF_WORKER=/work/core/target/release/yampdf-worker \
+            -e YAMPDF_WORKER=/work/product/yampdf/core/target/release/yampdf-worker \
             -e YAMPDF_NO_SANDBOX=1 \
             --user "$(id -u):$(id -g)" \
-            yampdf-toolbox php bindings/php/tests/contract.php
+            yampdf-toolbox php product/yampdf/bindings/php/tests/contract.php
       - name: Full parity battery
         if: matrix.runtime == 'bun'
         run: |
@@ -83,7 +83,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
         uses: actions/cache@v6
@@ -120,7 +120,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
         uses: actions/cache@v6

@@ -17,9 +17,10 @@ import { fileURLToPath } from 'node:url';
 import { mkdirSync, writeFileSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect } from './qpdf.helper.ts';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 function sh(cmd: string, args: string[], cwd = ROOT): { status: number; out: string } {
