@@ -41,6 +41,8 @@ A proposal in review never returns to work: x-d9182d83 S3 is delegated here (fol
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves added candidate fixes refresh existing untagged project and component blocks exactly once while preserving unrelated Unreleased text and older releases."
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/baseline.spec.ts` proves tagged sections remain byte-identical and a second identical prepare is idempotent."
   - "`bun run validate` confirms versions, compatibility and publication records remain consistent."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @f5d547d
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @f5d547d
 
 ## acceptance
 
