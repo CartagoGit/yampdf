@@ -49,6 +49,7 @@ Two local WSL2 x64 baselines exercise the native byte API. A corpus of 150,000 s
 - acceptance:
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --lib pdf::pdf_service -- --test-threads=1` verifies ordering, inherited geometry and image parity, cancellation/deadline, resource caps, late invalid inputs, complete atomic publication and cleanup."
   - "`cargo test --manifest-path product/yampdf/core/Cargo.toml --release --locked --test bulk_merge_benchmark_spec bulk_merge_160000_regular_files -- --ignored --nocapture` runs the seeded 160,000-file benchmark and independent qpdf validation."
+- shipped-in: `173ef6f589cd`
 
 ### S3 — Expose ordered file-backed merge on the native worker
 - **Status**: pending
