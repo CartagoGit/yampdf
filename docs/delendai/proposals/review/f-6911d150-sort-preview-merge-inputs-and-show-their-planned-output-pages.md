@@ -2,7 +2,7 @@
 id: f-6911d150
 title: "Sort Preview merge inputs and show their planned output pages"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -39,6 +39,8 @@ Moving inputs individually slows larger ordered merges. Source page counts do no
   - "`bun run typecheck` and `bun run validate` exit zero."
 - criterion-evidence: 1 fail apps/preview/tests/pdf-merge-model.spec.ts @40101db
 - criterion-evidence: 2 fail apps/preview/tests/browser.spec.ts @40101db
+- ledger: {"activeMs":54385,"agent":"gpt-6.2-sol","at":"2026-12-11T16:33:30.385Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-6911d150-S1/sort-merge-inputs-and-map-output-pages","wallMs":54385}
+- shipped-in: `4d30d8a42853`
 
 ## acceptance
 
