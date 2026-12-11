@@ -1,12 +1,23 @@
 import { spawnSync } from 'node:child_process';
 import { expect, test } from 'bun:test';
-import { chmodSync, mkdtempSync, mkdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { chmodSync, cpSync, copyFileSync, mkdtempSync, mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import {
+	nativePlatformTargets,
+	nativeTargetFor,
+	nativeTargetForCurrentRuntime,
+	nativeWorkerOptionalDependencies,
+	nativeWorkerPackageManifest,
+} from '../../../../../libs/native/platform-package.service.ts';
 
 const packageRoot = resolve(import.meta.dir, '..');
 const productRoot = resolve(packageRoot, '../..');
 const repoRoot = resolve(productRoot, '../..');
+const compatibility = JSON.parse(readFileSync(join(repoRoot, 'releases/compatibility.json'), 'utf8')) as {
+	components: { core: { version: string } };
+};
+const coreVersion = compatibility.components.core.version;
 const names = [
 	'YamPdfBindingError', 'arrangePages', 'compose', 'inspect', 'merge', 'mergeBytes', 'mergeFiles', 'nativeVersion',
 	'render', 'renderBatch', 'renderJob', 'renderNative', 'repeat', 'save', 'signPdf', 'signPdfBytes', 'split', 'version',
@@ -57,10 +68,68 @@ mergeFiles(['a.pdf'], one, fileOptions);
 void [batch, exact, repeated, merged, mergedBytes, fileMergePath, pages, arranged, geometry, composed, filepath, signatureResult, signatureBytesResult, signedPath, signedBytes];
 `;
 
+test('native worker target table produces exact versioned optional package metadata', () => {
+	const manifest = JSON.parse(readFileSync(join(packageRoot, 'package.json'), 'utf8')) as {
+		optionalDependencies: Record<string, string>;
+		scripts?: Record<string, string>;
+	};
+	expect(manifest.optionalDependencies).toEqual(nativeWorkerOptionalDependencies(coreVersion));
+	expect(Object.values(manifest.optionalDependencies).every((version) => version === coreVersion)).toBe(true);
+	expect(manifest.scripts?.install).toBeUndefined();
+	expect(manifest.scripts?.postinstall).toBeUndefined();
+
+	const targets = nativePlatformTargets();
+	expect(new Set(targets.map((target) => target.packageName)).size).toBe(targets.length);
+	for (const target of targets) {
+		const packageManifest = nativeWorkerPackageManifest(target, coreVersion);
+		expect(packageManifest).toMatchObject({
+			name: target.packageName,
+			version: coreVersion,
+			os: [target.npmOs],
+			cpu: [target.cpu],
+			files: [target.binaryFilename],
+		});
+		if (target.libc) expect(packageManifest.libc).toEqual([target.libc]);
+		else expect(packageManifest.libc).toBeUndefined();
+	}
+});
+
+test('native target selection distinguishes libc and uses the Windows executable filename', () => {
+	expect(nativeTargetFor({ platform: 'linux', arch: 'x64', libc: 'glibc' })?.id).toBe('linux-x64-glibc');
+	expect(nativeTargetFor({ platform: 'linux', arch: 'x64', libc: 'musl' })?.packageName).toBe('yampdf-native-worker-linux-x64-musl');
+	expect(nativeTargetFor({ platform: 'linux', arch: 'arm64', libc: 'glibc' })?.id).toBe('linux-arm64-glibc');
+	expect(nativeTargetFor({ platform: 'darwin', arch: 'arm64' })?.id).toBe('macos-arm64');
+	expect(nativeTargetFor({ platform: 'win32', arch: 'x64' })).toMatchObject({
+		id: 'windows-x64', binaryFilename: 'yampdf-worker.exe',
+	});
+	expect(nativeTargetFor({ platform: 'freebsd', arch: 'x64' })).toBeNull();
+	expect(nativeTargetFor({ platform: 'linux', arch: 'x64' })).toBeNull();
+});
+
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {
 	const node = process.env.YAMPDF_NODE_RUNTIME ?? 'node';
 	const build = spawnSync('bun', ['tools/scripts/package/build-ts-binding.script.ts'], { cwd: repoRoot, encoding: 'utf8', timeout: 15_000 });
 	if (build.status !== 0) throw new Error(build.stderr || build.stdout || String(build.error));
+	const missingConsumer = mkdtempSync(join(tmpdir(), 'yampdf-missing-native-worker-'));
+	try {
+		const missingPackage = join(missingConsumer, 'node_modules/yampdf');
+		mkdirSync(missingPackage, { recursive: true });
+		cpSync(join(packageRoot, 'dist'), join(missingPackage, 'dist'), { recursive: true });
+		copyFileSync(join(packageRoot, 'package.json'), join(missingPackage, 'package.json'));
+		const env = { ...process.env };
+		delete env.YAMPDF_WORKER;
+		const missing = spawnSync(node, ['-e', `const api = require('yampdf'); try { api.inspect('not-a-real-input.pdf'); process.exitCode = 1; } catch (error) { console.log(JSON.stringify({ code: error.diagnostic?.code, message: error.message })); }`], {
+			cwd: missingConsumer,
+			encoding: 'utf8',
+			env,
+		});
+		if (missing.status !== 0) throw new Error(missing.stderr || String(missing.error));
+		const diagnostic = JSON.parse(missing.stdout.trim()) as { code: string; message: string };
+		expect(diagnostic.code).toBe('ENGINE_UNAVAILABLE');
+		expect(diagnostic.message).toContain(nativeTargetForCurrentRuntime()?.packageName ?? 'unsupported native target');
+	} finally {
+		rmSync(missingConsumer, { recursive: true, force: true });
+	}
 	const consumer = mkdtempSync(join(tmpdir(), 'yampdf-node-binding-'));
 	try {
 		mkdirSync(join(consumer, 'node_modules'));
