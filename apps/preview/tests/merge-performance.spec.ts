@@ -122,6 +122,7 @@ test('Preview merge benchmark reuses the shared corpus through the UI and publis
 					trigger.click();
 					const dialog = document.querySelector('.pdf-merge');
 					const picker = dialog.querySelector('input[type=file]');
+					const mergeButton = dialog.querySelector('.pdf-merge__footer button.btn.primary');
 					const file = new File([Uint8Array.from(atob(${JSON.stringify(sourceBase64)}), (value) => value.charCodeAt(0))],
 						'shared-corpus.pdf', {type: 'application/pdf'});
 					const files = new DataTransfer();
@@ -129,14 +130,14 @@ test('Preview merge benchmark reuses the shared corpus through the UI and publis
 					const intakeStarted = performance.now();
 					picker.files = files.files;
 					picker.dispatchEvent(new Event('change', {bubbles: true}));
-					await wait(() => rowCount() === 1 && dialog.querySelector('.pdf-merge__status')?.textContent.includes('1'));
+					await wait(() => rowCount() === 1 && !picker.disabled && mergeButton.disabled);
 					const intakeMs = performance.now() - intakeStarted;
 					const duplicateStarted = performance.now();
 					for (let index = 1; index < ${inputCount}; index++) {
 						await wait(() => rowCount() === index);
 						dialog.querySelector('.pdf-merge__row button:nth-child(3)').click();
 					}
-					await wait(() => rowCount() === ${inputCount});
+					await wait(() => rowCount() === ${inputCount} && !mergeButton.disabled);
 					const duplicateMs = performance.now() - duplicateStarted;
 					window.__mergeBenchmark = { startedAt: 0, requestAt: 0, responseAt: 0, payloadBytes: 0, status: 0, heartbeatAt: 0, maxHeartbeatGap: 0 };
 					const state = window.__mergeBenchmark;
@@ -160,7 +161,7 @@ test('Preview merge benchmark reuses the shared corpus through the UI and publis
 					const previousRenderedPublicationId = byId('pages').dataset.renderedPublicationId || '';
 					state.heartbeatAt = performance.now();
 					state.startedAt = performance.now();
-				dialog.querySelector('.pdf-merge__footer button.btn.primary').click();
+					mergeButton.click();
 					let publishedAt = 0;
 					window.__mergeStep = 'waiting for publication';
 					await wait(() => {
