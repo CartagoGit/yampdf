@@ -2,7 +2,7 @@
 id: x-9d353f93
 title: "Cancel superseded native Preview draft renders and reap their browsers"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-11
