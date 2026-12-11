@@ -2,7 +2,7 @@
 id: x-c8a90651
 title: "Describe the verified SDK, bulk merge and signature surfaces in the README"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
