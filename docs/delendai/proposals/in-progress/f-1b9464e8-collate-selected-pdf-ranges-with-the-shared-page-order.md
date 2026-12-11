@@ -2,7 +2,7 @@
 id: f-1b9464e8
 title: "Collate selected PDF ranges with the shared page order"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-11
