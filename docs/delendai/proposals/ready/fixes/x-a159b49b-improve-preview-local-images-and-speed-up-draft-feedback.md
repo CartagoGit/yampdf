@@ -30,16 +30,16 @@ The image picker reports failures inside the unrelated preset manager, and added
 
 ### S1 — Fix media imports and reduce draft response latency
 - **Status**: pending
-- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/media.ui.ts`, `apps/preview/src/client/styles/components/_data.scss`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/devtools-target.helper.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/sdk-media.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Provide a visible file picker and drop zone with localized partial results and archive progress. Enforce the import and reload budget from the same model, preserve stable image IDs, disambiguate aliases and preserve saved images on automatic empty startup. Lower the draft debounce to 450 milliseconds, retaining coalescing and stale-request cancellation.
+- **Decisions**: Provide a visible image picker and drop zone, localized partial results and an archive progress indicator. Use one bounded archive model for import and reload. Coordinate shared archive reads and writes across tabs and preserve both successful imports and same-tab template identity. Keep the 450 millisecond draft debounce, coalescing and stale-request cancellation.
 - acceptance:
-  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "local images show|live preview batches"` renders both the import-and-reload scenario and one latest-source request after a typing burst."
+  - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "local images show|live preview batches|concurrent image imports from two tabs"` proves reload, partial import, quota failure, concurrent archive preservation and one request for the latest draft."
   - "`bun test apps/preview/tests/sdk-media.spec.ts` and `bun run typecheck` pass."
 
 ## acceptance
 
-- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "local images show|live preview batches"` renders both the import-and-reload scenario and one latest-source request after a typing burst.
+- `bun test apps/preview/tests/browser.spec.ts --test-name-pattern "local images show|live preview batches|concurrent image imports from two tabs"` proves reload, partial import, quota failure, concurrent archive preservation and one request for the latest draft.
 - `bun test apps/preview/tests/sdk-media.spec.ts` and `bun run typecheck` pass.
 
 ## Ledger
