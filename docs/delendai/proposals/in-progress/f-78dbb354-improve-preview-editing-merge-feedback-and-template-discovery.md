@@ -55,6 +55,7 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes."
   - "`bun run validate` passes."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @ba470cb
 
 ## acceptance
 
