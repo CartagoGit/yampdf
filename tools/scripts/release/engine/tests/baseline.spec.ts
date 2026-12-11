@@ -392,19 +392,50 @@ test('prepare and record a Preview Git release without writing registry state', 
 		run('prepare.script.ts');
 		const ledgerPath = join(fixture.root, 'releases/state.json');
 		const prepared = readFileSync(ledgerPath, 'utf8');
+		const rootChangelogPath = join(fixture.root, 'CHANGELOG.md');
+		const rootChangelog = readFileSync(rootChangelogPath, 'utf8');
 		const notes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
 		expect(notes).toContain('## 0.1.0');
 		expect(notes).toContain('Add workspace view');
 		expect(JSON.parse(prepared)).toMatchObject({ versions: { preview: '0.1.0' }, published: {} });
 		git(['add', 'releases', 'package.json', 'CHANGELOG.md', preview.path], fixture.root);
 		git(['commit', '-m', 'chore(release): prepare fixture'], fixture.root);
+		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 2;\n');
+		git(['add', preview.path], fixture.root);
+		git(['commit', '-m', 'fix(preview): preserve another workspace behavior'], fixture.root);
 		run('prepare.script.ts');
 		expect(readFileSync(ledgerPath, 'utf8')).toBe(prepared);
-		expect(readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8')).toBe(notes);
+		const refreshedRootChangelog = readFileSync(rootChangelogPath, 'utf8');
+		const refreshedComponentNotes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
+		expect(refreshedRootChangelog).toContain('- Preserve another workspace behavior');
+		expect(refreshedRootChangelog).toContain('## [0.1.0] - ');
+		expect(refreshedComponentNotes).toContain('Preserve another workspace behavior');
+		expect(refreshedComponentNotes).not.toBe(notes);
+		git(['tag', 'v0.1.0'], fixture.root);
+		git(['tag', 'preview/v0.1.0'], fixture.root);
+		const frozenRootChangelog = readFileSync(rootChangelogPath, 'utf8');
+		const frozenComponentNotes = readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8');
+		run('prepare.script.ts');
+		expect(readFileSync(rootChangelogPath, 'utf8')).toBe(frozenRootChangelog);
+		expect(readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8')).toBe(frozenComponentNotes);
+		const section = (text: string, marker: string) => {
+			const start = text.indexOf(marker);
+			const next = text.indexOf('\n## ', start + marker.length);
+			return text.slice(start, next < 0 ? text.length : next);
+		};
+		const frozenProjectSection = section(frozenRootChangelog, '## [0.1.0] - ');
+		const frozenComponentSection = section(frozenComponentNotes, '## 0.1.0 - ');
+		writeFileSync(join(fixture.root, preview.path, 'view.ts'), 'export const pageCount = 3;\n');
+		git(['add', preview.path], fixture.root);
+		git(['commit', '-m', 'fix(preview): add post-tag candidate fix'], fixture.root);
+		run('prepare.script.ts');
+		expect(readFileSync(rootChangelogPath, 'utf8')).toContain(frozenProjectSection);
+		expect(readFileSync(join(fixture.root, preview.path, 'CHANGELOG.md'), 'utf8')).toContain(frozenComponentSection);
 
 		const revision = resolveRevision('HEAD', fixture.root);
+		const componentRevision = resolveRevision('preview/v0.1.0', fixture.root);
 		const tag = `v${JSON.parse(readFileSync(join(fixture.root, 'package.json'), 'utf8')).version}`;
-		const tags = planTags(tag.slice(1), { preview: '0.1.0' }, {}, loadRegistry(fixture.root));
+		const tags = planTags(tag.slice(1), JSON.parse(readFileSync(ledgerPath, 'utf8')).versions, {}, loadRegistry(fixture.root));
 		for (const componentTag of tags) git(['tag', componentTag.tag], fixture.root);
 		git(['update-ref', 'refs/remotes/origin/main', revision], fixture.root);
 		run('record.script.ts', `--revision=${revision}`, `--tag=${tag}`);
@@ -412,7 +443,7 @@ test('prepare and record a Preview Git release without writing registry state', 
 		expect(JSON.parse(recorded)).toMatchObject({
 			lastRelease: { tag, revision, versions: { preview: '0.1.0' } },
 			published: {},
-			components: { preview: { releasedVersion: '0.1.0', releasedCommit: revision, publishedVersion: null } },
+			components: { preview: { releasedVersion: '0.1.0', releasedCommit: componentRevision, publishedVersion: null } },
 		});
 		run('record.script.ts', `--revision=${revision}`, `--tag=${tag}`);
 		expect(readFileSync(ledgerPath, 'utf8')).toBe(recorded);

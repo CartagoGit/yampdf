@@ -6,9 +6,9 @@
     "ts": "0.7.1",
     "python": "0.7.1",
     "php": "0.6.1",
-    "go": "0.1.1",
-    "dotnet": "0.1.1",
-    "preview": "0.1.1"
+    "go": "0.1.2",
+    "dotnet": "0.1.2",
+    "preview": "0.1.2"
   },
   "published": {},
   "lastRelease": {
