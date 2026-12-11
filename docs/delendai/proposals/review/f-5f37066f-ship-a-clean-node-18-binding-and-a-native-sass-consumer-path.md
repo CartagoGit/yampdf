@@ -63,7 +63,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 - shipped-in: `82e32c4c884a`
 
 ### S2 — Resolve the native worker from the installed package on Node 18
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `bindings/ts/src/index.ts`, `tools/scripts/bindings/node-smoke.script.mjs`, `new:tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
