@@ -29,13 +29,13 @@ Agents currently have to infer which operation, runtime and SDK example match th
 
 - global_gate: none
 
-### S1 — Serve versioned capability and SDK examples over local stdio
+### S1 — Serve installed core and SDK capability facts over local stdio
 - **Status**: pending
-- **Files**: `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`, `bun.lock`
+- **Files**: `package.json`, `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Use the official MCP SDK for protocol negotiation and stdio. Launch only the configured package-local worker and consume its capabilities operation when serving data. Return the same built binding descriptors and example sources used by YamPdf Preview. Expose read-only tools for listing operations and querying usage by supported language, and resources for exact version and contract facts. Accept only declared resource URIs and known language/operation identifiers. Keep stderr for diagnostics and set finite input, output and worker deadlines.
+- **Decisions**: Use the official stable TypeScript MCP SDK over stdio. Launch only the configured package-local worker. Serve engine-free core facts from its embedded capabilities command and binding facts from the same package descriptors that feed Preview. Accept only declared resources and catalog identifiers. Validate startup configuration and bound request size, output size and worker lifetime. Return language guidance backed by descriptors, with executable generated examples handled in S2.
 - acceptance:
-  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves client discovery against the official SDK, exact live capability/SDK facts, closed unknown resource and language handling, and worker timeout cleanup."
+  - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup."
   - "`bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery."
 
 ### S2 — Prove an external agent can install and use the exact guide
@@ -49,7 +49,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
 
 ## acceptance
 
-- `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves client discovery against the official SDK, exact live capability/SDK facts, closed unknown resource and language handling, and worker timeout cleanup.
+- `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup.
 - `bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery.
 - `bun tools/scripts/package/mcp-smoke.script.ts` reaches the requested package-local worker from a clean extracted package and returns a tested SDK example without touching source checkout or network.
 
