@@ -274,7 +274,7 @@ fn page_with_geometry(rotate: Option<i32>, crop: Option<[i64; 4]>, user_unit: Op
         );
     }
     if let Some(u) = user_unit {
-        page.set("UserUnit", Object::Real(u as f32));
+        page.set("UserUnit", Object::Real(u));
     }
     doc.objects.insert(page_id, Object::Dictionary(page));
 
@@ -516,7 +516,7 @@ fn a_cropped_page_is_imposed_by_its_crop_box() {
     let get = |i: usize| -> f64 {
         match &bbox[i] {
             Object::Integer(v) => *v as f64,
-            Object::Real(v) => *v as f64,
+            Object::Real(v) => *v,
             _ => 0.0,
         }
     };
@@ -553,7 +553,7 @@ fn a_user_unit_scales_the_page() {
     let get = |i: usize| -> f64 {
         match &bbox[i] {
             Object::Integer(v) => *v as f64,
-            Object::Real(v) => *v as f64,
+            Object::Real(v) => *v,
             _ => 0.0,
         }
     };
