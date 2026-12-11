@@ -40,6 +40,8 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
   - "`qpdf --check` validates the collated output against independent page geometry and rotation inspection."
 - ledger: {"activeMs":97866,"agent":"gpt-6.2-sol","at":"2026-12-11T23:27:29.866Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S1/shared-round-robin-pdf-page-order","wallMs":97866}
 - shipped-in: `349eb15720a4`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
 - **Status**: pending
