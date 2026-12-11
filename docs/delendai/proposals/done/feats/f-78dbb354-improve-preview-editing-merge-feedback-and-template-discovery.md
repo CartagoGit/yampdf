@@ -2,7 +2,7 @@
 id: f-78dbb354
 title: "Improve Preview editing, merge feedback and template discovery"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - global_gate: none
 
 ### S1 — Highlight and enlarge preset editors, clarify merge readiness and search templates
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/client/components/data-workspace.component.tsx`, `apps/preview/src/client/components/pdf-merge.component.tsx`, `apps/preview/src/client/components/template-workspace.component.tsx`, `apps/preview/src/client/highlight.ui.ts`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/src/client/styles/components/_dialogs.scss`, `apps/preview/src/client/styles/components/_pdf-merge.scss`, `apps/preview/src/client/styles/components/_templates.scss`, `apps/preview/src/features/data/data-feature.service.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/editor.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse existing safe highlighters and copy controls for exact visible text. Enlarge the active preset editor with Escape and focus return. Use localized merge counts and guidance, the shared motion tokens and reduced-motion behavior. Filter the existing catalog by names and identifiers with accent-insensitive matching, stable focus and reused thumbnails.
