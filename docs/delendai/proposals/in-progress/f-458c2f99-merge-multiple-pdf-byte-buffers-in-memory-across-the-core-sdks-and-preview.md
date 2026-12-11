@@ -144,6 +144,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves the endpoint, merge binding and final inspect succeed with an unwritable/nonexistent TMPDIR and leave no PDF files under the repository cache or system temp."
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` exits 0 and proves malformed, encrypted, invalid-origin and over-limit requests preserve the previous PDF bytes, page metadata and editor-neutral session job while returning the stable diagnostic."
   - "`bunx tsc --noEmit` exits 0."
+- shipped-in: `a003527db237`
 
 ### S7 — Add accessible ordered multi-PDF upload and drop to the preview
 - **Status**: pending
