@@ -2,7 +2,7 @@
 id: x-588d5c34
 title: "Compare TypeScript function declarations without neighboring code"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-11
@@ -37,6 +37,8 @@ The computed v0.9.0 TypeScript changelog reports bindings/ts/src/index.ts::funct
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ --bail` passes and proves an added adjacent function or changed body keeps an existing public signature stable while a changed parameter/return/overload changes it."
   - "`bun tools/scripts/release/engine/plan.script.ts --target=HEAD --json` still computes v0.9.0 pre-alpha with the binary TypeScript functions added and existing merge unchanged."
+- ledger: {"activeMs":106736,"agent":"gpt-6.2-sol","at":"2026-12-11T03:07:53.736Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-588d5c34-S1/typescript-declaration-scan","wallMs":106736}
+- shipped-in: `7c15c8f53e4a`
 
 ## acceptance
 
