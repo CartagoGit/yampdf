@@ -952,8 +952,9 @@ describe('2000-page preview performance truth', () => {
 		const once = await render(1);
 		const repeated = await render(64);
 		expect(repeated.byteLength).toBeLessThan(once.byteLength * 1.75);
-		const dctImageObjects = repeated.toString('latin1').match(/\/Filter\s*\/DCTDecode\b/g) ?? [];
-		expect(dctImageObjects).toHaveLength(1);
+		for (const pdf of [once, repeated]) {
+			expect(pdf.toString('latin1').match(/\/Subtype\s*\/Image\b/g) ?? []).toHaveLength(1);
+		}
 	}, 200_000);
 
 	test('template archives preserve 2000 and clamp values above the canonical limit', () => {
