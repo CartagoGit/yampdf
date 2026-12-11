@@ -2,7 +2,7 @@
 id: x-1bf38186
 title: "Isolate preview projections and bound every auxiliary operation"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-09
@@ -111,7 +111,7 @@ Current server projection code copies all of process.env into Bun, Python and PH
 - shipped-in: `627fecb25e56`
 
 ### S4 — Require visible bilingual consent for imported-code execution
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S3]
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/browser.spec.ts`, `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
