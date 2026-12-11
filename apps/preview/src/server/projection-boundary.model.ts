@@ -76,10 +76,13 @@ export const PROJECTION_BOUNDARY_POLICY = Object.freeze({
 		runDirectoryOutsideRepository: true,
 		runDirectoryMode: 0o700,
 		root: 'read-only',
-		repository: 'read-only',
+		runtime: 'toolbox-image',
 		worker: 'read-only',
-		engine: 'read-only',
-		runDirectory: 'read-write',
+		engine: 'read-only-optional',
+		source: 'read-only',
+		data: 'read-only',
+		scratch: 'read-write',
+		forbiddenMounts: Object.freeze(['repository-root', 'ancestor', 'home', 'glob']),
 	}),
 	runtime: Object.freeze({
 		location: 'toolbox-container',
@@ -92,6 +95,226 @@ export const PROJECTION_BOUNDARY_POLICY = Object.freeze({
 		runtime: RUNTIME_ENVIRONMENT_KEYS,
 	}),
 } as const);
+
+
+export interface ProjectionDeadlineReading {
+	readonly ok: true;
+	readonly nowMs: number;
+	readonly remainingMs: number;
+	readonly expired: boolean;
+}
+
+export interface ProjectionPolicyFailure {
+	readonly ok: false;
+	readonly code: 'INVALID_INPUT' | 'RUNTIME_UNAVAILABLE';
+	readonly field: string;
+	readonly message: string;
+}
+
+export interface ProjectionDeadline {
+	readonly startedAtMs: number;
+	readonly expiresAtMs: number;
+	read(): ProjectionDeadlineReading | ProjectionPolicyFailure;
+}
+
+export type ProjectionDeadlineCreation =
+	| { readonly ok: true; readonly deadline: ProjectionDeadline }
+	| ProjectionPolicyFailure;
+
+function policyFailure(
+	code: ProjectionPolicyFailure['code'],
+	field: string,
+	message: string,
+): ProjectionPolicyFailure {
+	return { ok: false, code, field, message };
+}
+
+/** Capture one absolute monotonic deadline; callers pass this same object to every phase. */
+export function createProjectionDeadline(
+	timeoutMs: number | undefined,
+	clock: () => number = () => globalThis.performance.now(),
+): ProjectionDeadlineCreation {
+	const validation = validateProjectionWallTimeMs(timeoutMs);
+	if (!validation.ok) return { ...validation, field: 'wallTimeMs' };
+	// Keep the validated duration narrowed for TypeScript as well as at runtime.
+	if (timeoutMs === undefined) return policyFailure('INVALID_INPUT', 'wallTimeMs', 'Projection wall time is required');
+	let startedAtMs: number;
+	try { startedAtMs = clock(); }
+	catch { return policyFailure('INVALID_INPUT', 'deadline', 'Projection monotonic clock is unavailable'); }
+	const expiresAtMs = startedAtMs + timeoutMs;
+	if (!Number.isFinite(startedAtMs) || startedAtMs < 0 || !Number.isFinite(expiresAtMs) || expiresAtMs <= startedAtMs) {
+		return policyFailure('INVALID_INPUT', 'deadline', 'Projection monotonic deadline is invalid');
+	}
+	let previousNowMs = startedAtMs;
+	const deadline: ProjectionDeadline = Object.freeze({
+		startedAtMs,
+		expiresAtMs,
+		read(): ProjectionDeadlineReading | ProjectionPolicyFailure {
+			let nowMs: number;
+			try { nowMs = clock(); }
+			catch { return policyFailure('INVALID_INPUT', 'deadline', 'Projection monotonic clock is unavailable'); }
+			if (!Number.isFinite(nowMs) || nowMs < previousNowMs) {
+				return policyFailure('INVALID_INPUT', 'deadline', 'Projection monotonic clock moved backwards or became invalid');
+			}
+			previousNowMs = nowMs;
+			const remainingMs = Math.max(0, expiresAtMs - nowMs);
+			return { ok: true, nowMs, remainingMs, expired: remainingMs === 0 };
+		},
+	});
+	return { ok: true, deadline };
+}
+
+/** An absent deadline is an invalid plan; it is never replaced with a fresh allowance. */
+export function readProjectionDeadline(
+	deadline: ProjectionDeadline | undefined,
+): ProjectionDeadlineReading | ProjectionPolicyFailure {
+	if (!deadline || typeof deadline.read !== 'function') {
+		return policyFailure('INVALID_INPUT', 'deadline', 'Projection deadline is required');
+	}
+	return deadline.read();
+}
+
+export type ProjectionMountRole = 'worker' | 'engine' | 'source' | 'data' | 'scratch';
+export type ProjectionPathAvailability = 'available' | 'unavailable' | 'not-required';
+
+/** A path resolver supplies canonical realpaths and verified file kinds in S2. */
+export interface ProjectionResolvedPath {
+	readonly role: ProjectionMountRole;
+	readonly availability: ProjectionPathAvailability;
+	readonly canonicalHostPath?: string;
+	readonly kind?: 'file' | 'directory';
+}
+
+export interface ProjectionMountPlanInput {
+	readonly toolboxAvailable: boolean;
+	readonly runtime: ProjectionServerRuntime;
+	readonly engineRequired: boolean;
+	readonly canonicalRepositoryPath: string;
+	readonly canonicalRunDirectoryPath: string;
+	readonly paths: readonly ProjectionResolvedPath[];
+}
+
+export interface ProjectionMountDescriptor {
+	readonly role: ProjectionMountRole;
+	readonly hostPath: string;
+	readonly containerPath: string;
+	readonly access: 'read-only' | 'read-write';
+	readonly kind: 'file' | 'directory';
+}
+
+export interface ProjectionMountPlan {
+	readonly runtime: Readonly<{ selection: ProjectionServerRuntime; origin: 'toolbox-image'; hostMount: false }>;
+	readonly mounts: readonly ProjectionMountDescriptor[];
+}
+
+export type ProjectionMountPlanResult =
+	| { readonly ok: true; readonly plan: ProjectionMountPlan }
+	| ProjectionPolicyFailure;
+
+const PROJECTION_MOUNT_POLICY: Readonly<Record<ProjectionMountRole, Readonly<{
+	containerPath: string;
+	access: 'read-only' | 'read-write';
+	kind: 'file' | 'directory';
+}>>> = Object.freeze({
+	worker: Object.freeze({ containerPath: '/runtime/yampdf-worker', access: 'read-only', kind: 'file' }),
+	engine: Object.freeze({ containerPath: '/runtime/chrome-headless-shell', access: 'read-only', kind: 'file' }),
+	source: Object.freeze({ containerPath: '/projection/source', access: 'read-only', kind: 'file' }),
+	data: Object.freeze({ containerPath: '/projection/data', access: 'read-only', kind: 'file' }),
+	scratch: Object.freeze({ containerPath: '/projection/scratch', access: 'read-write', kind: 'directory' }),
+});
+
+function lexicallyCanonicalAbsolutePath(path: unknown): boolean {
+	if (typeof path !== 'string' || !path.startsWith('/') || path === '/' || path.includes('\\') || path.includes('\0')
+		|| path.includes('*') || path.includes('?') || path.includes('[') || path.includes(']')
+		|| path.includes(',') || [...path].some((char) => char.charCodeAt(0) < 0x20 || char.charCodeAt(0) === 0x7f)
+		|| path.endsWith('/')) return false;
+	const parts = path.slice(1).split('/');
+	return parts.every((part) => part.length > 0 && part !== '.' && part !== '..');
+}
+
+function hostPathsOverlap(left: string, right: string): boolean {
+	return left === right || left.startsWith(`${right}/`) || right.startsWith(`${left}/`);
+}
+
+/** Build exact role-based mounts from resolved paths; host runtimes are never accepted as mounts. */
+export function buildProjectionMountPlan(input: ProjectionMountPlanInput): ProjectionMountPlanResult {
+	if (!input || input.toolboxAvailable !== true) {
+		return policyFailure('RUNTIME_UNAVAILABLE', 'toolbox', 'YamPdf toolbox image is unavailable');
+	}
+	if (!PROJECTION_SERVER_RUNTIMES.includes(input.runtime)) {
+		return policyFailure('INVALID_INPUT', 'runtime', 'Projection runtime is unsupported');
+	}
+	if (typeof input.engineRequired !== 'boolean') {
+		return policyFailure('INVALID_INPUT', 'engine', 'Projection engine requirement must be explicit');
+	}
+	if (!lexicallyCanonicalAbsolutePath(input.canonicalRepositoryPath)
+		|| !lexicallyCanonicalAbsolutePath(input.canonicalRunDirectoryPath)) {
+		return policyFailure('INVALID_INPUT', 'mounts', 'Repository and per-run paths must be canonical absolute paths');
+	}
+	if (hostPathsOverlap(input.canonicalRepositoryPath, input.canonicalRunDirectoryPath)) {
+		return policyFailure('INVALID_INPUT', 'scratch', 'Projection run directory must be outside the repository');
+	}
+	if (!Array.isArray(input.paths)) return policyFailure('INVALID_INPUT', 'mounts', 'Projection mount paths are required');
+	const paths: readonly ProjectionResolvedPath[] = input.paths;
+	const roles = new Set<ProjectionMountRole>();
+	const mounts: ProjectionMountDescriptor[] = [];
+	for (const path of paths) {
+		if (!path || !Object.prototype.hasOwnProperty.call(PROJECTION_MOUNT_POLICY, path.role)) {
+			return policyFailure('INVALID_INPUT', 'mounts', 'Projection mount role is unknown');
+		}
+		const role = path.role;
+		if (roles.has(role)) return policyFailure('INVALID_INPUT', 'mounts', `Projection mount role is duplicated: ${role}`);
+		roles.add(role);
+		const policy = PROJECTION_MOUNT_POLICY[role];
+		if (role === 'engine' && !input.engineRequired) {
+			if (path.availability !== 'not-required' || path.canonicalHostPath !== undefined) {
+				return policyFailure('INVALID_INPUT', 'engine', 'Unneeded projection engine must have explicit not-required state');
+			}
+			continue;
+		}
+		if (path.availability !== 'available') {
+			const label = path.availability === 'not-required' ? 'required' : 'unavailable';
+			return policyFailure('RUNTIME_UNAVAILABLE', role, `Projection ${label} path is unavailable: ${role}`);
+		}
+		if (typeof path.canonicalHostPath !== 'string' || !lexicallyCanonicalAbsolutePath(path.canonicalHostPath)) {
+			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a canonical absolute path`);
+		}
+		if (path.kind !== policy.kind) {
+			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a ${policy.kind}`);
+		}
+		if ((role === 'source' || role === 'data' || role === 'scratch')
+			&& !path.canonicalHostPath.startsWith(`${input.canonicalRunDirectoryPath}/`)) {
+			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be inside its owned run directory`);
+		}
+		if (role === 'scratch' && hostPathsOverlap(path.canonicalHostPath, input.canonicalRepositoryPath)) {
+			return policyFailure('INVALID_INPUT', role, 'Projection writable scratch must be outside the repository');
+		}
+		mounts.push(Object.freeze({
+			role,
+			hostPath: path.canonicalHostPath,
+			containerPath: policy.containerPath,
+			access: policy.access,
+			kind: policy.kind,
+		}));
+	}
+	for (const role of Object.keys(PROJECTION_MOUNT_POLICY) as ProjectionMountRole[]) {
+		if (!roles.has(role)) return policyFailure('INVALID_INPUT', 'mounts', `Projection mount role is missing: ${role}`);
+	}
+	for (let index = 0; index < mounts.length; index++) {
+		for (let other = index + 1; other < mounts.length; other++) {
+			if (hostPathsOverlap(mounts[index]!.hostPath, mounts[other]!.hostPath)) {
+				return policyFailure('INVALID_INPUT', 'mounts', `Projection host mounts overlap: ${mounts[index]!.role} and ${mounts[other]!.role}`);
+			}
+		}
+	}
+	return {
+		ok: true,
+		plan: Object.freeze({
+			runtime: Object.freeze({ selection: input.runtime, origin: 'toolbox-image', hostMount: false }),
+			mounts: Object.freeze(mounts),
+		}),
+	};
+}
 
 const UTF8_ENCODER = new TextEncoder();
 
