@@ -36,7 +36,7 @@ The integrated editor now derives each syntax overlay ID from its editor compone
 - acceptance:
   - "`bun test apps/preview/tests/repeat.spec.ts --bail` verifies repeat form wiring and its real three-page render."
   - "`bun run validate` passes."
-- criterion-evidence: 1 fail apps/preview/tests/repeat.spec.ts @1dcd762
+- criterion-evidence: 1 fail apps/preview/tests/repeat.spec.ts @1c9a4de
 
 ## acceptance
 
