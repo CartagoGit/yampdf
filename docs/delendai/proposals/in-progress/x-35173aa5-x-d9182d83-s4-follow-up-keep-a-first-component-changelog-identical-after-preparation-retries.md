@@ -2,7 +2,7 @@
 id: x-35173aa5
 title: "x-d9182d83 S4 follow-up: Keep a first component changelog identical after preparation retries"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-11
