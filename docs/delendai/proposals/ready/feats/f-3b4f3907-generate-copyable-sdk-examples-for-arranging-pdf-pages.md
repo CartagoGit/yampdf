@@ -30,17 +30,17 @@ The native operation is available to TypeScript, JavaScript, Python and PHP. The
 
 ### S1 — Reuse the existing SDK example generator and copy control
 - **Status**: pending
-- **Files**: `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `libs/capabilities/sdk-source.registry.ts`, `apps/preview/tests/capabilities.spec.ts`
+- **Files**: `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use one sample selection plan with two local PDF inputs and an explicit page rotation. Generate TypeScript, JavaScript, Python and PHP from the existing typed example sources and expose them only for the compiled server capabilities. Preserve the native refusal for tagged inputs by default. Write a usable output file through each SDK example and reuse the existing one-click copy panel and status feedback.
 - acceptance:
-  - "`bun test libs/capabilities/sdk-operation-examples.service.spec.ts` verifies the generated source and real ordered output for supported SDK entry points, plus truthful omission of browser local-HTTP and unimplemented language modes."
+  - "`bun test libs/capabilities/sdk-operation-examples.service.spec.ts` verifies generated source and selections for the supported SDKs and omission of browser local-HTTP and unimplemented language modes. `bun run test:worker` separately verifies ordered native output."
   - "`bun test apps/preview/tests/capabilities.spec.ts --bail` verifies that page arrangement examples are visible in Preview and copy the exact source to the clipboard."
   - "`bun run typecheck` and `bun run validate` pass."
 
 ## acceptance
 
-- `bun test libs/capabilities/sdk-operation-examples.service.spec.ts` verifies the generated source and real ordered output for supported SDK entry points, plus truthful omission of browser local-HTTP and unimplemented language modes.
+- `bun test libs/capabilities/sdk-operation-examples.service.spec.ts` verifies generated source and selections for the supported SDKs and omission of browser local-HTTP and unimplemented language modes. `bun run test:worker` separately verifies ordered native output.
 - `bun test apps/preview/tests/capabilities.spec.ts --bail` verifies that page arrangement examples are visible in Preview and copy the exact source to the clipboard.
 - `bun run typecheck` and `bun run validate` pass.
 
