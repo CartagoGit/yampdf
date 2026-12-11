@@ -18,8 +18,8 @@ const DOCKER = '/usr/bin/docker';
 function run(command: string, args: string[], cwd: string): string {
 	const result = spawnSync(command, args, { cwd, encoding: 'utf8', timeout: 120_000 });
 	if (result.status !== 0) {
-		const diagnostics = [result.stderr, result.stdout].filter(Boolean).join('\n').trim();
-		throw new Error(`${command} failed: ${result.error ?? diagnostics}`);
+		const diagnostics = [result.error?.message, result.stderr, result.stdout].filter(Boolean).join('\n').trim();
+		throw new Error(`${command} failed (${result.signal ?? result.status ?? 'unavailable'}): ${diagnostics}`);
 	}
 	return result.stdout.trim();
 }
@@ -35,7 +35,7 @@ const temp = mkdtempSync(join(tmpdir(), 'yampdf-mcp-install-'));
 const packageRoot = join(temp, NAME);
 const worker = join(packageRoot, 'yampdf-worker');
 try {
-	const runtime = run(process.env.YAMPDF_MCP_NODE_RUNTIME ?? 'node', ['-p', 'process.execPath'], temp);
+	const runtime = run(process.env.YAMPDF_MCP_NODE_RUNTIME ?? process.env.YAMPDF_NODE_RUNTIME ?? 'node', ['-p', 'process.execPath'], temp);
 	const engine = join(temp, 'engine', 'chrome-headless-shell');
 	run('tar', ['-xzf', ARCHIVE, '-C', temp], temp);
 	run('sha256sum', ['--check', 'SHA256SUMS'], packageRoot);
