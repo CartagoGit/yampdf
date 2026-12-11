@@ -1719,6 +1719,7 @@ for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 					byId('sdkLang').dispatchEvent(new Event('change', { bubbles: true }));
 					byId('repeatTemplate').value = source;
 					byId('repeatTemplate').dispatchEvent(new Event('input', { bubbles: true }));
+					if (runtime !== 'web-ts') byId('projectionConsent').click();
 					await wait(() => byId('repeatTemplate').getAttribute('aria-invalid') === 'true' && !byId('repeatTemplateErrorMarker').hidden, 20000);
 					runtimeErrors.push(runtime);
 				}
@@ -1773,7 +1774,8 @@ test('format feedback stays separate from generation status and clears when sour
 					status: byId('status')?.textContent,
 				}));
 			};
-			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState'));
+			await wait(() => document.readyState === 'complete' && byId('formatHtml') && byId('formatState')
+				&& /Empty document loaded|Documento vacío cargado/.test(byId('status')?.textContent ?? ''));
 			byId('livePreview').checked = false;
 			byId('livePreview').dispatchEvent(new Event('change', { bubbles: true }));
 			const defaultEmpty = byId('examples').value === ''

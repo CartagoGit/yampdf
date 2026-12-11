@@ -1100,9 +1100,8 @@ syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!hotReloadRestored && !html.value.trim() && !css.value.trim()) {
-	await dataFeature.restoreStoredMedia();
-	await templateFeature.loadEmptyTemplate(false, { preserveMedia: true });
+if (!hotReloadRestored) {
+	await templateFeature.initializeEmptyTemplateIfIdle();
 }
 await previewCommand.bootstrapFinalSession();
 void health();

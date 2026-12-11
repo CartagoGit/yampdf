@@ -1323,7 +1323,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(htmlText).toContain('data-i18n="manageTemplates"');
 		expect(htmlText).toContain('className="field data-runtime-field data-workspace__runtime"');
 		expect(htmlText).toContain('id="sdkLang"');
-		expect(htmlText).toMatch(/<label class(?:Name)?="file-button"><span data-i18n="importImages">[\s\S]*id="mediaFile"/);
+		expect(htmlText).toMatch(/<label class(?:Name)?="file-button">\s*<span data-i18n="importImages">[\s\S]*?<\/span>\s*<input[^>]*id="mediaFile"[^>]*\s*\/?\s*>/);
 		expect(htmlText).not.toMatch(/label class(?:Name)?="file-button" data-i18n=/);
 		expect(htmlText).toMatch(/class(?:Name)?="[^"]*result-body[^"]*"/);
 		expect(htmlText).toMatch(/class(?:Name)?="[^"]*measure-rail[^"]*"/);
