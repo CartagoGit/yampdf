@@ -12,7 +12,7 @@ use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{inline_pdf_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split};
+use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split, InspectResult};
 use crate::render::planner_service::{execute, PlannerOptions};
 
 fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
@@ -77,6 +77,11 @@ fn kind_of(value: &Value) -> &'static str {
 }
 
 fn err_of(e: &YamPdfError) -> Vec<u8> { err_frame(e.code, &e.operation, &e.message) }
+
+fn inspection_frame(info: InspectResult) -> Vec<u8> {
+    let boxes: Vec<Value> = info.boxes_mm.into_iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
+    ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted}))
+}
 
 fn inline_pdf_size(encoded: &str, field: &str, op: &str) -> Result<usize, YamPdfError> {
     let padding = if encoded.ends_with("==") { 2 } else { usize::from(encoded.ends_with('=')) };
@@ -170,6 +175,9 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         if op != "merge" && job.get("inputsBase64").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "inputsBase64 is only valid for merge"));
         }
+        if op != "merge" && job.get("includeInspection").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
+        }
         if op != "inspect" && op != "save" && job.get("bytesBase64").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect and save"));
         }
@@ -204,15 +212,27 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
             if inline.is_some() && info.encrypted {
                 return Err(YamPdfError::new("PDF_INVALID", &op, "bytesBase64 PDF is encrypted"));
             }
-            let boxes: Vec<Value> = info.boxes_mm.iter().map(|(w, h)| json!({"w":w,"h":h})).collect();
-            return Ok(ok_json(&json!({"pages":info.pages,"boxesMm":boxes,"encrypted":info.encrypted})));
+            return Ok(inspection_frame(info));
         }
         if op == "merge" {
             if let Some(value) = job.get("inputsBase64") {
                 if job.get("inputs").is_some() {
                     return Err(YamPdfError::new("INVALID_INPUT", &op, "merge accepts either inputs or inputsBase64"));
                 }
-                return Ok(ok_pdf(&merge_inline_bytes(&merge_inline_pdfs(value, &op)?, &op)?));
+                let include_inspection = match job.get("includeInspection") {
+                    Some(Value::Bool(value)) => *value,
+                    None => false,
+                    _ => return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection must be a boolean")),
+                };
+                let (pdf, info) = merge_inline_bytes(&merge_inline_pdfs(value, &op)?, include_inspection, &op)?;
+                let mut frames = ok_pdf(&pdf);
+                if let Some(info) = info {
+                    frames.extend_from_slice(&inspection_frame(info));
+                }
+                return Ok(frames);
+            }
+            if job.get("includeInspection").is_some() {
+                return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection requires inputsBase64"));
             }
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "merge requires inputs"))?;

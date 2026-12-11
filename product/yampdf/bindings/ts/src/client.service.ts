@@ -91,7 +91,7 @@ function spawnFailure(error: unknown, operation: string): YamPdfBindingError {
 
 /** Send jobs, receive one result per job (Buffer for pdf, parsed JSON for json).
  * split returns multiple pdf frames for one job — use callSplit. */
-export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer | unknown)[] {
+export function callWorker(jobs: unknown[], opts: ClientOptions = {}, results = jobs.length): (Buffer | unknown)[] {
         const w = workerCmd();
         const r = spawnSync(w.cmd, w.args, {
                 input: jobs.map((j) => JSON.stringify(j)).join('\n'),
@@ -101,7 +101,30 @@ export function callWorker(jobs: unknown[], opts: ClientOptions = {}): (Buffer |
         });
         if (r.error) throw spawnFailure(r.error, 'worker');
         if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
-        return parseFrames(r.stdout, jobs.length);
+        return parseFrames(r.stdout, results);
+}
+
+export interface InspectResult { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean }
+
+function isInspection(value: unknown): value is InspectResult {
+	if (!value || typeof value !== 'object') return false;
+	const { pages, boxesMm, encrypted } = value as Partial<InspectResult>;
+	return Number.isSafeInteger(pages) && Array.isArray(boxesMm) && pages === boxesMm.length
+		&& typeof encrypted === 'boolean'
+		&& boxesMm.every((size) => size && Number.isFinite(size.w) && Number.isFinite(size.h));
+}
+
+/** Transport for a local caller that already holds base64 and needs final geometry. */
+export function mergeEncodedWithInspection(inputsBase64: readonly string[], opts?: ClientOptions): { pdf: Buffer; info: InspectResult } {
+	const [pdf, info] = callWorker(
+		[{ contractVersion: 0, operation: 'merge', inputsBase64, includeInspection: true }],
+		opts,
+		2,
+	);
+	if (!Buffer.isBuffer(pdf) || !isInspection(info)) {
+		throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'merge', message: 'invalid PDF or inspection frame' });
+	}
+	return { pdf, info };
 }
 
 /** split emits one pdf frame per range; collect them all. */
