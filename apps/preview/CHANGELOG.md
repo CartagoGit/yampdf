@@ -1,0 +1,19 @@
+# YamPdf Preview — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan;
+nothing here is typed by hand.
+
+## 0.1.0 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.6.0.
+
+### Fixed
+
+- Keep HTTP responsive during native draft rendering
+- Define exact projection mounts and a monotonic deadline
+- Bound JSON intake and release stale PDF buffers
+- Preserve local images and shorten draft wait
+- Preserve local media across concurrent tabs
+- Isolate projection mounts and share the container deadline

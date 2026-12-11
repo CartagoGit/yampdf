@@ -6,6 +6,28 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.12.0] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.6.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.7.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.7.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.6.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.0. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.0. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Preview 0.1.0. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Fixed
+
+- Keep HTTP responsive during native draft rendering
+- Define exact projection mounts and a monotonic deadline
+- Align C ABI docs and enforce typed save requests
+- Bound JSON intake and release stale PDF buffers
+- Preserve local images and shorten draft wait
+- Preserve local media across concurrent tabs
+- Isolate projection mounts and share the container deadline
+
 ## [0.11.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
