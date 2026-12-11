@@ -2,7 +2,7 @@
 id: r-28ea5d22
 title: "r-29021364 S6 follow-up: Correlate Preview test reloads with the owned CDP navigation"
 kind: refactor
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -46,6 +46,8 @@ A proposal in review never returns to work: r-29021364 S6 is delegated here (fol
 - criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @1c82797
 - criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @1c82797
 - criterion-evidence: 4 fail apps/preview/tests/devtools-browser.helper.spec.ts @1c82797
+- ledger: {"activeMs":51985,"agent":"gpt-6.2-sol","at":"2026-12-11T19:00:00.985Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/r-28ea5d22-S1/bound-owned-preview-navigation","wallMs":51985}
+- shipped-in: `0ce459efb65c`
 
 ## acceptance
 
