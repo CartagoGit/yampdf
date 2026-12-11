@@ -96,6 +96,9 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
   - "`bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a compiler error, malformed PDF, stale token and failed commit leave the previous PDF bytes, exact duration, evidence and final Summary snapshot unchanged."
   - "`bun test apps/preview/tests/image-evidence.spec.ts --bail` exits 0 and proves a source with two identical images records each placement separately but deduplicates the repeated checksum/provenance descriptor."
   - "`bunx tsc --noEmit` exits 0."
+- criterion-evidence: 1 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 2 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
+- criterion-evidence: 3 fail apps/preview/tests/image-evidence.spec.ts @e52dd18
 
 ### S4 — Expose the exact safe stylesheet failure reason and retain the selected source
 - **Status**: pending
