@@ -2,7 +2,7 @@
 id: x-12e2974a
 title: "Use portable process fixtures in the worker ownership proof"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: quality
 date: 2026-12-11
@@ -37,6 +37,8 @@ In GitHub run 48836535098, the worker and all three binding contract suites pass
   - "`bun test tools/scripts/rust/engine-process.helper.test.ts --bail` verifies the live owned and unrelated fixtures, exact executable identity and marker filtering."
   - "`bun run test:worker` passes the Tier 1 SDK contract tests, zero suite-owned leak check and non-vacuous live ownership proof locally. The next exact hosted Ubuntu bindings suite verifies the runner-specific failure is corrected."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- ledger: {"activeMs":42463,"agent":"gpt-6.2-sol","at":"2026-12-11T17:58:56.463Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-12e2974a-S1/prove-portable-orphan-fixtures","wallMs":42463}
+- shipped-in: `1d7af43f58a2`
 
 ## acceptance
 
