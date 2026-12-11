@@ -1,3 +1,4 @@
-# YamPdf Java SDK source snapshot
+# YamPdf Java SDK (source distribution candidate) — changelog
 
-This source distribution remains `0.1.0-SNAPSHOT`. Release Engine versioning and any external Maven publication are a separate future slice.
+Format: Keep a Changelog; versioning: SemVer.
+Every released entry is written by the YamPdf Release Engine; nothing here is typed by hand.
