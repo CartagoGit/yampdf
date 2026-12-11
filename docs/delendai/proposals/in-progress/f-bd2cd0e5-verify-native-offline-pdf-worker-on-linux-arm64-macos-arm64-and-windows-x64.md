@@ -2,7 +2,7 @@
 id: f-bd2cd0e5
 title: "Verify native offline PDF worker on Linux ARM64, macOS ARM64, and Windows x64"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
