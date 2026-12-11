@@ -86,7 +86,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 ### S3 — Make image evidence part of the immutable final session publication
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/client/document-metrics.ui.ts`, `apps/preview/src/client/document-state.model.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `new:apps/preview/tests/image-evidence.spec.ts`
 - **Gate**: e2e
 - **Decisions**: The server stages PDF bytes, inspect geometry, generation duration, selected style source metadata and image evidence under one token, then atomically commits all of them as one immutable final publication. GET /api/session and its staged counterpart expose the same exact values. A draft, failed compiler, failed render, stale staged token or failed viewer preparation cannot mutate the previous PDF, generation record, evidence, neutral job or Summary source snapshot. Evidence rows are indexed by source id and publication id; checksums identify bytes without exposing source contents.
 - acceptance:
