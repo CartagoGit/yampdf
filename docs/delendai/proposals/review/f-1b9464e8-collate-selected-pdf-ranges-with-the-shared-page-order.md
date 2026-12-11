@@ -44,7 +44,7 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
 - review-implementer: gpt-6.2-sol
 
 ### S2 — Expose collation in the supported SDKs and copyable Preview examples
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `libs/capabilities/sdk-operation-examples.service.ts`, `libs/capabilities/sdk-operation-examples.service.spec.ts`, `apps/preview/tests/capabilities.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Reuse idiomatic existing arrangePages wrappers and the one Preview SDK example plan. Keep current positional and keyword callers compatible. Exercise the same package and shared worker contract across old and recent compiler versions. Keep this as an example surface until the Preview upload flow is scoped.
@@ -55,6 +55,9 @@ The owner's PDFtk reference names shuffle as a separate scan collation workflow 
 - criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
 - ledger: {"activeMs":621388,"agent":"gpt-6.2-sol","at":"2026-12-11T23:40:33.388Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-1b9464e8-S2/expose-pdf-collation-in-sdks-and-preview","wallMs":621388}
 - shipped-in: `9858408c2eba`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 2 fail libs/capabilities/sdk-operation-examples.service.spec.ts @33f3bfd
 
 ## acceptance
 
