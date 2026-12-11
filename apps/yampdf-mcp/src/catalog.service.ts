@@ -6,7 +6,7 @@ import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabi
 import type { CompiledCapabilityCatalog, CompiledLanguageCapability } from '../../../libs/capabilities/capability.model.ts';
 import { buildSdkSourceSet, SDK_LANGUAGES, type NeutralJob } from '../../../libs/capabilities/sdk-source.registry.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { parseFrames } from '../../../product/yampdf/bindings/ts/src/client.service.ts';
+import { parseFrames } from '../../../product/yampdf/bindings/ts/src/worker-frame.service.ts';
 import { CONTRACT_VERSION } from '../../../product/yampdf/bindings/ts/src/version.constant.ts';
 
 const CAPABILITY_OUTPUT_BYTES = 256 * 1024;

@@ -105,12 +105,13 @@ function webSource(job: NeutralJob, files: boolean): string {
 }
 
 function phpSource(job: NeutralJob, files: boolean): string {
+	const bootstrap = `<?php\nrequire (getenv('YAMPDF_PHP_AUTOLOAD') ?: __DIR__ . '/vendor/autoload.php');\n\n`;
 	const load = files
 		? "$job = json_decode(file_get_contents(__DIR__ . '/job.json'), true, 512, JSON_THROW_ON_ERROR);"
 		: `$job = ${phpValue(job)};`;
-	if (job.operation === 'renderBatch') return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\renderBatch;\nuse function YamPdf\\save;\n\n${load}\n$pdf = renderBatch($job['documents']);\nsave($pdf, __DIR__ . '/output.pdf');`;
-	if (job.operation === 'repeat') return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n${load}\n$repeat = $job['repeat'];\nunset($job['contractVersion'], $job['operation'], $job['repeat']);\n$pdf = repeat(['count' => $repeat['count'], 'source' => $job]);\nsave($pdf, __DIR__ . '/output.pdf');`;
-	return `<?php\nrequire __DIR__ . '/vendor/autoload.php';\n\nuse function YamPdf\\render;\nuse function YamPdf\\save;\n\n${load}\n$pdf = render($job);\nsave($pdf, __DIR__ . '/output.pdf');`;
+	if (job.operation === 'renderBatch') return `${bootstrap}use function YamPdf\\renderBatch;\nuse function YamPdf\\save;\n\n${load}\n$pdf = renderBatch($job['documents']);\nsave($pdf, __DIR__ . '/output.pdf');`;
+	if (job.operation === 'repeat') return `${bootstrap}use function YamPdf\\repeat;\nuse function YamPdf\\save;\n\n${load}\n$repeat = $job['repeat'];\nunset($job['contractVersion'], $job['operation'], $job['repeat']);\n$pdf = repeat(['count' => $repeat['count'], 'source' => $job]);\nsave($pdf, __DIR__ . '/output.pdf');`;
+	return `${bootstrap}use function YamPdf\\render;\nuse function YamPdf\\save;\n\n${load}\n$pdf = render($job);\nsave($pdf, __DIR__ . '/output.pdf');`;
 }
 
 function pythonSource(job: NeutralJob, files: boolean): string {

@@ -162,7 +162,7 @@ for (const notice of ['LICENSE-MIT', 'LICENSE-APACHE', 'LICENSE-IJG']) {
 
 const THIRD_PARTY = `# Third-party components (slim package)
 
-This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. It also declares:
+This slim distribution contains the pinned Dart Sass compiler runtime and optional MCP guide. See \`licenses/mcp/\` for the notices of dependencies bundled into the guide. The table lists additional runtime and build dependencies.
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
