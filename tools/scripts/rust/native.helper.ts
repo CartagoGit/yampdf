@@ -798,6 +798,15 @@ export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectio
 	if (stdout.byteLength > NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence output exceeded its limit');
 	const metadataLimit = nativeImageEvidenceMetadataLimit();
 	const frames = workerFrames(stdout, 'worker.renderEvidence');
+	if (frames.length === 1 && frames[0]?.header.ok === false) {
+		const { code, operation, message } = frames[0].header;
+		throw new NativeError({
+			ok: false,
+			code: code ?? 'IO_ERROR',
+			operation: operation ?? 'render',
+			message: message ?? '',
+		});
+	}
 	if (frames.length !== 2) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid frame count');
 	const pdfFrame = frames.at(0);
 	const metadataFrame = frames.at(1);

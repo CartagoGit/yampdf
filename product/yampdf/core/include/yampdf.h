@@ -23,7 +23,7 @@ extern "C" {
  * For merge, split, inspect, and save, use the framed worker API.
  * chrome_override: NULL to resolve the pinned provisioned engine, or an
  *                  explicit approved binary path (never a PATH search).
- * On YAMPDF_OK:  *out_pdf/*out_len = PDF bytes (free: yampdf_free(p, len)),
+ * On YAMPDF_OK:  *out_pdf and *out_len describe PDF bytes (free: yampdf_free(p, len)),
  *                *out_json = NULL.
  * On YAMPDF_ERR: *out_json = diagnostic JSON {"ok":false,"code","operation",
  *                "message"} (free: yampdf_free(p, 0)), *out_pdf = NULL.

@@ -277,6 +277,11 @@ def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120
     return _run([{**job, "contractVersion": 0, "operation": "render"}], engine_path, timeout)[0]
 
 
+def render_job(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
+    """Send an already-formed neutral render job without normalizing its fields."""
+    return _run([job], engine_path, timeout)[0]
+
+
 def render_batch(documents: Iterable[dict], *, engine_path: Optional[str] = None,
                  timeout: float = 120.0) -> bytes:
     docs = [{**d, "contractVersion": 0, "operation": "render"} for d in documents]

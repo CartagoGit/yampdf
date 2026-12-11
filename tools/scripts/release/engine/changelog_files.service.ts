@@ -11,7 +11,7 @@ import { join } from 'node:path';
 import type { Registry } from './registry.helper.ts';
 import { projectChangeNotes } from './project-changelog.service.ts';
 import { tagRevision } from './git.helper.ts';
-import { replaceReleaseSection } from './changelog-section.service.ts';
+import { formatReleaseSection, replaceReleaseSection } from './changelog-section.service.ts';
 
 /** The changelog of a component lives next to it. */
 export function changelogPath(componentPath: string): string {
@@ -29,11 +29,9 @@ nothing here is typed by hand.
 `;
 }
 
-/** One entry for one component release. */
-export function changelogEntry(plan: ChangelogFacts, adoptedCore: string | null): string {
+/** Consumer-facing body for one component release. */
+function changelogBody(plan: ChangelogFacts, adoptedCore: string | null): string {
 	const lines: string[] = [];
-	lines.push(`## ${plan.nextVersion} - ${new Date().toISOString().slice(0, 10)}`);
-	lines.push('');
 	const changed: string[] = [];
 	if (adoptedCore) changed.push(`Updated YamPdf Core to ${adoptedCore}.`);
 	if (plan.apiChange.added.length) changed.push(`Added: ${plan.apiChange.added.join(', ')}.`);
@@ -76,7 +74,8 @@ export function renderChangelog(
 	const previous = existing ?? '';
 	const firstVersion = previous.indexOf('\n## ');
 	const body = firstVersion >= 0 ? previous.slice(firstVersion + 1) : '';
-	return `${head}\n${changelogEntry(plan, adoptedCore)}${body ? `\n${body}` : ''}`;
+	const heading = `## ${plan.nextVersion} - ${new Date().toISOString().slice(0, 10)}`;
+	return `${head}\n${formatReleaseSection(heading, changelogBody(plan, adoptedCore))}${body ? `\n${body}` : ''}`;
 }
 
 /**
@@ -114,10 +113,9 @@ export function writeComponentChangelogs(
 		// that depends on it mentions the core version.
 		const adopts = def.dependsOn.includes('core') ? coreVersion : null;
 		if (existing) {
-			const generated = changelogEntry(facts, adopts);
-			const firstBreak = generated.indexOf('\n');
-			const body = firstBreak < 0 ? '' : generated.slice(firstBreak + 1);
-			const refreshed = replaceReleaseSection(existing, (heading) => heading.startsWith(`## ${version} - `), body);
+			const refreshed = replaceReleaseSection(
+				existing, (heading) => heading.startsWith(`## ${version} - `), changelogBody(facts, adopts),
+			);
 			if (refreshed !== null) {
 				if (refreshed !== existing) {
 					writeFileSync(abs, refreshed);

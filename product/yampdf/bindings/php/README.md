@@ -5,11 +5,23 @@ any processes or download a rendering engine.
 
 ```php
 use function YamPdf\mergeBytes;
+use function YamPdf\renderJob;
 use function YamPdf\save;
 
 $combined = mergeBytes([$firstPdf, $secondPdf]);
 save($combined, 'combined.pdf');
+
+$pdf = renderJob([
+    'contractVersion' => 0,
+    'operation' => 'renderBatch',
+    'repeatOrder' => 'interleaved',
+    'documents' => [['contractVersion' => 0, 'operation' => 'render', 'html' => '<p>One</p>']],
+]);
 ```
+
+`renderJob` sends an already-formed neutral render job through the same worker
+transport and keeps its contract fields unchanged. Use it when top-level batch
+options such as `repeatOrder` must reach the worker exactly as supplied.
 
 `mergeBytes` accepts an ordered array of non-empty PDF strings. Strings can
 contain arbitrary bytes, including NUL. The result is a PDF string, and the

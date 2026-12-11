@@ -1,5 +1,6 @@
 import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
+import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 
 export type { GenerationMetadata } from './document-metrics.ui.ts';
 
@@ -38,6 +39,7 @@ export interface DocumentStateToken {
 export interface FinalDocumentPublication {
 	readonly neutralJob: unknown;
 	readonly selectedStyleSource: { readonly language: DocumentStyleType; readonly content: string } | null;
+	readonly imageEvidence?: PublishedImageEvidence | null;
 	readonly generation: GenerationMetadata;
 }
 
@@ -52,6 +54,9 @@ function copyFinalSnapshot(snapshot: FinalDocumentSnapshot): FinalDocumentSnapsh
 		fingerprint: snapshot.fingerprint,
 		neutralJob: structuredClone(snapshot.neutralJob),
 		selectedStyleSource: snapshot.selectedStyleSource === null ? null : Object.freeze({ ...snapshot.selectedStyleSource }),
+		...(snapshot.imageEvidence === undefined ? {} : {
+			imageEvidence: imageEvidenceForPublication(snapshot.imageEvidence, snapshot.generation.publicationId),
+		}),
 		generation: Object.freeze({ ...snapshot.generation }),
 	});
 }
@@ -165,7 +170,11 @@ export class DocumentStateStore {
 	publishFinal(token: DocumentStateToken, publication: FinalDocumentPublication): Readonly<FinalDocumentSnapshot> | null {
 		if (!this.isCurrent(token) || publication.generation.revision !== token.revision) return null;
 		if (this.hasFinalFor(token)) {
-			return this.readFinal();
+			const nextSessionRevision = publication.generation.sessionRevision;
+			const currentSessionRevision = this.finalSnapshot?.generation.sessionRevision ?? 0;
+			if (nextSessionRevision === undefined || !Number.isSafeInteger(nextSessionRevision) || nextSessionRevision <= currentSessionRevision) {
+				return this.readFinal();
+			}
 		}
 		this.finalSnapshot = copyFinalSnapshot({
 			...publication,
