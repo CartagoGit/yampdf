@@ -180,7 +180,9 @@ describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	});
 	test('workbench rows align while empty chrome collapses and loading stays calm', () => {
 		expect(css).toMatch(/\.editor-panel-head\s*\{[^}]*min-height:\s*108px/s);
-		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*46px[^}]*height:\s*46px/s);
+		expect(css).toMatch(/\.result-panel\s*>\s*\.panel-head\s*\{[^}]*min-height:\s*108px[^}]*height:\s*108px/s);
+		expect(css).toContain('--workbench-heading-row-height: 32px');
+		expect(css).toContain('--workbench-controls-row-height: 48px');
 		expect(viewer).toContain('data-measurement-rail="collapsed"');
 		expect(viewer).toContain('aria-controls="measurementRail"');
 		expect(viewer).toContain('aria-expanded="false"');
@@ -1159,10 +1161,37 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		let measurementRailWidthRestored = true;
 		let measurementRailRepeatedStable = true;
 		const measurementRailGeometry = [];
+		const waitForRailGeometry = async (expectedState) => {
+			const deadline = performance.now() + 2000;
+			let previous = null;
+			let stableFrames = 0;
+			while (performance.now() < deadline) {
+				const stateMatches = measurementResultBody.dataset.measurementRail === expectedState;
+				const railBounds = documentRect(measurementRail);
+				const rowLayout = innerWidth <= 640;
+				const targetRailSize = Number.parseFloat(getComputedStyle(measurementResultBody)
+					.getPropertyValue(rowLayout ? '--measurement-rail-row' : '--measurement-rail-width')) || 0;
+				const railSize = rowLayout ? railBounds.height : railBounds.width;
+				const targetGeometry = expectedState === 'expanded'
+					? Math.abs(railSize - targetRailSize) <= 0.5
+					: railSize <= 0.5;
+				const geometry = [measurementViewer, measurementRail, byId('viewer'), ...document.querySelectorAll('#pages canvas')]
+					.flatMap((element) => {
+						const bounds = documentRect(element);
+						return [bounds.left, bounds.top, bounds.width, bounds.height];
+					});
+				const unchanged = previous !== null && geometry.every((value, index) => Math.abs(value - previous[index]) <= 0.05);
+				stableFrames = stateMatches && targetGeometry && unchanged ? stableFrames + 1 : 0;
+				if (stableFrames >= 2) return;
+				previous = geometry;
+				await new Promise((resolve) => requestAnimationFrame(resolve));
+			}
+			throw new Error('Measurement rail did not reach stable ' + expectedState + ' geometry');
+		};
 		for (let cycle = 0; cycle < 3; cycle++) {
 			measurementRailToggle.focus({ preventScroll: true });
 			measurementRailToggle.click();
-			await wait(340);
+			await waitForRailGeometry('expanded');
 			measurementRail.scrollIntoView({ block: 'center' });
 			const railRect = measurementRail.getBoundingClientRect();
 			const viewerRect = measurementViewer.getBoundingClientRect();
@@ -1201,7 +1230,7 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& measurementRail.getAttribute('aria-hidden') === 'false'
 				&& measurementRail.tabIndex === 0;
 			measurementRailToggle.click();
-			await wait(340);
+			await waitForRailGeometry('collapsed');
 			const restoredViewerRect = documentRect(measurementViewer);
 			const restoredPageRects = [...document.querySelectorAll('#pages canvas')].map(documentRect);
 			const viewerRestored = Math.abs(restoredViewerRect.width - baselineViewerRect.width) <= 1
