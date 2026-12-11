@@ -2,7 +2,7 @@
 id: f-3f838dc2
 title: "f-4f76e795 S9 follow-up: Verify the published measurements and PHP example in the complete Preview suite"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-4f76e795 S9 is delegated here (fol
 - global_gate: none
 
 ### S1 — Verify the published measurements and PHP example in the complete Preview suite
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/tests/preview.spec.ts`
 - **Gate**: e2e
 - **Decisions**: none
