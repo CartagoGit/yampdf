@@ -949,8 +949,10 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		templateTransfer.items.add(new File([JSON.stringify(templateArchive)], 'template.json', { type: 'application/json' }));
 		Object.defineProperty(byId('importTemplatesFile'), 'files', { value: templateTransfer.files, configurable: true });
 		byId('importTemplatesFile').dispatchEvent(new Event('change', { bubbles: true }));
-		await wait(80);
-		const templateImportApplied = !byId('exampleDialog').open && byId('html').value.includes('Imported viewport');
+		const templateImportApplied = await waitFor(
+			() => !byId('exampleDialog').open && byId('html').value.includes('Imported viewport'),
+			10000, 'legacy-v1-template-import',
+		);
 		click('saveExample');
 		const importedTemplate = [...byId('templateList').querySelectorAll('button')].find((button) => button.textContent.includes('Imported viewport'));
 		importedTemplate.click();
