@@ -41,6 +41,28 @@ function projectionRunDirectories(): Set<string> {
 		.map((entry) => entry.name));
 }
 
+function projectionContainerStarting(): boolean {
+	return [...projectionRunDirectories()].some((directory) => existsSync(join(tmpdir(), directory, 'container.id')));
+}
+
+async function waitForProjectionContainer(timeoutMs: number): Promise<void> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		if (projectionContainerStarting()) return;
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+	throw new Error('Projection container did not start before its test deadline');
+}
+
+async function waitForProjectionCleanup(beforeRuns: Set<string>, timeoutMs: number): Promise<void> {
+	const expiresAt = performance.now() + timeoutMs;
+	while (performance.now() < expiresAt) {
+		if ([...projectionRunDirectories()].every((directory) => beforeRuns.has(directory))) return;
+		await new Promise((resolve) => setTimeout(resolve, 10));
+	}
+	throw new Error('Projection run directory cleanup did not finish before its test deadline');
+}
+
 async function projectionContainers(): Promise<Set<string>> {
 	const child = Bun.spawn(['/usr/bin/docker', 'ps', '-a', '--filter', 'name=yampdf-projection-', '--format', '{{.Names}}'], {
 		stdin: 'ignore',
@@ -538,6 +560,63 @@ describe('projection adapter', () => {
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	});
+
+	test('projection HTTP body intake consumes the deadline before any work can commit', async () => {
+		const server = await createPreviewServer({ port: 0, projectionTimeoutMs: 200 });
+		const encoder = new TextEncoder();
+		try {
+			for (const endpoint of ['/api/projection', '/api/projection/validate']) {
+				const body = new ReadableStream<Uint8Array>({
+					start(controller) {
+						controller.enqueue(encoder.encode('{"runtime":"server-ts","code":"return {}"'));
+					},
+				});
+				const response = await fetch(`${server.url}${endpoint}`, {
+					method: 'POST',
+					headers: { 'content-type': 'application/json', origin: server.url },
+					body,
+					duplex: 'half',
+				} as RequestInit & { duplex: 'half' });
+				expect(response.status).toBe(504);
+				expect(await response.json()).toMatchObject({ ok: false, code: 'RUNTIME_TIMEOUT', operation: 'projection' });
+			}
+			expect(await fetch(`${server.url}/api/session`).then((result) => result.json())).toMatchObject({ hasPdf: false, revision: 0 });
+		} finally {
+			server.stop();
+		}
+	}, 10_000);
+
+	test('client cancellation during projection source execution kills the owned runtime and cannot publish', async () => {
+		const beforeRuns = projectionRunDirectories();
+		const beforeContainers = await projectionContainers();
+		const controller = new AbortController();
+		const request: ServerProjectionRequest & { final: true } = {
+			runtime: 'server-ts',
+			code: "Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 5000); return { html: '<main>done</main>' };",
+			data: [{}],
+			baseDocument,
+			final: true,
+		};
+		const response = fetch(`${projectionServer.url}/api/projection`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify(request),
+			signal: controller.signal,
+		}).catch((error: unknown) => error);
+		try {
+			await waitForProjectionContainer(10_000);
+			await new Promise((resolve) => setTimeout(resolve, 200));
+			controller.abort();
+			const result = await response;
+			expect(result).toBeInstanceOf(Error);
+			await waitForProjectionCleanup(beforeRuns, 5_000);
+			expect(projectionRunDirectories()).toEqual(beforeRuns);
+			expect(await projectionContainers()).toEqual(beforeContainers);
+			expect(await fetch(`${projectionServer.url}/api/session`).then((response) => response.json())).toMatchObject({ hasPdf: false, revision: 0 });
+		} finally {
+			controller.abort();
+		}
+	}, 20_000);
 
 	test('cancellation kills container descendants that retain inherited pipes', async () => {
 		const beforeRuns = projectionRunDirectories();

@@ -6,6 +6,25 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.12.1] - 2026-12-11
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.6.1. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.7.1. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.7.1. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.6.1. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.1. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.1. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Preview 0.1.1. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Fixed
+
+- Reject image rewrites validated after the deadline
+- Carry one projection deadline from upload to publication
+- Clear delays when reduced motion is enabled
+- Keep data-driven repeat responsive during native rendering
+
 ## [0.12.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
@@ -27,6 +46,7 @@ Lifecycle stage: pre-alpha.
 - Preserve local images and shorten draft wait
 - Preserve local media across concurrent tabs
 - Isolate projection mounts and share the container deadline
+- Preserve template selection during startup
 
 ## [0.11.0] - 2026-12-11
 

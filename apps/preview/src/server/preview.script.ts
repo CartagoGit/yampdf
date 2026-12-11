@@ -11,7 +11,7 @@ import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
 import { compileAsync } from 'sass';
-import { nativeExecute, NativeError } from '../../../../tools/scripts/rust/native.helper.ts';
+import { nativeExecute, NativeError, prepareNativeWorker } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
 import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
@@ -22,10 +22,11 @@ import { nativeEngineStatus } from '../../../../tools/scripts/rust/native.helper
 import { save as coreSave } from '../../../../product/yampdf/bindings/ts/src/index.ts';
 import { mergeEncodedWithInspection, YamPdfBindingError, type MergeWork } from '../../../../product/yampdf/bindings/ts/src/client.service.ts';
 import { expectedMergeRevision, MERGE_REQUEST_LIMIT, readMergeRequest } from './pdf-merge.service.ts';
-import { PREVIEW_JSON_LIMIT, readBoundedJson } from './request-json.service.ts';
+import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } from './request-json.service.ts';
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { inspectPreviewPdf } from './preview-pdf.service.ts';
+import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import {
 	executeServerProjection,
 	ProjectionRuntimeError,
@@ -177,11 +178,14 @@ interface StagedSession {
 	readonly job: Record<string, unknown>;
 	readonly renderDurationMs: number;
 	readonly createdAt: number;
+	readonly projectionDeadline?: ReturnType<typeof startProjectionDeadline>;
+	readonly projectionSignal?: AbortSignal;
 }
 
 export async function createPreviewServer(opts: {
 	port?: number;
 	onMergeMetrics?: (metrics: MergeWork) => void;
+	projectionTimeoutMs?: number;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	const drafts = new DraftRenderService();
@@ -211,6 +215,8 @@ export async function createPreviewServer(opts: {
 	}
 
 	let clientAssets = await buildClientAssets();
+	// Prepare before serving so a projection request never builds the worker inline.
+	prepareNativeWorker();
 	const liveClients = new Set<ReadableStreamDefaultController<Uint8Array>>();
 	const liveEncoder = new TextEncoder();
 	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
@@ -253,7 +259,7 @@ export async function createPreviewServer(opts: {
 		if (e instanceof NativeError) return json({ ...e.diagnostic }, 400);
 		if (e instanceof YamPdfBindingError) {
 			const status = e.diagnostic.code === 'ENGINE_UNAVAILABLE' ? 503
-				: e.diagnostic.code === 'RENDER_TIMEOUT' ? 504 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
+				: e.diagnostic.code === 'RENDER_TIMEOUT' || e.diagnostic.code === 'RUNTIME_TIMEOUT' ? 504 : e.diagnostic.code === 'IO_ERROR' ? 500 : 400;
 			return json({ ok: false, ...e.diagnostic }, status);
 		}
 		if (e instanceof PreviewRequestError) {
@@ -420,16 +426,24 @@ export async function createPreviewServer(opts: {
 		notifyLiveClients('session-merge');
 		return finalPdfResponse(snapshot);
 	}
-	function stageSession(pdf: Buffer, job: Record<string, unknown>, renderDurationMs: number): { token: string; info: SessionInfo } {
+	function stageSession(
+		pdf: Buffer,
+		job: Record<string, unknown>,
+		renderDurationMs: number,
+		info: SessionInfo = inspectPreviewPdf(pdf),
+		projectionBudget?: { readonly deadline: ReturnType<typeof startProjectionDeadline>; readonly signal: AbortSignal },
+	): { token: string; info: SessionInfo } {
 		const token = randomUUID();
-		const info = inspectPreviewPdf(pdf);
 		// A newer staged render makes every existing candidate uncommittable.
 		// Keep its metadata for the stale-token response and inspector route,
 		// but release the superseded PDF bytes immediately.
 		for (const [stagedToken, staged] of stagedSessions) {
 			stagedSessions.set(stagedToken, { ...staged, pdf: null });
 		}
-		stagedSessions.set(token, { pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now() });
+		stagedSessions.set(token, {
+			pdf, info, job: cloneJob(job), renderDurationMs, createdAt: Date.now(),
+			...(projectionBudget ? { projectionDeadline: projectionBudget.deadline, projectionSignal: projectionBudget.signal } : {}),
+		});
 		latestStagedToken = token;
 		const oldest = [...stagedSessions.entries()].sort((left, right) => left[1].createdAt - right[1].createdAt);
 		while (stagedSessions.size > 4 && oldest.length > 0) {
@@ -438,7 +452,12 @@ export async function createPreviewServer(opts: {
 		}
 		return { token, info };
 	}
-	function commitSession(token: unknown, publicationIdentity: unknown): Response {
+	function commitSession(
+		token: unknown,
+		publicationIdentity: unknown,
+		commitSignal?: AbortSignal,
+		commitDeadline?: ReturnType<typeof startProjectionDeadline>,
+	): Response {
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
@@ -447,6 +466,16 @@ export async function createPreviewServer(opts: {
 			return json({ ok: false, code: 'STALE_RENDER', operation: 'session.commit', message: 'a newer final PDF superseded this staged render' }, 409);
 		}
 		if (!staged.pdf) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
+		try {
+			if (staged.projectionDeadline && staged.projectionSignal) {
+				ensureProjectionRequestActive(staged.projectionSignal, staged.projectionDeadline, 'commit');
+			}
+			if (commitSignal && commitDeadline) ensureProjectionRequestActive(commitSignal, commitDeadline, 'commit');
+		} catch (error) {
+			stagedSessions.delete(token);
+			if (latestStagedToken === token) latestStagedToken = null;
+			throw error;
+		}
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
@@ -456,10 +485,26 @@ export async function createPreviewServer(opts: {
 			token.slice(0, 8),
 			identity,
 		);
+		try {
+			if (staged.projectionDeadline && staged.projectionSignal) {
+				ensureProjectionRequestActive(staged.projectionSignal, staged.projectionDeadline, 'commit');
+			}
+			if (commitSignal && commitDeadline) ensureProjectionRequestActive(commitSignal, commitDeadline, 'commit');
+		} catch (error) {
+			stagedSessions.delete(token);
+			if (latestStagedToken === token) latestStagedToken = null;
+			throw error;
+		}
 		stagedSessions.delete(token);
 		latestStagedToken = null;
 		finalSession = snapshot;
 		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation });
+	}
+	function ensureProjectionRequestActive(signal: AbortSignal, deadline: ReturnType<typeof startProjectionDeadline>, phase: string): void {
+		if (signal.aborted) {
+			throw new ProjectionRuntimeError({ code: 'RUNTIME_CANCELLED', operation: 'projection', message: `Projection was cancelled during ${phase}` });
+		}
+		remainingProjectionTime(deadline, phase);
 	}
 
 	const server = Bun.serve({
@@ -558,16 +603,21 @@ export async function createPreviewServer(opts: {
 					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
-					const body = await readBoundedJson(req, 'projection', PREVIEW_JSON_LIMIT) as { runtime?: unknown; code?: unknown };
+					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
+					const uploadAllowance = Math.min(remainingProjectionTime(deadline, 'validation request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
+					const body = await readBoundedJson(req, 'projection', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as { runtime?: unknown; code?: unknown };
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A server runtime and projection source are required' });
 					}
-					await validateServerProjectionSource(runtime, body.code);
+					remainingProjectionTime(deadline, 'validation source');
+					await validateServerProjectionSource(runtime, body.code, { deadline, signal: req.signal });
 					return json({ ok: true, runtime });
 				}
 				if (url.pathname === '/api/projection' && req.method === 'POST') {
-					const body = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
+					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
+					const uploadAllowance = Math.min(remainingProjectionTime(deadline, 'request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
+					const body = await readBoundedJson(req, operation ?? 'projection', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as Record<string, unknown>;
 					const runtime = serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string' || !Array.isArray(body.data) || !body.baseDocument || typeof body.baseDocument !== 'object') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid server projection request' });
@@ -575,7 +625,6 @@ export async function createPreviewServer(opts: {
 					if (body.repeatOrder !== undefined && body.repeatOrder !== 'sequential' && body.repeatOrder !== 'interleaved') {
 						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'Invalid repeat order' });
 					}
-					const generationStartedAt = performance.now();
 					const result = await executeServerProjection({
 						runtime,
 						code: body.code,
@@ -583,34 +632,44 @@ export async function createPreviewServer(opts: {
 						assets: body.assets && typeof body.assets === 'object' ? body.assets as Record<string, string> : {},
 						baseDocument: body.baseDocument as ServerProjectionRequest['baseDocument'],
 						repeatOrder: body.repeatOrder as ServerProjectionRequest['repeatOrder'],
-					});
-					const renderDurationMs = Math.max(0, Math.round(performance.now() - generationStartedAt));
+					}, { deadline, signal: req.signal });
+					const renderDurationMs = Math.max(0, Math.round(performance.now() - deadline.startedAtMs));
 					const pdf = Buffer.from(result.pdfBase64, 'base64');
 					const final = body.final === true;
 					let revision: number | undefined;
 					let stagedToken: string | undefined;
 					let info: SessionInfo | null = null;
 					if (body.stageFinal === true) {
-						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs);
+						ensureProjectionRequestActive(req.signal, deadline, 'staging');
+						const staged = stageSession(pdf, result.job as unknown as Record<string, unknown>, renderDurationMs, result.info, { deadline, signal: req.signal });
+						try {
+							ensureProjectionRequestActive(req.signal, deadline, 'staging');
+						} catch (error) {
+							stagedSessions.delete(staged.token);
+							if (latestStagedToken === staged.token) latestStagedToken = null;
+							throw error;
+						}
 						stagedToken = staged.token;
 						info = staged.info;
 					} else if (final) {
-						const publishedInfo = inspectPreviewPdf(pdf);
+						ensureProjectionRequestActive(req.signal, deadline, 'commit');
 						const snapshot = createFinalSessionSnapshot(
 							pdf,
 							{ kind: 'render', job: result.job as unknown as Record<string, unknown> },
-							publishedInfo,
+							result.info,
 							renderDurationMs,
 							'direct',
 							publicationIdentityFromRequest(body.publicationIdentity, `direct:${randomUUID()}`),
 						);
+						ensureProjectionRequestActive(req.signal, deadline, 'commit');
 						stagedSessions.clear();
 						latestStagedToken = null;
 						finalSession = snapshot;
 						revision = snapshot.revision;
 						info = snapshot.info;
 					} else {
-						info = inspectPreviewPdf(pdf);
+						ensureProjectionRequestActive(req.signal, deadline, 'response');
+						info = result.info;
 					}
 					return json({ ok: true, ...result, final, revision, stagedToken, info }, 200);
 				}
@@ -687,8 +746,10 @@ export async function createPreviewServer(opts: {
 					return json({ ok: true, info: staged.info, job: staged.job, renderDurationMs: staged.renderDurationMs });
 				}
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
-					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT) as { token?: unknown; publicationIdentity?: unknown };
-					return commitSession(body.token, body.publicationIdentity);
+					const commitDeadline = startProjectionDeadline(opts.projectionTimeoutMs);
+					const uploadAllowance = Math.min(remainingProjectionTime(commitDeadline, 'commit request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
+					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as { token?: unknown; publicationIdentity?: unknown };
+					return commitSession(body.token, body.publicationIdentity, req.signal, commitDeadline);
 				}
 				if (url.pathname === '/api/session') {
 					return json({
