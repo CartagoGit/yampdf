@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use jpeg_encoder::{ColorType, Encoder, SamplingFactor};
 use lopdf::{Dictionary, Document, Object, ObjectId, StringFormat};
 use sha2::{Digest, Sha256};
+use std::time::Instant;
 
 const JPEG_QUALITY: u8 = 98;
 const MAX_IDENTITY_DEPTH: usize = 32;
@@ -16,6 +17,26 @@ pub struct ImageReencodingResult {
     pub bytes_after: usize,
 }
 
+#[derive(Debug, Clone, Default, PartialEq)]
+pub struct ImageOptimizationResult {
+    pub images_before: usize,
+    pub images_encoded: usize,
+    pub bytes_before: usize,
+    pub bytes_after: usize,
+    pub deadline_exceeded: bool,
+    pub fidelity: Vec<ImageFidelityResult>,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct ImageFidelityResult {
+    pub image_id: ObjectId,
+    pub width: u16,
+    pub height: u16,
+    pub psnr_db: Option<f64>,
+    pub accepted: bool,
+    pub protected_symbol: bool,
+}
+
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct ImageDeduplicationResult {
     pub images_before: usize,
@@ -25,6 +46,13 @@ pub struct ImageDeduplicationResult {
 }
 
 pub fn deduplicate_image_xobjects(doc: &mut Document) -> ImageDeduplicationResult {
+    deduplicate_image_xobjects_observing(doc, |_, _| {})
+}
+
+pub(super) fn deduplicate_image_xobjects_observing(
+    doc: &mut Document,
+    mut observe_identity: impl FnMut(ObjectId, [u8; 32]),
+) -> ImageDeduplicationResult {
     let images: Vec<(ObjectId, [u8; 32])> = doc
         .objects
         .iter()
@@ -32,7 +60,10 @@ pub fn deduplicate_image_xobjects(doc: &mut Document) -> ImageDeduplicationResul
             if !is_image_xobject(object) {
                 return None;
             }
-            image_identity(doc, *id).map(|identity| (*id, identity))
+            image_identity(doc, *id).map(|identity| {
+                observe_identity(*id, identity);
+                (*id, identity)
+            })
         })
         .collect();
     let images_before = images.len();
@@ -98,13 +129,9 @@ pub fn reencode_rgb_image_xobjects(doc: &mut Document) -> ImageReencodingResult 
         else {
             continue;
         };
-        if expected_length == 0 || expected_length > MAX_REENCODE_IMAGE_BYTES {
-            continue;
-        }
+        if expected_length == 0 || expected_length > MAX_REENCODE_IMAGE_BYTES { continue; }
         let Ok(pixels) = stream.decompressed_content_with_limit(expected_length) else { continue };
-        if pixels.len() != expected_length {
-            continue;
-        }
+        if pixels.len() != expected_length { continue; }
 
         let mut encoded = Vec::new();
         let mut encoder = Encoder::new(&mut encoded, JPEG_QUALITY);
@@ -128,6 +155,184 @@ pub fn reencode_rgb_image_xobjects(doc: &mut Document) -> ImageReencodingResult 
         bytes_before,
         bytes_after,
     }
+}
+
+pub fn reencode_rgb_image_xobjects_at_quality(doc: &mut Document, quality: u8) -> ImageOptimizationResult {
+    reencode_rgb_image_xobjects_at_quality_before(doc, quality, None)
+}
+
+pub fn reencode_rgb_image_xobjects_at_quality_before(
+    doc: &mut Document,
+    quality: u8,
+    deadline: Option<Instant>,
+) -> ImageOptimizationResult {
+    let mut images = Vec::new();
+    for (id, object) in &doc.objects {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return ImageOptimizationResult {
+                images_before: images.len(),
+                deadline_exceeded: true,
+                ..ImageOptimizationResult::default()
+            };
+        }
+        if is_reencodable_rgb_image(doc, object) { images.push(*id); }
+    }
+    let images_before = images.len();
+    let mut bytes_before = 0;
+    let mut bytes_after = 0;
+    let mut images_encoded = 0;
+    let mut deadline_exceeded = false;
+    let mut fidelity = Vec::new();
+
+    for id in images {
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            deadline_exceeded = true;
+            break;
+        }
+        let Some(Object::Stream(stream)) = doc.objects.get_mut(&id) else { continue };
+        let original_length = stream.content.len();
+        let Ok(width) = stream.dict.get(b"Width").and_then(Object::as_i64) else { continue };
+        let Ok(height) = stream.dict.get(b"Height").and_then(Object::as_i64) else { continue };
+        let Ok(width) = u16::try_from(width) else { continue };
+        let Ok(height) = u16::try_from(height) else { continue };
+        let Some(expected_length) = usize::from(width)
+            .checked_mul(usize::from(height))
+            .and_then(|area| area.checked_mul(3))
+        else {
+            continue;
+        };
+        if expected_length == 0 || expected_length > MAX_REENCODE_IMAGE_BYTES {
+            continue;
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            deadline_exceeded = true;
+            break;
+        }
+        let Ok(pixels) = stream.decompressed_content_with_limit(expected_length) else { continue };
+        if pixels.len() != expected_length {
+            continue;
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            deadline_exceeded = true;
+            break;
+        }
+        if let Some(is_symbol) = looks_like_high_contrast_symbol(&pixels, width as usize, height as usize, deadline) {
+            if is_symbol {
+                fidelity.push(ImageFidelityResult { image_id: id, width, height, psnr_db: None, accepted: false, protected_symbol: true });
+                continue;
+            }
+        } else {
+            deadline_exceeded = true;
+            break;
+        }
+
+        let mut encoded = Vec::new();
+        let mut encoder = Encoder::new(&mut encoded, quality.clamp(1, 100));
+        encoder.set_sampling_factor(SamplingFactor::F_1_1);
+        if encoder.encode(&pixels, width, height, ColorType::Rgb).is_err() || encoded.len() >= original_length {
+            continue;
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            deadline_exceeded = true;
+            break;
+        }
+        match measure_jpeg_fidelity(&encoded, &pixels, width, height, deadline) {
+            Some(Some(psnr_db)) => {
+                let accepted = psnr_db >= MINIMUM_LOSSY_PSNR_DB;
+                fidelity.push(ImageFidelityResult { image_id: id, width, height, psnr_db: Some(psnr_db), accepted, protected_symbol: false });
+                if !accepted { continue; }
+            }
+            Some(None) => {
+                fidelity.push(ImageFidelityResult { image_id: id, width, height, psnr_db: None, accepted: false, protected_symbol: false });
+                continue;
+            }
+            None => {
+                deadline_exceeded = true;
+                break;
+            }
+        }
+        if deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            deadline_exceeded = true;
+            break;
+        }
+
+        bytes_before += original_length;
+        bytes_after += encoded.len();
+        images_encoded += 1;
+        stream.dict.set("Filter", Object::Name(b"DCTDecode".to_vec()));
+        stream.dict.remove(b"DecodeParms");
+        stream.dict.set("Length", Object::Integer(encoded.len() as i64));
+        stream.content = encoded;
+    }
+
+    ImageOptimizationResult {
+        images_before,
+        images_encoded,
+        bytes_before,
+        bytes_after,
+        deadline_exceeded,
+        fidelity,
+    }
+}
+
+const MINIMUM_LOSSY_PSNR_DB: f64 = 40.0;
+
+fn measure_jpeg_fidelity(encoded: &[u8], original: &[u8], width: u16, height: u16, deadline: Option<Instant>) -> Option<Option<f64>> {
+    let mut decoder = jpeg_decoder::Decoder::new(encoded);
+    let Ok(decoded) = decoder.decode() else { return Some(None) };
+    if deadline.is_some_and(|deadline| Instant::now() >= deadline) { return None; }
+    let Some(info) = decoder.info() else { return Some(None) };
+    if info.width != width || info.height != height || info.pixel_format != jpeg_decoder::PixelFormat::RGB24 || decoded.len() != original.len() {
+        return Some(None);
+    }
+    let mut squared_error = 0.0;
+    for (index, (a, b)) in original.iter().zip(&decoded).enumerate() {
+        if index % 4096 == 0 && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return None;
+        }
+        let delta = f64::from(*a) - f64::from(*b);
+        squared_error += delta * delta;
+    }
+    let mse = squared_error / original.len() as f64;
+    if mse == 0.0 { return Some(Some(f64::INFINITY)); }
+    Some(Some(10.0 * (255.0 * 255.0 / mse).log10()))
+}
+
+/// Avoid JPEG on sharp binary artwork. This deliberately errs toward
+/// retaining images: QR and linear barcodes have balanced dark/light area
+/// and frequent high-contrast transitions in both raster directions.
+fn looks_like_high_contrast_symbol(pixels: &[u8], width: usize, height: usize, deadline: Option<Instant>) -> Option<bool> {
+    if width < 2 || height < 2 || pixels.len() != width.saturating_mul(height).saturating_mul(3) {
+        return Some(false);
+    }
+    let mut dark = 0usize;
+    let mut edges = 0usize;
+    let mut comparisons = 0usize;
+    let luminance = |offset: usize| -> u8 {
+        ((u16::from(pixels[offset]) * 77 + u16::from(pixels[offset + 1]) * 150 + u16::from(pixels[offset + 2]) * 29) >> 8) as u8
+    };
+    for y in 0..height {
+        if y % 16 == 0 && deadline.is_some_and(|deadline| Instant::now() >= deadline) {
+            return None;
+        }
+        for x in 0..width {
+            let offset = (y * width + x) * 3;
+            let current = luminance(offset);
+            if current < 128 { dark += 1; }
+            if x + 1 < width {
+                edges += usize::from((current < 128) != (luminance(offset + 3) < 128));
+                comparisons += 1;
+            }
+            if y + 1 < height {
+                edges += usize::from((current < 128) != (luminance(offset + width * 3) < 128));
+                comparisons += 1;
+            }
+        }
+    }
+    let pixels = width * height;
+    let dark_percent = (dark as u128 * 100) / pixels as u128;
+    let edge_percent = if comparisons == 0 { 0 } else { (edges as u128 * 100) / comparisons as u128 };
+    Some((5..=95).contains(&dark_percent) && edge_percent >= 3)
 }
 
 fn is_reencodable_rgb_image(doc: &Document, object: &Object) -> bool {
