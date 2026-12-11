@@ -39,6 +39,38 @@ import {
 const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
 
+interface PreviewClientAssets {
+	readonly appJs: ArrayBuffer;
+	readonly styleCss: string;
+	readonly appJsEtag: string;
+	readonly styleCssEtag: string;
+}
+
+function clientAssetEtag(bytes: Uint8Array): string {
+	return `"${createHash('sha256').update(bytes).digest('hex')}"`;
+}
+
+function ifNoneMatchMatches(header: string | null, etag: string): boolean {
+	if (header === null) return false;
+	const current = etag.replace(/^W\//u, '');
+	const candidates = header.match(/(?:W\/)?"[^"]*"|\*/gu) ?? [];
+	return candidates.some((candidate) => candidate === '*' || candidate.replace(/^W\//u, '') === current);
+}
+
+function previewAssetResponse(
+	req: Request,
+	body: ArrayBuffer | string,
+	contentType: string,
+	etag: string,
+): Response {
+	const headers = { 'content-type': contentType, 'cache-control': 'no-cache', etag };
+	if ((req.method === 'GET' || req.method === 'HEAD') && ifNoneMatchMatches(req.headers.get('if-none-match'), etag)) {
+		return new Response(null, { status: 304, headers });
+	}
+	if (req.method === 'HEAD') return new Response(null, { headers });
+	return new Response(body, { headers });
+}
+
 function serverProjectionRuntime(value: unknown): ServerProjectionRequest['runtime'] | null {
 	return typeof value === 'string' && SERVER_PROJECTION_RUNTIMES.has(value as ServerProjectionRequest['runtime'])
 		? value as ServerProjectionRequest['runtime']
@@ -258,7 +290,7 @@ export async function createPreviewServer(opts: {
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
 
-	async function buildClientAssets(): Promise<{ appJs: ArrayBuffer; styleCss: string }> {
+	async function buildClientAssets(): Promise<PreviewClientAssets> {
 		const bundle = await Bun.build({
 			entrypoints: [join(HERE, '../client/app.ui.tsx')],
 			target: 'browser',
@@ -273,7 +305,13 @@ export async function createPreviewServer(opts: {
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
 		const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
-		return { appJs: await bundle.outputs[0]!.arrayBuffer(), styleCss: style.css };
+		const appJs = await bundle.outputs[0]!.arrayBuffer();
+		return {
+			appJs,
+			styleCss: style.css,
+			appJsEtag: clientAssetEtag(new Uint8Array(appJs)),
+			styleCssEtag: clientAssetEtag(Buffer.from(style.css, 'utf8')),
+		};
 	}
 
 	let clientAssets = await buildClientAssets();
@@ -655,10 +693,10 @@ export async function createPreviewServer(opts: {
 					return new Response(Bun.file(join(HERE, '../../public/index.html')), { headers: { 'content-type': 'text/html; charset=utf-8' } });
 				}
 				if (url.pathname === '/app.js') {
-					return new Response(clientAssets.appJs, { headers: { 'content-type': 'text/javascript; charset=utf-8', 'cache-control': 'no-store' } });
+					return previewAssetResponse(req, clientAssets.appJs, 'text/javascript; charset=utf-8', clientAssets.appJsEtag);
 				}
 				if (url.pathname === '/style.css') {
-					return new Response(clientAssets.styleCss, { headers: { 'content-type': 'text/css; charset=utf-8', 'cache-control': 'no-store' } });
+					return previewAssetResponse(req, clientAssets.styleCss, 'text/css; charset=utf-8', clientAssets.styleCssEtag);
 				}
 				if (url.pathname === '/__preview/events') {
 					let streamController: ReadableStreamDefaultController<Uint8Array> | null = null;
