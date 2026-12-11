@@ -2,7 +2,7 @@
 // Importing this module starts NOTHING: no engine, no downloads, no daemon.
 // Host callbacks (repeat data+template) run HERE, in the caller's runtime,
 // and are expanded to renderBatch before crossing the worker transport.
-import { callWorker, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
+import { callWorker, callWorkerAsync, callSplit, YamPdfBindingError, type ClientOptions, type Diagnostic } from './client.service.ts';
 import { types } from 'node:util';
 import { resolve } from 'node:path';
 import jobSchema from '../../../core/contract/job.schema.json';
@@ -27,9 +27,13 @@ export function render(job: RenderFields, opts?: ClientOptions): Buffer {
 	return callWorker([{ ...job, contractVersion: 0, operation: 'render' }], opts)[0] as Buffer;
 }
 
+function renderBatchJob(documents: RenderFields[]) {
+	return { contractVersion: 0, operation: 'renderBatch', documents: documents.map((d) => ({ ...d, contractVersion: 0, operation: 'render' })) };
+}
+
 /** Render independent documents and concatenate in order. */
 export function renderBatch(documents: RenderFields[], opts?: ClientOptions): Buffer {
-	return callWorker([{ contractVersion: 0, operation: 'renderBatch', documents: documents.map((d) => ({ ...d, contractVersion: 0, operation: 'render' })) }], opts)[0] as Buffer;
+	return callWorker([renderBatchJob(documents)], opts)[0] as Buffer;
 }
 
 /** Repeat: identical source count times, or a HOST callback per data item.
@@ -50,7 +54,7 @@ export function repeat(
 			try { docs.push(await template(data[i], i)); }
 			catch (e) { throw new YamPdfBindingError({ code: 'CANCELLED', operation: 'repeat', message: `host callback failed at item ${i}: ${String((e as Error).message ?? e).slice(0, 200)}` }); }
 		}
-		return renderBatch(docs, opts);
+		return (await callWorkerAsync([renderBatchJob(docs)], opts))[0] as Buffer;
 	})();
 }
 

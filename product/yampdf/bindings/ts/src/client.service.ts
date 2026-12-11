@@ -1,7 +1,7 @@
 // YamPdf TS binding client — spawns the private contract worker (one process
 // per call batch), speaks the framed protocol, surfaces stable error codes.
 // Never searches PATH for an engine; never downloads anything on import.
-import { spawnSync } from 'node:child_process';
+import { spawn, spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { basename, dirname, join, resolve } from 'node:path';
@@ -103,6 +103,100 @@ export function callWorker(
         if (r.error) throw spawnFailure(r.error, 'worker');
         if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
         return parseFrames(r.stdout, results);
+}
+
+/** Async counterpart used only by the already-Promise repeat(data) API. */
+export function callWorkerAsync(
+	jobs: unknown[],
+	opts: ClientOptions = {},
+	results = jobs.length,
+	workingDirectory?: string,
+): Promise<(Buffer | unknown)[]> {
+	const w = workerCmd();
+	const timeoutMs = opts.timeoutMs ?? 120000;
+	const maxOutputBytes = 512 * 1024 * 1024;
+	const input = jobs.map((job) => JSON.stringify(job)).join('\n');
+	return new Promise((resolvePromise, rejectPromise) => {
+		let settled = false;
+		let outputBytes = 0;
+		let inputError: Error | undefined;
+		let terminationRequested = false;
+		let timer: ReturnType<typeof setTimeout> | undefined;
+		const stdout: Buffer[] = [];
+		const stderr: Buffer[] = [];
+		let stderrBytes = 0;
+		let stderrTotalBytes = 0;
+		const finish = (error?: Error, value?: (Buffer | unknown)[]) => {
+			if (settled) return;
+			settled = true;
+			if (timer) clearTimeout(timer);
+			if (error) rejectPromise(error);
+			else resolvePromise(value ?? []);
+		};
+		let child: ReturnType<typeof spawn>;
+		try {
+			child = spawn(w.cmd, w.args, {
+				cwd: workingDirectory ?? w.cwd,
+				env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+				stdio: ['pipe', 'pipe', 'pipe'],
+			});
+		} catch (error) {
+			finish(spawnFailure(error, 'worker'));
+			return;
+		}
+		const terminateAndFinish = (error: Error) => {
+			if (settled) return;
+			if (!terminationRequested) {
+				terminationRequested = true;
+				try { child.kill('SIGKILL'); } catch { /* close the owned pipes even if kill reports an error */ }
+				child.stdin?.destroy();
+				child.stdout?.destroy();
+				child.stderr?.destroy();
+			}
+			finish(error);
+		};
+		timer = setTimeout(() => {
+			if (settled) return;
+			terminateAndFinish(classifyFailure(`worker timed out after ${timeoutMs} ms`, 'worker'));
+		}, timeoutMs);
+		child.stdout!.on('data', (chunk: Buffer) => {
+			if (settled) return;
+			outputBytes += chunk.length;
+			if (outputBytes > maxOutputBytes) {
+				terminateAndFinish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker output exceeds ${maxOutputBytes} bytes` }));
+				return;
+			}
+			stdout.push(Buffer.from(chunk));
+		});
+		child.stderr!.on('data', (chunk: Buffer) => {
+			if (settled) return;
+			stderrTotalBytes += chunk.length;
+			if (stderrTotalBytes > maxOutputBytes) {
+				terminateAndFinish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker output exceeds ${maxOutputBytes} bytes` }));
+				return;
+			}
+			if (stderrBytes >= 4096) return;
+			const kept = chunk.subarray(0, 4096 - stderrBytes);
+			stderr.push(Buffer.from(kept));
+			stderrBytes += kept.length;
+		});
+		child.stdin!.on('error', (error: Error) => { inputError = error; });
+		child.on('error', (error: Error) => finish(spawnFailure(error, 'worker')));
+		child.on('close', (code: number | null) => {
+			if (settled) return;
+			if (inputError) {
+				finish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker input failed: ${inputError.message.slice(0, 250)}` }));
+				return;
+			}
+			if (code !== 0) {
+				finish(new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${code}: ${Buffer.concat(stderr).toString().slice(0, 300)}` }));
+				return;
+			}
+			try { finish(undefined, parseFrames(Buffer.concat(stdout, outputBytes), results)); }
+			catch (error) { finish(error as Error); }
+		});
+		child.stdin!.end(input);
+	});
 }
 
 function isInspection(value: unknown): value is InspectResult {

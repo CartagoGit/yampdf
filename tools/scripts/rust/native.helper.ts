@@ -37,15 +37,20 @@ export interface NativeAuxiliaryOptions {
 	readonly input?: string | Buffer;
 	readonly timeoutMs: number;
 	readonly outputBytes?: number;
+	readonly stderrBytes?: number;
+	readonly environment?: NodeJS.ProcessEnv;
+	readonly signal?: AbortSignal;
 }
 
 interface NativeAuxiliaryMonitorRequest {
 	readonly program: string;
 	readonly args: string[];
 	readonly cwd: string;
+	readonly environment?: NodeJS.ProcessEnv;
 	readonly inputBase64: string;
 	readonly timeoutMs: number;
 	readonly outputBytes: number;
+	readonly stderrBytes?: number;
 	readonly ownerMarker: string;
 }
 
@@ -181,6 +186,18 @@ function nativeProcTable(): Map<number, NativeProcIdentity> {
 	return table;
 }
 
+/** Terminate only descendants carrying the unique owner marker assigned to one auxiliary operation. */
+function terminateNativeAuxiliaryOwner(ownerMarker: string): void {
+	if (process.platform !== 'linux') return;
+	const identities = [...nativeProcTable().values()]
+		.filter(({ pid }) => nativeProcHasOwner(pid, ownerMarker));
+	const ownedPids = new Set(identities.map(({ pid }) => pid));
+	for (const identity of identities) {
+		if (ownedPids.has(identity.parent)) continue;
+		new NativeOwnedProcessTree(identity.pid, ownerMarker).terminate();
+	}
+}
+
 function auxiliaryUnavailable(operation: string, message: string): NativeError {
 	return new NativeError({ ok: false, code: 'ENGINE_UNAVAILABLE', operation, message });
 }
@@ -207,7 +224,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 		try {
 			child = spawn(request.program, request.args, {
 				cwd: request.cwd,
-				env: { ...process.env, YAMPDF_AUX_OWNER: request.ownerMarker },
+				env: { ...(request.environment ?? process.env), YAMPDF_AUX_OWNER: request.ownerMarker },
 				detached: process.platform !== 'win32',
 				stdio: ['pipe', 'pipe', 'pipe'],
 				windowsHide: true,
@@ -287,7 +304,7 @@ function monitorNativeAuxiliary(request: NativeAuxiliaryMonitorRequest): Promise
 			if (chunk.byteLength > Math.max(0, remaining)) cancel('stdout');
 		});
 		child.stderr.on('data', (chunk: Buffer) => {
-			const remaining = request.outputBytes - stderrBytes;
+			const remaining = (request.stderrBytes ?? request.outputBytes) - stderrBytes;
 			const kept = chunk.subarray(0, Math.max(0, remaining));
 			if (kept.byteLength > 0) stderrChunks.push(Buffer.from(kept));
 			stderrBytes += kept.byteLength;
@@ -348,9 +365,11 @@ export function runNativeAuxiliary(
 		program,
 		args,
 		cwd: options.cwd ?? ROOT,
+		environment: options.environment ?? process.env,
 		inputBase64: Buffer.from(options.input ?? '').toString('base64'),
 		timeoutMs,
 		outputBytes,
+		stderrBytes: options.stderrBytes,
 		ownerMarker: randomUUID(),
 	};
 	const result = spawnSync(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
@@ -404,6 +423,181 @@ export function runNativeAuxiliary(
 		stdout: Buffer.from(monitored.stdoutBase64, 'base64'),
 		stderr: Buffer.from(monitored.stderrBase64, 'base64'),
 	};
+}
+
+/** Async variant of the owned-process monitor for work that must remain cancellable on the host event loop. */
+export async function runNativeAuxiliaryAsync(
+	operation: string,
+	program: string,
+	args: string[],
+	options: NativeAuxiliaryOptions,
+): Promise<{ stdout: Buffer; stderr: Buffer }> {
+	const label = operation.replaceAll('.', ' ');
+	const timeoutMs = Math.max(1, Math.floor(options.timeoutMs));
+	const outputBytes = Math.max(1, Math.floor(options.outputBytes ?? NATIVE_AUX_OUTPUT_BYTES));
+	if (options.signal?.aborted) {
+		throw new NativeError({ ok: false, code: 'RUNTIME_CANCELLED', operation, message: `${label} was cancelled` });
+	}
+	const request: NativeAuxiliaryMonitorRequest = {
+		program,
+		args,
+		cwd: options.cwd ?? ROOT,
+		environment: options.environment ?? process.env,
+		inputBase64: Buffer.from(options.input ?? '').toString('base64'),
+		timeoutMs,
+		outputBytes,
+		stderrBytes: options.stderrBytes,
+		ownerMarker: randomUUID(),
+	};
+	const parentOutputLimit = outputBytes * 4 + 64 * 1024;
+	return await new Promise((resolve, reject) => {
+		const stdoutChunks: Buffer[] = [];
+		const stderrChunks: Buffer[] = [];
+		let stdoutBytes = 0;
+		let stderrBytes = 0;
+		let settled = false;
+		let terminationError: NativeError | undefined;
+		let child: ReturnType<typeof spawn>;
+		try {
+			child = spawn(process.execPath, [fileURLToPath(import.meta.url), NATIVE_AUX_MONITOR_FLAG], {
+				cwd: ROOT,
+				env: process.env,
+				stdio: ['pipe', 'pipe', 'pipe'],
+				windowsHide: true,
+			});
+		} catch {
+			reject(auxiliaryUnavailable(operation, `${label} monitor could not start`));
+			return;
+		}
+		const finish = (error?: Error, value?: { stdout: Buffer; stderr: Buffer }): void => {
+			if (settled) return;
+			settled = true;
+			clearTimeout(deadlineTimer);
+			clearTimeout(monitorKillTimer);
+			options.signal?.removeEventListener('abort', abortMonitor);
+			if (error) reject(error);
+			else resolve(value!);
+		};
+		const forceStopMonitor = (): void => {
+			// If the monitor itself is unresponsive, clean up its uniquely marked
+			// child tree from this process before removing the monitor wrapper.
+			terminateNativeAuxiliaryOwner(request.ownerMarker);
+			try { child.kill('SIGKILL'); } catch {}
+			let cleanupSweeps = 0;
+			const finishForcedStop = (): void => {
+				if (settled) return;
+				terminateNativeAuxiliaryOwner(request.ownerMarker);
+				cleanupSweeps += 1;
+				if (cleanupSweeps < NATIVE_AUX_CLEANUP_SWEEP_COUNT) {
+					setTimeout(finishForcedStop, NATIVE_AUX_PROCESS_SWEEP_MS);
+					return;
+				}
+				monitorStdin?.destroy();
+				monitorStdout?.destroy();
+				monitorStderr?.destroy();
+				finish(terminationError ?? auxiliaryUnavailable(operation, `${label} monitor stopped`));
+			};
+			finishForcedStop();
+		};
+		let monitorKillTimer: ReturnType<typeof setTimeout> | undefined;
+		const terminateMonitor = (error: NativeError): void => {
+			if (settled || terminationError) return;
+			terminationError = error;
+			try { child.kill('SIGTERM'); } catch {}
+			monitorKillTimer = setTimeout(forceStopMonitor, NATIVE_AUX_TIMEOUT_GRACE_MS);
+		};
+		const abortMonitor = (): void => terminateMonitor(new NativeError({
+			ok: false, code: 'RUNTIME_CANCELLED', operation, message: `${label} was cancelled`,
+		}));
+		options.signal?.addEventListener('abort', abortMonitor, { once: true });
+		const deadlineTimer = setTimeout(() => {
+			terminateMonitor(new NativeError({
+				ok: false, code: 'RENDER_TIMEOUT', operation, message: `${label} exceeded ${timeoutMs} ms`,
+			}));
+		}, timeoutMs + NATIVE_AUX_TIMEOUT_GRACE_MS);
+		const monitorStdin = child.stdin;
+		const monitorStdout = child.stdout;
+		const monitorStderr = child.stderr;
+		if (!monitorStdin || !monitorStdout || !monitorStderr) {
+			terminateMonitor(auxiliaryUnavailable(operation, `${label} monitor pipes could not start`));
+			return;
+		}
+		monitorStdout.on('data', (chunk: Buffer) => {
+			const remaining = parentOutputLimit - stdoutBytes;
+			if (chunk.byteLength > remaining) {
+				if (remaining > 0) stdoutChunks.push(Buffer.from(chunk.subarray(0, remaining)));
+				stdoutBytes = parentOutputLimit;
+				terminateMonitor(new NativeError({
+					ok: false, code: 'RUNTIME_OUTPUT_LIMIT', operation, message: `${label} monitor output exceeded its finite limit`,
+				}));
+				return;
+			}
+			stdoutChunks.push(Buffer.from(chunk));
+			stdoutBytes += chunk.byteLength;
+		});
+		monitorStderr.on('data', (chunk: Buffer) => {
+			const remaining = 64 * 1024 - stderrBytes;
+			if (chunk.byteLength > remaining) {
+				if (remaining > 0) stderrChunks.push(Buffer.from(chunk.subarray(0, remaining)));
+				stderrBytes = 64 * 1024;
+				terminateMonitor(new NativeError({
+					ok: false, code: 'RUNTIME_OUTPUT_LIMIT', operation, message: `${label} monitor output exceeded its finite limit`,
+				}));
+				return;
+			}
+			stderrChunks.push(Buffer.from(chunk));
+			stderrBytes += chunk.byteLength;
+		});
+		child.on('error', () => finish(terminationError ?? auxiliaryUnavailable(operation, `${label} monitor could not start`)));
+		child.on('close', (exitCode) => {
+			if (terminationError) {
+				finish(terminationError);
+				return;
+			}
+			if (options.signal?.aborted) {
+				finish(new NativeError({ ok: false, code: 'RUNTIME_CANCELLED', operation, message: `${label} was cancelled` }));
+				return;
+			}
+			if (exitCode !== 0) {
+				finish(auxiliaryUnavailable(operation, `${label} monitor could not complete`));
+				return;
+			}
+			let monitored: NativeAuxiliaryMonitorResult;
+			try {
+				monitored = JSON.parse(Buffer.concat(stdoutChunks, stdoutBytes).toString('utf8')) as NativeAuxiliaryMonitorResult;
+			} catch {
+				finish(auxiliaryUnavailable(operation, `${label} monitor returned invalid output`));
+				return;
+			}
+			if (monitored.monitorError || monitored.cleanupFailed) {
+				finish(auxiliaryUnavailable(operation, `${label} monitor failed to clean up`));
+				return;
+			}
+			if (monitored.timedOut) {
+				finish(new NativeError({ ok: false, code: 'RENDER_TIMEOUT', operation, message: `${label} exceeded ${timeoutMs} ms` }));
+				return;
+			}
+			if (monitored.overflow) {
+				const limit = monitored.overflow === 'stderr' ? (options.stderrBytes ?? outputBytes) : outputBytes;
+				finish(new NativeError({ ok: false, code: 'RUNTIME_OUTPUT_LIMIT', operation, message: `${label} ${monitored.overflow} exceeded ${limit} bytes` }));
+				return;
+			}
+			if (monitored.startError) {
+				finish(auxiliaryUnavailable(operation, `${label} could not start`));
+				return;
+			}
+			if (monitored.exitCode !== 0) {
+				finish(auxiliaryUnavailable(operation, `${label} exited unsuccessfully`));
+				return;
+			}
+			finish(undefined, {
+				stdout: Buffer.from(monitored.stdoutBase64, 'base64'),
+				stderr: Buffer.from(monitored.stderrBase64, 'base64'),
+			});
+		});
+		monitorStdin.on('error', () => {});
+		monitorStdin.end(JSON.stringify(request));
+	});
 }
 
 if (import.meta.main && process.argv[2] === NATIVE_AUX_MONITOR_FLAG) {
@@ -569,6 +763,11 @@ function ensureWorker(): void {
 		throw auxiliaryUnavailable('worker.resolve', 'worker resolve returned an invalid response');
 	}
 	workerReady = true;
+}
+
+/** Prepare the framed worker before the Preview begins accepting projection requests. */
+export function prepareNativeWorker(): void {
+	ensureWorker();
 }
 
 export function nativeInspect(pdfPath: string): { pages: number; boxesMm: { w: number; h: number }[]; encrypted: boolean } {
