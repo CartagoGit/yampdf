@@ -2,7 +2,7 @@
 id: f-78dbb354
 title: "Improve Preview editing, merge feedback and template discovery"
 kind: feat
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -47,7 +47,7 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
 - shipped-in: `e4ea799d0970`
 
 ### S2 — Verify composed editor overlays in the rendered Preview
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/tests/design.spec.ts`
 - **Gate**: e2e
