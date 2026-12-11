@@ -3,7 +3,7 @@
 import { describe, expect, test } from 'bun:test';
 import { existsSync, readFileSync, readdirSync, statSync } from 'node:fs';
 import { basename, join } from 'node:path';
-import { highlightHtml, highlightCss, highlightSdk } from '../src/client/highlight.ui.ts';
+import { highlightHtml, highlightCss, highlightJson, highlightProjection, highlightSdk } from '../src/client/highlight.ui.ts';
 import { sourceDiagnosticFromError, validateBrowserProjectionSource, validateHtmlSource, validateJsonArraySource, validateStyleSource } from '../src/client/code-diagnostics.ui.ts';
 import { BUILTIN_EXAMPLES, loadUserExamples, saveUserExample, updateUserExample, deleteUserExample, allExamples, examplePublicationIdentity, exportUserExamples, importUserExamples, parseTemplateArchive, TEMPLATE_ARCHIVE_FORMAT, TEMPLATE_ARCHIVE_VERSION, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, selectTemplateRecordIdentity, templateManagerEntries } from '../src/client/template-manager.ui.ts';
@@ -94,6 +94,18 @@ describe('Preact application ownership', () => {
 });
 
 describe('syntax highlighter (pure, escaped)', () => {
+	test('JSON and runtime projection are highlighted while source stays escaped', () => {
+		const json = highlightJson('{"item":"<script>","enabled":true}');
+		const python = highlightProjection('def project(row): return row', 'python');
+		const php = highlightProjection('return $row;', 'php');
+		expect(json).toContain('tk-st');
+		expect(json).toContain('tk-kw');
+		expect(json).toContain('&lt;script&gt;');
+		expect(json).not.toContain('<script>');
+		expect(python).toContain('tk-kw');
+		expect(php).toContain('tk-at');
+	});
+
 	test('HTML: tags, attrs, strings, comments tokenized; output escaped', () => {
 		const out = highlightHtml('<div class="a"><!-- note --><b>x</b></div>');
 		expect(out).toContain('tk-tg');

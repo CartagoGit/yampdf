@@ -162,6 +162,33 @@ export function phpSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
+/** Read the deterministic public surface produced by the Go and .NET tools. */
+export function sdkSnapshotSymbols(source: string, file: string): ApiSymbol[] {
+	let value: unknown;
+	try {
+		value = JSON.parse(source);
+	} catch {
+		throw new Error(`${file}: invalid SDK API snapshot JSON`);
+	}
+	if (!Array.isArray(value) || value.length === 0) {
+		throw new Error(`${file}: SDK API snapshot has no public symbols`);
+	}
+	const names = new Set<string>();
+	return value.map((item, index) => {
+		const entry = item as Partial<ApiSymbol> | null;
+		if (!entry || typeof entry.name !== 'string' || entry.name.trim().length === 0
+			|| typeof entry.signature !== 'string' || entry.signature.trim().length === 0
+			|| typeof entry.deprecated !== 'boolean') {
+			throw new Error(`${file}: invalid SDK API symbol at index ${index}`);
+		}
+		const name = entry.name.includes(':') ? entry.name : `symbol:${entry.name}`;
+		const exportedName = name.slice(name.indexOf(':') + 1);
+		if (names.has(exportedName)) throw new Error(`${file}: duplicate SDK API symbol ${exportedName}`);
+		names.add(exportedName);
+		return { name, signature: entry.signature, deprecated: entry.deprecated };
+	});
+}
+
 /**
  * Extract the public API surface of a component at a revision.
  * `publicApi` lists the files that define the published surface; the
@@ -200,6 +227,7 @@ export function extractSurface(
 		else if (kind === 'typescript') found = tsSymbols(src);
 		else if (kind === 'python') found = pythonSymbols(src);
 		else if (kind === 'php') found = phpSymbols(src);
+		else if (kind === 'go' || kind === 'dotnet') found = sdkSnapshotSymbols(src, file);
 		for (const s of found) {
 			// The key is the EXPORTED NAME, not the kind: a re-export
 			// (\`value:version\`) and its declaration (\`function:version\`)

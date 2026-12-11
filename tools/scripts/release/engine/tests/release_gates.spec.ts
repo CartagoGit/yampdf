@@ -27,6 +27,17 @@ test('every released component has a changelog next to it', () => {
 	}
 });
 
+test('Go and .NET stay Git-only and use non-registry release tags', () => {
+	for (const [id, prefix] of [['go', 'go/v'], ['dotnet', 'dotnet/v']] as const) {
+		const component = registry.components[id]!;
+		expect(component.tagPrefix).toBe(prefix);
+		expect(component.registry).toBeNull();
+		expect(component.manifest).toBeNull();
+		expect(component.publishable).toBe(false);
+		expect(component.publicApi).toEqual([`${component.path}/api.snapshot.json`]);
+	}
+});
+
 test('every component changelog documents the version the ledger records', () => {
 	const problems = checkChangelogs(registry, ledger.versions, ROOT);
 	expect(problems.map((p) => `${p.component}: ${p.problem}`)).toEqual([]);
