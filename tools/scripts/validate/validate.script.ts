@@ -602,6 +602,39 @@ function checkNetworkOption(): void {
 	ok('the network option is declared in the schema, read by the contract and applied by the renderer');
 }
 
+function checkInlinePdfContract(): void {
+	const schema = JSON.parse(readFileSync(join(product.core, 'contract/job.schema.json'), 'utf8'));
+	const limits = schema['x-yampdf-inline-pdf-limits'];
+	const fields = ['decodedPdfBytes', 'aggregateDecodedBytes', 'requestBytes', 'pages', 'objectIds', 'estimatedGraphBytes'];
+	if (!limits || fields.some((field) => !Number.isSafeInteger(limits[field]) || limits[field] <= 0)) {
+		fail('inline PDF contract', 'the job schema must declare positive transport and graph limits');
+		return;
+	}
+	const inputs = schema.properties?.inputsBase64;
+	const definition = schema.definitions?.inlinePdf;
+	if (inputs?.minItems !== 1 || !Number.isSafeInteger(inputs?.maxItems) || inputs.maxItems < 1
+		|| definition?.type !== 'string' || definition.contentEncoding !== 'base64'
+		|| inputs?.items?.$ref !== '#/definitions/inlinePdf'
+		|| schema.properties?.bytesBase64?.$ref !== '#/definitions/inlinePdf') {
+		fail('inline PDF contract', 'merge and inspect must share the declared base64 PDF shape');
+		return;
+	}
+	for (const [operation, field] of [['merge', 'inputsBase64'], ['inspect', 'bytesBase64']] as const) {
+		const rule = schema.allOf?.find((candidate: { if?: { properties?: { operation?: { const?: string } } } }) =>
+			candidate.if?.properties?.operation?.const === operation);
+		const alternatives = rule?.then?.oneOf;
+		const hasExclusive = (required: string, forbidden: string) =>
+			alternatives?.some((choice: { required?: string[]; not?: { required?: string[] } }) =>
+				choice.required?.includes(required) && choice.not?.required?.includes(forbidden));
+		if (!hasExclusive('inputs', field) || !hasExclusive(field, 'inputs')
+			|| !rule.else?.not?.required?.includes(field)) {
+			fail('inline PDF contract', `${operation} must accept exactly one of inputs or ${field}`);
+			return;
+		}
+	}
+	ok('inline PDF forms and transport limits are declared in the neutral job schema');
+}
+
 /**
  * Release Engine consistency (owner rule: versions are NEVER edited by
  * hand). The registry declares every component; the ledger declares what
@@ -685,6 +718,7 @@ const steps: Record<string, () => void> = {
 	buildExclusions: checkBuildOutputExclusions,
 	previewGuard: checkPreviewGuardedRoutes,
 	networkOption: checkNetworkOption,
+	inlinePdfContract: checkInlinePdfContract,
 	shortcuts: checkShortcuts,
 	workflows: checkWorkflows,
 	releaseEngine: checkReleaseEngine,

@@ -37,6 +37,34 @@ fn merge_with(input: serde_json::Value) -> serde_json::Value {
 }
 
 #[test]
+fn inline_pdf_shape_and_base64_are_refused_with_the_index_and_no_source_text() {
+    let cases = [
+        (json!([]), "inputsBase64"),
+        (json!([42]), "inputsBase64[0]"),
+        (json!(["dGVzdA==", "source text 123!"]), "inputsBase64[1]"),
+        (json!(["ZE=="]), "inputsBase64[0]"), // Non-zero unused base64 bits.
+        (json!(["Zg"]), "inputsBase64[0]"), // Missing required padding.
+        (json!(vec!["Zg=="; 65]), "inputsBase64[64]"),
+    ];
+    for (inputs, field) in cases {
+        let job = json!({"contractVersion": 0, "operation": "merge", "inputsBase64": inputs});
+        let (code, message) = answer(&job);
+        assert_eq!(code, "INVALID_INPUT", "{message}");
+        assert!(message.contains(field), "{message}");
+        assert!(!message.contains("source text 123!"), "{message}");
+    }
+
+    for (operation, inline_field) in [("merge", "inputsBase64"), ("inspect", "bytesBase64")] {
+        let mut job = json!({"contractVersion": 0, "operation": operation, "inputs": ["unused.pdf"]});
+        job[inline_field] = if operation == "merge" { json!(["Zg=="]) } else { json!("Zg==") };
+        let (code, message) = answer(&job);
+        assert_eq!(code, "INVALID_INPUT", "{message}");
+        assert!(message.contains(inline_field), "{message}");
+        assert!(!message.contains("unused.pdf"), "{message}");
+    }
+}
+
+#[test]
 fn a_path_of_the_wrong_type_is_refused_and_named() {
     for (operation, job) in [
         ("merge", merge_with(json!(42))),
