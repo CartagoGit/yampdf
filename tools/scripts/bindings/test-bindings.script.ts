@@ -5,10 +5,13 @@
 // Usage: bun tools/scripts/bindings/test-bindings.script.ts [python|php|all]
 import { spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, writeFileSync, chmodSync, statSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+const PRODUCT = productPaths(ROOT);
+const ROOT_REL = (path: string) => relative(ROOT, path).replaceAll('\\', '/');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const which = process.argv[2] ?? 'all';
 
@@ -86,7 +89,7 @@ function runPhpInToolbox(): number {
 		'-v', '/var/run/docker.sock:/var/run/docker.sock',
 		'-v', `${shim}:/usr/bin/docker:ro`,
 		'-w', '/work', 'yampdf-toolbox',
-		'php', '/work/bindings/php/tests/contract.php'],
+		'php', `/work/${ROOT_REL(join(PRODUCT.bindings.php, 'tests/contract.php'))}`],
 		{ cwd: ROOT, stdio: 'inherit' });
 	return r.status ?? 1;
 }
@@ -96,16 +99,16 @@ if (which === 'python' || which === 'all') {
 	const py = hostRuntime('python3');
 	if (py) {
 		console.log('\n=== python contract tests (host python3) ===');
-		failed += spawnSync(py, [join(ROOT, 'bindings/python/tests/test_contract.py')], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
+		failed += spawnSync(py, [join(PRODUCT.bindings.python, 'tests/test_contract.py')], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
 	} else {
-		failed += runInToolbox('python', ['python3', '/work/bindings/python/tests/test_contract.py']) !== 0 ? 1 : 0;
+		failed += runInToolbox('python', ['python3', `/work/${ROOT_REL(join(PRODUCT.bindings.python, 'tests/test_contract.py'))}`]) !== 0 ? 1 : 0;
 	}
 }
 if (which === 'php' || which === 'all') {
 	const php = hostRuntime('php');
 	if (php) {
 		console.log('\n=== php contract tests (host php) ===');
-		failed += spawnSync(php, [join(ROOT, 'bindings/php/tests/contract.php')], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
+		failed += spawnSync(php, [join(PRODUCT.bindings.php, 'tests/contract.php')], { cwd: ROOT, stdio: 'inherit' }).status !== 0 ? 1 : 0;
 	} else {
 		failed += runPhpInToolbox() !== 0 ? 1 : 0;
 	}

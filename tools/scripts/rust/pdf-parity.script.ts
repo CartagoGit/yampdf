@@ -6,13 +6,14 @@
 import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { mkdtempSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs';
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { qpdfInspect, qpdfMerge } from './qpdf.helper.ts';
 import { ensureWorker, workerCall, workerPdf, workerJson } from './worker.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 
 function fail(msg: string): never { console.error(`PDF PARITY FAIL: ${msg}`); process.exit(1); }

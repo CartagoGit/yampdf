@@ -64,10 +64,10 @@ Expose ABI version, job creation/execution with buffer and length, cancellation 
 ### The codes a caller may rely on
 The same failure carries the same code in EVERY language. The table below is
 what a caller writes against; it is the vocabulary of the core
-(`core/src/contract/errors_constant.rs`, `classify_engine_failure`) and every
+(`product/yampdf/core/src/contract/errors_constant.rs`, `classify_engine_failure`) and every
 binding maps its own failures onto it. The binding suites prove the mapping
-(`bindings/ts/test/contract-codes.spec.ts`,
-`bindings/python/tests/test_contract_codes.py`, `bindings/php/tests/contract.php`),
+(`product/yampdf/bindings/ts/test/contract-codes.spec.ts`,
+`product/yampdf/bindings/python/tests/test_contract_codes.py`, `product/yampdf/bindings/php/tests/contract.php`),
 so the table is checked rather than asserted.
 
 The rule behind the table is the one the core already applies: a failure

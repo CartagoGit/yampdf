@@ -1,7 +1,9 @@
 #!/usr/bin/env bun
 import { dirname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
-const RUST_INPUT = /^(?:core\/|fixtures\/|\.cargo\/|rust-toolchain(?:\.toml)?$|Cargo\.(?:toml|lock)$)/;
+const RUST_INPUT = /^(?:core\/|product\/yampdf\/core\/|fixtures\/|\.cargo\/|rust-toolchain(?:\.toml)?$|Cargo\.(?:toml|lock)$)/;
 const GATE_INPUTS = new Set([
 	'delendai.config.json',
 	'.github/workflows/pr.yml',
@@ -32,6 +34,8 @@ function candidateDelta(sharedRoot: string | null): string[] | null {
 }
 
 function run(): number {
+	const root = join(dirname(fileURLToPath(import.meta.url)), '../../..');
+	const coreManifest = join(productPaths(root).core, 'Cargo.toml');
 	const commonDir = git('rev-parse', '--path-format=absolute', '--git-common-dir')?.trim();
 	const sharedRoot = commonDir ? dirname(commonDir) : null;
 	if (!needsCargoCheck(candidateDelta(sharedRoot))) {
@@ -40,7 +44,7 @@ function run(): number {
 	}
 	const target = sharedRoot ? ['--target-dir', join(sharedRoot, '.cache', 'yampdf', 'all-targets')] : [];
 	const check = Bun.spawnSync([
-		'cargo', 'check', '--locked', '--all-targets', '--manifest-path', 'core/Cargo.toml', ...target,
+		'cargo', 'check', '--locked', '--all-targets', '--manifest-path', coreManifest, ...target,
 	], { stdout: 'inherit', stderr: 'inherit' });
 	return check.exitCode;
 }

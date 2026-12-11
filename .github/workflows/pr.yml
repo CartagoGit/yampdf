@@ -79,10 +79,10 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Compile every Rust target
-        run: cargo check --locked --all-targets --manifest-path core/Cargo.toml
+        run: cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml
       - name: Cache pinned engine
         uses: actions/cache@v6
         with:
@@ -93,7 +93,7 @@ jobs:
       - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
         run: bun run toolbox build
       - name: Rust core tests (real renders + lopdf, sequential)
-        run: cargo test --release --manifest-path core/Cargo.toml -- --test-threads=1
+        run: cargo test --release --manifest-path product/yampdf/core/Cargo.toml -- --test-threads=1
       - name: Engine status contract (no download — the cheap half of the parity gate)
         run: bun run test:engine:status
       - name: Shared contract fixtures (native core, qpdf oracle)
@@ -117,7 +117,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
         uses: actions/cache@v6
@@ -134,13 +134,13 @@ jobs:
           node-version-file: .github/.node-version
           package-manager-cache: false
       - name: TS binding contract suite (native worker)
-        run: bun test bindings/ts --timeout 60000
+        run: bun test product/yampdf/bindings/ts --timeout 60000
       - name: Offline Node 18 npm install
         run: |
           export YAMPDF_CHROME="$PWD/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
           node tools/scripts/package/node18-smoke.script.mjs
       - name: Python binding contract suite (host python3, stdlib only)
-        run: python3 bindings/python/tests/test_contract.py
+        run: python3 product/yampdf/bindings/python/tests/test_contract.py
       - name: Plain-Node zero-dep smoke (version-agnostic transport proof)
         run: node tools/scripts/bindings/node-smoke.script.mjs
       - name: Worker parity gate (TS/Python/PHP via toolbox)
@@ -161,7 +161,7 @@ jobs:
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
-          workspaces: core
+          workspaces: product/yampdf/core
       - run: bun install --frozen-lockfile
       - name: Cache pinned engine
         uses: actions/cache@v6
