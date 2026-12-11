@@ -37,6 +37,7 @@ A real 390-pixel browser interaction moved the PDF as requested, but the now-dis
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'merge dialog orders PDF inputs' --timeout 60000` moves a focused row, retains the expected enabled control in that row at the new position and verifies exact ordered output and code export."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @3f577b7
 
 ## acceptance
 
