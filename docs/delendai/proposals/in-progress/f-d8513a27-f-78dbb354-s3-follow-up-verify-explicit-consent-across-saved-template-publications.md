@@ -39,6 +39,8 @@ A proposal in review never returns to work: f-78dbb354 S3 is delegated here (fol
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts --bail` proves saved server templates stay pending without a fresh approval, then renders and validates exact publication and exports after explicit consent in each viewport. — proven by apps/preview/tests/design.spec.ts"
   - "`bun run validate` passes. — proven by apps/preview/tests/design.spec.ts"
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @df49e4d
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @df49e4d
 
 ## acceptance
 
