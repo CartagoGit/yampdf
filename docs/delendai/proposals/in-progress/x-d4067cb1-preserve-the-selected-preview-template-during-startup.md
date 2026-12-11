@@ -37,6 +37,8 @@ The browser regression timed out while waiting for the first staged render. The 
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern 'startup|older template completion|inline diagnostics|format feedback' --bail` verifies early template selection, application order and the matching final PDF, plus editor diagnostics after explicit server validation consent."
   - "`bun test apps/preview/tests/preview.spec.ts --test-name-pattern 'header template selection|visual shell uses' --bail` verifies the first selected template publishes and the branded workspace retains an accessible local media picker."
   - "`bun run typecheck` and `bun run validate` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @e634029
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @e634029
 
 ## acceptance
 
