@@ -60,7 +60,7 @@ Go and .NET are widely deployed for local services and batch processing yet have
 ### S4 — Capture deterministic public Go and .NET API snapshots
 - **Status**: pending
 - **DependsOn**: [S3]
-- **Files**: `new:tools/go/api-snapshot/go.mod`, `new:tools/go/api-snapshot/main.go`, `new:tools/go/api-snapshot/snapshot_test.go`, `new:tools/dotnet/api-snapshot/ApiSnapshot.csproj`, `new:tools/dotnet/api-snapshot/Program.cs`, `new:tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `new:tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`, `new:product/yampdf/bindings/go/api.snapshot.json`, `new:product/yampdf/bindings/dotnet/api.snapshot.json`, `docs/packaging.md`
+- **Files**: `.github/workflows/pr.yml`, `package.json`, `new:product/yampdf/bindings/dotnet/api.snapshot.json`, `new:product/yampdf/bindings/go/api.snapshot.json`, `new:tools/dotnet/api-snapshot/ApiSnapshot.csproj`, `new:tools/dotnet/api-snapshot/Program.cs`, `new:tools/go/api-snapshot/README.md`, `new:tools/go/api-snapshot/cmd/apisnap/main.go`, `new:tools/go/api-snapshot/go.mod`, `new:tools/go/api-snapshot/snapshot.go`, `new:tools/go/api-snapshot/snapshot_test.go`, `new:tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `new:tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use Go standard AST and type APIs for exported declarations and .NET reflection for declared consumer-visible APIs. The language-native analysis tools live outside distributed bindings and run in the pinned toolbox. Normalize deterministic snapshots for the Release Engine. Preserve generic constraints, base and interface contracts and nullability while excluding private bodies and build paths.
 - acceptance:
