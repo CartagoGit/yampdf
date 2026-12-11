@@ -1,12 +1,13 @@
 // S10/S11 — native-core contract tests: the TS binding consumes the Rust core
 // through bun:ffi (C ABI). Real PDFs, real dimensions, stable error codes,
 // worker fallback untouched. Builds the native lib if missing (cargo).
-import { describe, expect, test, beforeAll } from 'bun:test';
+import { describe, expect, test, beforeAll, afterAll } from 'bun:test';
 import { spawnSync } from 'node:child_process';
 import { existsSync } from 'node:fs';
 import { join, resolve } from 'node:path';
 import { renderNative, nativeVersion } from '../src/native.client.ts';
 import * as yampdf from '../src/index.ts';
+import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
 const { YamPdfBindingError } = yampdf;
 
 const root = join(import.meta.dir, '../../..');
@@ -14,6 +15,9 @@ const repoRoot = resolve(root, '../..');
 const ENGINE = join(repoRoot, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
 const LIB = join(root, 'core/target/release/libyampdf.so');
 const opts = { chrome: ENGINE };
+const previousEngineScope = process.env.YAMPDF_TEST_ENGINE_SCOPE;
+const ENGINE_SCOPE = previousEngineScope ?? `ts-native-contract-${process.pid}-${Date.now()}`;
+process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
 
 beforeAll(() => {
 	if (!existsSync(ENGINE)) {
@@ -25,6 +29,11 @@ beforeAll(() => {
 		if (r.status !== 0) throw new Error('cargo build failed');
 	}
 }, 400000);
+
+afterAll(() => {
+	if (previousEngineScope === undefined) delete process.env.YAMPDF_TEST_ENGINE_SCOPE;
+	else process.env.YAMPDF_TEST_ENGINE_SCOPE = previousEngineScope;
+});
 
 describe('native core via bun:ffi', () => {
 	test('version resolves from the library', () => {
@@ -79,7 +88,6 @@ describe('native core via bun:ffi', () => {
 
 	test('no orphan engine processes after native renders', () => {
 		renderNative({ html: '<p>cleanup</p>', size: 'A5' }, opts);
-		const r = spawnSync('bash', ['-c', `pgrep -af 'chrome-headless-shell.*yampdf-rs' | grep -v pgrep || true`], { encoding: 'utf8' });
-		expect(r.stdout.trim()).toBe('');
+		expect(orphanEnginePidsForScope(ENGINE_SCOPE)).toEqual([]);
 	}, 60000);
 });
