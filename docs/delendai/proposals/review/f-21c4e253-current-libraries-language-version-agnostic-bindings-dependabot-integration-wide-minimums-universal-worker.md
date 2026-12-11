@@ -2,7 +2,7 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-03
@@ -94,6 +94,8 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
   - "`bun run test:worker` proves actual caller-relative PDF merge, split, inspect, compose and file-backed render, renderBatch and repeat across TypeScript, Python and toolbox PHP; absolute paths, byte operations and existing signatures retain their behavior."
   - "`bun run test:worker` proves a separate caller directory can render relative HTML and SCSS with the managed checkout engine and explicit relative baseDir. Worker discovery remains independent of caller CWD, and explicit engine and home selections are preserved."
   - "`bun run typecheck` and `bun run validate` exit zero. The archive consumer replay covers all three SDKs with the bundled Sass and separately provisioned managed engine."
+- ledger: {"activeMs":26988,"agent":"gpt-6.2-sol","at":"2026-12-11T16:42:49.988Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-21c4e253-S5/resolve-pdf-inputs-from-sdk-caller","wallMs":26988}
+- shipped-in: `2d0061b10624`
 
 ## acceptance
 
