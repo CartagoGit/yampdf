@@ -12,7 +12,7 @@ image, never install invasively on the host.
 | PHP CLI + FFI | PHP binding smoke tests, worker-vs-FFI evaluation | Debian bookworm |
 | qpdf | PDF backend candidate (merge/split/inspect) | Debian bookworm |
 | Dart Sass | Real SCSS compilation | 1.83.4 |
-| Node | Prototype runner inside the toolbox | 22.13.0 |
+| Node | Prototype runner inside the toolbox | 22.24.0 |
 | Python 3 | Python binding smoke tests | Debian bookworm |
 | Chromium runtime libs | Dependencies for pinned Chrome-for-Testing download | Debian bookworm |
 | Liberation/DejaVu fonts | Deterministic rendering fixtures | Debian bookworm |
@@ -31,6 +31,10 @@ bun run toolbox build        # builds the single cumulative image
 bun run toolbox run php -v   # runs the command inside the toolbox
 bun run toolbox shell        # interactive bash in /work
 ```
+
+The same Dockerfile can be certified under a temporary local tag with
+`YAMPDF_TOOLBOX_IMAGE` set for `build` and `run`. Dependabot checks the pinned
+Debian base digest weekly.
 
 The repo is bind-mounted at `/work`; caches stay in `.cache/` (git-ignored).
 When a later sprint needs a new tool, extend the Dockerfile, rebuild, and
