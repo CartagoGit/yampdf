@@ -2,7 +2,7 @@
 id: f-ce5f1e17
 title: "Sign and verify PDFs with authorized identities"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: core
 date: 2026-12-10
