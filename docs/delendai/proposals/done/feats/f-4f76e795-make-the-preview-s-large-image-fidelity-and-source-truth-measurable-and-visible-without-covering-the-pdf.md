@@ -2,7 +2,7 @@
 id: f-4f76e795
 title: "Make the preview's large-image fidelity and source truth measurable and visible without covering the PDF"
 kind: feat
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-09
@@ -176,7 +176,7 @@ Delivered preview work now keeps final PDF bytes, duration and a compact page-me
 - shipped-in: `0aead2631e8b`
 
 ### S8 — Verify the neutral render job in both installed Node entry points
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/ts/test/distribution.test.ts`
 - **Gate**: type
 - **Decisions**: Treat renderJob and NeutralRenderJob as deliberate public entry points used by exact Preview reconstruction. Exercise the request through the packaged CommonJS and ESM interfaces and verify its generated declarations.
