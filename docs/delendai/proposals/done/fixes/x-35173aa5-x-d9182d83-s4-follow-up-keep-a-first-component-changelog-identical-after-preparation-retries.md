@@ -2,7 +2,7 @@
 id: x-35173aa5
 title: "x-d9182d83 S4 follow-up: Keep a first component changelog identical after preparation retries"
 kind: fix
-status: review
+status: done
 type: proposal
 track: release
 date: 2026-12-11
@@ -45,7 +45,7 @@ A proposal in review never returns to work: x-d9182d83 S4 is delegated here (fol
 - shipped-in: `bcd76fffea57`
 
 ### S2 — Exclude the crate own Cargo.lock version from dependency fingerprints
-- **Status**: pending
+- **Status**: done
 - **Files**: `tools/scripts/release/engine/fingerprint.service.ts`, `tools/scripts/release/engine/tests/fingerprint.spec.ts`
 - **Gate**: type
 - **Decisions**: Normalize only the local crate entry identified by the Rust component manifest. Preserve every actual dependency version, source, checksum and feature change. Repeating release preparation must not invent a dependency change for the new component version.
