@@ -44,7 +44,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`
+- **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:libs/native/java-toolchain.helper.spec.ts`, `new:libs/native/java-toolchain.helper.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Build the archive-local SNAPSHOT JAR and preserve the package-owned MCP descriptor. Supply validated POM values to a fixed toolbox build script through explicit variables. Git component versioning and public API checks are in S3.
 - acceptance:
