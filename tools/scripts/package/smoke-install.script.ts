@@ -84,7 +84,12 @@ function smokeOfflineWorkerSdks(packageRoot: string): void {
 	const { components } = JSON.parse(readFileSync(join(packageRoot, 'core/contract/compatibility.json'), 'utf8')) as {
 		components: Record<string, { version: string }>;
 	};
-	if (!components.go && !components.dotnet) return;
+	const hasGo = existsSync(join(packageRoot, 'bindings/go/go.mod'));
+	const hasDotnet = existsSync(join(packageRoot, 'bindings/dotnet/src/YamPdf.csproj'));
+	if (hasGo !== Boolean(components.go) || hasDotnet !== Boolean(components.dotnet)) {
+		throw new Error('Packaged SDK sources disagree with the compatibility manifest');
+	}
+	if (!hasGo && !hasDotnet) return;
 	const home = join(tmp, 'worker-sdk-home');
 	const worker = join(packageRoot, 'yampdf-worker');
 	mkdirSync(home);
