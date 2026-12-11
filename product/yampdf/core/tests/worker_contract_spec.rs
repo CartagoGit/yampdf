@@ -6,6 +6,7 @@
 //! version got answers for requests it does not understand.
 //!
 //! cargo test --release --test worker_contract_spec -- --test-threads=1
+use base64::{engine::general_purpose::STANDARD, Engine as _};
 use serde_json::{json, Value};
 use yampdf::transport::worker_service::handle;
 
@@ -28,13 +29,17 @@ fn refusal(line: &str) -> (String, String) {
 /// never has to be a real one — except where the test asserts that a job
 /// of the right version is ANSWERED.
 fn minimal_pdf() -> Vec<u8> {
+    minimal_pdf_with_width(612)
+}
+
+fn minimal_pdf_with_width(width: usize) -> Vec<u8> {
     // The header comes first: the cross-reference offsets are absolute.
     let mut out: Vec<u8> = b"%PDF-1.4\n".to_vec();
     let mut offsets: Vec<usize> = Vec::new();
     for (index, body) in [
-        "<< /Type /Catalog /Pages 2 0 R >>",
-        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-        "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] >>",
+        "<< /Type /Catalog /Pages 2 0 R >>".to_string(),
+        "<< /Type /Pages /Kids [3 0 R] /Count 1 >>".to_string(),
+        format!("<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {width} 792] >>"),
     ]
     .iter()
     .enumerate()
@@ -57,6 +62,53 @@ fn minimal_pdf() -> Vec<u8> {
         .as_bytes(),
     );
     out
+}
+
+fn successful_payload(job: Value, kind: &str) -> Vec<u8> {
+    let frame = handle(&job.to_string(), None);
+    let header_end = 4 + u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+    let header: Value = serde_json::from_slice(&frame[4..header_end]).unwrap();
+    assert_eq!(header["ok"], true, "{header}");
+    assert_eq!(header["kind"], kind, "{header}");
+    assert_eq!(header["payloadLength"], frame.len() - header_end, "{header}");
+    frame[header_end..].to_vec()
+}
+
+#[test]
+fn inline_merge_and_inspect_match_the_path_baseline_in_exact_source_order() {
+    let sources = [minimal_pdf_with_width(400), minimal_pdf()];
+    let dir = std::env::temp_dir().join(format!("yampdf-worker-inline-{}", std::process::id()));
+    std::fs::create_dir(&dir).unwrap();
+    let paths = [dir.join("first.pdf"), dir.join("second.pdf")];
+    for (path, bytes) in paths.iter().zip(&sources) {
+        std::fs::write(path, bytes).unwrap();
+    }
+    let expected = successful_payload(json!({"contractVersion": 0, "operation": "merge", "inputs": paths}), "pdf");
+    std::fs::remove_dir_all(&dir).unwrap();
+
+    let inline = sources.iter().map(|bytes| STANDARD.encode(bytes)).collect::<Vec<_>>();
+    let output = successful_payload(json!({"contractVersion": 0, "operation": "merge", "inputsBase64": inline}), "pdf");
+    assert_eq!(output, expected);
+    let inspected = successful_payload(json!({"contractVersion": 0, "operation": "inspect", "bytesBase64": STANDARD.encode(output)}), "json");
+    let info: Value = serde_json::from_slice(&inspected).unwrap();
+    assert_eq!(info["pages"], 2);
+    assert_eq!(info["encrypted"], false);
+    assert_eq!(info["boxesMm"][0]["w"], 141.111);
+    assert_eq!(info["boxesMm"][1]["w"], 215.9);
+    assert!(!dir.exists());
+}
+
+#[test]
+fn malformed_inline_pdf_emits_only_a_diagnostic_frame() {
+    let inputs = [STANDARD.encode(minimal_pdf()), STANDARD.encode("synthetic invalid PDF")];
+    let job = json!({"contractVersion": 0, "operation": "merge", "inputsBase64": inputs}).to_string();
+    let frame = handle(&job, None);
+    let header_end = 4 + u32::from_be_bytes(frame[..4].try_into().unwrap()) as usize;
+    assert_eq!(frame.len(), header_end);
+    let header: Value = serde_json::from_slice(&frame[4..header_end]).unwrap();
+    assert_eq!(header["code"], "PDF_INVALID");
+    assert!(header["message"].as_str().unwrap().contains("input 1"));
+    assert!(!header["message"].as_str().unwrap().contains("synthetic invalid PDF"));
 }
 
 /// The operations that answer on their own, with a body that does not need
