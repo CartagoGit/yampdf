@@ -2,7 +2,7 @@
 id: f-fee1cba4
 title: "f-e129f55e S4 follow-up: Verify every SDK descriptor in the hosted capability catalog gate"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: bindings
 date: 2026-12-11
