@@ -34,6 +34,14 @@ function workerCmd(): { cmd: string; args: string[]; cwd: string } {
 	});
 }
 
+function workerEnv(opts: ClientOptions, workingDirectory?: string): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) };
+	if (workingDirectory === '.' && !Object.prototype.hasOwnProperty.call(process.env, 'YAMPDF_HOME')) {
+		env.YAMPDF_HOME = checkout ? workspaceRoot : productRoot;
+	}
+	return env;
+}
+
 export interface ClientOptions {
 	/** Explicit approved engine path (never PATH search). */
 	enginePath?: string;
@@ -98,7 +106,7 @@ export function callWorker(
                 input: jobs.map((j) => JSON.stringify(j)).join('\n'),
                 cwd: workingDirectory ?? w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
                 timeout: opts.timeoutMs ?? 120000,
-                env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+                env: workerEnv(opts, workingDirectory),
         });
         if (r.error) throw spawnFailure(r.error, 'worker');
         if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'worker', message: `worker exit ${r.status}: ${(r.stderr ?? Buffer.alloc(0)).toString().slice(0, 300)}` });
@@ -137,7 +145,7 @@ export function callWorkerAsync(
 		try {
 			child = spawn(w.cmd, w.args, {
 				cwd: workingDirectory ?? w.cwd,
-				env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+				env: workerEnv(opts, workingDirectory),
 				stdio: ['pipe', 'pipe', 'pipe'],
 			});
 		} catch (error) {
@@ -245,12 +253,12 @@ export function mergeEncodedWithInspection(
 }
 
 /** split emits one pdf frame per range; collect them all. */
-export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}): Buffer[] {
+export function callSplit(job: unknown, ranges: number, opts: ClientOptions = {}, workingDirectory?: string): Buffer[] {
         const w = workerCmd();
         const r = spawnSync(w.cmd, w.args, {
-                input: JSON.stringify(job), cwd: w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
+                input: JSON.stringify(job), cwd: workingDirectory ?? w.cwd, encoding: null, maxBuffer: 512 * 1024 * 1024,
                 timeout: opts.timeoutMs ?? 120000,
-                env: { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) },
+                env: workerEnv(opts, workingDirectory),
         });
         if (r.error) throw spawnFailure(r.error, 'split');
 	if (r.status !== 0) throw new YamPdfBindingError({ code: 'IO_ERROR', operation: 'split', message: `worker exit ${r.status}` });
