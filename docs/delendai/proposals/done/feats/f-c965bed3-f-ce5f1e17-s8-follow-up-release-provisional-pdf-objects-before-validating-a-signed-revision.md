@@ -2,7 +2,7 @@
 id: f-c965bed3
 title: "f-ce5f1e17 S8 follow-up: Release provisional PDF objects before validating a signed revision"
 kind: feat
-status: review
+status: done
 type: proposal
 track: core
 date: 2026-12-11
@@ -32,7 +32,7 @@ A proposal in review never returns to work: f-ce5f1e17 S8 is delegated here (fol
 - global_gate: none
 
 ### S1 — Release provisional PDF objects before validating a signed revision
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/core/src/pdf/pdf_signer.rs`, `docs/quality.md`
 - **Gate**: e2e
 - **Decisions**: none
