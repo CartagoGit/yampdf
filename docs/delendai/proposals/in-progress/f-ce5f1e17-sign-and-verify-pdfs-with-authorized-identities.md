@@ -79,6 +79,16 @@ Every successful merge produces a new byte sequence. Existing input signatures a
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves synthetic certification plus distinct approval, coverage of exact revisions, atomic output, configured authority and stable refusal without an authorized alias."
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability."
 
+### S6 — Expose alias-based signing through the typed worker SDKs
+- **Status**: pending
+- **DependsOn**: [S5]
+- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/capability.json`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/src/yampdf/__init__.py`, `product/yampdf/bindings/python/capability.json`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/capability.json`, `product/yampdf/bindings/README.md`, `new:product/yampdf/bindings/ts/test/configured-signing.test.ts`, `new:product/yampdf/bindings/python/tests/test_configured_signing.py`, `new:product/yampdf/bindings/php/tests/configured-signing.php`, `tools/scripts/rust/worker-parity.script.ts`
+- **Gate**: e2e
+- **Decisions**: Use existing worker framing and stable result/diagnostic contracts in TypeScript, Python and PHP. Expose source, alias, signature kind, authorized certifier alias for approval and optional atomic destination. Keep all private material under native creator configuration. Document runtime feature availability separately from package support.
+- acceptance:
+  - "`bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only."
+  - "`bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically."
+
 ## acceptance
 
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test pdf_signature_spec` verifies the bounded signature envelope with default features.
@@ -91,6 +101,8 @@ Every successful merge produces a new byte sequence. Existing input signatures a
 - `bun run test:worker` verifies shared reporting and existing worker operations through TypeScript, Python and PHP.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --features pdf-signatures --test worker_signing_spec` proves synthetic certification plus distinct approval, coverage of exact revisions, atomic output, configured authority and stable refusal without an authorized alias.
 - `cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test worker_capabilities_spec` proves the default worker advertises feature unavailability.
+- `bun run test:worker` verifies configured typed signing and stable unconfigured-worker errors in TypeScript, Python and PHP using synthetic authorities only.
+- `bun run typecheck` and `bun run validate` pass and existing unsigned SDK APIs behave identically.
 
 ## Ledger
 
