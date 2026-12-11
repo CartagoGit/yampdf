@@ -8,8 +8,10 @@
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { readFile as readRevisionFile } from './git.helper.ts';
 
 export const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../../..');
+const REGISTRY_PATH = 'releases/components.json';
 
 export interface ComponentDef {
 	title: string;
@@ -32,8 +34,28 @@ export interface Registry {
 	components: Record<string, ComponentDef>;
 }
 
-export function loadRegistry(root = ROOT): Registry {
-	const raw = readFileSync(join(root, 'releases/components.json'), 'utf8');
+/**
+ * Stable source identity for a repository-only move into product/yampdf.
+ * Keep this deliberately narrow: unrelated directory renames remain visible
+ * to the release engine.
+ */
+export function canonicalRepositoryPath(path: string): string {
+	return path.replace(/^product\/yampdf\/(?=(?:core|bindings)(?:\/|$))/, '');
+}
+
+export function legacyComponentLayout(component: ComponentDef): ComponentDef {
+	return {
+		...component,
+		path: canonicalRepositoryPath(component.path),
+		manifest: component.manifest === null ? null : canonicalRepositoryPath(component.manifest),
+		publicApi: component.publicApi.map(canonicalRepositoryPath),
+		contract: typeof component.contract === 'string'
+			? canonicalRepositoryPath(component.contract)
+			: component.contract?.map(canonicalRepositoryPath),
+	};
+}
+
+function parseRegistry(raw: string): Registry {
 	const parsed = JSON.parse(raw) as Registry;
 	for (const [id, c] of Object.entries(parsed.components)) {
 		if (!c.path || !c.kind) throw new Error(`component ${id}: missing path/kind`);
@@ -42,6 +64,28 @@ export function loadRegistry(root = ROOT): Registry {
 		}
 	}
 	return parsed;
+}
+
+export function loadRegistry(root = ROOT): Registry {
+	const raw = readFileSync(join(root, REGISTRY_PATH), 'utf8');
+	return parseRegistry(raw);
+}
+
+/** Load the component paths that were declared at a historical revision. */
+export function loadRegistryAt(revision: string, root = ROOT): Registry | null {
+	const raw = readRevisionFile(revision, REGISTRY_PATH, root);
+	return raw === null ? null : parseRegistry(raw);
+}
+
+export function loadTargetRegistry(revision: string, root = ROOT): Registry {
+	const historical = loadRegistryAt(revision, root);
+	if (historical) return historical;
+	const current = loadRegistry(root);
+	return {
+		...current,
+		components: Object.fromEntries(Object.entries(current.components)
+			.map(([id, definition]) => [id, legacyComponentLayout(definition)])),
+	};
 }
 
 /** Components in dependency order (dependencies first). */

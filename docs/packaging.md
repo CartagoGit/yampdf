@@ -8,7 +8,7 @@ The one project toolbox is a build dependency.
 
 - `yampdf-worker` — the native Rust contract worker (framed protocol v0;
   no Bun/Node needed at install time). cargo `--release` builds the shipped
-  binaries from `core/`.
+  binaries from `product/yampdf/core/`.
 - `yampdf-engine` — native engine manager (`status|ensure|pin`).
 - `libyampdf.so` + `include/yampdf.h` — the Rust core C ABI for native
   consumers (TS binding: `YAMPDF_NATIVE` or repo build path).

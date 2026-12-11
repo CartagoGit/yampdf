@@ -9,7 +9,7 @@
       "title": "YamPdf Rust core",
       "version": "0.2.1",
       "registry": "crates.io",
-      "path": "core",
+      "path": "product/yampdf/core",
       "coreVersion": null,
       "coreVersionRange": null,
       "contractVersions": [
@@ -27,7 +27,7 @@
       "title": "YamPdf PHP binding",
       "version": "0.2.1",
       "registry": "packagist",
-      "path": "bindings/php",
+      "path": "product/yampdf/bindings/php",
       "coreVersion": "0.2.1",
       "coreVersionRange": ">=0.2.0 <0.3.0",
       "contractVersions": [
@@ -63,7 +63,7 @@
       "title": "YamPdf Python binding",
       "version": "0.3.1",
       "registry": "pypi",
-      "path": "bindings/python",
+      "path": "product/yampdf/bindings/python",
       "coreVersion": "0.2.1",
       "coreVersionRange": ">=0.2.0,<0.3.0",
       "contractVersions": [
@@ -81,7 +81,7 @@
       "title": "YamPdf TypeScript/JavaScript binding",
       "version": "0.3.1",
       "registry": "npm",
-      "path": "bindings/ts",
+      "path": "product/yampdf/bindings/ts",
       "coreVersion": "0.2.1",
       "coreVersionRange": ">=0.2.0 <0.3.0",
       "contractVersions": [

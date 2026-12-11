@@ -12,9 +12,10 @@ import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { existsSync } from 'node:fs';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 const BIN = join(CRATE, 'target/release/yampdf-engine');
 
 if (!existsSync(BIN)) {

@@ -1,10 +1,10 @@
 # Dependabot — keep every library current (owner requirement).
-# The core is ONE Rust crate at core/; adapters are thin packages per language.
+# The core is ONE Rust crate under product/yampdf/core; adapters are thin packages per language.
 version: 2
 updates:
   # Rust core (the only implementation): PDF backend, zip, TLS, hashing.
   - package-ecosystem: "cargo"
-    directory: "/core"
+    directory: "/product/yampdf/core"
     schedule:
       interval: "weekly"
     open-pull-requests-limit: 5
@@ -20,21 +20,21 @@ updates:
 
   # TS binding package metadata.
   - package-ecosystem: "npm"
-    directory: "/bindings/ts"
+    directory: "/product/yampdf/bindings/ts"
     schedule:
       interval: "weekly"
     labels: ["dependencies"]
 
   # Python binding (stdlib-only runtime; build tooling updates).
   - package-ecosystem: "pip"
-    directory: "/bindings/python"
+    directory: "/product/yampdf/bindings/python"
     schedule:
       interval: "weekly"
     labels: ["dependencies"]
 
   # PHP binding (proc_open wrapper; platform metadata updates).
   - package-ecosystem: "composer"
-    directory: "/bindings/php"
+    directory: "/product/yampdf/bindings/php"
     schedule:
       interval: "weekly"
     labels: ["dependencies"]

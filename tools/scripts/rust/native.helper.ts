@@ -9,10 +9,11 @@ import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
-const CRATE = join(ROOT, 'core');
+const CRATE = productPaths(ROOT).core;
 const LIB = join(CRATE, 'target/release/libyampdf.so');
 const NATIVE_AUX_MONITOR_FLAG = '--native-auxiliary-monitor';
 export const NATIVE_AUX_OUTPUT_BYTES = 64 * 1024;

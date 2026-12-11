@@ -128,6 +128,8 @@ if (pr) {
 	}
 	for (const [path, expected] of [
 		['docker/toolbox/Dockerfile', ['bindings', 'core', 'preview']],
+		['product/yampdf/core/src/pdf/pdf_service.rs', ['bindings', 'core', 'preview']],
+		['product/yampdf/bindings/ts/src/index.ts', ['bindings', 'preview']],
 		['releases/components.json', ['bindings', 'core', 'preview']],
 		['apps/preview/src/client/app.ui.tsx', ['preview']],
 		['assets/preview/icons/typescript.svg', ['preview']],
@@ -219,13 +221,13 @@ function jobsOf(t: string): Array<[string, string]> {
 	return jobs;
 }
 
-const RUST_ALL_TARGETS_COMMAND = 'cargo check --locked --all-targets --manifest-path core/Cargo.toml';
+const RUST_ALL_TARGETS_COMMAND = 'cargo check --locked --all-targets --manifest-path product/yampdf/core/Cargo.toml';
 
 function rustAllTargetsProblems(job: string): string[] {
 	const code = job.split('\n').filter((line) => !/^\s*#/.test(line)).join('\n');
 	const compileAt = code.indexOf(RUST_ALL_TARGETS_COMMAND);
 	if (compileAt < 0) return [`core-suite never runs ${RUST_ALL_TARGETS_COMMAND}`];
-	const firstCoreTest = code.indexOf('cargo test --release --manifest-path core/Cargo.toml');
+	const firstCoreTest = code.indexOf('cargo test --release --manifest-path product/yampdf/core/Cargo.toml');
 	if (firstCoreTest >= 0 && compileAt > firstCoreTest) return ['core-suite runs cargo test before all-target compilation'];
 	return [];
 }
@@ -425,7 +427,7 @@ if (validReleaseProblems.length !== 0) {
 	fail(`workflow audit self-probe: a correct Release Engine job was rejected (${validReleaseProblems.join('; ')})`);
 } else ok('workflow audit accepts a correctly configured Release Engine job');
 
-const NEEDS_TOOLBOX = /test:worker|worker-parity|php bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
+const NEEDS_TOOLBOX = /test:worker|worker-parity|php (?:product\/yampdf\/)?bindings\/php|test:fixtures|test:pdf|test:planner|test:parity|fixtures\.script|pdf-parity|planner-parity|parity\.script|yampdf-toolbox/i;
 const PREVIEW_TOOLBOX_TESTS = /^bun test apps\/preview\/tests(?:\/[^\s]*)?(?:\s|$)/;
 const TOOLBOX_BUILD = /^bun run toolbox build$/;
 
