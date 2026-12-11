@@ -40,11 +40,12 @@ Go and .NET are widely deployed for local services and batch processing yet have
 
 ### S2 — Implement the .NET adapter over the native framed worker
 - **Status**: pending
-- **Files**: `new:product/yampdf/bindings/dotnet/YamPdf.csproj`, `new:product/yampdf/bindings/dotnet/YamPdfClient.cs`, `new:product/yampdf/bindings/dotnet/README.md`
+- **Files**: `new:product/yampdf/bindings/dotnet/src/YamPdf.csproj`, `new:product/yampdf/bindings/dotnet/src/YamPdfClient.cs`, `new:product/yampdf/bindings/dotnet/src/InlinePdfLimits.g.cs`, `new:product/yampdf/bindings/dotnet/src/README.md`, `new:product/yampdf/bindings/dotnet/smoke/Consumer.csproj`, `new:product/yampdf/bindings/dotnet/smoke/Program.cs`
 - **Gate**: e2e
 - **Decisions**: Use .NET 10 LTS and its built-in process/JSON APIs. Separate asynchronous cancellation and structured diagnostics from neutral business operations. Allow caller-provided binary memory without staging PDF files. Run an offline consumer fixture against the same native worker.
 - acceptance:
-  - "`dotnet build product/yampdf/bindings/dotnet/YamPdf.csproj` succeeds and the offline external package smoke demonstrates native path and binary merge parity."
+  - "`dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10."
+  - "`dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout."
 
 ### S3 — Register and package both SDKs with shared compatibility evidence
 - **Status**: pending
@@ -58,7 +59,8 @@ Go and .NET are widely deployed for local services and batch processing yet have
 ## acceptance
 
 - `go test ./...` from product/yampdf/bindings/go runs hermetic framing tests and external native worker parity when the packaged worker is provisioned.
-- `dotnet build product/yampdf/bindings/dotnet/YamPdf.csproj` succeeds and the offline external package smoke demonstrates native path and binary merge parity.
+- `dotnet build product/yampdf/bindings/dotnet/src/YamPdf.csproj` succeeds without warnings on .NET 10.
+- `dotnet pack product/yampdf/bindings/dotnet/src/YamPdf.csproj -p:YamPdfReleaseVersion=0.1.0` creates a local package with its declared identity, licensed README and explicit version. The offline installed consumer verifies native render, ordered path and byte merge, inspect, atomic save, validation and timeout.
 - `bun run validate` verifies consistent release and capability metadata, and the isolated installed-package test proves language parity with no source-checkout dependency or network.
 
 ## Ledger
