@@ -36,6 +36,8 @@ The image picker reports failures inside the unrelated preset manager, and added
 - acceptance:
   - "`bun test apps/preview/tests/browser.spec.ts --test-name-pattern "local images show|live preview batches|concurrent image imports from two tabs"` proves reload, partial import, quota failure, concurrent archive preservation and one request for the latest draft."
   - "`bun test apps/preview/tests/sdk-media.spec.ts` and `bun run typecheck` pass."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @b1da9f5
+- criterion-evidence: 2 fail apps/preview/tests/sdk-media.spec.ts @b1da9f5
 
 ## acceptance
 
