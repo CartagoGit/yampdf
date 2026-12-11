@@ -42,6 +42,10 @@ A proposal in review never returns to work: r-29021364 S6 is delegated here (fol
   - "`bun test apps/preview/tests/design.spec.ts --bail` exercises owned page and stylesheet reload at 1280 by 640 and 390 by 844 with exact current navigation and reachable controls. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/preview.spec.ts --bail`, `bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/browser.spec.ts, apps/preview/tests/design.spec.ts"
   - "`bun test apps/preview/tests/devtools-browser.helper.spec.ts --bail` proves a stalled renderer cannot consume the long evaluation timeout during owned navigation initialization and detach rejects pending commands promptly."
+- criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @1c82797
+- criterion-evidence: 2 fail apps/preview/tests/design.spec.ts @1c82797
+- criterion-evidence: 3 fail apps/preview/tests/preview.spec.ts @1c82797
+- criterion-evidence: 4 fail apps/preview/tests/devtools-browser.helper.spec.ts @1c82797
 
 ## acceptance
 
