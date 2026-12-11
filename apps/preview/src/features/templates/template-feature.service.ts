@@ -174,6 +174,17 @@ export class TemplateFeatureService {
 		return this.dialog.open;
 	}
 
+	async initializeEmptyTemplateIfIdle(): Promise<void> {
+		const initialHtml = this.html.value;
+		const initialCss = this.css.value;
+		if (this.applyRevision !== 0 || initialHtml.trim() || initialCss.trim()) return;
+		const inputToken = this.dependencies.documentState.capture();
+		await this.dependencies.dataFeature.restoreStoredMedia();
+		if (this.applyRevision !== 0 || !this.dependencies.documentState.isCurrent(inputToken)
+			|| this.html.value !== initialHtml || this.css.value !== initialCss) return;
+		await this.loadEmptyTemplate(false, { preserveMedia: true });
+	}
+
 	async applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<boolean> {
 		this.dependencies.cancelPendingFinalRender();
 		this.dependencies.syncDocumentState();
@@ -277,9 +288,7 @@ export class TemplateFeatureService {
 	}
 
 	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
-		this.dependencies.cancelPendingFinalRender();
-		this.applyRevision++;
-		await this.applyTemplateToActual({
+		const applied = await this.applyTemplateToActual({
 			name: { en: 'Empty', es: 'Vacío' },
 			html: '<main></main>',
 			css: '',
@@ -294,6 +303,7 @@ export class TemplateFeatureService {
 			repeatCount: 1,
 			mediaArchive: preserveMedia ? undefined : '',
 		}, dirty);
+		if (!applied) return;
 		this.examples.value = '';
 		this.dependencies.documentState.clearTemplate();
 		this.dependencies.documentState.clearDataPreset();

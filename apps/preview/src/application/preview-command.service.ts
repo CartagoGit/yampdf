@@ -34,6 +34,7 @@ export interface PreviewCommandDependencies {
 	readonly cancelProjectionValidation: () => void;
 	readonly scheduleLivePreview: () => void;
 	readonly currentRepeatMode: () => 'off' | 'count' | 'data';
+	readonly useProjectionConsent: (runtime: ServerProjectionPayload['runtime'], code: string) => boolean;
 	readonly expectedPublicationIdentity: () => PublicationIdentity;
 	readonly pdfViewer: PdfViewerController;
 	readonly renderSummary: () => void;
@@ -138,8 +139,6 @@ export class PreviewCommandService {
 			this.dependencies.setCodeState('previewBlocked', 'error');
 			return;
 		}
-		this.dependencies.markMeasurementsPrevious();
-		this.dependencies.pdfViewer.setEnabled(this.dependencies.pdfViewer.hasPdf, this.finalReady);
 		const controller = new AbortController();
 		this.finalController = controller;
 		this.renderButton.disabled = true;
@@ -147,13 +146,19 @@ export class PreviewCommandService {
 		this.renderLabel.textContent = t('rendering', this.dependencies.language());
 		this.dependencies.setStatus('rendering', 'busy');
 		try {
+			const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
+			if (this.finalController !== controller || !this.dependencies.documentState.isCurrent(token)) return;
+			if (serverFinal && (!payload || !this.dependencies.useProjectionConsent(payload.runtime, payload.code))) {
+				this.dependencies.setCodeState('previewBlocked', 'error');
+				return;
+			}
+			this.dependencies.markMeasurementsPrevious();
+			this.dependencies.pdfViewer.setEnabled(this.dependencies.pdfViewer.hasPdf, this.finalReady);
 			let renderedPdf: ArrayBuffer;
 			let stagedToken: string | null = null;
 			let finalJob: unknown = job;
 			let finalInfo: PdfSessionInfo | null = null;
-			if (serverFinal) {
-				const payload = await this.serverProjectionPayload(true);
-				if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
+			if (payload) {
 				const response = await runServerProjection(payload, controller.signal);
 				if (!this.dependencies.documentState.isCurrent(token)) return;
 				renderedPdf = decodeProjectionPdf(response.pdfBase64);
@@ -433,6 +438,7 @@ export class PreviewCommandService {
 		const token = this.dependencies.documentState.capture();
 		const payload = await this.serverProjectionPayload(false);
 		if (!payload || !this.canShowDraft(token)) return;
+		if (!this.dependencies.useProjectionConsent(payload.runtime, payload.code)) return;
 		const controller = new AbortController();
 		this.projectionController = controller;
 		this.runButton.disabled = true;
