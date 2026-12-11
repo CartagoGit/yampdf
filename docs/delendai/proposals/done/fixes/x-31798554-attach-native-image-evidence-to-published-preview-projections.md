@@ -2,7 +2,7 @@
 id: x-31798554
 title: "Attach native image evidence to published Preview projections"
 kind: fix
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-11
@@ -29,7 +29,7 @@ Native rendering already produces image evidence for the Inspector. Final callba
 - global_gate: none
 
 ### S1 — Validate bounded projection evidence before staging or publishing
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/projection-runtime.service.ts`, `apps/preview/tests/projection.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Only the trusted server route opts in for final and staged projections, after authorizing the callback render job. Decode the existing native PDF and metadata frames inside the existing output budget and deadline. Bind inspected image evidence to the exact staged or current publication ID. Reject a missing or invalid evidence frame before publication and preserve the previous PDF and revision.
