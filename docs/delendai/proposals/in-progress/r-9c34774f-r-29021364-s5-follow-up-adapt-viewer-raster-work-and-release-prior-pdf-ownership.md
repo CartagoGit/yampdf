@@ -44,6 +44,11 @@ A proposal in review never returns to work: r-29021364 S5 is delegated here (fol
   - "`YAMPDF_PREVIEW_LONG_RUN=1 bun test apps/preview/tests/performance.spec.ts --test-name-pattern '100 real publications release prior viewer resources and preserve the current PDF' --bail` proves unique committed identity and current PDF validity through 100 publications and reports measured heap, canvas, DOM and URL lifetime evidence. Cache cleanup is verified separately through owned load/release behavior. The evidence records its observation boundaries. — proven by apps/preview/tests/performance.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/reader.spec.ts"
   - "`bun run typecheck` and `bun run validate` exit zero. — proven by apps/preview/tests/performance.spec.ts, apps/preview/tests/preview.spec.ts, apps/preview/tests/reader.spec.ts"
   - "`bun test apps/preview/tests/browser.spec.ts -t 'late unhashed draft' --bail` holds an actual older PDF digest, verifies and paints a later publication, releases the older digest, and confirms the active publication and the canvas remain unchanged."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @b1580f0
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @b1580f0
+- criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @b1580f0
+- criterion-evidence: 4 fail apps/preview/tests/performance.spec.ts @b1580f0
+- criterion-evidence: 5 fail apps/preview/tests/browser.spec.ts @b1580f0
 
 ## acceptance
 
