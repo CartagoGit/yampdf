@@ -79,6 +79,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` proves that Node ESM and CJS find the matching optional macOS ARM64 package in a real local npm install, including a symlinked system temporary path."
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, managed browser, native page geometry and owned process cleanup, with passing exact receipts on Linux and macOS ARM64."
   - "`bun run typecheck` and `bun run validate` pass and the browser proof executes with the default macOS sandbox policy."
+- shipped-in: `55dd42963c45`
 
 ### S5 — Qualify native macOS Intel and Windows browser ownership
 - **Status**: pending
