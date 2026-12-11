@@ -8,14 +8,14 @@ const packageRoot = resolve(import.meta.dir, '..');
 const productRoot = resolve(packageRoot, '../..');
 const repoRoot = resolve(productRoot, '../..');
 const names = [
-	'YamPdfBindingError', 'compose', 'inspect', 'merge', 'nativeVersion',
+	'YamPdfBindingError', 'compose', 'inspect', 'merge', 'mergeBytes', 'nativeVersion',
 	'render', 'renderBatch', 'renderNative', 'repeat', 'save', 'split', 'version',
 ].sort();
 
 const typedConsumer = `
 import {
-	compose, inspect, merge, render, renderBatch, repeat, save, split,
-	type ClientOptions, type ImageOptimization, type InspectResult,
+	compose, inspect, merge, mergeBytes, render, renderBatch, repeat, save, split,
+	type ClientOptions, type ImageOptimization, type InspectResult, type PdfBytes,
 } from 'yampdf';
 const options: ClientOptions = { timeoutMs: 2000 };
 const imageOptimization: ImageOptimization = { mode: 'lossless' };
@@ -24,13 +24,17 @@ const one: Uint8Array = render(page, options);
 const batch: Uint8Array = renderBatch([page], options);
 const repeated: Uint8Array | Promise<Uint8Array> = repeat({ repeat: { ...page, count: 2 } }, options);
 const merged: Uint8Array = merge(['a.pdf', 'b.pdf'], options);
+const sources: readonly PdfBytes[] = [one, Buffer.from(one), new ArrayBuffer(16)];
+const mergedBytes: Uint8Array = mergeBytes(sources, options);
 const pages: Uint8Array[] = split('a.pdf', ['1'], options);
 const geometry: InspectResult = inspect('a.pdf', options);
 const composed: Uint8Array = compose(['a.pdf'], 'A4', options);
 const filepath: string = save(Buffer.from(one), 'test.pdf');
 // @ts-expect-error path merge expects path strings
 merge([one], options);
-void [batch, repeated, merged, pages, geometry, composed, filepath];
+// @ts-expect-error binary merge expects bytes
+mergeBytes(['a.pdf'], options);
+void [batch, repeated, merged, mergedBytes, pages, geometry, composed, filepath];
 `;
 
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {

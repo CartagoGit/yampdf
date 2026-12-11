@@ -72,8 +72,11 @@ const pdf = y.render({ html: '<p>Node 18 installed package</p>', size: 'A4' },
 	{ enginePath: process.env.YAMPDF_CHROME });
 writeFileSync('input.pdf', pdf);
 assert.equal(y.inspect('input.pdf').pages, 1);
-writeFileSync('merged.pdf', y.merge(['input.pdf', 'input.pdf']));
+const merged = y.merge(['input.pdf', 'input.pdf']);
+writeFileSync('merged.pdf', merged);
 assert.equal(y.inspect('merged.pdf').pages, 2);
+const binary = y.mergeBytes([pdf, Uint8Array.from(pdf).buffer]);
+assert.deepEqual(binary, merged);
 `;
 
 try {
@@ -149,7 +152,7 @@ try {
 	});
 	assert.equal(existsSync(sentinel), false, 'neither checkout nor PATH worker fallback may run');
 	assert.equal(existsSync(join(noWorkerPackage, 'yampdf-worker')), false);
-	console.log('Node 18 offline npm pack/install: ESM/CJS render, inspect, merge, explicit worker, and fail-closed paths passed');
+	console.log('Node 18 offline npm pack/install: ESM/CJS render, inspect, path merge, byte merge, explicit worker, and fail-closed paths passed');
 } finally {
 	await rm(temp, { recursive: true, force: true });
 }
