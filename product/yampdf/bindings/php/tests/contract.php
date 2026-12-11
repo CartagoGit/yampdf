@@ -342,6 +342,15 @@ foreach ($expectedArrangeBoxes as $index => [$width, $height]) {
     check(abs($arrangedBoxes[$index]['w'] - $width) < 1 && abs($arrangedBoxes[$index]['h'] - $height) < 1,
         "arrangePages page {$index} has shared ordered geometry and rotation");
 }
+$collatedPdf = arrangePages([$arrangeSourcePath, $labelPath], $arrangePlan, true, $client, selectionOrder: 'interleaved');
+file_put_contents($arrangeOutputPath, $collatedPdf);
+$collatedBoxes = inspect($arrangeOutputPath, $client)['boxesMm'];
+check(count($collatedBoxes) === count($expectedArrangeBoxes), 'arrangePages collation retains the page count');
+foreach ([0, 2, 1] as $index => $sourceIndex) {
+    [$width, $height] = $expectedArrangeBoxes[$sourceIndex];
+    check(abs($collatedBoxes[$index]['w'] - $width) < 1 && abs($collatedBoxes[$index]['h'] - $height) < 1,
+        "arrangePages page {$index} has interleaved geometry and rotation");
+}
 try {
     arrangePages([$arrangeSourcePath], [['sourceIndex' => 0, 'from' => 99]], client: $client);
     check(false, 'arrangePages rejects invalid source range');

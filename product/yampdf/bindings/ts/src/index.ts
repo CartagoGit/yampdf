@@ -155,6 +155,7 @@ export interface PageSelection {
 
 export interface PageArrangementOptions extends ClientOptions {
 	discardTaggedStructure?: boolean;
+	selectionOrder?: 'sequential' | 'interleaved';
 }
 
 /** Select, reorder and rotate pages from local PDF files into one PDF. */
@@ -163,13 +164,14 @@ export function arrangePages(
 	selections: readonly PageSelection[],
 	opts: PageArrangementOptions = {},
 ): Buffer {
-	const { discardTaggedStructure = false, ...client } = opts;
+	const { discardTaggedStructure = false, selectionOrder, ...client } = opts;
 	return callWorker([{
 		contractVersion: jobSchema.properties.contractVersion.const,
 		operation: 'arrangePages',
 		inputs,
 		selections,
 		discardTaggedStructure,
+		...(selectionOrder === undefined ? {} : { selectionOrder }),
 	}], client, 1, '.')[0] as Buffer;
 }
 

@@ -392,6 +392,7 @@ def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = 
 
 def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
                   discard_tagged_structure: bool = False,
+                  selection_order: Optional[Literal["sequential", "interleaved"]] = None,
                   engine_path: Optional[str] = None,
                   timeout: float = 120.0) -> bytes:
     """Select, reorder and rotate pages from local PDF files into one PDF."""
@@ -402,6 +403,8 @@ def arrange_pages(inputs: Sequence[str], selections: Sequence[PageSelection], *,
         "selections": [dict(selection) for selection in selections],
         "discardTaggedStructure": discard_tagged_structure,
     }
+    if selection_order is not None:
+        job["selectionOrder"] = selection_order
     return _run([job], engine_path, timeout, working_directory=".")[0]
 
 
