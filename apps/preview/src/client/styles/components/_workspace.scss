@@ -117,7 +117,7 @@
 .editor-header-actions { gap: var(--space-1); min-width: 0; }
 .template-selector-field { display: flex; align-items: center; gap: var(--space-2); min-width: 0; }
 .template-selector-label { flex: 0 0 auto; color: var(--muted); font-size: .68rem; font-weight: 700; text-transform: uppercase; }
-.template-selector-shell { position: relative; width: clamp(150px, 18vw, 230px); min-width: 150px; }
+.template-selector-shell { position: relative; width: clamp(150px, 18vw, 230px); min-width: 0; }
 .template-selector-shell .dd { width: 100%; }
 .template-dirty-badge {
 	position: absolute;

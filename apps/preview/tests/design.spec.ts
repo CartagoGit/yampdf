@@ -880,6 +880,24 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			controlHidden: templateControl.hidden,
 			toolbarOwnsControl: Boolean(templateToolbar),
 		};
+		const templatePressureGeometry = (() => {
+			const field = templateControl.closest('.template-selector-field');
+			const originalStyle = field.getAttribute('style');
+			// Use a compact field track regardless of the host font metrics.
+			field.style.inlineSize = '160px';
+			field.style.maxInlineSize = '160px';
+			field.style.flex = '0 0 160px';
+			try {
+				const select = templateControl.closest('.dd').getBoundingClientRect();
+				const render = byId('render').getBoundingClientRect();
+				return { selectWidth: select.width, selectRight: select.right, renderLeft: render.left };
+			} finally {
+				if (originalStyle === null) field.removeAttribute('style');
+				else field.setAttribute('style', originalStyle);
+			}
+		})();
+		const templateToolbarUnderPressure = templatePressureGeometry.selectWidth > 0
+			&& templatePressureGeometry.selectRight <= templatePressureGeometry.renderLeft + 0.5;
 		const templateFrameBefore = byId('render').getBoundingClientRect();
 		const templateSnapshot = {
 			data: byId('repeatData').value,
@@ -1527,6 +1545,8 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateGalleryRenderable,
 			templateLibraryVisible,
 			templateLibraryGeometry,
+			templateToolbarUnderPressure,
+			templatePressureGeometry,
 			templateDirtyVisible,
 			templateDirtyNoShift,
 			templateModalComplete,
@@ -1751,6 +1771,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateGalleryUniqueVisuals: true,
 				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
+				templateToolbarUnderPressure: true,
 				templateDirtyVisible: false,
 				templateDirtyNoShift: true,
 				templateModalComplete: true,
@@ -1793,7 +1814,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
 						: key === 'templateLibraryVisible'
 							? `${key}: ${JSON.stringify((result as { templateLibraryGeometry: unknown }).templateLibraryGeometry)}`
-							: key;
+							: key === 'templateToolbarUnderPressure'
+								? `${key}: ${JSON.stringify((result as { templatePressureGeometry: unknown }).templatePressureGeometry)}`
+								: key;
 				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);
