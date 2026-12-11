@@ -1379,7 +1379,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(commandText.indexOf('const job = serverFinal ? null : await this.buildRepeatJob()')).toBeLessThan(commandText.indexOf('this.renderButton.disabled = true'));
 		expect(appText).toContain("fetch('/api/preview'");
 		const renderHandler = commandText.slice(commandText.indexOf('async renderFinalDocument'), commandText.indexOf('async bootstrapFinalSession'));
-		expect(renderHandler).toContain('this.finalPdf = committedPdf.slice(0)');
+		expect(renderHandler).toContain('pdfViewer.setFinalPdf(committedPdf)');
 		expect(renderHandler.indexOf('pdfViewer.prepare({')).toBeLessThan(renderHandler.indexOf('commitStagedPdf(stagedToken'));
 		expect(renderHandler.indexOf('commitStagedPdf(stagedToken')).toBeLessThan(renderHandler.indexOf('pdfViewer.publish({'));
 		expect(renderHandler.indexOf('pdfViewer.publish({')).toBeLessThan(renderHandler.indexOf('this.finalReady = true'));
