@@ -26,7 +26,8 @@ test('official MCP client discovers the native catalog and every shared SDK desc
 	const transport = new StdioClientTransport({ command: process.execPath, args: [SERVER], env: ENV });
 	try {
 		await client.connect(transport);
-		const catalog = await compileCapabilityCatalog(ROOT);
+		const catalog = await installedCapabilityCatalog(ROOT, { worker: WORKER });
+		expect(catalog.languages).toEqual((await compileCapabilityCatalog(ROOT)).languages);
 		const listed = (await client.listResources()).resources.map(({ uri }) => uri).sort();
 		expect(listed).toEqual(['yampdf://capabilities', ...catalog.languages.map(({ id }) => `yampdf://sdk/${encodeURIComponent(id)}`)].sort());
 		expect(JSON.parse(resourceText(await client.readResource({ uri: 'yampdf://capabilities' })))).toEqual(catalog);
