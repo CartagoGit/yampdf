@@ -2,7 +2,7 @@
 id: f-78dbb354
 title: "Improve Preview editing, merge feedback and template discovery"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -56,6 +56,8 @@ Owner feedback identifies difficult template navigation, plain preset previews, 
   - "`bun test apps/preview/tests/design.spec.ts --bail` verifies the static app checks and rendered syntax overlays across supported workspace viewport sizes."
   - "`bun run validate` passes."
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @ba470cb
+- ledger: {"activeMs":201257,"agent":"gpt-6.2-sol","at":"2026-12-11T08:32:09.257Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-78dbb354-S2/check-rendered-preset-overlay-controls","wallMs":201257}
+- shipped-in: `c39298fc5fda`
 
 ## acceptance
 
