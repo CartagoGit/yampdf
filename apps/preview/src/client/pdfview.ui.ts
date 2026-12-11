@@ -316,6 +316,24 @@ async function loadCachedDocument(bytes: ArrayBuffer, revision: number, publicat
 	return cached;
 }
 
+/** Inspect disposable upload bytes without disturbing the live viewer cache. */
+export async function inspectUploadPageCount(bytes: Uint8Array, signal: AbortSignal): Promise<number> {
+	signal.throwIfAborted();
+	const task = pdfjs.getDocument({ data: bytes, ...PDFJS_RESOURCES });
+	let cleanup: Promise<void> | undefined;
+	const destroy = () => cleanup ??= task.destroy().catch(() => undefined);
+	const onAbort = () => void destroy();
+	signal.addEventListener('abort', onAbort, { once: true });
+	try {
+		const document = await task.promise;
+		signal.throwIfAborted();
+		return document.numPages;
+	} finally {
+		signal.removeEventListener('abort', onAbort);
+		await destroy();
+	}
+}
+
 function loadCachedPage(cached: CachedPdfDocument, pageNumber: number): Promise<PDFPageProxy> {
 	const existing = cached.pageProxies.get(pageNumber);
 	if (existing) return existing;
