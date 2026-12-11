@@ -2,7 +2,7 @@
 id: x-588d5c34
 title: "Compare TypeScript function declarations without neighboring code"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: quality
 date: 2026-12-11
