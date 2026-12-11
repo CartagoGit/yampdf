@@ -67,6 +67,7 @@ Native offline proposal f-bd2cd0e5 verifies raw worker behavior, while the TS pa
   - "`bun tools/scripts/package/npm-native-smoke.script.ts` passes on native ARM64 and exercises real ESM and CJS consumers of the matching local worker package."
   - "`bun tools/scripts/package/managed-renderer-smoke.script.ts` verifies the same worker digest, verified managed Chrome, exact native page geometry and owned process cleanup."
   - "`bun run typecheck` and `bun run validate` pass and the hosted ARM64 run records its exact tested revision."
+- shipped-in: `391cfd179195`
 
 ### S4 — Qualify native macOS and Windows browser ownership
 - **Status**: pending
