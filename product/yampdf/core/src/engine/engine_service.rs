@@ -7,7 +7,10 @@ use std::path::{Path, PathBuf};
 
 use crate::contract::errors_constant::{YamPdfError, ENGINE_UNAVAILABLE};
 
-const ENGINE_REL: &str = ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell";
+fn engine_relative_path() -> Option<String> {
+    crate::engine::engine_toolchain::host_target().map(crate::engine::engine_toolchain::archive_relative_path)
+        .map(|relative| format!(".cache/yampdf/engine/{relative}"))
+}
 
 /// Product or repository home: an explicit YAMPDF_HOME, otherwise the source
 /// checkout root when available, or the extracted package root.
@@ -61,8 +64,9 @@ pub fn resolve_engine() -> Option<PathBuf> {
             return if p.exists() { Some(p) } else { None };
         }
     }
+    let relative = engine_relative_path()?;
     let home = package_home();
-    let local = home.join(ENGINE_REL);
+    let local = home.join(&relative);
     if local.exists() { return Some(local); }
     let packaged = home.join("engine/chrome-headless-shell");
     if packaged.exists() { return Some(packaged); }
@@ -71,7 +75,7 @@ pub fn resolve_engine() -> Option<PathBuf> {
         let Some(parent) = dir.parent() else { break };
         if parent == dir { break; }
         dir = parent;
-        let candidate = dir.join(ENGINE_REL);
+        let candidate = dir.join(&relative);
         if candidate.exists() { return Some(candidate); }
     }
     None

@@ -15,6 +15,7 @@ import { fileURLToPath } from 'node:url';
 import { loadReleasePolicy } from '../release/engine/planner.service.ts';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
+import { chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
 import { parseJavaToolchainPin } from '../../../libs/native/java-toolchain.helper.ts';
 import { assertSdkVersionsMatchLedger } from './release-metadata.service.ts';
 
@@ -35,6 +36,8 @@ assertSdkVersionsMatchLedger(compatibility.components, releaseLedger.versions);
 const { lifecycleStage } = loadReleasePolicy(ROOT);
 const VERSION = pkg.version;
 const TARGET = 'linux-x64';
+const chromeTarget = chromeToolchain.targets[`${TARGET}-glibc`];
+if (!chromeTarget) throw new Error(`Missing Chrome headless shell pin for ${TARGET}`);
 const args = process.argv.slice(2);
 if (args.length > 1 || (args.length === 1 && args[0] !== '--signing')) {
 	throw new Error('usage: build-package.script.ts [--signing]');
@@ -280,7 +283,7 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 
 | Component | Role | License | How obtained |
 |---|---|---|---|
-| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned 158.0.8127.107, SHA-256 verified) |
+| chrome-headless-shell (Chrome for Testing) | HTML engine, NOT bundled | Google Chrome for Testing terms — redistribution under review | explicit provisioning: YAMPDF_ENGINE or tools/scripts/engine/fetch-engine.script.ts (pinned ${chromeToolchain.version}, SHA-256 verified) |
 | lopdf | merge, split, inspect, and imposition, statically linked | MIT | crates.io dependency locked in core/Cargo.lock |
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
@@ -314,8 +317,8 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
 
 ## Requirements (slim = no bundled HTML runtime)
 - Engine: provision chrome-headless-shell explicitly and point YAMPDF_ENGINE
-  at it (or place it at <pkg>/.cache/yampdf/engine/chrome-headless-shell-linux64/
-  chrome-headless-shell). Without it, render jobs fail honestly with
+  at it (or place it at <pkg>/.cache/yampdf/engine/${chromeTarget.archiveRoot}/${chromeTarget.executable}).
+  Without it, render jobs fail with
   ENGINE_UNAVAILABLE. Never a PATH search, never a download on import.
 - Pure PDF operations (merge, split, inspect, and compose) run in the native
   core. SCSS/Sass compilation uses the pinned package-local Dart Sass runtime.

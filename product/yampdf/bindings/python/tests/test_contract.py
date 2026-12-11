@@ -26,8 +26,8 @@ sys.path.insert(0, str(PRODUCT_ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
 from test_signature_signing import SignatureSigningAdapterTests  # noqa: E402,F401
 
-ENGINE = ROOT / ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
-OPTS = {"engine_path": str(ENGINE)} if ENGINE.exists() else {}
+ENGINE = os.environ.get("YAMPDF_ENGINE") or os.environ.get("YAMPDF_CHROME")
+OPTS = {"engine_path": ENGINE} if ENGINE else {}
 
 LABEL = {
     "html": '<main style="width:100mm;height:50mm">P</main>',
