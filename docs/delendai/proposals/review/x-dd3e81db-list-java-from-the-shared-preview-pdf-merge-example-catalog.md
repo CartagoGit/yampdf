@@ -2,7 +2,7 @@
 id: x-dd3e81db
 title: "List Java from the shared Preview PDF merge example catalog"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: product
 date: 2026-12-11
@@ -38,6 +38,8 @@ The Java worker SDK and merge example are in the shared catalog, but the Preview
   - "`javac --release 17 -Xlint:all -Werror` compiles the generated Example.java against the extracted SDK JARs, and running the compiled sample without network access preserves the ordered page boxes for filenames containing quotes and Unicode."
   - "`bun run typecheck` and `bun run validate` pass."
 - criterion-evidence: 1 fail apps/preview/tests/browser.spec.ts @64021a4
+- ledger: {"activeMs":218682,"agent":"gpt-6.2-sol","at":"2026-12-11T13:12:03.682Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-dd3e81db-S1/use-catalog-in-merge-language-picker","wallMs":218682}
+- shipped-in: `88fe59087475`
 
 ## acceptance
 
