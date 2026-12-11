@@ -4,6 +4,23 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan;
 nothing here is typed by hand.
 
+## 0.2.2 - 2026-12-11
+
+### Compatibility
+- Updated YamPdf Core to 0.7.1.
+
+### Added
+
+- Animate copy feedback and ordered merge updates
+- Derive authoring help from the capability catalog
+- Group templates and presets by operation
+- Derive SDK examples and options from capabilities
+- Sort merge inputs and show their output pages
+
+### Fixed
+
+- Let the template selector fit the desktop toolbar
+
 ## 0.2.1 - 2026-12-11
 
 ### Compatibility
