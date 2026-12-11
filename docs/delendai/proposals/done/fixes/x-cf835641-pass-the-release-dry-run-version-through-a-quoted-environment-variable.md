@@ -2,7 +2,7 @@
 id: x-cf835641
 title: "Pass the release dry-run version through a quoted environment variable"
 kind: fix
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
@@ -29,7 +29,7 @@ The workflow currently interpolates its dispatch input into the shell script sou
 - global_gate: none
 
 ### S1 — Read the dispatch version using one quoted shell variable
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/workflows/release.yml`
 - **Gate**: lint
 - **Decisions**: Bind the input in the Version consistency step environment. Compare and report it via a quoted shell expansion. Keep artifact naming and the repository release authority unchanged.
