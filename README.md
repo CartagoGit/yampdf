@@ -17,6 +17,7 @@ One Rust core (`product/yampdf/core/`) compiled once per platform, exposed throu
 | `render` | HTML + CSS → PDF. Custom sizes, standard formats, mixed pages |
 | `renderBatch` / `repeat` | Efficient batches reusing the engine within the job |
 | `merge` / `split` | Concatenate and split PDFs without launching a browser |
+| [`mergeFiles`](docs/planning/03-api-contract.md#file-backed-pdf-merge) | Write an ordered large batch of regular PDF files to one atomic destination |
 | `compose` | Imposition (N-up) with no scaling, verified dimensional tolerances |
 | `inspect` | Real document dimensions and metadata |
 | `save` | Disk writing with explicit paths |
@@ -28,11 +29,13 @@ One Rust core (`product/yampdf/core/`) compiled once per platform, exposed throu
 
 ## Target languages
 
-**TS/JS on Node 18 or Bun, PHP, and Python** use the SDK adapters under `product/yampdf/bindings/`. The [support matrix](docs/planning/support-matrix.json) records the verified runtimes and platforms.
+Use the SDK adapters for **TS/JS on Node 18 or Bun, PHP, and Python**. The Linux x64 slim archive also includes the [Go SDK](product/yampdf/bindings/go/README.md) and [.NET SDK](product/yampdf/bindings/dotnet/src/README.md). Consult the [support matrix](docs/planning/support-matrix.json) for verified runtimes and platforms.
 
 ## What it is NOT
 
-No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG, OCR or certified signatures in v1. The full exclusion list is in [01-product](docs/planning/01-product.md).
+No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG or OCR in v1. The full exclusion list is in [01-product](docs/planning/01-product.md).
+
+The optional Rust feature for [PDF certification and approval signatures](product/yampdf/core/README.md#pdf-certification-and-approval-signatures) is experimental. It supports explicit certificate trust and an authorized approval in a subsequent PDF revision.
 
 ---
 
