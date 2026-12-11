@@ -30,6 +30,14 @@
 		p { margin: 0; color: var(--muted); }
 	}
 
+	&__sort {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		gap: var(--space-2);
+		margin-block-start: var(--space-3);
+	}
+
 	&__list {
 		display: grid;
 		gap: var(--space-2);
@@ -40,6 +48,10 @@
 		padding: var(--space-2);
 		border: 1px solid var(--line);
 		border-radius: var(--radius-md);
+		animation: fade-in var(--speed) var(--motion-standard) both;
+		transition: transform var(--speed) var(--motion-standard), border-color var(--speed) var(--motion-standard);
+
+		&:focus-within { border-color: var(--accent); }
 	}
 
 	&__file {
@@ -51,6 +63,8 @@
 
 		span { color: var(--muted); }
 	}
+
+	&__output-range { font-variant-numeric: tabular-nums; }
 
 	&__row-actions, &__footer {
 		display: flex;

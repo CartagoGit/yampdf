@@ -1508,7 +1508,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		expect(templateText).toContain('applyRepeatPreset(suggested, false)');
 		expect(templateText).not.toContain('applyRepeatPreset(suggested, true)');
 		expect(templateText).toContain('templateManagerEntries(this.actualSnapshot, allExamples(this.dependencies.storage))');
-		expect(dataText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null)');
+		expect(dataText).toContain('dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null, this.dependencies.selectedOperation())');
 		expect(templateText).toContain('this.applyTemplateToActual(actual)');
 		expect(templateText).toContain('this.dialog.close()');
 		expect(dataText).toContain('this.dialog.close()');

@@ -2,7 +2,7 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: done
+status: review
 type: proposal
 track: general
 date: 2026-12-03
@@ -85,9 +85,24 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-reviewer: claude-opus-4.5
 - review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: pyproject requires-python '>=3.8', composer php '>=7.4'; YamPdfException has plain typed props + explicit constructor (no readonly/p…
 
+### S5 — Resolve caller-relative document paths and retain trusted SDK package discovery
+- **Status**: pending
+- **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`
+- **Gate**: type
+- **Decisions**: Use the caller directory for PDF inputs and render source files across TypeScript, Python and PHP. Keep each binding’s trusted source/package home independent of CWD and reuse the operator’s explicit home and renderer settings. Relative baseDir resolves from the caller without field rewriting. Leave signature paths, approved renderer policy and public signatures unchanged.
+- acceptance:
+  - "`bun run test:worker` proves actual caller-relative PDF merge, split, inspect, compose and file-backed render, renderBatch and repeat across TypeScript, Python and toolbox PHP; absolute paths, byte operations and existing signatures retain their behavior."
+  - "`bun run test:worker` proves a separate caller directory can render relative HTML and SCSS with the managed checkout engine and explicit relative baseDir. Worker discovery remains independent of caller CWD, and explicit engine and home selections are preserved."
+  - "`bun run typecheck` and `bun run validate` exit zero. The archive consumer replay covers all three SDKs with the bundled Sass and separately provisioned managed engine."
+- ledger: {"activeMs":26988,"agent":"gpt-6.2-sol","at":"2026-12-11T16:42:49.988Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-21c4e253-S5/resolve-pdf-inputs-from-sdk-caller","wallMs":26988}
+- shipped-in: `2d0061b10624`
+
 ## acceptance
 
 - `cargo build --release` and `cargo test --release -- --test-threads=1` in core/ exit 0 with lopdf 0.42 and zip 9 (API migrations applied); `bun tools/scripts/rust/pdf-parity.script.ts` and `bun tools/scripts/rust/fixtures.script.ts` exit 0 (qpdf-judged geometry unchanged); dependabot PRs #7/#8 closed as superseded and their remote branches deleted
 - `bun install` resolves updated pins; `bunx tsc --noEmit` exits 0; `bun test tools/scripts/preview/ --timeout 60000` 57+ green with the updated pdfjs-dist/prettier; `bun run validate` exits 0
 - `bun run validate` exits 0 with .github/dependabot.yml present covering cargo (directory /core), npm (root + bindings/ts), pip (bindings/python), composer (bindings/php), github-actions; the validate gate parses the YAML and asserts the /core cargo directory
 - bindings/python/pyproject.toml requires-python >=3.8 and bindings/php/composer.json php >=7.4 with code compatible (no 3.9+/8.0+ syntax); `python3 bindings/python/tests/test_contract.py` exits 0; PHP suite green via toolbox; `node tools/scripts/bindings/node-smoke.script.mjs` renders a real PDF through the native worker using only node:child_process (no bun, no deps) proving version-agnostic transport; support-matrix.json + docs updated with tested minimums
+- `bun run test:worker` proves actual caller-relative PDF merge, split, inspect, compose and file-backed render, renderBatch and repeat across TypeScript, Python and toolbox PHP; absolute paths, byte operations and existing signatures retain their behavior.
+- `bun run test:worker` proves a separate caller directory can render relative HTML and SCSS with the managed checkout engine and explicit relative baseDir. Worker discovery remains independent of caller CWD, and explicit engine and home selections are preserved.
+- `bun run typecheck` and `bun run validate` exit zero. The archive consumer replay covers all three SDKs with the bundled Sass and separately provisioned managed engine.

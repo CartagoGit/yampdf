@@ -134,6 +134,8 @@ class YamPdfError(Exception):
 def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
          expected: Optional[int] = None, *, working_directory: Optional[str] = None) -> list:
     env = dict(os.environ)
+    if working_directory == "." and "YAMPDF_HOME" not in env:
+        env["YAMPDF_HOME"] = str(_WORKING_DIRECTORY)
     if engine_path:
         env["YAMPDF_CHROME"] = engine_path
     payload = "\n".join(json.dumps(j) for j in jobs).encode("utf-8")
@@ -274,19 +276,20 @@ def parse_frames(buf: bytes, expected: int) -> list:
 
 def render(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Render one resolved HTML document to PDF bytes."""
-    return _run([{**job, "contractVersion": 0, "operation": "render"}], engine_path, timeout)[0]
+    return _run([{**job, "contractVersion": 0, "operation": "render"}], engine_path, timeout,
+                working_directory=".")[0]
 
 
 def render_job(job: dict, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     """Send an already-formed neutral render job without normalizing its fields."""
-    return _run([job], engine_path, timeout)[0]
+    return _run([job], engine_path, timeout, working_directory=".")[0]
 
 
 def render_batch(documents: Iterable[dict], *, engine_path: Optional[str] = None,
                  timeout: float = 120.0) -> bytes:
     docs = [{**d, "contractVersion": 0, "operation": "render"} for d in documents]
     return _run([{"contractVersion": 0, "operation": "renderBatch", "documents": docs}],
-                engine_path, timeout)[0]
+                engine_path, timeout, working_directory=".")[0]
 
 
 def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
@@ -301,7 +304,7 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
         if not source:
             raise YamPdfError("INVALID_INPUT", "repeat", "count requires an identical source")
         return _run([{**source, "contractVersion": 0, "operation": "repeat",
-                      "repeat": {"count": count}}], engine_path, timeout)[0]
+                      "repeat": {"count": count}}], engine_path, timeout, working_directory=".")[0]
     if template is None:
         raise YamPdfError("INVALID_INPUT", "repeat", "data requires a template callback")
     docs = []
@@ -316,7 +319,7 @@ def repeat(*, count: Optional[int] = None, source: Optional[dict] = None,
 
 def merge(inputs: Sequence[str], *, engine_path: Optional[str] = None, timeout: float = 120.0) -> bytes:
     return _run([{"contractVersion": 0, "operation": "merge", "inputs": list(inputs)}],
-                engine_path, timeout)[0]
+                engine_path, timeout, working_directory=".")[0]
 
 
 def merge_files(file_paths: Sequence[str], output_path: str, *, overwrite: bool = False,
@@ -372,12 +375,12 @@ def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = 
           timeout: float = 120.0) -> list:
     return _run([{"contractVersion": 0, "operation": "split",
                   "inputs": [pdf_path], "ranges": list(ranges)}],
-                engine_path, timeout, expected=len(ranges))
+                engine_path, timeout, expected=len(ranges), working_directory=".")
 
 
 def inspect(pdf_path: str, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> dict:
     return _run([{"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}],
-                engine_path, timeout)[0]
+                engine_path, timeout, working_directory=".")[0]
 
 
 def _signature_roots(trusted_roots_pem: Sequence[str]) -> list[str]:
@@ -479,7 +482,7 @@ def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,
         job["margin"] = margin
     if gap is not None:
         job["gap"] = gap
-    return _run([job], engine_path, timeout)[0]
+    return _run([job], engine_path, timeout, working_directory=".")[0]
 
 
 def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:

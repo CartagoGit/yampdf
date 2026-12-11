@@ -1,0 +1,44 @@
+import { describe, expect, test } from 'bun:test';
+import { resolve } from 'node:path';
+import { compileCapabilityCatalog } from './capability-compiler.service.ts';
+import { buildSdkOperationExample } from './sdk-operation-examples.service.ts';
+
+const catalog = await compileCapabilityCatalog(resolve(import.meta.dir, '../..'));
+
+describe('shared SDK operation examples', () => {
+	test('generates only descriptor-backed non-render examples with operation-specific results', () => {
+		for (const language of ['ts', 'js', 'python', 'php']) {
+			for (const operationId of ['merge', 'mergeFiles', 'split', 'inspect', 'compose', 'save']) {
+				const example = buildSdkOperationExample(catalog, language, operationId);
+				expect(example).not.toBeNull();
+				expect(example?.language).toBe(language);
+				expect(example?.operationId).toBe(operationId);
+				expect(example?.source.length).toBeGreaterThan(0);
+			}
+		}
+		expect(buildSdkOperationExample(catalog, 'go', 'merge')?.source).toContain('.MergeBytes(');
+		expect(buildSdkOperationExample(catalog, 'dotnet', 'merge')?.source).toContain('.MergeBytesAsync(');
+		expect(buildSdkOperationExample(catalog, 'java', 'merge')?.source).toContain('.mergeBytes(');
+	});
+
+	test('uses exact descriptor exports and idiomatic binding signatures', () => {
+		expect(buildSdkOperationExample(catalog, 'php', 'split')?.source).toContain("use function YamPdf\\split;");
+		expect(buildSdkOperationExample(catalog, 'php', 'split')?.source).toContain("split(__DIR__ . '/source.pdf', ['1-2', '3'])");
+		expect(buildSdkOperationExample(catalog, 'python', 'compose')?.source).toContain("compose([str(base / 'source.pdf')], 'A4')");
+		expect(buildSdkOperationExample(catalog, 'ts', 'save')?.source).toContain("save(pdf, 'saved.pdf')");
+		expect(buildSdkOperationExample(catalog, 'php', 'save')?.source).toContain("save($pdf, __DIR__ . '/saved.pdf')");
+		expect(buildSdkOperationExample(catalog, 'ts', 'inspect')?.resultKind).toBe('json');
+		expect(buildSdkOperationExample(catalog, 'python', 'split')?.resultKind).toBe('pdf-list');
+	});
+
+	test('fails closed for unavailable, unsupported, or signing operations', () => {
+		const unavailable = structuredClone(catalog);
+		unavailable.operations.find((operation) => operation.id === 'compose')!.available = false;
+		expect(buildSdkOperationExample(unavailable, 'ts', 'compose')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'web-ts', 'merge')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'c', 'inspect')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'ts', 'signPdf')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'python', 'verifySignatures')).toBeNull();
+		expect(buildSdkOperationExample(catalog, 'go', 'split')).toBeNull();
+	});
+});

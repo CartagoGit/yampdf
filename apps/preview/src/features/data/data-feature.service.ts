@@ -17,6 +17,8 @@ import {
 	type DataPreset,
 } from '../../client/data-presets.ui.ts';
 import type { StorageAdapter } from '../../client/examples.ui.ts';
+import type { CoreOperationCapability } from '../../../../../libs/capabilities/capability.model.ts';
+import { dataPresetCapabilityState, RepeatPresetSelectionMemory } from '../../client/data-preset-capability.ui.ts';
 import type { DocumentStatePatch, DocumentStateStore } from '../../client/document-state.model.ts';
 import {
 	MAX_MEDIA_ARCHIVE_BYTES,
@@ -42,6 +44,7 @@ export interface DataFeatureDependencies {
 	readonly scheduleProjectionValidation: (dirty?: boolean) => void;
 	readonly markPreviewDirty: () => void;
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
+	readonly selectedOperation: () => CoreOperationCapability | null;
 	readonly downloadSource: (source: string, filename: string, mimeType: string) => void;
 	readonly syncHighlight: (input: HTMLTextAreaElement, output: HTMLPreElement, highlighter: (source: string) => string) => void;
 }
@@ -54,12 +57,13 @@ export class DataFeatureService {
 	private readonly repeatProjection: HTMLTextAreaElement;
 	private readonly runtimeSelect: HTMLSelectElement;
 	private readonly presetSelect: HTMLSelectElement;
+	private readonly presetOperationNotice: HTMLElement;
+	private readonly manageButton: HTMLButtonElement;
 	private readonly examplesSelect: HTMLSelectElement;
 	private readonly editorData: HTMLTextAreaElement;
 	private readonly editorDataHighlight: HTMLPreElement;
 	private readonly editorProjection: HTMLTextAreaElement;
 	private readonly editorProjectionHighlight: HTMLPreElement;
-	private readonly manageButton: HTMLButtonElement;
 	private readonly presetSummary: HTMLParagraphElement;
 	private readonly presetPreview: HTMLPreElement;
 	private readonly dialog: HTMLDialogElement;
@@ -88,6 +92,7 @@ export class DataFeatureService {
 	private assets: readonly MediaAsset[] = [];
 	private restoringMedia?: Promise<void>;
 	private importingMedia = false;
+	private readonly repeatPresetMemory = new RepeatPresetSelectionMemory();
 
 	constructor(private readonly dependencies: DataFeatureDependencies) {
 		this.repeatData = this.element('repeatData');
@@ -95,6 +100,7 @@ export class DataFeatureService {
 		this.repeatProjection = this.element('repeatTemplate');
 		this.runtimeSelect = this.element('sdkLang');
 		this.presetSelect = this.element('repeatPreset');
+		this.presetOperationNotice = this.element('dataPresetOperationNotice');
 		this.examplesSelect = this.element('examples');
 		this.editorData = this.element('dataEditorJson');
 		this.editorDataHighlight = this.element('dataEditorJsonHl');
@@ -167,8 +173,21 @@ export class DataFeatureService {
 	}
 
 	fillDataPresets(): void {
-		const current = this.presetSelect.value;
-		const compatible = compatibleDataPresets(allDataPresets(this.dependencies.storage), this.examplesSelect.value || null);
+		const presets = allDataPresets(this.dependencies.storage);
+		const selected = this.repeatPresetMemory.value;
+		if (selected && !presets.some(({ id, capabilityOperationId }) => id === selected && (capabilityOperationId ?? 'repeat') === 'repeat')) {
+			this.repeatPresetMemory.clear();
+		}
+		const operationState = dataPresetCapabilityState(this.dependencies.selectedOperation(), presets);
+		const compatible = operationState.availability === 'available'
+			? compatibleDataPresets(operationState.presets, this.examplesSelect.value || null)
+			: [];
+		this.presetOperationNotice.hidden = operationState.availability === 'available';
+		this.presetOperationNotice.textContent = t(
+			operationState.availability === 'unavailable' ? 'dataPresetOperationUnavailable' : 'dataPresetOperationNoSource',
+			this.dependencies.language(),
+		);
+		this.presetSelect.disabled = operationState.availability !== 'available';
 		const custom = document.createElement('option');
 		custom.value = 'custom';
 		custom.textContent = t('repeatPresetCustom', this.dependencies.language());
@@ -188,7 +207,8 @@ export class DataFeatureService {
 			}
 			this.presetSelect.append(group);
 		}
-		if (Array.from(this.presetSelect.options).some((option) => option.value === current)) this.presetSelect.value = current;
+		const preferred = operationState.availability === 'available' ? this.repeatPresetMemory.value : null;
+		if (preferred && Array.from(this.presetSelect.options).some((option) => option.value === preferred)) this.presetSelect.value = preferred;
 		else this.presetSelect.value = 'custom';
 		this.dependencies.syncDropdowns();
 		this.renderDataSummary();
@@ -197,6 +217,8 @@ export class DataFeatureService {
 	applyRepeatPreset(id: string, dirty = true): void {
 		const preset = findDataPreset(this.dependencies.storage, id);
 		if (!preset) return;
+		if (preset.capabilityOperationId !== 'repeat') return;
+		this.repeatPresetMemory.remember(id);
 		this.presetSelect.value = id;
 		this.repeatData.value = JSON.stringify(preset.data, null, 2);
 		this.repeatProjection.value = preset.callback;
@@ -214,6 +236,24 @@ export class DataFeatureService {
 		return this.parseArray(this.repeatData.value);
 	}
 
+	selectedRepeatPresetId(): string | null {
+		return this.repeatPresetMemory.value;
+	}
+
+	/** Restore preset identity only; snapshot data and callback remain authoritative. */
+	restoreRepeatPresetSelection(value: string): void {
+		const preset = value === 'custom' ? undefined : findDataPreset(this.dependencies.storage, value);
+		if (!preset || (preset.capabilityOperationId ?? 'repeat') !== 'repeat') {
+			this.repeatPresetMemory.clear();
+			this.presetSelect.value = 'custom';
+			return;
+		}
+		this.repeatPresetMemory.remember(value);
+		this.presetSelect.value = Array.from(this.presetSelect.options).some(({ value: id }) => id === value)
+			? value
+			: 'custom';
+	}
+
 	currentManagedData(): unknown[] | null {
 		return this.parseArray(this.editorData.value);
 	}
@@ -223,12 +263,20 @@ export class DataFeatureService {
 	}
 
 	writeActualData(data: unknown[]): void {
+		this.markActualDataCustom();
 		this.repeatData.value = JSON.stringify(data, null, 2);
 		this.dependencies.syncHighlight(this.repeatData, this.repeatDataHighlight, highlightJson);
-		this.presetSelect.value = 'custom';
-		this.dependencies.documentState.clearDataPreset();
 		this.renderDataSummary();
 		this.dependencies.scheduleProjectionValidation();
+	}
+
+	markActualDataCustom(): void {
+		const selectionChanged = this.presetSelect.value !== 'custom';
+		this.repeatPresetMemory.clear();
+		this.presetSelect.value = 'custom';
+		this.dependencies.documentState.clearDataPreset();
+		if (selectionChanged) this.dependencies.syncDropdowns();
+		this.renderDataSummary();
 	}
 
 	renderDataSummary(): void {
@@ -298,7 +346,7 @@ export class DataFeatureService {
 
 	renderDataPresetManager(): void {
 		const actualData = this.currentRepeatDataFromSnapshot(this.actualSnapshot);
-		const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null);
+		const entries = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null, this.dependencies.selectedOperation());
 		const lang = this.dependencies.language();
 		this.presetList.replaceChildren(...entries.map((entry) => {
 			const button = document.createElement('button');
@@ -437,7 +485,7 @@ export class DataFeatureService {
 
 	private selectDataPresetRecord(id: string): void {
 		const actualData = this.currentRepeatDataFromSnapshot(this.actualSnapshot);
-		const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null)
+		const entry = dataPresetManagerEntries(actualData, loadUserDataPresets(this.dependencies.storage), this.examplesSelect.value || null, this.dependencies.selectedOperation())
 			.find((candidate) => candidate.id === id);
 		if (!entry) return;
 		this.selectedPresetId = id;
@@ -490,9 +538,7 @@ export class DataFeatureService {
 		}
 		this.repeatData.value = this.editorData.value;
 		this.repeatProjection.value = this.editorProjection.value;
-		this.presetSelect.value = 'custom';
-		this.dependencies.documentState.clearDataPreset();
-		this.renderDataSummary();
+		this.markActualDataCustom();
 		this.dependencies.scheduleProjectionValidation();
 		this.dialog.close();
 	}
@@ -569,8 +615,7 @@ export class DataFeatureService {
 			const result = importUserDataPresets(this.dependencies.storage, source, { overwrite: this.overwrite.checked });
 			this.repeatData.value = JSON.stringify(actual.data, null, 2);
 			this.repeatProjection.value = actual.callback;
-			this.presetSelect.value = 'custom';
-			this.dependencies.documentState.clearDataPreset();
+			this.markActualDataCustom();
 			this.fillDataPresets();
 			this.renderDataSummary();
 			this.dialog.close();
@@ -702,8 +747,7 @@ export class DataFeatureService {
 	private handlePresetChange(): void {
 		if (this.presetSelect.value !== 'custom') this.applyRepeatPreset(this.presetSelect.value);
 		else {
-			this.dependencies.documentState.clearDataPreset();
-			this.renderDataSummary();
+			this.markActualDataCustom();
 		}
 	}
 

@@ -58,6 +58,14 @@ export interface PdfMergeSnapshot {
 	readonly totalPages: number;
 }
 
+export type PdfMergeSortDirection = 'ascending' | 'descending';
+
+export interface PdfMergeOutputPageRange {
+	readonly entry: PdfMergeEntry;
+	readonly firstPage: number;
+	readonly lastPage: number;
+}
+
 export type PdfPageCounter = (bytes: Uint8Array) => number | Promise<number>;
 
 function invalid(message: string): PdfMergeInputError {
@@ -75,6 +83,17 @@ function uniqueBytes(entries: readonly PdfMergeEntry[]): number {
 
 function totalPages(entries: readonly PdfMergeEntry[]): number {
 	return entries.reduce((total, entry) => total + entry.pageCount, 0);
+}
+
+/** Plan the one-based output page range for each input in its current order. */
+export function planOutputPageRanges(entries: readonly PdfMergeEntry[]): readonly PdfMergeOutputPageRange[] {
+	let nextPage = 1;
+	return Object.freeze(entries.map((entry) => {
+		const firstPage = nextPage;
+		const lastPage = firstPage + entry.pageCount - 1;
+		nextPage = lastPage + 1;
+		return Object.freeze({ entry, firstPage, lastPage });
+	}));
 }
 
 function snapshot(entries: readonly PdfMergeEntry[]): PdfMergeSnapshot {
@@ -195,6 +214,12 @@ export class PdfMergeModel {
 		const [entry] = next.splice(fromIndex, 1);
 		next.splice(toIndex, 0, entry!);
 		this.entries = next;
+	}
+
+	sortByName(direction: PdfMergeSortDirection, locale: string): void {
+		const collator = new Intl.Collator(locale, { numeric: true, sensitivity: 'base' });
+		const order = direction === 'ascending' ? 1 : -1;
+		this.entries = [...this.entries].sort((left, right) => order * collator.compare(left.name, right.name));
 	}
 
 	copyInputs(): readonly Uint8Array[] {

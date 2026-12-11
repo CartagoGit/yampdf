@@ -62,6 +62,17 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
   - "`bun run test:fixtures` exits 0 with the rebuilt toolbox."
 - shipped-in: `57f63bcc04f1`
 
+### S4 — Verify release archives and MCP examples on supported Node LTS
+- **Status**: done
+- **DependsOn**: [S2]
+- **Files**: `new:.github/.node-lts-version`, `.github/workflows/nightly.yml`, `.github/workflows/release.yml`, `tools/scripts/package/smoke-install.script.ts`, `apps/yampdf-mcp/tests/archive-smoke.helper.ts`, `package.json`, `README.md`, `docs/planning/support-matrix.json`
+- **Gate**: type
+- **Decisions**: Pin the current Node 24 LTS patch for nightly and release archive smoke. Keep the existing Node 18 opt-in compatibility floor and isolated PR npm check. Run MCP against the same built archive and Node runtime as installed SDK checks.
+- acceptance:
+  - "The exact extracted archive with `bun run smoke` verifies installed ESM/CJS and MCP examples on pinned Node 24 LTS, the existing Node 18 npm compatibility smoke remains a separate PR gate, and `bun tools/scripts/ci/workflows.script.ts` passes."
+- review-state: delegated
+- follow-up: c-26411620
+
 ## acceptance
 
 - `cargo tree --locked --manifest-path core/Cargo.toml -i serde_json` resolves only serde_json 1.0.157.
@@ -72,6 +83,7 @@ RustSec RUSTSEC-2026-0650 marks serde_json versions below 1.0.157 as affected, s
 - `bun run toolbox build` exits 0 and extracts the official verified Dart Sass and Node archives.
 - `bun run toolbox run sass --version` prints 1.108.2.
 - `bun run test:fixtures` exits 0 with the rebuilt toolbox.
+- The exact extracted archive with `bun run smoke` verifies installed ESM/CJS and MCP examples on pinned Node 24 LTS, the existing Node 18 npm compatibility smoke remains a separate PR gate, and `bun tools/scripts/ci/workflows.script.ts` passes.
 
 ## Ledger
 

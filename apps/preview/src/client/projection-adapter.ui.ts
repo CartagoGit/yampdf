@@ -1,16 +1,10 @@
 import type { ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { SdkLanguage } from './sdk-examples.ui.ts';
+import { projectionCallbackContract, type ProjectionCallbackRuntime } from '../domain/projection-callback.contract.ts';
 import type { SelectedStyleSource } from '../domain/selected-style.model.ts';
 import { pageSizeForItem, type PageSize } from './page-size.ui.ts';
 
-export type ProjectionRuntime =
-	| 'browser-ts'
-	| 'browser-js'
-	| 'server-ts'
-	| 'server-js'
-	| 'server-php'
-	| 'server-python'
-	| 'c-job';
+export type ProjectionRuntime = ProjectionCallbackRuntime;
 
 export interface ProjectionStyle {
 	type: string;
@@ -78,8 +72,9 @@ export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: st
 	if (!source.trim()) return { ok: false, reason: 'invalid-projection', message: 'Projection source is required' };
 	if (isBrowserProjection(runtime) || runtime === 'server-ts' || runtime === 'server-js') {
 		try {
-			if (isBrowserProjection(runtime)) new Function('item', 'index', 'asset', 'base', source);
-			else new Function('item', 'index', 'asset', source);
+			const callback = projectionCallbackContract(runtime);
+			if (!callback) return { ok: false, reason: 'invalid-projection', message: 'This runtime has no projection callback' };
+			new Function(...callback.argumentNames, source);
 		} catch (error) {
 			return { ok: false, reason: 'invalid-projection', message: String((error as Error).message ?? error) };
 		}
@@ -150,7 +145,9 @@ export function resolveBrowserProjection(
 	},
 ): RenderBatchJob {
 	if (!isBrowserProjection(runtime)) throw new Error(`Projection ${runtime} is not a browser runtime`);
-	const project = new Function('item', 'index', 'asset', 'base', options.code) as (
+	const callback = projectionCallbackContract(runtime);
+	if (!callback) throw new Error(`Projection ${runtime} has no runnable callback`);
+	const project = new Function(...callback.argumentNames, options.code) as (
 		item: unknown,
 		index: number,
 		asset: (reference: string) => string,

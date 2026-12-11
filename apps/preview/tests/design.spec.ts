@@ -845,14 +845,25 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 
 		checkpoint('template');
 		click('editorTabTemplates');
-		await wait(30);
 		const templateControl = byId('examples');
+		const templateToolbar = templateControl.closest('.editor-header-actions');
+		const templateGallery = byId('templateQuickList');
+		const readTemplateGallery = () => ({
+			items: [...templateGallery.querySelectorAll('button')],
+			images: [...templateGallery.querySelectorAll('img')],
+		});
+		await waitFor(() => {
+			const { items, images } = readTemplateGallery();
+			return items.length === 18 && images.length >= 12
+				&& images.every((image) => image.complete && image.naturalWidth > 0);
+		}, 5000, 'template-gallery-ready');
+		await waitFor(() => !templateControl.hidden && templateToolbar && document.fonts.status === 'loaded'
+			&& templateToolbar.getAnimations({ subtree: true }).every((animation) =>
+				animation.effect?.getTiming().iterations === Infinity || (!animation.pending && animation.playState !== 'running')),
+		5000, 'template-toolbar-settled');
+		const { items: templateGalleryItems, images: templateGalleryImages } = readTemplateGallery();
 		const templateControlRect = templateControl.closest('.dd').getBoundingClientRect();
 		const renderRect = byId('render').getBoundingClientRect();
-		const templateGalleryItems = [...byId('templateQuickList').querySelectorAll('button')];
-		const templateGalleryImages = [...byId('templateQuickList').querySelectorAll('img')];
-		await waitFor(() => templateGalleryItems.length === 18 && templateGalleryImages.length >= 12
-			&& templateGalleryImages.every((image) => image.complete && image.naturalWidth > 0), 5000);
 		const templateGalleryImageFloor = templateGalleryImages.length >= 12;
 		const templateGalleryUniqueVisuals = new Set(templateGalleryImages.map((image) => image.src)).size === templateGalleryItems.length;
 		const templateGalleryRenderable = templateGalleryItems.every((button) => {
@@ -861,10 +872,32 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			const copy = button.querySelector('.template-quick-copy').getBoundingClientRect();
 			return rect.width > 0 && rect.height >= 76 && preview.width >= 88 && copy.right <= rect.right + 0.5;
 		});
-		const templateLibraryVisible = !templateControl.hidden
-			&& templateControl.closest('.editor-header-actions')
-			&& templateGalleryRenderable
-			&& templateControlRect.right <= renderRect.left + 0.5;
+		const templateLibraryVisible = !templateControl.hidden && Boolean(templateToolbar)
+			&& templateGalleryRenderable && templateControlRect.right <= renderRect.left + 0.5;
+		const templateLibraryGeometry = {
+			controlRight: templateControlRect.right,
+			renderLeft: renderRect.left,
+			controlHidden: templateControl.hidden,
+			toolbarOwnsControl: Boolean(templateToolbar),
+		};
+		const templatePressureGeometry = (() => {
+			const field = templateControl.closest('.template-selector-field');
+			const originalStyle = field.getAttribute('style');
+			// Use a compact field track regardless of the host font metrics.
+			field.style.inlineSize = '160px';
+			field.style.maxInlineSize = '160px';
+			field.style.flex = '0 0 160px';
+			try {
+				const select = templateControl.closest('.dd').getBoundingClientRect();
+				const render = byId('render').getBoundingClientRect();
+				return { selectWidth: select.width, selectRight: select.right, renderLeft: render.left };
+			} finally {
+				if (originalStyle === null) field.removeAttribute('style');
+				else field.setAttribute('style', originalStyle);
+			}
+		})();
+		const templateToolbarUnderPressure = templatePressureGeometry.selectWidth > 0
+			&& templatePressureGeometry.selectRight <= templatePressureGeometry.renderLeft + 0.5;
 		const templateFrameBefore = byId('render').getBoundingClientRect();
 		const templateSnapshot = {
 			data: byId('repeatData').value,
@@ -1511,6 +1544,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			templateGalleryUniqueVisuals,
 			templateGalleryRenderable,
 			templateLibraryVisible,
+			templateLibraryGeometry,
+			templateToolbarUnderPressure,
+			templatePressureGeometry,
 			templateDirtyVisible,
 			templateDirtyNoShift,
 			templateModalComplete,
@@ -1735,6 +1771,7 @@ describe('browser acceptance at 1440px and 390px', () => {
 				templateGalleryUniqueVisuals: true,
 				templateGalleryRenderable: true,
 				templateLibraryVisible: true,
+				templateToolbarUnderPressure: true,
 				templateDirtyVisible: false,
 				templateDirtyNoShift: true,
 				templateModalComplete: true,
@@ -1775,7 +1812,11 @@ describe('browser acceptance at 1440px and 390px', () => {
 					? `${key}: ${JSON.stringify((result as { measurementRailGeometry: unknown }).measurementRailGeometry)}`
 					: key === 'alignedWorkbenchHeaders'
 						? `${key}: ${JSON.stringify((result as { workbenchHeaderGeometry: unknown }).workbenchHeaderGeometry)}`
-						: key;
+						: key === 'templateLibraryVisible'
+							? `${key}: ${JSON.stringify((result as { templateLibraryGeometry: unknown }).templateLibraryGeometry)}`
+							: key === 'templateToolbarUnderPressure'
+								? `${key}: ${JSON.stringify((result as { templatePressureGeometry: unknown }).templatePressureGeometry)}`
+								: key;
 				expect((result as Record<string, unknown>)[key], message).toEqual(expected);
 			}
 			expect((result as { nonWhite: number }).nonWhite).toBeGreaterThan(0);

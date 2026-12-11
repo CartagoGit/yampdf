@@ -22,6 +22,9 @@ import { ACTUAL_TEMPLATE_ID, DuplicateRecordNameError, normalizeRecordName, temp
 import { mediaArchivePreviewUrl, parseMediaArchive } from '../../client/media.ui.ts';
 import type { PageSize } from '../../client/page-size.ui.ts';
 import type { ImageOptimizationPolicy } from '../../client/image-optimization.model.ts';
+import type { CompiledCapabilityCatalog, CoreOperationCapability } from '../../../../../libs/capabilities/capability.model.ts';
+import { bindOperationSdkExample } from '../../client/operation-sdk-example.ui.ts';
+import { templateOperationWorkspaceState } from '../../client/template-operation.model.ts';
 import { migrateRepeatState, type DocumentStatePatch, type DocumentStateStore } from '../../client/document-state.model.ts';
 import type { DataFeatureService } from '../data/data-feature.service.ts';
 
@@ -48,6 +51,9 @@ export interface TemplateFeatureDependencies {
 	readonly setExpectedPublicationIdentity: (identity: PublicationIdentity) => void;
 	readonly renderFinalDocument: () => Promise<void>;
 	readonly setStatus: (key: StringKey, kind: '' | 'ok' | 'error' | 'busy', suffix?: string) => void;
+	readonly selectedOperation: () => CoreOperationCapability | null;
+	readonly compiledCatalog: () => CompiledCapabilityCatalog | null;
+	readonly openMergeDialog: () => void;
 }
 
 type TemplateSnapshot = Omit<Example, 'id' | 'builtin' | 'name'>;
@@ -62,7 +68,17 @@ export class TemplateFeatureService {
 	private readonly quickSearch: HTMLInputElement;
 	private readonly quickSearchClear: HTMLButtonElement;
 	private readonly quickEmpty: HTMLParagraphElement;
+	private readonly renderWorkspace: HTMLElement;
+	private readonly transportWorkspace: HTMLElement;
+	private readonly operationTitle: HTMLElement;
+	private readonly operationDescription: HTMLElement;
+	private readonly operationGroup: HTMLElement;
+	private readonly operationSource: HTMLElement;
+	private readonly operationInputs: HTMLElement;
+	private readonly openMergeButton: HTMLButtonElement;
 	private quickSearchItems: Array<{ button: HTMLButtonElement; searchKey: string }> = [];
+	private operationTemplateIds = new Set<string>();
+	private readonly operationExample: ReturnType<typeof bindOperationSdkExample>;
 	private readonly dirtyBadge: HTMLElement;
 	private readonly dialog: HTMLDialogElement;
 	private readonly name: HTMLInputElement;
@@ -76,7 +92,6 @@ export class TemplateFeatureService {
 	private readonly repeatOrderSequential: HTMLInputElement;
 	private readonly repeatOrderInterleaved: HTMLInputElement;
 	private readonly repeatCount: HTMLInputElement;
-	private readonly presetSelect: HTMLSelectElement;
 	private readonly htmlCount: HTMLElement;
 	private readonly styleCount: HTMLElement;
 	private readonly htmlPreview: HTMLPreElement;
@@ -118,6 +133,15 @@ export class TemplateFeatureService {
 		this.quickSearch = this.element('templateQuickSearch');
 		this.quickSearchClear = this.element('templateQuickSearchClear');
 		this.quickEmpty = this.element('templateQuickEmpty');
+		this.renderWorkspace = this.element('templateRenderWorkspace');
+		this.transportWorkspace = this.element('templateTransportWorkspace');
+		this.operationTitle = this.element('templateOperationTitle');
+		this.operationDescription = this.element('templateOperationDescription');
+		this.operationGroup = this.element('templateOperationGroup');
+		this.operationSource = this.element('templateOperationSource');
+		this.operationInputs = this.element('templateOperationInputs');
+		this.operationExample = bindOperationSdkExample(dependencies.language);
+		this.openMergeButton = this.element<HTMLButtonElement>('templateOpenMergeDialog');
 		this.dirtyBadge = this.element('templateDirtyBadge');
 		this.dialog = this.element('exampleDialog');
 		this.name = this.element('exampleName');
@@ -131,7 +155,6 @@ export class TemplateFeatureService {
 		this.repeatOrderSequential = this.element('repeatOrderSequential');
 		this.repeatOrderInterleaved = this.element('repeatOrderInterleaved');
 		this.repeatCount = this.element('repeatCount');
-		this.presetSelect = this.element('repeatPreset');
 		this.htmlCount = this.element('templateHtmlCount');
 		this.styleCount = this.element('templateStyleCount');
 		this.htmlPreview = this.element('templateHtmlPreview');
@@ -232,7 +255,7 @@ export class TemplateFeatureService {
 		this.repeatOrderSequential.checked = migratedRepeat.repeatOrder === 'sequential';
 		this.repeatOrderInterleaved.checked = migratedRepeat.repeatOrder === 'interleaved';
 		this.repeatCount.value = String(migratedRepeat.repeatCount);
-		if (example.dataJson !== undefined || example.projection !== undefined) this.presetSelect.value = 'custom';
+		if (example.dataJson !== undefined || example.projection !== undefined) this.dependencies.dataFeature.markActualDataCustom();
 		this.dependencies.syncHighlight(this.html, this.element('htmlHl'), highlightHtml);
 		this.dependencies.syncHighlight(this.css, this.element('cssHl'), highlightCss);
 		this.dependencies.syncHighlight(this.repeatData, this.element('repeatDataHl'), highlightJson);
@@ -283,8 +306,39 @@ export class TemplateFeatureService {
 		}));
 		this.quickList.replaceChildren(...this.quickSearchItems.map(({ button }) => button));
 		this.filterQuickItems();
+		this.syncOperationWorkspace();
 		this.dependencies.syncDropdowns();
 		if (this.dialog.open) this.renderTemplateManager();
+	}
+
+	syncOperationWorkspace(): void {
+		const operation = this.dependencies.selectedOperation();
+		const state = templateOperationWorkspaceState(operation, allExamples(this.dependencies.storage));
+		const usesTemplates = state.mode === 'render-templates';
+		this.renderWorkspace.hidden = !usesTemplates;
+		this.transportWorkspace.hidden = usesTemplates;
+		this.operationTemplateIds = new Set(state.templateIds);
+		if (operation) {
+			this.operationTitle.textContent = operation.title;
+			this.operationDescription.textContent = operation.description;
+			this.operationGroup.textContent = operation.group;
+			this.operationSource.textContent = t(
+				operation.source === 'job' ? 'templateSourceJob' : 'templateSourceTransport',
+				this.dependencies.language(),
+			);
+			this.operationInputs.textContent = operation.requiredFields
+				.filter((field) => field !== 'contractVersion' && field !== 'operation')
+				.join(', ') || '—';
+		} else {
+			this.operationTitle.textContent = '';
+			this.operationDescription.textContent = '';
+			this.operationGroup.textContent = '';
+			this.operationSource.textContent = '';
+			this.operationInputs.textContent = '';
+		}
+		this.openMergeButton.hidden = !state.showMergeAction;
+		this.operationExample(this.dependencies.compiledCatalog(), usesTemplates ? null : operation?.id ?? null);
+		this.filterQuickItems();
 	}
 
 	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
@@ -322,7 +376,7 @@ export class TemplateFeatureService {
 		this.dependencies.dataFeature.fillDataPresets();
 		if (example.dataJson === undefined && example.projection === undefined) {
 			const currentIsCompatible = compatibleDataPresets(allDataPresets(this.dependencies.storage), id)
-				.some((preset) => preset.id === this.presetSelect.value);
+				.some((preset) => preset.id === this.dependencies.dataFeature.selectedRepeatPresetId());
 			const suggested = suggestDataPreset(id);
 			if (!currentIsCompatible && suggested) this.dependencies.dataFeature.applyRepeatPreset(suggested, false);
 			this.dependencies.documentState.applyTemplate(id, this.dependencies.documentStatePatch());
@@ -380,6 +434,7 @@ export class TemplateFeatureService {
 			this.filterQuickItems();
 			this.quickSearch.focus();
 		});
+		this.openMergeButton.addEventListener('click', () => this.dependencies.openMergeDialog());
 		this.list.addEventListener('click', (event) => this.selectRecordFromEvent(event));
 		this.element<HTMLButtonElement>('saveExample').addEventListener('click', () => this.openManager());
 		this.element<HTMLButtonElement>('exampleCancel').addEventListener('click', () => this.dialog.close());
@@ -405,7 +460,8 @@ export class TemplateFeatureService {
 		const query = templateSearchKey(this.quickSearch.value.trim());
 		let visible = 0;
 		for (const item of this.quickSearchItems) {
-			item.button.hidden = Boolean(query && !item.searchKey.includes(query));
+			const compatible = this.operationTemplateIds.has(item.button.dataset.exampleId ?? '');
+			item.button.hidden = !compatible || Boolean(query && !item.searchKey.includes(query));
 			if (!item.button.hidden) visible++;
 		}
 		this.quickSearchClear.disabled = !this.quickSearch.value.trim();

@@ -17,6 +17,11 @@ from pathlib import Path
 # must not be canonicalized through the container's root symlink).
 PRODUCT_ROOT = Path(os.path.abspath(__file__)).parents[3]
 ROOT = PRODUCT_ROOT.parents[1]
+# This marker is inherited by the worker and any engine it starts. In worker
+# parity it is supplied by the orchestration gate; standalone runs create a
+# private suite scope before importing the SDK.
+ENGINE_SCOPE = os.environ.get("YAMPDF_TEST_ENGINE_SCOPE") or f"python-contract-{os.getpid()}-{time.time_ns()}"
+os.environ["YAMPDF_TEST_ENGINE_SCOPE"] = ENGINE_SCOPE
 sys.path.insert(0, str(PRODUCT_ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
 from test_signature_signing import SignatureSigningAdapterTests  # noqa: E402,F401
@@ -61,6 +66,28 @@ def orphan_pids() -> list:
     return [int(line) for line in r.stdout.split() if line.isdigit()]
 
 
+def orphan_pids_for_scope(scope: str) -> list:
+    """Use stdlib procfs only; worker-parity owns the authoritative aggregate scan."""
+    if not scope or "\0" in scope or "\n" in scope:
+        raise ValueError("engine process scope must be a non-empty single-line value")
+    marker = f"YAMPDF_TEST_ENGINE_SCOPE={scope}".encode()
+    owned = []
+    for pid in orphan_pids():
+        try:
+            environment = Path(f"/proc/{pid}/environ").read_bytes()
+        except OSError as error:
+            try:
+                uid = os.stat(f"/proc/{pid}").st_uid
+            except OSError:
+                continue  # The candidate exited between enumeration and inspection.
+            if uid != os.getuid():
+                continue
+            raise RuntimeError(f"cannot read environment for same-user engine candidate {pid}: {error}") from error
+        if marker in environment.split(b"\0"):
+            owned.append(pid)
+    return owned
+
+
 class ContractTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
@@ -74,7 +101,7 @@ class ContractTests(unittest.TestCase):
         cls.dir.cleanup()
 
     def test_import_inert(self):
-        self.assertEqual(orphan_pids(), [])
+        self.assertEqual(orphan_pids_for_scope(ENGINE_SCOPE), [])
 
     def test_orphan_check_counts_a_real_leftover(self):
         # The check is not vacuous: a REAL leftover engine — a process whose
@@ -148,6 +175,7 @@ class ContractTests(unittest.TestCase):
                 if state in ("Z", "gone"):
                     self.skipTest("the leftover engine ended before the check ran; the check is proved by core/tests/engine_orphan_spec.rs")
             self.assertIn(child.pid, pids)
+            self.assertIn(child.pid, orphan_pids_for_scope(ENGINE_SCOPE))
         finally:
             child.kill()
             # The child is reaped: a killed child that nobody waits for
@@ -310,6 +338,47 @@ class ContractTests(unittest.TestCase):
         self.assertEqual(yampdf.inspect(p1, **OPTS)["pages"], 1)
         self.assertEqual(yampdf.inspect(p2, **OPTS)["pages"], 2)
 
+    def test_relative_pdf_paths_use_the_callers_working_directory(self):
+        consumer = Path(self.dir.name) / "relative-path-consumer"
+        consumer.mkdir()
+        shutil.copyfile(self.label_path, consumer / "input.pdf")
+        (consumer / "source.html").write_text("<main>relative render input</main>")
+        (consumer / "style.css").write_text("@page{size:80mm 40mm;margin:0}")
+        assets = consumer / "assets"
+        assets.mkdir()
+        (assets / "source.html").write_text("<main>relative base directory</main>")
+        (assets / "style.css").write_text("@page{size:80mm 40mm;margin:0}")
+        previous = os.getcwd()
+        try:
+            os.chdir(consumer)
+            source = {"htmlFile": "source.html", "styles": [{"type": "css", "file": "style.css"}]}
+            self.assertTrue(yampdf.render(source, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.render_job({**source, "contractVersion": 0, "operation": "render"}, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.render_batch([source], **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.repeat(count=1, source=source, **OPTS).startswith(b"%PDF-"))
+            self.assertTrue(yampdf.repeat(data=[1], template=lambda _item, _index: source, **OPTS).startswith(b"%PDF-"))
+            with_base_dir = {**source, "baseDir": "assets"}
+            self.assertTrue(yampdf.render(with_base_dir, **OPTS).startswith(b"%PDF-"))
+            absent = {key: os.environ.pop(key) for key in (
+                "YAMPDF_HOME", "YAMPDF_ENGINE", "YAMPDF_CHROME", "CARGO_MANIFEST_DIR", "YAMPDF_WORKER"
+            ) if key in os.environ}
+            try:
+                managed = {
+                    "htmlFile": "source.html", "baseDir": "assets",
+                    "styles": [{"type": "css", "file": "style.css"}],
+                    "size": ["80mm", "40mm"],
+                }
+                self.assertTrue(yampdf.render(managed).startswith(b"%PDF-"))
+            finally:
+                os.environ.update(absent)
+            merged = yampdf.merge(["input.pdf", "input.pdf"], **OPTS)
+            Path("merged.pdf").write_bytes(merged)
+            self.assertEqual(yampdf.inspect("merged.pdf", **OPTS)["pages"], 2)
+            self.assertEqual(len(yampdf.split("merged.pdf", ["1", "2"], **OPTS)), 2)
+            self.assertTrue(yampdf.compose(["input.pdf"], "A4", **OPTS).startswith(b"%PDF-"))
+        finally:
+            os.chdir(previous)
+
     def test_compose(self):
         pdf = yampdf.compose([self.label_path] * 8, "A4", margin="5mm", gap="2mm", **OPTS)
         self.assertEqual(pdf[:5], b"%PDF-")
@@ -436,7 +505,7 @@ class ContractTests(unittest.TestCase):
         self.assertRegex(v["platform"], r"^[a-z]+-[a-z0-9]+$")
 
     def test_zz_no_orphans(self):
-        self.assertEqual(orphan_pids(), [])
+        self.assertEqual(orphan_pids_for_scope(ENGINE_SCOPE), [])
 
 
 if __name__ == "__main__":
