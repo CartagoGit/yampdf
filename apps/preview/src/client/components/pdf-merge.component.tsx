@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { t, type Lang } from '../i18n.ui.ts';
+import { t, type Lang, type StringKey } from '../i18n.ui.ts';
 import { PDF_MERGE_LIMITS, PdfMergeInputError, PdfMergeModel, type PdfMergeEntry } from '../pdf-merge.model.ts';
 import { bindCopyCodeControl } from '../copy-code.ui.ts';
-import { buildMergeBytesExample, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
+import { buildMergeBytesExample, SDK_EXAMPLE_ONLY_LANGUAGES, SDK_SOURCE_REGISTRY, type SdkMergeBytesLanguage } from '../sdk-source.registry.ts';
 import { CopyCodeControlComponent } from './copy-code-control.component.tsx';
 
 interface PdfMergeProps {
@@ -153,8 +153,14 @@ export function PdfMergeComponent({ lang, countPages, merge }: PdfMergeProps) {
 	</>;
 }
 
+const MERGE_SETUP_KEYS: Record<SdkMergeBytesLanguage, StringKey> = {
+	go: 'mergePdfGoSetup',
+	dotnet: 'mergePdfDotnetSetup',
+	java: 'mergePdfJavaSetup',
+};
+
 function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; entries: readonly PdfMergeEntry[]; disabled: boolean }) {
-	const [language, setLanguage] = useState<SdkMergeBytesLanguage>('go');
+	const [language, setLanguage] = useState<SdkMergeBytesLanguage>(SDK_EXAMPLE_ONLY_LANGUAGES[0]);
 	const exampleRoot = useRef<HTMLElement>(null);
 	const source = useRef('');
 	const currentLanguage = useRef(lang);
@@ -178,7 +184,7 @@ function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; en
 
 	const setup = lang === 'en'
 		? example.setup
-		: [t(language === 'go' ? 'mergePdfGoSetup' : 'mergePdfDotnetSetup', lang)];
+		: [t(MERGE_SETUP_KEYS[language], lang)];
 	return <section ref={exampleRoot} className="pdf-merge__examples" aria-labelledby="mergeSdkExampleTitle">
 		<div className="pdf-merge__example-heading">
 			<div>
@@ -188,8 +194,7 @@ function MergeSdkExamplesComponent({ lang, entries, disabled }: { lang: Lang; en
 			<label className="pdf-merge__example-language">
 				<span>{t('mergePdfExampleLanguage', lang)}</span>
 				<select id="mergeSdkLanguage" value={language} disabled={disabled} onChange={(event) => setLanguage(event.currentTarget.value as SdkMergeBytesLanguage)}>
-					<option value="go">Go</option>
-					<option value="dotnet">.NET</option>
+					{SDK_EXAMPLE_ONLY_LANGUAGES.map((id) => <option key={id} value={id}>{SDK_SOURCE_REGISTRY[id].title}</option>)}
 				</select>
 			</label>
 		</div>
