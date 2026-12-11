@@ -17,3 +17,4 @@ nothing here is typed by hand.
 - Preserve local images and shorten draft wait
 - Preserve local media across concurrent tabs
 - Isolate projection mounts and share the container deadline
+- Preserve template selection during startup
