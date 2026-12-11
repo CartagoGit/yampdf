@@ -2,7 +2,7 @@
 id: x-fc2a13e4
 title: "Bound Preview JSON upload time and staged PDF retention"
 kind: fix
-status: review
+status: done
 type: proposal
 track: product
 date: 2026-12-11
@@ -29,7 +29,7 @@ Source audit confirmed ordinary JSON reads were size-limited with no default upl
 - global_gate: none
 
 ### S1 — Apply default body-read timeouts and keep only current staged PDF bytes
-- **Status**: pending
+- **Status**: done
 - **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/src/server/request-json.service.ts`, `apps/preview/tests/preview.spec.ts`, `new:apps/preview/tests/request-json.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the finite JSON intake deadline independently of rendering. Retain the existing explicit merge deadline. Drop superseded PDF buffers while preserving lightweight token metadata and the existing stale-session response.
