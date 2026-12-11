@@ -2,7 +2,7 @@
 id: c-576d53e1
 title: "Upgrade JPEG encoding and bundle its upstream notices"
 kind: chore
-status: review
+status: done
 type: proposal
 track: security
 date: 2026-12-11
@@ -30,7 +30,7 @@ The Rust toolchain accepts jpeg-encoder 0.7.1. The repository's six binary merge
 - global_gate: none
 
 ### S1 — Upgrade encoder and source its redistribution notices from the lockfile build
-- **Status**: pending
+- **Status**: done
 - **Files**: `core/Cargo.toml`, `core/Cargo.lock`, `tools/scripts/package/build-package.script.ts`, `docs/packaging.md`
 - **Gate**: e2e
 - **Decisions**: Keep the YamPdf quality and chroma configuration. Resolve the direct encoder dependency from locked Cargo metadata after compiling, copy all three upstream license notices to the slim archive, and use the exact dependency version and SPDX expression in the inventory. Avoid a second dependency version declaration.
