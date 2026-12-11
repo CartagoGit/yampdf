@@ -38,6 +38,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
   - "`bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves official client discovery, native worker capability parity, binding descriptor parity with Preview, unknown resource and language handling, and worker timeout cleanup."
   - "`bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery."
 - criterion-evidence: 1 fail apps/yampdf-mcp/tests/mcp.spec.ts @f23d8a4
+- ledger: {"activeMs":483202,"agent":"gpt-6.2-sol","at":"2026-12-11T02:54:23.202Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S1/local-capability-stdio","wallMs":483202}
 
 ### S2 — Package the local guide and execute the same examples in external SDKs
 - **Status**: pending
