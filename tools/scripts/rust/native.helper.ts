@@ -5,6 +5,8 @@
 // single deployable command. Tools convention §3.1 (TS + Bun).
 import { dlopen, FFIType, CString, ptr, read } from 'bun:ffi';
 import { spawn, spawnSync } from 'node:child_process';
+import { isNativeProjectionEvidence, type NativeProjectionEvidence } from '../../../libs/native/image-evidence.model.ts';
+export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from '../../../libs/native/image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { join, dirname } from 'node:path';
@@ -756,27 +758,6 @@ function workerFrame(stdout: Buffer, operation: string): { header: WorkerFrameHe
 	return frame;
 }
 
-export interface NativeImagePlacementEvidence {
-	placementId: string;
-	pageIndex: number | null;
-	source: { kind: string; mime: string | null; sha256: string | null; pixelSha256: string | null; byteLength: number | null };
-	natural: { widthPx: number | null; heightPx: number | null };
-	printed: { cssWidthPx: number | null; cssHeightPx: number | null; widthPt: number | null; heightPt: number | null };
-	embedded: { status: string; widthPx: number | null; heightPx: number | null; colorComponents: number | null; retainedPixelRatio: number | null; psnrDb: number | null };
-}
-
-export interface NativeRenderImageEvidence {
-	schemaVersion: 1;
-	complete: boolean;
-	truncated: boolean;
-	omittedPlacementCount: number;
-	placements: NativeImagePlacementEvidence[];
-}
-
-export type NativeProjectionEvidence =
-	| { schemaVersion: 1; documents: Array<{ sourceOrdinal: number; evidence: NativeRenderImageEvidence | null }> }
-	| { schemaVersion: 1; available: false; reason: 'metadataLimit' };
-
 export interface NativeProjectionResult {
 	pdf: Buffer;
 	imageEvidence: NativeProjectionEvidence;
@@ -814,17 +795,11 @@ export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectio
 	if (!pdfFrame.header.ok || pdfFrame.header.kind !== 'pdf' || !metadataFrame.header.ok || metadataFrame.header.kind !== 'json' || metadataFrame.payload.byteLength > metadataLimit) {
 		throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned invalid frame metadata');
 	}
-	let imageEvidence: NativeProjectionEvidence;
-	try { imageEvidence = JSON.parse(metadataFrame.payload.toString('utf8')) as NativeProjectionEvidence; }
+	const metadata = metadataFrame.payload.toString('utf8');
+	let imageEvidence: unknown;
+	try { imageEvidence = JSON.parse(metadata) as unknown; }
 	catch { throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned invalid JSON metadata'); }
-	if (imageEvidence.schemaVersion !== 1 || JSON.stringify(imageEvidence).includes('data:image')
-		|| ('documents' in imageEvidence && (!Array.isArray(imageEvidence.documents)
-			|| imageEvidence.documents.some((item) => !Number.isSafeInteger(item.sourceOrdinal) || item.sourceOrdinal < 0
-				|| (item.evidence !== null && (!Array.isArray(item.evidence.placements)
-					|| item.evidence.placements.some((placement) => typeof placement.placementId !== 'string'
-						|| !Number.isSafeInteger(placement.pageIndex ?? 0)
-						|| placement.source?.kind === undefined || placement.embedded?.status === undefined))))))
-		|| ('available' in imageEvidence && (imageEvidence.available !== false || imageEvidence.reason !== 'metadataLimit'))) {
+	if (!isNativeProjectionEvidence(imageEvidence) || metadata.includes('data:image')) {
 		throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid metadata shape');
 	}
 	return { pdf: Buffer.from(pdfFrame.payload), imageEvidence };
