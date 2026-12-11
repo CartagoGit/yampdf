@@ -25,6 +25,7 @@ const NATIVE_AUX_TIMEOUT_GRACE_MS = 500;
 const NATIVE_AUX_PROCESS_SWEEP_MS = 5;
 const NATIVE_AUX_CLEANUP_SWEEP_COUNT = 3;
 const NATIVE_AUX_EXIT_SWEEP_COUNT = 10;
+const NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES = 64 * 1024 * 1024;
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
 export class NativeError extends Error {
@@ -714,33 +715,127 @@ let workerReady = false;
 
 interface WorkerFrameHeader {
 	ok: boolean;
+	kind?: 'pdf' | 'json';
 	code?: string;
 	operation?: string;
 	message?: string;
 	payloadLength?: number;
 }
 
+function workerFrames(stdout: Buffer, operation: string): Array<{ header: WorkerFrameHeader; payload: Buffer }> {
+	const frames: Array<{ header: WorkerFrameHeader; payload: Buffer }> = [];
+	let cursor = 0;
+	while (cursor < stdout.byteLength) {
+		if (stdout.byteLength - cursor < 4) throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame header`);
+		const headerLength = stdout.readUInt32BE(cursor);
+		const headerStart = cursor + 4;
+		const headerEnd = headerStart + headerLength;
+		if (!Number.isSafeInteger(headerEnd) || headerLength === 0 || headerEnd > stdout.byteLength) {
+			throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame header`);
+		}
+		let header: WorkerFrameHeader;
+		try { header = JSON.parse(stdout.subarray(headerStart, headerEnd).toString('utf8')) as WorkerFrameHeader; }
+		catch { throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned an invalid frame header`); }
+		const payloadLength = header.payloadLength ?? 0;
+		const frameEnd = headerEnd + payloadLength;
+		if (!Number.isSafeInteger(payloadLength) || payloadLength < 0 || frameEnd > stdout.byteLength) {
+			throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame payload`);
+		}
+		frames.push({ header, payload: stdout.subarray(headerEnd, frameEnd) });
+		cursor = frameEnd;
+	}
+	if (frames.length === 0) throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned no frame header`);
+	return frames;
+}
+
 function workerFrame(stdout: Buffer, operation: string): { header: WorkerFrameHeader; payload: Buffer } {
-	if (stdout.byteLength < 4) {
-		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned no frame header`);
-	}
-	const headerLength = stdout.readUInt32BE(0);
-	const headerEnd = 4 + headerLength;
-	if (!Number.isSafeInteger(headerEnd) || headerEnd > stdout.byteLength) {
-		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame header`);
-	}
-	let header: WorkerFrameHeader;
+	const frames = workerFrames(stdout, operation);
+	if (frames.length !== 1) throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned an unexpected number of frames`);
+	const frame = frames.at(0);
+	if (!frame) throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned no frame header`);
+	return frame;
+}
+
+export interface NativeImagePlacementEvidence {
+	placementId: string;
+	pageIndex: number | null;
+	source: { kind: string; mime: string | null; sha256: string | null; pixelSha256: string | null; byteLength: number | null };
+	natural: { widthPx: number | null; heightPx: number | null };
+	printed: { cssWidthPx: number | null; cssHeightPx: number | null; widthPt: number | null; heightPt: number | null };
+	embedded: { status: string; widthPx: number | null; heightPx: number | null; colorComponents: number | null; retainedPixelRatio: number | null; psnrDb: number | null };
+}
+
+export interface NativeRenderImageEvidence {
+	schemaVersion: 1;
+	complete: boolean;
+	truncated: boolean;
+	omittedPlacementCount: number;
+	placements: NativeImagePlacementEvidence[];
+}
+
+export type NativeProjectionEvidence =
+	| { schemaVersion: 1; documents: Array<{ sourceOrdinal: number; evidence: NativeRenderImageEvidence | null }> }
+	| { schemaVersion: 1; available: false; reason: 'metadataLimit' };
+
+export interface NativeProjectionResult {
+	pdf: Buffer;
+	imageEvidence: NativeProjectionEvidence;
+}
+
+export function nativeImageEvidenceMetadataLimit(): number {
 	try {
-		header = JSON.parse(stdout.subarray(4, headerEnd).toString('utf8')) as WorkerFrameHeader;
+		const schema = JSON.parse(readFileSync(join(CRATE, 'contract/job.schema.json'), 'utf8')) as Record<string, unknown>;
+		const limits = schema['x-yampdf-image-evidence-limits'] as Record<string, unknown> | undefined;
+		const value = limits?.metadataBytes;
+		if (typeof value !== 'number' || !Number.isSafeInteger(value) || value <= 0) throw new Error('invalid limit');
+		return value;
 	} catch {
-		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned an invalid frame header`);
+		throw auxiliaryUnavailable('worker.renderEvidence', 'image evidence limits are unavailable');
 	}
-	const payloadLength = header.payloadLength ?? 0;
-	const frameEnd = headerEnd + payloadLength;
-	if (!Number.isSafeInteger(payloadLength) || payloadLength < 0 || frameEnd !== stdout.byteLength) {
-		throw auxiliaryUnavailable(operation, `${operation.replaceAll('.', ' ')} returned a truncated frame payload`);
+}
+
+export function decodeNativeImageEvidenceResult(stdout: Buffer): NativeProjectionResult {
+	if (stdout.byteLength > NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence output exceeded its limit');
+	const metadataLimit = nativeImageEvidenceMetadataLimit();
+	const frames = workerFrames(stdout, 'worker.renderEvidence');
+	if (frames.length !== 2) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid frame count');
+	const pdfFrame = frames.at(0);
+	const metadataFrame = frames.at(1);
+	if (!pdfFrame || !metadataFrame) throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an incomplete frame pair');
+	if (!pdfFrame.header.ok || pdfFrame.header.kind !== 'pdf' || !metadataFrame.header.ok || metadataFrame.header.kind !== 'json' || metadataFrame.payload.byteLength > metadataLimit) {
+		throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned invalid frame metadata');
 	}
-	return { header, payload: stdout.subarray(headerEnd, frameEnd) };
+	let imageEvidence: NativeProjectionEvidence;
+	try { imageEvidence = JSON.parse(metadataFrame.payload.toString('utf8')) as NativeProjectionEvidence; }
+	catch { throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned invalid JSON metadata'); }
+	if (imageEvidence.schemaVersion !== 1 || JSON.stringify(imageEvidence).includes('data:image')
+		|| ('documents' in imageEvidence && (!Array.isArray(imageEvidence.documents)
+			|| imageEvidence.documents.some((item) => !Number.isSafeInteger(item.sourceOrdinal) || item.sourceOrdinal < 0
+				|| (item.evidence !== null && (!Array.isArray(item.evidence.placements)
+					|| item.evidence.placements.some((placement) => typeof placement.placementId !== 'string'
+						|| !Number.isSafeInteger(placement.pageIndex ?? 0)
+						|| placement.source?.kind === undefined || placement.embedded?.status === undefined))))))
+		|| ('available' in imageEvidence && (imageEvidence.available !== false || imageEvidence.reason !== 'metadataLimit'))) {
+		throw auxiliaryUnavailable('worker.renderEvidence', 'worker render evidence returned an invalid metadata shape');
+	}
+	return { pdf: Buffer.from(pdfFrame.payload), imageEvidence };
+}
+
+/** Execute an opted-in render through the framed worker and decode its trailing metadata frame. */
+export function nativeExecuteWithImageEvidence(job: unknown): NativeProjectionResult {
+	const operation = operationOf(job);
+	if (operation !== 'render' && operation !== 'renderBatch' && operation !== 'repeat') {
+		throw new NativeError({ ok: false, code: 'INVALID_INPUT', operation: operation ?? 'unknown', message: 'image evidence requires render, renderBatch, or repeat' });
+	}
+	const request = { ...(job as Record<string, unknown>), includeImageEvidence: true };
+	assertRenderPrerequisites(request);
+	const result = runNativeAuxiliary('worker.renderEvidence', WORKER, [], {
+		cwd: ROOT,
+		input: JSON.stringify(request),
+		timeoutMs: configuredTimeout('YAMPDF_NATIVE_WORKER_TIMEOUT_MS', NATIVE_WORKER_TIMEOUT_MS),
+		outputBytes: NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES,
+	});
+	return decodeNativeImageEvidenceResult(result.stdout);
 }
 
 function ensureWorker(): void {

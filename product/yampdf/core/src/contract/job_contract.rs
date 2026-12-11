@@ -87,6 +87,28 @@ pub(crate) fn signature_signing_limits() -> &'static SignatureSigningLimits {
     })
 }
 
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct ImageEvidenceLimits {
+    pub max_dimension: u32,
+    pub max_placements: usize,
+    pub inline_source_bytes: usize,
+    pub browser_decoded_pixel_bytes: usize,
+    pub pdf_decoded_pixel_bytes: usize,
+    pub metadata_bytes: usize,
+    pub max_mime_bytes: usize,
+}
+
+/// Parse evidence bounds from the embedded neutral schema once, and only on
+/// the opt-in evidence path.
+pub(crate) fn image_evidence_limits() -> &'static ImageEvidenceLimits {
+    static LIMITS: OnceLock<ImageEvidenceLimits> = OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_value(embedded_job_schema()["x-yampdf-image-evidence-limits"].clone())
+            .expect("embedded job schema specifies image evidence limits")
+    })
+}
+
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
 
 pub const CONTRACT_VERSION: u64 = 0;

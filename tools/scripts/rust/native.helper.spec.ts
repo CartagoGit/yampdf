@@ -1,0 +1,41 @@
+import { describe, expect, test } from 'bun:test';
+import { decodeNativeImageEvidenceResult, NativeError } from './native.helper.ts';
+
+function frame(header: Record<string, unknown>, payload: Buffer): Buffer {
+	const encoded = Buffer.from(JSON.stringify({ ...header, payloadLength: payload.byteLength }));
+	const length = Buffer.alloc(4);
+	length.writeUInt32BE(encoded.byteLength);
+	return Buffer.concat([length, encoded, payload]);
+}
+
+describe('native image evidence frames', () => {
+	test('decodes an unchanged PDF frame and typed source metadata frame', () => {
+		const pdf = Buffer.from('%PDF-test');
+		const metadata = Buffer.from(JSON.stringify({
+			schemaVersion: 1,
+			documents: [{ sourceOrdinal: 1, evidence: { schemaVersion: 1, complete: true, truncated: false, omittedPlacementCount: 0, placements: [
+				{ placementId: 'img-000001', pageIndex: 2, source: { kind: 'inline-data', mime: 'image/png', sha256: 'a'.repeat(64), pixelSha256: 'b'.repeat(64), byteLength: 16 },
+					natural: { widthPx: 720, heightPx: 480 }, printed: { cssWidthPx: 960, cssHeightPx: 640, widthPt: 720, heightPt: 480 },
+					embedded: { status: 'exact-pixels', widthPx: 720, heightPx: 480, colorComponents: 3, retainedPixelRatio: 1, psnrDb: null } },
+			] } }],
+		}));
+		const result = decodeNativeImageEvidenceResult(Buffer.concat([
+			frame({ ok: true, kind: 'pdf' }, pdf),
+			frame({ ok: true, kind: 'json' }, metadata),
+		]));
+		expect(result.pdf).toEqual(pdf);
+		expect(result.imageEvidence.schemaVersion).toBe(1);
+		if ('documents' in result.imageEvidence) {
+			expect(result.imageEvidence.documents[0]?.sourceOrdinal).toBe(1);
+			expect(result.imageEvidence.documents[0]?.evidence?.placements[0]?.pageIndex).toBe(2);
+		}
+	});
+
+	test('rejects truncated or URL-bearing metadata with a stable diagnostic', () => {
+		const pdf = frame({ ok: true, kind: 'pdf' }, Buffer.from('pdf'));
+		const urlMetadata = Buffer.from('{"schemaVersion":1,"documents":[],"debug":"data:image/png;base64,secret"}');
+		const urlFrame = frame({ ok: true, kind: 'json' }, urlMetadata);
+		expect(() => decodeNativeImageEvidenceResult(Buffer.concat([pdf, urlFrame.subarray(0, urlFrame.length - 1)]))).toThrow(NativeError);
+		expect(() => decodeNativeImageEvidenceResult(Buffer.concat([pdf, urlFrame]))).toThrow('invalid metadata shape');
+	});
+});
