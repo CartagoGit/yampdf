@@ -2,7 +2,7 @@
 id: x-3a731da8
 title: "Keep the TypeScript caller responsive during data-driven repeat"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
