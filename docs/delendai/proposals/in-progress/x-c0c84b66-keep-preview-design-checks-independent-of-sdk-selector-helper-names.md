@@ -36,6 +36,7 @@ Push 48769757357 for the v0.13.0 candidate caught a design assertion tied to an 
 - acceptance:
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` keeps design and live language membership coverage green, including the desktop and phone dropdown tests."
   - "`bun run validate` passes and the only implementation path changed is the design test."
+- criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @54d4ced
 
 ## acceptance
 
