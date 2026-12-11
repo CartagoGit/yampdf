@@ -2,7 +2,7 @@
 id: f-e129f55e
 title: "Add an offline Java client for the native YamPdf worker"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: bindings
 date: 2026-12-11
@@ -40,6 +40,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun tools/scripts/bindings/inline-pdf-limits.script.ts --check` verifies Java shares generated worker limits. The offline source smoke verifies Java 17-targeted bytecode on the checksum-pinned JDK 21 toolbox and checks that raw worker output stays out of SDK exceptions."
   - "`bun run toolbox build` obtains the checksum-pinned Jackson Core artifact at the sole version declared in the Java POM. Weekly Dependabot checks cover the Maven package."
 - ledger: {"activeMs":91222,"agent":"gpt-6.2-sol","at":"2026-12-11T12:21:26.222Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S1/implement-bounded-java-worker-sdk","wallMs":91222}
+- shipped-in: `346a6c72376a`
 
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
@@ -54,6 +55,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - criterion-evidence: 2 fail apps/yampdf-mcp/tests/mcp.spec.ts @87e7ee7
 - criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
 - ledger: {"activeMs":63443,"agent":"gpt-6.2-sol","at":"2026-12-11T12:45:30.443Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S2/package-offline-java-sdk","wallMs":63443}
+- shipped-in: `f5ce17c51bc2`
 
 ### S3 — Version the Java archive through the shared Git release engine
 - **Status**: pending
@@ -65,6 +67,8 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun tools/scripts/release/engine/sdk-api-snapshot.script.ts --check` reproduces the checked-in Java public symbol data from the pinned offline toolbox. The snapshot reports public types, fields, methods and constructors, with overload identities and deprecation flags."
   - "`bun test tools/scripts/release/engine/tests --bail` proves Java is independently versioned through the one Git release matrix, classifies public API changes, prepares and records the Java changelog and tag idempotently and keeps registry publication empty."
   - "`bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes."
+- ledger: {"activeMs":57811,"agent":"gpt-6.2-sol","at":"2026-12-11T12:49:50.811Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix","wallMs":57811}
+- shipped-in: `7a0679251bc7`
 
 ## acceptance
 

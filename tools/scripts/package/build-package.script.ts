@@ -129,18 +129,21 @@ if (PRODUCT.bindings.go) {
 if (PRODUCT.bindings.dotnet) {
 	copyDir(PRODUCT.bindings.dotnet, join(STAGE, 'bindings/dotnet'), (path) => !['bin', 'obj'].includes(basename(path)));
 }
-const javaSourceRoot = join(ROOT, 'product/yampdf/bindings/java');
-const hasJavaSource = existsSync(join(javaSourceRoot, 'pom.xml'))
-	&& existsSync(join(javaSourceRoot, 'src/main/java/io/yampdf/YamPdfClient.java'));
+const javaSourceRoot = PRODUCT.bindings.java;
 let packagedJavaVersion: string | null = null;
 let jacksonVersion = 'not bundled';
-if (hasJavaSource) {
+if (javaSourceRoot) {
+	if (!existsSync(join(javaSourceRoot, 'pom.xml')) || !existsSync(join(javaSourceRoot, 'src/main/java/io/yampdf/YamPdfClient.java'))) {
+		throw new Error(`Java Release Engine component has incomplete source at ${javaSourceRoot}`);
+	}
 	const javaStage = join(STAGE, 'bindings/java');
 	copyDir(javaSourceRoot, javaStage, (path) => !path.includes('/src/test') && !path.includes('/target'));
 	const javaPomPath = join(javaStage, 'pom.xml');
 	const javaPom = readFileSync(javaPomPath, 'utf8');
-	const javaVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
-	if (!javaVersion || !/^\d+\.\d+\.\d+-SNAPSHOT$/.test(javaVersion)) throw new Error('Java source archive must retain its explicit SNAPSHOT version until Java is registered with the Release Engine');
+	const pomVersion = /<artifactId>yampdf-java<\/artifactId>\s*<version>([^<]+)<\/version>/.exec(javaPom)?.[1];
+	const javaVersion = compatibility.components.java?.version;
+	if (!pomVersion || !/^\d+\.\d+\.\d+-SNAPSHOT$/.test(pomVersion)) throw new Error('Java source POM must retain its explicit SNAPSHOT version until Maven publication is approved');
+	if (!javaVersion || !/^\d+\.\d+\.\d+$/.test(javaVersion)) throw new Error('Java archive version must come from the Release Engine compatibility manifest');
 	packagedJavaVersion = javaVersion;
 	const javaLib = join(javaStage, 'lib');
 	const javaBuild = join(javaStage, '.build');
@@ -282,7 +285,7 @@ This slim distribution contains the pinned Dart Sass compiler runtime and option
 | jpeg-encoder ${jpeg.version} | rendered RGB image encoding, statically linked | ${jpeg.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-encoder/${jpeg.version}); upstream notices in ${jpegNotices}/ |
 | jpeg-decoder ${jpegDecoder.version} | lossy-candidate fidelity checks, statically linked | ${jpegDecoder.license} | [locked crates.io dependency](https://crates.io/crates/jpeg-decoder/${jpegDecoder.version}); upstream notices in ${jpegDecoderNotices}/ |
 | Dart Sass ${sassPin.version} | SCSS/Sass compilation, bundled under runtime/dart-sass/src | MIT | [official release archive](https://github.com/sass/dart-sass/releases/download/${sassPin.version}/dart-sass-${sassPin.version}-linux-x64.tar.gz), SHA-256 ${sassPin.archiveSha256}; runtime file hashes are checked against core/toolchain/dart-sass-linux-x64.json |
-${hasJavaSource ? `| Jackson Core ${jacksonVersion} | Java worker JSON transport | Apache-2.0 | checksum-pinned in the toolbox Dockerfile; JAR and LICENSE/NOTICE are bundled under bindings/java/lib/ |\n` : ''}${signing ? signingNotices() : ''}| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
+${javaSourceRoot ? `| Jackson Core ${jacksonVersion} | Java worker JSON transport | Apache-2.0 | checksum-pinned in the toolbox Dockerfile; JAR and LICENSE/NOTICE are bundled under bindings/java/lib/ |\n` : ''}${signing ? signingNotices() : ''}| Rust toolchain | compile-time only (native worker + libyampdf.so) | MIT/Apache-2.0 | build machine |
 
 The native yampdf-worker and libyampdf.so are compiled from YamPdf's
 BSD-3-Clause Rust core (statically linked Rust deps: serde MIT/Apache-2.0,
@@ -304,8 +307,8 @@ const README = `# YamPdf ${VERSION} — ${TARGET} ${variant} SDK (${lifecycleSta
 - include/yampdf.h   C header for the ABI
 - core/contract/     neutral contract schema (implementation is Rust)
 - bindings/ts|python|php   functional wrappers over the worker; TS includes ESM, CJS and declarations
-- bindings/go|dotnet  Git-only worker SDK source distributions
-- bindings/java      Java 17 source snapshot (${packagedJavaVersion ?? 'not included'}), bundled with an offline archive-local JAR consumer path
+- bindings/go|dotnet|java  Git-only worker SDK source distributions
+- bindings/java      Java 17 worker SDK (archive version ${packagedJavaVersion ?? 'not included'}; source POM remains 0.1.0-SNAPSHOT), bundled with an offline archive-local JAR consumer path
 - runtime/dart-sass/src/   pinned Dart runtime, Sass snapshot and MIT license
 - LICENSE, THIRD-PARTY.md, licenses/, SHA256SUMS
 

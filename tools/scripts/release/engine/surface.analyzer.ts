@@ -162,7 +162,7 @@ export function phpSymbols(src: string): ApiSymbol[] {
 	return out;
 }
 
-/** Read the deterministic public surface produced by the Go and .NET tools. */
+/** Read the deterministic public surface produced by Go, .NET and Java tools. */
 export function sdkSnapshotSymbols(source: string, file: string): ApiSymbol[] {
 	let value: unknown;
 	try {
@@ -227,7 +227,7 @@ export function extractSurface(
 		else if (kind === 'typescript') found = tsSymbols(src);
 		else if (kind === 'python') found = pythonSymbols(src);
 		else if (kind === 'php') found = phpSymbols(src);
-		else if (kind === 'go' || kind === 'dotnet') found = sdkSnapshotSymbols(src, file);
+		else if (kind === 'go' || kind === 'dotnet' || kind === 'java') found = sdkSnapshotSymbols(src, file);
 		for (const s of found) {
 			// The key is the EXPORTED NAME, not the kind: a re-export
 			// (\`value:version\`) and its declaration (\`function:version\`)

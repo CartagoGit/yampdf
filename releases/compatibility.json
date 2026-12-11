@@ -58,6 +58,24 @@
         0
       ]
     },
+    "java": {
+      "component": "java",
+      "title": "YamPdf Java SDK (source distribution candidate)",
+      "version": "0.0.0",
+      "registry": null,
+      "path": "product/yampdf/bindings/java",
+      "coreVersion": "0.6.1",
+      "coreVersionRange": null,
+      "contractVersions": [
+        0
+      ],
+      "workerProtocolVersions": [
+        0
+      ],
+      "abiVersions": [
+        0
+      ]
+    },
     "php": {
       "component": "php",
       "title": "YamPdf PHP binding",
