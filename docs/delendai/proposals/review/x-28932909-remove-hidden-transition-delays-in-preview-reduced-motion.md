@@ -2,7 +2,7 @@
 id: x-28932909
 title: "Remove hidden transition delays in Preview reduced motion"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,8 @@ The shared reduced-motion rule shortens transition durations but preserves delay
   - "`bun test apps/preview/tests/design.spec.ts --test-name-pattern 'template/data studio is operable' --timeout 90000` passes across the three viewports and verifies computed reduced-motion durations and delays."
   - "`bun run validate` passes."
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @8fecf9a
+- ledger: {"activeMs":165216,"agent":"gpt-6.2-sol","at":"2026-12-11T09:52:12.216Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-28932909-S1/remove-reduced-motion-delays","wallMs":165216}
+- shipped-in: `37a5cc23c3a0`
 
 ## acceptance
 
