@@ -2,7 +2,7 @@
 id: x-0f3b522b
 title: "Preserve the TypeScript public inspection type and compare exported names independently"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-11
