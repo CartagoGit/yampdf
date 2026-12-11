@@ -51,6 +51,7 @@ YamPdf already handles file-backed and in-memory merge, contiguous split, inspec
 - acceptance:
   - "`bun run test:worker` verifies the same ordered geometry and typed input errors in the supported public SDKs through the shared native worker."
   - "`bun test tools/scripts/capabilities/capabilities.spec.ts` verifies the canonical server-only mapping and `bun run validate` verifies catalog and example generation."
+- criterion-evidence: 2 fail tools/scripts/capabilities/capabilities.spec.ts @f8a3d4b
 
 ## acceptance
 
