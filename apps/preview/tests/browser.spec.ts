@@ -1007,6 +1007,7 @@ test('imported server projections require one-run consent before toolbox validat
 			byId('render').click();
 			await wait(() => byId('status').textContent.toLowerCase().includes('select one-run consent'));
 			const finalRequiresFreshConsent = apiRequests().filter((path) => path === '/api/projection').length === runNetworkCount;
+			const deniedRenderStopsProgress = !byId('render').disabled && byId('footerStatusMount').textContent.includes('Changes not applied');
 			const snapshot = window.__beforeConsentSnapshot.documentSnapshot;
 			const unchangedByConsent = JSON.stringify(snapshot) === JSON.stringify([
 				byId('html').value, byId('css').value, byId('repeatData').value, byId('repeatTemplate').value,
@@ -1036,6 +1037,7 @@ test('imported server projections require one-run consent before toolbox validat
 				validationNetworkCount,
 				runNetworkCount,
 				finalRequiresFreshConsent,
+				deniedRenderStopsProgress,
 				consumed,
 				unchangedByConsent,
 				revokedOnCodeChange,
@@ -1053,6 +1055,7 @@ test('imported server projections require one-run consent before toolbox validat
 			validationNetworkCount: 1,
 			runNetworkCount: 1,
 			finalRequiresFreshConsent: true,
+			deniedRenderStopsProgress: true,
 			consumed: true,
 			unchangedByConsent: true,
 			revokedOnCodeChange: true,
