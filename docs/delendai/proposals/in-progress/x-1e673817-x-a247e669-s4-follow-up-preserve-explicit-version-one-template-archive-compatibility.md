@@ -2,7 +2,7 @@
 id: x-1e673817
 title: "x-a247e669 S4 follow-up: Preserve explicit version-one template archive compatibility"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: metadata
 date: 2026-12-11
