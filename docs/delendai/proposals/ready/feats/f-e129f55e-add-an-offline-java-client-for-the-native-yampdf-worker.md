@@ -31,12 +31,13 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 
 ### S1 — Build a bounded Java worker adapter with ordered merge and inspection
 - **Status**: pending
-- **Files**: `docker/toolbox/Dockerfile`, `docs/planning/04-integrations.md`, `new:product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/pom.xml`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `new:product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `new:tools/scripts/package/java-sdk-smoke.script.ts`
+- **Files**: `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/04-integrations.md`, `new:product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/pom.xml`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `new:product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:tools/scripts/package/java-sdk-smoke.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one verified Linux JDK toolchain in the existing toolbox. Compile for Java 17 and certify the toolchain version explicitly. Select one pinned JSON library with recorded license and checksums. Copy the ordered input list, use an explicit configured worker or YAMPDF_WORKER and locate the package-local binary without PATH search. Use argument-safe ProcessBuilder, separate bounded output and diagnostics, one operation deadline, on-demand cleanup and shared worker contract limits. Java owns application API and process transport only.
 - acceptance:
   - "`bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in a deterministic order, verifies page boxes independently and covers missing worker, ordinary timeout, diagnostics and resource cleanup."
   - "`bun run validate` passes and the worker contract remains the sole source of operation field limits."
+  - "`bun tools/scripts/bindings/inline-pdf-limits.script.ts --check` verifies Java shares generated worker limits. The offline source smoke verifies Java 17-targeted bytecode on the checksum-pinned JDK 21 toolbox and checks that raw worker output stays out of SDK exceptions."
 
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
@@ -53,6 +54,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 
 - `bun tools/scripts/package/java-sdk-smoke.script.ts --source` runs real Java against the existing worker in the toolbox, merges byte and path inputs in a deterministic order, verifies page boxes independently and covers missing worker, ordinary timeout, diagnostics and resource cleanup.
 - `bun run validate` passes and the worker contract remains the sole source of operation field limits.
+- `bun tools/scripts/bindings/inline-pdf-limits.script.ts --check` verifies Java shares generated worker limits. The offline source smoke verifies Java 17-targeted bytecode on the checksum-pinned JDK 21 toolbox and checks that raw worker output stays out of SDK exceptions.
 - `bun tools/scripts/package/java-archive-smoke.script.ts` builds a consumer outside the checkout with network disabled and verifies the packaged worker merges the same expected ordered PDFs.
 - `bun test apps/yampdf-mcp/tests/mcp.spec.ts --bail` verifies Java MCP onboarding uses the package descriptor and remains an offline example.
 - `bun run validate` passes and registry publication remains absent.
