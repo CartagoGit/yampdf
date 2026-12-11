@@ -97,7 +97,7 @@ The core already owns an in-process byte merge, but every public SDK and worker-
 ### S3 — Expose TypeScript mergeBytes for Buffer, Uint8Array and ArrayBuffer
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`
+- **Files**: `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`, `product/yampdf/bindings/ts/README.md`, `product/yampdf/bindings/ts/tsconfig.build.json`, `product/yampdf/bindings/ts/test/distribution.test.ts`, `tools/scripts/package/node18-smoke.script.mjs`
 - **Gate**: e2e
 - **Decisions**: Add mergeBytes(inputs, options) with the only accepted host values Buffer, Uint8Array and ArrayBuffer. Each input is copied into owned transport bytes before base64 encoding so a caller cannot mutate an in-flight request, and the binding mirrors the worker limits before spawning. The existing merge(string[], options) signature and implementation remain source- and behavior-compatible. Blob, File, SharedArrayBuffer and ArrayBufferView types not named by the API are rejected; no browser-native SDK is claimed.
 - acceptance:
