@@ -2,7 +2,7 @@
 id: f-e70bcb91
 title: "Install the same native worker with npm and verify rendering and Preview on major platforms"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: distribution
 date: 2026-12-11
