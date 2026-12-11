@@ -133,9 +133,10 @@ export class PreviewCommandService {
 		const state = this.dependencies.documentState.read();
 		const runtime = projectionRuntimeForSdk(state.projectionRuntime as SdkLanguage);
 		const serverFinal = this.dependencies.currentRepeatMode() === 'data' && isServerProjection(runtime);
+		const payload = serverFinal ? await this.serverProjectionPayload(true) : null;
 		const job = serverFinal ? null : await this.buildRepeatJob();
 		if (!this.dependencies.documentState.isCurrent(token)) return;
-		if (!serverFinal && !job) {
+		if ((!payload && !job) || (payload && !this.dependencies.useProjectionConsent(payload.runtime, payload.code))) {
 			this.dependencies.setCodeState('previewBlocked', 'error');
 			return;
 		}
@@ -152,10 +153,7 @@ export class PreviewCommandService {
 			let stagedToken: string | null = null;
 			let finalJob: unknown = job;
 			let finalInfo: PdfSessionInfo | null = null;
-			if (serverFinal) {
-				const payload = await this.serverProjectionPayload(true);
-				if (!payload || !this.dependencies.documentState.isCurrent(token)) return;
-				if (!this.dependencies.useProjectionConsent(payload.runtime, payload.code)) return;
+			if (payload) {
 				const response = await runServerProjection(payload, controller.signal);
 				if (!this.dependencies.documentState.isCurrent(token)) return;
 				renderedPdf = decodeProjectionPdf(response.pdfBase64);
