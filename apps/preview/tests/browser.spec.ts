@@ -692,11 +692,30 @@ for (const width of [1440, 390]) {
 				const jobButton = await wait(() => document.querySelector('[data-summary-file="job.json"]'));
 				jobButton.click();
 				const summaryMatchesJob = JSON.stringify(JSON.parse(byId('summarySource').textContent)) === JSON.stringify(session.job);
-				return { startsLossless, noneHint, sliderSync, numberSync, survivesTabChange, english, fits, summaryMatchesJob, imageOptimization: session.job.imageOptimization };
+				byId('editorTabOptions').click();
+				await wait(() => !byId('editorOptionsPanel').hidden);
+				byId('repeatEnabled').click();
+				byId('repeatCount').value = '2';
+				byId('repeatCount').dispatchEvent(new Event('input', { bubbles: true }));
+				range.value = '100';
+				range.dispatchEvent(new Event('input', { bubbles: true }));
+				byId('render').click();
+				const repetition = await wait(async () => {
+					const published = await semanticPublication(null);
+					return published?.job.operation === 'repeat' ? published.job : null;
+				});
+				return {
+					startsLossless, noneHint, sliderSync, numberSync, survivesTabChange, english, fits, summaryMatchesJob,
+					imageOptimization: session.job.imageOptimization,
+					repeatedImageOptimization: repetition.imageOptimization,
+					repeatedCount: repetition.repeat.count,
+				};
 			})()`);
 			expect(result).toEqual({
 				startsLossless: true, noneHint: true, sliderSync: true, numberSync: true, survivesTabChange: true, english: true, fits: true, summaryMatchesJob: true,
 				imageOptimization: { mode: 'lossy', qualityPercent: 50 },
+				repeatedImageOptimization: { mode: 'lossy', qualityPercent: 100 },
+				repeatedCount: 2,
 			});
 		} finally {
 			await browser?.close();
