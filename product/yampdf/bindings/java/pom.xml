@@ -14,6 +14,7 @@
     <maven.compiler.release>17</maven.compiler.release>
     <project.build.sourceEncoding>UTF-8</project.build.sourceEncoding>
     <jackson-core.version>3.1.9</jackson-core.version>
+    <jackson-core.sha256>dc6e0d853415795ada57874748af9bbe48ac20d402f8d327368569fa1732ddb6</jackson-core.sha256>
   </properties>
   <dependencies>
     <dependency>
@@ -27,7 +28,7 @@
       <plugin>
         <groupId>org.apache.maven.plugins</groupId>
         <artifactId>maven-compiler-plugin</artifactId>
-        <version>3.14.1</version>
+        <version>3.16.0</version>
         <configuration><release>17</release></configuration>
       </plugin>
     </plugins>
