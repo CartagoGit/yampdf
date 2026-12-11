@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { compileCapabilityCatalog, parseCoreCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
@@ -32,6 +32,26 @@ test('the checked-in bindings compile to one deterministic seven-language catalo
 	expect(first.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
 	expect(first.languages.find((language) => language.id === 'ts')?.operations).toHaveProperty('merge', 'merge');
 	expect(first.languages.find((language) => language.id === 'python')?.operations).toHaveProperty('renderBatch', 'render_batch');
+});
+
+test('optional operations require runtime availability and stay absent from HTTP SDK exports', async () => {
+	const source = JSON.parse(readFileSync(CORE_CATALOG, 'utf8')) as {
+		operations: { id: string; requiredFeature?: string; available?: unknown }[];
+	};
+	const operation = source.operations.find(({ id }) => id === 'verifySignatures');
+	if (!operation) throw new Error('Signature verification capability is missing');
+	const staticCatalog = await compileCapabilityCatalog(ROOT);
+	expect(staticCatalog.operations.find(({ id }) => id === operation.id)).toMatchObject({
+		requiredFeature: 'pdf-signatures',
+		available: false,
+	});
+	expect(staticCatalog.languages.find(({ id }) => id === 'ts')?.operations.verifySignatures).toBe('verifySignatures');
+	expect(staticCatalog.languages.find(({ id }) => id === 'web-ts')?.operations.verifySignatures).toBeUndefined();
+
+	operation.available = true;
+	expect(parseCoreCatalog(source).operations.find(({ id }) => id === operation.id)?.available).toBe(true);
+	operation.available = 'true';
+	expect(() => parseCoreCatalog(source)).toThrow('available must be a boolean');
 });
 
 test('a new binding descriptor is discovered without editing a central language list', async () => {

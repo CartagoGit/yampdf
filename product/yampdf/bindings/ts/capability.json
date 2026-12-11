@@ -19,6 +19,7 @@
     "mergeFiles": "mergeFiles",
     "split": "split",
     "inspect": "inspect",
+    "verifySignatures": "verifySignatures",
     "compose": "compose",
     "save": "save"
   }

@@ -17,11 +17,18 @@ pub(crate) struct InlinePdfLimits {
     pub estimated_graph_bytes: usize,
 }
 
+fn embedded_job_schema() -> &'static Value {
+    static SCHEMA: OnceLock<Value> = OnceLock::new();
+    SCHEMA.get_or_init(|| {
+        serde_json::from_str(include_str!("../../contract/job.schema.json"))
+            .expect("embedded job schema is valid JSON")
+    })
+}
+
 pub(crate) fn inline_pdf_limits() -> (&'static InlinePdfLimits, usize) {
     static LIMITS: OnceLock<(InlinePdfLimits, usize)> = OnceLock::new();
     let (limits, max_inputs) = LIMITS.get_or_init(|| {
-        let schema: Value = serde_json::from_str(include_str!("../../contract/job.schema.json"))
-            .expect("embedded job schema is valid JSON");
+        let schema = embedded_job_schema();
         let limits = serde_json::from_value(schema["x-yampdf-inline-pdf-limits"].clone())
             .expect("embedded job schema specifies inline PDF limits");
         let max_inputs = schema["properties"]["inputsBase64"]["maxItems"]
@@ -31,6 +38,26 @@ pub(crate) fn inline_pdf_limits() -> (&'static InlinePdfLimits, usize) {
         (limits, max_inputs)
     });
     (limits, *max_inputs)
+}
+
+#[cfg(feature = "pdf-signatures")]
+#[derive(serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub(crate) struct SignatureVerificationLimits {
+    pub file_pdf_bytes: usize,
+    pub trust_anchors: usize,
+    pub trust_anchor_pem_bytes: usize,
+    pub aggregate_trust_anchor_pem_bytes: usize,
+    pub path_bytes: usize,
+}
+
+#[cfg(feature = "pdf-signatures")]
+pub(crate) fn signature_verification_limits() -> &'static SignatureVerificationLimits {
+    static LIMITS: OnceLock<SignatureVerificationLimits> = OnceLock::new();
+    LIMITS.get_or_init(|| {
+        serde_json::from_value(embedded_job_schema()["x-yampdf-signature-verification-limits"].clone())
+            .expect("embedded job schema specifies signature verification limits")
+    })
 }
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};

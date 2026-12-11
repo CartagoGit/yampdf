@@ -20,6 +20,10 @@ fn capabilities_is_a_pure_worker_operation() {
     assert_eq!(payload["contractVersion"], 0);
     assert!(payload["operations"].as_array().unwrap().iter().any(|operation| operation["id"] == "merge"));
     assert!(payload["operations"].as_array().unwrap().iter().any(|operation| operation["id"] == "save"));
+    let verify = payload["operations"].as_array().unwrap().iter()
+        .find(|operation| operation["id"] == "verifySignatures").expect("signature verification operation");
+    assert_eq!(verify["requiredFeature"], "pdf-signatures");
+    assert_eq!(verify["available"], cfg!(feature = "pdf-signatures"));
 }
 
 #[test]

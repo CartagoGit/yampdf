@@ -1,11 +1,11 @@
 import { afterEach, expect, test } from 'bun:test';
-import { existsSync, mkdtempSync, rmSync } from 'node:fs';
+import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
 import { operationJob, operationOptionRecords, parseCapabilityCatalog } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
-import { findDevToolsPage } from './devtools-target.helper.ts';
+import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
 const ROOT = join(import.meta.dir, '../../..');
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -20,58 +20,37 @@ async function evaluateCapabilityUi(
 		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180_000 });
 		if (provision.status !== 0) throw new Error('engine fetch failed');
 	}
-	const profile = mkdtempSync(join(ROOT, '.cache/yampdf/capability-browser-'));
-	const process = Bun.spawn([
-		ENGINE,
-		'--headless',
-		'--no-sandbox',
-		'--disable-dev-shm-usage',
-		'--remote-debugging-port=0',
-		`--window-size=${width},${width <= 640 ? 844 : 900}`,
-		`--user-data-dir=${profile}`,
+	const availableOperations = operationOptionRecords(expected);
+	const browser = await openOwnedPreviewBrowser({
+		root: ROOT,
+		enginePath: ENGINE,
 		url,
-	], { stdout: 'ignore', stderr: 'ignore' });
-	let socket: WebSocket | null = null;
+		profilePrefix: 'capability-browser-',
+		width,
+		height: width <= 640 ? 844 : 900,
+		defaultEvaluateTimeoutMs: 30_000,
+		evaluateTimeoutMessage: () => 'Capability UI evaluation timed out',
+		startupStderr: 'capture',
+		startupError: (error, w, h, diagnostic) => `Capability UI at ${w}x${h}: ${String(error)} ${diagnostic}`,
+		readyTimeoutMs: 60_000,
+		readyEvaluationTimeoutMs: 2_000,
+		readyExpression: `(() => {
+			const operation = document.getElementById('operationType');
+			return Boolean(operation && !operation.disabled
+				&& operation.options.length === ${availableOperations.length}
+				&& document.getElementById('sdkLang')?.options.length === ${expected.languages.length});
+		})()`,
+	});
 	try {
-		const deadline = Date.now() + 20_000;
-		let target: string | null = null;
-		while (Date.now() < deadline) {
-			if (process.exitCode !== null) throw new Error(`capability browser exited with code ${process.exitCode}`);
-			target = await findDevToolsPage(profile, (page) => page.url.startsWith(url)).catch(() => null);
-			if (target) break;
-			await new Promise((resolve) => setTimeout(resolve, 25));
-		}
-		if (!target) throw new Error('capability browser did not expose a page');
-		socket = new WebSocket(target);
-		await new Promise<void>((resolve, reject) => {
-			socket!.addEventListener('open', () => resolve(), { once: true });
-			socket!.addEventListener('error', () => reject(new Error('capability CDP socket failed')), { once: true });
-		});
-		const expression = `(async () => {
+		return await browser.client.evaluate(`(() => {
 			const byId = (id) => document.getElementById(id);
-			const deadline = Date.now() + 15000;
-			while (Date.now() < deadline) {
-				const operation = byId('operationType');
-				if (operation && !operation.disabled
-					&& operation.options.length === ${expected.operations.length}
-					&& byId('sdkLang')?.options.length === ${expected.languages.length}) break;
-				await new Promise((resolve) => setTimeout(resolve, 25));
-			}
 			const operation = byId('operationType');
-			if (!operation) {
-				return {
-					missingOperation: true,
-					readyState: document.readyState,
-					bodyClass: document.body.className,
-					editorHtml: byId('editorPanel')?.innerHTML.slice(0, 1000) ?? null,
-					sdkLangExists: Boolean(byId('sdkLang')),
-				};
-			}
 			const template = byId('examples');
 			const render = byId('render');
 			const groups = byId('templateOperationGroups');
 			const controls = [operation, template, render].map((element) => element.getBoundingClientRect());
-			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) => rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
+			const noOverlap = controls.every((rect, index) => controls.slice(index + 1).every((next) =>
+				rect.right <= next.left || next.right <= rect.left || rect.bottom <= next.top || next.bottom <= rect.top));
 			return {
 				operationValues: [...operation.options].map((option) => option.value),
 				languageValues: [...byId('sdkLang').options].map((option) => option.value),
@@ -80,42 +59,9 @@ async function evaluateCapabilityUi(
 				selectedOperation: operation.value,
 				noOverlap,
 			};
-		})()`;
-		let result: Record<string, unknown> | undefined;
-		for (let attempt = 0; attempt < 5; attempt++) {
-			const id = attempt + 1;
-			const evaluated = await new Promise<{ value?: unknown; error?: string }>((resolve, reject) => {
-				const timer = setTimeout(() => reject(new Error('capability UI evaluation timed out')), 30_000);
-				const onMessage = (event: MessageEvent) => {
-					const message = JSON.parse(String(event.data)) as { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string } }; error?: { message?: string } };
-					if (message.id !== id) return;
-					clearTimeout(timer);
-					socket!.removeEventListener('message', onMessage);
-					resolve({ value: message.result?.result?.value, error: message.error?.message ?? message.result?.exceptionDetails?.text });
-				};
-				socket!.addEventListener('message', onMessage);
-				socket!.send(JSON.stringify({ id, method: 'Runtime.evaluate', params: { awaitPromise: true, returnByValue: true, expression } }));
-			});
-			if (evaluated.error?.includes('Execution context was destroyed')) {
-				await new Promise((resolve) => setTimeout(resolve, 100));
-				continue;
-			}
-			if (evaluated.error) throw new Error(evaluated.error);
-			if (evaluated.value === undefined) throw new Error('Capability UI returned no value');
-			result = evaluated.value as Record<string, unknown>;
-			break;
-		}
-		if (!result) throw new Error('Capability UI could not establish an execution context');
-		return result;
+		})()`) as Record<string, unknown>;
 	} finally {
-		socket?.close();
-		let exited = false;
-		void process.exited.then(() => { exited = true; }).catch(() => { exited = true; });
-		process.kill('SIGTERM');
-		await Promise.race([process.exited.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3_000))]);
-		if (!exited) process.kill('SIGKILL');
-		await Promise.race([process.exited.catch(() => undefined), new Promise((resolve) => setTimeout(resolve, 3_000))]);
-		rmSync(profile, { recursive: true, force: true });
+		await browser.close();
 	}
 }
 
@@ -165,10 +111,10 @@ for (const width of [1440, 390] as const) {
 		server = await createPreviewServer({ port: 0 });
 		const expected = await compileCapabilityCatalog(ROOT);
 		const result = await evaluateCapabilityUi(server.url, width, expected);
-		expect([...(result.operationValues as string[])].sort()).toEqual(expected.operations.map(({ id }) => id).sort());
+		expect([...(result.operationValues as string[])].sort()).toEqual(operationOptionRecords(expected).map(({ operation }) => operation.id).sort());
 		expect([...(result.languageValues as string[])].sort()).toEqual(expected.languages.map(({ id }) => id).sort());
 		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
-		expect(result.operationChips).toBe(expected.operations.length);
+		expect(result.operationChips).toBe(operationOptionRecords(expected).length);
 		expect(result.selectedOperation).toBe('render');
 		expect(result.noOverlap).toBe(true);
 	}, 180_000);

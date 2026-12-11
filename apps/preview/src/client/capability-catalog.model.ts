@@ -16,6 +16,7 @@ export function parseCapabilityCatalog(value: unknown): CompiledCapabilityCatalo
 export function groupedOperationCapabilities(catalog: CompiledCapabilityCatalog): Map<string, CoreOperationCapability[]> {
 	const groups = new Map<string, CoreOperationCapability[]>();
 	for (const operation of catalog.operations) {
+		if (operation.available === false) continue;
 		const group = groups.get(operation.group) ?? [];
 		group.push(operation);
 		groups.set(operation.group, group);
@@ -44,6 +45,9 @@ export function operationJob(
 ): Record<string, unknown> {
 	const operation = catalog.operations.find((candidate) => candidate.id === operationId);
 	if (!operation) throw new Error(`Unknown YamPdf operation: ${operationId}`);
+	if (operation.available === false) {
+		throw new Error(`YamPdf operation ${operationId} requires ${operation.requiredFeature}`);
+	}
 	const job: Record<string, unknown> = {
 		contractVersion: catalog.contractVersion,
 		operation: operationId,

@@ -89,6 +89,19 @@
       "examples": [{ "id": "inspect-pages", "title": "Read page geometry" }]
     },
     {
+      "id": "verifySignatures",
+      "source": "job",
+      "group": "inspect",
+      "title": "Verify PDF signatures",
+      "description": "Check detached signatures and exact signed revisions; certificate trust uses only the explicitly supplied public PEM anchors.",
+      "resultKind": "json",
+      "bindingExport": "verifySignatures",
+      "requiredFields": ["contractVersion", "operation", "inputs|bytesBase64"],
+      "optionalFields": ["trustedRootsPem"],
+      "requiredFeature": "pdf-signatures",
+      "examples": [{ "id": "verify-signatures", "title": "Verify a signed local PDF" }]
+    },
+    {
       "id": "compose",
       "source": "job",
       "group": "pdf",

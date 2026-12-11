@@ -619,9 +619,16 @@ function checkInlinePdfContract(): void {
 		fail('inline PDF contract', 'merge and inspect must share the declared base64 PDF shape');
 		return;
 	}
-	for (const [operation, field] of [['merge', 'inputsBase64'], ['inspect', 'bytesBase64']] as const) {
-		const rule = schema.allOf?.find((candidate: { if?: { properties?: { operation?: { const?: string } } } }) =>
-			candidate.if?.properties?.operation?.const === operation);
+	const inlineOperations = [
+		['merge', 'inputsBase64'],
+		['inspect', 'bytesBase64'],
+		['verifySignatures', 'bytesBase64'],
+	] as const;
+	for (const [operation, field] of inlineOperations) {
+		const rule = schema.allOf?.find((candidate: { if?: { properties?: { operation?: { const?: string; enum?: string[] } } } }) => {
+			const selector = candidate.if?.properties?.operation;
+			return selector?.const === operation || selector?.enum?.includes(operation);
+		});
 		const alternatives = rule?.then?.oneOf;
 		const hasExclusive = (required: string, forbidden: string) =>
 			alternatives?.some((choice: { required?: string[]; not?: { required?: string[] } }) =>

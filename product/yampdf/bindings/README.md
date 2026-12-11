@@ -53,3 +53,22 @@ The native deadline and client transport allowance come from the neutral job
 schema. An explicitly configured client timeout or caller cancellation can
 stop a worker sooner. Use the existing byte-based merge for a PDF returned in
 memory. [File-backed merge contract](../../../docs/planning/03-api-contract.md#file-backed-pdf-merge)
+
+### Verify PDF signatures
+
+Use a native worker built with the optional `pdf-signatures` feature.
+The default worker reports signature verification as unavailable in its
+capability catalog.
+
+| SDK | Local path | Inline bytes |
+|---|---|---|
+| TypeScript or JavaScript | `verifySignatures(path, { trustedRootsPem })` | `verifySignaturesBytes(bytes, { trustedRootsPem })` |
+| Python | `verify_signatures(path, trusted_roots_pem=roots)` | `verify_signatures_bytes(data, trusted_roots_pem=roots)` |
+| PHP | `YamPdf\verifySignatures($path, $roots)` | `YamPdf\verifySignaturesBytes($bytes, $roots)` |
+
+Relative paths resolve from the caller's working directory. Inline PDF bytes
+are limited to 32 MiB and regular files are limited to 256 MiB. Each record
+reports the exact byte length of its signed revision, whether it covers the
+current revision, cryptographic validity and signer certificate fingerprints.
+Pass explicit public X.509 roots in PEM form to check chain trust. The trust
+result is unset when no roots are supplied.

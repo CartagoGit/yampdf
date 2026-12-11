@@ -16,6 +16,132 @@ use crate::engine::engine_service::ApprovedEngine;
 use crate::pdf::pdf_service::{inspect, merge, merge_inline_bytes, split, InspectResult};
 use crate::render::planner_service::{execute, PlannerOptions};
 
+fn verify_signatures_job(job: &Value, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    #[cfg(not(feature = "pdf-signatures"))]
+    {
+        let _ = job;
+        return Err(YamPdfError::new(
+            "UNSUPPORTED_CAPABILITY",
+            op,
+            "PDF signature verification requires the optional pdf-signatures feature",
+        ));
+    }
+    #[cfg(feature = "pdf-signatures")]
+    {
+        use crate::contract::job_contract::signature_verification_limits;
+        use crate::pdf::signature_cms_service::verify_document_signatures;
+
+        let limits = signature_verification_limits();
+
+        let has_inline = job.get("bytesBase64").is_some();
+        let has_paths = job.get("inputs").is_some();
+        if has_inline == has_paths {
+            return Err(YamPdfError::new(
+                "INVALID_INPUT",
+                op,
+                "verifySignatures accepts exactly one PDF path or bytesBase64",
+            ));
+        }
+        let pdf = if has_inline {
+            let encoded = job["bytesBase64"].as_str().ok_or_else(|| {
+                YamPdfError::new("INVALID_INPUT", op, "bytesBase64 must be a base64 string")
+            })?;
+            inline_pdf_size(encoded, "bytesBase64", op)?;
+            decode_inline_pdf(encoded, "bytesBase64", op)?
+        } else {
+            let inputs = job["inputs"].as_array().filter(|items| items.len() == 1).ok_or_else(|| {
+                YamPdfError::new("INVALID_INPUT", op, "verifySignatures requires exactly one input path")
+            })?;
+            let path = path_of(&inputs[0], "inputs[0]", op)?;
+            if path.is_empty() || path.len() > limits.path_bytes {
+                return Err(YamPdfError::new("INVALID_INPUT", op, format!("inputs[0] path is empty or exceeds {} bytes", limits.path_bytes)));
+            }
+            let metadata = std::fs::symlink_metadata(&path).map_err(|error| {
+                if error.kind() == std::io::ErrorKind::NotFound {
+                    YamPdfError::new("RESOURCE_MISSING", op, "PDF input is unavailable")
+                } else {
+                    YamPdfError::new("IO_ERROR", op, "could not inspect PDF input")
+                }
+            })?;
+            if !metadata.file_type().is_file() {
+                return Err(YamPdfError::new("INVALID_INPUT", op, "inputs[0] must be a regular file"));
+            }
+            let file = open_signature_file(&path).map_err(|_| {
+                YamPdfError::new("IO_ERROR", op, "could not open PDF input as a regular file")
+            })?;
+            let metadata = file.metadata().map_err(|_| YamPdfError::new("IO_ERROR", op, "could not inspect opened PDF input"))?;
+            if !metadata.is_file() {
+                return Err(YamPdfError::new("INVALID_INPUT", op, "inputs[0] must be a regular file"));
+            }
+            if metadata.len() > limits.file_pdf_bytes as u64 {
+                return Err(YamPdfError::new("INVALID_INPUT", op, "PDF input exceeds the signature verification size limit"));
+            }
+            let mut bytes = Vec::new();
+            file.take(limits.file_pdf_bytes as u64 + 1)
+                .read_to_end(&mut bytes)
+                .map_err(|_| YamPdfError::new("IO_ERROR", op, "could not read PDF input"))?;
+            if bytes.len() > limits.file_pdf_bytes {
+                return Err(YamPdfError::new("INVALID_INPUT", op, "PDF input exceeds the signature verification size limit"));
+            }
+            bytes
+        };
+
+        let anchors = match job.get("trustedRootsPem") {
+            None => Vec::new(),
+            Some(Value::Array(values)) => {
+                if values.len() > limits.trust_anchors {
+                    return Err(YamPdfError::new("INVALID_INPUT", op, format!("trustedRootsPem exceeds the {}-anchor limit", limits.trust_anchors)));
+                }
+                let mut total_bytes = 0usize;
+                let mut anchors = Vec::with_capacity(values.len());
+                for (index, value) in values.iter().enumerate() {
+                    let pem = value.as_str().ok_or_else(|| {
+                        YamPdfError::new("INVALID_INPUT", op, format!("trustedRootsPem[{index}] must be a PEM string"))
+                    })?;
+                    if pem.is_empty() || pem.len() > limits.trust_anchor_pem_bytes {
+                        return Err(YamPdfError::new("INVALID_INPUT", op, format!("trustedRootsPem[{index}] exceeds the {}-byte limit", limits.trust_anchor_pem_bytes)));
+                    }
+                    total_bytes = total_bytes.checked_add(pem.len()).ok_or_else(|| {
+                        YamPdfError::new("INVALID_INPUT", op, "trustedRootsPem exceeds the aggregate size limit")
+                    })?;
+                    if total_bytes > limits.aggregate_trust_anchor_pem_bytes {
+                        return Err(YamPdfError::new("INVALID_INPUT", op, format!("trustedRootsPem exceeds the {}-byte aggregate limit", limits.aggregate_trust_anchor_pem_bytes)));
+                    }
+                    anchors.push(pem.as_bytes());
+                }
+                anchors
+            }
+            Some(_) => return Err(YamPdfError::new("INVALID_INPUT", op, "trustedRootsPem must be an array of PEM strings")),
+        };
+        let reports = verify_document_signatures(&pdf, &anchors)?;
+        let signatures = reports.into_iter().map(|report| {
+            let fingerprints = report.cms.signer_certificate_fingerprints.into_iter().map(|bytes| {
+                bytes.iter().map(|byte| format!("{byte:02x}")).collect::<String>()
+            }).collect::<Vec<_>>();
+            json!({
+                "signedRevisionBytes": report.signed_revision_bytes,
+                "coversCurrentRevision": report.covers_current_revision,
+                "cryptographicallyValid": report.cms.cryptographically_valid,
+                "trustedChain": report.cms.trusted_chain,
+                "signerCertificateFingerprintsSha256": fingerprints,
+            })
+        }).collect::<Vec<_>>();
+        Ok(ok_json(&json!({"signatures": signatures})))
+    }
+}
+
+#[cfg(feature = "pdf-signatures")]
+fn open_signature_file(path: &str) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.custom_flags(libc::O_NONBLOCK | libc::O_NOFOLLOW);
+    }
+    options.open(path)
+}
+
 fn encode_frame(header: &Value, payload: &[u8]) -> Vec<u8> {
     let h = serde_json::to_vec(header).unwrap();
     let mut out = Vec::with_capacity(4 + h.len() + payload.len());
@@ -188,8 +314,11 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         if op != "merge" && job.get("includeInspection").is_some() {
             return Err(YamPdfError::new("INVALID_INPUT", &op, "includeInspection is only valid for binary merge"));
         }
-        if op != "inspect" && op != "save" && job.get("bytesBase64").is_some() {
-            return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect and save"));
+        if op != "inspect" && op != "verifySignatures" && op != "save" && job.get("bytesBase64").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "bytesBase64 is only valid for inspect, verifySignatures and save"));
+        }
+        if op != "verifySignatures" && job.get("trustedRootsPem").is_some() {
+            return Err(YamPdfError::new("INVALID_INPUT", &op, "trustedRootsPem is only valid for verifySignatures"));
         }
         if op == bulk_merge_request::OPERATION {
             return Ok(ok_json(&bulk_merge_request::execute(&job)?));
@@ -199,6 +328,9 @@ pub fn handle(line: &str, engine: Option<&ApprovedEngine>) -> Vec<u8> {
         }
         if op == "capabilities" {
             return Ok(ok_json(&capability_catalog()?));
+        }
+        if op == "verifySignatures" {
+            return verify_signatures_job(&job, &op);
         }
         if op == "repeat" {
             if let Some(rep) = job.get("repeat") {

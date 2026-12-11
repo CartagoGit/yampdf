@@ -69,10 +69,17 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 	const operationIds = new Set<string>();
 	const operations = array(input.operations, 'core operations').map((operation, index) => {
 		const item = record(operation, `core operation ${index}`);
-		ownFields(item, ['id', 'source', 'group', 'title', 'description', 'resultKind', 'bindingExport', 'requiredFields', 'optionalFields', 'examples'], `core operation ${index}`);
+		ownFields(item, ['id', 'source', 'group', 'title', 'description', 'resultKind', 'bindingExport', 'requiredFields', 'optionalFields', 'requiredFeature', 'available', 'examples'], `core operation ${index}`);
 		const id = identifier(item.id, `core operation ${index}.id`, /^[A-Za-z][A-Za-z0-9]*$/u);
 		if (operationIds.has(id)) throw new Error(`duplicate core operation id: ${id}`);
 		operationIds.add(id);
+		const requiredFeature = item.requiredFeature === undefined
+			? undefined
+			: identifier(item.requiredFeature, `core operation ${index}.requiredFeature`);
+		const available = item.available;
+		if (available !== undefined && (requiredFeature === undefined || typeof available !== 'boolean')) {
+			throw new Error(`core operation ${index}.available must be a boolean for a feature-dependent operation`);
+		}
 		return {
 			id,
 			source: choice(item.source, `core operation ${index}.source`, ['job', 'transport'] as const),
@@ -83,6 +90,7 @@ export function parseCoreCatalog(value: unknown): CoreCapabilityCatalog {
 			bindingExport: text(item.bindingExport, `core operation ${index}.bindingExport`),
 			requiredFields: parseStringArray(item.requiredFields, `core operation ${index}.requiredFields`),
 			optionalFields: parseStringArray(item.optionalFields, `core operation ${index}.optionalFields`),
+			...(requiredFeature === undefined ? {} : { requiredFeature, available: available === true }),
 			examples: array(item.examples, `core operation ${index}.examples`).map((example, exampleIndex) => {
 				const source = record(example, `core operation ${index}.examples[${exampleIndex}]`);
 				ownFields(source, ['id', 'title'], `core operation ${index}.examples[${exampleIndex}]`);
@@ -205,7 +213,10 @@ export async function compileCapabilityCatalog(
 		for (const language of descriptor.languages) {
 			if (languageIds.has(language.id)) throw new Error(`duplicate language id: ${language.id}`);
 			languageIds.add(language.id);
-			languages.push({ ...language, bindingId: descriptor.bindingId, operations });
+			const languageOperations = language.transport === 'local-http'
+				? Object.fromEntries(Object.entries(operations).filter(([id]) => !operationsById.get(id)?.requiredFeature))
+				: operations;
+			languages.push({ ...language, bindingId: descriptor.bindingId, operations: languageOperations });
 		}
 	}
 	if (languages.length === 0) throw new Error('no binding capability descriptors were found');

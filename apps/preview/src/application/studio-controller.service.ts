@@ -248,7 +248,8 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 	operationType.replaceChildren();
 	templateOperationGroups.replaceChildren();
 	const groups = new Map<string, HTMLOptGroupElement>();
-	for (const record of operationOptionRecords(catalog)) {
+	const operations = operationOptionRecords(catalog);
+	for (const record of operations) {
 		let group = groups.get(record.operation.group);
 		if (!group) {
 			group = document.createElement('optgroup');
@@ -269,9 +270,9 @@ function populateCapabilityOperations(catalog: CompiledCapabilityCatalog): void 
 		button.addEventListener('click', () => selectCapabilityOperation(record.operation.id));
 		templateOperationGroups.append(button);
 	}
-	operationType.disabled = catalog.operations.length === 0;
+	operationType.disabled = operations.length === 0;
 	const stored = localStorage.getItem('yampdf-operation');
-	selectCapabilityOperation(catalog.operations.some((operation) => operation.id === stored) ? stored! : 'render', false);
+	selectCapabilityOperation(operations.some(({ operation }) => operation.id === stored) ? stored! : 'render', false);
 }
 
 async function installPreviewCapabilities(): Promise<void> {

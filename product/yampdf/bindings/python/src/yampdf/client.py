@@ -11,6 +11,10 @@ from .inline_pdf_limits_constant import (
     MAX_AGGREGATE_DECODED_BYTES,
     MAX_DECODED_PDF_BYTES,
     MAX_INPUTS,
+    MAX_SIGNATURE_TRUST_ANCHORS,
+    MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES,
+    MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES,
+    MAX_SIGNATURE_PATH_BYTES,
 )
 from .version_constant import (
     ABI_VERSION,
@@ -38,6 +42,18 @@ class _ImageOptimizationRequired(TypedDict):
 
 class ImageOptimization(_ImageOptimizationRequired, total=False):
     qualityPercent: int
+
+
+class VerifiedSignature(TypedDict):
+    signedRevisionBytes: int
+    coversCurrentRevision: bool
+    cryptographicallyValid: bool
+    trustedChain: Optional[bool]
+    signerCertificateFingerprintsSha256: list[str]
+
+
+class VerifySignaturesResult(TypedDict):
+    signatures: list[VerifiedSignature]
 
 
 # The cap on a frame header: JSON metadata, never a document.
@@ -357,6 +373,51 @@ def split(pdf_path: str, ranges: Sequence[str], *, engine_path: Optional[str] = 
 def inspect(pdf_path: str, *, engine_path: Optional[str] = None, timeout: float = 120.0) -> dict:
     return _run([{"contractVersion": 0, "operation": "inspect", "inputs": [pdf_path]}],
                 engine_path, timeout)[0]
+
+
+def _signature_roots(trusted_roots_pem: Sequence[str]) -> list[str]:
+    if isinstance(trusted_roots_pem, (str, bytes)) or not isinstance(trusted_roots_pem, Sequence):
+        raise YamPdfError("INVALID_INPUT", "verifySignatures", "trusted_roots_pem must be a sequence of PEM strings")
+    if len(trusted_roots_pem) > MAX_SIGNATURE_TRUST_ANCHORS:
+        raise YamPdfError("INVALID_INPUT", "verifySignatures", f"trusted_roots_pem exceeds the {MAX_SIGNATURE_TRUST_ANCHORS}-anchor limit")
+    roots: list[str] = []
+    total = 0
+    for index, pem in enumerate(trusted_roots_pem):
+        if not isinstance(pem, str) or not pem:
+            raise YamPdfError("INVALID_INPUT", "verifySignatures", f"trusted_roots_pem[{index}] must be a non-empty PEM string")
+        size = len(pem.encode("utf-8"))
+        if size > MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES:
+            raise YamPdfError("INVALID_INPUT", "verifySignatures", f"trusted_roots_pem[{index}] exceeds the {MAX_SIGNATURE_TRUST_ANCHOR_PEM_BYTES}-byte limit")
+        total += size
+        if total > MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES:
+            raise YamPdfError("INVALID_INPUT", "verifySignatures", f"trusted_roots_pem exceeds the {MAX_SIGNATURE_AGGREGATE_TRUST_ANCHOR_PEM_BYTES}-byte aggregate limit")
+        roots.append(pem)
+    return roots
+
+
+def verify_signatures(pdf_path: str, *, trusted_roots_pem: Sequence[str] = (),
+                      engine_path: Optional[str] = None,
+                      timeout: float = 120.0) -> VerifySignaturesResult:
+    if not isinstance(pdf_path, str) or not pdf_path or len(pdf_path.encode("utf-8")) > MAX_SIGNATURE_PATH_BYTES:
+        raise YamPdfError("INVALID_INPUT", "verifySignatures", f"inputs[0] must be a non-empty path no longer than {MAX_SIGNATURE_PATH_BYTES} bytes")
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "verifySignatures",
+           "inputs": [pdf_path], "trustedRootsPem": _signature_roots(trusted_roots_pem)}
+    return _run([job], engine_path, timeout, working_directory=".")[0]
+
+
+def verify_signatures_bytes(pdf: Union[bytes, bytearray], *, trusted_roots_pem: Sequence[str] = (),
+                            engine_path: Optional[str] = None,
+                            timeout: float = 120.0) -> VerifySignaturesResult:
+    if not isinstance(pdf, (bytes, bytearray)) or not pdf:
+        raise YamPdfError("INVALID_INPUT", "verifySignatures", "bytesBase64 requires non-empty bytes or bytearray")
+    with memoryview(pdf) as view:
+        if view.nbytes > MAX_DECODED_PDF_BYTES:
+            raise YamPdfError("INVALID_INPUT", "verifySignatures", f"PDF exceeds the {MAX_DECODED_PDF_BYTES}-byte signature verification limit")
+        owned = pdf if type(pdf) is bytes else view.tobytes()
+    job = {"contractVersion": CONTRACT_VERSION, "operation": "verifySignatures",
+           "bytesBase64": base64.b64encode(owned).decode("ascii"),
+           "trustedRootsPem": _signature_roots(trusted_roots_pem)}
+    return _run([job], engine_path, timeout)[0]
 
 
 def compose(inputs: Sequence[str], sheet: Union[str, Sequence[str]], *,

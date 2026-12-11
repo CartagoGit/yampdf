@@ -102,6 +102,22 @@ async function waitFor<T>(
 	throw new Error(`Preview browser wait timed out: ${String(lastError ?? '')}`);
 }
 
+function exitedWithin(process: ReturnType<typeof Bun.spawn>, timeoutMs: number): Promise<boolean> {
+	return new Promise((resolve) => {
+		const timer = setTimeout(() => resolve(false), timeoutMs);
+		const observed = () => { clearTimeout(timer); resolve(true); };
+		void process.exited.then(observed, observed);
+	});
+}
+
+async function stopOwnedBrowser(process: ReturnType<typeof Bun.spawn> | undefined): Promise<void> {
+	if (!process || process.exitCode !== null) return;
+	process.kill('SIGTERM');
+	if (await exitedWithin(process, 3_000)) return;
+	process.kill('SIGKILL');
+	await exitedWithin(process, 3_000);
+}
+
 /** Owns one headless profile/process and cleans both on setup failure or close. */
 export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions): Promise<OwnedPreviewBrowser> {
 	const profileRoot = join(options.root, '.cache/yampdf');
@@ -152,15 +168,13 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 				if (closed) return;
 				closed = true;
 				client?.close();
-				browserProcess?.kill();
-				await browserProcess?.exited.catch(() => undefined);
+				await stopOwnedBrowser(browserProcess);
 				rmSync(profile, { recursive: true, force: true });
 			},
 		};
 	} catch (error) {
 		client?.close();
-		browserProcess?.kill();
-		await browserProcess?.exited.catch(() => undefined);
+		await stopOwnedBrowser(browserProcess);
 		const diagnostic = options.startupStderr === 'capture'
 			? await Bun.file(startupLog).slice(0, 4_096).text().catch(() => '')
 			: '';
