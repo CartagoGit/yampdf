@@ -3,7 +3,7 @@ import { existsSync } from 'node:fs';
 import { spawnSync } from 'node:child_process';
 import { join } from 'node:path';
 import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
-import { operationJob, operationOptionRecords, parseCapabilityCatalog } from '../src/client/capability-catalog.model.ts';
+import { operationJob, operationOptionRecords, parseCapabilityCatalog, projectionLanguageRecords } from '../src/client/capability-catalog.model.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
 import { openOwnedPreviewBrowser } from './devtools-browser.helper.ts';
 
@@ -38,7 +38,7 @@ async function evaluateCapabilityUi(
 			const operation = document.getElementById('operationType');
 			return Boolean(operation && !operation.disabled
 				&& operation.options.length === ${availableOperations.length}
-				&& document.getElementById('sdkLang')?.options.length === ${expected.languages.length});
+				&& document.getElementById('sdkLang')?.options.length === ${projectionLanguageRecords(expected).length});
 		})()`,
 	});
 	try {
@@ -78,7 +78,9 @@ test('the preview serves the exact compiled library capability catalog without a
 	const expected = await compileCapabilityCatalog(ROOT);
 	expect(received).toEqual(expected);
 	expect(expected.operations).toContainEqual(expect.objectContaining({ id: 'mergeFiles', resultKind: 'json' }));
-	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(expected.languages.map((language) => language.id)).toEqual(['c', 'dotnet', 'go', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(expected.languages.find((language) => language.id === 'go')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
+	expect(expected.languages.find((language) => language.id === 'dotnet')).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
 });
 
 test('operation and language records are catalog-derived and a synthetic operation needs no Preview edit', () => {
@@ -106,13 +108,19 @@ test('operation and language records are catalog-derived and a synthetic operati
 	});
 });
 
+test('SDK-only worker languages stay out of executable projection runtime choices', async () => {
+	const catalog = await compileCapabilityCatalog(ROOT);
+	expect(projectionLanguageRecords(catalog).map(({ id }) => id).sort()).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+	expect(projectionLanguageRecords(catalog).some(({ id }) => id === 'go' || id === 'dotnet')).toBe(false);
+});
+
 for (const width of [1440, 390] as const) {
 	test(`${width}px Preview renders operations and languages from the compiled catalog without overlap`, async () => {
 		server = await createPreviewServer({ port: 0 });
 		const expected = await compileCapabilityCatalog(ROOT);
 		const result = await evaluateCapabilityUi(server.url, width, expected);
 		expect([...(result.operationValues as string[])].sort()).toEqual(operationOptionRecords(expected).map(({ operation }) => operation.id).sort());
-		expect([...(result.languageValues as string[])].sort()).toEqual(expected.languages.map(({ id }) => id).sort());
+		expect([...(result.languageValues as string[])].sort()).toEqual(projectionLanguageRecords(expected).map(({ id }) => id).sort());
 		expect([...(result.summaryLanguageValues as string[])].sort()).toEqual([...(result.languageValues as string[])].sort());
 		expect(result.operationChips).toBe(operationOptionRecords(expected).length);
 		expect(result.selectedOperation).toBe('render');

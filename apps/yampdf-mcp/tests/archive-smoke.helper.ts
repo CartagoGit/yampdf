@@ -7,7 +7,7 @@ import { Client } from '@modelcontextprotocol/client';
 import { StdioClientTransport } from '@modelcontextprotocol/client/stdio';
 import project from '../../../package.json';
 import type { CompiledCapabilityCatalog } from '../../../libs/capabilities/capability.model.ts';
-import type { SdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
+import type { SdkMergeBytesExample, SdkSourceSet } from '../../../libs/capabilities/sdk-source.registry.ts';
 
 const ROOT = resolve(import.meta.dir, '../../..');
 const NAME = `yampdf-linux-x64-${project.version}-slim`;
@@ -56,12 +56,28 @@ try {
 		const environment = { YAMPDF_WORKER: worker, YAMPDF_CHROME: engine, YAMPDF_NO_SANDBOX: '1' };
 		for (const language of catalog.languages) {
 			if (language.transport === 'local-http') continue;
+			if (language.purpose === 'code-example') {
+				const guide = await jsonResource(client, `yampdf://sdk/${encodeURIComponent(language.id)}`) as { example?: SdkMergeBytesExample; setup?: string[] };
+				const { example } = guide;
+				const mergeExport = language.operations.merge;
+				if (!mergeExport || !example || example.entrypoint !== language.entrypoint || !example.source.includes(mergeExport)) {
+					throw new Error(`Missing packaged local-worker code example ${language.id}`);
+				}
+				const setup = guide.setup?.join(' ') ?? '';
+				if (!setup.includes('extracted YamPdf archive') || /dotnet add package YamPdf|go get github\.com\/CartagoGit\/yampdf/.test(setup)) {
+					throw new Error(`Packaged setup for ${language.id} assumes an unpublished package instead of the archive`);
+				}
+				console.log(`MCP archive resource ${language.id}: packaged local-worker MergeBytes example`);
+				continue;
+			}
 			const { example } = await jsonResource(client, `yampdf://sdk/${encodeURIComponent(language.id)}`) as { example?: SdkSourceSet };
 			const source = example?.files.find((file) => file.path === example.entrypoint);
 			if (!source || source.path !== language.entrypoint || source.path.includes('/')) throw new Error(`Missing packaged SDK example ${language.id}`);
 			const consumer = join(temp, `example-${language.id}`);
 			mkdirSync(consumer);
-			writeFileSync(join(consumer, source.path), source.content);
+			writeFileSync(join(consumer, 'package.json'), '{"type":"module"}\n');
+			const runnableEntrypoint = language.id === 'ts' ? 'index.mjs' : source.path;
+			writeFileSync(join(consumer, runnableEntrypoint), source.content);
 			let command: string[];
 			let sdkEnv: Record<string, string> = environment;
 			switch (language.id) {
@@ -69,7 +85,7 @@ try {
 				case 'ts':
 					mkdirSync(join(consumer, 'node_modules'));
 					symlinkSync(join(packageRoot, 'bindings/ts'), join(consumer, 'node_modules/yampdf'), 'dir');
-					command = ['/opt/yampdf-node', source.path];
+					command = ['/opt/yampdf-node', runnableEntrypoint];
 					break;
 				case 'python':
 					sdkEnv = { ...environment, PYTHONPATH: join(packageRoot, 'bindings/python/src') };

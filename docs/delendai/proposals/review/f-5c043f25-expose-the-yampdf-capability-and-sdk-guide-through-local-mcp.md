@@ -2,7 +2,7 @@
 id: f-5c043f25
 title: "Expose the YamPdf capability and SDK guide through local MCP"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: packaging
 date: 2026-12-10
@@ -30,7 +30,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
 - global_gate: none
 
 ### S1 — Serve installed core and SDK capability facts over local stdio
-- **Status**: pending
+- **Status**: done
 - **Files**: `bun.lock`, `new:apps/yampdf-mcp/package.json`, `new:apps/yampdf-mcp/src/server.script.ts`, `new:apps/yampdf-mcp/src/catalog.service.ts`, `new:apps/yampdf-mcp/tests/mcp.spec.ts`, `libs/capabilities/capability-compiler.service.ts`
 - **Gate**: e2e
 - **Decisions**: Use the official stable TypeScript MCP SDK over stdio. Launch only the configured package-local worker. Serve engine-free core facts from its embedded capabilities command and binding facts from the same package descriptors that feed Preview. Accept only declared resources and catalog identifiers. Validate startup configuration and bound request size, output size and worker lifetime. Return language guidance backed by descriptors, with executable generated examples handled in S2.
@@ -39,6 +39,7 @@ Agents currently have to infer which operation, runtime and SDK example match th
   - "`bun run typecheck` and `delendai validate` pass without provisioning the rendering engine for capability discovery."
 - criterion-evidence: 1 fail apps/yampdf-mcp/tests/mcp.spec.ts @f23d8a4
 - ledger: {"activeMs":483202,"agent":"gpt-6.2-sol","at":"2026-12-11T02:54:23.202Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S1/local-capability-stdio","wallMs":483202}
+- shipped-in: `11c3d4c084f6`
 
 ### S2 — Package the local guide and execute the same examples in external SDKs
 - **Status**: pending
@@ -50,6 +51,9 @@ Agents currently have to infer which operation, runtime and SDK example match th
   - "`bun test apps/preview/tests/sdk-truth.spec.ts apps/yampdf-mcp/tests/mcp.spec.ts --bail` proves Preview and MCP use the same generator and package-owned metadata."
   - "`bun tools/scripts/package/mcp-smoke.script.ts` reaches the package-local worker from a clean extracted package without touching the source checkout or network and executes every example shipped as verified against the installed SDKs."
   - "`bun tools/scripts/package/smoke-install.script.ts` proves generated Go and .NET local-worker merge examples against the extracted SDK in the network-isolated toolbox and verifies the resulting two page boxes remain ordered."
+- criterion-evidence: 1 fail apps/preview/tests/sdk-truth.spec.ts @2ee8bb7
+- ledger: {"activeMs":160825,"agent":"gpt-6.2-sol","at":"2026-12-11T10:51:03.825Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-5c043f25-S2-G2/expose-go-dotnet-local-worker-examples","wallMs":3581825}
+- shipped-in: `fefe1aeabd2d`
 
 ## acceptance
 

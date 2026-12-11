@@ -10,12 +10,15 @@ const repoRoot = resolve(productRoot, '../..');
 const names = [
 	'YamPdfBindingError', 'compose', 'inspect', 'merge', 'mergeBytes', 'mergeFiles', 'nativeVersion',
 	'render', 'renderBatch', 'renderNative', 'repeat', 'save', 'split', 'version',
+	'verifySignatures', 'verifySignaturesBytes',
 ].sort();
 
 const typedConsumer = `
 import {
 	compose, inspect, merge, mergeBytes, mergeFiles, render, renderBatch, repeat, save, split,
+	verifySignatures, verifySignaturesBytes,
 	type ClientOptions, type FileMergeOptions, type ImageOptimization, type InspectResult, type PdfBytes,
+	type SignatureVerificationOptions, type VerifySignaturesResult,
 } from 'yampdf';
 const options: ClientOptions = { timeoutMs: 2000 };
 const imageOptimization: ImageOptimization = { mode: 'lossless' };
@@ -32,13 +35,16 @@ const pages: Uint8Array[] = split('a.pdf', ['1'], options);
 const geometry: InspectResult = inspect('a.pdf', options);
 const composed: Uint8Array = compose(['a.pdf'], 'A4', options);
 const filepath: string = save(Buffer.from(one), 'test.pdf');
+const signatureOptions: SignatureVerificationOptions = { trustedRootsPem: ['fixture certificate'] };
+const signatureResult: VerifySignaturesResult = verifySignatures('signed.pdf', signatureOptions);
+const signatureBytesResult: VerifySignaturesResult = verifySignaturesBytes(one, signatureOptions);
 // @ts-expect-error path merge expects path strings
 merge([one], options);
 // @ts-expect-error binary merge expects bytes
 mergeBytes(['a.pdf'], options);
 // @ts-expect-error file merge requires a path destination
 mergeFiles(['a.pdf'], one, fileOptions);
-void [batch, repeated, merged, mergedBytes, fileMergePath, pages, geometry, composed, filepath];
+void [batch, repeated, merged, mergedBytes, fileMergePath, pages, geometry, composed, filepath, signatureResult, signatureBytesResult];
 `;
 
 test('built entrypoints and declarations support ESM and CommonJS on Node 18', () => {

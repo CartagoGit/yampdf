@@ -26,7 +26,10 @@ export interface BindingLanguageCapability {
 	title: string;
 	entrypoint: string;
 	fileExtension: string;
-	transport: 'server' | 'local-http' | 'c-abi';
+	transport: 'server' | 'local-http' | 'c-abi' | 'local-worker';
+	/** `code-example` bindings generate SDK samples but are not Preview projection runtimes. */
+	purpose?: 'projection' | 'code-example';
+	packageRef?: string;
 	setup: string[];
 }
 
@@ -43,6 +46,7 @@ export interface BindingCapabilityDescriptor {
 
 export interface CompiledLanguageCapability extends BindingLanguageCapability {
 	bindingId: string;
+	purpose: 'projection' | 'code-example';
 	operations: Record<string, string>;
 }
 

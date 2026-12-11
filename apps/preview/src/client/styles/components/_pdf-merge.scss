@@ -2,6 +2,20 @@
 	width: min(660px, calc(100vw - 2 * var(--space-4)));
 	max-height: calc(100dvh - 2 * var(--space-4));
 
+	&[open] {
+		display: flex;
+		flex-direction: column;
+		overflow: hidden;
+	}
+
+	&__body {
+		flex: 1 1 auto;
+		min-height: 0;
+		overflow-x: hidden;
+		overflow-y: auto;
+		overscroll-behavior: contain;
+	}
+
 	&__drop {
 		display: flex;
 		flex-wrap: wrap;
@@ -45,7 +59,14 @@
 		margin-block-start: var(--space-2);
 	}
 
-	&__footer { justify-content: flex-end; }
+	&__footer {
+		flex: 0 0 auto;
+		justify-content: flex-end;
+		margin-block-start: var(--space-2);
+		padding-block-start: var(--space-2);
+		border-top: 1px solid var(--line);
+		background: var(--panel);
+	}
 	&__status {
 		min-height: 1.4em;
 		margin-block-start: var(--space-2);
@@ -55,6 +76,48 @@
 		&--waiting { color: var(--accent); }
 	}
 	&__error { color: var(--danger); }
+	&__examples {
+		display: grid;
+		gap: var(--space-2);
+		min-width: 0;
+		padding: var(--space-3);
+		border: 1px solid var(--line);
+		border-radius: var(--radius-md);
+		background: var(--panel-soft);
+		transition: border-color var(--speed-fast) var(--motion-standard), background-color var(--speed-theme) var(--motion-standard);
+	}
+	&__example-heading, &__example-toolbar {
+		display: flex;
+		flex-wrap: wrap;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-2);
+	}
+	&__example-heading h3, &__example-heading p { margin: 0; }
+	&__example-heading p, &__example-note, &__example-setup { color: var(--muted); }
+	&__example-language {
+		display: grid;
+		gap: var(--space-1);
+		min-width: 120px;
+		font-size: .82rem;
+	}
+	&__example-source {
+		max-height: min(36vh, 340px);
+		min-height: 120px;
+		margin: 0;
+		padding: var(--space-3);
+		overflow: auto;
+		border: 1px solid var(--line);
+		border-radius: var(--radius-sm);
+		background: var(--code-bg);
+		color: var(--code-ink);
+		font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+		font-size: .78rem;
+		line-height: 1.5;
+		white-space: pre;
+	}
+	&__example-source code { font: inherit; }
+	&__example-setup ol { display: grid; gap: var(--space-1); padding-inline-start: var(--space-5); }
 	&__trigger {
 		min-height: 32px;
 		padding: 6px 10px;
