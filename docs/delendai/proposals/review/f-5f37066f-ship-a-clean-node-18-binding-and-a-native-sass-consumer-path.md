@@ -50,7 +50,7 @@ The TypeScript package currently points main and exports at raw src/index.ts, so
 - global_gate: e2e
 
 ### S1 — Build dual ESM/CJS Node 18 artifacts and declarations
-- **Status**: pending
+- **Status**: done
 - **Files**: `bindings/ts/package.json`, `bindings/ts/src/client.service.ts`, `bindings/ts/src/native.client.ts`, `new:bindings/ts/tsconfig.build.json`, `new:tools/scripts/package/build-ts-binding.script.ts`, `new:bindings/ts/test/distribution.test.ts`
 - **Gate**: e2e
 - **Decisions**: Produce reproducible Node 18 ESM and CommonJS entrypoints with format-specific declarations generated from the same public source. No Bun module is loaded during entrypoint evaluation. Preserve direct FFI exports on Bun and give a stable unsupported capability diagnostic when invoked on Node. Both formats resolve the same approved or package-local worker, with the original development checkout and slim archive routes preserved.
