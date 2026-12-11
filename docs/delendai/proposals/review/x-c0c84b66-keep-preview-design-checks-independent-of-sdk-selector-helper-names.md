@@ -2,7 +2,7 @@
 id: x-c0c84b66
 title: "Keep Preview design checks independent of SDK selector helper names"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: preview
 date: 2026-12-11
@@ -37,6 +37,8 @@ Push 48769757357 for the v0.13.0 candidate caught a design assertion tied to an 
   - "`bun test apps/preview/tests/design.spec.ts apps/preview/tests/capabilities.spec.ts --timeout 60000` keeps design and live language membership coverage green, including the desktop and phone dropdown tests."
   - "`bun run validate` passes and the only implementation path changed is the design test."
 - criterion-evidence: 1 fail apps/preview/tests/design.spec.ts @54d4ced
+- ledger: {"activeMs":57215,"agent":"gpt-6.2-sol","at":"2026-12-11T11:22:48.215Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-c0c84b66-S1/rely-on-rendered-sdk-selector","wallMs":57215}
+- shipped-in: `401dbc126624`
 
 ## acceptance
 
