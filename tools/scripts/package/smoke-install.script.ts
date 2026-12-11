@@ -9,6 +9,7 @@ import { mkdirSync, mkdtempSync, writeFileSync, rmSync, existsSync, readFileSync
 import { join, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
+import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
@@ -82,7 +83,7 @@ function smokeNodeArchive(packageRoot: string): void {
 	}
 }
 
-function smokeOfflineWorkerSdks(packageRoot: string): void {
+function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 	const { components } = JSON.parse(readFileSync(join(packageRoot, 'core/contract/compatibility.json'), 'utf8')) as {
 		components: Record<string, { version: string }>;
 	};
@@ -106,6 +107,7 @@ function smokeOfflineWorkerSdks(packageRoot: string): void {
 		YAMPDF_GO_TEST_WORKER: worker,
 		YAMPDF_GO_TEST_RENDER: '1',
 		YAMPDF_DOTNET_TEST_WORKER: worker,
+		YAMPDF_WORKER: worker,
 		DOTNET_CLI_HOME: home,
 		DOTNET_GENERATE_ASPNET_CERTIFICATE: 'false',
 		DOTNET_CLI_TELEMETRY_OPTOUT: '1',
@@ -122,9 +124,25 @@ function smokeOfflineWorkerSdks(packageRoot: string): void {
 			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
 		}
 	};
+	const samplePaths = ['first\u2028draft.pdf', 'second\ufeff"é.pdf'];
+	const stageExampleInputs = (consumer: string): void => {
+		mkdirSync(consumer);
+		for (const [index, fixture] of ['first.pdf', 'second.pdf'].entries()) {
+			writeFileSync(join(consumer, samplePaths[index]!), readFileSync(join(inputDir, fixture)));
+		}
+	};
 	if (components.go) {
 		docker(join(packageRoot, 'bindings/go'), ['go', 'test', '-count=1', './...']);
 		check(true, 'extracted Go SDK renders, merges and inspects with the offline worker');
+		const consumer = join(tmp, 'go-generated-merge-example');
+		stageExampleInputs(consumer);
+		writeFileSync(join(consumer, 'main.go'), buildMergeBytesExample('go', samplePaths).source);
+		const manifest = readFileSync(join(packageRoot, 'bindings/go/go.mod'), 'utf8');
+		const module = /^module\s+(\S+)$/mu.exec(manifest)?.[1];
+		if (!module) throw new Error('Extracted Go module has no declared import path');
+		writeFileSync(join(consumer, 'go.mod'), `module yampdf-merge-example\n\ngo 1.26\n\nrequire ${module} v0.0.0\n\nreplace ${module} => ${join(packageRoot, 'bindings/go')}\n`);
+		docker(consumer, ['go', 'run', '.']);
+		check(assertOrderedMerge(join(consumer, 'merged.pdf')), 'generated Go MergeBytes example merges the extracted archive PDFs in order without an engine');
 	}
 	if (components.dotnet) {
 		const binding = join(packageRoot, 'bindings/dotnet');
@@ -141,6 +159,13 @@ function smokeOfflineWorkerSdks(packageRoot: string): void {
 		docker(consumer, ['dotnet', 'restore', 'Consumer.csproj', '--source', packages, '--packages', join(tmp, 'installed-nuget'), version]);
 		docker(consumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);
 		check(true, 'externally installed NuGet SDK renders, merges and inspects with the offline worker');
+		const generatedConsumer = join(tmp, 'nuget-generated-merge-example');
+		stageExampleInputs(generatedConsumer);
+		writeFileSync(join(generatedConsumer, 'Program.cs'), buildMergeBytesExample('dotnet', samplePaths).source);
+		writeFileSync(join(generatedConsumer, 'Consumer.csproj'), `<Project Sdk="Microsoft.NET.Sdk"><PropertyGroup><OutputType>Exe</OutputType><TargetFramework>net10.0</TargetFramework><ImplicitUsings>enable</ImplicitUsings><Nullable>enable</Nullable><TreatWarningsAsErrors>true</TreatWarningsAsErrors></PropertyGroup><ItemGroup><PackageReference Include="YamPdf" Version="${components.dotnet.version}" /></ItemGroup></Project>`);
+		docker(generatedConsumer, ['dotnet', 'restore', 'Consumer.csproj', '--source', packages, '--packages', join(tmp, 'installed-nuget'), version]);
+		docker(generatedConsumer, ['dotnet', 'run', '--no-restore', '--project', 'Consumer.csproj', version]);
+		check(assertOrderedMerge(join(generatedConsumer, 'merged.pdf')), 'generated .NET MergeBytes example uses the externally installed NuGet and preserves archive PDF order');
 	}
 }
 
@@ -155,6 +180,24 @@ function workerFrame(pkgDir: string, job: unknown, env: Record<string, string> =
 	const header = JSON.parse(buf.subarray(4, 4 + hlen).toString('utf8'));
 	if (!header.ok) return { ok: false, code: header.code };
 	return { ok: true, pdf: Buffer.from(buf.subarray(4 + hlen, 4 + hlen + header.payloadLength)) };
+}
+
+function inspectLocalPdf(pkgDir: string, pdfPath: string): { pages: number; boxesMm: Array<{ w: number; h: number }> } | null {
+	const result = workerFrame(pkgDir, { contractVersion: 0, operation: 'inspect', inputs: [pdfPath] }, { YAMPDF_HOME: pkgDir });
+	if (!result.ok || !result.pdf) return null;
+	try {
+		const value = JSON.parse(result.pdf.toString('utf8')) as { pages?: unknown; boxesMm?: unknown };
+		if (typeof value.pages !== 'number' || !Array.isArray(value.boxesMm)) return null;
+		return { pages: value.pages, boxesMm: value.boxesMm as Array<{ w: number; h: number }> };
+	} catch { return null; }
+}
+
+function assertOrderedMerge(outputPath: string): boolean {
+	const first = inspectLocalPdf(join(tmp, NAME), join(tmp, 'sdk-merge-inputs/first.pdf'));
+	const second = inspectLocalPdf(join(tmp, NAME), join(tmp, 'sdk-merge-inputs/second.pdf'));
+	const output = inspectLocalPdf(join(tmp, NAME), outputPath);
+	return Boolean(first && second && output && first.pages === 1 && second.pages === 1 && output.pages === 2
+		&& JSON.stringify(output.boxesMm) === JSON.stringify([...first.boxesMm, ...second.boxesMm]));
 }
 
 try {
@@ -186,8 +229,19 @@ try {
 	// 6. No repo-root dependency: worker ran with cwd=pkgDir outside the repo.
 	check(relative(ROOT, pkgDir).startsWith(`..${sep}`), 'install location is outside the repository');
 
+	const inputDir = join(tmp, 'sdk-merge-inputs');
+	mkdirSync(inputDir);
+	for (const [file, html, size] of [
+		['first.pdf', '<p>First ordered source</p>', 'A5'],
+		['second.pdf', '<p>Second ordered source</p>', 'A4'],
+	] as const) {
+		const rendered = workerFrame(pkgDir, { contractVersion: 0, operation: 'render', html, size }, { YAMPDF_ENGINE: ENGINE, YAMPDF_HOME: pkgDir });
+		if (!rendered.ok || !rendered.pdf || rendered.pdf.subarray(0, 5).toString() !== '%PDF-') throw new Error(`Could not create deterministic ${file} merge fixture: ${rendered.code}`);
+		writeFileSync(join(inputDir, file), rendered.pdf);
+	}
+
 	smokeNodeArchive(pkgDir);
-	smokeOfflineWorkerSdks(pkgDir);
+	smokeOfflineWorkerSdks(pkgDir, inputDir);
 } finally {
 	rmSync(tmp, { recursive: true, force: true });
 }

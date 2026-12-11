@@ -2,7 +2,8 @@ import { describe, expect, test } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-import { SDK_SOURCE_REGISTRY, buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
+import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-compiler.service.ts';
+import { SDK_SOURCE_REGISTRY, buildMergeBytesExample, buildSdkSourceSet, type NeutralJob } from '../src/client/sdk-source.registry.ts';
 import { SDK_LANGUAGES } from '../src/client/sdk-examples.ui.ts';
 
 const JOB: NeutralJob = {
@@ -86,5 +87,39 @@ describe('truthful SDK source registry', () => {
 				expect(source).not.toContain('template: static');
 			}
 		}
+	});
+
+	test('Go and .NET worker examples are descriptor-backed and remain separate from projection runtimes', async () => {
+		const catalog = await compileCapabilityCatalog(join(import.meta.dir, '../../..'));
+		const goCapability = catalog.languages.find(({ id }) => id === 'go');
+		const dotnetCapability = catalog.languages.find(({ id }) => id === 'dotnet');
+		expect(goCapability).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytes' } });
+		expect(dotnetCapability).toMatchObject({ purpose: 'code-example', transport: 'local-worker', operations: { merge: 'MergeBytesAsync' } });
+		expect(catalog.languages.filter(({ purpose }) => purpose !== 'code-example').map(({ id }) => id)).toEqual(['c', 'js', 'php', 'python', 'ts', 'web-js', 'web-ts']);
+		expect(SDK_SOURCE_REGISTRY.go.kind).toBe('local-worker');
+		expect(SDK_SOURCE_REGISTRY.dotnet.kind).toBe('local-worker');
+
+		const go = buildMergeBytesExample('go', ['first contract fixture.pdf', 'second-contract.pdf']);
+		expect(go).toMatchObject({ language: 'go', entrypoint: 'main.go' });
+		expect(go.source).toContain('client.MergeBytes(context.Background(), inputs)');
+		expect(go.source).toContain('"first contract fixture.pdf", "second-contract.pdf"');
+		expect(go.source).toContain('os.ReadFile(path)');
+		expect(go.source).toContain('os.WriteFile("merged.pdf", merged, 0o600)');
+		expect(go.source).not.toContain('chrom');
+
+		const dotnet = buildMergeBytesExample('dotnet', ['first contract fixture.pdf', 'second-contract.pdf']);
+		expect(dotnet).toMatchObject({ language: 'dotnet', entrypoint: 'Program.cs' });
+		expect(dotnet.source).toContain('client.MergeBytesAsync(inputs)');
+		expect(dotnet.source).toContain('"first contract fixture.pdf", "second-contract.pdf"');
+		expect(dotnet.source).toContain('File.ReadAllBytesAsync(path)');
+		expect(dotnet.source).toContain('File.WriteAllBytesAsync("merged.pdf", merged.ToArray())');
+		expect(dotnet.source).not.toContain('chrom');
+		const unicodePath = 'café\u0085draft\u2028page\u2029appendix\ufeff.pdf';
+		const portableLiteral = '"café\\u0085draft\\u2028page\\u2029appendix\\ufeff.pdf"';
+		expect(buildMergeBytesExample('go', [unicodePath]).source).toContain(portableLiteral);
+		expect(buildMergeBytesExample('dotnet', [unicodePath]).source).toContain(portableLiteral);
+		expect(() => buildMergeBytesExample('go', ['broken\ud800.pdf'])).toThrow(/valid Unicode/);
+		expect(() => buildMergeBytesExample('go', [])).toThrow(/1 to 64/);
+		expect(() => buildMergeBytesExample('dotnet', Array.from({ length: 65 }, (_, index) => `${index}.pdf`))).toThrow(/1 to 64/);
 	});
 });
