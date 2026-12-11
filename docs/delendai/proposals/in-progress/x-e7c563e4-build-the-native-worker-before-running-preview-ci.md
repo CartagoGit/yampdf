@@ -38,6 +38,7 @@ Protected v0.9.0 PR #28 at be10a2a3 failed ten server projection tests with the 
   - "`bun run build` produces the native worker and library before the Preview suite in the hosted workflow."
   - "`bun test apps/preview/tests/projection.spec.ts --timeout 60000 --bail` validates the original server projection behavior with the provisioned native worker."
   - "`bun run validate` passes and the protected PR reruns every required check on the corrected candidate."
+- criterion-evidence: 2 fail apps/preview/tests/projection.spec.ts @fdb799e
 
 ## acceptance
 
