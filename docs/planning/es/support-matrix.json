@@ -27,5 +27,5 @@
   ],
   "runtimeVersions": {},
   "verifiedCombinations": [],
-  "notes": "Select concrete minimum/current versions and runners during S0/S6; do not generate Cartesian matrix from planned targets. All combinations unverified. Browser/mobile/edge are separate capability investigations."
+  "notes": "La matriz canónica en ../support-matrix.json reúne las pruebas verificadas. Los casos nativos para operaciones PDF cubren el ejecutable compilado en el runner. La instalación del archivo, el renderizado, Sass, la firma, los SDK y el Preview requieren pruebas propias para cada plataforma."
 }
