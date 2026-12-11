@@ -68,7 +68,7 @@ export const PROJECTION_BOUNDARY_POLICY = Object.freeze({
 		decodedOutputBytes: 12 * 1024 * 1024,
 		wallTimeMs: 15_000,
 		memoryBytes: 256 * 1024 * 1024,
-		processCount: 64,
+		processCount: 256,
 		cpuCount: 1,
 		network: Object.freeze({ mode: 'none', maxConnections: 0 }),
 	}),
@@ -189,6 +189,7 @@ export interface ProjectionMountPlanInput {
 	readonly toolboxAvailable: boolean;
 	readonly runtime: ProjectionServerRuntime;
 	readonly engineRequired: boolean;
+	readonly engineBundle?: boolean;
 	readonly canonicalRepositoryPath: string;
 	readonly canonicalRunDirectoryPath: string;
 	readonly paths: readonly ProjectionResolvedPath[];
@@ -278,8 +279,9 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 		if (typeof path.canonicalHostPath !== 'string' || !lexicallyCanonicalAbsolutePath(path.canonicalHostPath)) {
 			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a canonical absolute path`);
 		}
-		if (path.kind !== policy.kind) {
-			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a ${policy.kind}`);
+		const expectedKind = role === 'engine' && input.engineBundle === true ? 'directory' : policy.kind;
+		if (path.kind !== expectedKind) {
+			return policyFailure('INVALID_INPUT', role, `Projection ${role} path must be a ${expectedKind}`);
 		}
 		if ((role === 'source' || role === 'data')
 			&& !path.canonicalHostPath.startsWith(`${input.canonicalRunDirectoryPath}/`)) {
@@ -290,7 +292,7 @@ export function buildProjectionMountPlan(input: ProjectionMountPlanInput): Proje
 			hostPath: path.canonicalHostPath,
 			containerPath: policy.containerPath,
 			access: policy.access,
-			kind: policy.kind,
+			kind: expectedKind,
 		}));
 	}
 	for (const role of Object.keys(PROJECTION_MOUNT_POLICY) as ProjectionMountRole[]) {
