@@ -1374,7 +1374,7 @@ describe('UI policy §4: en/es parity + brand-only multi-theme', () => {
 		for (const id of ['exampleDialog', 'templateQuickList', 'templateHtmlPreview', 'templateStylePreview', 'templateDataPreview', 'templateProjectionPreview', 'templateRuntimeLabel', 'exportTemplates', 'importTemplates', 'importTemplatesFile']) {
 			expect(htmlText).toContain(`id="${id}"`);
 		}
-		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Template"/);
+		expect(htmlText).toMatch(/select id="examples"[^>]*data-i18n-aria-label="templateSelectorLabel"[^>]*aria-label="Starting template"/);
 		expect(htmlText).not.toMatch(/select id="examples"[^>]*hidden/);
 		expect(htmlText).toContain('data-i18n="manageTemplates"');
 		expect(htmlText).toContain('className="field data-runtime-field data-workspace__runtime"');
