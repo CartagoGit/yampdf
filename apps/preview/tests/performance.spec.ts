@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, readdirSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -18,7 +19,8 @@ import {
 	calculatePdfScaleAtZoom,
 } from '../src/client/pdfview.ui.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
-import { DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
+import { draftCancellationMode, DraftRenderService, DraftRenderUnavailable } from '../src/server/draft-render.service.ts';
+import { inspectPreviewPdf } from '../src/server/preview-pdf.service.ts';
 
 let server: PreviewServer | null = null;
 afterEach(() => {
@@ -908,6 +910,120 @@ test('draft queue rejects excess work and frees cancelled requests', async () =>
 		await Promise.allSettled([active, cancelled, waiting]);
 	}
 }, 60_000);
+
+test('draft cancellation only selects the owned process-group path on Linux', () => {
+	expect(draftCancellationMode('linux')).toBe('linux-process-group');
+	expect(draftCancellationMode('win32')).toBe('worker-thread');
+	expect(draftCancellationMode('darwin')).toBe('worker-thread');
+});
+
+test('the non-Linux compatibility mode continues through the reusable worker thread', async () => {
+	const drafts = new DraftRenderService(tmpdir(), 'win32');
+	const job = { contractVersion: 0, operation: 'render', html: '<main>Legacy worker thread</main>', size: ['100mm', '60mm'] };
+	try {
+		const result = await drafts.render(job, new AbortController().signal);
+		expect(result.pages).toBe(1);
+		const boxes = inspectPreviewPdf(Buffer.from(result.pdf)).boxesMm;
+		expect(boxes).toHaveLength(1);
+		expect(boxes[0]?.w).toBeGreaterThan(0);
+		expect(boxes[0]?.h).toBeGreaterThan(0);
+	} finally {
+		drafts.close();
+	}
+}, 60_000);
+
+test.skipIf(process.platform !== 'linux')('cancelling an active draft reaps its owned render and preserves the published PDF', async () => {
+	const scratchRoot = mkdtempSync(join(tmpdir(), 'yampdf-draft-cancel-proof-'));
+	server = await createPreviewServer({ port: 0, draftScratchRoot: scratchRoot });
+	const simpleJob = {
+		contractVersion: 0,
+		operation: 'render',
+		html: '<main><h1>Replacement draft</h1><p>Stable geometry</p></main>',
+		size: ['100mm', '60mm'],
+	};
+	try {
+		const published = await fetch(`${server.url}/api/render`, {
+			method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' },
+			body: JSON.stringify(simpleJob),
+		});
+		if (!published.ok) throw new Error(`baseline publication failed: ${published.status} ${await published.text()}`);
+		const originalPdf = Buffer.from(await published.arrayBuffer());
+		const originalSession = await fetch(`${server.url}/api/session`).then((response) => response.json()) as {
+			revision: number; generation: { publicationId: string; pdfSha256: string };
+		};
+
+		const report = parseTemplateArchive(readFileSync(join(root, 'apps/preview/templates/report.template.json'), 'utf8'))
+			.find((entry) => entry.id === 'report');
+		if (!report) throw new Error('Missing report template');
+		const reportAssets = await parseMediaArchive(report.mediaArchive ?? '');
+		const slowJob = {
+			contractVersion: 0, operation: 'render',
+			html: resolveMediaSourceReferences(report.html, reportAssets),
+			styles: [{ type: report.styleType, content: resolveMediaSourceReferences(report.css, reportAssets) }],
+			size: report.size, imageOptimization: report.imageOptimization,
+		};
+		const controller = new AbortController();
+		const cancelledDraft = fetch(`${server.url}/api/preview`, {
+			method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' },
+			body: JSON.stringify(slowJob), signal: controller.signal,
+		}).then((response) => response, (error) => error);
+		const profileDeadline = Date.now() + 30_000;
+		let profileReady = false;
+		let browserOwned = process.platform !== 'linux';
+		while (Date.now() < profileDeadline) {
+			for (const name of readdirSync(scratchRoot)) {
+				try {
+					if (readdirSync(join(scratchRoot, name)).some((entry) => entry.startsWith('yampdf-rs-session-'))) {
+						profileReady = true;
+						break;
+					}
+				} catch {}
+			}
+			if (profileReady && process.platform === 'linux') {
+				browserOwned = readdirSync('/proc').filter((name) => /^\d+$/u.test(name)).some((pid) => {
+					try {
+						const command = readFileSync(`/proc/${pid}/cmdline`, 'utf8');
+						return command.includes(scratchRoot) && command.includes('--user-data-dir=');
+					} catch { return false; }
+				});
+			}
+			if (profileReady && browserOwned) break;
+			await Bun.sleep(20);
+		}
+		expect(profileReady).toBe(true);
+		expect(browserOwned).toBe(true);
+		controller.abort(new DOMException('Superseded by a newer draft', 'AbortError'));
+		const cancelledResult = await cancelledDraft;
+		expect(cancelledResult).toBeInstanceOf(Error);
+		const cleanupDeadline = Date.now() + 10_000;
+		while (readdirSync(scratchRoot).length > 0 && Date.now() < cleanupDeadline) await Bun.sleep(20);
+		expect(readdirSync(scratchRoot)).toEqual([]);
+		if (process.platform === 'linux') {
+			const procEntries = readdirSync('/proc').filter((name) => /^\d+$/u.test(name));
+			const stillOwned = procEntries.filter((pid) => {
+				try { return readFileSync(`/proc/${pid}/cmdline`).includes(scratchRoot); }
+				catch { return false; }
+			});
+			expect(stillOwned).toEqual([]);
+		}
+
+		const replacementResponse = await fetch(`${server.url}/api/preview`, {
+			method: 'POST', headers: { origin: server.url, 'content-type': 'application/json' },
+			body: JSON.stringify(simpleJob),
+		});
+		expect(replacementResponse.ok).toBe(true);
+		const replacementPdf = Buffer.from(await replacementResponse.arrayBuffer());
+		expect(inspectPreviewPdf(replacementPdf)).toEqual(inspectPreviewPdf(originalPdf));
+		const finalSession = await fetch(`${server.url}/api/session`).then((response) => response.json()) as typeof originalSession;
+		expect(finalSession.revision).toBe(originalSession.revision);
+		expect(finalSession.generation).toEqual(originalSession.generation);
+		const preservedPdfResponse = await fetch(`${server.url}/api/pdf`);
+		expect(Buffer.from(await preservedPdfResponse.arrayBuffer())).toEqual(originalPdf);
+		expect(readdirSync(scratchRoot)).toEqual([]);
+	} finally {
+		rmSync(scratchRoot, { recursive: true, force: true });
+	}
+}, 90_000);
 
 describe('2000-page preview performance truth', () => {
 	test('the report template policy preserves fidelity within its PDF byte budget', async () => {

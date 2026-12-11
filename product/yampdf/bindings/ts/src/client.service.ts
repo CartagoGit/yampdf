@@ -35,8 +35,15 @@ function workerCmd(): { cmd: string; args: string[]; cwd: string } {
 	});
 }
 
-function workerEnv(opts: ClientOptions, workingDirectory?: string): NodeJS.ProcessEnv {
-	const env: NodeJS.ProcessEnv = { ...process.env, ...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}) };
+function workerEnv(
+	opts: ClientOptions & { readonly environmentOverrides?: NodeJS.ProcessEnv },
+	workingDirectory?: string,
+): NodeJS.ProcessEnv {
+	const env: NodeJS.ProcessEnv = {
+		...process.env,
+		...(opts.environmentOverrides ?? {}),
+		...(opts.enginePath ? { YAMPDF_CHROME: opts.enginePath } : {}),
+	};
 	if (workingDirectory === '.' && !Object.prototype.hasOwnProperty.call(process.env, 'YAMPDF_HOME')) {
 		env.YAMPDF_HOME = checkout ? workspaceRoot : productRoot;
 	}
@@ -117,7 +124,11 @@ export function callWorker(
 /** Async counterpart for Promise-based consumers that need to cancel owned worker work. */
 export function callWorkerAsync(
 	jobs: unknown[],
-	opts: ClientOptions & { readonly signal?: AbortSignal } = {},
+	opts: ClientOptions & {
+		readonly signal?: AbortSignal;
+		readonly linuxOwnedProcessGroup?: boolean;
+		readonly environmentOverrides?: NodeJS.ProcessEnv;
+	} = {},
 	results = jobs.length,
 	workingDirectory?: string,
 	spawnWorker: typeof spawn = spawn,
@@ -155,6 +166,7 @@ export function callWorkerAsync(
 				cwd: workingDirectory ?? w.cwd,
 				env: workerEnv(opts, workingDirectory),
 				stdio: ['pipe', 'pipe', 'pipe'],
+				...(opts.linuxOwnedProcessGroup && process.platform === 'linux' ? { detached: true } : {}),
 			});
 		} catch (error) {
 			finish(spawnFailure(error, 'worker'));
@@ -174,6 +186,10 @@ export function callWorkerAsync(
 		const requestTerminationSignal = () => {
 			if (terminationKillAttempts >= 2) return;
 			terminationKillAttempts += 1;
+			if (opts.linuxOwnedProcessGroup && child.pid !== undefined && process.platform === 'linux') {
+				try { process.kill(-child.pid, 'SIGKILL'); return; }
+				catch { /* fall through to the exact child */ }
+			}
 			try { child.kill('SIGKILL'); } catch { /* keep ownership until close confirms termination */ }
 		};
 		onAbort = () => terminateAndFinish(opts.signal?.reason instanceof Error

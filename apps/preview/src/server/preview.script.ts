@@ -280,9 +280,10 @@ export async function createPreviewServer(opts: {
 	port?: number;
 	onMergeMetrics?: (metrics: MergeWork) => void;
 	projectionTimeoutMs?: number;
+	draftScratchRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
-	const drafts = new DraftRenderService();
+	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
 	const stagedSessions = new Map<string, StageEntry>();
