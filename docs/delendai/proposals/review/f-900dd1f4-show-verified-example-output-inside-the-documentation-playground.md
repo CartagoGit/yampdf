@@ -55,12 +55,11 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves both locales and a Pages base path update example output, code and local handoff for the same coordinates, including an explicit missing-result state."
   - "`bun run validate` passes, and a recorded desktop and mobile browser check proves keyboard navigation, theme persistence, no page overflow and no PDF request before an open or download action."
-- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @f7db809
 - ledger: {"activeMs":453488,"agent":"gpt-6.2-sol","at":"2026-12-12T21:57:08.488Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-900dd1f4-S2/show-verified-example-output-inside-the","wallMs":453488}
 - shipped-in: `f7db80921ed7`
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @f7db809
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @40c8b02
 
 ## acceptance
 
