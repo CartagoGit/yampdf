@@ -2,7 +2,7 @@
 id: f-bdc4274f
 title: "Keep the Preview viewer bounded across the entire PDF"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
