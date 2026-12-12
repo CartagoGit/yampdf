@@ -21,6 +21,7 @@ const TOOL_PATHS = [
 const CORE_PATHS = ['core/**', 'product/yampdf/core/**', 'fixtures/**', 'rust-toolchain*', 'docker/**', ...TOOL_PATHS];
 const BINDING_PATHS = [...CORE_PATHS, 'bindings/**', 'product/yampdf/bindings/**'];
 const { components } = loadRegistry();
+const runner = components.runner;
 const SDK_PRODUCTION_INPUTS = [...new Set(Object.values(components)
 	.filter(({ path }) => /^(?:product\/yampdf\/)?bindings\//.test(path))
 	.flatMap(productionInputPaths))];
@@ -40,8 +41,8 @@ export const SURFACES = [
 	},
 	{
 		name: 'bindings',
-		pathPatterns: BINDING_PATHS,
-		productionInputs: SDK_PRODUCTION_INPUTS,
+		pathPatterns: [...BINDING_PATHS, ...(runner ? [`${runner.path}/tests/**`] : [])],
+		productionInputs: [...SDK_PRODUCTION_INPUTS, ...(runner ? productionInputPaths(runner) : [])],
 		requiredJobNames: ['bindings-tier1'],
 	},
 	{
