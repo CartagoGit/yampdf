@@ -2,7 +2,7 @@
 id: x-8f70915a
 title: "Honor explicit worker and save paths consistently across SDKs"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
