@@ -2,7 +2,7 @@
 id: x-df403600
 title: "Let in-progress develop CI certification finish before the newest push"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,13 +31,17 @@ GitHub Actions cancelled the in-progress retry 48930236761 when the proposal-onl
 - global_gate: none
 
 ### S1 — Coalesce develop pushes without cancelling the active certifier
-- **Status**: pending
+- **Status**: review
 - **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `docs/planning/06-quality-ci.md`
 - **Gate**: type
 - **Decisions**: Keep the existing per-ref concurrency group. Conditionally cancel active runs only for pull_request events; use GitHub Actions' single-pending default for develop pushes. Teach the existing workflow audit to require this exact policy and retain the current cumulative evidence tests for completed and cancelled ancestors.
 - acceptance:
   - "`bun tools/scripts/ci/workflows.script.ts` exits 0 and checks the conditional workflow policy and both cumulative ancestry scenarios. A controlled local mutation back to unconditional cancellation causes the policy check to fail."
   - "`bun test tools/scripts/ci/ --bail`, `bun run typecheck`, and `bun run validate` exit 0. Record naturally occurring adjacent pushes after integration when available without generating extra pushes just to exercise scheduling."
+- ledger: {"activeMs":77411,"agent":"gpt-6.2-sol","at":"2026-12-12T05:08:30.411Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-df403600-S1/preserve-active-develop-ci","wallMs":77411}
+- shipped-in: `931e0b5f7bc4`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
