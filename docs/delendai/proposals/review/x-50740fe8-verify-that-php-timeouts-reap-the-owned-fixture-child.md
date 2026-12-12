@@ -2,7 +2,7 @@
 id: x-50740fe8
 title: "Verify that PHP timeouts reap the owned fixture child"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -29,13 +29,17 @@ The whole-tree timeout assertion samples /proc once after the PHP call returns. 
 - global_gate: none
 
 ### S1 — Observe the fixture child through a finite exit deadline
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/bindings/php/tests/contract.php`
 - **Gate**: e2e
 - **Decisions**: Record the fixture PID and Linux process start time while it is alive. Require evidence that the fixture created its child and then observe the same process through a bounded monotonic deadline. Accept an absent, replaced, dead or zombie process. If its identity persists in a live state when the deadline expires, fail with last state and elapsed time. Treat an unreadable live process as an observation failure. Preserve the existing positive timeout and healthy-worker assertions.
 - acceptance:
   - "`bun run test:worker` passes with the PHP contract proving that the owned child started and exited after the real worker timeout. A locally retained live-child control proves that the finite check rejects the same live identity and reports its last state."
   - "`bun run validate` passes. Record repeated focused PHP contract results and any remaining failures rather than accepting a failed run based on an uninstrumented retry."
+- ledger: {"activeMs":591104,"agent":"gpt-6.2-sol","at":"2026-12-12T08:30:10.104Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-50740fe8-S1/verify-that-php-timeouts-reap-the-owned-fixture","wallMs":591104}
+- shipped-in: `1ce780f2f84f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
