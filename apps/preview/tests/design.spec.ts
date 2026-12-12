@@ -3,8 +3,8 @@
 // owner footer with copyright + profile links. Static audits + pure-module
 // tests (no browser needed; the bundle is exercised by preview.spec.ts).
 import { afterAll, beforeAll, describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
 import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, utimesSync } from 'node:fs';
-import { spawnSync } from 'node:child_process';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -14,6 +14,7 @@ import { readPreviewStyleSource, readPreviewViewSource } from './view-source.hel
 import { findDevToolsPage } from './devtools-target.helper.ts';
 import { openOwnedPreviewBrowser, type OwnedPreviewBrowser } from './devtools-browser.helper.ts';
 import type { OwnedNavigation } from './navigation-ownership.helper.ts';
+import { preparePreviewTestBrowser, verifyPinnedPreviewTestBrowser } from '../../../tools/scripts/rust/native.helper.ts';
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const ROOT = join(HERE, '../../..');
@@ -24,7 +25,7 @@ const dd = readFileSync(join(HERE, '../src/client/dropdown.ui.ts'), 'utf8');
 const metrics = readFileSync(join(HERE, '../src/client/document-metrics.ui.ts'), 'utf8');
 const viewer = readFileSync(join(HERE, '../src/client/components/pdf-viewer.component.tsx'), 'utf8');
 const templateFeature = readFileSync(join(HERE, '../src/features/templates/template-feature.service.ts'), 'utf8');
-const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+let enginePath: string;
 
 interface CdpReply { id?: number; result?: { result?: { value?: unknown }; exceptionDetails?: { text?: string; exception?: { description?: string } } }; error?: { message?: string } }
 class CdpClient {
@@ -150,12 +151,9 @@ async function evaluateAtOwnedNavigation(
 }
 
 beforeAll(async () => {
-	if (!existsSync(ENGINE)) {
-		const provision = spawnSync('bun', [join(ROOT, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: ROOT, stdio: 'inherit', timeout: 180000 });
-		if (provision.status !== 0) throw new Error('engine fetch failed');
-	}
+	enginePath = preparePreviewTestBrowser();
 	browserServer = await createPreviewServer({ port: 0 });
-}, 200000);
+}, 320_000);
 
 afterAll(async () => {
 	browser?.close();
@@ -167,6 +165,153 @@ afterAll(async () => {
 		expect(() => process.kill(browserProcess!.pid!, 0)).toThrow();
 	}
 });
+
+test('native HTML/CSS Preview publishes the visible PDF', async () => {
+	const server = await createPreviewServer({ port: 0 });
+	try {
+		await exerciseNativePreview(server.url);
+	} finally {
+		server.stop();
+	}
+}, 300_000);
+
+async function exerciseNativePreview(url: string): Promise<void> {
+	const installed = verifyPinnedPreviewTestBrowser(enginePath);
+	const noSandbox = process.platform === 'linux'
+		&& (process.env.YAMPDF_NO_SANDBOX === '1' || process.getuid?.() === 0 || existsSync('/.dockerenv'));
+	if (process.platform !== 'linux') expect(process.env.YAMPDF_NO_SANDBOX).not.toBe('1');
+
+	const results: Array<{ width: number; height: number; language: string; pdfSha256: string }> = [];
+	for (const [width, height] of [[1440, 900], [390, 844]] as const) {
+		const owned = await openOwnedPreviewBrowser({
+			root: ROOT, enginePath, url, profilePrefix: 'design-native-browser-', width, height,
+			noSandbox, gracefulClose: true, startupStderr: 'capture',
+			startupError: (error, w, h, diagnostic) => `Native Preview browser ${w}×${h}: ${error}\n${diagnostic}`,
+			defaultEvaluateTimeoutMs: 5_000,
+			evaluateTimeoutMessage: (_expression, ms) => `Native Preview evaluation exceeded ${ms} ms`,
+			readyExpression: "document.querySelector('#examples option[value=label]') !== null",
+		});
+		const { client } = owned;
+		let phase = 'viewport setup';
+		try {
+			await client.send('Emulation.setDeviceMetricsOverride', {
+				width, height, screenWidth: width, screenHeight: height, deviceScaleFactor: 1, mobile: width <= 640,
+			});
+			phase = 'load the label preset';
+			await client.evaluate(`(() => {
+				const select = document.getElementById('examples');
+				select.value = 'label';
+				select.dispatchEvent(new Event('change', { bubbles: true }));
+			})()`);
+			let publicationId = await waitFor(async () => {
+				const state = await client.evaluate(`(() => {
+					const root = document.documentElement;
+					return root.dataset.committedTemplateId === 'label'
+						&& document.getElementById('html').value.includes('asset:label-view-01')
+						&& root.dataset.committedPublicationId;
+				})()`);
+				return typeof state === 'string' && state ? state : null;
+			}, 45_000);
+
+			for (const [language, buttonLabel, presetName] of [
+				['en', 'Render final PDF', 'Product passport label'],
+				['es', 'Generar PDF final', 'Etiqueta de pasaporte de producto'],
+			] as const) {
+				phase = `set ${language} and edit the preset`;
+				const html = `<main>YamPdf native ${language} ${width}</main>`;
+				const css = '@page{size:100mm 50mm;margin:0}body{margin:0}main{box-sizing:border-box;width:60mm;height:24mm;margin:13mm auto;background:#174cb0;color:white;padding:2mm}';
+				await client.evaluate(`(() => {
+					const set = (id, value) => {
+						const input = document.getElementById(id);
+						input.value = value;
+						input.dispatchEvent(new Event('input', { bubbles: true }));
+						input.dispatchEvent(new Event('change', { bubbles: true }));
+					};
+					set('lang', ${JSON.stringify(language)});
+					set('html', ${JSON.stringify(html)});
+					set('css', ${JSON.stringify(css)});
+				})()`);
+				await waitFor(async () => await client.evaluate(`(() => {
+					const render = document.getElementById('render');
+					const label = document.querySelector('#examples option[value=label]');
+					return innerWidth === ${width} && innerHeight === ${height} && !render.disabled
+						&& document.documentElement.lang === ${JSON.stringify(language)}
+						&& label.textContent === ${JSON.stringify(presetName)}
+						&& render.getAttribute('aria-label') === ${JSON.stringify(buttonLabel)};
+				})()`) === true ? true : null, 15_000);
+				phase = `render the edited ${language} document and display its canvas`;
+				await client.evaluate("document.getElementById('render').click()");
+				const renderedId = await waitFor(async () => {
+					const state = await client.evaluate(`(() => {
+						const pages = document.getElementById('pages');
+						const id = document.documentElement.dataset.committedPublicationId;
+						if (!id || id === ${JSON.stringify(publicationId)} || pages.dataset.pdfPublicationId !== id
+							|| pages.dataset.renderedPublicationId !== id || pages.querySelectorAll('canvas').length !== 1) return null;
+						const canvas = pages.querySelector('canvas');
+						canvas.scrollIntoView({ block: 'center' });
+						const rect = canvas.getBoundingClientRect();
+						if (rect.bottom <= 0 || rect.top >= innerHeight || rect.right <= 0 || rect.left >= innerWidth) return null;
+						const sample = document.createElement('canvas');
+						sample.width = 24;
+						sample.height = 16;
+						const context = sample.getContext('2d');
+						context.drawImage(canvas, 0, 0, sample.width, sample.height);
+						const pixels = context.getImageData(0, 0, sample.width, sample.height).data;
+						let blue = 0;
+						for (let i = 0; i < pixels.length; i += 4) {
+							if (pixels[i + 3] > 200 && pixels[i] < 90 && pixels[i + 2] > pixels[i + 1] + 45) blue++;
+						}
+						return blue >= 20 ? id : null;
+					})()`);
+					return typeof state === 'string' ? state : null;
+				}, 45_000);
+
+				phase = `verify the ${language} publication bytes`;
+				const [sessionResponse, inline, download] = await Promise.all([
+					fetch(`${url}/api/session`), fetch(`${url}/api/pdf`), fetch(`${url}/api/pdf?download=1`),
+				]);
+				expect(sessionResponse.ok && inline.ok && download.ok).toBe(true);
+				const { info, generation, job } = await sessionResponse.json();
+				expect(job.html).toContain(`YamPdf native ${language} ${width}`);
+				expect(generation).toMatchObject({ publicationId: renderedId, finalPageCount: 1 });
+				expect(info.pages).toBe(1);
+				expect(info.boxesMm[0].w).toBeCloseTo(100, 0);
+				expect(info.boxesMm[0].h).toBeCloseTo(50, 0);
+				const bytes = Buffer.from(await inline.arrayBuffer());
+				expect(bytes.subarray(0, 5).toString()).toBe('%PDF-');
+				expect(bytes.equals(Buffer.from(await download.arrayBuffer()))).toBe(true);
+				const pdfSha256 = createHash('sha256').update(bytes).digest('hex');
+				expect(generation.byteLength).toBe(bytes.length);
+				expect(generation.pdfSha256).toBe(pdfSha256);
+				expect(download.headers.get('content-disposition')).toContain('attachment');
+				for (const response of [inline, download]) {
+					expect(response.headers.get('x-yampdf-publication-id')).toBe(renderedId);
+					expect(response.headers.get('x-yampdf-pdf-sha256')).toBe(pdfSha256);
+				}
+				results.push({ width, height, language, pdfSha256 });
+				publicationId = renderedId;
+			}
+		} catch (error) {
+			const state = await client.evaluate(`(() => {
+				const pages = document.getElementById('pages');
+				return {
+					status: document.getElementById('status').textContent,
+					template: document.getElementById('examples').value,
+					publication: document.documentElement.dataset.committedPublicationId,
+					viewerPublication: pages.dataset.pdfPublicationId,
+					renderedPublication: pages.dataset.renderedPublicationId,
+					canvases: pages.querySelectorAll('canvas').length,
+					viewport: [innerWidth, innerHeight, document.documentElement.lang],
+				};
+			})()`).catch(() => null);
+			throw new Error(`Native Preview ${width}×${height} could not ${phase}. ${JSON.stringify(state)}`, { cause: error });
+		} finally {
+			await owned.close();
+			expect(existsSync(owned.profile)).toBe(false);
+		}
+	}
+	console.log(JSON.stringify({ kind: 'native-preview', platform: process.platform, arch: process.arch, browser: installed.version, browserSha256: installed.sha256, sandbox: !noSandbox, results }));
+}
 
 describe('themes are token-based (tanit aesthetic, logo palette)', () => {
 	test('brand is the PRIMARY theme with canonical roots and softened active derivatives', () => {
@@ -369,7 +514,7 @@ async function navigateBrowser(width: number, height: number): Promise<void> {
 	browserProfile = mkdtempSync(join(ROOT, '.cache/yampdf/design-browser-'));
 	browserProcess = Bun.spawn([
 		SETSID,
-		ENGINE,
+		enginePath,
 		'--headless',
 		'--no-sandbox',
 		'--disable-dev-shm-usage',
@@ -1712,7 +1857,7 @@ test('fresh workspaces reach the canvas before downloading editor tools and load
 		for (const [width, height] of [[1440, 900], [390, 844]] as const) {
 			const owned = await openOwnedPreviewBrowser({
 				root: ROOT,
-				enginePath: ENGINE,
+				enginePath,
 				url: 'about:blank',
 				profilePrefix: 'design-startup-browser-',
 				width,
@@ -1818,7 +1963,7 @@ test('projection trust and one-run consent stay reachable across themes and view
 		try {
 			ownedBrowser = await openOwnedPreviewBrowser({
 				root: ROOT,
-				enginePath: ENGINE,
+				enginePath,
 				url: browserServer!.url,
 				profilePrefix: 'design-consent-browser-',
 				width,
@@ -1905,7 +2050,7 @@ test('owned page reload and stylesheet reload stay attached at desktop and mobil
 			try {
 				ownedBrowser = await openOwnedPreviewBrowser({
 					root: ROOT,
-					enginePath: ENGINE,
+					enginePath,
 					url: browserServer!.url,
 					profilePrefix: 'design-owned-navigation-',
 					width,
