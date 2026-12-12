@@ -2,7 +2,7 @@
 id: x-b89ac2fc
 title: "Isolate engine-trust test environments under Cargo concurrency"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,13 +30,17 @@ On joined bf44e77a, the ordinary engine-trust test run failed four of seven case
 - global_gate: none
 
 ### S1 — Guard each environment-mutating trust scenario for its full lifetime
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/tests/engine_trust_spec.rs`
 - **Gate**: e2e
 - **Decisions**: Reuse the test-only mutex pattern from styles_service_spec and process_guard_spec. Acquire a single scoped guard at each trust scenario entry so all environment setup, assertions, child work and restoration happen under the same test-level lock. Do not lock individual resolver calls or worker threads within an intentional concurrency scenario. Keep environment restoration panic-safe.
 - acceptance:
   - "`cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test managed_engine_lock_spec -- --test-threads=8` passes twice. Ordinary concurrent scheduling does not share fixture paths, and the internal concurrent repair and child-process ownership assertions still run."
   - "`cargo test --locked --offline --manifest-path product/yampdf/core/Cargo.toml --test engine_trust_spec --test managed_engine_lock_spec -- --test-threads=1` and `bun run validate` pass. Keep the red parallel observation alongside the fixed proof."
+- ledger: {"activeMs":527260,"agent":"gpt-6.2-sol","at":"2026-12-12T08:38:50.260Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b89ac2fc-S1/isolate-engine-trust-test-environments-under","wallMs":527260}
+- shipped-in: `1edf9e4605a0`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
