@@ -8,6 +8,8 @@ import { parseArgs } from 'node:util';
 import {
 	listPlaygroundOutputExamples,
 	PLAYGROUND_OUTPUT_MANIFEST,
+	PLAYGROUND_NATIVE_WORKER,
+	playgroundWorkerSha256,
 	type PlaygroundOutputReceipt,
 	verifyPlaygroundOutputs,
 } from '../../../apps/docs/src/data/playground-output.service.ts';
@@ -15,7 +17,7 @@ import { compileCapabilityCatalog } from '../../../libs/capabilities/capability-
 import corpus from '../../../fixtures/image-corpus/manifest.json';
 
 const root = resolve(import.meta.dir, '../../..');
-const nativeWorker = join(root, 'product/yampdf/core/target/release/yampdf-worker');
+const nativeWorker = join(root, PLAYGROUND_NATIVE_WORKER);
 const cache = join(root, '.cache/yampdf');
 
 const renderThumbnail = String.raw`
@@ -64,13 +66,13 @@ async function produce(revision: string): Promise<void> {
 	const examples = listPlaygroundOutputExamples(catalog);
 	const outputs = join(cache, 'docs-playground-output');
 	const destination = join(outputs, revision);
+	const workerSha256 = await playgroundWorkerSha256(root);
 	if (existsSync(destination)) {
-		await verifyPlaygroundOutputs(destination, revision, catalog);
+		await verifyPlaygroundOutputs(destination, revision, catalog, workerSha256);
 		console.info(`Verified existing playground outputs at ${destination}`);
 		return;
 	}
 
-	const workerSha256 = sha256(await readFile(nativeWorker));
 	const fixtureNames = ['pdf-v1.4-flate-masks-colors.pdf', 'pdf-v1.7-dct-icc.pdf'] as const;
 	const fixtures = join(cache, 'image-corpus/v1');
 	const first = join(fixtures, fixtureNames[0]);
@@ -137,7 +139,7 @@ async function produce(revision: string): Promise<void> {
 			});
 		}
 		await writeFile(join(staged, PLAYGROUND_OUTPUT_MANIFEST), `${JSON.stringify(receipt, null, 2)}\n`);
-		await verifyPlaygroundOutputs(staged, revision, catalog);
+		await verifyPlaygroundOutputs(staged, revision, catalog, workerSha256);
 		await rename(staged, destination);
 		console.info(`Verified ${receipt.entries.length} SDK playground outputs at ${destination}`);
 	} finally {

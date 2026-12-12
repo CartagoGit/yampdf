@@ -13,6 +13,7 @@ import { compileCapabilityCatalog } from "../../../libs/capabilities/capability-
 
 const catalog = await compileCapabilityCatalog(resolve(import.meta.dir, "../../.."));
 const revision = "a".repeat(40);
+const workerSha256 = "b".repeat(64);
 const pdf = Buffer.from("%PDF-1.4\n%%EOF\n");
 const png = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aCH0AAAAASUVORK5CYII=", "base64");
 const inspect = Buffer.from(JSON.stringify({ pages: 1, boxesMm: [{ w: 215.9, h: 279.4 }], encrypted: false }));
@@ -39,7 +40,7 @@ async function makeReceipt() {
     output: await artifact(example.outputName, example.format === "pdf" ? pdf : inspect),
     ...(example.thumbnailName && { thumbnail: await artifact(example.thumbnailName, png) }),
   })));
-  const receipt: PlaygroundOutputReceipt = { schemaVersion: 1, revision, workerSha256: "b".repeat(64), entries };
+  const receipt: PlaygroundOutputReceipt = { schemaVersion: 1, revision, workerSha256, entries };
   const save = async () => writeFile(join(directory, PLAYGROUND_OUTPUT_MANIFEST), JSON.stringify(receipt));
   await save();
   return { directory, receipt, save, artifact };
@@ -47,7 +48,7 @@ async function makeReceipt() {
 
 test("verifies the six real catalog coordinates, input-source identities and bounded output bytes", async () => {
   const { directory } = await makeReceipt();
-  const verified = await verifyPlaygroundOutputs(directory, revision, catalog);
+  const verified = await verifyPlaygroundOutputs(directory, revision, catalog, workerSha256);
   expect([...verified.keys()]).toEqual([
     "ts/merge/merge-documents", "ts/inspect/inspect-pages",
     "python/merge/merge-documents", "python/inspect/inspect-pages",
@@ -59,7 +60,8 @@ test("verifies the six real catalog coordinates, input-source identities and bou
 
 test("refuses stale, substituted or repeated provenance", async () => {
   const { directory, receipt, save } = await makeReceipt();
-  await expect(verifyPlaygroundOutputs(directory, "c".repeat(40), catalog)).rejects.toThrow("manifest or revision");
+  await expect(verifyPlaygroundOutputs(directory, "c".repeat(40), catalog, workerSha256)).rejects.toThrow("manifest or revision");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, "a".repeat(64))).rejects.toThrow("worker digest");
   const entry = receipt.entries[0]!;
   const original = { ...entry };
   for (const substitution of [
@@ -70,12 +72,12 @@ test("refuses stale, substituted or repeated provenance", async () => {
   ] satisfies Partial<typeof entry>[]) {
     Object.assign(entry, original, substitution);
     await save();
-    await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("output provenance");
+    await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output provenance");
   }
   Object.assign(entry, original);
   receipt.entries[1] = entry;
   await save();
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("output provenance");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output provenance");
 });
 
 test("rejects unexpected names, substituted bytes, symlinks and oversized files", async () => {
@@ -85,16 +87,16 @@ test("rejects unexpected names, substituted bytes, symlinks and oversized files"
   const expectedPath = join(directory, expectedName);
   output.name = "../" + expectedName;
   await save();
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("file receipt");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("file receipt");
   output.name = expectedName;
   await save();
   await writeFile(expectedPath, Buffer.from("%PDF-1.5\n%%EOF\n"));
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("checksum mismatch");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("checksum mismatch");
   await writeFile(expectedPath, Buffer.alloc(4 * 1024 * 1024 + 1));
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("output file");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output file");
   await rm(expectedPath);
   await symlink(join(directory, receipt.entries[2]!.output.name), expectedPath);
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("output file");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output file");
 });
 
 test("rejects result-format substitutions even if their byte receipts verify", async () => {
@@ -102,12 +104,12 @@ test("rejects result-format substitutions even if their byte receipts verify", a
   const entry = receipt.entries[1]!;
   entry.output = await artifact(entry.output.name, Buffer.from('{"pages":1,"boxesMm":[],"encrypted":false}'));
   await save();
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("inspect result");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("inspect result");
   entry.output = await artifact(entry.output.name, inspect);
   const merge = receipt.entries[0]!;
   const oversizedThumbnail = Buffer.from(png);
   oversizedThumbnail.writeUInt32BE(361, 16);
   merge.thumbnail = await artifact(merge.thumbnail!.name, oversizedThumbnail);
   await save();
-  await expect(verifyPlaygroundOutputs(directory, revision, catalog)).rejects.toThrow("output thumbnail");
+  await expect(verifyPlaygroundOutputs(directory, revision, catalog, workerSha256)).rejects.toThrow("output thumbnail");
 });

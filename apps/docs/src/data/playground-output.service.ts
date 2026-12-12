@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { constants } from "node:fs";
+import { constants, createReadStream } from "node:fs";
 import { lstat, open } from "node:fs/promises";
 import { join } from "node:path";
 import type { CompiledCapabilityCatalog } from "../../../../libs/capabilities/capability.model";
@@ -7,6 +7,13 @@ import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-oper
 import compatibility from "../../../../releases/compatibility.json";
 
 export const PLAYGROUND_OUTPUT_MANIFEST = "manifest.json";
+export const PLAYGROUND_NATIVE_WORKER = "product/yampdf/core/target/release/yampdf-worker";
+
+export async function playgroundWorkerSha256(root: string): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(join(root, PLAYGROUND_NATIVE_WORKER))) hash.update(chunk);
+  return hash.digest("hex");
+}
 
 const runtimes = { ts: "bun", python: "python", php: "php" } as const;
 const supportedOutputs = [
@@ -148,16 +155,16 @@ async function verifyFile(directory: string, name: string, format: keyof typeof 
   return { receipt: { name, bytes: file.bytes, sha256: file.sha256 }, content };
 }
 
-export async function verifyPlaygroundOutputs(directory: string, revision: string, catalog: CompiledCapabilityCatalog) {
+export async function verifyPlaygroundOutputs(directory: string, revision: string, catalog: CompiledCapabilityCatalog, workerSha256: string) {
   if (!revisionPattern.test(revision) || !(await lstat(directory)).isDirectory()) {
     throw new Error("Invalid Playground output directory or expected revision");
   }
   const manifest = record(JSON.parse((await readBounded(join(directory, PLAYGROUND_OUTPUT_MANIFEST), 64 * 1024)).toString("utf8")));
   const examples = listPlaygroundOutputExamples(catalog);
   if (manifest.schemaVersion !== 1 || manifest.revision !== revision
-    || typeof manifest.workerSha256 !== "string" || !sha256Pattern.test(manifest.workerSha256)
+    || !sha256Pattern.test(workerSha256) || manifest.workerSha256 !== workerSha256
     || !Array.isArray(manifest.entries) || manifest.entries.length !== examples.length) {
-    throw new Error("Invalid Playground output manifest or revision");
+    throw new Error("Invalid Playground output manifest or revision or worker digest");
   }
   const expected = new Map(examples.map((example) => [playgroundOutputKey(example.language, example.operation, example.example), example]));
   const verified = new Map<string, VerifiedPlaygroundOutput>();

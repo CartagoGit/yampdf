@@ -6,7 +6,7 @@ import { compileString } from "sass";
 import { HomePage } from "../components/home-page.component";
 import { DistributionPage } from "../components/distribution-page.component";
 import { loadDistribution } from "../data/distribution.service";
-import { verifyPlaygroundOutputs } from "../data/playground-output.service";
+import { playgroundWorkerSha256, verifyPlaygroundOutputs } from "../data/playground-output.service";
 import type { Locale } from "../i18n/site.constant";
 import { compileCapabilityCatalog } from "../../../../libs/capabilities/capability-compiler.service.ts";
 import { buildSdkOperationExample } from "../../../../libs/capabilities/sdk-operation-examples.service.ts";
@@ -27,7 +27,12 @@ export async function buildDocs(
   const catalog = await compileCapabilityCatalog(repositoryRoot);
   const playgroundRevision = process.env.DOCS_PLAYGROUND_REVISION;
   const playgroundOutputs = playgroundRevision
-    ? await verifyPlaygroundOutputs(join(repositoryRoot, ".cache/yampdf/docs-playground-output", playgroundRevision), playgroundRevision, catalog)
+    ? await verifyPlaygroundOutputs(
+        join(repositoryRoot, ".cache/yampdf/docs-playground-output", playgroundRevision),
+        playgroundRevision,
+        catalog,
+        await playgroundWorkerSha256(repositoryRoot),
+      )
     : null;
   const styles = compileString(
     await readFile(join(appRoot, "src/styles/base.scss"), "utf8"),
