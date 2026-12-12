@@ -1247,8 +1247,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('invoice');
-				return !byId('render').disabled && selector.value === 'invoice'
-					&& publication?.generation.publicationId !== firstPublication;
+				return publication && !byId('render').disabled && selector.value === 'invoice'
+					&& publication.generation.publicationId !== firstPublication;
 			});
 			await waitFor(() => {
 				const open = byId('openPdf');
@@ -1273,8 +1273,8 @@ describe('preview server (localhost only, real core)', () => {
 			selector.dispatchEvent(new Event('change', { bubbles: true }));
 			await waitFor(async () => {
 				const publication = await semanticPublication('badge');
-				return selector.value === 'badge' && !byId('render').disabled
-					&& publication?.generation.publicationId !== rapidPublication;
+				return publication && selector.value === 'badge' && !byId('render').disabled
+					&& publication.generation.publicationId !== rapidPublication;
 			}, 30000);
 			const latestWon = selector.value === 'badge'
 				&& (await semanticPublication('badge'))?.generation.templateId === 'badge';
