@@ -1,0 +1,82 @@
+#!/usr/bin/env bun
+// GitHub Release metadata writer for tags already placed by the Release Engine.
+import { spawnSync } from 'node:child_process';
+import type { CommandRunner } from '../release.script.ts';
+import { ROOT } from './git.helper.ts';
+import { buildReleaseNotes } from './release-notes.service.ts';
+import { githubRepository, publishReleaseNotices, readRemoteMainRevision, readRemoteReleaseTags, type ReleaseNotice } from './release-publication.service.ts';
+
+const PROJECT_TAG = /^v\d+\.\d+\.\d+$/u;
+const COMPONENT_TAG = /^[a-z][a-z0-9-]*\/v\d+\.\d+\.\d+$/u;
+
+const systemRunner: CommandRunner = (command, args, cwd = ROOT) => {
+	const result = spawnSync(command, [...args], { cwd, encoding: 'utf8', maxBuffer: 8 * 1024 * 1024 });
+	return { status: result.status, stdout: result.stdout ?? '', stderr: result.stderr ?? String(result.error ?? '') };
+};
+
+function projectTagOrder(left: string, right: string): number {
+	const a = left.slice(1).split('.').map(Number);
+	const b = right.slice(1).split('.').map(Number);
+	return a[0]! - b[0]! || a[1]! - b[1]! || a[2]! - b[2]!;
+}
+
+export async function publishExistingTags(args: readonly string[], root = ROOT, runner = systemRunner): Promise<void> {
+	const optionNames = args.map((arg) => arg.split('=', 1)[0]);
+	const version = args.find((arg) => arg.startsWith('--version='))?.slice('--version='.length);
+	const revision = args.find((arg) => arg.startsWith('--revision='))?.slice('--revision='.length);
+	const all = args.includes('--all');
+	const apply = args.includes('--apply');
+	if (new Set(optionNames).size !== optionNames.length || args.some((arg) => arg !== '--all' && arg !== '--apply' && arg !== '--json'
+		&& !arg.startsWith('--version=') && !arg.startsWith('--revision='))
+		|| (all ? version !== undefined || revision !== undefined : !version || !revision || !PROJECT_TAG.test(`v${version}`))) {
+		throw new Error('usage: publish.script.ts (--all | --version=<project-version> --revision=<validated-main-sha>) [--apply] [--json]');
+	}
+
+	const origin = runner('git', ['remote', 'get-url', 'origin'], root);
+	if (origin.status !== 0) throw new Error('Could not resolve the GitHub origin');
+	const repository = githubRepository(origin.stdout);
+	const repositoryUrl = `https://github.com/${repository}`;
+	const remoteTags = readRemoteReleaseTags(runner, root);
+	const mainRevision = readRemoteMainRevision(runner, root);
+	const projectTags = [...remoteTags.keys()].filter((tag) => PROJECT_TAG.test(tag)).sort(projectTagOrder);
+	const selected = all ? projectTags : [`v${version}`];
+	const notices: ReleaseNotice[] = [];
+	for (const projectTag of selected) {
+		const target = remoteTags.get(projectTag);
+		if (!target || (!all && target !== revision)) throw new Error(`Origin ${projectTag} does not match the requested release revision`);
+		if (runner('git', ['merge-base', '--is-ancestor', target, mainRevision], root).status !== 0) {
+			throw new Error(`Release ${projectTag} at ${target} is not verifiably in origin/main`);
+		}
+		const { project, components } = buildReleaseNotes({ root, revision: target, repositoryUrl, projectTag });
+		if (project.tag !== projectTag) throw new Error(`Changelog generator returned ${project.tag} for ${projectTag}`);
+		const prerelease = projectTag.startsWith('v0.');
+		// Components on earlier commits are linked in the project notes but
+		// are published with the project release that first carried their tag.
+		for (const note of [...components, project]) {
+			if (remoteTags.get(note.tag) === target) {
+				notices.push({ ...note, title: `${note.title} v${note.version}`, revision: target, prerelease });
+			}
+		}
+	}
+	const selectedRevisions = new Set(selected.map((tag) => remoteTags.get(tag)));
+	const expected = [...remoteTags].filter(([tag, sha]) => PROJECT_TAG.test(tag) && selected.includes(tag)
+		|| COMPONENT_TAG.test(tag) && selectedRevisions.has(sha));
+	const planned = new Set(notices.map((notice) => notice.tag));
+	const unaccounted = expected.filter(([tag]) => !planned.has(tag));
+	if (unaccounted.length > 0) throw new Error(`No mechanical release notes for ${unaccounted.map(([tag]) => tag).join(', ')}`);
+	if (all && ([...remoteTags.keys()].filter((tag) => PROJECT_TAG.test(tag) || COMPONENT_TAG.test(tag)).length !== planned.size)) {
+		throw new Error('One or more origin release tags lack an exact project tag association');
+	}
+	const latestStable = projectTags.filter((tag) => !tag.startsWith('v0.')).at(-1);
+	const report = await publishReleaseNotices(runner, root, repository, notices, apply, latestStable, () => Bun.sleep(1250));
+	if (args.includes('--json')) console.log(JSON.stringify(report, null, 2));
+	else for (const { tag, action, url } of report) console.log(`${action} ${tag}${url ? ` ${url}` : ''}`);
+}
+
+if (import.meta.main) {
+	try { await publishExistingTags(process.argv.slice(2)); }
+	catch (error) {
+		console.error(`RELEASE NOTES REFUSED: ${error instanceof Error ? error.message : String(error)}`);
+		process.exitCode = 1;
+	}
+}
