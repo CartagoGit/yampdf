@@ -17,6 +17,7 @@ import { readFileSync, existsSync, readdirSync, statSync } from 'node:fs';
 import { loadRegistry, type Registry } from '../release/engine/registry.helper.ts';
 import { checkCompatibility } from '../release/engine/compatibility.service.ts';
 import { checkChangelogs } from '../release/engine/changelog_files.service.ts';
+import { formatManifestVersion, parsePep440Version, parseVersion, tryParseVersion } from '../release/engine/version.helper.ts';
 import { join, dirname, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
@@ -658,8 +659,8 @@ function checkInlinePdfContract(): void {
  * Release Engine consistency (owner rule: versions are NEVER edited by
  * hand). The registry declares every component; the ledger declares what
  * is actually published; the manifests carry the versions. They must agree,
- * and every manifest version must be a plain semver. A human editing a
- * version in a manifest without the engine fails this gate.
+ * using the engine's canonical release identity and the package format's
+ * manifest spelling. A manually edited version fails this gate.
  */
 function checkReleaseEngine(): void {
 	const registryPath = join(root, 'releases/components.json');
@@ -680,11 +681,10 @@ function checkReleaseEngine(): void {
 		fail('releases', `registry/ledger not valid: ${(e as Error).message}`);
 		return;
 	}
-	const semver = /^\d+\.\d+\.\d+$/;
 	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		if (!c.publishable) {
 			const version = ledgerVersions[id];
-			if (version !== undefined && (!c.tagPrefix || !semver.test(version) || version === '0.0.0')) {
+			if (version !== undefined && (!c.tagPrefix || !tryParseVersion(version) || version === '0.0.0')) {
 				fail('releases', `${id}: invalid Git release version ${version}`);
 			}
 			if (ledgerPublished[id] !== undefined) fail('releases', `${id}: registry publication is not configured`);
@@ -697,16 +697,23 @@ function checkReleaseEngine(): void {
 		const m = /^version\s*=\s*"([^"]+)"/m.exec(raw) ?? /"version"\s*:\s*"([^"]+)"/.exec(raw);
 		if (!m) { fail('releases', `${id}: no version field in ${c.manifest}`); continue; }
 		const manifestVersion = m[1]!;
-		if (!semver.test(manifestVersion)) fail('releases', `${id}: manifest version is not plain semver: ${manifestVersion}`);
+		try {
+			const identity = c.kind === 'python' ? parsePep440Version(manifestVersion) : parseVersion(manifestVersion);
+			if (formatManifestVersion(identity, c.kind) !== manifestVersion) {
+				fail('releases', `${id}: invalid manifest version spelling ${manifestVersion}`);
+			}
+		} catch {
+			fail('releases', `${id}: invalid manifest release version ${manifestVersion}`);
+		}
 		const declared = ledgerVersions[id];
-		if (declared && !semver.test(declared)) fail('releases', `${id}: ledger version is not plain semver: ${declared}`);
-		// The manifest and the ledger must agree: the engine writes both, so
-		// a mismatch means a version was edited by hand.
-		if (declared && manifestVersion !== declared) {
+		const declaredIdentity = declared === undefined ? null : tryParseVersion(declared);
+		if (declared !== undefined && !declaredIdentity) fail('releases', `${id}: invalid ledger release version ${declared}`);
+		// Compare in the manifest's spelling, including Python's PEP 440 projection.
+		if (declaredIdentity && formatManifestVersion(declaredIdentity, c.kind) !== manifestVersion) {
 			fail('releases', `${id}: manifest version ${manifestVersion} differs from the ledger ${declared} — versions are decided by the Release Engine, never by hand`);
 		}
 		const published = ledgerPublished[id];
-		if (published && !semver.test(published)) fail('releases', `${id}: published version is not plain semver: ${published}`);
+		if (published !== undefined && !tryParseVersion(published)) fail('releases', `${id}: invalid published release version ${published}`);
 	}
 	for (const [id, c] of Object.entries(componentRegistry.components)) {
 		for (const dep of c.dependsOn) {
