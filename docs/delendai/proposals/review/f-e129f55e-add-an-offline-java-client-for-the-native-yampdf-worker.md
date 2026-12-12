@@ -8,6 +8,8 @@ track: bindings
 date: 2026-12-11
 delendai-version: 0.4.19
 createdAt: 2026-12-11T09:59:11.029Z
+shipped-in:
+  - "413af8bd9c279f5e9053b6c7ed4fb4d96bb810fb"
 ---
 
 # f-e129f55e — Add an offline Java client for the native YamPdf worker
@@ -30,7 +32,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - global_gate: none
 
 ### S1 — Build a bounded Java worker adapter with ordered merge and inspection
-- **Status**: pending
+- **Status**: done
 - **Files**: `.github/dependabot.yml`, `docker/toolbox/Dockerfile`, `docker/toolbox/README.md`, `docs/planning/04-integrations.md`, `new:product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/pom.xml`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/InlinePdfLimitsConstant.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/WorkerTransportService.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfClient.java`, `new:product/yampdf/bindings/java/src/main/java/io/yampdf/YamPdfException.java`, `new:product/yampdf/bindings/java/src/test/java/io/yampdf/YamPdfClientTest.java`, `tools/scripts/bindings/inline-pdf-limits.script.ts`, `new:tools/scripts/package/java-sdk-smoke.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
 - **Decisions**: Use one verified Linux JDK toolchain in the existing toolbox. Compile for Java 17 and certify the toolchain version explicitly. Select one pinned JSON library with recorded license and checksums. Copy the ordered input list, use an explicit configured worker or YAMPDF_WORKER and locate the package-local binary without PATH search. Use argument-safe ProcessBuilder, separate bounded output and diagnostics, one operation deadline, on-demand cleanup and shared worker contract limits. Java owns application API and process transport only.
@@ -41,6 +43,11 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun run toolbox build` obtains the checksum-pinned Jackson Core artifact at the sole version declared in the Java POM. Weekly Dependabot checks cover the Maven package."
 - ledger: {"activeMs":91222,"agent":"gpt-6.2-sol","at":"2026-12-11T12:21:26.222Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S1/implement-bounded-java-worker-sdk","wallMs":91222}
 - shipped-in: `346a6c72376a`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2-independent-reviewer
+- review-log: approved by mai-code-2-independent-reviewer — verified at 413af8bd9c27, validate exit 0 and tests 4/4 claimed, no recorded run cited; acceptance 4/4: (1) Java worker source smoke reported ALL PASS with network disabled; ordered merge, inspection, limits, diagnostics, timeout/reap and missing-worker checks passed. (2) bun run validate passed; inline limits check passed. (3) Inline limits check exited 0; Java smoke ran with JDK21 and reported Java 17-targeted source smoke pass. (4) bun run toolbox build exited 0 and the toolbox reported the JDK21/ Jackson build ready. — Independent review verified the bounded Java source SDK: the real worker smoke passed ordered merge/inspection/limits/timeouts/reap/missing-worker, inline limits and validate/toolbox build passed.
+- review-attribution: gpt-6.2-sol from commit 413af8bd9c27 names refs/heads/wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix (413af8bd9c279f5e9053b6c7ed4fb4d96bb810fb), opened by mai-code-2-independent-reviewer
 
 ### S2 — Package a local Java consumer and expose accurate capability guidance
 - **Status**: pending
