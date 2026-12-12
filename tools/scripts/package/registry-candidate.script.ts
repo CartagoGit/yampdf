@@ -492,6 +492,24 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	if (!packedLicense.equals(await readFile(license))) throw new Error('The Maven archive must include the canonical license');
 	const files = [`${archiveBase}.jar`, `${archiveBase}.pom`];
 	for (const file of files) await copyFile(join(artifactDirectory, file), join(staged, file));
+	const sourcesDirectory = join(source, 'src/main/java');
+	const javaSources = (await readdir(sourcesDirectory, { recursive: true }))
+		.filter((file) => file.endsWith('.java'))
+		.sort()
+		.map((file) => join(sourcesDirectory, file));
+	const javadocDirectory = join(scratch, 'javadoc');
+	const javaHome = process.env.JAVA_HOME;
+	const javadoc = javaHome ? join(javaHome, 'bin/javadoc') : 'javadoc';
+	runCandidateCommand(javadoc, [
+		'-quiet', '-Werror', '--release', javaRelease, '-encoding', 'UTF-8',
+		'-classpath', jackson, '-d', javadocDirectory, ...javaSources,
+	], scratch);
+	const sourcesArchive = `${archiveBase}-sources.jar`;
+	const javadocArchive = `${archiveBase}-javadoc.jar`;
+	const licenseEntries = ['-C', dirname(resources), 'META-INF/LICENSE'];
+	runCandidateCommand('jar', ['--create', '--file', join(staged, sourcesArchive), '-C', sourcesDirectory, '.', ...licenseEntries], scratch);
+	runCandidateCommand('jar', ['--create', '--file', join(staged, javadocArchive), '-C', javadocDirectory, '.', ...licenseEntries], scratch);
+	files.push(sourcesArchive, javadocArchive);
 	const consumer = join(scratch, 'consumer');
 	const main = join(consumer, 'src/main/java');
 	await mkdir(main, { recursive: true });
