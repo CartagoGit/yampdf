@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { nativePlatformTargets, nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { resolveConsumerNode } from './consumer-runtime-smoke.script.ts';
+import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
 
 const root = resolve(import.meta.dir, '../../..');
 const product = productPaths(root);
@@ -98,6 +99,17 @@ try {
 	if (JSON.stringify(installedNativePackages) !== JSON.stringify([packageName])) {
 		throw new Error(`npm installed native packages ${installedNativePackages.join(', ') || '(none)'}; expected only ${packageName}`);
 	}
+	if (process.platform === 'win32') {
+		const probe = Bun.spawn([expectedWorkerPath], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
+		try {
+			if (!windowsProcessIdsForExecutable(expectedWorkerPath).includes(probe.pid)) {
+				throw new Error('the Windows process check missed its known live native worker');
+			}
+		} finally {
+			probe.kill();
+			await probe.exited;
+		}
+	}
 	for (const [format, script] of [['ESM', esmFile], ['CJS', cjsFile]] as const) {
 		const result = spawnSync(nodeExecutable, [script], {
 			cwd: consumer,
@@ -107,6 +119,7 @@ try {
 				TMPDIR: consumer,
 				PATH: emptyPath,
 				npm_config_offline: 'true',
+				...(process.platform === 'win32' ? { SystemRoot: process.env.SystemRoot, TMP: consumer, TEMP: consumer } : {}),
 				...(process.env.YAMPDF_NO_SANDBOX ? { YAMPDF_NO_SANDBOX: process.env.YAMPDF_NO_SANDBOX } : {}),
 			},
 		});
@@ -115,8 +128,10 @@ try {
 		if (detail.workerPackage !== packageName || !detail.outputExists || detail.mergedPages < 2) throw new Error(`Node ${format} result does not prove packaged worker use`);
 		reports.push({ format, result: detail });
 	}
-	const processList = run('ps', ['-eo', 'args='], root);
-	if (processList.split('\n').some((line) => line.includes(expectedWorkerPath))) throw new Error('an installed native worker process remained after the consumer exited');
+	const workerStillRunning = process.platform === 'win32'
+		? windowsProcessIdsForExecutable(expectedWorkerPath).length !== 0
+		: run('ps', ['-eo', 'args='], root).split('\n').some((line) => line.includes(expectedWorkerPath));
+	if (workerStillRunning) throw new Error('an installed native worker process remained after the consumer exited');
 	summary = {
 		result: 'passed',
 		platform: target.id,
