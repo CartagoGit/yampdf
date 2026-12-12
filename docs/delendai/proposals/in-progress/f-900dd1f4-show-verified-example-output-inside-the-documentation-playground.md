@@ -51,6 +51,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 - acceptance:
   - "`bun test apps/docs/tests/playground.spec.ts --bail` proves both locales and a Pages base path update example output, code and local handoff for the same coordinates, including an explicit missing-result state."
   - "`bun run validate` passes, and a recorded desktop and mobile browser check proves keyboard navigation, theme persistence, no page overflow and no PDF request before an open or download action."
+- criterion-evidence: 1 fail apps/docs/tests/playground.spec.ts @f7db809
 
 ## acceptance
 
