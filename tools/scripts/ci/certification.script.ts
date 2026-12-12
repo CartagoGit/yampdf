@@ -69,6 +69,9 @@ export const SURFACES = [
 ] as const;
 
 const ARTIFACT_PREFIX = 'yampdf-certification-v1-';
+const MAX_AUDIT_ARCHIVE_BYTES = 4 * 1024 * 1024;
+// The decoded audit repeats ancestry and evidence for each certified surface.
+const MAX_AUDIT_JSON_BYTES = 16 * 1024 * 1024;
 const SHA = /^[a-f0-9]{40}$/;
 const RESULT = new Set(['success', 'failure', 'cancelled', 'skipped']);
 
@@ -166,12 +169,10 @@ async function github<T>(path: string): Promise<T> {
 	return await response.json() as T;
 }
 
-export async function boundedCommandOutput(command: readonly string[], maximumBytes: number): Promise<Uint8Array> {
-	const child = Bun.spawn([...command], { stdout: 'pipe', stderr: 'ignore' });
-	const reader = child.stdout.getReader();
+async function readBoundedBytes(stream: ReadableStream<Uint8Array>, maximumBytes: number): Promise<Uint8Array> {
+	const reader = stream.getReader();
 	const chunks: Uint8Array[] = [];
 	let totalBytes = 0;
-	let exitCode: number;
 	try {
 		while (true) {
 			const chunk = await reader.read();
@@ -180,15 +181,9 @@ export async function boundedCommandOutput(command: readonly string[], maximumBy
 			if (totalBytes > maximumBytes) throw new Error('Certification audit artifact output exceeds its size limit');
 			chunks.push(chunk.value);
 		}
-		exitCode = await child.exited;
-	} catch (error) {
-		child.kill();
-		await child.exited;
-		throw error;
 	} finally {
 		reader.releaseLock();
 	}
-	if (exitCode !== 0) throw new Error('Unable to inspect certification audit artifact');
 	const result = new Uint8Array(totalBytes);
 	let offset = 0;
 	for (const chunk of chunks) {
@@ -198,6 +193,19 @@ export async function boundedCommandOutput(command: readonly string[], maximumBy
 	return result;
 }
 
+export async function boundedCommandOutput(command: readonly string[], maximumBytes: number): Promise<Uint8Array> {
+	const child = Bun.spawn([...command], { stdout: 'pipe', stderr: 'ignore' });
+	try {
+		const output = await readBoundedBytes(child.stdout, maximumBytes);
+		if (await child.exited !== 0) throw new Error('Unable to inspect certification audit artifact');
+		return output;
+	} catch (error) {
+		child.kill();
+		await child.exited;
+		throw error;
+	}
+}
+
 async function downloadAuditArtifact(artifactId: number): Promise<ICertificationAudit> {
 	const response = await fetch(`${env('GITHUB_API_URL')}/repos/${env('GITHUB_REPOSITORY')}/actions/artifacts/${artifactId}/zip`, {
 		headers: { Authorization: `Bearer ${env('GH_TOKEN')}`, Accept: 'application/vnd.github+json' },
@@ -205,9 +213,22 @@ async function downloadAuditArtifact(artifactId: number): Promise<ICertification
 	});
 	if (!response.ok) throw new Error(`Certification artifact download returned HTTP ${response.status}`);
 	const advertisedSize = Number(response.headers.get('content-length'));
-	if (Number.isFinite(advertisedSize) && advertisedSize > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
-	const archive = new Uint8Array(await response.arrayBuffer());
-	if (archive.length === 0 || archive.length > 1_048_576) throw new Error('Certification audit artifact has an invalid size');
+	if (!response.body || (Number.isFinite(advertisedSize) && advertisedSize > MAX_AUDIT_ARCHIVE_BYTES)) {
+		await response.body?.cancel().catch(() => undefined);
+		throw new Error('Certification audit artifact has an invalid size');
+	}
+	try {
+		return await extractAuditArchive(await readBoundedBytes(response.body, MAX_AUDIT_ARCHIVE_BYTES));
+	} catch (error) {
+		await response.body.cancel().catch(() => undefined);
+		throw error;
+	}
+}
+
+export async function extractAuditArchive(archive: Uint8Array): Promise<ICertificationAudit> {
+	if (archive.length === 0 || archive.length > MAX_AUDIT_ARCHIVE_BYTES) {
+		throw new Error('Certification audit artifact has an invalid size');
+	}
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-certification-audit-'));
 	const path = join(directory, 'audit.zip');
 	try {
@@ -217,7 +238,7 @@ async function downloadAuditArtifact(artifactId: number): Promise<ICertification
 		if (files.length !== 1 || files[0] !== 'yampdf-certification.json') {
 			throw new Error('Certification audit artifact must contain exactly yampdf-certification.json');
 		}
-		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], 1_048_576);
+		const extracted = await boundedCommandOutput(['unzip', '-p', path, 'yampdf-certification.json'], MAX_AUDIT_JSON_BYTES);
 		const raw = JSON.parse(new TextDecoder().decode(extracted)) as Partial<ICertificationAudit>;
 		if (!raw || typeof raw.candidateSha !== 'string' || (raw.sourceRun !== undefined && typeof raw.sourceRun !== 'string') || !Array.isArray(raw.advancedRecords) || (raw.surfaces !== undefined && !Array.isArray(raw.surfaces))) {
 			throw new Error('Malformed certification audit artifact');
@@ -371,7 +392,7 @@ export async function runCertification(mode: string | undefined): Promise<void> 
 		retainedRecords: retainedRecords(JSON.parse(env('YAMPDF_BASES')) as IRetainedBase[], commits), jobResults,
 	});
 	for (const surface of verdict.surfaces) console.log(`${surface.name}: ${surface.reasons.join(', ')}`);
-	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }, null, 2));
+	writeFileSync(outputPath, JSON.stringify({ ...verdict, sourceRun }));
 	appendFileSync(env('GITHUB_OUTPUT'), 'audit_upload=true\n');
 	if (!verdict.covered) throw new Error(`Incomplete certification for ${candidateSha}`);
 }

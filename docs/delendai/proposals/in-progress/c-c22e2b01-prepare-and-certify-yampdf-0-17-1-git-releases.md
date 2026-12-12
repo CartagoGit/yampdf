@@ -45,12 +45,13 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `.github/workflows/pr.yml`, `tools/scripts/ci/certification.script.ts`, `tools/scripts/release/release.script.ts`
+- **Files**: `docs/delendai/proposals/in-progress/c-c22e2b01-prepare-and-certify-yampdf-0-17-1-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use existing protection and promotion routes. Verify all covered surfaces for the exact develop push and the exact promotion checks before merging an unchanged head.
 - acceptance:
   - "`gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate."
   - "`bun run release open 0.17.1` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head."
+- shipped-in: `352beff3efb5`
 
 ### S3 — Publish annotated tags and linked release metadata
 - **Status**: pending
@@ -64,12 +65,14 @@ The pending patch includes the verifier drain fix, bounded Sass staging, Preview
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
 - **Status**: pending
-- **DependsOn**: [S3]
-- **Files**: `tools/scripts/release/engine/record.script.ts`
+- **DependsOn**: [S3, S1]
+- **Files**: `releases/state.json`
 - **Gate**: type
-- **Decisions**: Use the existing release follow route and record the receipt from exact Git metadata. Preserve registry state.
+- **Decisions**: Record the exact promoted Git tag through the existing Release Engine; check that a retry preserves the bytes and leaves all registry-published state unchanged.
 - acceptance:
   - "`bun tools/scripts/release/engine/record.script.ts` records the release receipt through an owned, certified DelendAI unit. `bun run validate` passes and develop includes the promoted revision."
+- ledger: {"activeMs":73640,"agent":"gpt-6.2-sol","at":"2026-12-12T08:10:14.640Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/c-c22e2b01-S4/prepare-and-certify-yampdf-0-17-1-git-releases","wallMs":73640}
+- shipped-in: `28f0734af7e1`
 
 ## acceptance
 
