@@ -38,6 +38,7 @@ The exact v0.18.0 mechanical candidate omits consumer-visible fixes 57f05aec and
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` proves plain production subjects, excluded docs/test history, unchanged conventional categories, and once-only escaping across generated root and component notes."
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` regenerates the owned 0.18.0 release candidate so root and Core sections include both original effective PDF version repairs, with unchanged component versions and a byte-identical repeat preparation."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @c64651e
 
 ## acceptance
 
