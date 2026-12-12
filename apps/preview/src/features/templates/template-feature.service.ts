@@ -41,6 +41,7 @@ export interface TemplateFeatureDependencies {
 	readonly syncRepeatVisibility: () => void;
 	readonly syncSizeVisibility: () => void;
 	readonly scheduleSourceDiagnostics: () => void;
+	readonly clearSourceDiagnostics: () => void;
 	readonly scheduleProjectionValidation: (dirty?: boolean) => void;
 	readonly markPreviewDirty: () => void;
 	readonly cancelPendingFinalRender: () => void;
@@ -197,18 +198,22 @@ export class TemplateFeatureService {
 		return this.dialog.open;
 	}
 
-	async initializeEmptyTemplateIfIdle(): Promise<void> {
+	async initializeEmptyTemplateIfIdle(): Promise<boolean> {
 		const initialHtml = this.html.value;
 		const initialCss = this.css.value;
-		if (this.applyRevision !== 0 || initialHtml.trim() || initialCss.trim()) return;
+		if (this.applyRevision !== 0 || initialHtml.trim() || initialCss.trim()) return false;
 		const inputToken = this.dependencies.documentState.capture();
 		await this.dependencies.dataFeature.restoreStoredMedia();
 		if (this.applyRevision !== 0 || !this.dependencies.documentState.isCurrent(inputToken)
-			|| this.html.value !== initialHtml || this.css.value !== initialCss) return;
-		await this.loadEmptyTemplate(false, { preserveMedia: true });
+			|| this.html.value !== initialHtml || this.css.value !== initialCss) return false;
+		return this.loadEmptyTemplate(false, { preserveMedia: true });
 	}
 
-	async applyTemplateToActual(example: Omit<Example, 'id' | 'builtin'> | Example, dirty = true): Promise<boolean> {
+	private async applyTemplateToActual(
+		example: Omit<Example, 'id' | 'builtin'> | Example,
+		dirty = true,
+		{ authoredEmpty = false } = {},
+	): Promise<boolean> {
 		this.dependencies.cancelPendingFinalRender();
 		this.dependencies.syncDocumentState();
 		const applyRevision = ++this.applyRevision;
@@ -218,8 +223,8 @@ export class TemplateFeatureService {
 			: createNeutralPublicationIdentity(this.dependencies.publicationIntentToken());
 		const styleLanguage = example.styleType ?? 'css';
 		const [formattedHtml, formattedCss, loadedMedia] = await Promise.all([
-			formatHtml(example.html).catch(() => example.html),
-			formatStyle(example.css, styleLanguage).catch(() => example.css),
+			authoredEmpty ? example.html : formatHtml(example.html).catch(() => example.html),
+			authoredEmpty ? example.css : formatStyle(example.css, styleLanguage).catch(() => example.css),
 			typeof example.mediaArchive === 'string' && example.mediaArchive
 				? parseMediaArchive(example.mediaArchive).catch(() => this.dependencies.dataFeature.mediaAssets)
 				: Promise.resolve(typeof example.mediaArchive === 'string' ? [] : this.dependencies.dataFeature.mediaAssets),
@@ -265,7 +270,8 @@ export class TemplateFeatureService {
 		this.dependencies.syncRepeatVisibility();
 		this.dependencies.syncSizeVisibility();
 		this.dependencies.syncDropdowns();
-		this.dependencies.scheduleSourceDiagnostics();
+		if (authoredEmpty) this.dependencies.clearSourceDiagnostics();
+		else this.dependencies.scheduleSourceDiagnostics();
 		if ('id' in example && typeof example.id === 'string') {
 			this.dependencies.documentState.applyTemplate(example.id, this.dependencies.documentStatePatch());
 		} else {
@@ -341,10 +347,10 @@ export class TemplateFeatureService {
 		this.filterQuickItems();
 	}
 
-	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<void> {
+	async loadEmptyTemplate(dirty = true, { preserveMedia = false } = {}): Promise<boolean> {
 		const applied = await this.applyTemplateToActual({
 			name: { en: 'Empty', es: 'Vacío' },
-			html: '<main></main>',
+			html: '<main></main>\n',
 			css: '',
 			styleType: 'css',
 			size: 'A4',
@@ -356,8 +362,8 @@ export class TemplateFeatureService {
 			repeatOrder: 'sequential',
 			repeatCount: 1,
 			mediaArchive: preserveMedia ? undefined : '',
-		}, dirty);
-		if (!applied) return;
+		}, dirty, { authoredEmpty: true });
+		if (!applied) return false;
 		this.examples.value = '';
 		this.dependencies.documentState.clearTemplate();
 		this.dependencies.documentState.clearDataPreset();
@@ -365,6 +371,7 @@ export class TemplateFeatureService {
 		this.dependencies.renderTemplateIdentity();
 		this.dependencies.syncDropdowns();
 		this.dependencies.setStatus('emptyTemplateLoaded', 'ok');
+		return true;
 	}
 
 	async loadExample(id: string, dirty = true): Promise<void> {
