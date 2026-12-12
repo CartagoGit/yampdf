@@ -2,7 +2,7 @@
 id: r-29021364
 title: "Decompose the preview and reuse immutable publication fingerprints"
 kind: refactor
-status: review
+status: done
 type: proposal
 track: preview
 date: 2026-12-09
@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T21:07:55.335Z
 shipped-in:
   - "d2f97dd8dfabdc0967e0e6fd29904fbba0e6a3cf"
+  - "6170453c13b2"
 ---
 
 # r-29021364 — Decompose the preview and reuse immutable publication fingerprints
@@ -66,6 +67,14 @@ The preview's composition root still owns state, template/data workflows, render
 - criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
 - ledger: {"activeMs":315512,"agent":"mai-code-2","at":"2026-12-10T15:02:03.512Z","generation":1,"models":[{"model":"mai-code-2","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model","wallMs":315512}
 - shipped-in: `6170453c13b2`
+- review-state: done
+- review-implementer: mai-code-2
+- review-reviewer: glm-5.3-flash
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 2 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- criterion-evidence: 3 fail apps/preview/tests/document-state.spec.ts @9e27af9
+- review-log: approved by glm-5.3-flash — verified at 6170453c13b2, validate exit 0 and tests 25/25 claimed, no recorded run cited; acceptance 4/4: (1) Green in this review unit at develop head 9b1fda16: 25 pass, 0 fail, 157 expect() calls, exit 0 (346ms). The suite contains the once-per-ingress fingerprint an… (2) Green in the same run — the cache-identity rows are inside this suite; document-fingerprint.service.ts binds the canonical SHA-256 document fingerprint and the… (3) Green in the same run — the preservation rows (e.g. 'a restored final keeps its own export metadata until its source matches the editor', 'projection validatio… (4) Whole-project tsc ran to completion in this review unit and exited 0 — Independent reviewer (implementer mai-code-2 per the slice ledger; the implementing unit was opened by claude-haiku-4.5). The slice's recorded criterion-evidence lines say 'fail ... @9e27af9' — those are implementation-time WIP records at an intermediate commit, not the delivered state. I ran the declared gate at the current develop head (9b1fda16), which contains the delivering commit 6170453c13b2: document-state.spec.ts 25/25 exit 0 and whole-project tsc exit 0, covering all three declared rows (fingerprinted once per ingress/commit + immutable committed model; cache reuse blocked across unrelated source fingerprints while identical bytes/source reuse without rehashing; mismatch/staging-failure/stale-commit preserve the prior publication byte-for-byte). Approved on the delivered state.
+- review-attribution: mai-code-2 from commit 6170453c13b2 names refs/heads/wip/implement/mai-code-2/r-29021364-S1/immutable-publication-model (6170453c13b2e282f40de7b5a27b05994a3ebe66), opened by glm-5.3-flash
 
 ### S2 — Extract services and componentize the Preact shell with BEM Sass
 - **Status**: done
