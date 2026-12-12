@@ -68,6 +68,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - acceptance:
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
   - "`bun run validate` confirms the unchanged public style contract."
+- shipped-in: `b1b42cba4f43`
 
 ## acceptance
 
