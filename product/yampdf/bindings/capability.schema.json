@@ -24,6 +24,15 @@
           "transport": { "enum": ["server", "local-http", "c-abi", "local-worker"] },
           "purpose": { "enum": ["projection", "code-example"] },
           "packageRef": { "type": "string", "minLength": 1 },
+          "sdkExecution": {
+            "type": "object",
+            "required": ["runtime", "neutralEntrypoint"],
+            "properties": {
+              "runtime": { "enum": ["node", "python", "php"] },
+              "neutralEntrypoint": { "type": "string", "pattern": "^[A-Za-z][A-Za-z0-9_]*$" }
+            },
+            "additionalProperties": false
+          },
           "setup": { "type": "array", "items": { "type": "string" } }
         },
         "additionalProperties": false
