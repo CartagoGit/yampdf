@@ -254,7 +254,7 @@ describe('projection adapter', () => {
 		const badData = validateProjectionDraft('browser-ts', '{"name":"Ada"}', 'return { html: item.name };');
 		expect(badData).toMatchObject({ ok: false, reason: 'invalid-data' });
 
-		const badSource = validateProjectionDraft('browser-ts', '[{"name":"Ada"}]', 'return { html: ;');
+		const badSource = validateProjectionDraft('browser-js', '[{"name":"Ada"}]', 'return { html: ;');
 		expect(badSource).toMatchObject({ ok: false, reason: 'invalid-projection' });
 	});
 
@@ -754,6 +754,30 @@ describe('projection adapter', () => {
 		expect(projectionRunDirectories()).toEqual(beforeRuns);
 		expect(await projectionContainers()).toEqual(beforeContainers);
 	}, 30_000);
+
+	test('browser TypeScript validation compiles annotated callbacks without executing them on the host', async () => {
+		const compile = (code: string) => fetch(`${projectionServer.url}/api/projection/validate`, {
+			method: 'POST',
+			headers: { 'content-type': 'application/json', origin: projectionServer.url },
+			body: JSON.stringify({ runtime: 'browser-ts', code }),
+		});
+		const annotated = 'const heading: string = item.name; return { html: "<h1>" + heading + "</h1>" };';
+		const result = await compile(annotated);
+		expect(result.status).toBe(200);
+		const body = await result.json() as { ok: boolean; runtime: string; javascript: string };
+		expect(body).toMatchObject({ ok: true, runtime: 'browser-ts' });
+		expect(body.javascript).not.toContain(': string');
+		const job = resolveBrowserProjection('browser-ts', {
+			data: [{ name: 'Ada' }, { name: 'Grace' }], code: body.javascript, baseDocument,
+		});
+		expect(job.documents.map(({ html }) => html)).toEqual(['<h1>Ada</h1>', '<h1>Grace</h1>']);
+
+		const onlyCompile = await compile('const message: string = "compile only"; throw new Error(message);');
+		expect(onlyCompile.status).toBe(200);
+		const invalid = await compile('const heading: = item.name; return { html: heading };');
+		expect(invalid.status).toBe(400);
+		expect(await invalid.json()).toMatchObject({ code: 'INVALID_INPUT' });
+	});
 
 	test('loopback projection endpoint validates origin and keeps draft execution separate from the final session', async () => {
 		const validation = await fetch(`${projectionServer.url}/api/projection/validate`, {
