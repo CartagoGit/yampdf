@@ -2,7 +2,7 @@
 id: f-61e58d62
 title: "Reduce the Preview startup payload and defer optional editor modules"
 kind: feat
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,7 +32,7 @@ On frozen develop dabe858142be, three clean headless sessions at 1440 and 390 pi
 
 ### S1 — Build compact browser assets and load optional editor modules on demand
 - **Status**: pending
-- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/format.ui.ts`, `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`
+- **Files**: `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/format.ui.ts`, `apps/preview/src/client/style-compiler.ui.ts`, `apps/preview/src/features/templates/template-feature.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/design.spec.ts`, `apps/preview/tests/editor.spec.ts`, `apps/preview/tests/preview.spec.ts`, `apps/preview/tests/hot-reload.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use Bun splitting and treat its output manifest as the only authority for hashed chunk URLs. Serve the existing app route and generated assets from memory, preserving the last successful generation if a rebuild fails. Retain the previous successful chunk set during a hot-reload transition and bound retention to the current and previous sets. Minify JS and CSS. Precompute gzip for static assets and negotiate only gzip and identity using RFC 9110 section 12.5.3, with representation-specific strong ETags and Vary. Move the pinned formatter and Less plugins behind async call paths. The canonical empty template starts with known-valid authored source, so initialization and initial diagnostics can skip formatting and parsing that exact source. Preserve validation for edits and stored sources, application race checks, final PDF behavior, localization, and offline use.
 - acceptance:
@@ -40,6 +40,11 @@ On frozen develop dabe858142be, three clean headless sessions at 1440 and 390 pi
   - "`bun test apps/preview/tests/preview.spec.ts --bail` proves that only canonical generated asset paths are served and an unlisted chunk path returns 404. Generated bundle inputs, transitive Sass inputs, and failure recovery stay covered by the existing build and reload path."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` and `bun test apps/preview/tests/design.spec.ts --bail --timeout 60000` prove a fresh empty workspace reaches first canvas without requesting Prettier or Less chunks. Loading stored content still runs diagnostics; formatting, template application, malformed source messaging, Less preview, and final exports work on first use. Reload tests cover the transition between asset generations."
   - "`bun run typecheck` and `bun run validate` pass. Record the compressed asset totals against the frozen 5,511,233-byte sample, and report first-canvas and native-render timing independently."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @23e97be
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @23e97be
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @23e97be
+- ledger: {"activeMs":875160,"agent":"gpt-6-luna","at":"2026-12-12T08:34:48.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-61e58d62-S1/reduce-the-preview-startup-payload-and-defer","wallMs":875160}
+- shipped-in: `0603afe4a99d`
 
 ## acceptance
 

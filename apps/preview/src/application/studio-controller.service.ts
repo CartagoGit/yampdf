@@ -521,6 +521,16 @@ async function runSourceDiagnostics(): Promise<void> {
 	renderSourceDiagnostics();
 }
 
+function clearSourceDiagnostics(): void {
+	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
+	sourceDiagnosticTimer = null;
+	sourceDiagnosticRevision++;
+	lastHtmlDiagnostic = null;
+	lastCssDiagnostic = null;
+	lastCssCompileDiagnosticRevision = null;
+	renderSourceDiagnostics();
+}
+
 function scheduleSourceDiagnostics(): void {
 	if (sourceDiagnosticTimer) clearTimeout(sourceDiagnosticTimer);
 	sourceDiagnosticRevision++;
@@ -531,15 +541,24 @@ function scheduleSourceDiagnostics(): void {
 }
 
 /* ---------- format (real Prettier) ---------- */
+let formatRevision = 0;
 async function runFormat(ta: HTMLTextAreaElement, pre: HTMLPreElement, fn: (s: string) => Promise<string>, hl: (s: string) => string): Promise<void> {
+	const revision = ++formatRevision;
+	const source = ta.value;
+	const token = documentState.capture();
+	const isCurrent = () => revision === formatRevision && documentState.isCurrent(token) && ta.value === source;
 	setFormatState('formatting', 'busy');
 	try {
-		ta.value = await fn(ta.value);
+		const formatted = await fn(source);
+		if (!isCurrent()) return;
+		ta.value = formatted;
 		syncHighlight(ta, pre, hl);
 		markPreviewDirty();
 		setFormatState('formatted', 'ok');
 	} catch {
-		setFormatState('formatError', 'error');
+		if (isCurrent()) setFormatState('formatError', 'error');
+	} finally {
+		if (revision === formatRevision && lastFormatState?.kind === 'busy') setFormatState(null);
 	}
 }
 $<HTMLButtonElement>('formatHtml').addEventListener('click', () => void runFormat(html, htmlHl, formatHtml, highlightHtml));
@@ -846,6 +865,7 @@ const templateFeature = new TemplateFeatureService({
 	syncRepeatVisibility,
 	syncSizeVisibility,
 	scheduleSourceDiagnostics,
+	clearSourceDiagnostics,
 	scheduleProjectionValidation,
 	markPreviewDirty,
 	cancelPendingFinalRender: () => previewCommand.cancelPending(),
@@ -1267,7 +1287,6 @@ mountIcons();
 applyI18n();
 applyTheme();
 pdfViewer.setEnabled(false);
-scheduleSourceDiagnostics();
 syncRepeatVisibility();
 syncSizeVisibility();
 formatStyleBtn.disabled = styleType.value === 'sass';
@@ -1277,8 +1296,6 @@ syncDocumentState();
 wirePreviewHotReload();
 scheduleProjectionValidation(false);
 if (!localStorage.getItem('yampdf-visited')) localStorage.setItem('yampdf-visited', '1');
-if (!hotReloadRestored) {
-	await templateFeature.initializeEmptyTemplateIfIdle();
-}
+if (hotReloadRestored || !await templateFeature.initializeEmptyTemplateIfIdle()) scheduleSourceDiagnostics();
 await previewCommand.bootstrapFinalSession();
 void health();
