@@ -40,6 +40,9 @@ Preview independently clamps requested copies to 2,000, so a two-page original c
   - "`bun test apps/preview/tests/performance.spec.ts --timeout 120000 --bail` verifies the final download and separate document URL contain the requested page count or a localized explicit rejection; a stale previous publication is never attributed to a refused request."
   - "`cargo test --locked --manifest-path product/yampdf/core/Cargo.toml --lib` and `bun run typecheck` and `bun run validate` exit zero."
   - "`bun test tools/scripts/rust/native.helper.spec.ts --bail` proves that worker inspection can carry default-bounded page measurements and that oversized inspection stdout and diagnostic stderr are stopped."
+- criterion-evidence: 1 fail apps/preview/tests/document-state.spec.ts @dc1a8c8
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @dc1a8c8
+- criterion-evidence: 4 fail tools/scripts/rust/native.helper.spec.ts @dc1a8c8
 
 ### S2 — Display the progress outline from the actual viewer state
 - **Status**: pending
