@@ -2,7 +2,7 @@
 id: x-3367e355
 title: "Resolve Go module versions through exact nested release tags"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
