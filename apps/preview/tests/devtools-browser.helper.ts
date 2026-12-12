@@ -288,6 +288,8 @@ export async function openOwnedPreviewBrowser(options: OpenOwnedBrowserOptions):
 						if (!await exitedWithin(browserProcess!, 3_000)) {
 							throw new Error(`Owned browser PID ${browserProcess!.pid} did not close through CDP`);
 						}
+						const status = await browserProcess!.exited;
+						if (status !== 0) throw new Error(`Owned browser PID ${browserProcess!.pid} exited with code ${status} during CDP close`);
 					}
 				} finally {
 					await stopOwnedBrowser(browserProcess);
