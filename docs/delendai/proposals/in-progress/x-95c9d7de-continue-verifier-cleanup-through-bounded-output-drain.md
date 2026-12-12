@@ -2,7 +2,7 @@
 id: x-95c9d7de
 title: "Continue verifier cleanup through bounded output drain"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
