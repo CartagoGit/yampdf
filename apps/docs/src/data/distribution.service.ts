@@ -49,9 +49,27 @@ type Compatibility = {
     }
   >;
 };
+type DistributionCatalog = {
+  candidateFormats: Record<string, { plannedRegistry?: string }>;
+};
+
+type RuntimeEvidence = {
+  minimum: string;
+  tested: readonly string[];
+};
+
+export type RuntimeProfile = RuntimeEvidence & { id: string };
+
+// Release component IDs differ from support matrix IDs for these components.
+const supportRuntimeIds: Readonly<Record<string, readonly string[]>> = {
+  core: ["rust"],
+  ts: ["js", "typescript"],
+};
+
 type Support = {
   status: string;
   plannedTargets: { id: string; priority: number }[];
+  runtimeVersions: Record<string, RuntimeEvidence | string | undefined>;
   bindings: {
     id: string;
     registry: string;
@@ -64,6 +82,8 @@ export type DistributionRow = {
   id: string;
   title: string;
   registry: string | null;
+  plannedRegistry: string | null;
+  runtimes: readonly RuntimeProfile[];
   version: string;
   releasedVersion: string | null;
   publishedVersion: string | null;
@@ -82,9 +102,14 @@ export function loadDistribution(): DistributionModel {
   const registry = read<Registry>("releases/components.json");
   const state = read<State>("releases/state.json");
   const compatibility = read<Compatibility>("releases/compatibility.json");
+  const { candidateFormats } = read<DistributionCatalog>("releases/distribution.json");
   const support = read<Support>("docs/planning/support-matrix.json");
   const rows = Object.entries(registry.components)
     .map(([id, component]) => {
+      const runtimes = (supportRuntimeIds[id] ?? [id]).flatMap((runtimeId) => {
+        const profile = support.runtimeVersions[runtimeId];
+        return profile && typeof profile !== "string" ? [{ id: runtimeId, minimum: profile.minimum, tested: profile.tested }] : [];
+      });
       const version =
         compatibility.components[id]?.version ?? state.versions[id] ?? "0.0.0";
       const record = state.components[id];
@@ -100,6 +125,8 @@ export function loadDistribution(): DistributionModel {
         id,
         title: component.title,
         registry: component.registry,
+        plannedRegistry: candidateFormats[id]?.plannedRegistry ?? null,
+        runtimes,
         version,
         releasedVersion,
         publishedVersion,

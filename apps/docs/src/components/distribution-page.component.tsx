@@ -16,6 +16,7 @@ export function DistributionPage({
   distribution: DistributionModel;
 }) {
   const t = copy[locale];
+  const runtimeNames: Readonly<Record<string, string>> = { rust: t.runtimeRust, js: t.runtimeJs, typescript: t.runtimeTypescript };
   const label = (state: string) =>
     state === "published"
       ? t.published
@@ -74,7 +75,10 @@ export function DistributionPage({
                     "—"
                   )}
                 </td>
-                <td>{row.registry ?? t.localOnly}</td>
+                <td>
+                  {row.registry ?? row.plannedRegistry ?? t.localOnly}
+                  {!row.registry && row.plannedRegistry && <small>{t.plannedRegistry}</small>}
+                </td>
                 <td>
                   <span class={`badge ${row.state}`}>{label(row.state)}</span>
                   {row.publishedVersion && (
@@ -87,6 +91,28 @@ export function DistributionPage({
           </tbody>
         </table>
       </div>
+      <section class="runtime-matrix" aria-labelledby="runtime-compatibility">
+        <h2 id="runtime-compatibility">{t.compatibility}</h2>
+        <p>{t.compatibilityNote}</p>
+        <div class="runtime-matrix__grid">
+          {distribution.rows.filter(({ runtimes }) => runtimes.length > 0).map((row) => (
+            <article key={row.id} class="runtime-matrix__component">
+              <h3>{row.title}</h3>
+              {row.runtimes.map(({ id, minimum, tested }) => (
+                <div key={id} class="runtime-matrix__profile">
+                  {runtimeNames[id] && <h4>{runtimeNames[id]}</h4>}
+                  <dl>
+                    <dt>{t.runtimeMinimum}</dt>
+                    <dd>{minimum}</dd>
+                    <dt>{t.runtimeTested}</dt>
+                    <dd><ul>{tested.map((version) => <li key={version}>{version}</li>)}</ul></dd>
+                  </dl>
+                </div>
+              ))}
+            </article>
+          ))}
+        </div>
+      </section>
       <section class="note">
         <h2>{t.targetsTitle}</h2>
         <p>{distribution.targets.join(" · ")}</p>

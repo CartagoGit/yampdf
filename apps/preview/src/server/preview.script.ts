@@ -1242,6 +1242,7 @@ export async function createPreviewServer(opts: {
 						revision: finalSession?.revision ?? 0,
 						hasPdf: finalSession !== null,
 						sourceKind: finalSession?.sourceKind ?? null,
+						pdfTransport: finalSession && (Buffer.isBuffer(finalSession.pdf) ? 'bytes' : 'range'),
 						info: finalSession?.info ?? null,
 						job: finalSession?.job ?? null,
 						generation: finalSession?.generation ?? null,
