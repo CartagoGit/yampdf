@@ -57,10 +57,24 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 - review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/dropdown.spec.ts @1cee822
 
+### S3 — Recover hot reload when a previously missing import becomes available
+- **Status**: done
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`
+- **Gate**: type
+- **Decisions**: Preserve the last successful bundle and debounced subscriptions while a dependency is unresolved. Use information already owned by the bundler or narrowly scoped recovery watches; do not make healthy builds watch unrelated workspace files. Reconcile back to the successful input graph and close temporary watches on recovery or shutdown.
+- acceptance:
+  - "`bun test apps/preview/tests/hot-reload.spec.ts --timeout 60000` starts the real Preview bundler, observes a rebuild error after importing a missing local file, recovers when that file is created without a second edit of its importer, and verifies the recovered asset plus healthy-state filtering."
+  - "`bun run typecheck` and `bun run validate` pass."
+- review-state: delegated
+- follow-up: x-a1088acf
+
 ## acceptance
 
 - `bun test apps/preview/tests/hot-reload.spec.ts --bail` proves that editing an actual client dependency outside the client folder updates the bundle and ETag, and unrelated changes leave it stable.
 - `bun test apps/preview/tests/dropdown.spec.ts --bail` covers dynamic disabled state, keyboard operation and the labelled trigger reported to accessibility consumers.
+- `bun test apps/preview/tests/hot-reload.spec.ts --timeout 60000` starts the real Preview bundler, observes a rebuild error after importing a missing local file, recovers when that file is created without a second edit of its importer, and verifies the recovered asset plus healthy-state filtering.
+- `bun run typecheck` and `bun run validate` pass.
 
 ## Ledger
 
