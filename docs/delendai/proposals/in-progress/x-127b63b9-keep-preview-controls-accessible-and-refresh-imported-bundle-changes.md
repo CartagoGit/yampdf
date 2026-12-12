@@ -31,7 +31,7 @@ Audit V05 and V07 still match develop. Application modules feed the client build
 
 ### S1 — Invalidate the client bundle when its imported workspace source changes
 - **Status**: pending
-- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`
+- **Files**: `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/hot-reload.spec.ts`, `apps/preview/tests/preview.spec.ts`
 - **Gate**: type
 - **Decisions**: Use the dependency information already available to the Preview bundler, preserving the existing debounce and CSS-only path. Exercise dependency edits inside the isolated test workspace.
 - acceptance:
