@@ -2,7 +2,7 @@
 id: x-ffbf52bb
 title: "Explain and validate explicit high-volume repetition in Preview"
 kind: fix
-status: ready
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -32,12 +32,18 @@ The tracked 400000-page browser fixture accepts 200000 copies with explicit opt-
 - global_gate: none
 
 ### S1 — Explain and validate explicit high-volume repetition
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/application/studio-controller.service.ts`, `apps/preview/src/client/components/editor.component.tsx`, `apps/preview/src/client/i18n.ui.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Use the existing neutral repeat validation for the default and safe whole positive integer input when explicitly enabling the eligible sequential local operation. Source any numeric worker limits from runtime data when available, never hardcode a misleading clone of the core page bound. Keep bilingual warning, count and eligibility descriptions actionable.
 - acceptance:
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern '400000-page file-backed preview'` proves default rejection, an enabled valid 200000-copy field, a truthful explanation, exact viewer navigation and export."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @2d2d4ff
+- ledger: {"activeMs":77552,"agent":"gpt-6.2-sol","at":"2026-12-12T18:04:37.552Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-ffbf52bb-S1/explain-and-validate-explicit-high-volume","wallMs":77552}
+- shipped-in: `decec44de577`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @2d2d4ff
 
 ## acceptance
 

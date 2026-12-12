@@ -33,6 +33,64 @@ test('400000-page file-backed preview', async () => {
 	server = await createPreviewServer({ port: 0 });
 	const browser = await openPerformanceBrowser(server.url, 1440, 900);
 	try {
+		const controls = await browser.client.evaluate(`(async () => {
+			const count = document.getElementById('repeatCount');
+			const optIn = document.getElementById('allowLargeOutput');
+			const status = document.getElementById('status');
+			const render = document.getElementById('render');
+			const set = (id, value, event = 'input') => {
+				const element = document.getElementById(id);
+				if (typeof value === 'boolean') element.checked = value;
+				else element.value = value;
+				element.dispatchEvent(new Event(event, { bubbles: true }));
+			};
+			set('lang', 'en', 'change');
+			set('livePreview', false, 'change');
+			set('repeatData', '[]');
+			set('repeatTemplate', '');
+			set('repeatEnabled', true, 'change');
+			set('repeatCount', '200000');
+			const defaultOverflow = count.validity.rangeOverflow;
+			render.click();
+			const defaultRejected = status.classList.contains('error');
+			set('allowLargeOutput', true, 'change');
+			const optedInValid = count.checkValidity();
+			set('repeatTemplate', 'data => data', 'input');
+			const dataProjectionDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatTemplate', '', 'input');
+			set('repeatOrderInterleaved', true, 'change');
+			const interleavedDefault = optIn.disabled && count.validity.rangeOverflow;
+			set('repeatOrderSequential', true, 'change');
+			set('repeatCount', '0');
+			render.click();
+			const invalidLargeRejected = status.classList.contains('error')
+				&& status.textContent.includes('positive whole number');
+			const help = document.getElementById(optIn.getAttribute('aria-describedby'));
+			const englishHelp = help.textContent.includes('disk space');
+			set('lang', 'es', 'change');
+			const spanishHelp = help.textContent.includes('espacio en disco');
+			set('lang', 'en', 'change');
+			return {
+				defaultOverflow,
+				defaultRejected,
+				optedInValid,
+				dataProjectionDefault,
+				interleavedDefault,
+				invalidLargeRejected,
+				englishHelp,
+				spanishHelp,
+			};
+		})()`);
+		expect(controls).toEqual({
+			defaultOverflow: true,
+			defaultRejected: true,
+			optedInValid: true,
+			dataProjectionDefault: true,
+			interleavedDefault: true,
+			invalidLargeRejected: true,
+			englishHelp: true,
+			spanishHelp: true,
+		});
 		const result = await browser.client.evaluate(`(async () => {
 			const byId = (id) => document.getElementById(id);
 			const set = (id, value, event = 'input') => {
@@ -59,6 +117,9 @@ test('400000-page file-backed preview', async () => {
 			set('allowLargeOutput', true, 'change');
 			byId('render').click();
 			const deadline = Date.now() + 180000;
+			while (Date.now() < deadline && byId('status').textContent.includes('positive whole number')) {
+				await new Promise(resolve => setTimeout(resolve, 50));
+			}
 			while (Date.now() < deadline
 				&& !document.querySelector('#pages canvas')
 				&& !byId('status').classList.contains('is-error')
