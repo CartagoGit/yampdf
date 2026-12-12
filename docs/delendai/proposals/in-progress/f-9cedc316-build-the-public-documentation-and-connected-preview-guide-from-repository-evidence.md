@@ -2,7 +2,7 @@
 id: f-9cedc316
 title: "Build the public documentation and connected Preview guide from repository evidence"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: docs
 date: 2026-12-12
@@ -39,6 +39,8 @@ There is no Pages documentation app or public registry publication dashboard. Pa
 - acceptance:
   - "`bun test apps/docs/tests/distribution.spec.ts --bail` verifies unpublished, verified marketplace and local-only states without hardcoded version data, including Spanish and per-platform qualifiers."
   - "`bun run docs:build` builds a static site below a project base path with accessible links to operations, distribution and installation. `bun run typecheck` and `bun run validate` exit zero."
+- ledger: {"activeMs":257568,"agent":"gpt-5.6-luna","at":"2026-12-12T13:12:04.568Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-9cedc316-S1/build-the-public-documentation-and-connected","wallMs":988568}
+- criterion-evidence: 1 fail apps/docs/tests/distribution.spec.ts @b9ba36b
 
 ### S2 — Carry language, operation, example and theme between the guide and Preview
 - **Status**: pending
