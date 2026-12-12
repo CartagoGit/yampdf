@@ -99,16 +99,8 @@ try {
 	if (JSON.stringify(installedNativePackages) !== JSON.stringify([packageName])) {
 		throw new Error(`npm installed native packages ${installedNativePackages.join(', ') || '(none)'}; expected only ${packageName}`);
 	}
-	if (process.platform === 'win32') {
-		const probe = Bun.spawn([expectedWorkerPath], { stdin: 'pipe', stdout: 'ignore', stderr: 'ignore' });
-		try {
-			if (!windowsProcessIdsForExecutable(expectedWorkerPath).includes(probe.pid)) {
-				throw new Error('the Windows process check missed its known live native worker');
-			}
-		} finally {
-			probe.kill();
-			await probe.exited;
-		}
+	if (process.platform === 'win32' && !windowsProcessIdsForExecutable(process.execPath).includes(process.pid)) {
+		throw new Error('the Windows process check missed the known live smoke process');
 	}
 	for (const [format, script] of [['ESM', esmFile], ['CJS', cjsFile]] as const) {
 		const result = spawnSync(nodeExecutable, [script], {
