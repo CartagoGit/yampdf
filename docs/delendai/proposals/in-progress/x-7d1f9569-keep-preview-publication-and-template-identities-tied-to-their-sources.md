@@ -2,7 +2,7 @@
 id: x-7d1f9569
 title: "Keep Preview publication and template identities tied to their sources"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
@@ -45,6 +45,8 @@ The December 12 V01 and V03 were independently reproduced against actual current
 - **Decisions**: Update the named saved template's metadata without switching the document identity. Keep the existing dirty state if another template is active; an intentional load remains the single operation that installs the saved contents.
 - acceptance:
   - "`bun test apps/preview/tests/reader.spec.ts --bail` exercises editing A while renaming saved B and distinguishes rename, explicit load and save-current-template."
+- criterion-evidence: 1 fail apps/preview/tests/reader.spec.ts @2179b9a
+- ledger: {"activeMs":272000,"agent":"gpt-6.2-sol","at":"2026-12-12T01:37:08.179Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"},{"model":"gpt-6-luna","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-7d1f9569-S2/preserve-active-template-on-rename","wallMs":272000}
 
 ## acceptance
 
