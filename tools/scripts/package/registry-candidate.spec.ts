@@ -7,6 +7,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { SURFACES } from '../ci/certification.script.ts';
 import type { CommandRunner } from '../release/release.script.ts';
+import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import registry from '../../../releases/components.json';
 import { verifyRegistryCandidateProvenance } from './registry-candidate-provenance.script.ts';
 import { verifyRegistryReceipt } from './registry-candidate.script.ts';
@@ -52,6 +53,20 @@ describe('local registry candidate evidence', () => {
 		{ ...identity, version: '0.19.0-alpha.2' },
 	])('rejects a receipt for a conflicting identity', async (other) => {
 		await expect(verifyRegistryReceipt(directory, other, receipt())).rejects.toThrow('identity mismatch');
+	});
+
+	test.each([
+		['0.11.0', '0.11.0'],
+		['0.11.0-alpha.1', '0.11.0a1'],
+		['0.11.0-beta.2', '0.11.0b2'],
+	])('keeps canonical Python receipt version %s separate from installed version %s', async (version, installedVersion) => {
+		const expected = { ...identity, component: 'python', version };
+		const candidate = { ...receipt(), ...expected };
+		expect(formatManifestVersion(parseVersion(version), 'python')).toBe(installedVersion);
+		expect((await verifyRegistryReceipt(directory, expected, candidate)).version).toBe(version);
+		if (version !== installedVersion) {
+			await expect(verifyRegistryReceipt(directory, expected, { ...candidate, version: installedVersion })).rejects.toThrow();
+		}
 	});
 
 	test('rejects byte substitutions even if the size is unchanged', async () => {
