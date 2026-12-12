@@ -2,7 +2,7 @@
 id: x-295fa7ab
 title: "Share bounded page property resolution with inspect and image optimization"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
