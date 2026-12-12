@@ -2,7 +2,7 @@
 id: x-94aaeb18
 title: "Harden the static Preact docs experience and dev entry point"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
