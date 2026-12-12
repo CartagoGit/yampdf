@@ -10,6 +10,7 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, statSync, watch, type FSWatcher } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
 import { compileAsync } from 'sass';
 import { nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../libs/native/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
@@ -28,6 +29,7 @@ import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } 
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
+import { renderLocalRepeatToFile, type LocalRepeatPublication } from './local-repeat-worker.service.ts';
 import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
@@ -305,13 +307,17 @@ interface SessionInfo {
 /** One committed PDF and every identity/measurement field derived from it. */
 interface FinalSessionSnapshot {
 	readonly revision: number;
-	readonly pdf: Buffer;
+	readonly pdf: Buffer | LocalRepeatPublication;
 	readonly info: SessionInfo;
 	readonly sourceKind: SessionSource['kind'];
 	readonly job: Record<string, unknown> | null;
 	readonly publication: DocumentPublicationModel;
 	readonly generation: SessionGeneration;
 	readonly imageEvidence: PublishedImageEvidence | null;
+}
+
+function pdfByteLength(pdf: Buffer | LocalRepeatPublication): number {
+	return Buffer.isBuffer(pdf) ? pdf.byteLength : pdf.byteLength;
 }
 type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
@@ -357,6 +363,15 @@ export async function createPreviewServer(opts: {
 	clientSourceRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
+	function retireFinalSession(): void {
+		const previous = finalSession;
+		finalSession = null;
+		if (previous && !Buffer.isBuffer(previous.pdf)) void previous.pdf.release();
+	}
+	function replaceFinalSession(snapshot: FinalSessionSnapshot): void {
+		retireFinalSession();
+		finalSession = snapshot;
+	}
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
 	let mergeUploading = false;
 	const fingerprintService = new DocumentFingerprintService();
@@ -556,6 +571,16 @@ export async function createPreviewServer(opts: {
 		publication: DocumentPublicationModel,
 		selectedStyleSource: SelectedStyleSource | null,
 	): SessionGeneration {
+		const repeat = source.kind === 'render' && source.job.operation === 'repeat'
+			&& source.job.repeat && typeof source.job.repeat === 'object'
+			&& Number.isSafeInteger((source.job.repeat as Record<string, unknown>).count)
+			? (() => {
+				const copyCount = (source.job.repeat as Record<string, unknown>).count as number;
+				return copyCount > 0 && info.pages % copyCount === 0
+					? { copyCount, sourcePageCount: info.pages / copyCount, totalPageCount: info.pages, order: 'sequential' as const }
+					: null;
+			})()
+			: null;
 		return Object.freeze({
 			byteLength: pdf.byteLength,
 			sourceByteLength: source.kind === 'render' ? sourceJobByteLength(source.job) : source.inputBytes,
@@ -572,6 +597,7 @@ export async function createPreviewServer(opts: {
 				? { editorSourceSha256: source.editorSourceSha256 }
 				: {}),
 			selectedStyleSource,
+			repeat,
 		});
 	}
 	function deepFreeze<T>(value: T): T {
@@ -581,6 +607,20 @@ export async function createPreviewServer(opts: {
 	}
 	function nextPublicationId(suffix: string): string {
 		return `session-${(finalSession?.revision ?? 0) + 1}-${suffix}`;
+	}
+	function fileFinalSnapshot(file: LocalRepeatPublication, job: Record<string, unknown>, started: number): FinalSessionSnapshot {
+		const revision = (finalSession?.revision ?? 0) + 1;
+		const publicationId = nextPublicationId('repeat');
+		const identity = createNeutralPublicationIdentity(`repeat:${randomUUID()}`);
+		const sourceSha256 = createHash('sha256').update(JSON.stringify(job)).digest('hex');
+		const publication = createDocumentPublicationModel(publicationId, revision, identity, { pdfSha256: file.pdfSha256, sourceSha256 });
+		const info = { pages: file.geometry.totalPageCount, boxesMm: [], encrypted: false } satisfies SessionInfo;
+		const generation: SessionGeneration = {
+			...publication.identity, ...publication,
+			byteLength: file.byteLength, sourceByteLength: Buffer.byteLength(JSON.stringify(job)), renderDurationMs: Math.max(0, Math.round(performance.now() - started)), sourceRenderCount: 1,
+			finalPageCount: file.geometry.totalPageCount, publicationId, generationRevision: revision, selectedStyleSource: null, editorSourceSha256: undefined, repeat: file.geometry,
+		};
+		return Object.freeze({ revision, pdf: file, info, sourceKind: 'render', job: structuredClone(job), publication, generation, imageEvidence: null });
 	}
 	function createFinalSessionSnapshot(
 		pdf: Buffer,
@@ -635,7 +675,9 @@ export async function createPreviewServer(opts: {
 		return previewPdfResponse({
 			generation: snapshot.generation,
 			sourceKind: snapshot.sourceKind,
-			body: (start, end) => new Uint8Array(snapshot.pdf.subarray(start, end)),
+			body: (start, end) => Buffer.isBuffer(snapshot.pdf)
+				? new Uint8Array(snapshot.pdf.subarray(start, end))
+				: snapshot.pdf.body(start, end),
 		}, download, request);
 	}
 
@@ -708,7 +750,7 @@ export async function createPreviewServer(opts: {
 		supersedePendingFinal();
 		stagedSessions.clear();
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		notifyLiveClients('session-merge');
 		return finalPdfResponse(snapshot);
 	}
@@ -723,7 +765,7 @@ export async function createPreviewServer(opts: {
 		requestSignal: AbortSignal,
 		operation: 'render' | 'projection',
 		work: (signal: AbortSignal) => Promise<T>,
-		publish: (result: T) => Response,
+		publish: (result: T) => Response | Promise<Response>,
 	): Promise<Response> {
 		const ensureConnected = () => {
 			if (requestSignal.aborted) {
@@ -742,11 +784,15 @@ export async function createPreviewServer(opts: {
 			}
 		};
 		const signal = AbortSignal.any([requestSignal, owner.signal]);
+		let result: T | undefined;
 		try {
-			const result = await work(signal);
+			result = await work(signal);
 			ensureCurrent();
-			return publish(result);
+			return await publish(result);
 		} catch (error) {
+			if (result && typeof result === 'object' && 'release' in result && typeof (result as { release?: unknown }).release === 'function') {
+				await (result as { release: () => Promise<void> }).release();
+			}
 			ensureCurrent();
 			throw error;
 		} finally {
@@ -850,7 +896,7 @@ export async function createPreviewServer(opts: {
 		}
 		stagedSessions.delete(token);
 		latestStagedToken = null;
-		finalSession = snapshot;
+		replaceFinalSession(snapshot);
 		return json({ ok: true, revision: snapshot.revision, info: snapshot.info, job: snapshot.job, generation: snapshot.generation, imageEvidence: snapshot.imageEvidence });
 	}
 
@@ -1044,7 +1090,7 @@ export async function createPreviewServer(opts: {
 							ensureProjectionRequestActive(req.signal, deadline, 'commit');
 							stagedSessions.clear();
 							latestStagedToken = null;
-							finalSession = snapshot;
+							replaceFinalSession(snapshot);
 							revision = snapshot.revision;
 							info = snapshot.info;
 							publishedEvidence = snapshot.imageEvidence;
@@ -1109,6 +1155,17 @@ export async function createPreviewServer(opts: {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					if (url.searchParams.get('largeRepeat') === '1') {
+						if (stagedMode || canonicalJob.operation !== 'repeat') throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'largeRepeat requires a direct repeat render' });
+						const started = performance.now();
+						return await withFinalIntent(req.signal, 'render', (signal) => renderLocalRepeatToFile(canonicalJob, signal, { scratchRoot: join(ROOT, '.cache/yampdf') }), async (file) => {
+							const snapshot = fileFinalSnapshot(file, canonicalJob, started);
+							replaceFinalSession(snapshot);
+							stagedSessions.clear();
+							latestStagedToken = null;
+							return finalPdfResponse(snapshot, false, req);
+						});
+					}
 					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
 					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
@@ -1134,7 +1191,7 @@ export async function createPreviewServer(opts: {
 						);
 						stagedSessions.clear();
 						latestStagedToken = null;
-						finalSession = snapshot;
+						replaceFinalSession(snapshot);
 						return new Response(new Uint8Array(pdf), { headers: {
 							'content-type': 'application/pdf',
 							'x-yampdf-pages': String(snapshot.info.pages),
@@ -1193,6 +1250,9 @@ export async function createPreviewServer(opts: {
      // so the guarantee is the core's: an exclusive create that never
      // replaces an existing file. The preview keeps no second save
      // implementation that could drift from it.
+     if (!Buffer.isBuffer(finalSession.pdf)) {
+      	throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'save', message: 'file-backed publication must be downloaded before saving' });
+     }
      const saved = coreSave(finalSession.pdf, path, { overwrite: overwrite === true });
      return json({ ok: true, path: saved, bytes: finalSession.pdf.length });
 				}
@@ -1219,6 +1279,7 @@ export async function createPreviewServer(opts: {
 			if (stopped) return;
 			stopped = true;
 			supersedePendingFinal();
+			retireFinalSession();
 			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
 			publicWatcher?.close();
