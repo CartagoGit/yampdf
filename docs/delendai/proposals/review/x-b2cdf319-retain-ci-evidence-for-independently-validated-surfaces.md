@@ -38,8 +38,9 @@ Several exact GitHub runs completed core or Preview successfully but failed a di
   - "`bun tools/scripts/ci/workflows.script.ts` proves incomplete certification still fails and archives installable evidence only after the successful validation gate."
   - "Offline verification using `gh run download 48814916119 --name yampdf-certification-v1-1` and the matching GitHub run-attempt jobs accepts all three genuine successful records from the existing artifact, whose top level lacks sourceRun."
   - "`bun run typecheck` and `bun run validate` exit zero."
-- ledger: {"activeMs":63885,"agent":"gpt-6.2-sol","at":"2026-12-11T19:30:24.885Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b2cdf319-S1/reuse-proven-ci-surface-receipts","wallMs":63885}
 - shipped-in: `07c89f609e45`
+- ledger: {"activeMs":463529,"agent":"gpt-6.2-sol","at":"2026-12-12T08:15:49.529Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b2cdf319-S1-G2/retain-ci-evidence-for-independently-validated","wallMs":2305529}
+- ledger: {"activeMs":63885,"agent":"gpt-6.2-sol","at":"2026-12-11T19:30:24.885Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b2cdf319-S1/reuse-proven-ci-surface-receipts","wallMs":63885}
 
 ## acceptance
 
