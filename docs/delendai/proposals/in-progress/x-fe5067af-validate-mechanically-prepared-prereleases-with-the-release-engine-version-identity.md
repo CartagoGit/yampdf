@@ -38,6 +38,7 @@ A detached rehearsal on 2026-12-12 at 09d79899 prepared 0.19.0-alpha.1 and nine 
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/engine.spec.ts --bail` proves a prepared alpha/beta is accepted when the Python projection is equivalent, and rejects invalid identities and mismatches."
   - "`bun run validate` and `bun run typecheck` pass in the integrated tree; after applying `bun tools/scripts/release/engine/prepare.script.ts --prerelease=alpha` in a disposable exact checkout, the same validate command also passes."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/engine.spec.ts @a5b398f
 
 ## acceptance
 
