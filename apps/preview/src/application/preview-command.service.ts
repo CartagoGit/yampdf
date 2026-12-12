@@ -20,7 +20,7 @@ import {
 } from '../client/projection-adapter.ui.ts';
 import { compilePreviewStyle } from '../client/style-compiler.ui.ts';
 import { styleSourceDiagnosticFromError, type StyleSourceDiagnostic } from '../client/code-diagnostics.ui.ts';
-import { editorSourceSha256, repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
+import { editorSourceSha256, isSupportedRepeatCount, MAX_PREVIEW_REPEAT_COUNT, repeatModeForState, type DocumentStateStore, type DocumentStateToken } from '../client/document-state.model.ts';
 import { mediaAssetUrl, resolveMediaReferences, resolveMediaSourceReferences, toBase64 } from '../client/media.ui.ts';
 import type { PdfMergeEntry } from '../client/pdf-merge.model.ts';
 import type { DataFeatureService } from '../features/data/data-feature.service.ts';
@@ -170,12 +170,15 @@ export class PreviewCommandService {
 					signal: controller.signal,
 				});
 				if (!response.ok) {
-					const error = await response.json() as { code: string; message: string };
+					const error = await response.json() as { code: string; operation: string; message: string };
 					if (!this.dependencies.documentState.isCurrent(token)) return;
 					if (error.code === 'COMPILE_FAILED') {
 						const diagnostic = styleSourceDiagnosticFromError(state.css, state.styleType, 'compile', new Error(error.message));
 						this.dependencies.setStyleDiagnostic(diagnostic);
 						this.dependencies.setStatus('styleCompileError', 'error', `: ${diagnostic.message}`);
+					} else if (error.code === 'INVALID_INPUT' && error.operation === 'repeat'
+						&& error.message.startsWith('the repeat asks for too many pages:')) {
+						this.dependencies.setStatus('repeatTooManyPages', 'error', this.repeatLimitSuffix());
 					} else {
 						this.dependencies.setStatus('errorPrefix', 'error', `: [${error.code}] ${error.message}`);
 					}
@@ -518,11 +521,19 @@ export class PreviewCommandService {
 		}
 	}
 
+	private repeatLimitSuffix(): string {
+		return ` ${MAX_PREVIEW_REPEAT_COUNT.toLocaleString(this.dependencies.language())}`;
+	}
+
 	async buildRepeatJob(notify = true): Promise<Record<string, unknown> | null> {
 		this.dependencies.syncDocumentState();
 		const token = this.dependencies.documentState.capture();
 		const state = this.dependencies.documentState.read();
 		const mode = repeatModeForState(state);
+		if (mode === 'count' && !isSupportedRepeatCount(state.repeatCount)) {
+			if (notify) this.dependencies.setStatus('repeatInvalidCount', 'error', this.repeatLimitSuffix());
+			return null;
+		}
 		if (mode !== 'data' && !state.html.trim()) {
 			if (notify) this.dependencies.setStatus('emptyHtml', 'error');
 			return null;

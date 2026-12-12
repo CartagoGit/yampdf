@@ -1,6 +1,7 @@
 import { describe, expect, test } from 'bun:test';
 import {
-	decodeNativeImageEvidenceResult, NativeError, runNativeAuxiliary, runNativeAuxiliaryAsync,
+	decodeNativeImageEvidenceResult, NativeError, NATIVE_AUX_OUTPUT_BYTES, NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
+	runNativeAuxiliary, runNativeAuxiliaryAsync,
 	WINDOWS_PROCESS_EVIDENCE_SCRIPT, windowsProcessNameFilter,
 } from '../../../libs/native/native.helper.ts';
 
@@ -70,3 +71,27 @@ test('native monitor returns the child payload through both request clients', as
 	expect(sync.stdout.toString('utf8')).toBe(payload);
 	expect(asynchronous.stdout.toString('utf8')).toBe(payload);
 }, 15_000);
+
+test('inspection capture carries page geometry beyond the generic limit and stops either oversized stream', async () => {
+	const options = {
+		timeoutMs: 8_000,
+		outputBytes: NATIVE_WORKER_INSPECTION_OUTPUT_BYTES,
+		stderrBytes: NATIVE_AUX_OUTPUT_BYTES,
+	};
+	const write = (stream: 'stdout' | 'stderr', size: number, stayOpen = false) => [
+		'-e',
+		`process.${stream}.write(Buffer.alloc(${size}, 65));${stayOpen ? 'setTimeout(() => {}, 30_000)' : ''}`,
+	];
+	const payloadSize = NATIVE_AUX_OUTPUT_BYTES + 1;
+	const allowed = await runNativeAuxiliaryAsync('worker.inspect', process.execPath, write('stdout', payloadSize), options);
+	expect(allowed.stdout.byteLength).toBe(payloadSize);
+	for (const [stream, limit] of [
+		['stdout', NATIVE_WORKER_INSPECTION_OUTPUT_BYTES],
+		['stderr', NATIVE_AUX_OUTPUT_BYTES],
+	] as const) {
+		const refusal = runNativeAuxiliaryAsync('worker.inspect', process.execPath, write(stream, limit + 1, true), options);
+		await expect(refusal).rejects.toMatchObject({
+			diagnostic: { code: 'RUNTIME_OUTPUT_LIMIT', message: `worker inspect ${stream} exceeded ${limit} bytes` },
+		});
+	}
+}, 30_000);
