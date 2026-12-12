@@ -7,6 +7,8 @@ import { describe, test, expect, afterAll } from 'bun:test';
 import { readFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { GlobalWorkerOptions } from 'pdfjs-dist/build/pdf.mjs';
+import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { BUILTIN_EXAMPLES, allExamples, loadUserExamples, saveUserExample, type StorageAdapter } from '../src/client/examples.ui.ts';
 import { DocumentStateStore } from '../src/client/document-state.model.ts';
 import { TemplateFeatureService } from '../src/features/templates/template-feature.service.ts';
@@ -21,9 +23,11 @@ import {
 	calculateFitZoom,
 	calculatePdfPageScales,
 	calculatePdfScaleAtZoom,
+	destroyPdfRenderCache,
 	pagePlaceholderHeight,
 	pdfDocumentCacheKey,
 	pdfBytesSha256,
+	renderPdfPageWindow,
 	visiblePageNumbers,
 } from '../src/client/pdfview.ui.ts';
 import { createPreviewServer, type PreviewServer } from '../src/server/preview.script.ts';
@@ -333,10 +337,25 @@ describe('reader toolbar: zoom + fullscreen + export', () => {
 	test('zoom and render state retain preserved PDF bytes and explicit revision gates', () => {
 		expect(pdfViewerController).toContain('PDF_ZOOM_MIN');
 		expect(pdfViewerController).toContain('PDF_ZOOM_MAX');
-		expect(pdfViewerController).toContain('sourcePdf.slice(0)');
-		expect(pdfViewerController).toContain('this.pdf = prepared.pdf.slice(0)');
+		expect(pdfViewerController).toContain('candidate.pdf.slice(0)');
 		expect(pdfViewerController).toContain('documentRevision !== this.documentRevision');
 		expect(pdfViewerController).toContain('renderRevision !== this.renderRevision');
+	});
+
+	test('loading a PDF into PDF.js preserves the bytes for later viewer actions', async () => {
+		const { core } = productPaths(join(HERE, '../../..'));
+		const bytes = await Bun.file(join(core, 'tests/fixtures/signatures/certification.pdf')).arrayBuffer();
+		const originalDigest = await pdfBytesSha256(bytes);
+		const previousWorkerSrc = GlobalWorkerOptions.workerSrc;
+		GlobalWorkerOptions.workerSrc = import.meta.resolve('pdfjs-dist/build/pdf.worker.mjs');
+		try {
+			// An empty page window loads the real document without requiring a DOM canvas.
+			await renderPdfPageWindow(bytes, [], { publicationId: 'reader-owned-pdf' });
+			expect(await pdfBytesSha256(bytes)).toBe(originalDigest);
+		} finally {
+			GlobalWorkerOptions.workerSrc = previousWorkerSrc;
+			await destroyPdfRenderCache();
+		}
 	});
 
 	test('fullscreen uses the Fullscreen API on the result panel and re-fits pages', () => {
