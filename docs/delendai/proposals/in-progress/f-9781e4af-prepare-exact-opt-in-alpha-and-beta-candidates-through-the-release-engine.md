@@ -2,7 +2,7 @@
 id: f-9781e4af
 title: "Prepare exact opt-in alpha and beta candidates through the Release Engine"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
