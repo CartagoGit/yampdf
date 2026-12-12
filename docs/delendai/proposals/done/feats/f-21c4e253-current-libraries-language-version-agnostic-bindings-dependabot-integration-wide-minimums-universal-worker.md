@@ -2,7 +2,7 @@
 id: f-21c4e253
 title: "Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)"
 kind: feat
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-03
@@ -10,6 +10,7 @@ delendai-version: 0.4.4
 createdAt: 2026-12-03T18:19:30.098Z
 shipped-in:
   - "df0f4e70574da502ef06c90580174f242e422a36"
+  - "5dc4a9e06380bcefcbece7090d70c04562ec2b09"
 ---
 
 # f-21c4e253 — Current libraries + language/version-agnostic bindings (dependabot integration, wide minimums, universal worker)
@@ -86,7 +87,7 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
 - review-log: approved by claude-opus-4.5 — verified at df0f4e70574d, validate exit 0 and tests 40/40 claimed, no recorded run cited; acceptance 1/1: (1) re-run in review worktree: pyproject requires-python '>=3.8', composer php '>=7.4'; YamPdfException has plain typed props + explicit constructor (no readonly/p…
 
 ### S5 — Resolve caller-relative document paths and retain trusted SDK package discovery
-- **Status**: pending
+- **Status**: done
 - **Files**: `product/yampdf/bindings/php/src/Client.php`, `product/yampdf/bindings/php/src/functions.php`, `product/yampdf/bindings/php/tests/contract.php`, `product/yampdf/bindings/python/src/yampdf/client.py`, `product/yampdf/bindings/python/tests/test_contract.py`, `product/yampdf/bindings/ts/src/client.service.ts`, `product/yampdf/bindings/ts/src/index.ts`, `product/yampdf/bindings/ts/test/contract.test.ts`
 - **Gate**: type
 - **Decisions**: Use the caller directory for PDF inputs and render source files across TypeScript, Python and PHP. Keep each binding’s trusted source/package home independent of CWD and reuse the operator’s explicit home and renderer settings. Relative baseDir resolves from the caller without field rewriting. Leave signature paths, approved renderer policy and public signatures unchanged.
@@ -96,6 +97,11 @@ Owner: 'hay ramas perdidas de dependabot que tambien habra que actualizar... que
   - "`bun run typecheck` and `bun run validate` exit zero. The archive consumer replay covers all three SDKs with the bundled Sass and separately provisioned managed engine."
 - ledger: {"activeMs":26988,"agent":"gpt-6.2-sol","at":"2026-12-11T16:42:49.988Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-21c4e253-S5/resolve-pdf-inputs-from-sdk-caller","wallMs":26988}
 - shipped-in: `2d0061b10624`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 5dc4a9e06380, validate exit 0 and tests 112/112 claimed, no recorded run cited; acceptance 3/3: (1) worker parity passed with TS 57, Python 30, PHP green and no orphan engines; TS contract passed 25/25 including caller-relative paths, mergeBytes and merge/spl… (2) The worker parity run completed against the managed native worker and toolbox; it reported no orphan engines and the TS contract suite included caller-CWD-rela… (3) bun run typecheck and bun run validate passed; worker parity replay covered TS/Python/PHP plus the managed worker/toolbox archive path. — Verified caller-relative worker behavior across TS, Python and PHP, plus the TS contract suite and repository gates.
+- review-attribution: gpt-6.2-sol from commit 5dc4a9e06380 names refs/heads/wip/implement/gpt-6.2-sol/f-21c4e253-S5/resolve-pdf-inputs-from-sdk-caller (5dc4a9e06380bcefcbece7090d70c04562ec2b09), opened by mai-code-2
 
 ## acceptance
 
