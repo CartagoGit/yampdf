@@ -41,6 +41,7 @@ This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing
   - "`bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` reproduces the real plan; two real preparations produce identical changes and retain registry history."
   - "`bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and the compatibility check pass. `bun run package` and `bun run smoke` provide local archive validation."
   - "`delendai work publish` lands the scoped, certified version changes on develop."
+- criterion-evidence: 3 fail tools/scripts/package/release-metadata.spec.ts @4a20506
 
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
