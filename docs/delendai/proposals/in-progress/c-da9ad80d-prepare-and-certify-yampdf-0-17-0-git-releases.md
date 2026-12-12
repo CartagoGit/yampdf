@@ -59,7 +59,7 @@ The Release Engine rehearsal from detached ffe71592b38e8dfc1ca11a7096fcd86022b6a
 ### S3 — Publish exact annotated Git tags and reciprocal release metadata
 - **Status**: pending
 - **DependsOn**: [S2]
-- **Files**: `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/release-publication.service.ts`
+- **Files**: `docs/delendai/proposals/in-progress/c-da9ad80d-prepare-and-certify-yampdf-0-17-0-git-releases.md`
 - **Gate**: e2e
 - **Decisions**: Use the exact existing tagged release tooling with no source edits. Derive tag names and note bodies from the main merge plan, matrix and changelogs. Require annotation and one GitHub Release per changed project or component tag. Verify all releases point at the same certified main commit, include the appropriate links to the project release and component releases, and carry source links and nonempty notes. Retain prior metadata without alteration.
 - acceptance:
