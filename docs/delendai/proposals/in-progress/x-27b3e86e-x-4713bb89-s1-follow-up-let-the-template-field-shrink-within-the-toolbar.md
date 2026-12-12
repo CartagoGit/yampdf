@@ -2,7 +2,7 @@
 id: x-27b3e86e
 title: "x-4713bb89 S1 follow-up: Let the template field shrink within the toolbar"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: preview
 date: 2026-12-12
