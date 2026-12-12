@@ -2,7 +2,7 @@
 id: x-3efca097
 title: "Restore copyable exports for a range-backed final Preview session"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,7 +31,7 @@ The high-volume 400,000-page browser test proves exact range PDF identity, reloa
 - global_gate: none
 
 ### S1 — Reuse final source hydration for both publication transports
-- **Status**: pending
+- **Status**: review
 - **Files**: `apps/preview/src/application/preview-command.service.ts`, `apps/preview/src/server/preview.script.ts`, `apps/preview/tests/performance.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Share the final state restoration path using the persisted final job, selected stylesheet and revision. Keep range activation tied to its immutable publication; no full PDF bytes are required for Summary. Preserve previous-final provenance on reload and avoid stale editor draft data.
@@ -39,6 +39,12 @@ The high-volume 400,000-page browser test proves exact range PDF identity, reloa
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=400000 --bail` proves the same copyable code and ZIP assets before and after reload, open/download digest identity, and a bounded range viewer."
   - "`bun run validate` passes."
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern=2000-page\ viewer --bail` proves that ordinary buffered repeats reload through the byte transport with their exact Summary and current provenance."
+- criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @d2c035f
+- criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @d2c035f
+- ledger: {"activeMs":326257,"agent":"gpt-6.2-sol","at":"2026-12-12T20:44:42.257Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3efca097-S1/restore-copyable-exports-for-a-range-backed","wallMs":326257}
+- shipped-in: `790b71b273a9`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail apps/preview/tests/performance.spec.ts @d2c035f
 - criterion-evidence: 3 fail apps/preview/tests/performance.spec.ts @d2c035f
 
