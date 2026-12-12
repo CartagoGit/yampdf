@@ -2,7 +2,7 @@
 id: f-3a7ae6dd
 title: "Rehearse registry distribution in the cumulative toolbox"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: release
 date: 2026-12-12
