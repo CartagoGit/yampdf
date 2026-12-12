@@ -1,30 +1,31 @@
 ---
-id: c-a62bc7a3
-title: "Prepare and certify YamPdf 0.17.2 Git releases"
+id: c-354b6b85
+title: "Prepare and certify YamPdf 0.18.0 Git releases"
 kind: chore
 status: ready
 type: proposal
 track: distribution
 date: 2026-12-12
 delendai-version: 0.4.20
-createdAt: 2026-12-12T10:17:01.005Z
+createdAt: 2026-12-12T10:35:59.860Z
 ---
 
-# c-a62bc7a3 — Prepare and certify YamPdf 0.17.2 Git releases
+# c-354b6b85 — Prepare and certify YamPdf 0.18.0 Git releases
 
 ## goal
 
-Prepare and certify the pre-alpha YamPdf 0.17.2 patch with its mechanically planned component versions, linked GitHub Release metadata, and exact develop receipt.
+Prepare and certify the pre-alpha YamPdf 0.18.0 release with mechanically planned component patch versions, linked GitHub Release metadata, and the exact develop receipt.
 
 ## why
 
-The Release Engine at 16ad0d3e selects YamPdf 0.17.2 and Preview 0.4.2, with a Core 0.9.2 patch and matching adopter versions. The release includes the effective PDF version fixes, hosted native Preview qualification, and saved engine and Preview reliability changes. Freeze the complete mechanically prepared tree so CI certifies one exact candidate.
+This release supersedes c-a62bc7a3, the unprepared 0.17.2 proposal. The existing project feature rule selects 0.18.0 once the governance evidence export (b6c2a420) is included in develop. The lifecycle remains pre-alpha. The Release Engine still computes component patch versions: Core and PHP 0.9.2, TypeScript and Python 0.10.2, Go and .NET 0.1.8, Java 0.1.5, and Preview 0.4.2. The release includes the PDF effective version and Preview qualification changes. Keep the final candidate tree exact through hosted certification and promotion.
 
 ## non-goals
 
 - Limit publication to Git tags and GitHub Release metadata. Exclude registries, uploaded release assets, binaries, and deployments.
 - Keep the existing lifecycle stage and recorded native support claims.
 - Preserve older tag objects and nonempty release notes.
+- Preserve the existing Release Engine policy and computed versioning.
 
 ## slices
 
@@ -44,12 +45,12 @@ The Release Engine at 16ad0d3e selects YamPdf 0.17.2 and Preview 0.4.2, with a C
 ### S2 — Certify the exact candidate and promote it through main
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `docs/delendai/proposals/in-progress/c-a62bc7a3-prepare-and-certify-yampdf-0-17-2-git-releases.md`
+- **Files**: `docs/delendai/proposals/in-progress/c-354b6b85-prepare-and-certify-yampdf-0-18-0-git-releases.md`
 - **Gate**: e2e
-- **Decisions**: Use the protected existing promotion route and a single exact prepared develop tree. Verify all covered surfaces for the exact develop push and exact PR checks before merging an unchanged head. Avoid candidate changes while certification runs.
+- **Decisions**: Use the protected existing promotion route and a single exact prepared develop tree. Verify all covered surfaces for the exact develop push and exact PR checks before merging an unchanged head. Avoid candidate changes while certification runs. Retain exact hosted Preview qualification and require complete candidate certification, including its qualified Preview surface, before promotion.
 - acceptance:
-  - "`gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate."
-  - "`bun run release open 0.17.2` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head."
+  - "`gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate. Preserve exact hosted Preview checks and their run receipts."
+  - "`bun run release open 0.18.0` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head."
 
 ### S3 — Publish annotated tags and linked release metadata
 - **Status**: pending
@@ -58,7 +59,7 @@ The Release Engine at 16ad0d3e selects YamPdf 0.17.2 and Preview 0.4.2, with a C
 - **Gate**: e2e
 - **Decisions**: Use the existing Git-only release command. Verify every tag points at the exact promoted main commit, reciprocal navigation and repeat safety, and zero assets.
 - acceptance:
-  - "`bun run release finish 0.17.2` publishes the planned annotated tags and GitHub Release notes after exact validation."
+  - "`bun run release finish 0.18.0` publishes the planned annotated tags and GitHub Release notes after exact validation."
   - "`gh release view <tag> --json tagName,body,url,assets` and `git ls-remote --tags origin` verify nonempty reciprocal metadata, zero assets, the intended tagged revision, and an idempotent retry."
 
 ### S4 — Rehydrate develop and reconcile the Git release receipt
@@ -76,13 +77,13 @@ The Release Engine at 16ad0d3e selects YamPdf 0.17.2 and Preview 0.4.2, with a C
 - `bun tools/scripts/release/engine/prepare.script.ts --dry-run --json` reproduces the real plan; two real preparations produce identical changes and retain registry history.
 - `bun test tools/scripts/release/engine/tests/ tools/scripts/package/release-metadata.spec.ts --bail`, `bun run typecheck`, `bun run validate` and the compatibility check pass. `bun run package` and `bun run smoke` provide local archive validation.
 - `delendai work publish` lands the scoped, certified version changes on develop.
-- `gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate.
-- `bun run release open 0.17.2` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head.
-- `bun run release finish 0.17.2` publishes the planned annotated tags and GitHub Release notes after exact validation.
+- `gh run view <push-run>` and `gh run download <push-run> --name yampdf-certification-v1-<attempt>` confirm success and complete all-surface evidence for the exact origin/develop candidate. Preserve exact hosted Preview checks and their run receipts.
+- `bun run release open 0.18.0` opens the protected promotion. `gh pr checks <promotion>` confirms the required exact CI and gate. `gh pr merge <promotion> --merge --match-head-commit <candidate>` lands only the verified head.
+- `bun run release finish 0.18.0` publishes the planned annotated tags and GitHub Release notes after exact validation.
 - `gh release view <tag> --json tagName,body,url,assets` and `git ls-remote --tags origin` verify nonempty reciprocal metadata, zero assets, the intended tagged revision, and an idempotent retry.
 - `bun tools/scripts/release/engine/record.script.ts` records the release receipt through an owned, certified Delendai unit. `bun run validate` passes and develop includes the promoted revision.
 
 ## Ledger
 
 Contributions to the proposal as a whole, one record per line.
-- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T10:17:08.017Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-a62bc7a3-all/work"}
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T10:36:06.647Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/c-354b6b85-all/work"}
