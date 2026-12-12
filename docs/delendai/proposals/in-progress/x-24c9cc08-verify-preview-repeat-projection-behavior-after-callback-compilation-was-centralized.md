@@ -2,7 +2,7 @@
 id: x-24c9cc08
 title: "Verify Preview repeat projection behavior after callback compilation was centralized"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
