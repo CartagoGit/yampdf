@@ -2,7 +2,7 @@
 id: f-3631400a
 title: "Rehearse a complete Maven Central upload bundle without registry credentials"
 kind: feat
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
