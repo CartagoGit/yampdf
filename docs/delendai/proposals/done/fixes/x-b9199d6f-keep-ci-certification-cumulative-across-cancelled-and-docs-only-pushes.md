@@ -2,7 +2,7 @@
 id: x-b9199d6f
 title: "Keep CI certification cumulative across cancelled and docs-only pushes"
 kind: fix
-status: review
+status: done
 type: proposal
 track: ci
 date: 2026-12-09
@@ -10,6 +10,7 @@ delendai-version: 0.4.14
 createdAt: 2026-12-09T20:56:26.889Z
 shipped-in:
   - "789622c56a42c8b3c3a57a31d9c6074e3f443d2f"
+  - "86a68afa226835b4caef7a30c7fdc39421f72b3e"
 ---
 
 # x-b9199d6f — Keep CI certification cumulative across cancelled and docs-only pushes
@@ -88,7 +89,7 @@ The current workflow classifies only github.event.before..HEAD and the current r
 - review-attribution: gpt-6.2-sol from commit 789622c56a42 names refs/heads/wip/implement/gpt-6.2-sol/x-b9199d6f-S2/preview-toolbox-and-certification (789622c56a42c8b3c3a57a31d9c6074e3f443d2f), opened by mai-code-2-independent-reviewer
 
 ### S3 — Document the cumulative branch-certification contract
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2]
 - **Files**: `docs/planning/06-quality-ci.md`, `docs/quality.md`
 - **Gate**: type
@@ -99,6 +100,11 @@ The current workflow classifies only github.event.before..HEAD and the current r
   - "`bunx tsc --noEmit` exits 0."
 - ledger: {"activeMs":12524,"agent":"gpt-6.2-sol","at":"2026-12-10T22:37:36.524Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-b9199d6f-S3/certification-quality-contract","wallMs":1125524}
 - shipped-in: `d3466baa2e58`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: gpt-5.6-luna
+- review-log: approved by gpt-5.6-luna — verified at 86a68afa2268, validate exit 0 and tests 1/1 claimed, no recorded run cited; acceptance 3/3: (1) exit 0 in the review worktree; docs/planning/06-quality-ci.md lines 15-33 name the retained ancestor SHA per suite, the cumulative diff including merged ancest… (2) CI WORKFLOWS AUDIT PASS, exit 0 (3) exit 0 (0 errors) after bun install in this worktree — All three criteria verified in the claim worktree: validate PASS with the cumulative certification contract documented (retained SHA, cumulative rule, cancelled refusal, conservative fallback), workflow audit green, typecheck clean. Documentation-only slice: the validate run is the recorded check (tests-passing=1 represents the single validate gate run)
+- review-attribution: gpt-6.2-sol from commit 86a68afa2268 names refs/heads/wip/implement/gpt-6.2-sol/x-b9199d6f-S3/certification-quality-contract (86a68afa226835b4caef7a30c7fdc39421f72b3e), opened by gpt-5.6-luna
 
 ## dependency graph
 
