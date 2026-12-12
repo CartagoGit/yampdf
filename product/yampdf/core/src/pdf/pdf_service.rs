@@ -39,10 +39,7 @@ const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
 
-/// The keys a page INHERITS from the page tree: the visible box, the turn
-/// and the scale. A repeated document has a FLAT page tree, so the
-/// inherited state has to be written on the page itself.
-const INHERITED_PAGE_KEYS: [&[u8]; 3] = [b"CropBox", b"Rotate", b"UserUnit"];
+/// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
     b"MediaBox",
     b"CropBox",
@@ -91,11 +88,6 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
     }
     Document::load_mem_with_options(bytes, options)
         .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("damaged PDF: {e}").chars().take(300).collect::<String>()))
-}
-
-/// Page MediaBox in mm, inheriting from /Pages ancestors when absent.
-fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
-    inherited_box(doc, page_id, b"MediaBox").unwrap_or((0.0, 0.0))
 }
 
 /// The box a reader SEES, in millimetres.
@@ -1367,44 +1359,22 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     let mut templates: Vec<Dictionary> = Vec::new();
     for old_page_id in src.get_pages().values().copied() {
         let new_page_id = mapping[&old_page_id];
-        // the effective box from the source tree
-        let (w, h) = page_box_mm(&src, old_page_id);
-        // the effective resources: walk the source ancestors
-        let inherited_res = inherited_value(&src, old_page_id, b"Resources").cloned();
-        let template = match out.objects.get(&new_page_id) {
-            Some(Object::Dictionary(d)) => {
-                let mut d = d.clone();
-                // materialize the inherited state BEFORE the pages are copied:
-                // the new flat parent carries no ancestor state.
-                if d.get(b"MediaBox").is_err() {
-                    d.set("MediaBox", Object::Array(vec![
-                        Object::Integer(0), Object::Integer(0),
-                        Object::Real(w * PT_PER_MM), Object::Real(h * PT_PER_MM),
-                    ]));
-                }
-                if d.get(b"Resources").is_err() {
-                    if let Some(mut res) = inherited_res {
-                        remap(&mut res, &mapping);
-                        d.set("Resources", res);
-                    }
-                }
-                // the visible box, the turn and the scale are INHERITED too:
-                // a page that takes its CropBox, its Rotate or its UserUnit
-                // from the page tree must carry it on its own, because the
-                // flat tree has no ancestor left to inherit it from.
-                for key in INHERITED_PAGE_KEYS {
-                    if d.get(key).is_err() {
-                        if let Some(value) = inherited_value(&src, old_page_id, key) {
-                            let mut value = value.clone();
-                            remap(&mut value, &mapping);
-                            d.set(key, value);
-                        }
-                    }
-                }
-                d
-            }
-            _ => continue,
+        let Some(Object::Dictionary(page)) = out.objects.get(&new_page_id) else {
+            continue;
         };
+        let mut template = page.clone();
+        for key in MERGE_INHERITED_PAGE_KEYS {
+            if template.get(key).is_err() {
+                if let Some(value) = inherited_value(&src, old_page_id, key) {
+                    let mut value = value.clone();
+                    remap(&mut value, &mapping);
+                    template.set(key, value);
+                }
+            }
+        }
+        if template.get(b"MediaBox").is_err() {
+            return Err(YamPdfError::new(PDF_INVALID, op, "a source page has no MediaBox"));
+        }
         templates.push(template);
     }
     if templates.is_empty() {
@@ -1696,7 +1666,6 @@ mod tests {
 
         let (too_deep, page_id) = page_with_ancestor_chain(MAX_PAGE_ANCESTOR_DEPTH, MAX_PAGE_ANCESTOR_DEPTH - 1);
         assert_eq!(inherited_box(&too_deep, page_id, b"MediaBox"), None);
-        assert_eq!(page_box_mm(&too_deep, page_id), (0.0, 0.0));
     }
 
     #[test]
