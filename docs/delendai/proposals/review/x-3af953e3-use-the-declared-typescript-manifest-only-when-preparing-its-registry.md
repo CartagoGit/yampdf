@@ -2,7 +2,7 @@
 id: x-3af953e3
 title: "Use the declared TypeScript manifest only when preparing its registry"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,13 +30,17 @@ G01 in the December 12 audit had two causes. x-120ef7ee restored the green gate 
 - global_gate: none
 
 ### S1 — Resolve native optional dependencies from the actual registered SDK
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/compatibility.script.ts`, `tools/scripts/release/engine/native_dependencies.service.ts`, `tools/scripts/release/engine/tests/baseline.spec.ts`, `tools/scripts/release/engine/tests/compatibility.spec.ts`
 - **Gate**: type
 - **Decisions**: Read the manifest location from registry.components.ts and require a core ledger value when the native SDK is present. Skip native dependency work only when TypeScript is absent. Keep the synthetic Preview fixture without TypeScript and independently test a relocated TypeScript manifest plus drift detection.
 - acceptance:
   - "`bun test tools/scripts/release/engine/tests/ --timeout 60000` proves genuine Preview-only preparation and recording without a TypeScript file or published state, plus valid declared SDK dependency generation."
   - "`bun run validate` confirms native dependency drift remains enforced on the normal registry."
+- ledger: {"activeMs":52747,"agent":"gpt-6.2-sol","at":"2026-12-12T01:09:15.747Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3af953e3-S1/prepare-a-preview-only-release","wallMs":52747}
+- shipped-in: `bafb236eb611`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
