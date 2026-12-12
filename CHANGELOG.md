@@ -6,6 +6,52 @@ only, then `develop` rehydrated.
 
 ## [Unreleased]
 
+## [0.17.0] - 2026-12-12
+
+Lifecycle stage: pre-alpha.
+
+- YamPdf Rust core 0.9.0. See [component changelog](product/yampdf/core/CHANGELOG.md).
+- YamPdf TypeScript/JavaScript binding 0.10.0. See [component changelog](product/yampdf/bindings/ts/CHANGELOG.md).
+- YamPdf Python binding 0.10.0. See [component changelog](product/yampdf/bindings/python/CHANGELOG.md).
+- YamPdf PHP binding 0.9.0. See [component changelog](product/yampdf/bindings/php/CHANGELOG.md).
+- YamPdf Go SDK (source distribution candidate) 0.1.6. See [component changelog](product/yampdf/bindings/go/CHANGELOG.md).
+- YamPdf .NET SDK (source distribution candidate) 0.1.6. See [component changelog](product/yampdf/bindings/dotnet/CHANGELOG.md).
+- YamPdf Java SDK (source distribution candidate) 0.1.3. See [component changelog](product/yampdf/bindings/java/CHANGELOG.md).
+- YamPdf Preview 0.4.0. See [component changelog](apps/preview/CHANGELOG.md).
+
+### Added
+
+- Generate copyable page arrangement SDK examples
+- Install the matching native worker with npm
+- Collate page selections using the shared page order
+- Expose PDF collation in adapters and copyable examples
+- Own Windows browser processes from creation
+
+### Changed
+
+- Share managed Chrome target metadata and test resolution
+- Keep Unix verifier pipe ownership typed
+- Share the final session receipt type
+
+### Fixed
+
+- Query manager status without requiring the FFI library
+- Drain verifier output without a Unix reader race
+- Verify new binaries through the owned version process
+- Preserve the active draft when renaming templates
+- Write only the selected page closure when splitting
+- Preserve valid indirect links when splitting
+- Preserve the inherited MediaBox when repeating pages
+- Preserve native dropdown accessibility
+- Preserve dynamic dropdown label associations
+- Match restored finals to their editor source
+- Honor caller worker and save paths
+- Resolve explicit worker paths from the caller
+- Bound Sass capture and preserve private relative staging
+- Reload transitive workspace inputs
+- Preserve the default stylesheet entrypoint
+- Share checked page ancestry and compose indirect content
+
 ## [0.16.0] - 2026-12-11
 
 Lifecycle stage: pre-alpha.
