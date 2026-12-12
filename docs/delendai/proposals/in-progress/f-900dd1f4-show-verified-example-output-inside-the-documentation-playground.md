@@ -45,7 +45,7 @@ The Pages playground currently contains generated code and opens a loopback URL 
 ### S2 — Display the selected result and preserve the local Preview handoff
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/tests/playground.spec.ts`
+- **Files**: `apps/docs/src/components/playground-page.component.tsx`, `apps/docs/src/client/site-controls.ui.ts`, `apps/docs/src/i18n/site.constant.ts`, `apps/docs/src/styles/base.scss`, `apps/docs/src/server/build.script.ts`, `apps/docs/tests/playground.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Render a localized output panel matching the existing selection, with a lazy bounded first-page thumbnail and an explicit open or download link for an available PDF. Render verified report output as text. Use shared theme tokens and keep the existing allowlisted local Preview link. Switching examples updates output, provenance, code and local link together; missing artifacts retain the selection and explain how to run it locally.
 - acceptance:
