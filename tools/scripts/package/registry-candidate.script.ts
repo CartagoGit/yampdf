@@ -4,6 +4,7 @@ import { execFileSync } from 'node:child_process';
 import { createReadStream } from 'node:fs';
 import { copyFile, mkdir, mkdtemp, readFile, readdir, realpath, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { git, ROOT } from '../release/engine/git.helper.ts';
@@ -239,48 +240,55 @@ result.write_bytes(merge_bytes([source, source]))
 assert inspect(str(result))['pages'] == 2 * inspect(fixture)['pages']
 `;
 
-async function preparePythonReceipt(base: string, identity: CandidateIdentity): Promise<CandidateReceipt> {
-	const destination = join(base, identity.component);
+function runCandidateCommand(command: string, args: string[], cwd: string, env = process.env): Buffer {
+	return execFileSync(command, args, { cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024 });
+}
+
+type BindingCandidate = {
+	readonly source: string;
+	readonly staged: string;
+	readonly scratch: string;
+	readonly license: string;
+	readonly core: string;
+};
+
+function buildCandidateWorker(core: string): string {
+	const target = resolve(ROOT, process.env.CARGO_TARGET_DIR ?? join(core, 'target'));
+	runCandidateCommand('cargo', ['build', '--offline', '--locked', '--release', '--bin', 'yampdf-worker', '--target-dir', target], core);
+	return join(target, 'release/yampdf-worker');
+}
+
+async function prepareBindingReceipt(
+	base: string,
+	identity: CandidateIdentity,
+	component: 'python' | 'php',
+	files: readonly string[],
+	rehearse: (candidate: BindingCandidate, version: string) => Promise<readonly string[]>,
+): Promise<CandidateReceipt> {
+	const destination = join(base, component);
 	const receiptPath = join(destination, 'receipt.json');
 	if (await Bun.file(receiptPath).exists()) {
 		return verifyRegistryReceipt(destination, identity, await readRegistryReceipt(receiptPath));
 	}
-	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare Python archives from a clean source revision');
+	if (git(['status', '--porcelain', '--untracked-files=no'], ROOT)) throw new Error('Prepare registry archives from a clean source revision');
 	const platform = nativeTargetForCurrentRuntime();
-	if (platform?.id !== 'linux-x64-glibc') throw new Error('Python registry rehearsal requires the Linux x64 toolbox');
+	if (platform?.id !== 'linux-x64-glibc') throw new Error('Registry rehearsal requires the Linux x64 toolbox');
 	const product = productPaths(ROOT);
-	const run = (command: string, args: string[], cwd: string, env = process.env) => execFileSync(command, args, {
-		cwd, env, timeout: 600_000, maxBuffer: 8 * 1024 * 1024,
-	});
 	await mkdir(base, { recursive: true });
-	const scratch = await mkdtemp(join(base, '.python-'));
+	const scratch = await mkdtemp(join(base, `.${component}-`));
 	try {
 		const source = join(scratch, 'source');
 		const staged = join(scratch, 'dist');
 		const license = join(ROOT, 'LICENSE');
 		await mkdir(source);
-		const binding = relative(ROOT, product.bindings.python);
-		const trackedFiles = ['src', 'pyproject.toml', 'README.md'].map((file) => `${binding}/${file}`);
-		const committedSource = run('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
+		await mkdir(staged);
+		const binding = relative(ROOT, product.bindings[component]);
+		const trackedFiles = files.map((file) => `${binding}/${file}`);
+		const committedSource = runCandidateCommand('git', ['archive', '--format=tar', identity.commit, '--', ...trackedFiles], ROOT);
 		execFileSync('tar', ['-x', '-C', source, '--strip-components', String(binding.split(sep).length)], { input: committedSource });
 		await copyFile(license, join(source, 'LICENSE'));
-		run('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
-		const files = (await readdir(staged)).sort();
-		const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
-		const sdist = files.find((file) => file.endsWith('.tar.gz'));
-		if (files.length !== 2 || !wheel || !sdist) throw new Error('Expected exactly a portable wheel and a source distribution');
-		run('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
-		const target = resolve(ROOT, process.env.CARGO_TARGET_DIR ?? join(product.core, 'target'));
-		run('cargo', ['build', '--offline', '--locked', '--release', '--bin', 'yampdf-worker', '--target-dir', target], product.core);
-		const consumer = join(scratch, 'consumer');
-		run('python3', ['-m', 'venv', consumer], scratch);
-		const python = join(consumer, 'bin/python');
-		run(python, ['-m', 'pip', '--disable-pip-version-check', '--no-cache-dir', 'install', '--no-index', '--no-deps', join(staged, wheel)], scratch);
-		const fixture = join(product.core, 'tests/fixtures/signatures/certification.pdf');
-		run(python, ['-IB', '-c', pythonConsumer, identity.version, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
-			...process.env, YAMPDF_WORKER: join(target, 'release/yampdf-worker'),
-		});
-		const artifacts = await Promise.all(files.map(async (file) => {
+		const archiveNames = await rehearse({ source, staged, scratch, license, core: product.core }, identity.version);
+		const artifacts = await Promise.all(archiveNames.map(async (file) => {
 			const path = join(staged, file);
 			return { file, bytes: (await stat(path)).size, sha256: await hashFile(path) };
 		}));
@@ -298,10 +306,76 @@ async function preparePythonReceipt(base: string, identity: CandidateIdentity): 
 	}
 }
 
+const pythonSources = ['src', 'pyproject.toml', 'README.md'];
+
+async function rehearsePython({ source, staged, scratch, license, core }: BindingCandidate, version: string): Promise<readonly string[]> {
+	runCandidateCommand('python3', ['-m', 'build', '--no-isolation', '--outdir', staged, source], scratch);
+	const files = (await readdir(staged)).sort();
+	const wheel = files.find((file) => file.endsWith('-py3-none-any.whl'));
+	const sdist = files.find((file) => file.endsWith('.tar.gz'));
+	if (files.length !== 2 || !wheel || !sdist) throw new Error('Expected exactly a portable wheel and a source distribution');
+	runCandidateCommand('python3', ['-m', 'twine', 'check', '--strict', wheel, sdist], staged);
+	const consumer = join(scratch, 'consumer');
+	runCandidateCommand('python3', ['-m', 'venv', consumer], scratch);
+	const python = join(consumer, 'bin/python');
+	runCandidateCommand(python, ['-m', 'pip', '--disable-pip-version-check', '--no-cache-dir', 'install', '--no-index', '--no-deps', join(staged, wheel)], scratch);
+	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
+	runCandidateCommand(python, ['-IB', '-c', pythonConsumer, version, fixture, license, join(staged, wheel), join(staged, sdist)], scratch, {
+		...process.env, YAMPDF_WORKER: buildCandidateWorker(core),
+	});
+	return files;
+}
+
+const composerSources = ['src', 'composer.json', 'README.md', 'CHANGELOG.md'];
+const phpConsumer = String.raw`
+require 'vendor/autoload.php';
+[$fixture, $license, $name, $version] = array_slice($argv, 1);
+$root = Composer\InstalledVersions::getInstallPath($name);
+if (Composer\InstalledVersions::getPrettyVersion($name) !== $version || file_get_contents($root . '/LICENSE') !== file_get_contents($license)) exit(1);
+$input = file_get_contents($fixture);
+$expected = 2 * YamPdf\inspect($fixture)['pages'];
+if (file_put_contents('merged.pdf', YamPdf\mergeBytes([$input, $input])) === false) exit(2);
+if (YamPdf\inspect('merged.pdf')['pages'] !== $expected) exit(3);
+`;
+
+async function rehearseComposer({ source, staged, scratch, license, core }: BindingCandidate, version: string): Promise<readonly string[]> {
+	const manifest = record(await Bun.file(join(source, 'composer.json')).json());
+	const name = stringField(manifest, 'name');
+	if (manifest.version !== version) throw new Error('The Composer package version does not match the release ledger');
+	const env = { ...process.env, COMPOSER_HOME: join(scratch, 'composer-home'), COMPOSER_DISABLE_NETWORK: '1' };
+	runCandidateCommand('composer', ['validate', '--no-check-publish', '--no-interaction'], source, env);
+	const archive = 'yampdf-composer.zip';
+	const zipPath = join(staged, archive);
+	runCandidateCommand('python3', ['-m', 'zipfile', '-c', zipPath, ...composerSources, 'LICENSE'], source);
+	const consumer = join(scratch, 'consumer');
+	await mkdir(consumer);
+	const packageInfo = { ...manifest, dist: { type: 'zip', url: pathToFileURL(zipPath).href } };
+	await writeFile(join(consumer, 'composer.json'), JSON.stringify({
+		repositories: [{ type: 'package', package: packageInfo }, { 'packagist.org': false }],
+		require: { [name]: version },
+	}));
+	runCandidateCommand('composer', ['install', '--no-interaction', '--no-scripts', '--no-plugins'], consumer, env);
+	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
+	runCandidateCommand('php', ['-r', phpConsumer, fixture, license, name, version], consumer, {
+		...env, YAMPDF_WORKER: buildCandidateWorker(core),
+	});
+	return [archive];
+}
+
+type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
+const preparers = new Map<string, { component: string; prepare: CandidatePreparer }>([
+	['--prepare-npm', { component: 'ts', prepare: prepareNpmReceipt }],
+	['--prepare-python', { component: 'python', prepare: (base, identity) =>
+		prepareBindingReceipt(base, identity, 'python', pythonSources, rehearsePython) }],
+	['--prepare-composer', { component: 'php', prepare: (base, identity) =>
+		prepareBindingReceipt(base, identity, 'php', composerSources, rehearseComposer) }],
+]);
+
 async function run(): Promise<void> {
-	const mode = process.argv[2];
-	if (process.argv.length !== 3 || (mode !== '--rehearse' && mode !== '--prepare-npm' && mode !== '--prepare-python')) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python');
+	const mode = process.argv[2] ?? '';
+	const preparer = preparers.get(mode);
+	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
+		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer');
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
@@ -309,11 +383,10 @@ async function run(): Promise<void> {
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
 	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);
-	if (mode !== '--rehearse') {
-		const component = mode === '--prepare-npm' ? 'ts' : 'python';
+	if (preparer) {
+		const { component, prepare } = preparer;
 		const version = ledger.versions[component];
 		if (!version || version === '0.0.0') throw new Error(`Missing ${component} component version`);
-		const prepare = mode === '--prepare-npm' ? prepareNpmReceipt : preparePythonReceipt;
 		const receipt = await prepare(base, { component, version, commit });
 		process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
 		return;
