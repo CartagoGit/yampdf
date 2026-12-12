@@ -40,16 +40,13 @@ The exact range response and file-backed worker publication are separate server 
   - "`bun test apps/preview/tests/performance.spec.ts --test-name-pattern 400000-page file-backed preview` proves exact 400,000-page publication, first/middle/last navigation, viewport-only rasterization, bounded range requests, independent download count and separate creation/load metrics."
   - "`bun run typecheck` and `bun run validate` pass."
   - "`bun test apps/preview/tests/file-publication.spec.ts --bail` proves retired files remain readable until their last reader closes, completed or cancelled streams release exactly once, and awaited disposal removes the directory deterministically."
-- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @358cfaf
-- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @358cfaf
-- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @358cfaf
 - ledger: {"activeMs":4577940,"agent":"gpt-5.6-luna","at":"2026-12-12T17:46:00.940Z","generation":1,"models":[{"model":"gpt-5.6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-5.6-luna/f-e1e537b6-S1/load-and-export-exact-high-volume-preview-files","wallMs":4577940}
 - shipped-in: `1d140106d66a`
 - review-state: in_review
 - review-implementer: gpt-5.6-luna
-- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @358cfaf
-- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @358cfaf
-- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @358cfaf
+- criterion-evidence: 1 fail apps/preview/tests/file-publication.spec.ts @ad870b3
+- criterion-evidence: 2 fail apps/preview/tests/performance.spec.ts @ad870b3
+- criterion-evidence: 4 fail apps/preview/tests/file-publication.spec.ts @ad870b3
 
 ## acceptance
 
