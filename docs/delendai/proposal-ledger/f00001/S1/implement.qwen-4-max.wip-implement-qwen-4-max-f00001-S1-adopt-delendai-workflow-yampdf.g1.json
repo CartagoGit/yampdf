@@ -1,0 +1,18 @@
+{
+	"proposalId": "f00001",
+	"slice": "S1",
+	"phase": "implement",
+	"agent": "qwen-4-max",
+	"unit": "wip/implement/qwen-4-max/f00001-S1/adopt-delendai-workflow-yampdf",
+	"generation": 1,
+	"models": [
+		{
+			"model": "qwen-4-max",
+			"role": "primary"
+		}
+	],
+	"at": "2026-12-03T01:23:01.553Z",
+	"wallMs": 553,
+	"activeMs": 553,
+	"outcome": "accepted"
+}
