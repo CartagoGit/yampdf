@@ -5,11 +5,12 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
-import { canonicalRepositoryPath, loadRegistryAt, loadTargetRegistry } from './registry.helper.ts';
+import { canonicalRepositoryPath, goModuleTagAt, loadRegistryAt, loadTargetRegistry, parseReleaseTag } from './registry.helper.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
 import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
 import { git, readFile, resolveRevision, tagRevision, type Root } from './git.helper.ts';
+import { compareVersions, tryParseVersion } from './version.helper.ts';
 
 export interface BuildReleaseNotesOptions {
 	readonly root: Root;
@@ -33,6 +34,8 @@ export interface BuiltReleaseNotes {
 	readonly project: ReleaseNote;
 	/** Full component/version/tag matrix carried by the exact packaged ledger. */
 	readonly components: readonly ReleaseNote[];
+	/** Additional Go module resolver releases first shipped at this revision. */
+	readonly moduleTags: readonly (ReleaseNote & { componentTag: string })[];
 	/** Bodies keyed by tag for annotation and publisher consumers. */
 	readonly byTag: Readonly<Record<string, string>>;
 }
@@ -102,22 +105,19 @@ function decodeURIComponentSafe(value: string): string {
 }
 
 function validVersion(value: unknown, label: string): string {
-	if (typeof value !== 'string' || !/^\d+\.\d+\.\d+$/u.test(value)) throw new Error(`${label} has an invalid release version`);
+	if (typeof value !== 'string' || !tryParseVersion(value)) throw new Error(`${label} has an invalid release version`);
 	return value;
 }
 
-function latestReachableTag(prefix: string, revision: string, root: Root, omitRevision = revision): { tag: string; revision: string } | null {
-	const prefixPattern = new RegExp(`^${escapeExpression(prefix)}\\d+\\.\\d+\\.\\d+$`, 'u');
+function latestReachableTag(prefix: string, revision: string, root: Root, includePrereleases: boolean, omitRevision = revision): { tag: string; revision: string } | null {
 	const candidates = git(['tag', '--merged', revision, '--list', `${prefix}*`], root)
-		.split('\n').map((tag) => tag.trim()).filter((tag) => prefixPattern.test(tag))
+		.split('\n').filter((tag) => {
+			const identity = parseReleaseTag(tag);
+			return identity?.prefix === prefix && (includePrereleases || !tryParseVersion(identity.version)?.prerelease);
+		})
 		.map((tag) => ({ tag, revision: tagRevision(tag, root) }))
 		.filter((item) => item.revision && item.revision !== omitRevision);
-	const semver = (tag: string): number[] => tag.slice(prefix.length).split('.').map(Number);
-	candidates.sort((left, right) => {
-		const a = semver(left.tag); const b = semver(right.tag);
-		for (let index = 0; index < 3; index++) if (a[index] !== b[index]) return b[index]! - a[index]!;
-		return left.tag.localeCompare(right.tag);
-	});
+	candidates.sort((left, right) => compareVersions(right.tag.slice(prefix.length), left.tag.slice(prefix.length)));
 	return candidates[0] ?? null;
 }
 
@@ -176,7 +176,7 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	const revision = resolveRevision(options.revision, root);
 	const repositoryUrl = parseRepositoryUrl(options.repositoryUrl);
 	const projectTag = options.projectTag;
-	if (projectTag !== undefined && !/^v\d+\.\d+\.\d+$/u.test(projectTag)) throw new Error(`Invalid project release tag ${projectTag}`);
+	if (projectTag !== undefined && parseReleaseTag(projectTag)?.prefix !== 'v') throw new Error(`Invalid project release tag ${projectTag}`);
 	const registryText = readFile(revision, 'releases/components.json', root);
 	const ledgerText = readFile(revision, 'releases/state.json', root);
 	const manifestText = readFile(revision, 'package.json', root);
@@ -199,7 +199,8 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	}
 	const registry = registryText === null ? null : loadTargetRegistry(revision, root);
 	if (registry && (!ledger.versions || typeof ledger.versions !== 'object')) throw new Error('Release ledger has no component version matrix');
-	const projectBaseline = ledgerBaseline(ledger, revision, root) ?? latestReachableTag('v', revision, root);
+	const projectBaseline = ledgerBaseline(ledger, revision, root)
+		?? latestReachableTag('v', revision, root, tryParseVersion(projectVersion)?.prerelease !== undefined);
 	const sourceDate = git(['show', '-s', '--format=%cs', revision], root).trim();
 	const sourceCommit = `Source commit: [\`${revision.slice(0, 12)}\`](${repositoryUrl}/commit/${revision}) (${sourceDate}).`;
 	const projectChangelog = `Source changelog: [YamPdf CHANGELOG.md](${repositoryUrl}/blob/${revision}/CHANGELOG.md).`;
@@ -210,6 +211,7 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	);
 	const project: ReleaseNote = { tag: targetProjectTag, title: 'YamPdf', version: projectVersion, component: null, body: '' };
 	const components: ReleaseNote[] = [];
+	const moduleTags: BuiltReleaseNotes['moduleTags'][number][] = [];
 	if (registry) {
 		for (const [id, definition] of Object.entries(registry.components)) {
 			if (!definition.tagPrefix) continue;
@@ -230,7 +232,9 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const changelogPath = currentSource === null ? legacyChangelogPath : currentChangelogPath;
 			const source = currentSource ?? readFile(revision, legacyChangelogPath, root);
 			const ownTarget = tagRevision(tag, root);
-			const baseline = latestReachableTag(definition.tagPrefix, revision, root, ownTarget || revision);
+			const baseline = latestReachableTag(
+				definition.tagPrefix, revision, root, tryParseVersion(version)?.prerelease !== undefined, ownTarget || revision,
+			);
 			const componentSection = sectionForComponent(source, version);
 			const text = componentSection !== null
 				? pinnedChangelogLinks(componentSection, changelogPath, revision, repositoryUrl)
@@ -247,21 +251,30 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`
 				: projectSection !== null ? projectChangelog : null;
-			const body = [text, backlink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
+			const moduleTag = version === ledger.lastRelease?.versions?.[id] ? null : goModuleTagAt(definition, version, revision, root);
+			const moduleLink = moduleTag ? `Go module release: [${moduleTag}](${tagUrl(repositoryUrl, moduleTag)}).` : null;
+			const body = [text, backlink, moduleLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n');
 			components.push({ tag, title: definition.title, version, component: id, body });
+			if (moduleTag) {
+				const componentLink = `Component release: [${tag}](${tagUrl(repositoryUrl, tag)}).`;
+				moduleTags.push({
+					tag: moduleTag, title: 'YamPdf Go module', version, component: id, componentTag: tag,
+					body: [text, backlink, componentLink, sourceCommit, sourceLink].filter(Boolean).join('\n\n'),
+				});
+			}
 		}
 	}
 	const matrix = [
 		'## Release matrix', '', '| Component | Version | GitHub release |', '| --- | --- | --- |',
 		`| ${markdownCell(project.title)} | ${project.version} | [${project.tag}](${tagUrl(repositoryUrl, project.tag)}) |`,
-		...components.map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
+		...[...components, ...moduleTags].map((item) => `| ${markdownCell(item.title)} | ${item.version} | [${item.tag}](${tagUrl(repositoryUrl, item.tag)}) |`),
 	].join('\n');
 	const body = [projectBody, matrix, sourceCommit, projectSection !== null ? projectChangelog : null].filter(Boolean).join('\n\n');
 	const projectNote: ReleaseNote = { ...project, body };
 	const byTag: Record<string, string> = { [projectNote.tag]: projectNote.body };
-	for (const component of components) {
+	for (const component of [...components, ...moduleTags]) {
 		if (byTag[component.tag]) throw new Error(`Duplicate release tag ${component.tag} in release matrix`);
 		byTag[component.tag] = component.body;
 	}
-	return { revision, repositoryUrl, project: projectNote, components, byTag };
+	return { revision, repositoryUrl, project: projectNote, components, moduleTags, byTag };
 }
