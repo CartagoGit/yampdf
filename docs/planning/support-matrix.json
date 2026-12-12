@@ -163,7 +163,7 @@
     "go": {
       "minimum": "Go 1.21",
       "tested": [
-        "1.21.13 (legacy)",
+        "1.21.13",
         "1.27.5"
       ],
       "notes": "Clean consumers install the same offline module from a Linux x64 glibc file proxy. The oldest tested compiler is a legacy compatibility check."
@@ -171,11 +171,11 @@
     "dotnet": {
       "minimum": ".NET 8",
       "tested": [
-        "8.0.34 (legacy)",
+        "8.0.34",
         "10.0.16",
         "11.0.1"
       ],
-      "notes": "Clean consumers restore the same offline NuGet archive on Linux x64 glibc. The .NET 8 target preserves compatibility with existing applications."
+      "notes": "Clean consumers restore the same offline NuGet archive on Linux x64 glibc. The .NET 8 target is a legacy compatibility check for existing applications."
     },
     "typescript": {
       "minimum": "3.8 for the distributed declarations",

@@ -16,6 +16,7 @@ import { git, ROOT } from '../release/engine/git.helper.ts';
 import { formatManifestVersion, parseVersion } from '../release/engine/version.helper.ts';
 import catalog from '../../../releases/components.json';
 import distribution from '../../../releases/distribution.json';
+import support from '../../../docs/planning/support-matrix.json';
 
 interface CandidateIdentity {
 	readonly component: string;
@@ -59,9 +60,9 @@ const dotnetConsumers = [
 	{ command: 'dotnet', framework: 'net10.0' },
 	{ command: join(compatibilityToolchains, 'dotnet-current/dotnet'), framework: 'net11.0' },
 ];
-const runtimeProofCounts = new Map([
-	['go', goConsumers.length],
-	['dotnet', dotnetConsumers.length],
+const expectedConsumerRuntimes = new Map([
+	['go', support.runtimeVersions.go.tested.map((version) => `go${version}`)],
+	['dotnet', support.runtimeVersions.dotnet.tested.map((version) => `.NET ${version}`)],
 ]);
 
 interface NpmSmokeReceipt {
@@ -178,7 +179,7 @@ export async function verifyRegistryReceipt(
 		? new Set(mavenBundleLayout(expected.version).consumerFiles)
 		: new Set(receipt.artifacts.map(({ file }) => file));
 	const requiredDigests = new Set(receipt.artifacts.filter(({ file }) => consumerArtifacts.has(file)).map(({ sha256 }) => sha256));
-	const runtimeCount = runtimeProofCounts.get(expected.component);
+	const expectedRuntimes = expectedConsumerRuntimes.get(expected.component);
 	const coveredArchives = new Set<string>();
 	const coveredPlatforms = new Set<string>();
 	for (const consumer of receipt.consumers) {
@@ -188,9 +189,10 @@ export async function verifyRegistryReceipt(
 			if (!requiredDigests.has(digest)) throw new Error(`Consumer ${consumer.platform} claimed a bundle-only artifact`);
 			coveredArchives.add(digest);
 		}
-		if (runtimeCount && (new Set(consumer.runtimes).size !== runtimeCount || consumer.runtimes?.length !== runtimeCount
+		if (expectedRuntimes && (consumer.runtimes?.length !== expectedRuntimes.length
+			|| !expectedRuntimes.every((runtime) => consumer.runtimes?.includes(runtime))
 			|| new Set(consumer.archives).size !== consumerArtifacts.size)) {
-			throw new Error(`Missing distinct runtime proofs for every ${expected.component} archive on ${consumer.platform}`);
+			throw new Error(`Missing expected runtime proofs for every ${expected.component} archive on ${consumer.platform}`);
 		}
 		coveredPlatforms.add(consumer.platform);
 	}
@@ -669,7 +671,7 @@ async function rehearseGo({ source, staged, scratch, license, core }: SourceCand
 	const ref = `refs/tags/${binding}/${version}`;
 	const mirror = join(scratch, 'module.git');
 	const environment = {
-		PATH: process.env.PATH,
+		PATH: process.env.PATH, HOME: scratch,
 		GOENV: 'off', GOTOOLCHAIN: 'local', GOWORK: 'off', GOSUMDB: 'off',
 		GOFLAGS: '-modcacherw', GOCACHE: join(scratch, 'build-cache'),
 		GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_ALLOW_PROTOCOL: 'file',
