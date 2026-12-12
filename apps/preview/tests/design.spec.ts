@@ -814,28 +814,30 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const projectionEditorsVisible = dataEditorRect.width > 0 && dataEditorRect.height >= 150
 			&& projectionEditorRect.width > 0 && projectionEditorRect.height >= 150
 			&& projectionEditorRect.top >= dataEditorRect.bottom - 1;
-		setChecked('repeatEnabled', true);
 		const validDataJson = '[{"name":"Viewport"}]';
 		const validProjectionSource = "return { html: '<main>Viewport projected</main>' };";
+		const draftCallsBeforeInvalidProjection = draftProjectionCalls;
 		setValue('repeatData', '{');
-		await waitFor(() => byId('projectionValidation').classList.contains('error'), 5000, 'invalid-projection-blocked');
-		const invalidProjectionBlocksDraft = draftProjectionCalls === 0
-			&& byId('projectionValidation').classList.contains('error');
-		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
-		setValue('repeatData', validDataJson);
 		setValue('repeatTemplate', validProjectionSource);
 		setSelect('sdkLang', 'web-ts');
+		setChecked('repeatEnabled', true);
+		await waitFor(() => byId('projectionValidation').classList.contains('error'), 5000, 'invalid-projection-blocked');
+		const invalidProjectionBlocksDraft = draftProjectionCalls === draftCallsBeforeInvalidProjection
+			&& byId('projectionValidation').classList.contains('error');
+		const browserDraftBefore = byId('pages').dataset.pdfPublicationId || '';
+		const draftCallsBeforeValidProjection = draftProjectionCalls;
+		setValue('repeatData', validDataJson);
 		await waitFor(() => {
 			const pages = byId('pages');
 			const publicationId = pages.dataset.pdfPublicationId || '';
-			return draftProjectionCalls > 0
+			return draftProjectionCalls > draftCallsBeforeValidProjection
 				&& byId('projectionValidation').classList.contains('valid')
 				&& publicationId.startsWith('draft:')
 				&& publicationId !== browserDraftBefore
 				&& pages.dataset.renderedPublicationId === publicationId
 				&& Boolean(pages.querySelector('canvas'));
 		}, 15000, 'browser-draft-publication');
-		const browserProjectionAutoRuns = draftProjectionCalls > 0;
+		const browserProjectionAutoRuns = draftProjectionCalls > draftCallsBeforeValidProjection;
 		setSelect('sdkLang', 'ts');
 		setValue('repeatTemplate', validProjectionSource);
 		click('projectionConsent');
@@ -1086,17 +1088,26 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 		const modalProjectionEditorsStacked = modalDataRect.height >= 150
 			&& modalProjectionRect.height >= 150
 			&& modalProjectionRect.top >= modalDataRect.bottom - 1;
-		const enlargeData = byId('expandManagedData');
-		enlargeData.click();
-		await waitFor(() => byId('dataEditorJson').getBoundingClientRect().height > modalDataRect.height * 1.5, 2000).catch(() => undefined);
-		const expandedDataRect = byId('dataEditorJson').getBoundingClientRect();
-		const expandedDataEditor = enlargeData.getAttribute('aria-expanded') === 'true'
-			&& expandedDataRect.height > modalDataRect.height * 1.5
-			&& byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded');
-		byId('dataEditorJson').dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
-		const expandedEditorRestored = enlargeData.getAttribute('aria-expanded') === 'false'
-			&& !byId('dataEditorJson').closest('.editor-block').classList.contains('editor-block--expanded')
-			&& document.activeElement === enlargeData;
+		const checkManagedEditorExpansion = async (editorId, buttonId) => {
+			const editor = byId(editorId);
+			const button = byId(buttonId);
+			const block = editor.closest('.editor-block');
+			const initialHeight = editor.getBoundingClientRect().height;
+			button.click();
+			await waitFor(() => editor.getBoundingClientRect().height > initialHeight * 1.5
+				&& document.activeElement === editor, 2000).catch(() => undefined);
+			const expanded = button.getAttribute('aria-expanded') === 'true'
+				&& editor.getBoundingClientRect().height > initialHeight * 1.5
+				&& document.activeElement === editor
+				&& block.classList.contains('editor-block--expanded');
+			editor.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true }));
+			const restored = byId('dataDialog').open
+				&& button.getAttribute('aria-expanded') === 'false'
+				&& !block.classList.contains('editor-block--expanded')
+				&& document.activeElement === button;
+			return { expanded, restored };
+		};
+		const dataExpansion = await checkManagedEditorExpansion('dataEditorJson', 'expandManagedData');
 		const modalRows = [
 			{ dialog: 'exampleDialog', cancel: 'exampleCancel', confirm: 'exampleConfirm', transfers: ['exportTemplates', 'importTemplates'] },
 			{ dialog: 'dataDialog', cancel: 'dataCancel', confirm: 'dataConfirm', transfers: ['exportDataPresets', 'importDataPresets'] },
@@ -1120,6 +1131,12 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 				&& !['auto', 'scroll'].includes(getComputedStyle(list).overflowY)
 				&& (!itemControls || !['auto', 'scroll'].includes(getComputedStyle(itemControls).overflowY));
 		});
+		setValue('dataEditorCallback', ${JSON.stringify(importedCallback)});
+		const projectionOverlay = byId('dataEditorCallbackHl');
+		const modalProjectionHasSyntax = Boolean(projectionOverlay.querySelector('.tk-kw')
+			&& projectionOverlay.querySelector('.tk-st')
+			&& projectionOverlay.textContent.trim() === byId('dataEditorCallback').value.trim());
+		const projectionExpansion = await checkManagedEditorExpansion('dataEditorCallback', 'expandManagedProjection');
 		click('dataCancel');
 		click('editorTabData');
 		setValue('repeatData', JSON.stringify([{ name: 'Viewport row' }], null, 2));
@@ -1601,8 +1618,9 @@ async function exerciseBrowserViewport(width: number, height: number, itemSize: 
 			dataFits,
 			modalProjectionEditorsStacked,
 			modalSyntaxOverlays,
-			expandedDataEditor,
-			expandedEditorRestored,
+			modalProjectionHasSyntax,
+			dataExpansion,
+			projectionExpansion,
 			dataActionsReachable,
 			modalActionsConsistent,
 			modalScrollsIsolated,
@@ -2012,8 +2030,9 @@ describe('browser acceptance at 1440px and 390px', () => {
 				dataFits: true,
 				modalProjectionEditorsStacked: true,
 				modalSyntaxOverlays: true,
-				expandedDataEditor: true,
-				expandedEditorRestored: true,
+				modalProjectionHasSyntax: true,
+				dataExpansion: { expanded: true, restored: true },
+				projectionExpansion: { expanded: true, restored: true },
 				dataActionsReachable: true,
 				modalActionsConsistent: true,
 				modalScrollsIsolated: true,
