@@ -1,7 +1,11 @@
+import { PREVIEW_LINK_THEMES } from "../../../../libs/capabilities/preview-link.model.ts";
+
 const root = document.documentElement;
 const key = "yampdf-docs-theme";
+const isPreviewTheme = (value: string | null | undefined): value is (typeof PREVIEW_LINK_THEMES)[number] =>
+  typeof value === "string" && PREVIEW_LINK_THEMES.some((theme) => theme === value);
 const stored = window.localStorage.getItem(key);
-if (stored === "light" || stored === "dark" || stored === "brand")
+if (isPreviewTheme(stored))
   root.dataset.theme = stored;
 let refreshPlaygroundLink = (): void => {};
 document
@@ -9,7 +13,7 @@ document
   .forEach((button) =>
     button.addEventListener("click", () => {
       const theme = button.dataset.theme;
-      if (theme !== "light" && theme !== "dark" && theme !== "brand") return;
+      if (!isPreviewTheme(theme)) return;
       root.dataset.theme = theme;
       window.localStorage.setItem(key, theme);
       refreshPlaygroundLink();
@@ -53,7 +57,7 @@ if (playground) {
       const locale = root.lang === "es" ? "es" : "en";
       const theme = root.dataset.theme;
       params.set("locale", locale);
-      params.set("theme", theme === "dark" || theme === "light" ? theme : "brand");
+      params.set("theme", isPreviewTheme(theme) ? theme : "brand");
       const origin = playground.dataset.previewOrigin;
       if (origin === "http://127.0.0.1:4780/") previewLink.href = `${origin}?${params.toString()}`;
     };
