@@ -128,6 +128,8 @@ use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT};
 
 pub const CONTRACT_VERSION: u64 = 0;
 
+include!(concat!(env!("OUT_DIR"), "/repeat_limit.rs"));
+
 #[derive(Debug, Clone)]
 pub struct StyleSpec {
     pub kind: String, // css | scss | sass
@@ -458,6 +460,11 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             if input.get("html").is_none() && input.get("htmlFile").is_none() {
                 return Err(fail("repeat", "repeat count requires an identical source (html/htmlFile)"));
             }
+            if count > REPEAT_PAGE_LIMIT as u64 {
+                return Err(fail("repeat", format!(
+                    "the count is too large: {count} (the maximum is {REPEAT_PAGE_LIMIT})"
+                )));
+            }
             let mut src = input.clone();
             src["operation"] = serde_json::json!("render");
             // The job IS an object: `validate_job` proved it at the top.
@@ -522,6 +529,20 @@ mod tests {
         assert!((length_to_mm("72pt").unwrap() - 25.4).abs() < 1e-9);
         assert!(length_to_mm("10px").is_err());
         assert!(length_to_mm("mm").is_err());
+    }
+
+    #[test]
+    fn repeat_count_is_bounded_before_engine_startup() {
+        let job = |count: Value| json!({
+            "contractVersion": 0, "operation": "repeat", "html": "<p>x</p>",
+            "repeat": { "count": count }
+        });
+        let accepted = validate_job(&job(json!(REPEAT_PAGE_LIMIT))).unwrap();
+        assert!(matches!(accepted, Job::RepeatCount { count, .. } if count == REPEAT_PAGE_LIMIT as u64));
+        for count in [json!(0), json!(1.5), json!(REPEAT_PAGE_LIMIT + 1), json!(200_000)] {
+            let error = validate_job(&job(count)).unwrap_err();
+            assert_eq!(error.code, INVALID_INPUT);
+        }
     }
 
     #[test]

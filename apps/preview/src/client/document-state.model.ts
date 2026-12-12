@@ -1,3 +1,4 @@
+import jobSchema from '../../../../product/yampdf/core/contract/job.schema.json';
 import { DEFAULT_IMAGE_OPTIMIZATION, type ImageOptimizationPolicy } from './image-optimization.model.ts';
 import type { GenerationMetadata } from './document-metrics.ui.ts';
 import { imageEvidenceForPublication, type PublishedImageEvidence } from '../domain/image-evidence.model.ts';
@@ -9,7 +10,11 @@ export type DocumentProjectionRuntime = 'ts' | 'js' | 'web-ts' | 'web-js' | 'php
 export type RepeatOrder = 'sequential' | 'interleaved';
 export type PageSizeValue = string | [string, string];
 
-export const MAX_PREVIEW_REPEAT_COUNT = 2000;
+export const MAX_PREVIEW_REPEAT_COUNT = jobSchema.properties.repeat.properties.count.maximum;
+
+export function isSupportedRepeatCount(count: number): boolean {
+	return Number.isSafeInteger(count) && count >= 1 && count <= MAX_PREVIEW_REPEAT_COUNT;
+}
 
 export interface DocumentState {
 	html: string;
@@ -88,14 +93,8 @@ function copyState(state: Readonly<DocumentState>): DocumentState {
 	};
 }
 
-function normalizedCount(value: number): number {
-	if (!Number.isFinite(value)) return 1;
-	return Math.min(MAX_PREVIEW_REPEAT_COUNT, Math.max(1, Math.floor(value)));
-}
-
 function normalizedState(state: Readonly<DocumentState>): DocumentState {
 	const copied = copyState(state);
-	copied.repeatCount = normalizedCount(copied.repeatCount);
 	copied.repeatOrder = copied.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential';
 	return copied;
 }
@@ -114,7 +113,7 @@ export function fingerprintDocument(state: Readonly<DocumentState>): string {
 		state.projectionRuntime,
 		state.mediaArchive,
 		state.repeatEnabled,
-		normalizedCount(state.repeatCount),
+		Number.isFinite(state.repeatCount) ? state.repeatCount : String(state.repeatCount),
 		state.repeatOrder === 'interleaved' ? 'interleaved' : 'sequential',
 	]);
 }
@@ -142,7 +141,7 @@ export function migrateRepeatState(input: {
 			? false
 			: undefined;
 	const repeatEnabled = typeof input.repeatEnabled === 'boolean' ? input.repeatEnabled : legacyOperation ?? false;
-	const repeatCount = normalizedCount(typeof input.repeatCount === 'number' ? input.repeatCount : Number(input.repeatCount ?? 1));
+	const repeatCount = Number(input.repeatCount ?? DEFAULT_DOCUMENT_STATE.repeatCount);
 	return {
 		repeatEnabled,
 		repeatCount,
@@ -206,7 +205,7 @@ export class DocumentStateStore {
 
 	update(patch: DocumentStatePatch): Readonly<DocumentState> {
 		const next = normalizedState({ ...this.state, ...patch });
-		if (JSON.stringify(next) !== JSON.stringify(this.state)) {
+		if (!Object.is(next.repeatCount, this.state.repeatCount) || JSON.stringify(next) !== JSON.stringify(this.state)) {
 			this.state = next;
 			this.revision++;
 		}
