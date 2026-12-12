@@ -1,0 +1,47 @@
+---
+id: x-5657bc16
+title: "Write only the selected PDF page closure when splitting"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T01:00:16.904Z
+---
+
+# x-5657bc16 — Write only the selected PDF page closure when splitting
+
+## goal
+
+Keep selected pages and valid shared resources without serializing excluded page content.
+
+## why
+
+December 12 audit N01 remains on develop: split calls delete_pages and saves the original Document object table. Existing arrange_pages already imports selected page closure. No current proposal owns this exact defect.
+
+## non-goals
+
+- Do not claim secure redaction or forensic sanitization.
+- Do not change public job syntax or the behavior of valid page ranges.
+
+## slices
+
+- global_gate: none
+
+### S1 — Write only the selected page closure when splitting
+- **Status**: pending
+- **Files**: `product/yampdf/core/src/pdf/pdf_service.rs`, `product/yampdf/core/tests/page_arrangement_spec.rs`
+- **Gate**: type
+- **Decisions**: Reuse the existing selected-page import strategy from arrange_pages. Keep valid shared resources reachable from selected pages and document a policy for source-wide metadata, attachments and forms at the command boundary.
+- acceptance:
+  - "`cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table."
+
+## acceptance
+
+- `cargo test --release --test page_arrangement_spec --manifest-path product/yampdf/core/Cargo.toml` proves that selecting one of two ordinary distinct pages retains its expected visual resources and omits the excluded page's unique decoded content from the output object table.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T01:00:21.714Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-5657bc16-all/work"}
