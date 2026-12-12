@@ -274,7 +274,7 @@ function buildCandidateWorker(core: string): string {
 async function prepareSourceReceipt(
 	base: string,
 	identity: CandidateIdentity,
-	component: 'core' | 'python' | 'php' | 'dotnet' | 'java',
+	component: 'core' | 'python' | 'php' | 'dotnet' | 'java' | 'go',
 	files: readonly string[],
 	rehearse: (candidate: SourceCandidate, version: string) => Promise<readonly string[]>,
 ): Promise<CandidateReceipt> {
@@ -512,9 +512,68 @@ async function rehearseMaven({ source, staged, scratch, license, core }: SourceC
 	return files;
 }
 
+async function rehearseGo({ source, staged, scratch, license, core }: SourceCandidate, identity: CandidateIdentity): Promise<readonly string[]> {
+	const goMod = await readFile(join(source, 'go.mod'), 'utf8');
+	const modulePath = /^module\s+(\S+)$/mu.exec(goMod)?.[1];
+	const binding = catalog.components.go.path;
+	const repository = modulePath?.slice(0, -(`/${binding}`.length));
+	if (!modulePath || !repository || modulePath !== `${repository}/${binding}`
+		|| !/^github\.com\/[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/u.test(repository)) {
+		throw new Error('Go candidate does not declare the expected nested repository module');
+	}
+	const version = `v${identity.version}`;
+	const ref = `refs/tags/${binding}/${version}`;
+	const mirror = join(scratch, 'module.git');
+	const environment = {
+		PATH: process.env.PATH,
+		GOENV: 'off', GOTOOLCHAIN: 'local', GOWORK: 'off', GOSUMDB: 'off',
+		GOFLAGS: '-modcacherw', GOCACHE: join(scratch, 'build-cache'),
+		GIT_CONFIG_GLOBAL: '/dev/null', GIT_CONFIG_SYSTEM: '/dev/null', GIT_ALLOW_PROTOCOL: 'file',
+	};
+	runCandidateCommand('git', ['init', '--bare', '--template=', mirror], scratch, environment);
+	runCandidateCommand('git', ['fetch', '--no-tags', '--depth=1', ROOT, `${identity.commit}:${ref}`], mirror, environment);
+	const producerCache = join(scratch, 'producer-cache');
+	const downloaded = record(JSON.parse(runCandidateCommand('go', ['mod', 'download', '-json', `${modulePath}@${version}`], scratch, {
+		...environment, GOPROXY: 'direct', GOMODCACHE: producerCache,
+		GIT_CONFIG_COUNT: '1',
+		GIT_CONFIG_KEY_0: `url.${pathToFileURL(mirror).href}.insteadOf`,
+		GIT_CONFIG_VALUE_0: `https://${repository}`,
+	}).toString()));
+	const origin = record(downloaded.Origin);
+	if (downloaded.Path !== modulePath || downloaded.Version !== version || origin.Hash !== identity.commit || origin.Ref !== ref) {
+		throw new Error('Go downloaded a module that does not match the candidate tag and commit');
+	}
+	const files = await Promise.all(['Info', 'GoMod', 'Zip'].map(async (field) => {
+		const path = stringField(downloaded, field);
+		const file = basename(path);
+		await copyFile(path, join(staged, file));
+		return file;
+	}));
+	const packedLicense = runCandidateCommand('unzip', ['-p', stringField(downloaded, 'Zip'), `${modulePath}@${version}/LICENSE`], scratch);
+	if (!packedLicense.equals(await readFile(license))) throw new Error('The Go archive must include the canonical license');
+	const consumer = join(scratch, 'consumer');
+	await mkdir(consumer);
+	const fixture = join(core, 'tests/fixtures/signatures/certification.pdf');
+	const { entrypoint, source: example } = buildMergeBytesExample('go', [fixture, fixture]);
+	await writeFile(join(consumer, entrypoint), example);
+	const worker = buildCandidateWorker(core);
+	const consumerEnvironment = {
+		...environment,
+		GOPROXY: pathToFileURL(join(producerCache, 'cache/download')).href,
+		GOMODCACHE: join(scratch, 'consumer-cache'), GOVCS: '*:off', YAMPDF_WORKER: worker,
+	};
+	runCandidateCommand('go', ['mod', 'init', 'local.yampdf/consumer'], consumer, consumerEnvironment);
+	runCandidateCommand('go', ['get', `${modulePath}@${version}`], consumer, consumerEnvironment);
+	runCandidateCommand('go', ['run', '.'], consumer, consumerEnvironment);
+	if (workerPdfPageCount(worker, join(consumer, 'merged.pdf'), consumer) !== 2) throw new Error('The installed Go SDK did not produce two pages');
+	return files;
+}
+
 type CandidatePreparer = (base: string, identity: CandidateIdentity) => Promise<CandidateReceipt>;
 const preparers = new Map<string, { component: string; prepare: CandidatePreparer }>([
 	['--prepare-npm', { component: 'ts', prepare: prepareNpmReceipt }],
+	['--prepare-go', { component: 'go', prepare: (base, identity) =>
+		prepareSourceReceipt(base, identity, 'go', ['go.mod'], (candidate) => rehearseGo(candidate, identity)) }],
 	['--prepare-maven', { component: 'java', prepare: (base, identity) =>
 		prepareSourceReceipt(base, identity, 'java', ['src', 'pom.xml'], rehearseMaven) }],
 	['--prepare-nuget', { component: 'dotnet', prepare: (base, identity) =>
@@ -531,7 +590,7 @@ async function run(): Promise<void> {
 	const mode = process.argv[2] ?? '';
 	const preparer = preparers.get(mode);
 	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
-		throw new Error('Usage: bun tools/scripts/package/registry-candidate.script.ts --rehearse|--prepare-npm|--prepare-python|--prepare-composer|--prepare-crate|--prepare-nuget|--prepare-maven');
+		throw new Error(`Usage: bun tools/scripts/package/registry-candidate.script.ts ${['--rehearse', ...preparers.keys()].join('|')}`);
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
