@@ -41,6 +41,9 @@ A proposal in review never returns to work: x-3a731da8 S2 is delegated here (fol
   - "`bun test product/yampdf/bindings/ts/test/async-repeat.spec.ts --timeout 10000` and repeated focused runs prove readiness waits for a complete PID and the actual owned worker is no longer live after cancellation. A controlled delayed-marker fixture confirms incomplete readiness cannot advance the assertion. — proven by product/yampdf/bindings/ts/test/async-repeat.spec.ts"
   - "`bun run test:worker` uses the real parity path and provides the failing assertion and error context if an underlying suite reports a failure. Record the exact repeated test result and the deliberate bounded logging proof. — proven by product/yampdf/bindings/ts/test/async-repeat.spec.ts"
   - "`bun run typecheck` and `bun run validate` pass. — proven by product/yampdf/bindings/ts/test/async-repeat.spec.ts"
+- criterion-evidence: 1 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @89e56e7
+- criterion-evidence: 2 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @89e56e7
+- criterion-evidence: 3 fail product/yampdf/bindings/ts/test/async-repeat.spec.ts @89e56e7
 
 ## acceptance
 
