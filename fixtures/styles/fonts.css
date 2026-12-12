@@ -1,0 +1,8 @@
+/* YamPdf S2 local-font fixture: deterministic rendering with a font shipped
+   in the toolbox (Liberation Sans). Remote font fetching is forbidden by the
+   security policy; @font-face src points at an explicit local file only. */
+@font-face {
+  font-family: "Fixture Sans";
+  src: local("Liberation Sans"), local("DejaVu Sans");
+  font-weight: 400;
+}
