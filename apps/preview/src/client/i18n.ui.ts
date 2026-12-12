@@ -286,6 +286,8 @@ export const STRINGS = {
 	projectionTrustBrowser: { en: 'Browser TS/JS projections run in this page.', es: 'Las proyecciones TS/JS del navegador se ejecutan en esta página.' },
 	projectionConsentLabel: { en: 'I authorize one run of this imported source in the local toolbox.', es: 'Autorizo una ejecución de este código importado en las herramientas locales.' },
 	projectionConsentHelp: { en: 'Select one-run consent before server validation or execution. It clears when source or runtime changes and after one run.', es: 'Activa el consentimiento de una sola ejecución antes de validar o ejecutar en el servidor. Se borra al cambiar el código o runtime y después de ejecutarlo.' },
+	repeatInvalidCount: { en: 'Enter a whole number of copies from 1 to', es: 'Introduce un número entero de copias del 1 al' },
+	repeatTooManyPages: { en: 'The repeated PDF exceeds the page limit of', es: 'El PDF repetido supera el límite de páginas de' },
 	repeatBadData: { en: 'Repeat data must be a JSON array', es: 'Los datos de repetición deben ser un array JSON' },
 	repeatBadTemplate: { en: 'Template failed at item', es: 'La plantilla falló en el elemento' },
 	repeatCancelled: { en: 'Repeat cancelled', es: 'Repetición cancelada' },
