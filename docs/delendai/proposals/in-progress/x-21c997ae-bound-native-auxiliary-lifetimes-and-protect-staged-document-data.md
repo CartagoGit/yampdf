@@ -38,6 +38,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test process_guard_spec --test styles_service_spec --manifest-path product/yampdf/core/Cargo.toml` proves bounded compiler completion, ordinary inline and nested relative imports and owner-only staged data where the OS supports explicit modes."
   - "`cargo test --release --lib verifier_ --manifest-path product/yampdf/core/Cargo.toml` confirms shared pipe capture retains buffered verifier output, rejects incomplete drains and enforces the verifier byte limit."
 - ledger: {"activeMs":63852,"agent":"gpt-6.2-sol","at":"2026-12-12T02:35:01.852Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S1/sass-owned-staging-and-drain","wallMs":791852}
+- shipped-in: `a61e781be377`
 
 ### S2 — Use the same private staging owner for renderer documents
 - **Status**: pending
