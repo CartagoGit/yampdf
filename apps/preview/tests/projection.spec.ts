@@ -575,12 +575,14 @@ describe('projection adapter', () => {
 			{ value: '3', size: '100x50' },
 			{ value: '4' },
 		];
+		const js = 'base.html += item.value; base.styles[0].content = "changed"; item.size = "A3"; return { html: base.html, styles: base.styles };';
 		const browser = resolveBrowserProjection('browser-ts', {
 			data,
-			code: 'base.html += item.value; return { html: base.html, size: item.size };',
+			code: js,
 			baseDocument: sharedBase,
 		});
 		expect(browser.documents.map(({ html }) => html)).toEqual(data.map(() => sharedBase.html));
+		expect(browser.documents.map(({ styles }) => styles)).toEqual(data.map(() => sharedBase.styles));
 		expect(browser.documents.map(({ size }) => size)).toEqual([
 			'Letter',
 			'Letter',
@@ -588,16 +590,17 @@ describe('projection adapter', () => {
 			'Letter',
 		]);
 		const serverCases: Array<[ServerProjectionRequest['runtime'], string]> = [
-			['server-ts', 'base.html += item.value; return { html: base.html, size: item.size };'],
-			['server-js', 'base.html += item.value; return { html: base.html, size: item.size };'],
-			['server-python', "base['html'] += item['value']\nreturn {'html': base['html'], 'size': item.get('size')}"],
-			['server-php', "$base['html'] .= $item['value']; return ['html' => $base['html'], 'size' => $item['size'] ?? null];"],
+			['server-ts', js],
+			['server-js', js],
+			['server-python', "base['html'] += item['value']\nbase['styles'][0]['content'] = 'changed'\nitem['size'] = 'A3'\nreturn {'html': base['html'], 'styles': base['styles']}"],
+			['server-php', "$base['html'] .= $item['value']; $base['styles'][0]['content'] = 'changed'; $item['size'] = 'A3'; return ['html' => $base['html'], 'styles' => $base['styles']];"],
 		];
 		for (const [runtime, code] of serverCases) {
 			const result = await executeServerProjection({ runtime, code, data, assets: {}, baseDocument: sharedBase }, { timeoutMs: 30_000 });
 			expect(result.job).toEqual(browser);
 		}
 		expect(sharedBase.html).toBe('<main>base</main>');
+		expect(sharedBase.styles[0]?.content).toBe('main{font:12pt sans-serif}');
 	}, 90_000);
 
 	test('server projections preserve interleaved multi-page physical order in the real PDF', async () => {

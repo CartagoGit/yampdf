@@ -87,7 +87,7 @@ export function applyProjectionImageOptimization(
 	policy: ImageOptimizationPolicy | undefined,
 ): RenderBatchJob {
 	if (!policy) return job;
-	return { ...job, documents: job.documents.map((document) => ({ ...document, imageOptimization: policy })) };
+	return { ...job, documents: job.documents.map((document) => ({ ...document, imageOptimization: { ...policy } })) };
 }
 
 function projectionBaseSize(baseDocument: ProjectionBaseDocument): PageSize {
@@ -103,35 +103,11 @@ function neutralJob(documents: ProjectionDocument[], repeatOrder: RenderBatchJob
 	};
 }
 
-function withImmutableProjectionBase<T>(baseDocument: ProjectionBaseDocument, callback: (base: ProjectionBaseDocument) => T): T {
-	const descriptors: Array<{ target: object; key: PropertyKey; descriptor: PropertyDescriptor }> = [];
-	const seen = new WeakSet<object>();
-	const lock = (value: unknown): void => {
-		if (!value || typeof value !== 'object' || seen.has(value)) return;
-		seen.add(value);
-		for (const key of Reflect.ownKeys(value)) {
-			const descriptor = Object.getOwnPropertyDescriptor(value, key);
-			if (!descriptor) continue;
-			if ('value' in descriptor) lock(descriptor.value);
-			if (!descriptor.configurable || !('value' in descriptor) || typeof descriptor.value === 'function') continue;
-			descriptors.push({ target: value, key, descriptor });
-			Object.defineProperty(value, key, {
-				configurable: true,
-				enumerable: descriptor.enumerable,
-				get: () => descriptor.value,
-				set: () => {},
-			});
-		}
-	};
-	lock(baseDocument);
-	try {
-		return callback(baseDocument);
-	} finally {
-		for (let index = descriptors.length - 1; index >= 0; index--) {
-			const { target, key, descriptor } = descriptors[index]!;
-			Object.defineProperty(target, key, descriptor);
-		}
-	}
+function freezeProjectionBase<T>(value: T): T {
+	if (!value || typeof value !== 'object' || Object.isFrozen(value)) return value;
+	Object.freeze(value);
+	for (const child of Object.values(value)) freezeProjectionBase(child);
+	return value;
 }
 
 export function resolveBrowserProjection(
@@ -156,15 +132,16 @@ export function resolveBrowserProjection(
 	const asset = options.asset ?? ((reference: string) => reference);
 	const baseSize = projectionBaseSize(options.baseDocument);
 	const documents = options.data.map((item, index) => {
-		const generated = withImmutableProjectionBase(options.baseDocument, (base) => project(item, index, asset, base));
+		const base = freezeProjectionBase(structuredClone(options.baseDocument));
+		const generated = project(structuredClone(item), index, asset, base);
 		if (!generated || typeof generated !== 'object' || Array.isArray(generated)) {
 			throw new Error(`Projection at item ${index} did not return a document object`);
 		}
-		return {
-			...options.baseDocument,
+		return structuredClone({
+			...base,
 			...generated,
 			size: pageSizeForItem(baseSize, item, index),
-		};
+		});
 	});
 	return applyProjectionImageOptimization(neutralJob(documents, options.repeatOrder), options.baseDocument.imageOptimization);
 }

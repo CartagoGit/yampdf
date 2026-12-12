@@ -324,23 +324,36 @@ describe('preview document state', () => {
 		expect(jobOnly.documents.map((document) => document.size)).toEqual(expectedSizes);
 	});
 
-	test('gives browser projections the exact base document to replace base HTML', () => {
-		let receivedBase: unknown;
-		const baseDocument = { html: '<main>Base</main>', size: 'A4' as const };
-		Object.defineProperty(baseDocument, 'capture', {
-			value: (value: unknown) => { receivedBase = value; },
-		});
-		const code = 'base.capture(base); return { html: base.html.replace("Base", "Projected") };';
+test('keeps projected rows and their nested input values independent', () => {
+	const baseDocument = {
+		html: '<main>Base</main>',
+		size: 'A4',
+		styles: [{ type: 'css', content: 'main{color:navy}' }],
+	};
+	const sharedStyles = [{ type: 'css', content: 'main{color:blue}' }];
+	const data = [
+		{ label: 'First', size: 'A5', styles: sharedStyles },
+		{ label: 'Second', size: 'Letter', styles: sharedStyles },
+	];
+	const code = `
+		base.html = '<main>Unexpected</main>';
+		base.styles[0].content = 'main{color:orange}';
+		item.size = 'A3';
+		if (index === 1) item.styles[0].content = 'main{color:green}';
+		return { html: base.html.replace('Base', item.label), styles: item.styles };
+	`;
 
-		expect(validateProjectionDraft('browser-ts', '[{}]', code).ok).toBe(true);
-		const job = resolveBrowserProjection('browser-ts', {
-			data: [{}],
-			code,
-			baseDocument,
-		});
+	expect(validateProjectionDraft('browser-js', '[]', code).ok).toBe(true);
+	const job = resolveBrowserProjection('browser-js', { data, code, baseDocument });
+	sharedStyles[0]!.content = 'main{color:red}';
 
-		expect(receivedBase).toBe(baseDocument);
-		expect(job.documents[0]?.html).toBe('<main>Projected</main>');
+	expect(job.documents.map(({ html, size, styles }) => ({ html, size, styles }))).toEqual([
+		{ html: '<main>First</main>', size: 'A5', styles: [{ type: 'css', content: 'main{color:blue}' }] },
+		{ html: '<main>Second</main>', size: 'Letter', styles: [{ type: 'css', content: 'main{color:green}' }] },
+	]);
+	expect(data.map(({ size }) => size)).toEqual(['A5', 'Letter']);
+	expect(baseDocument.html).toBe('<main>Base</main>');
+	expect(baseDocument.styles[0]?.content).toBe('main{color:navy}');
 	});
 
 	test('a restored final keeps its own export metadata until its source matches the editor', async () => {
