@@ -1,0 +1,80 @@
+{
+  "$comment": "Release ledger — the record of what YamPdf has released. `versions` is the version every component CARRIES right now (its own release line); `published` records what was actually pushed to a registry (empty: publication is owner-gated and has never happened); `lastRelease` records the latest git release (tag + revision) the engine compares against. The Release Engine writes this file; a human editing versions by hand fails the validate gate.",
+  "schemaVersion": 1,
+  "versions": {
+    "core": "0.9.2",
+    "ts": "0.10.2",
+    "python": "0.10.2",
+    "php": "0.9.2",
+    "go": "0.1.8",
+    "dotnet": "0.1.8",
+    "preview": "0.4.2",
+    "java": "0.1.5"
+  },
+  "published": {},
+  "lastRelease": {
+    "tag": "v0.18.0",
+    "revision": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+    "versions": {
+      "core": "0.9.2",
+      "ts": "0.10.2",
+      "python": "0.10.2",
+      "php": "0.9.2",
+      "go": "0.1.8",
+      "dotnet": "0.1.8",
+      "java": "0.1.5",
+      "preview": "0.4.2"
+    }
+  },
+  "publishedAt": "",
+  "publishedBy": "",
+  "components": {
+    "core": {
+      "releasedVersion": "0.9.2",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null
+    },
+    "ts": {
+      "releasedVersion": "0.10.2",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "python": {
+      "releasedVersion": "0.10.2",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "php": {
+      "releasedVersion": "0.9.2",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "go": {
+      "releasedVersion": "0.1.8",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "dotnet": {
+      "releasedVersion": "0.1.8",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "preview": {
+      "releasedVersion": "0.4.2",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    },
+    "java": {
+      "releasedVersion": "0.1.5",
+      "releasedCommit": "9c9586840b8187dac1d63338dc9883a9e84b3668",
+      "publishedVersion": null,
+      "adoptedCoreVersion": "0.9.2"
+    }
+  }
+}
