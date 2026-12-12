@@ -36,6 +36,7 @@ The existing merge-session tests only republish with an invalid TMPDIR and check
 - acceptance:
   - "`bun test apps/preview/tests/merge-session.spec.ts --bail` proves encrypted refusal, unchanged previously published data and no observed output PDF paths in the owned temp directory or worktree cache."
   - "`bun run typecheck` and `bun run validate` pass."
+- shipped-in: `007878c29d9d`
 
 ## acceptance
 
