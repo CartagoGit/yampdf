@@ -267,7 +267,15 @@ export const STRINGS = {
 	repeatOrderSequential: { en: 'Whole documents', es: 'Documentos completos' },
 	repeatOrderInterleaved: { en: 'Interleaved pages', es: 'Páginas intercaladas' },
 	repeatCountLabel: { en: 'Copies', es: 'Copias' },
-	repeatLargeOutput: { en: 'Allow large local output', es: 'Permitir salida local grande' },
+	repeatLargeOutput: { en: 'Allow large local output', es: 'Permitir PDF grandes en local' },
+	repeatLargeOutputHelp: {
+		en: 'Available when repeating whole documents. Large PDFs take longer to create and can use more disk space. Local processing limits still apply.',
+		es: 'Disponible al repetir documentos completos. Los PDF grandes tardan más en generarse y pueden ocupar más espacio en disco. Se mantienen los límites locales de procesamiento.',
+	},
+	repeatInvalidLargeCount: {
+		en: 'Enter a positive whole number of copies within the supported numeric range.',
+		es: 'Introduce un número entero positivo de copias dentro del intervalo numérico compatible.',
+	},
 	generationTiming: { en: 'generation', es: 'generación' },
 	viewerTiming: { en: 'viewer', es: 'visor' },
 	repeatDataLabel: { en: 'Data (JSON)', es: 'Datos (JSON)' },
