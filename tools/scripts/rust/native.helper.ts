@@ -9,7 +9,7 @@ import { isNativeProjectionEvidence, type NativeProjectionEvidence } from '../..
 export type { NativeImagePlacementEvidence, NativeProjectionEvidence, NativeRenderImageEvidence } from '../../../libs/native/image-evidence.model.ts';
 import { randomUUID } from 'node:crypto';
 import { existsSync, readFileSync, readdirSync, realpathSync } from 'node:fs';
-import { join, dirname } from 'node:path';
+import { join, dirname, win32 as win32Path } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { ensureTestChrome, managedChromeTarget } from './chrome-toolchain.helper.ts';
@@ -937,15 +937,36 @@ function decodeWorkerInspection(stdout: Buffer): NativeInspection {
 /** Engine status from the native Rust manager (yampdf-engine status). */
 const ENGINE_BIN = join(RELEASE, `yampdf-engine${EXE_SUFFIX}`);
 
-/** Inspect only the exact executable owned by a Windows smoke run. */
-export function windowsProcessIdsForExecutable(executable: string): number[] {
-	const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', `
+const WINDOWS_PROCESS_QUERY_TIMEOUT_MS = 30_000;
+
+/** Quote a process name as a WQL string literal for a server-side Win32_Process filter. */
+export function windowsProcessNameFilter(name: string): string {
+	if (!name) throw new Error('Windows process evidence requires a non-empty process name');
+	const escaped = name.replace(/\\/gu, '\\\\').replace(/'/gu, "\\'");
+	return `Name = '${escaped}'`;
+}
+
+/** Keep the evidence query small while still checking the exact executable path. */
+export const WINDOWS_PROCESS_EVIDENCE_SCRIPT = `
 		$ErrorActionPreference = 'Stop'
 		$expected = [IO.Path]::GetFullPath($env:YAMPDF_SMOKE_EXECUTABLE)
-		Get-CimInstance Win32_Process | Where-Object {
+		Get-CimInstance -ClassName Win32_Process -Filter $env:YAMPDF_SMOKE_PROCESS_FILTER -Property ProcessId,ExecutablePath | Where-Object {
 			[System.StringComparer]::OrdinalIgnoreCase.Equals($_.ExecutablePath, $expected)
 		} | ForEach-Object { $_.ProcessId }
-	`], { encoding: 'utf8', timeout: 10_000, env: { ...process.env, YAMPDF_SMOKE_EXECUTABLE: executable } });
+`;
+
+/** Inspect only the exact executable owned by a Windows smoke run. */
+export function windowsProcessIdsForExecutable(executable: string): number[] {
+	const processName = win32Path.basename(executable);
+	const result = spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', WINDOWS_PROCESS_EVIDENCE_SCRIPT], {
+		encoding: 'utf8',
+		timeout: WINDOWS_PROCESS_QUERY_TIMEOUT_MS,
+		env: {
+			...process.env,
+			YAMPDF_SMOKE_EXECUTABLE: executable,
+			YAMPDF_SMOKE_PROCESS_FILTER: windowsProcessNameFilter(processName),
+		},
+	});
 	if (result.status !== 0) throw new Error(`Windows process evidence failed: ${result.stderr || result.error}`);
 	return result.stdout.trim().split(/\s+/u).map(Number).filter((pid) => Number.isSafeInteger(pid) && pid > 0);
 }
