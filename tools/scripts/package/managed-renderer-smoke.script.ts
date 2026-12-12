@@ -2,13 +2,13 @@
 import assert from 'node:assert/strict';
 import { createHash, randomUUID } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { nativeTargetForCurrentRuntime } from '../../../libs/native/platform-package.service.ts';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
 import { inspect, renderJob } from '../../../product/yampdf/bindings/ts/src/index.ts';
-import { managedChromeTarget, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
+import { managedChromeTarget, chromeTestPath, chromeToolchain } from '../rust/chrome-toolchain.helper.ts';
 import { createSyntheticEngineFixture, orphanEnginePidsForScope } from '../rust/engine-process.helper.ts';
 import { windowsProcessIdsForExecutable } from '../rust/native.helper.ts';
 
@@ -38,7 +38,8 @@ const engine = JSON.parse(verification.stdout) as { ok?: boolean; version?: stri
 assert.equal(engine.ok, true);
 assert.equal(engine.version, chromeToolchain.version);
 assert.equal(engine.sha256, pin.sha256);
-assert.ok(engine.path && engine.path.endsWith(join(pin.archiveRoot, pin.executable)));
+assert.ok(engine.path, 'The verification receipt must identify its executable.');
+assert.equal(realpathSync(engine.path), realpathSync(chromeTestPath(root)));
 
 const scope = `managed-renderer-${process.pid}-${randomUUID()}`;
 const enginePath = engine.path;
