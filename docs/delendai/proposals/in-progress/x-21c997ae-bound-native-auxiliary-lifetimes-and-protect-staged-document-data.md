@@ -54,7 +54,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 ### S3 — Use bounded cross-platform ownership for managed engine activation
 - **Status**: pending
 - **DependsOn**: [S1]
-- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `new:product/yampdf/core/tests/managed_engine_lock_spec.rs`, `.github/workflows/pr.yml`, `docs/engine-management.md`
+- **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `new:product/yampdf/core/tests/managed_engine_lock_spec.rs`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `docs/engine-management.md`
 - **Gate**: e2e
 - **Decisions**: Use a stable kernel-locked file plus a short-lived empty directory at the legacy marker path. The kernel releases ownership after process failure, and the next owner adopts its empty marker. Preserve legacy PID files without guessing their ownership, and report bounded contention. Exercise the same lock implementation in the existing native platform matrix.
 - acceptance:
