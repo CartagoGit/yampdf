@@ -33,6 +33,29 @@ Use the SDK adapters for **TS/JS on Node 24 LTS or Bun, PHP, and Python**. Node 
 
 For agent-assisted onboarding, the included [local MCP guide](apps/yampdf-mcp/README.md) provides the native operation catalog, SDK setup instructions, and runnable examples.
 
+## Repository layout
+
+Applications live in `apps/`, shared importable code in `libs/`, and repository commands in `tools/`. The Rust core and SDKs live in `product/yampdf/`. A new application brings its own `@yampdf/<name>` manifest and tests. The [repository policy](docs/delendai/PROJECT-POLICY.md) defines these ownership rules, and the [architecture map](docs/planning/02-architecture.md#repository-layout) shows where to find each part.
+
+## Run a local script
+
+The optional workspace runner executes a trusted TypeScript or JavaScript file with your local user permissions. Return PDF bytes from its default export. The runner passes the same TypeScript SDK render function used by applications and preserves an existing destination.
+
+```ts
+export default ({ render }) => render({
+  html: '<main><h1>YamPdf report</h1></main>',
+  size: 'A4',
+})
+```
+
+Save the script as `report.ts` and run this command from the repository root.
+
+```sh
+bun run yampdf -- render report.ts report.pdf
+```
+
+Use [Preview](apps/preview/) to author and inspect documents interactively.
+
 ## What it is NOT
 
 No own CSS engine. No template language. No Angular/React/Vue interpretation. No mandatory HTTP server. No WYSIWYG or OCR in v1. The full exclusion list is in [01-product](docs/planning/01-product.md).
