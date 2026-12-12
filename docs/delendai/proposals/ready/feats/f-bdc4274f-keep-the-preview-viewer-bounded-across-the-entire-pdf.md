@@ -1,0 +1,63 @@
+---
+id: f-bdc4274f
+title: "Keep the Preview viewer bounded across the entire PDF"
+kind: feat
+status: ready
+type: proposal
+track: preview
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T13:12:31.325Z
+---
+
+# f-bdc4274f — Keep the Preview viewer bounded across the entire PDF
+
+## goal
+
+Allow people to navigate the exact published PDF at high page counts with bounded mounted sheets, stable zoom and accurate current-page state.
+
+## why
+
+The current controller bounds raster canvases but creates one figure per page, copies full geometry and spreads page-sized arrays into variadic calls. The browser test currently requires 2,000 sheets and inspects a figure before navigating to it. This prevents a reliable viewer for the exact large PDFs the project exports.
+
+## non-goals
+
+- Do not impose a new PDF or export limit, truncate content, derive total pages from mounted nodes or silently alter the existing file export.
+- Do not change the PDF generation backend, reset accessible navigation, or weaken abort semantics for replaced publications.
+
+## slices
+
+- global_gate: none
+
+### S1 — Index physical page geometry and bounded logical scrolling
+- **Status**: pending
+- **Files**: `new:apps/preview/src/client/components/pdf-viewer-layout.helper.ts`, `new:apps/preview/tests/viewer-layout.spec.ts`
+- **Gate**: type
+- **Decisions**: Use a uniform fallback without per-page allocation, and an indexed mixed-height representation when authoritative dimensions are supplied. Choose one coordinate model for mount range, scroll-to-page, navigation, zoom anchor and active page. Bound the physical scroll track below browser layout limits and map to a logical total using monotonic clamped transforms. Segment or re-anchor the physical track where needed so a wheel tick remains usable near deep pages. Separate label/gap geometry from zoomed page dimensions. Preserve exact integer page counts and typed invalid-bound handling.
+- acceptance:
+  - "`bun test apps/preview/tests/viewer-layout.spec.ts --bail` proves first/middle/last navigation on 200,000 pages at supported zoom extremes, mixed orientations, sparse corrected geometry, a bounded physical track and stable round-trip anchors."
+  - "`bun run typecheck` and `bun run validate` pass."
+
+### S2 — Mount a bounded viewport window and retain exact PDF navigation
+- **Status**: pending
+- **DependsOn**: [S1]
+- **Files**: `apps/preview/src/client/components/pdf-viewer.controller.ts`, `apps/preview/src/client/components/pdf-viewer.component.tsx`, `apps/preview/src/client/styles/components/_viewer.scss`, `apps/preview/tests/performance.spec.ts`, `new:apps/preview/tests/viewer-window.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Reconcile a bounded visible and overscan range keyed by logical page. Render using the existing pixel budget and cancel stale work, preserve accessibility/keyboard and focus across remounts, preserve the current reading anchor on geometry refinements, zoom or resize, and avoid re-copying unchanged output bytes on viewport-only updates when existing ownership permits. Update tests that treated all placeholder figures as product behavior to assert exact total through the current publication and test reproducible direct navigation to an initially unmounted page. Measure the targeted browser independently of native high-volume generation with deterministic fixtures, then verify actual 4,002-page Preview export and actual high-volume integration where available.
+- acceptance:
+  - "`bun test apps/preview/tests/viewer-window.spec.ts --bail` proves bounded attached figures and canvases at deep navigation, first and last pages, wheel and keyboard movement, mixed geometry, zoom anchor and superseded raster cancellation."
+  - "`bun test apps/preview/tests/performance.spec.ts --bail` preserves nonblank rasters, raster budgets and exact full-size download/new-tab publication while bounding viewer DOM."
+  - "`bun run typecheck` and `bun run validate` pass."
+
+## acceptance
+
+- `bun test apps/preview/tests/viewer-layout.spec.ts --bail` proves first/middle/last navigation on 200,000 pages at supported zoom extremes, mixed orientations, sparse corrected geometry, a bounded physical track and stable round-trip anchors.
+- `bun run typecheck` and `bun run validate` pass.
+- `bun test apps/preview/tests/viewer-window.spec.ts --bail` proves bounded attached figures and canvases at deep navigation, first and last pages, wheel and keyboard movement, mixed geometry, zoom anchor and superseded raster cancellation.
+- `bun test apps/preview/tests/performance.spec.ts --bail` preserves nonblank rasters, raster budgets and exact full-size download/new-tab publication while bounding viewer DOM.
+- `bun run typecheck` and `bun run validate` pass.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T13:12:48.563Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/f-bdc4274f-all/work"}
