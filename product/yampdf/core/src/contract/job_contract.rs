@@ -4,7 +4,7 @@
 //! before any engine launch.
 
 use serde_json::Value;
-use std::sync::OnceLock;
+use std::{path::PathBuf, sync::OnceLock, time::Duration};
 
 #[derive(serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -440,40 +440,17 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
             Ok(Job::Batch(out))
         }
         Some("repeat") => {
-            let rep = input.get("repeat").filter(|v| v.is_object())
-                .ok_or_else(|| fail("repeat", "repeat requires a repeat object"))?;
-            typed_field(rep, "count", "repeat", |v| v.is_u64())?;
-            typed_field(rep, "data", "repeat", |v| v.is_array())?;
-            typed_field(rep, "template", "repeat", |v| v.is_string())?;
-            let count = rep.get("count").and_then(|v| v.as_u64()).filter(|n| *n >= 1);
-            let has_data = rep.get("data").map(|v| v.is_array()).unwrap_or(false);
-            if count.is_some() == has_data {
-                return Err(fail("repeat", "repeat needs exactly one of count / data+template"));
-            }
-            let Some(count) = count else {
+            let repeat = repeat_fields(input)?;
+            if repeat_file_opt_in(repeat)? {
                 return Err(YamPdfError::new(
                     crate::contract::errors_constant::UNSUPPORTED_CAPABILITY,
                     "repeat",
-                    "data+template repeat runs in the host SDK (callback never ships to the core); use the host adapter",
+                    "file-backed repeat requires the local worker",
                 ));
-            };
-            if input.get("html").is_none() && input.get("htmlFile").is_none() {
-                return Err(fail("repeat", "repeat count requires an identical source (html/htmlFile)"));
             }
-            if count > REPEAT_PAGE_LIMIT as u64 {
-                return Err(fail("repeat", format!(
-                    "the count is too large: {count} (the maximum is {REPEAT_PAGE_LIMIT})"
-                )));
-            }
-            let mut src = input.clone();
-            src["operation"] = serde_json::json!("render");
-            // The job IS an object: `validate_job` proved it at the top.
-            // The removal is written so that it cannot panic even if that
-            // ever stops being true.
-            if let Some(obj) = src.as_object_mut() {
-                obj.remove("repeat");
-            }
-            Ok(Job::RepeatCount { source: parse_render(&src, "repeat")?, count })
+            let count = repeat_count(repeat)?;
+            validate_byte_repeat(input, count)?;
+            Ok(Job::RepeatCount { source: repeat_source(input)?, count })
         }
         Some("compose") => {
             typed_field(input, "inputs", "compose", |v| v.is_array())?;
@@ -494,6 +471,102 @@ pub fn validate_job(input: &Value) -> Result<Job, YamPdfError> {
         }
         other => Err(fail(operation, format!("unsupported operation in v0 planner: {}", other.unwrap_or("")))),
     }
+}
+
+
+pub(crate) const REPEAT_FILE_HINT: &str =
+    "use repeat.allowLargeOutput:true with outputPath for file-backed repeat";
+
+pub(crate) struct FileRepeatRequest {
+    pub source: RenderJob,
+    pub count: usize,
+    pub output: PathBuf,
+    pub overwrite: bool,
+    pub timeout: Duration,
+}
+
+fn repeat_fields(input: &Value) -> Result<&Value, YamPdfError> {
+    input.get("repeat").filter(|value| value.is_object())
+        .ok_or_else(|| fail("repeat", "repeat requires a repeat object"))
+}
+
+fn repeat_file_opt_in(repeat: &Value) -> Result<bool, YamPdfError> {
+    typed_field(repeat, "allowLargeOutput", "repeat", Value::is_boolean)?;
+    Ok(repeat["allowLargeOutput"].as_bool().unwrap_or(false))
+}
+
+fn repeat_count(repeat: &Value) -> Result<u64, YamPdfError> {
+    typed_field(repeat, "count", "repeat", Value::is_u64)?;
+    typed_field(repeat, "data", "repeat", Value::is_array)?;
+    typed_field(repeat, "template", "repeat", Value::is_string)?;
+    let count = repeat["count"].as_u64().filter(|count| *count >= 1);
+    let has_data = repeat["data"].is_array();
+    if count.is_some() == has_data {
+        return Err(fail("repeat", "repeat needs exactly one of count / data+template"));
+    }
+    count.ok_or_else(|| YamPdfError::new(
+        crate::contract::errors_constant::UNSUPPORTED_CAPABILITY,
+        "repeat",
+        "data+template repeat runs in the host SDK (callback never ships to the core); use the host adapter",
+    ))
+}
+
+fn repeat_source(input: &Value) -> Result<RenderJob, YamPdfError> {
+    if input.get("html").is_none() && input.get("htmlFile").is_none() {
+        return Err(fail("repeat", "repeat count requires an identical source (html/htmlFile)"));
+    }
+    parse_render(input, "repeat")
+}
+
+fn validate_byte_repeat(input: &Value, count: u64) -> Result<(), YamPdfError> {
+    if count > REPEAT_PAGE_LIMIT as u64 {
+        return Err(fail("repeat", format!(
+            "the count is too large: {count} (the maximum is {REPEAT_PAGE_LIMIT}); {REPEAT_FILE_HINT}"
+        )));
+    }
+    if ["outputPath", "overwrite", "deadlineMs"].iter().any(|field| input.get(field).is_some()) {
+        return Err(fail("repeat", format!(
+            "outputPath, overwrite and deadlineMs require opt-in; {REPEAT_FILE_HINT}"
+        )));
+    }
+    Ok(())
+}
+
+/// Check a worker repeat before engine resolution. File routes have their
+/// own validated output contract and never reach the byte-returning planner.
+pub(crate) fn file_repeat_request(input: &Value) -> Result<Option<FileRepeatRequest>, YamPdfError> {
+    let repeat = repeat_fields(input)?;
+    let file_output = repeat_file_opt_in(repeat)?;
+    let count = repeat_count(repeat)?;
+    if !file_output {
+        validate_byte_repeat(input, count)?;
+        return Ok(None);
+    }
+    if repeat.get("template").is_some() {
+        return Err(fail("repeat", "file-backed repeat requires one identical source and no host template"));
+    }
+    let file_limit = crate::pdf::pdf_service::LargeRepeatLimits::default().max_pages as u64;
+    let count = usize::try_from(count).ok().filter(|count| (*count as u64) <= file_limit)
+        .ok_or_else(|| fail("repeat", format!("file-backed repeat count {count} exceeds its page limit of {file_limit}")))?;
+    let output = input.get("outputPath").and_then(Value::as_str)
+        .filter(|path| !path.trim().is_empty() && path.len() <= 4096 && !path.contains('\0'))
+        .ok_or_else(|| fail("repeat", "file-backed repeat requires a nonempty outputPath of at most 4096 bytes without NUL"))?;
+    typed_field(input, "overwrite", "repeat", Value::is_boolean)?;
+    let overwrite = input["overwrite"].as_bool().unwrap_or(false);
+    let max_deadline_ms = embedded_job_schema()["properties"]["deadlineMs"]["maximum"].as_u64()
+        .expect("deadlineMs declares a maximum duration");
+    let deadline_ms = match input.get("deadlineMs") {
+        None => max_deadline_ms,
+        Some(value) => value.as_u64().filter(|time| (1..=max_deadline_ms).contains(time))
+            .ok_or_else(|| fail("repeat", format!("deadlineMs must be 1 to {max_deadline_ms}")))?,
+    };
+    Ok(Some(FileRepeatRequest {
+        source: repeat_source(input)?,
+        count,
+        output: PathBuf::from(output),
+        overwrite,
+        timeout: Duration::from_millis(deadline_ms),
+    }))
 }
 
 #[cfg(test)]

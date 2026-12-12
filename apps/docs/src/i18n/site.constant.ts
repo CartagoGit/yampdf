@@ -1,5 +1,73 @@
-export type Locale = 'en' | 'es';
+export type Locale = "en" | "es";
 export const copy = {
-	en: { navHome: 'Home', navDistribution: 'Distribution', navRepository: 'Repository', eyebrow: 'PDF generation, with receipts', title: 'Build documents you can explain.', intro: 'YamPdf is an importable PDF engine with a shared contract, native worker, and honest distribution records.', explore: 'Explore distribution', local: 'Local source', verified: 'Verified release', published: 'Published', releaseNote: 'Git release; registry publication remains owner-gated.', support: 'Support is evidence-led', supportNote: 'Targets and bindings below come from the repository support matrix.', operations: 'Operations', operationsNote: 'Use the local Preview workspace for interactive examples. The static guide does not execute local runtimes.', matrixEyebrow: 'Distribution matrix', matrixTitle: 'What exists, and where.', matrixIntro: 'Every row is generated from the release registry, ledger, compatibility facts, and support matrix.', supportPosture: 'support posture', bindingFamilies: 'declared binding families', plannedTargets: 'planned targets', tableCaption: 'YamPdf component distribution status', component: 'Component', carried: 'Carried', gitRelease: 'Git release', registry: 'Registry', status: 'Status', localOnly: 'Local only', targetsTitle: 'Targets in the support matrix' },
-	es: { navHome: 'Inicio', navDistribution: 'Distribución', navRepository: 'Repositorio', eyebrow: 'Generación PDF, con evidencia', title: 'Crea documentos que puedas explicar.', intro: 'YamPdf es un motor PDF importable con un contrato compartido, un worker nativo y registros de distribución honestos.', explore: 'Explorar distribución', local: 'Código local', verified: 'Versión verificada', published: 'Publicada', releaseNote: 'Versión en Git; publicar en registros requiere autorización.', support: 'El soporte se basa en evidencia', supportNote: 'Los destinos y bindings proceden de la matriz de soporte del repositorio.', operations: 'Operaciones', operationsNote: 'Usa Preview local para ejemplos interactivos. La guía estática no ejecuta runtimes locales.', matrixEyebrow: 'Matriz de distribución', matrixTitle: 'Qué existe y dónde.', matrixIntro: 'Cada fila se genera desde el registro de releases, el ledger, la compatibilidad y la matriz de soporte.', supportPosture: 'estado del soporte', bindingFamilies: 'familias de bindings', plannedTargets: 'destinos previstos', tableCaption: 'Estado de distribución de componentes YamPdf', component: 'Componente', carried: 'Versión actual', gitRelease: 'Versión Git', registry: 'Registro', status: 'Estado', localOnly: 'Solo local', targetsTitle: 'Destinos de la matriz de soporte' },
+  en: {
+    navHome: "Home",
+    navDistribution: "Distribution",
+    navRepository: "Repository",
+    eyebrow: "PDF generation, with receipts",
+    title: "Build documents you can explain.",
+    intro:
+      "YamPdf is an importable PDF engine with a shared contract, native worker, and honest distribution records.",
+    explore: "Explore distribution",
+    local: "Local source",
+    verified: "Verified release",
+    published: "Published",
+    releaseNote: "Git release; registry publication remains owner-gated.",
+    support: "Support is evidence-led",
+    supportNote:
+      "Targets and bindings below come from the repository support matrix.",
+    operations: "Operations",
+    operationsNote:
+      "Use the local Preview workspace for interactive examples. The static guide does not execute local runtimes.",
+    matrixEyebrow: "Distribution matrix",
+    matrixTitle: "What exists, and where.",
+    matrixIntro:
+      "Every row is generated from the release registry, ledger, compatibility facts, and support matrix.",
+    supportPosture: "support posture",
+    bindingFamilies: "declared binding families",
+    plannedTargets: "planned targets",
+    tableCaption: "YamPdf component distribution status",
+    component: "Component",
+    carried: "Carried",
+    gitRelease: "Git release",
+    registry: "Registry",
+    status: "Status",
+    localOnly: "Local only",
+    targetsTitle: "Targets in the support matrix",
+  },
+  es: {
+    navHome: "Inicio",
+    navDistribution: "Distribución",
+    navRepository: "Repositorio",
+    eyebrow: "Generación PDF, con evidencia",
+    title: "Crea documentos que puedas explicar.",
+    intro:
+      "YamPdf es un motor PDF importable con un contrato compartido, un worker nativo y registros de distribución honestos.",
+    explore: "Explorar distribución",
+    local: "Código local",
+    verified: "Versión verificada",
+    published: "Publicada",
+    releaseNote: "Versión en Git; publicar en registros requiere autorización.",
+    support: "El soporte se basa en evidencia",
+    supportNote:
+      "Los destinos y bindings proceden de la matriz de soporte del repositorio.",
+    operations: "Operaciones",
+    operationsNote:
+      "Usa Preview local para ejemplos interactivos. La guía estática no ejecuta runtimes locales.",
+    matrixEyebrow: "Matriz de distribución",
+    matrixTitle: "Qué existe y dónde.",
+    matrixIntro:
+      "Cada fila se genera desde el registro de releases, el ledger, la compatibilidad y la matriz de soporte.",
+    supportPosture: "estado del soporte",
+    bindingFamilies: "familias de bindings",
+    plannedTargets: "destinos previstos",
+    tableCaption: "Estado de distribución de componentes YamPdf",
+    component: "Componente",
+    carried: "Versión actual",
+    gitRelease: "Versión Git",
+    registry: "Registro",
+    status: "Estado",
+    localOnly: "Solo local",
+    targetsTitle: "Destinos de la matriz de soporte",
+  },
 } as const satisfies Record<Locale, Record<string, string>>;

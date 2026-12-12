@@ -33,11 +33,11 @@
       "source": "job",
       "group": "generate",
       "title": "Repeat a document or data set",
-      "description": "Repeat one source by count or expand host-language data callbacks into a batch.",
+      "description": "Repeat one source by count or expand host-language data callbacks into a batch. For file-backed output, the local worker accepts repeat.allowLargeOutput with outputPath and returns a JSON file receipt.",
       "resultKind": "pdf",
       "bindingExport": "repeat",
       "requiredFields": ["contractVersion", "operation", "repeat"],
-      "optionalFields": ["html", "htmlFile", "styles", "size", "repeatOrder", "imageOptimization"],
+      "optionalFields": ["html", "htmlFile", "styles", "size", "repeatOrder", "imageOptimization", "outputPath", "overwrite", "deadlineMs"],
       "examples": [{ "id": "repeat-count", "title": "One source, many copies" }]
     },
     {

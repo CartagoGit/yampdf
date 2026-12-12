@@ -1,0 +1,51 @@
+---
+id: x-3367e355
+title: "Resolve Go module versions through exact nested release tags"
+kind: fix
+status: ready
+type: proposal
+track: release
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T15:10:20.681Z
+---
+
+# x-3367e355 — Resolve Go module versions through exact nested release tags
+
+## goal
+
+Allow a clean Go consumer to request the binding by its full module path and exact release version from the YamPdf repository.
+
+## why
+
+The published component tag go/v0.1.8 points to a commit containing product/yampdf/bindings/go/go.mod. Go resolves exact versions of a nested module with the module subdirectory as the tag prefix. A Go 1.27.5 probe in a network-disabled toolbox used the actual tagged source, an isolated Git fixture and fresh Go caches. The existing tag returned unknown revision for product/yampdf/bindings/go/v0.1.8. The same source and version downloaded when that nested tag was added to the fixture. The official mapping is https://go.dev/ref/mod#mapping-versions-to-commits.
+
+## non-goals
+
+- Do not move historical tags, publish anything during the rehearsal or treat a documentary product tag as proof of Go consumer resolution.
+- Do not create a second Go source repository or change the declared module import path.
+
+## slices
+
+- global_gate: none
+
+### S1 — Derive the Go registry tag and bind it to the certified release
+- **Status**: pending
+- **Files**: `releases/components.json`, `tools/scripts/release/engine/registry.helper.ts`, `tools/scripts/release/engine/tag.script.ts`, `tools/scripts/release/engine/record.script.ts`, `tools/scripts/release/engine/release-notes.service.ts`, `tools/scripts/release/engine/tests/release-notes.spec.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/release-publication.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Derive the registry-resolvable tag from the canonical Go component root and version after checking the actual go.mod module path. Maintain historical go/v tags and relate their product release notes to any nested tag that the release workflow creates for the exact certified main merge. Prepare against disposable repositories and refuse conflicting existing nested tags. No authorization to push production tags in this slice.
+- acceptance:
+  - "`bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-publication.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts --bail` verifies stable and prerelease nested names, exact matching commit, conflicting existing ref refusals and reciprocal release metadata without altering historical release tags."
+  - "`go mod download -json` from a fresh cache of a network-isolated toolbox resolves both an exact stable and prerelease binding version in a disposable Git fixture and demonstrates the legacy-prefix failure for a Go client."
+  - "`bun run typecheck` and `bun run validate` pass."
+
+## acceptance
+
+- `bun test tools/scripts/release/engine/tests/release_gates.spec.ts tools/scripts/release/engine/tests/release-publication.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts --bail` verifies stable and prerelease nested names, exact matching commit, conflicting existing ref refusals and reciprocal release metadata without altering historical release tags.
+- `go mod download -json` from a fresh cache of a network-isolated toolbox resolves both an exact stable and prerelease binding version in a disposable Git fixture and demonstrates the legacy-prefix failure for a Go client.
+- `bun run typecheck` and `bun run validate` pass.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T15:10:32.014Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-3367e355-all/work"}
