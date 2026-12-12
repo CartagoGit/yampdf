@@ -37,7 +37,8 @@
 		"package:signing": "bun run package && bun tools/scripts/package/build-package.script.ts --signing",
 		"smoke": "bun tools/scripts/package/smoke-install.script.ts && bun run smoke:mcp",
 		"smoke:mcp": "bun tools/scripts/package/mcp-smoke.script.ts",
-		"smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts"
+		"smoke:signing": "bun tools/scripts/package/smoke-signing.script.ts",
+		"docs:build": "bun run --cwd apps/docs build"
 	},
 	"catalog": {
 		"typescript": "5.9.3"
