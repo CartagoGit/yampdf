@@ -56,9 +56,15 @@ function pack(directory: string, output: string): { filename: string; path: stri
 	if (Boolean(npmRuntime) !== Boolean(npmCli)) throw new Error('set both YAMPDF_NPM_RUNTIME and YAMPDF_NPM_CLI to pin the npm client');
 	const command = npmRuntime ?? 'npm';
 	const args = [...(npmCli ? [npmCli] : []), 'pack', '--ignore-scripts', '--pack-destination', output, '--json'];
-	const result = JSON.parse(run(command, args, directory)) as Array<{ filename: string }>;
-	const filename = result[0]?.filename;
-	if (!filename) throw new Error(`npm pack produced no tarball in ${directory}`);
+	const result = JSON.parse(run(command, args, directory)) as unknown;
+	const entries = Array.isArray(result) ? result : result && typeof result === 'object' ? Object.values(result) : [];
+	const [packed] = entries as { filename?: unknown; name?: unknown; version?: unknown }[];
+	const manifest = JSON.parse(readFileSync(join(directory, 'package.json'), 'utf8')) as { name: string; version: string };
+	const filename = packed?.filename;
+	if (entries.length !== 1 || packed?.name !== manifest.name || packed.version !== manifest.version
+		|| typeof filename !== 'string' || !/^[^/\\]+\.tgz$/u.test(filename)) {
+		throw new Error(`npm pack did not produce the expected tarball for ${manifest.name}@${manifest.version}`);
+	}
 	const path = join(output, filename);
 	return { filename, path, sha256: sha256(path) };
 }
