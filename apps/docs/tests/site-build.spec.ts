@@ -42,8 +42,12 @@ test.each(["en", "es"] as const)("shows catalog runtime and planned registry evi
   const matrix = readFileSync(join(dist, languageRoot, "distribution/index.html"), "utf8");
   expect(matrix).toContain(copy[locale].compatibility);
   for (const id of ["go", "dotnet", "java"] as const) {
-    const { minimum, tested } = support.runtimeVersions[id];
-    expect(matrix).toContain(minimum);
+    const profile = support.runtimeVersions[id];
+    const { minimum, tested } = profile;
+    const floor = "legacyMinimum" in profile && profile.legacyMinimum
+      ? copy[locale].runtimeLegacyMinimum
+      : copy[locale].runtimeMinimum;
+    expect(matrix).toContain(`<dt>${floor}</dt><dd>${minimum}</dd>`);
     for (const version of tested) expect(matrix).toContain(version);
     expect(matrix).toContain(`${catalog.candidateFormats[id].plannedRegistry}<small>${copy[locale].plannedRegistry}</small>`);
   }

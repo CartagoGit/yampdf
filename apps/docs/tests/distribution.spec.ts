@@ -19,8 +19,10 @@ test('distinguishes registry-backed and local-only components', () => {
 
 test.each(['go', 'dotnet', 'java'] as const)('shows %s runtime evidence separately from planned registry publication', (id) => {
 	const row = distribution.rows.find((item) => item.id === id);
-	const { minimum, tested } = support.runtimeVersions[id];
-	expect(row?.runtimes).toEqual([{ id, minimum, tested }]);
+	const profile = support.runtimeVersions[id];
+	const { minimum, tested } = profile;
+	const legacyMinimum = 'legacyMinimum' in profile && profile.legacyMinimum === true;
+	expect(row?.runtimes).toEqual([{ id, minimum, tested, legacyMinimum }]);
 	expect(row?.registry).toBeNull();
 	expect(row?.plannedRegistry).toBe(catalog.candidateFormats[id].plannedRegistry);
 	expect(row?.publishedVersion).toBeNull();
