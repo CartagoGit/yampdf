@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test';
-import { chmodSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { chmodSync, existsSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { expectedMergeRevision, readMergeRequest } from '../src/server/pdf-merge.service.ts';
@@ -9,6 +9,29 @@ import type { MergeWork } from '../../../product/yampdf/bindings/ts/src/client.s
 
 function requestWithBody(body: string): Request {
 	return new Request('http://127.0.0.1/api/merge', { method: 'POST', body });
+}
+
+type MergeRequestOutcome = { kind: 'response'; response: Response } | { kind: 'error'; error: unknown };
+
+async function waitForWorkerMarker(
+	path: string,
+	name: string,
+	deadline: number,
+	requestOutcome: () => MergeRequestOutcome | undefined,
+): Promise<void> {
+	while (!existsSync(path)) {
+		const outcome = requestOutcome();
+		if (outcome) {
+			if (outcome.kind === 'response') {
+				const body = await outcome.response.text().catch((error: unknown) => `response body unavailable: ${String(error)}`);
+				throw new Error(`Merge request responded ${outcome.response.status} before the worker ${name} marker: ${body.slice(0, 500)}`);
+			}
+			const error = outcome.error instanceof Error ? outcome.error.message : String(outcome.error);
+			throw new Error(`Merge request failed before the worker ${name} marker: ${error.slice(0, 500)}`);
+		}
+		if (Date.now() >= deadline) throw new Error(`Worker ${name} marker did not appear before the deadline: ${path}`);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
 }
 
 test('merge request requires a known session revision and preserves byte order', async () => {
@@ -112,7 +135,12 @@ test('cancelling an active merge worker preserves the previously published PDF',
 	const previousWorker = process.env.YAMPDF_WORKER;
 	const directory = mkdtempSync(join(tmpdir(), 'yampdf-preview-merge-cancel-'));
 	const worker = join(directory, 'waiting-worker.cjs');
-	const pidPath = join(directory, 'worker.pid');
+	const pidPath = join(directory, 'worker.started.pid');
+	const stdinEndedPath = join(directory, 'worker.stdin-ended');
+	let controller: AbortController | undefined;
+	let pending: Promise<Response> | undefined;
+	let requestOutcome: MergeRequestOutcome | undefined;
+	let requestSettled: Promise<void> | undefined;
 	try {
 		const input = onePagePdf(400);
 		const initial = await fetch(`${preview.url}/api/merge`, {
@@ -124,27 +152,40 @@ test('cancelling an active merge worker preserves the previously published PDF',
 		const originalBytes = Buffer.from(await initial.arrayBuffer());
 		const originalHash = initial.headers.get('x-yampdf-pdf-sha256');
 		const source = `#!/usr/bin/env node
-const { writeFileSync } = require('node:fs');
-process.stdin.resume();
+const { renameSync, writeFileSync } = require('node:fs');
+function publish(target, contents) {
+  const staged = target + '.pending';
+  writeFileSync(staged, contents, { flag: 'wx' });
+  renameSync(staged, target);
+}
+publish(${JSON.stringify(pidPath)}, String(process.pid));
+setTimeout(() => process.exit(0), 15000).unref();
 process.stdin.on('end', () => {
-  writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+  publish(${JSON.stringify(stdinEndedPath)}, 'stdin-ended');
   setInterval(() => {}, 1000);
 });
+process.stdin.resume();
 `;
 		writeFileSync(worker, source);
 		chmodSync(worker, 0o755);
 		process.env.YAMPDF_WORKER = worker;
-		const controller = new AbortController();
-		const pending = fetch(`${preview.url}/api/merge`, {
+		controller = new AbortController();
+		pending = fetch(`${preview.url}/api/merge`, {
 			method: 'POST',
 			headers: { origin: preview.url, 'content-type': 'application/json', 'x-yampdf-expected-revision': '1' },
 			body: JSON.stringify({ inputsBase64: [input] }),
 			signal: controller.signal,
 		});
+		requestSettled = pending.then(
+			(response) => { requestOutcome = { kind: 'response', response }; },
+			(error: unknown) => { requestOutcome = { kind: 'error', error }; },
+		);
 		const deadline = Date.now() + 3000;
-		while (!existsSync(pidPath) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
-		expect(existsSync(pidPath)).toBe(true);
+		await waitForWorkerMarker(pidPath, 'startup', deadline, () => requestOutcome);
 		const pid = Number(readFileSync(pidPath, 'utf8'));
+		expect(Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid).toBe(true);
+		await waitForWorkerMarker(stdinEndedPath, 'stdin-end', deadline, () => requestOutcome);
+		expect(readFileSync(stdinEndedPath, 'utf8')).toBe('stdin-ended');
 		controller.abort();
 		await expect(pending).rejects.toHaveProperty('name', 'AbortError');
 		const stopDeadline = Date.now() + 3000;
@@ -160,6 +201,15 @@ process.stdin.on('end', () => {
 		expect(current.headers.get('x-yampdf-pdf-sha256')).toBe(originalHash);
 		expect(Buffer.from(await current.arrayBuffer())).toEqual(originalBytes);
 	} finally {
+		controller?.abort();
+		if (requestSettled) {
+			let cleanupTimer: ReturnType<typeof setTimeout> | undefined;
+			await Promise.race([
+				requestSettled,
+				new Promise<void>((resolve) => { cleanupTimer = setTimeout(resolve, 3000); }),
+			]);
+			if (cleanupTimer) clearTimeout(cleanupTimer);
+		}
 		if (previousWorker === undefined) delete process.env.YAMPDF_WORKER;
 		else process.env.YAMPDF_WORKER = previousWorker;
 		rmSync(directory, { recursive: true, force: true });
