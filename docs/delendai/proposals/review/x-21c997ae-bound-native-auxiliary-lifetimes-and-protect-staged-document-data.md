@@ -2,7 +2,7 @@
 id: x-21c997ae
 title: "Bound native auxiliary lifetimes and protect staged document data"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -30,7 +30,7 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
 - global_gate: none
 
 ### S1 — Own Sass staging and compiler pipes through completion
-- **Status**: pending
+- **Status**: review
 - **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/engine/engine_manager_service.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/process_guard_spec.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
 - **Decisions**: Reuse a capped bounded pipe-drain lifecycle and keep group ownership through exit and cancellation. Stage valid caller-relative Sass modules inside the approved base, with one private directory constructor for local transient data.
@@ -39,9 +39,11 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --lib verifier_ --manifest-path product/yampdf/core/Cargo.toml` confirms shared pipe capture retains buffered verifier output, rejects incomplete drains and enforces the verifier byte limit."
 - ledger: {"activeMs":63852,"agent":"gpt-6.2-sol","at":"2026-12-12T02:35:01.852Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S1/sass-owned-staging-and-drain","wallMs":791852}
 - shipped-in: `a61e781be377`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S2 — Use the same private staging owner for renderer documents
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/io/process_guard.rs`, `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/src/render/planner_service.rs`, `product/yampdf/core/src/render/render_service.rs`, `product/yampdf/core/tests/render_stage_spec.rs`, `product/yampdf/core/tests/engine_profile_spec.rs`
 - **Gate**: type
@@ -50,9 +52,11 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --release --test render_stage_spec --test engine_profile_spec --manifest-path product/yampdf/core/Cargo.toml` checks restrictive creation under a normal caller mask, exact document contents and cleanup after render failure."
 - ledger: {"activeMs":526884,"agent":"gpt-6.2-sol","at":"2026-12-12T04:20:34.884Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S2/private-render-stage-owner","wallMs":4902884}
 - shipped-in: `f1dd5b210c8f`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S3 — Use bounded cross-platform ownership for managed engine activation
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/engine/engine_manager_service.rs`, `new:product/yampdf/core/src/engine/provision_lock_service.rs`, `product/yampdf/core/tests/engine_trust_spec.rs`, `new:product/yampdf/core/tests/managed_engine_lock_spec.rs`, `.github/workflows/pr.yml`, `tools/scripts/ci/workflows.script.ts`, `docs/engine-management.md`
 - **Gate**: e2e
@@ -61,9 +65,13 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --locked --release --test engine_trust_spec --manifest-path product/yampdf/core/Cargo.toml` proves one concurrent repair and preserves installed-engine verification."
   - "`cargo test --locked --release --test managed_engine_lock_spec --manifest-path product/yampdf/core/Cargo.toml` proves owner contention, crash recovery, stable lock file identity, and preservation of a legacy marker."
   - "`bun tools/scripts/ci/workflows.script.ts` and the existing offline native platform matrix cover the lock suite on Linux ARM64, macOS ARM64, and Windows x64."
+- ledger: {"activeMs":1103055,"agent":"gpt-6.2-sol","at":"2026-12-12T08:20:13.055Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-21c997ae-S3/portable-engine-provision-lock","wallMs":4419055}
+- shipped-in: `040ac9e7f1c2`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ### S4 — Keep Sass staging independent of unrelated project files
-- **Status**: pending
+- **Status**: review
 - **DependsOn**: [S1]
 - **Files**: `product/yampdf/core/src/styles/styles_service.rs`, `product/yampdf/core/tests/styles_service_spec.rs`
 - **Gate**: type
@@ -73,6 +81,8 @@ December 12 N03–N06 still match develop. The current Sass reader can join a de
   - "`cargo test --locked --release --manifest-path product/yampdf/core/Cargo.toml --test styles_service_spec` proves that unrelated entries above the old cap do not prevent an import-free inline stylesheet from compiling, and that actual local Sass and CSS imports, private staging and cleanup still work."
   - "`bun run validate` confirms the unchanged public style contract."
 - shipped-in: `b1b42cba4f43`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 
 ## acceptance
 
