@@ -16,6 +16,13 @@ afterEach(() => {
 	if (temporaryDirectory) rmSync(temporaryDirectory, { recursive: true, force: true });
 });
 
+async function waitForMarker(path: string, deadline: number): Promise<void> {
+	while (!existsSync(path)) {
+		if (Date.now() >= deadline) throw new Error(`Worker marker did not appear: ${path}`);
+		await new Promise((resolve) => setTimeout(resolve, 5));
+	}
+}
+
 test('repeat(data) preserves callback order while the worker reply is pending', async () => {
 	temporaryDirectory = mkdtempSync(join(tmpdir(), 'yampdf-async-repeat-'));
 	const worker = join(temporaryDirectory, 'delayed-worker.cjs');
@@ -81,11 +88,20 @@ test('async worker cancellation avoids pre-aborted spawn and waits for active ch
 	temporaryDirectory = mkdtempSync(join(tmpdir(), 'yampdf-async-cancel-'));
 	const worker = join(temporaryDirectory, 'owned-worker.cjs');
 	const pidPath = join(temporaryDirectory, 'worker.pid');
+	const stagedPidPath = join(temporaryDirectory, 'worker.pid.pending');
+	const publishPath = join(temporaryDirectory, 'publish-pid');
 	writeFileSync(worker, `#!/usr/bin/env node
-const { writeFileSync } = require('node:fs');
+const { existsSync, renameSync, writeFileSync } = require('node:fs');
 process.stdin.resume();
 process.stdin.on('end', () => {
-  writeFileSync(${JSON.stringify(pidPath)}, String(process.pid));
+  const stagedPidPath = ${JSON.stringify(stagedPidPath)};
+  writeFileSync(stagedPidPath, '');
+  const publish = setInterval(() => {
+    if (!existsSync(${JSON.stringify(publishPath)})) return;
+    clearInterval(publish);
+    writeFileSync(stagedPidPath, String(process.pid));
+    renameSync(stagedPidPath, ${JSON.stringify(pidPath)});
+  }, 5);
   setInterval(() => {}, 1000);
 });
 `);
@@ -93,19 +109,29 @@ process.stdin.on('end', () => {
 	process.env.YAMPDF_WORKER = worker;
 	const preAborted = new AbortController();
 	preAborted.abort();
-	await expect(callWorkerAsync([{ operation: 'merge' }], { signal: preAborted.signal }))
+	const unexpectedSpawn = () => { throw new Error('Pre-aborted work must not spawn a worker'); };
+	await expect(callWorkerAsync([{ operation: 'merge' }], { signal: preAborted.signal }, 1, undefined, unexpectedSpawn))
 		.rejects.toHaveProperty('name', 'AbortError');
-	expect(existsSync(pidPath)).toBe(false);
 
 	const active = new AbortController();
 	const pending = callWorkerAsync([{ operation: 'merge' }], { signal: active.signal });
-	const deadline = Date.now() + 2000;
-	while (!existsSync(pidPath) && Date.now() < deadline) await new Promise((resolve) => setTimeout(resolve, 5));
-	expect(existsSync(pidPath)).toBe(true);
-	const pid = Number(readFileSync(pidPath, 'utf8'));
-	active.abort();
-	await expect(pending).rejects.toHaveProperty('name', 'AbortError');
-	expect(() => process.kill(pid, 0)).toThrow();
+	const settled = pending.then(() => undefined, () => undefined);
+	try {
+		const deadline = Date.now() + 2000;
+		await waitForMarker(stagedPidPath, deadline);
+		expect(readFileSync(stagedPidPath, 'utf8')).toBe('');
+		expect(existsSync(pidPath)).toBe(false);
+		writeFileSync(publishPath, '');
+		await waitForMarker(pidPath, deadline);
+		const pid = Number(readFileSync(pidPath, 'utf8'));
+		expect(Number.isSafeInteger(pid) && pid > 0 && pid !== process.pid).toBe(true);
+		active.abort();
+		await expect(pending).rejects.toHaveProperty('name', 'AbortError');
+		expect(() => process.kill(pid, 0)).toThrow();
+	} finally {
+		active.abort();
+		await settled;
+	}
 }, 10000);
 
 test('a timed-out worker retains ownership after kill errors until close', async () => {
