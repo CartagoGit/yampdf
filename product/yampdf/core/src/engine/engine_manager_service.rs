@@ -13,18 +13,17 @@ use std::process::{Child as BrowserChild, Stdio};
 #[cfg(any(not(windows), test))]
 use std::process::Command;
 #[cfg(windows)]
-use crate::io::windows_browser_service::{BrowserChild, VerifierPipe};
+use crate::io::windows_browser_service::BrowserChild;
 use std::sync::atomic::{AtomicU64, Ordering};
-#[cfg(not(any(unix, windows)))]
-use std::{sync::{atomic::AtomicBool, Arc}, thread::JoinHandle};
 use std::time::{Duration, Instant};
 
-#[cfg(unix)]
-use std::os::fd::AsRawFd;
 
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 
+use crate::io::process_guard::capture_pipe;
+#[cfg(test)]
+use crate::io::process_guard::CapturedPipe;
 use crate::engine::engine_service::{cache_dir, package_home};
 use crate::engine::engine_toolchain::{archive_relative_path, host_target, manifest, Target};
 pub use crate::engine::engine_toolchain::{ENGINE_ARCHIVE_ROOT, ENGINE_EXECUTABLE, ENGINE_MAX_BYTES, ENGINE_SHA256, ENGINE_TARGET_SUPPORTED, ENGINE_URL, ENGINE_REVOKED, ENGINE_VERSION};
@@ -365,182 +364,6 @@ fn operation_timeout_ms(variable: &str, default_ms: u64) -> u64 {
         .unwrap_or(default_ms)
 }
 
-#[derive(Default)]
-struct CapturedPipe {
-    bytes: Vec<u8>,
-    overflow: bool,
-    failed: bool,
-}
-
-impl CapturedPipe {
-    fn read_chunk(&mut self, stream: &mut dyn Read, chunk: &mut [u8]) -> std::io::Result<usize> {
-        let length = stream.read(chunk)?;
-        let remaining = ENGINE_AUX_OUTPUT_BYTES.saturating_sub(self.bytes.len());
-        let kept = remaining.min(length);
-        self.bytes.extend_from_slice(&chunk[..kept]);
-        self.overflow = kept < length;
-        Ok(length)
-    }
-}
-
-#[cfg(any(unix, windows))]
-struct PipeReader<R> {
-    pipe: Option<R>,
-    captured: CapturedPipe,
-}
-
-#[cfg(any(unix, windows))]
-impl<R: Read> PipeReader<R> {
-    fn poll(&mut self) {
-        let mut chunk = [0; 8192];
-        while let Some(pipe) = &mut self.pipe {
-            match self.captured.read_chunk(pipe, &mut chunk) {
-                Ok(length) if length == 0 || self.captured.overflow => self.pipe = None,
-                Ok(_) => {}
-                Err(error) if matches!(error.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::Interrupted) => return,
-                Err(_) => self.cancel(),
-            }
-        }
-    }
-
-    fn overflowed(&self) -> bool {
-        self.captured.overflow
-    }
-
-    fn cancel(&mut self) {
-        self.captured.failed |= self.pipe.take().is_some();
-    }
-
-    fn finish(mut self, drain_for: Duration) -> CapturedPipe {
-        let deadline = Instant::now() + drain_for;
-        loop {
-            self.poll();
-            if self.pipe.is_none() {
-                return self.captured;
-            }
-            if Instant::now() >= deadline {
-                self.cancel();
-                return self.captured;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-    }
-}
-
-#[cfg(unix)]
-fn capture_pipe<R: Read + AsRawFd>(pipe: Option<R>) -> PipeReader<R> {
-    let mut captured = CapturedPipe::default();
-    let pipe = pipe.and_then(|pipe| {
-        let fd = pipe.as_raw_fd();
-        // Keep the existing file status flags. The verifier takes these
-        // read ends before polling the child and never shares them.
-        let flags = unsafe { libc::fcntl(fd, libc::F_GETFL) };
-        if flags < 0 || unsafe { libc::fcntl(fd, libc::F_SETFL, flags | libc::O_NONBLOCK) } < 0 {
-            captured.failed = true;
-            return None;
-        }
-        Some(pipe)
-    });
-    PipeReader { pipe, captured }
-}
-
-#[cfg(windows)]
-fn capture_pipe(pipe: Option<fs::File>) -> PipeReader<VerifierPipe> {
-    PipeReader { pipe: pipe.map(VerifierPipe), captured: CapturedPipe::default() }
-}
-
-#[cfg(not(any(unix, windows)))]
-struct PipeReader {
-    cancelled: Arc<AtomicBool>,
-    overflow: Arc<AtomicBool>,
-    handle: Option<JoinHandle<CapturedPipe>>,
-}
-
-#[cfg(not(any(unix, windows)))]
-impl PipeReader {
-    fn poll(&mut self) {}
-
-    fn overflowed(&self) -> bool {
-        self.overflow.load(Ordering::Acquire)
-    }
-
-    fn cancel(&mut self) {
-        self.cancelled.store(true, Ordering::Release);
-    }
-
-    fn finish(mut self, drain_for: Duration) -> CapturedPipe {
-        let drain_deadline = Instant::now() + drain_for;
-        loop {
-            let finished = self.handle.as_ref().is_some_and(JoinHandle::is_finished);
-            if finished {
-                return self.handle.take().unwrap().join().unwrap_or(CapturedPipe {
-                    failed: true,
-                    ..CapturedPipe::default()
-                });
-            }
-            if Instant::now() >= drain_deadline {
-                self.cancel();
-                break;
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        let cancel_deadline = Instant::now() + Duration::from_millis(25);
-        while Instant::now() < cancel_deadline {
-            if self.handle.as_ref().is_some_and(JoinHandle::is_finished) {
-                return self.handle.take().unwrap().join().unwrap_or(CapturedPipe {
-                    failed: true,
-                    ..CapturedPipe::default()
-                });
-            }
-            std::thread::sleep(Duration::from_millis(1));
-        }
-        CapturedPipe {
-            failed: true,
-            ..CapturedPipe::default()
-        }
-    }
-}
-
-#[cfg(not(any(unix, windows)))]
-fn capture_pipe<R: Read + Send + 'static>(pipe: Option<R>) -> PipeReader {
-    let cancelled = Arc::new(AtomicBool::new(false));
-    let cancelled_in_reader = Arc::clone(&cancelled);
-    let overflow = Arc::new(AtomicBool::new(false));
-    let overflow_in_reader = Arc::clone(&overflow);
-    let handle = std::thread::spawn(move || {
-        let Some(mut pipe) = pipe else {
-            return CapturedPipe::default();
-        };
-        let mut captured = CapturedPipe::default();
-        let mut chunk = [0_u8; 8192];
-        loop {
-            if cancelled_in_reader.load(Ordering::Acquire) {
-                captured.failed = true;
-                break;
-            }
-            match captured.read_chunk(&mut pipe, &mut chunk) {
-                Ok(0) => break,
-                Ok(_) if captured.overflow => {
-                    overflow_in_reader.store(true, Ordering::Release);
-                    break;
-                }
-                Ok(_) => {}
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                    std::thread::sleep(Duration::from_millis(2));
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
-                Err(_) => {
-                    captured.failed = true;
-                    break;
-                }
-            }
-        }
-        captured
-    });
-    PipeReader { cancelled, overflow, handle: Some(handle) }
-}
-
-
 #[cfg(unix)]
 extern "C" {
     fn kill(pid: i32, signal: i32) -> i32;
@@ -743,8 +566,8 @@ fn run_engine_version(bin: &Path, operation: &str) -> Result<Vec<u8>, YamPdfErro
     })?;
     let root_pid = child.id();
     let mut owned_tree = OwnedProcessTree::new(root_pid, owner_marker);
-    let mut stdout_reader = capture_pipe(child.stdout.take());
-    let mut stderr_reader = capture_pipe(child.stderr.take());
+    let mut stdout_reader = capture_pipe(child.stdout.take(), ENGINE_AUX_OUTPUT_BYTES);
+    let mut stderr_reader = capture_pipe(child.stderr.take(), ENGINE_AUX_OUTPUT_BYTES);
     let mut wait_error = None;
     let status = loop {
         owned_tree.refresh();
@@ -1226,7 +1049,7 @@ mod tests {
             .spawn()
             .unwrap();
         assert!(child.wait().unwrap().success());
-        let pipe = capture_pipe(child.stdout.take()).finish(Duration::ZERO);
+        let pipe = capture_pipe(child.stdout.take(), ENGINE_AUX_OUTPUT_BYTES).finish(Duration::ZERO);
         assert_eq!(pipe.bytes, b"Chrome Headless Shell synthetic\n");
         assert!(!pipe.failed && !pipe.overflow);
     }
@@ -1235,7 +1058,7 @@ mod tests {
     #[test]
     fn verifier_rejects_an_incomplete_nonblocking_read() {
         let (_writer, reader) = std::os::unix::net::UnixStream::pair().unwrap();
-        let pipe = capture_pipe(Some(reader)).finish(Duration::ZERO);
+        let pipe = capture_pipe(Some(reader), ENGINE_AUX_OUTPUT_BYTES).finish(Duration::ZERO);
         assert!(pipe.failed);
     }
 
@@ -1245,7 +1068,7 @@ mod tests {
         let mut input = std::io::Cursor::new(vec![b'x'; ENGINE_AUX_OUTPUT_BYTES + 1]);
         let mut chunk = [0; 8192];
         while !pipe.overflow {
-            assert_ne!(pipe.read_chunk(&mut input, &mut chunk).unwrap(), 0);
+            assert_ne!(pipe.read_chunk(&mut input, &mut chunk, ENGINE_AUX_OUTPUT_BYTES).unwrap(), 0);
         }
         assert_eq!(pipe.bytes.len(), ENGINE_AUX_OUTPUT_BYTES);
     }

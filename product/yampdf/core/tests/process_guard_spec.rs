@@ -7,13 +7,20 @@
 //!
 //! cargo test --release --test process_guard_spec -- --test-threads=1
 
+#[cfg(target_os = "linux")]
 use std::path::Path;
+#[cfg(unix)]
 use std::process::Stdio;
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use yampdf::contract::job_contract::StyleSpec;
-use yampdf::io::process_guard::{ProcessGuard, TempDir};
+#[cfg(unix)]
+use yampdf::io::process_guard::ProcessGuard;
+use yampdf::io::process_guard::TempDir;
 use yampdf::styles::styles_service::compile_style;
+
+static COMPILER_ENV: std::sync::Mutex<()> = std::sync::Mutex::new(());
 
 /// The number of staging directories the styles service owns.
 fn staging_dirs() -> usize {
@@ -25,6 +32,7 @@ fn staging_dirs() -> usize {
 
 /// A script that starts a DESCENDANT and names it: the descendant is what
 /// outlived the kill of its parent.
+#[cfg(target_os = "linux")]
 fn descendant_script(dir: &Path, marker: &Path) -> String {
     let script = format!("#!/bin/sh\nsleep 60 &\necho $! > {}\nsleep 60\n", marker.display());
     let path = dir.join("with-child.sh");
@@ -42,6 +50,7 @@ fn descendant_script(dir: &Path, marker: &Path) -> String {
 /// Is the process ALIVE? A zombie is not: the kernel reaped it and only
 /// the entry lingers, so a zombie that is a leftover of a killed tree is
 /// dead — counting it as alive would hide the very leak the proof hunts.
+#[cfg(target_os = "linux")]
 fn alive(pid: u32) -> bool {
     let path = format!("/proc/{pid}");
     if !Path::new(&path).exists() {
@@ -63,6 +72,7 @@ fn alive(pid: u32) -> bool {
 }
 
 /// Wait until the marker names a pid.
+#[cfg(target_os = "linux")]
 fn wait_for_pid(marker: &Path) -> u32 {
     for _ in 0..200 {
         if let Ok(text) = std::fs::read_to_string(marker) {
@@ -78,6 +88,7 @@ fn wait_for_pid(marker: &Path) -> u32 {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn the_compilers_descendants_die_with_it() {
     let dir = std::env::temp_dir().join(format!("yampdf-pg-desc-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the directory must be creatable");
@@ -109,7 +120,9 @@ fn the_compilers_descendants_die_with_it() {
 }
 
 #[test]
+#[cfg(target_os = "linux")]
 fn a_compiler_refused_at_its_deadline_leaves_no_descendant() {
+    let _env = COMPILER_ENV.lock().unwrap();
     // The same through the styles service: a compiler that starts a child
     // and never answers is refused at its deadline, and the child is gone.
     let dir = std::env::temp_dir().join(format!("yampdf-pg-service-{}", std::process::id()));
@@ -151,6 +164,7 @@ fn a_compiler_refused_at_its_deadline_leaves_no_descendant() {
 
 #[test]
 fn a_stylesheet_that_cannot_be_read_leaves_no_directory_behind() {
+    let _env = COMPILER_ENV.lock().unwrap();
     let dir = std::env::temp_dir().join(format!("yampdf-pg-staging-{}", std::process::id()));
     std::fs::create_dir_all(&dir).expect("the directory must be creatable");
     // A DIRECTORY in place of the stylesheet: the read fails AFTER the
@@ -186,6 +200,7 @@ fn a_temporary_directory_is_removed_with_its_scope() {
 }
 
 #[test]
+#[cfg(unix)]
 fn a_process_that_answers_is_reaped() {
     // The guard does not kill a process that already answered: the status
     // is the one the process reported.
@@ -194,4 +209,38 @@ fn a_process_that_answers_is_reaped() {
     let deadline = Instant::now() + Duration::from_secs(10);
     let status = guard.wait_until(deadline).expect("the process must answer before the deadline");
     assert!(status.success(), "the process must report its own success");
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_successful_process_releases_descendants_that_hold_its_pipes() {
+    let dir = TempDir::create(&std::env::temp_dir(), "yampdf-pg-success").unwrap();
+    let marker = dir.path().join("child.pid");
+    let script = r#"sleep 20 & printf '%s\n' "$!" > "$1"; printf 'compiled'"#;
+    let mut guard = ProcessGuard::start(
+        "sh", &["-c".into(), script.into(), "compiler-fixture".into(), marker.display().to_string()], Stdio::null(),
+    ).unwrap();
+    let mut stdout = guard.child_mut().stdout.take().unwrap();
+    assert!(guard.wait_until(Instant::now() + Duration::from_secs(2)).unwrap().success());
+    let pid = wait_for_pid(&marker);
+    assert!(pid > 0);
+    let deadline = Instant::now() + Duration::from_secs(2);
+    while alive(pid) && Instant::now() < deadline {
+        std::thread::sleep(Duration::from_millis(10));
+    }
+    let descendant_released = !alive(pid);
+    guard.kill_group();
+    assert!(descendant_released, "a completed process must release its group");
+    let mut output = String::new();
+    std::io::Read::read_to_string(&mut stdout, &mut output).unwrap();
+    assert_eq!(output, "compiled");
+}
+
+#[cfg(unix)]
+#[test]
+fn temporary_document_workspaces_have_owner_only_permissions() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = TempDir::create(&std::env::temp_dir(), "yampdf-private-fixture").unwrap();
+    let staged = TempDir::create(base.path(), "document").unwrap();
+    assert_eq!(std::fs::metadata(staged.path()).unwrap().permissions().mode() & 0o777, 0o700);
 }
