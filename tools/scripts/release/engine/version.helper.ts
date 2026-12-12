@@ -49,11 +49,21 @@ export function formatPep440Version(version: SemVer): string {
 	return `${numeric}${candidate.channel === 'alpha' ? 'a' : 'b'}${candidate.number}`;
 }
 
+/** Render the one canonical identity in the spelling required by a manifest. */
+export function formatManifestVersion(version: SemVer, kind: string): string {
+	return kind === 'python' ? formatPep440Version(version) : formatVersion(version);
+}
+
 export function parsePep440Version(value: string): SemVer {
 	const projected = /^(\d+\.\d+\.\d+)([ab])(\d+)$/.exec(value);
 	if (!projected || projected[0] !== value) return parseVersion(value);
 	const channel = projected[2] === 'a' ? 'alpha' : 'beta';
 	return parseVersion(`${projected[1]}-${channel}.${projected[3]}`);
+}
+
+/** Recover the canonical ledger/tag spelling from a manifest projection. */
+export function canonicalManifestVersion(value: string, kind: string): string {
+	return formatVersion(kind === 'python' ? parsePep440Version(value) : parseVersion(value));
 }
 
 export function compareParsedVersions(a: SemVer, b: SemVer): number {
