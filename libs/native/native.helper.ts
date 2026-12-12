@@ -58,7 +58,7 @@ const NATIVE_WORKER_EVIDENCE_OUTPUT_BYTES = 64 * 1024 * 1024;
 // space for every box at the default page limit, plus the framing overhead.
 const NATIVE_INSPECTION_BOX_BYTES = 64;
 export const NATIVE_WORKER_INSPECTION_OUTPUT_BYTES = NATIVE_AUX_OUTPUT_BYTES
-	+ jobSchema.properties.repeat.properties.count.maximum * NATIVE_INSPECTION_BOX_BYTES;
+	+ jobSchema.definitions.defaultRepeatCount.maximum * NATIVE_INSPECTION_BOX_BYTES;
 
 export interface NativeDiagnostic { ok: false; code: string; operation: string; message: string }
 export class NativeError extends Error {

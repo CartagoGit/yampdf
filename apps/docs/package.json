@@ -1,19 +1,19 @@
 {
-	"name": "@yampdf/docs",
-	"private": true,
-	"type": "module",
-	"scripts": {
-		"build": "bun src/server/build.script.ts",
-		"dev": "bun src/server/build.script.ts",
-		"test": "bun test tests/"
-	},
-	"dependencies": {
-		"preact": "catalog:",
-		"preact-render-to-string": "6.8.4",
-		"sass": "catalog:"
-	},
-	"devDependencies": {
-		"@types/bun": "1.4.5",
-		"typescript": "5.9.3"
-	}
+  "name": "@yampdf/docs",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "bun src/server/build.script.ts",
+    "dev": "bun src/server/dev.script.ts",
+    "test": "bun test tests/"
+  },
+  "dependencies": {
+    "preact": "catalog:",
+    "preact-render-to-string": "6.8.4",
+    "sass": "catalog:"
+  },
+  "devDependencies": {
+    "@types/bun": "1.4.5",
+    "typescript": "5.9.3"
+  }
 }

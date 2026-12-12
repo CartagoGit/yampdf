@@ -28,6 +28,7 @@ import { PREVIEW_JSON_LIMIT, PREVIEW_REQUEST_BODY_TIMEOUT_MS, readBoundedJson } 
 import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
+import { previewPdfResponse } from './preview-pdf-response.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import { PREVIEW_VERSION } from './version.constant.ts';
 import {
@@ -519,6 +520,16 @@ export async function createPreviewServer(opts: {
 	function cloneJob(job: Record<string, unknown>): Record<string, unknown> {
 		return JSON.parse(JSON.stringify(job)) as Record<string, unknown>;
 	}
+	function assertPreviewRepeatOutput(job: Record<string, unknown>, operation: string): void {
+		const repeat = job.repeat;
+		const optedIn = repeat !== null && typeof repeat === 'object'
+			&& (repeat as Record<string, unknown>).allowLargeOutput === true;
+		if (job.operation === 'repeat' && (optedIn || Object.hasOwn(job, 'outputPath'))) {
+			throw new PreviewRequestError({
+				code: 'INVALID_INPUT', operation, message: 'file-backed repeat requires the local worker',
+			});
+		}
+	}
 	function sourceJobByteLength(job: Record<string, unknown>): number {
 		return Buffer.byteLength(JSON.stringify(job), 'utf8');
 	}
@@ -620,22 +631,12 @@ export async function createPreviewServer(opts: {
 			imageEvidence,
 		});
 	}
-	function finalPdfResponse(snapshot: FinalSessionSnapshot, download = false): Response {
-		const { generation } = snapshot;
-		return new Response(new Uint8Array(snapshot.pdf), { headers: {
-			'content-type': 'application/pdf',
-			'content-disposition': `${download ? 'attachment' : 'inline'}; filename="yampdf-preview.pdf"`,
-			'cache-control': 'no-store',
-			'x-yampdf-publication-id': generation.publicationId,
-			'x-yampdf-template-id': generation.templateId ?? '',
-			'x-yampdf-application-intent-id': generation.applicationIntentId ?? '',
-			'x-yampdf-generation-revision': String(generation.generationRevision),
-			'x-yampdf-byte-length': String(generation.byteLength),
-			'x-yampdf-page-count': String(generation.finalPageCount),
-			'x-yampdf-render-duration-ms': String(generation.renderDurationMs),
-			'x-yampdf-pdf-sha256': generation.pdfSha256,
-			'x-yampdf-source-kind': snapshot.sourceKind,
-		} });
+	function finalPdfResponse(snapshot: FinalSessionSnapshot, download = false, request?: Request): Response {
+		return previewPdfResponse({
+			generation: snapshot.generation,
+			sourceKind: snapshot.sourceKind,
+			body: (start, end) => new Uint8Array(snapshot.pdf.subarray(start, end)),
+		}, download, request);
 	}
 
 	async function commitMerge(request: Request): Promise<Response> {
@@ -1083,6 +1084,7 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/preview' && req.method === 'POST') {
 					const job = await readBoundedJson(req, operation ?? 'preview', PREVIEW_JSON_LIMIT) as Record<string, unknown>;
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					assertPreviewRepeatOutput(canonicalJob, 'preview');
 					const { pdf, pages } = await drafts.render(canonicalJob, req.signal);
 					return new Response(pdf, {
 						headers: {
@@ -1107,6 +1109,7 @@ export async function createPreviewServer(opts: {
 						throw new PreviewRequestError({ code: 'INVALID_INPUT', operation: 'render', message: 'render job is invalid' });
 					}
 					const canonicalJob = { ...job, contractVersion: 0, operation: job.operation ?? 'render' };
+					assertPreviewRepeatOutput(canonicalJob, 'render');
 					const imageEvidenceRequested = url.searchParams.get('imageEvidence') === '1';
 					return await withFinalIntent(req.signal, 'render', (signal) => renderPreviewPdf(canonicalJob, signal, imageEvidenceRequested), ({ pdf, imageEvidence, info, renderDurationMs }) => {
 						if (stagedMode) {
@@ -1176,8 +1179,12 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/pdf') {
 					// The last rendered PDF, served inline so the browser's real PDF
 					// viewer can open it in a tab, or download it for any reader.
+					const publicationId = url.searchParams.get('publicationId');
+					if (publicationId !== null && publicationId !== finalSession?.generation.publicationId) {
+						return json({ ok: false, code: 'STALE_RENDER', operation: 'pdf', message: 'the requested PDF publication is no longer available' }, 404);
+					}
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'pdf', message: 'nothing rendered yet' }, 400);
-					return finalPdfResponse(finalSession, url.searchParams.get('download') === '1');
+					return finalPdfResponse(finalSession, url.searchParams.get('download') === '1', req);
 				}
 				if (url.pathname === '/api/save' && req.method === 'POST') {
 					if (!finalSession) return json({ ok: false, code: 'INVALID_INPUT', operation: 'save', message: 'nothing rendered yet' }, 400);
