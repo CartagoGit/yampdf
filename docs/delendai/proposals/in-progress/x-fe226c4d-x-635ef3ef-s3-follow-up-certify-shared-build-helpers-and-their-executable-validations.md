@@ -41,6 +41,7 @@ A proposal in review never returns to work: x-635ef3ef S3 is delegated here (fol
   - "`bun test tools/scripts/ci/ --bail` proves that editing the Java packaging toolchain helper or its spec selects its actual functional suites with a retained baseline. Shared capabilities specs select and execute their actual validation path, while documentation keeps its existing inheritance. — proven by tools/scripts/ci/certification.spec.ts"
   - "`bun tools/scripts/ci/workflows.script.ts` proves that those selected required suites cannot be skipped when advancing certification. — proven by tools/scripts/ci/certification.spec.ts"
   - "`bun run validate` confirms the release source rules and workflow stay consistent. — proven by tools/scripts/ci/certification.spec.ts"
+- shipped-in: `27046cb210cd`
 
 ## acceptance
 
