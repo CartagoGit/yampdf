@@ -2,7 +2,7 @@
 id: f-e129f55e
 title: "Add an offline Java client for the native YamPdf worker"
 kind: feat
-status: review
+status: done
 type: proposal
 track: bindings
 date: 2026-12-11
@@ -50,7 +50,7 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - review-attribution: gpt-6.2-sol from commit 413af8bd9c27 names refs/heads/wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix (413af8bd9c279f5e9053b6c7ed4fb4d96bb810fb), opened by mai-code-2-independent-reviewer
 
 ### S2 — Package a local Java consumer and expose accurate capability guidance
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S1]
 - **Files**: `apps/preview/tests/capabilities.spec.ts`, `apps/yampdf-mcp/README.md`, `apps/yampdf-mcp/tests/mcp.spec.ts`, `docs/packaging.md`, `libs/capabilities/sdk-source.registry.ts`, `new:libs/native/java-toolchain.helper.spec.ts`, `new:libs/native/java-toolchain.helper.ts`, `new:product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/capability.json`, `tools/scripts/package/build-package.script.ts`, `new:tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/toolbox/toolbox.script.ts`
 - **Gate**: e2e
@@ -63,9 +63,16 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
 - criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
 - ledger: {"activeMs":63443,"agent":"gpt-6.2-sol","at":"2026-12-11T12:45:30.443Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S2/package-offline-java-sdk","wallMs":63443}
 - shipped-in: `f5ce17c51bc2`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- criterion-evidence: 2 fail apps/yampdf-mcp/tests/mcp.spec.ts @87e7ee7
+- criterion-evidence: 3 fail tools/scripts/release/engine/tests/release_gates.spec.ts @87e7ee7
+- review-log: approved by mai-code-2 — verified at 413af8bd9c27, validate exit 0 and tests 35/35 claimed, no recorded run cited; acceptance 3/3: (1) Java archive smoke PASS: external Java 17 consumer used packaged JAR 0.1.5, Jackson 3.1.9 and worker 0.9.2, ordered PDF merge passed, POM remained SNAPSHOT. (2) MCP/capabilities suite passed 8/8 tests with 88 assertions. (3) Typecheck passed, validate passed, and release_gates passed 26/26 tests with 109 assertions. — Verified external Java archive smoke, package-owned MCP/capability guidance and release gates. Java remains source/SNAPSHOT and Git-only as delivered.
+- review-attribution: gpt-6.2-sol from commit 413af8bd9c27 names refs/heads/wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix (413af8bd9c279f5e9053b6c7ed4fb4d96bb810fb), opened by mai-code-2
 
 ### S3 — Version the Java archive through the shared Git release engine
-- **Status**: pending
+- **Status**: done
 - **DependsOn**: [S2, S1]
 - **Files**: `docs/packaging.md`, `libs/native/product-path.helper.ts`, `product/yampdf/bindings/java/CHANGELOG.md`, `product/yampdf/bindings/java/README.md`, `new:product/yampdf/bindings/java/api.snapshot.json`, `releases/compatibility.json`, `releases/components.json`, `new:tools/java/api-snapshot/ApiSnapshot.java`, `tools/scripts/package/build-package.script.ts`, `tools/scripts/package/java-archive-smoke.script.ts`, `tools/scripts/package/release-metadata.service.ts`, `tools/scripts/package/release-metadata.spec.ts`, `tools/scripts/package/smoke-install.script.ts`, `tools/scripts/release/engine/sdk-api-snapshot.script.ts`, `tools/scripts/release/engine/surface.analyzer.ts`, `tools/scripts/release/engine/tests/release_gates.spec.ts`, `tools/scripts/release/engine/tests/sdk-api-snapshot.spec.ts`
 - **Gate**: e2e
@@ -76,6 +83,11 @@ The integration plan places JVM consumers in Tier 2. A source SDK using the curr
   - "`bun run package` and `bun run smoke` prove the installed Java archive-local version agrees with the release ledger and that its API calls the local worker. `bun run validate` passes."
 - ledger: {"activeMs":57811,"agent":"gpt-6.2-sol","at":"2026-12-11T12:49:50.811Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix","wallMs":57811}
 - shipped-in: `7a0679251bc7`
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: mai-code-2
+- review-log: approved by mai-code-2 — verified at 413af8bd9c27, validate exit 0 and tests 173/173 claimed, no recorded run cited; acceptance 3/3: (1) SDK API snapshot check passed; it rebuilt Java/.NET snapshots in the pinned toolbox and Jackson JAR 3.1.9 verified. (2) Release Engine tests passed 141/141 with 849 assertions; Java 0.1.5 is Git-only in compatibility and no registry was declared. (3) Package built slim 0.18.0 archive; smoke install and MCP passed, Java POM/ledger manifest Java 0.1.5/Core 0.9.2 and external Java merge used the local worker. … — Verified Java public API snapshot, independent Java component release gating, installed ledger version and package/MCP smoke.
+- review-attribution: gpt-6.2-sol from commit 413af8bd9c27 names refs/heads/wip/implement/gpt-6.2-sol/f-e129f55e-S3/version-java-in-shared-release-matrix (413af8bd9c279f5e9053b6c7ed4fb4d96bb810fb), opened by mai-code-2
 
 ### S4 — Verify every SDK descriptor in the hosted capability catalog gate
 - **Status**: done

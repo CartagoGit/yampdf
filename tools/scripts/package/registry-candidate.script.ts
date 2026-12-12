@@ -588,9 +588,12 @@ const preparers = new Map<string, { component: string; prepare: CandidatePrepare
 
 async function run(): Promise<void> {
 	const mode = process.argv[2] ?? '';
-	const preparer = preparers.get(mode);
-	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer)) {
-		throw new Error(`Usage: bun tools/scripts/package/registry-candidate.script.ts ${['--rehearse', ...preparers.keys()].join('|')}`);
+	const selected = /^--(prepare|verify)-component=([a-z]+)$/u.exec(mode);
+	const componentEntry = selected ? [...preparers.values()].find(({ component }) => component === selected[2]) : undefined;
+	const preparer = preparers.get(mode) ?? (selected?.[1] === 'prepare' ? componentEntry : undefined);
+	const verification = selected?.[1] === 'verify' ? componentEntry : undefined;
+	if (process.argv.length !== 3 || (mode !== '--rehearse' && !preparer && !verification)) {
+		throw new Error(`Usage: bun tools/scripts/package/registry-candidate.script.ts ${['--rehearse', '--prepare-component=<id>', '--verify-component=<id>', ...preparers.keys()].join('|')}`);
 	}
 	const commit = git(['rev-parse', 'HEAD'], ROOT).trim();
 	if (!commitPattern.test(commit)) throw new Error('Could not establish the registry candidate source commit');
@@ -598,11 +601,16 @@ async function run(): Promise<void> {
 	const components: Readonly<Record<string, { registry: string | null }>> = catalog.components;
 	const candidateFormats: Readonly<Record<string, CandidateFormat>> = distribution.candidateFormats;
 	const base = resolve(ROOT, '.cache/yampdf/registry-candidates', commit);
-	if (preparer) {
-		const { component, prepare } = preparer;
+	const selectedComponent = preparer ?? verification;
+	if (selectedComponent) {
+		const { component } = selectedComponent;
 		const version = ledger.versions[component];
 		if (!version || version === '0.0.0') throw new Error(`Missing ${component} component version`);
-		const receipt = await prepare(base, { component, version, commit });
+		const identity = { component, version, commit };
+		const directory = join(base, component);
+		const receipt = preparer
+			? await preparer.prepare(base, identity)
+			: await verifyRegistryReceipt(directory, identity, await readRegistryReceipt(join(directory, 'receipt.json')));
 		process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
 		return;
 	}
