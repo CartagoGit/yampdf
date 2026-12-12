@@ -215,7 +215,11 @@ export class PdfViewerController {
 		this.geometry = boundsFromInfo(info);
 		this.clearSheets();
 		this.rebuildGeometry(null);
+		this.exportable = true;
+		this.revokeFinalPdfUrl();
+		this.finalPdfUrl = source.url;
 		this.syncExportLinks();
+		this.downloadPdf.href = source.url + (source.url.includes('?') ? '&' : '?') + 'download=1';
 	}
 
 	invalidate(): void {
