@@ -46,12 +46,17 @@ describe('worker-owned file publication', () => {
 	test('publishes the explicit repeat through the real HTTP range contract', async () => {
 		const preview = await createPreviewServer({ port: 0 });
 		try {
-			const request = (count: number) => fetch(`${preview.url}/api/render?largeRepeat=1`, {
+			const request = (count: number, receipt = false) => fetch(`${preview.url}/api/render?largeRepeat=1${receipt ? '&receipt=1' : ''}`, {
 				method: 'POST', headers: { origin: preview.url, 'content-type': 'application/json' }, body: JSON.stringify(job(count)),
 			});
-			const first = await request(2);
+			const first = await request(2, true);
 			expect(first.status, await first.clone().text()).toBe(200);
-			const firstBytes = Buffer.from(await first.arrayBuffer());
+			expect(first.headers.get('content-type')).toContain('application/json');
+			const receipt = await first.json();
+			expect(receipt.pdfUrl).toContain('/api/pdf?publicationId=');
+			const legacy = await request(2);
+			expect(legacy.status).toBe(200);
+			const firstBytes = Buffer.from(await legacy.arrayBuffer());
 			const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
 			expect(session.generation.repeat).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
 			const id = session.generation.publicationId as string;
@@ -66,5 +71,5 @@ describe('worker-owned file publication', () => {
 			expect(second.status).toBe(200);
 			expect((await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`)).status).toBe(404);
 		} finally { preview.stop(); }
-	}, 60_000);
+	}, 180_000);
 });

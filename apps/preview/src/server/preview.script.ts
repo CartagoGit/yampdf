@@ -1163,6 +1163,9 @@ export async function createPreviewServer(opts: {
 							replaceFinalSession(snapshot);
 							stagedSessions.clear();
 							latestStagedToken = null;
+							if (url.searchParams.get('receipt') === '1') {
+								return json({ ok: true, final: true, revision: snapshot.revision, info: snapshot.info, generation: snapshot.generation, pdfUrl: `/api/pdf?publicationId=${encodeURIComponent(snapshot.generation.publicationId)}` });
+							}
 							return finalPdfResponse(snapshot, false, req);
 						});
 					}
