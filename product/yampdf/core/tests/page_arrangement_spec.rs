@@ -130,6 +130,53 @@ fn split_copies_only_selected_content_and_keeps_shared_inherited_resources() {
 }
 
 #[test]
+fn split_resolves_indirect_destinations_and_actions() {
+    let mut source = Document::load_mem(&source_pdf(&[200, 300], 0)).unwrap();
+    let pages = source.get_pages();
+    let destination = source.add_object(vec![pages[&2].into(), Object::Name(b"Fit".to_vec())]);
+    let action = source.add_object(dictionary! { "S" => "GoTo", "D" => Object::Reference(destination) });
+    let remote_action = dictionary! { "S" => "GoToR", "F" => Object::string_literal("other.pdf"), "D" => vec![0.into(), Object::Name(b"Fit".to_vec())] };
+    let links: Vec<_> = [
+        ("Dest", Object::Reference(destination)),
+        ("A", Object::Reference(action)),
+        ("A", Object::Dictionary(remote_action)),
+    ].into_iter().map(|(key, value)| {
+        let mut link = dictionary! {
+            "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+        };
+        link.set(key, value);
+        Object::Reference(source.add_object(link))
+    }).collect();
+    source.get_dictionary_mut(pages[&1]).unwrap().set("Annots", links);
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+
+    let outputs = split(&bytes, &["1".into(), "1-2".into()], "split").unwrap();
+    for (index, bytes) in outputs.iter().enumerate() {
+        let result = Document::load_mem(bytes).unwrap();
+        let pages = result.get_pages();
+        let page = result.get_dictionary(pages[&1]).unwrap();
+        let annotation = |index| {
+            let links = page.get(b"Annots").unwrap().as_array().unwrap();
+            result.get_dictionary(links.get(index).map(Object::as_reference).unwrap().unwrap()).unwrap()
+        };
+        let local = |value: &Object| {
+            result.dereference(value).unwrap().1.as_array().unwrap()[0].as_reference().unwrap()
+        };
+        let remote = annotation(2).get(b"A").unwrap().as_dict().unwrap();
+        assert_eq!(remote.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
+        if index == 0 {
+            assert!(annotation(0).get(b"Dest").is_err());
+            assert!(annotation(1).get(b"A").is_err());
+        } else {
+            assert_eq!(local(annotation(0).get(b"Dest").unwrap()), pages[&2]);
+            let action = annotation(1).get(b"A").unwrap().as_reference().unwrap();
+            assert_eq!(local(result.get_dictionary(action).unwrap().get(b"D").unwrap()), pages[&2]);
+        }
+    }
+}
+
+#[test]
 fn arrangement_preserves_order_duplicates_resources_boxes_and_inherited_rotation() {
     let first = source_pdf(&[100, 200, 300, 400], 90);
     let second = source_pdf(&[500], 0);
