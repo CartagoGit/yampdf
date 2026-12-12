@@ -2,7 +2,7 @@
 id: x-0f7e4aad
 title: "Check the installed Python prerelease using its canonical manifest projection"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -31,13 +31,18 @@ The prepared alpha ebeb80d34bc7bd26b82e16faae35468b14bfe5bc passed full validati
 - global_gate: none
 
 ### S1 — Verify the installed PEP 440 version against the canonical candidate
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/package/registry-candidate.script.ts`, `tools/scripts/package/registry-candidate.spec.ts`
 - **Gate**: type
 - **Decisions**: Reuse the Release Engine's shared projection when passing the expected installed Python version to the real consumer. Keep receipt.version in canonical SemVer and keep the exact version, license and worker checks. Exercise stable and pre-release identities.
 - acceptance:
   - "`bun test tools/scripts/package/registry-candidate.spec.ts --bail` proves stable and alpha/beta expected identities and existing receipt guarantees."
   - "`bun tools/scripts/package/registry-candidate.script.ts --prepare-component=python` and `bun tools/scripts/package/registry-candidate.script.ts --verify-component=python` pass in the existing toolbox without network on a locally prepared alpha."
+- criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @e9924f4
+- ledger: {"activeMs":134330,"agent":"gpt-6.2-sol","at":"2026-12-12T18:28:40.330Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-0f7e4aad-S1/check-the-installed-python-prerelease-using-its","wallMs":134330}
+- shipped-in: `8b6fef911f90`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/package/registry-candidate.spec.ts @e9924f4
 
 ## acceptance
