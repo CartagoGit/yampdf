@@ -32,7 +32,7 @@ if (!revision || !tag || parseReleaseTag(tag)?.prefix !== 'v') {
 	process.exit(1);
 }
 
-const releaseRevision = git(['rev-parse', '--verify', '--end-of-options', `${tag}^{commit}`]).trim();
+const releaseRevision = git(['rev-parse', '--verify', `refs/tags/${tag}^{commit}`]).trim();
 const requestedRevision = git(['rev-parse', '--verify', '--end-of-options', `${revision}^{commit}`]).trim();
 if (releaseRevision !== requestedRevision) {
 	console.error(`${tag} points at ${releaseRevision}; refusing to record ${requestedRevision}`);
@@ -82,7 +82,7 @@ for (const [id, def] of Object.entries(registry.components)) {
 	const componentTag = `${def.tagPrefix}${version}`;
 	const existing = git(['tag', '--list', componentTag]).trim();
 	if (!existing && !def.publishable) throw new Error(`Missing component tag ${componentTag}`);
-	const releasedCommit = existing ? git(['rev-list', '-n', '1', componentTag]).trim() : releaseRevision;
+	const releasedCommit = existing ? git(['rev-parse', '--verify', `refs/tags/${componentTag}^{commit}`]).trim() : releaseRevision;
 	git(['merge-base', '--is-ancestor', releasedCommit, releaseRevision]);
 	if (version !== releaseLedger.lastRelease?.versions?.[id]) {
 		const moduleTag = goModuleTagAt(def, version, releaseRevision);
