@@ -14,7 +14,11 @@
       "transport": "server",
       "setup": [
         "npm install yampdf"
-      ]
+      ],
+      "sdkExecution": {
+        "runtime": "node",
+        "neutralEntrypoint": "renderJob"
+      }
     },
     {
       "id": "js",
@@ -24,7 +28,11 @@
       "transport": "server",
       "setup": [
         "npm install yampdf"
-      ]
+      ],
+      "sdkExecution": {
+        "runtime": "node",
+        "neutralEntrypoint": "renderJob"
+      }
     },
     {
       "id": "web-ts",
