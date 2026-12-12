@@ -436,7 +436,7 @@ export class PreviewCommandService {
 					? session.info
 					: { ...session.info, repeatGeometry: generation.repeat };
 				this.dependencies.pdfViewer.setRangeSource(source, measurementInfo, generation.publicationId);
-				if (!await this.dependencies.pdfViewer.render() || !isCurrent()) return false;
+				if (!await this.dependencies.pdfViewer.render() || !isCurrent() || session.revision < this.displayedRevision) return false;
 				this.finalReady = true;
 				this.displayedRevision = session.revision;
 				this.displayedMerge = false;
