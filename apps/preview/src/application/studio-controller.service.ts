@@ -23,6 +23,7 @@ import { TemplateFeatureService } from '../features/templates/template-feature.s
 import type { CompiledCapabilityCatalog } from '../../../../libs/capabilities/capability.model.ts';
 import { pageSizeControlState, resolvePageSize, type PageSize, type PageSizeUnit } from '../client/page-size.ui.ts';
 import {
+	compileBrowserTypeScriptProjection,
 	isServerProjection,
 	projectionRuntimeForSdk,
 	validateProjectionDraft,
@@ -946,17 +947,21 @@ function scheduleProjectionValidation(dirty = true): void {
 			setCodeState('previewBlocked', 'error');
 			return;
 		}
-		if (isServerProjection(runtime)) {
-			if (approvedProjection?.runtime !== runtime || approvedProjection.code !== repeatTemplateTa.value) {
-				setProjectionValidation('pending', t('projectionConsentHelp', lang));
-				setCodeState('previewIdle', 'idle');
-				return;
-			}
-			projectionValidationController = new AbortController();
+		const serverRuntime = isServerProjection(runtime);
+		const source = repeatTemplateTa.value;
+		if (serverRuntime && (approvedProjection?.runtime !== runtime || approvedProjection.code !== source)) {
+			setProjectionValidation('pending', t('projectionConsentHelp', lang));
+			setCodeState('previewIdle', 'idle');
+			return;
+		}
+		if (serverRuntime || runtime === 'browser-ts') {
+			const controller = new AbortController();
+			projectionValidationController = controller;
 			try {
-				await validateServerProjection(runtime, repeatTemplateTa.value, projectionValidationController.signal);
+				if (serverRuntime) await validateServerProjection(runtime, source, controller.signal);
+				else await compileBrowserTypeScriptProjection(source, controller.signal);
 			} catch (error) {
-				if (error instanceof DOMException && error.name === 'AbortError') return;
+				if (revision !== projectionValidationRevision || controller.signal.aborted) return;
 				lastRepeatTemplateDiagnostic = sourceDiagnosticFromError(repeatTemplateTa.value, error);
 				setProjectionValidation('error', diagnosticText('projectionDiagnosticLabel', lastRepeatTemplateDiagnostic));
 				renderProjectionDiagnostics();
@@ -965,6 +970,8 @@ function scheduleProjectionValidation(dirty = true): void {
 				return;
 			}
 			if (revision !== projectionValidationRevision) return;
+		}
+		if (serverRuntime) {
 			setProjectionValidation('valid', t('projectionServerRunRequired', lang));
 			runProjectionBtn.hidden = false;
 			setCodeState('previewIdle', 'idle');

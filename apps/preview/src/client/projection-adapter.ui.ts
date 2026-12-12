@@ -63,6 +63,12 @@ export function isServerProjection(runtime: ProjectionRuntime): runtime is 'serv
 	return runtime === 'server-ts' || runtime === 'server-js' || runtime === 'server-php' || runtime === 'server-python';
 }
 
+function compileProjectionCallback(runtime: 'browser-ts' | 'browser-js' | 'server-js', source: string) {
+	const callback = projectionCallbackContract(runtime);
+	if (!callback) throw new Error(`Projection ${runtime} has no runnable callback`);
+	return new Function(...callback.argumentNames, source);
+}
+
 export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: string, source: string): ProjectionValidation {
 	let parsed: unknown;
 	try { parsed = JSON.parse(dataJson); }
@@ -70,11 +76,9 @@ export function validateProjectionDraft(runtime: ProjectionRuntime, dataJson: st
 	if (!Array.isArray(parsed)) return { ok: false, reason: 'invalid-data', message: 'Projection data must be a JSON array' };
 	if (runtime === 'c-job') return { ok: true, data: parsed };
 	if (!source.trim()) return { ok: false, reason: 'invalid-projection', message: 'Projection source is required' };
-	if (isBrowserProjection(runtime) || runtime === 'server-js') {
+	if (runtime === 'browser-js' || runtime === 'server-js') {
 		try {
-			const callback = projectionCallbackContract(runtime);
-			if (!callback) return { ok: false, reason: 'invalid-projection', message: 'This runtime has no projection callback' };
-			new Function(...callback.argumentNames, source);
+			compileProjectionCallback(runtime, source);
 		} catch (error) {
 			return { ok: false, reason: 'invalid-projection', message: String((error as Error).message ?? error) };
 		}
@@ -121,9 +125,7 @@ export function resolveBrowserProjection(
 	},
 ): RenderBatchJob {
 	if (!isBrowserProjection(runtime)) throw new Error(`Projection ${runtime} is not a browser runtime`);
-	const callback = projectionCallbackContract(runtime);
-	if (!callback) throw new Error(`Projection ${runtime} has no runnable callback`);
-	const project = new Function(...callback.argumentNames, options.code) as (
+	const project = compileProjectionCallback(runtime, options.code) as (
 		item: unknown,
 		index: number,
 		asset: (reference: string) => string,
@@ -189,7 +191,10 @@ export interface ServerProjectionResponse {
 async function projectionResponse(response: Response): Promise<Record<string, unknown>> {
 	let body: Record<string, unknown>;
 	try { body = await response.json() as Record<string, unknown>; }
-	catch { throw new Error(`Projection request failed with HTTP ${response.status}`); }
+	catch (error) {
+		if (error instanceof DOMException && error.name === 'AbortError') throw error;
+		throw new Error(`Projection request failed with HTTP ${response.status}`);
+	}
 	if (!response.ok || body.ok === false) {
 		const code = typeof body.code === 'string' ? body.code : `HTTP_${response.status}`;
 		const message = typeof body.message === 'string' ? body.message : 'Projection request failed';
@@ -198,18 +203,41 @@ async function projectionResponse(response: Response): Promise<Record<string, un
 	return body;
 }
 
-export async function validateServerProjection(
-	runtime: ServerProjectionPayload['runtime'],
+async function requestProjectionValidation(
+	runtime: ServerProjectionPayload['runtime'] | 'browser-ts',
 	code: string,
 	signal?: AbortSignal,
-): Promise<void> {
+): Promise<Record<string, unknown>> {
 	const response = await fetch('/api/projection/validate', {
 		method: 'POST',
 		headers: { 'content-type': 'application/json' },
 		body: JSON.stringify({ runtime, code }),
 		signal,
 	});
-	await projectionResponse(response);
+	return await projectionResponse(response);
+}
+
+export async function validateServerProjection(
+	runtime: ServerProjectionPayload['runtime'],
+	code: string,
+	signal?: AbortSignal,
+): Promise<void> {
+	await requestProjectionValidation(runtime, code, signal);
+}
+
+let browserTypeScriptCache: Readonly<{ source: string; javascript: string }> | undefined;
+
+export async function compileBrowserTypeScriptProjection(source: string, signal?: AbortSignal): Promise<string> {
+	signal?.throwIfAborted();
+	if (browserTypeScriptCache?.source === source) return browserTypeScriptCache.javascript;
+	const body = await requestProjectionValidation('browser-ts', source, signal);
+	signal?.throwIfAborted();
+	if (body.runtime !== 'browser-ts' || typeof body.javascript !== 'string') {
+		throw new Error('Invalid browser TypeScript compilation response');
+	}
+	compileProjectionCallback('browser-ts', body.javascript);
+	browserTypeScriptCache = { source, javascript: body.javascript };
+	return body.javascript;
 }
 
 export async function runServerProjection(

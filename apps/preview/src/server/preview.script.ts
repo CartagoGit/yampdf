@@ -30,6 +30,7 @@ import { DraftRenderService, DraftRenderUnavailable } from './draft-render.servi
 import { renderPreviewPdf } from './preview-pdf.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
 import {
+	compileTypeScriptProjectionSource,
 	executeServerProjection,
 	ProjectionRuntimeError,
 	validateServerProjectionSource,
@@ -866,11 +867,17 @@ export async function createPreviewServer(opts: {
 					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
 					const uploadAllowance = Math.min(remainingProjectionTime(deadline, 'validation request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
 					const body = await readBoundedJson(req, 'projection', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as { runtime?: unknown; code?: unknown };
-					const runtime = serverProjectionRuntime(body.runtime);
+					const runtime = body.runtime === 'browser-ts' ? body.runtime : serverProjectionRuntime(body.runtime);
 					if (!runtime || typeof body.code !== 'string') {
-						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A server runtime and projection source are required' });
+						throw new ProjectionRuntimeError({ code: 'INVALID_INPUT', operation: 'projection', message: 'A supported validation runtime and projection source are required' });
 					}
 					remainingProjectionTime(deadline, 'validation source');
+					if (runtime === 'browser-ts') {
+						const javascript = await compileTypeScriptProjectionSource(body.code);
+						req.signal.throwIfAborted();
+						remainingProjectionTime(deadline, 'compiled validation source');
+						return json({ ok: true, runtime, javascript });
+					}
 					await validateServerProjectionSource(runtime, body.code, { deadline, signal: req.signal });
 					return json({ ok: true, runtime });
 				}
