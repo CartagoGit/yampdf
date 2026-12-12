@@ -2,7 +2,7 @@
 id: x-1c6e39f7
 title: "Include production changes with plain commit subjects in generated changelogs"
 kind: fix
-status: in-progress
+status: review
 type: proposal
 track: distribution
 date: 2026-12-12
@@ -30,7 +30,7 @@ The exact v0.18.0 mechanical candidate omits consumer-visible fixes 57f05aec and
 - global_gate: none
 
 ### S1 — Render plain production subjects through the shared deterministic formatter
-- **Status**: pending
+- **Status**: review
 - **Files**: `tools/scripts/release/engine/project-changelog.service.ts`, `tools/scripts/release/engine/tests/project-changelog.spec.ts`
 - **Gate**: e2e
 - **Decisions**: Treat conventional features, fixes, performance, refactors and security as before. Classify other plain in-scope production subjects under Changed without guessing their SemVer impact. Preserve the existing exclusion of maintenance tags and Git-generated fixup/squash subjects. Reuse scoped Git history, deduplication and escaping for root and component outputs.
@@ -38,6 +38,11 @@ The exact v0.18.0 mechanical candidate omits consumer-visible fixes 57f05aec and
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts --bail` proves plain production subjects, excluded docs/test history, unchanged conventional categories, and once-only escaping across generated root and component notes."
   - "`bun tools/scripts/release/engine/prepare.script.ts --json` regenerates the owned 0.18.0 release candidate so root and Core sections include both original effective PDF version repairs, with unchanged component versions and a byte-identical repeat preparation."
   - "`bun run typecheck` and `bun run validate` exit zero."
+- criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @c64651e
+- ledger: {"activeMs":111743,"agent":"gpt-6.2-sol","at":"2026-12-12T10:51:37.743Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-1c6e39f7-S1/include-production-changes-with-plain-commit","wallMs":111743}
+- shipped-in: `34ef72093c83`
+- review-state: in_review
+- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @c64651e
 
 ## acceptance
