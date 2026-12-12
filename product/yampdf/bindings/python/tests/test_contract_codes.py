@@ -12,16 +12,19 @@ join between the three languages.
 
 Run: python3 product/yampdf/bindings/python/tests/test_contract_codes.py
 """
+import errno
 import os
 import subprocess
 import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(os.path.abspath(__file__)).parents[3]
 sys.path.insert(0, str(ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
+from yampdf import client
 from yampdf.client import YamPdfError  # noqa: E402
 
 JOB = {"html": "<p>x</p>", "size": "A5"}
@@ -98,6 +101,33 @@ class SharedErrorTable(unittest.TestCase):
         error = self._failure_from(worker, 5.0)
         self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
         self.assertIsInstance(error.__cause__, PermissionError)
+
+    def test_relative_override_is_resolved_before_the_worker_cwd_changes(self) -> None:
+        worker = _worker(self._dir / "native worker [local]", "#!/bin/sh\nexit 3\n")
+        original = os.getcwd()
+        try:
+            os.chdir(self._dir)
+            error = self._failure_from(Path(worker).name, 5.0)
+        finally:
+            os.chdir(original)
+        self.assertEqual(error.code, "IO_ERROR")
+        self.assertIn("worker exit 3", error.message)
+
+    def test_invalid_override_never_falls_back_to_a_discovered_worker(self) -> None:
+        fallback = self._dir / "discoverable"
+        _worker(fallback, "#!/bin/sh\nexit 3\n")
+        with patch.object(client, "_COMPILED_WORKER", fallback):
+            error = self._failure_from(str(self._dir / "missing"), 5.0)
+        self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
+        self.assertIn("YAMPDF_WORKER", error.message)
+
+    def test_other_os_launch_errors_are_engine_unavailable(self) -> None:
+        worker = _worker(self._dir / "native", "#!/bin/sh\nexit 0\n")
+        operating_system_error = OSError(errno.ENOEXEC, "exec format error")
+        with patch.object(client.subprocess, "run", side_effect=operating_system_error):
+            error = self._failure_from(worker, 5.0)
+        self.assertEqual(error.code, "ENGINE_UNAVAILABLE")
+        self.assertIs(error.__cause__, operating_system_error)
 
     def test_failed_after_start_is_io_error(self) -> None:
         worker = _worker(self._dir / "failing", "#!/bin/sh\nexit 3\n")

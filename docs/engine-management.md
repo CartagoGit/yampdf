@@ -5,7 +5,7 @@
 Phase 1 is a **verified fixed version**, exactly as the security doc phases it
 (`docs/planning/05-runtime-security.md`): the pin is an exact Chrome for
 Testing headless-shell version + its SHA-256 digest
-(`product/yampdf/core/src/engine/engine_manager_service.rs`, `ENGINE_PIN`). The digest is the trust anchor;
+recorded in `product/yampdf/core/toolchain/chrome-headless-shell.json`. The digest is the trust anchor;
 there is **no signature verification yet** and this document does not claim
 otherwise. Phase 2 (auto / latest-compatible policies, signed metadata, TUF
 or an audited updater library, revocation feeds) is **deferred** and will
@@ -50,7 +50,26 @@ land as its own proposal with CI-validated upstream candidates.
 
 ## Cache layout
 
-`.cache/yampdf/engine/` (gitignored): `chrome-headless-shell-linux64/`,
+Managed targets include Linux GNU x64, Linux GNU ARM64, macOS ARM64,
+macOS Intel and Windows x64. Each target records its versioned official archive
+URL, SHA-256, archive root and executable in the
+[engine manifest](../product/yampdf/core/toolchain/chrome-headless-shell.json).
+Other targets require an explicit `YAMPDF_ENGINE` or `YAMPDF_CHROME` override.
+
+Windows x64 verifies and renders through a private, noninheritable Job Object.
+The process belongs to the job from creation. Closing the owner also closes
+the job, terminating its processes even when the owner cannot run cleanup.
+A Windows runtime that refuses job assignment receives an engine startup error.
+
+The [native consumer workflow](https://github.com/CartagoGit/yampdf/actions/workflows/native-consumer.yml)
+checks SDK installation and the matching worker's offline render on Linux
+ARM64, both macOS architectures and Windows x64. The macOS and Windows runs use
+the default browser sandbox. The
+[Windows x64 qualification](https://github.com/CartagoGit/yampdf/actions/runs/48911248418)
+also checks the lifetime of a live child and descendant, and prints a document
+from a path containing spaces and non-ASCII characters.
+
+`.cache/yampdf/engine/` (gitignored): the target-specific binary directory,
 `engine.lock.json`, `.lock`, `engine.prev/` (recovery), transient `.tmp-*`.
 
 ## What this is NOT

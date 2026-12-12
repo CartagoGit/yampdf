@@ -36,7 +36,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build native core
         run: bun run build
@@ -89,7 +89,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build toolbox for the pinned Sass runtime
         run: bun run toolbox build
@@ -99,7 +99,14 @@ jobs:
         with:
           node-version-file: .github/.node-lts-version
           package-manager-cache: false
-      - name: Install smoke (extract outside repo, render, inspect, checksums)
+      - name: Cache pinned SDK proof toolchain downloads
+        uses: actions/cache@v6
+        with:
+          path: .cache/yampdf/runtime-proof-downloads
+          key: sdk-runtime-downloads-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('tools/scripts/package/language-runtime-provision.service.ts') }}
+      - name: Install smoke and offline SDK runtime matrix
+        env:
+          YAMPDF_PROVE_CONSUMER_RUNTIMES: '1'
         run: bun run smoke
       - uses: actions/upload-artifact@v7
         with:
@@ -126,7 +133,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build toolbox image (qpdf oracle for the parity bench)
         run: bun run toolbox build

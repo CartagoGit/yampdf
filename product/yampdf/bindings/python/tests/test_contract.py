@@ -26,8 +26,8 @@ sys.path.insert(0, str(PRODUCT_ROOT / "bindings" / "python" / "src"))
 import yampdf  # noqa: E402
 from test_signature_signing import SignatureSigningAdapterTests  # noqa: E402,F401
 
-ENGINE = ROOT / ".cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell"
-OPTS = {"engine_path": str(ENGINE)} if ENGINE.exists() else {}
+ENGINE = os.environ.get("YAMPDF_ENGINE") or os.environ.get("YAMPDF_CHROME")
+OPTS = {"engine_path": ENGINE} if ENGINE else {}
 
 LABEL = {
     "html": '<main style="width:100mm;height:50mm">P</main>',
@@ -182,6 +182,8 @@ class ContractTests(unittest.TestCase):
             # stays in the process table as a zombie.
             with contextlib.suppress(OSError):
                 child.wait(timeout=5)
+            if child.stdin is not None:
+                child.stdin.close()
             with contextlib.suppress(OSError):
                 os.unlink(fake)
 
@@ -359,6 +361,14 @@ class ContractTests(unittest.TestCase):
         for box, (width, height) in zip(boxes, expected):
             self.assertAlmostEqual(box["w"], width, delta=1)
             self.assertAlmostEqual(box["h"], height, delta=1)
+        collated = yampdf.arrange_pages([source_path, self.label_path], plan, discard_tagged_structure=True,
+                                        selection_order="interleaved", **OPTS)
+        Path(output_path).write_bytes(collated)
+        boxes = yampdf.inspect(output_path, **OPTS)["boxesMm"]
+        self.assertEqual(len(boxes), len(expected))
+        for box, index in zip(boxes, (0, 2, 1)):
+            self.assertAlmostEqual(box["w"], expected[index][0], delta=1)
+            self.assertAlmostEqual(box["h"], expected[index][1], delta=1)
         with self.assertRaises(yampdf.YamPdfError) as caught:
             yampdf.arrange_pages([source_path], [{"sourceIndex": 0, "from": 99}], **OPTS)
         self.assertEqual((caught.exception.code, caught.exception.operation), ("INVALID_INPUT", "arrangePages"))
@@ -417,6 +427,56 @@ class ContractTests(unittest.TestCase):
         with self.assertRaises(yampdf.YamPdfError) as ctx:
             yampdf.save(b"x", self.label_path)
         self.assertEqual(ctx.exception.code, "IO_ERROR")
+
+    def test_save_respects_the_final_link_entry(self):
+        for live in (True, False):
+            with self.subTest(live=live), tempfile.TemporaryDirectory(dir=self.dir.name) as directory:
+                dest = Path(directory) / "destination.pdf"
+                link = Path(directory) / "output [local].pdf"
+                if live:
+                    dest.write_bytes(b"untouched")
+                try:
+                    link.symlink_to(dest.name)
+                except NotImplementedError:
+                    self.skipTest("file symlinks are unavailable")
+                except OSError as exc:
+                    if getattr(exc, "winerror", None) == 1314:
+                        self.skipTest("creating a file symlink requires a Windows privilege")
+                    raise
+                original = os.getcwd()
+                try:
+                    os.chdir(directory)
+                    with self.assertRaises(yampdf.YamPdfError) as caught:
+                        yampdf.save(b"first attempt", link.name)
+                    self.assertEqual(caught.exception.code, "IO_ERROR")
+                    self.assertTrue(link.is_symlink())
+                    self.assertEqual(dest.exists(), live)
+                    if live:
+                        self.assertEqual(dest.read_bytes(), b"untouched")
+                    saved = yampdf.save(b"replacement", link.name, overwrite=True)
+                finally:
+                    os.chdir(original)
+                self.assertEqual(Path(saved), link)
+                self.assertFalse(link.is_symlink())
+                self.assertEqual(link.read_bytes(), b"replacement")
+                self.assertEqual(dest.exists(), live)
+                if live:
+                    self.assertEqual(dest.read_bytes(), b"untouched")
+
+    @unittest.skipUnless(os.name == "posix", "uses POSIX symlink navigation")
+    def test_save_keeps_parent_components_across_a_directory_link(self):
+        with tempfile.TemporaryDirectory(dir=self.dir.name) as directory:
+            root = Path(directory)
+            other = root / "other"
+            (other / "child").mkdir(parents=True)
+            (root / "shortcut").symlink_to(other / "child", target_is_directory=True)
+            target = root / "shortcut" / ".." / "output.pdf"
+
+            saved = yampdf.save(b"selected directory", str(target))
+
+            self.assertEqual(Path(saved), other / "output.pdf")
+            self.assertEqual((other / "output.pdf").read_bytes(), b"selected directory")
+            self.assertFalse((root / "output.pdf").exists())
 
     def test_save_is_the_core_save_one_writer_wins(self):
         # The binding keeps no second implementation: the write goes through

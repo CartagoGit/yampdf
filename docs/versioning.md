@@ -7,20 +7,15 @@ approves the resulting plan.
 
 ## 1. Components and their own version lines
 
-YamPdf is a monorepo of independently publishable components. Each one has
-its own SemVer line, its own changelog and its own publication cycle.
+Each YamPdf component has its own SemVer line and changelog. The
+[component registry](../releases/components.json) records every component,
+source path, package registry, Git tag prefix and dependency. The
+[release policy](../releases/policy.json) defines the rules, and the
+[release ledger](../releases/state.json) records the versions already released.
 
-| Component | Path | Registry | Tag prefix | Depends on |
-|---|---|---|---|---|
-| `core` (Rust) | `product/yampdf/core/` | crates.io | `core/v` | — |
-| `ts` (TypeScript/JavaScript) | `product/yampdf/bindings/ts/` | npm | `ts/v` | `core` |
-| `python` | `product/yampdf/bindings/python/` | PyPI | `python/v` | `core` |
-| `php` | `product/yampdf/bindings/php/` | Packagist | `php/v` | `core` |
-| `preview` (developer app) | `apps/preview/` | — (never published) | — | `core` |
-
-The registry is the single source of truth: [`releases/components.json`](../releases/components.json).
-The rules live in [`releases/policy.json`](../releases/policy.json). What is
-actually released lives in [`releases/state.json`](../releases/state.json).
+Preview has its own component entry, tag and GitHub Release, linked to the
+corresponding project release. Components with a null package registry use
+Git release metadata and the distribution channels the component declares.
 
 Adding a language means: one registry entry + one analyzer rule. The engine
 logic does not change.

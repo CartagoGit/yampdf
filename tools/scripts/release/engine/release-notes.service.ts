@@ -5,9 +5,10 @@
 import { createHash } from 'node:crypto';
 import { spawnSync } from 'node:child_process';
 import { dirname, posix } from 'node:path';
-import { loadTargetRegistry, type ComponentDef } from './registry.helper.ts';
+import { canonicalRepositoryPath, loadRegistryAt, loadTargetRegistry } from './registry.helper.ts';
 import { componentVersionAt } from './planner.service.ts';
 import { readReleaseSectionBody } from './changelog-section.service.ts';
+import { componentReleasePaths, releaseHistoryPaths, scopedReleaseCommits, scopedReleaseDiffPaths, type ReleaseHistoryScope } from './project-changelog.service.ts';
 import { git, readFile, resolveRevision, tagRevision, type Root } from './git.helper.ts';
 
 export interface BuildReleaseNotesOptions {
@@ -134,30 +135,28 @@ function historyFallback(
 	label: string,
 	version: string,
 	target: string,
-	paths: readonly string[],
+	scope: ReleaseHistoryScope,
 	baseline: { tag: string; revision: string } | null,
 	root: Root,
 ): string {
-	const scope = paths.length === 1 && paths[0] === '.' ? 'the repository' : paths.map((path) => `\`${path}\``).join(', ');
-	const header = `No exact ${label} changelog section for ${version} exists at \`${target}\`. This fallback is derived from verified Git history for ${scope}${baseline ? ` since \`${baseline.tag}\` (\`${baseline.revision}\`)` : ' from repository history (no earlier reachable release tag was found)'}.`;
-	const logArgs = baseline
-		? ['log', '--no-merges', '--reverse', '--topo-order', '--format=%h%x09%s', `${baseline.revision}..${target}`, '--', ...paths]
-		: ['log', '--root', '--no-merges', '--reverse', '--topo-order', '--format=%h%x09%s', target, '--', ...paths];
-	const log = git(logArgs, root).trim();
-	const entries = log ? log.split('\n').map((line) => {
-		const [sha, ...subject] = line.split('\t');
-		return `- \`${markdownText(sha ?? '')}\` ${markdownText(subject.join('\t'))}`;
-	}) : ['- No non-merge commits changed this scope in the verified range.'];
+	const paths = releaseHistoryPaths(scope);
+	const scopeLabel = paths.length === 1 && paths[0] === '.' ? 'the repository' : paths.map((path) => `\`${path}\``).join(', ');
+	const header = `No exact ${label} changelog section for ${version} exists at \`${target}\`. This fallback is derived from verified Git history for ${scopeLabel}${baseline ? ` since \`${baseline.tag}\` (\`${baseline.revision}\`)` : ' from repository history (no earlier reachable release tag was found)'}.`;
+	const commits = scopedReleaseCommits(baseline?.revision ?? null, target, scope, root);
+	const entries = commits.length ? commits.map(({ sha, subject }) => `- \`${markdownText(sha)}\` ${markdownText(subject)}`)
+		: ['- No non-merge commits changed this scope in the verified range.'];
 	const objectFormat = git(['rev-parse', '--show-object-format'], root).trim();
 	const emptyTree = createHash(objectFormat).update('tree 0\0').digest('hex');
-	const stat = git(['diff', '--no-ext-diff', '--no-renames', '--stat', baseline?.revision ?? emptyTree, target, '--', ...paths], root).trim();
+	const from = baseline?.revision ?? emptyTree;
+	const changed = scopedReleaseDiffPaths(from, target, scope, root);
+	const stat = changed.length ? git(['--literal-pathspecs', 'diff', '--no-ext-diff', '--no-renames', '--stat', from, target, '--', ...changed], root).trim() : '';
 	const escapedStat = stat.replace(/```/gu, "'''" ).replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f]/gu, ' ');
 	return [header, '', 'Verified non-merge commits:', ...entries, '', 'Verified Git diff summary:', '```text', escapedStat || '(no file changes)', '```'].join('\n');
 }
 
-function notesBody(section: string | null, label: string, version: string, revision: string, paths: readonly string[], baseline: { tag: string; revision: string } | null, root: Root, changelogPath: string, repositoryUrl: string): string {
+function notesBody(section: string | null, label: string, version: string, revision: string, scope: ReleaseHistoryScope, baseline: { tag: string; revision: string } | null, root: Root, changelogPath: string, repositoryUrl: string): string {
 	return section === null
-		? historyFallback(label, version, revision, paths, baseline, root)
+		? historyFallback(label, version, revision, scope, baseline, root)
 		: pinnedChangelogLinks(section, changelogPath, revision, repositoryUrl);
 }
 
@@ -169,11 +168,6 @@ function sectionForProject(source: string | null, version: string): string | nul
 function sectionForComponent(source: string | null, version: string): string | null {
 	const expected = new RegExp(`^## ${escapeExpression(version)}(?:\\s+-.*)?$`, 'u');
 	return source === null ? null : readReleaseSectionBody(source, (heading) => expected.test(heading));
-}
-
-function componentPaths(definition: ComponentDef): string[] {
-	const legacy = definition.path.replace(/^product\/yampdf\/(?=(?:core|bindings)(?:\/|$))/u, '');
-	return [...new Set([definition.path, legacy])];
 }
 
 /** Build read-only release notes from exact Git objects and packaged metadata. */
@@ -212,7 +206,7 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 	const projectSection = sectionForProject(readFile(revision, 'CHANGELOG.md', root), projectVersion);
 	const projectBody = notesBody(
 		projectSection,
-		'project', projectVersion, revision, ['.'], projectBaseline, root, 'CHANGELOG.md', repositoryUrl,
+		'project', projectVersion, revision, { productionPaths: [], additionalPaths: ['.'] }, projectBaseline, root, 'CHANGELOG.md', repositoryUrl,
 	);
 	const project: ReleaseNote = { tag: targetProjectTag, title: 'YamPdf', version: projectVersion, component: null, body: '' };
 	const components: ReleaseNote[] = [];
@@ -230,9 +224,8 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 			const actual = componentVersionAt(revision, id, definition, root);
 			if (actual !== version) throw new Error(`${id} manifest version ${actual} disagrees with packaged ledger ${version}`);
 			const tag = `${definition.tagPrefix}${version}`;
-			const paths = componentPaths(definition);
 			const currentChangelogPath = `${definition.path}/CHANGELOG.md`;
-			const legacyChangelogPath = `${paths[1] ?? paths[0]!}/CHANGELOG.md`;
+			const legacyChangelogPath = `${canonicalRepositoryPath(definition.path)}/CHANGELOG.md`;
 			const currentSource = readFile(revision, currentChangelogPath, root);
 			const changelogPath = currentSource === null ? legacyChangelogPath : currentChangelogPath;
 			const source = currentSource ?? readFile(revision, legacyChangelogPath, root);
@@ -247,7 +240,9 @@ export function buildReleaseNotes(options: BuildReleaseNotesOptions): BuiltRelea
 						'', '### Matching project changelog section (project-wide)',
 						pinnedChangelogLinks(projectSection, 'CHANGELOG.md', revision, repositoryUrl),
 					].join('\n')
-					: historyFallback(`component ${id}`, version, revision, paths, baseline, root);
+					: historyFallback(`component ${id}`, version, revision, {
+						productionPaths: componentReleasePaths(definition, baseline ? loadRegistryAt(baseline.revision, root)?.components[id] : undefined),
+					}, baseline, root);
 			const backlink = `Project release: [YamPdf ${projectVersion} (${targetProjectTag})](${tagUrl(repositoryUrl, targetProjectTag)}).`;
 			const sourceLink = componentSection !== null
 				? `Source changelog: [${markdownText(definition.title)} CHANGELOG.md](${repositoryUrl}/blob/${revision}/${changelogPath}).`

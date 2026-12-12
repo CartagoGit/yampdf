@@ -8,7 +8,7 @@
 //! Signatures: modifying a PDF invalidates signatures (documented warning).
 
 use lopdf::{Dictionary, Document, LoadOptions, Object, ObjectId};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashSet, VecDeque};
 use std::time::{Duration, Instant};
 
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, PDF_INVALID};
@@ -39,10 +39,7 @@ const MAX_OPTIMIZER_TIME: Duration = Duration::from_secs(10);
 const MAX_PAGE_ANCESTOR_DEPTH: usize = 128;
 const INLINE_PAGE_ANCESTORS: usize = 16;
 
-/// The keys a page INHERITS from the page tree: the visible box, the turn
-/// and the scale. A repeated document has a FLAT page tree, so the
-/// inherited state has to be written on the page itself.
-const INHERITED_PAGE_KEYS: [&[u8]; 3] = [b"CropBox", b"Rotate", b"UserUnit"];
+/// The inherited properties materialized on pages imported into a flat tree.
 const MERGE_INHERITED_PAGE_KEYS: [&[u8]; 5] = [
     b"MediaBox",
     b"CropBox",
@@ -93,11 +90,6 @@ fn load_with_options(bytes: &[u8], op: &str, options: LoadOptions) -> Result<Doc
         .map_err(|e| YamPdfError::new(PDF_INVALID, op, format!("damaged PDF: {e}").chars().take(300).collect::<String>()))
 }
 
-/// Page MediaBox in mm, inheriting from /Pages ancestors when absent.
-fn page_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
-    inherited_box(doc, page_id, b"MediaBox").unwrap_or((0.0, 0.0))
-}
-
 /// The box a reader SEES, in millimetres.
 ///
 /// The declared MediaBox is not what is on the sheet: a page rotated 90 or
@@ -128,20 +120,23 @@ fn physical_box_mm(doc: &Document, page_id: ObjectId) -> (f64, f64) {
     )
 }
 
+/// A PDF page box in points, including its origin.
+pub(super) fn box_coordinates(value: &Object) -> Option<[f64; 4]> {
+    let [x0, y0, x1, y1] = value.as_array().ok()?.as_slice() else {
+        return None;
+    };
+    Some([
+        x0.as_float_f64().ok()?,
+        y0.as_float_f64().ok()?,
+        x1.as_float_f64().ok()?,
+        y1.as_float_f64().ok()?,
+    ])
+}
+
 /// The size of an inherited box, in millimetres: (width, height).
 fn inherited_box(doc: &Document, page_id: ObjectId, key: &[u8]) -> Option<(f64, f64)> {
     walk_page_ancestors(doc, page_id, |dict| {
-        let value = dict.get(key).ok()?;
-        let arr = value.as_array().ok()?;
-        if arr.len() != 4 {
-            return None;
-        }
-        let (x0, y0, x1, y1) = (
-            arr[0].as_float_f64().ok()?,
-            arr[1].as_float_f64().ok()?,
-            arr[2].as_float_f64().ok()?,
-            arr[3].as_float_f64().ok()?,
-        );
+        let [x0, y0, x1, y1] = box_coordinates(dict.get(key).ok()?)?;
         Some((
             ((x1 - x0) / PT_PER_MM * 1000.0).round() / 1000.0,
             ((y1 - y0) / PT_PER_MM * 1000.0).round() / 1000.0,
@@ -170,41 +165,56 @@ fn normalize_page_range(from: usize, to: Option<usize>, page_count: usize) -> Op
     (from >= 1 && from <= to && to <= page_count).then_some((from, to))
 }
 
-/// Find the closest page-tree property while bounding depth and refusing to
-/// revisit an ancestor. Returning `None` preserves the callers' established
-/// fallback behavior for absent or unusable inherited values.
 fn walk_page_ancestors<'a, T>(
     doc: &'a Document,
     page_id: ObjectId,
     mut inspect: impl FnMut(&'a Dictionary) -> Option<T>,
 ) -> Option<T> {
+    // These callers keep their established fallback for invalid input.
+    walk_page_ancestors_checked(doc, page_id, |_, dictionary| inspect(dictionary)).ok().flatten()
+}
+
+/// Visit the page and the closest ancestors first, retaining the object ID
+/// that owns an inline value. An absent parent ends the walk, while broken
+/// references, revisits, and excessive depth are distinct from absence.
+pub(super) fn walk_page_ancestors_checked<'a, T>(
+    doc: &'a Document,
+    page_id: ObjectId,
+    mut inspect: impl FnMut(ObjectId, &'a Dictionary) -> Option<T>,
+) -> Result<Option<T>, &'static str> {
     let mut current = page_id;
     let mut inline_visited = [(0, 0); INLINE_PAGE_ANCESTORS];
     let mut inline_visited_len = 0;
     let mut overflow_visited: Option<HashSet<ObjectId>> = None;
-    for _ in 0..MAX_PAGE_ANCESTOR_DEPTH {
-        if inline_visited[..inline_visited_len].contains(&current)
-            || overflow_visited.as_ref().is_some_and(|visited| visited.contains(&current))
+    for depth in 0..MAX_PAGE_ANCESTOR_DEPTH {
+        let object = doc.objects.get(&current).ok_or("page or /Parent object is missing")?;
+        let (resolved_id, object) = doc.dereference(object).map_err(|_| "page or /Parent reference does not resolve")?;
+        let owner = resolved_id.unwrap_or(current);
+        if inline_visited[..inline_visited_len].contains(&owner)
+            || overflow_visited.as_ref().is_some_and(|visited| visited.contains(&owner))
         {
-            return None;
+            return Err("repeated page tree /Parent");
         }
         if inline_visited_len < INLINE_PAGE_ANCESTORS {
-            inline_visited[inline_visited_len] = current;
+            inline_visited[inline_visited_len] = owner;
             inline_visited_len += 1;
-        } else if !overflow_visited
-            .get_or_insert_with(HashSet::new)
-            .insert(current)
-        {
-            return None;
+        } else {
+            overflow_visited.get_or_insert_with(HashSet::new).insert(owner);
         }
-        let obj = doc.get_object(current).ok()?;
-        let dict = obj.as_dict().ok()?;
-        if let Some(value) = inspect(dict) {
-            return Some(value);
+        let dictionary = object.as_dict().map_err(|_| "page or /Parent is not a dictionary")?;
+        if depth > 0 && !matches!(dictionary.get_deref(b"Type", doc).and_then(Object::as_name), Ok(b"Pages")) {
+            return Err("page tree /Parent is not a /Pages node");
         }
-        current = dict.get(b"Parent").ok()?.as_reference().ok()?;
+        if let Some(value) = inspect(owner, dictionary) {
+            return Ok(Some(value));
+        }
+        match dictionary.get(b"Parent").ok() {
+            None | Some(Object::Null) => return Ok(None),
+            Some(Object::Reference(parent)) => current = *parent,
+            Some(_) => return Err("page tree /Parent is not a reference"),
+        }
     }
-    None
+    Err("page tree /Parent depth exceeds the limit")
 }
 
 /// Inspect real page count, dimensions (mm) and encryption — no engine.
@@ -805,16 +815,11 @@ fn merge_document<T: AsRef<[u8]>>(
         pages_by_input.push(imported.page_ids);
     }
 
-    let page_ids = if interleaved {
-        let max_pages = pages_by_input.iter().map(Vec::len).max().unwrap_or(0);
-        let mut ordered = Vec::with_capacity(pages_by_input.iter().map(Vec::len).sum());
-        for page_index in 0..max_pages {
-            for input_pages in &pages_by_input {
-                if let Some(page_id) = input_pages.get(page_index) {
-                    ordered.push(*page_id);
-                }
-            }
-        }
+    let page_ids: Vec<_> = if interleaved {
+        let page_counts = || pages_by_input.iter().map(Vec::len);
+        let mut ordered = Vec::with_capacity(page_counts().sum());
+        ordered.extend(page_indices_in_order(page_counts(), true)
+            .map(|(input, page)| pages_by_input[input][page]));
         ordered
     } else {
         pages_by_input.into_iter().flatten().collect()
@@ -828,6 +833,26 @@ fn merge_document<T: AsRef<[u8]>>(
     out.max_id = out.objects.keys().map(|(id, _)| *id).max().unwrap_or(0);
     validate_merge_output(&out, op)?;
     Ok(out)
+}
+
+/// Visit every page once, in source order or round robin over nonempty sources.
+pub(crate) fn page_indices_in_order(
+    page_counts: impl IntoIterator<Item = usize>,
+    interleaved: bool,
+) -> impl Iterator<Item = (usize, usize)> {
+    let mut remaining: VecDeque<_> = page_counts.into_iter().enumerate()
+        .filter(|&(_, count)| count != 0)
+        .map(|(source, count)| (source, 0, count))
+        .collect();
+    std::iter::from_fn(move || {
+        let (source, page, count) = remaining.pop_front()?;
+        let next = page + 1;
+        if next < count {
+            let item = (source, next, count);
+            if interleaved { remaining.push_back(item); } else { remaining.push_front(item); }
+        }
+        Some((source, page))
+    })
 }
 
 fn write_flat_page_tree(out: &mut Document, page_ids: &[ObjectId], pages_id: ObjectId) {
@@ -859,6 +884,17 @@ pub fn arrange_pages<T: AsRef<[u8]>>(
     selections: &[PageSelection],
     merge_limits: BulkMergeLimits,
     discard_tagged_structure: bool,
+    op: &str,
+) -> Result<Vec<u8>, YamPdfError> {
+    arrange_pages_in_order(inputs, selections, merge_limits, discard_tagged_structure, false, op)
+}
+
+pub fn arrange_pages_in_order<T: AsRef<[u8]>>(
+    inputs: &[T],
+    selections: &[PageSelection],
+    merge_limits: BulkMergeLimits,
+    discard_tagged_structure: bool,
+    interleaved: bool,
     op: &str,
 ) -> Result<Vec<u8>, YamPdfError> {
     let limits = page_arrangement_limits();
@@ -1013,7 +1049,7 @@ pub fn arrange_pages<T: AsRef<[u8]>>(
 
         let selected_page_ids: Vec<ObjectId> = page_ids.iter()
             .filter(|page_id| selected_page_set.contains(page_id)).copied().collect();
-        let selected_ids = bulk_merge_service::reachable_page_ids(&document, &selected_page_ids, source_index, op)?;
+        let selected_ids = bulk_merge_service::reachable_page_ids(&document, &selected_page_ids, |_| true, source_index, op)?;
         total_staged_objects = total_staged_objects.checked_add(selected_ids.len()).ok_or_else(|| {
             YamPdfError::new(INVALID_INPUT, op, "selected object count overflow")
         })?;
@@ -1098,27 +1134,27 @@ pub fn arrange_pages<T: AsRef<[u8]>>(
 
     let pages_id = out.new_object_id();
     let mut output_page_ids = Vec::with_capacity(output_page_count);
-    for (selection_index, selection) in selections.iter().enumerate() {
-        for (page_index, rotation_delta) in &selection_pages[selection_index] {
-            let source_page_id = source_page_maps[selection.source_index][*page_index].ok_or_else(|| YamPdfError::new(
-                PDF_INVALID, op, "selected source page was not imported",
-            ))?;
-            let mut page = out.objects.get(&source_page_id)
-                .and_then(|object| object.as_dict().ok()).ok_or_else(|| YamPdfError::new(
-                    PDF_INVALID, op, "imported page is not a dictionary",
-                ))?.clone();
-            let inherited_rotation = page.get(b"Rotate").ok()
-                .map(Object::as_float_f64)
-                .transpose()
-                .map_err(|_| YamPdfError::new(PDF_INVALID, op, "imported page has invalid rotation"))?
-                .unwrap_or(0.0)
-                .rem_euclid(360.0) as i64;
-            page.set("Rotate", Object::Integer((inherited_rotation + i64::from(*rotation_delta)).rem_euclid(360)));
-            if discard_tagged_structure { page.remove(b"StructParents"); }
-            let output_page_id = out.new_object_id();
-            out.objects.insert(output_page_id, Object::Dictionary(page));
-            output_page_ids.push(output_page_id);
-        }
+    for (selection_index, offset) in page_indices_in_order(selection_pages.iter().map(Vec::len), interleaved) {
+        let selection = &selections[selection_index];
+        let (page_index, rotation_delta) = selection_pages[selection_index][offset];
+        let source_page_id = source_page_maps[selection.source_index][page_index].ok_or_else(|| YamPdfError::new(
+            PDF_INVALID, op, "selected source page was not imported",
+        ))?;
+        let mut page = out.objects.get(&source_page_id)
+            .and_then(|object| object.as_dict().ok()).ok_or_else(|| YamPdfError::new(
+                PDF_INVALID, op, "imported page is not a dictionary",
+            ))?.clone();
+        let inherited_rotation = page.get(b"Rotate").ok()
+            .map(Object::as_float_f64)
+            .transpose()
+            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "imported page has invalid rotation"))?
+            .unwrap_or(0.0)
+            .rem_euclid(360.0) as i64;
+        page.set("Rotate", Object::Integer((inherited_rotation + i64::from(rotation_delta)).rem_euclid(360)));
+        if discard_tagged_structure { page.remove(b"StructParents"); }
+        let output_page_id = out.new_object_id();
+        out.objects.insert(output_page_id, Object::Dictionary(page));
+        output_page_ids.push(output_page_id);
     }
     write_flat_page_tree(&mut out, &output_page_ids, pages_id);
     if out.objects.len() > merge_limits.max_objects {
@@ -1341,44 +1377,22 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
     let mut templates: Vec<Dictionary> = Vec::new();
     for old_page_id in src.get_pages().values().copied() {
         let new_page_id = mapping[&old_page_id];
-        // the effective box from the source tree
-        let (w, h) = page_box_mm(&src, old_page_id);
-        // the effective resources: walk the source ancestors
-        let inherited_res = inherited_value(&src, old_page_id, b"Resources").cloned();
-        let template = match out.objects.get(&new_page_id) {
-            Some(Object::Dictionary(d)) => {
-                let mut d = d.clone();
-                // materialize the inherited state BEFORE the pages are copied:
-                // the new flat parent carries no ancestor state.
-                if d.get(b"MediaBox").is_err() {
-                    d.set("MediaBox", Object::Array(vec![
-                        Object::Integer(0), Object::Integer(0),
-                        Object::Real(w * PT_PER_MM), Object::Real(h * PT_PER_MM),
-                    ]));
-                }
-                if d.get(b"Resources").is_err() {
-                    if let Some(mut res) = inherited_res {
-                        remap(&mut res, &mapping);
-                        d.set("Resources", res);
-                    }
-                }
-                // the visible box, the turn and the scale are INHERITED too:
-                // a page that takes its CropBox, its Rotate or its UserUnit
-                // from the page tree must carry it on its own, because the
-                // flat tree has no ancestor left to inherit it from.
-                for key in INHERITED_PAGE_KEYS {
-                    if d.get(key).is_err() {
-                        if let Some(value) = inherited_value(&src, old_page_id, key) {
-                            let mut value = value.clone();
-                            remap(&mut value, &mapping);
-                            d.set(key, value);
-                        }
-                    }
-                }
-                d
-            }
-            _ => continue,
+        let Some(Object::Dictionary(page)) = out.objects.get(&new_page_id) else {
+            continue;
         };
+        let mut template = page.clone();
+        for key in MERGE_INHERITED_PAGE_KEYS {
+            if template.get(key).is_err() {
+                if let Some(value) = inherited_value(&src, old_page_id, key) {
+                    let mut value = value.clone();
+                    remap(&mut value, &mapping);
+                    template.set(key, value);
+                }
+            }
+        }
+        if template.get(b"MediaBox").is_err() {
+            return Err(YamPdfError::new(PDF_INVALID, op, "a source page has no MediaBox"));
+        }
         templates.push(template);
     }
     if templates.is_empty() {
@@ -1432,11 +1446,21 @@ pub fn repeat(bytes: &[u8], count: usize, op: &str) -> Result<Vec<u8>, YamPdfErr
 }
 
 /// Split by explicit 1-based ranges (e.g. '1-3', '4', '5-'); returns PDFs.
+///
+/// Each PDF gets a fresh page tree and catalog. Only page-reachable
+/// resources and annotations are carried over. Document-level metadata,
+/// attachments, named destinations, and interactive form configuration are
+/// omitted; references into excluded pages are cleared.
 pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, YamPdfError> {
     if ranges.is_empty() {
         return Err(YamPdfError::new(INVALID_INPUT, op, "split requires at least one range"));
     }
-    let info = inspect(bytes, op)?;
+    let source = load(bytes, op)?;
+    if source.is_encrypted() {
+        return Err(YamPdfError::new(PDF_INVALID, op, "input is encrypted; decrypt first"));
+    }
+    let page_ids: Vec<_> = source.get_pages().into_values().collect();
+    let page_count = page_ids.len();
     let mut parsed: Vec<(usize, usize)> = Vec::new();
     for r in ranges {
         let (from, to) = if let Some(rest) = r.strip_suffix('-') {
@@ -1450,23 +1474,87 @@ pub fn split(bytes: &[u8], ranges: &[String], op: &str) -> Result<Vec<Vec<u8>>, 
             let a: usize = r.parse().map_err(|_| YamPdfError::new(INVALID_INPUT, op, format!("bad 1-based range: {r}")))?;
             (a, Some(a))
         };
-        let (from, to) = normalize_page_range(from, to, info.pages).ok_or_else(|| {
-            YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={})", info.pages))
+        let (from, to) = normalize_page_range(from, to, page_count).ok_or_else(|| {
+            YamPdfError::new(INVALID_INPUT, op, format!("range out of bounds: {r} (pages={page_count})"))
         })?;
         parsed.push((from, to));
     }
-    // Extract each range by deleting the other pages from a fresh copy.
-    let mut outs = Vec::new();
-    for (from, to) in parsed {
-        let mut doc = load(bytes, op)?;
-        let pages: Vec<u32> = doc.get_pages().keys().copied().collect();
-        let drop: Vec<u32> = pages.into_iter().filter(|n| *n < from as u32 || *n > to as u32).collect();
-        doc.delete_pages(&drop);
-        let mut buf = Vec::new();
-        doc.save_to(&mut buf).map_err(|e| YamPdfError::new(IO_ERROR, op, format!("split save: {e}")))?;
-        outs.push(buf);
+    let source_structure: HashSet<_> = source.objects.iter()
+        .filter(|(_, object)| object.as_dict().is_ok_and(|dict| {
+            dict.has_type(b"Pages") || dict.has_type(b"Catalog") || dict.has_type(b"Page")
+        }))
+        .map(|(id, _)| *id)
+        .chain(page_ids.iter().copied())
+        .collect();
+
+    if source.max_id > u32::MAX - 2 {
+        return Err(YamPdfError::new(PDF_INVALID, op, "no object IDs available for split page tree"));
     }
-    Ok(outs)
+
+    parsed.into_iter().map(|(from, to)| {
+        let pages = &page_ids[from - 1..to];
+        let selected_pages: HashSet<_> = pages.iter().copied().collect();
+        let include = |id| selected_pages.contains(&id) || !source_structure.contains(&id);
+        let reachable = bulk_merge_service::reachable_page_ids(&source, pages, include, 0, op)?;
+        let mut output = Document::with_version(&source.version);
+        output.max_id = source.max_id;
+        output.objects.extend(reachable.into_iter().map(|id| (id, source.objects[&id].clone())));
+        for id in pages {
+            let page = output.objects.get_mut(id).and_then(|object| object.as_dict_mut().ok())
+                .ok_or_else(|| YamPdfError::new(PDF_INVALID, op, "selected page is not a dictionary"))?;
+            for key in MERGE_INHERITED_PAGE_KEYS {
+                if page.get(key).is_err() {
+                    if let Some(value) = inherited_value(&source, *id, key) {
+                        page.set(key, value.clone());
+                    }
+                }
+            }
+        }
+        let pages_id = output.new_object_id();
+        write_flat_page_tree(&mut output, pages, pages_id);
+        let unavailable_destination = |destination: &Object| {
+            match source.dereference(destination).map(|(_, value)| value) {
+                // A fresh split catalog does not carry the source's named destinations.
+                Ok(Object::Name(_) | Object::String(_, _)) => true,
+                Ok(Object::Array(items)) => items.first()
+                    .and_then(|page| source.dereference(page).ok())
+                    .and_then(|(id, _)| id)
+                    .is_some_and(|id| !include(id)),
+                _ => false,
+            }
+        };
+        let unavailable_goto = |action: &Dictionary| {
+            matches!(action.get(b"S").and_then(Object::as_name), Ok(b"GoTo"))
+                && action.get(b"D").is_ok_and(unavailable_destination)
+        };
+        let unavailable_action = |action: &Object| {
+            source.dereference(action).and_then(|(_, value)| value.as_dict()).is_ok_and(unavailable_goto)
+        };
+        let reachable: HashSet<_> = output.traverse_objects(|object| {
+            if let Object::Dictionary(dictionary) = object {
+                if unavailable_goto(dictionary) {
+                    *object = Object::Null;
+                    return;
+                }
+                if dictionary.get(b"Dest").is_ok_and(unavailable_destination) {
+                    dictionary.remove(b"Dest");
+                }
+                if dictionary.get(b"A").is_ok_and(unavailable_action) {
+                    dictionary.remove(b"A");
+                }
+            }
+            if matches!(object, Object::Reference(id) if !include(*id)) {
+                *object = Object::Null;
+            }
+        }).into_iter().collect();
+        output.objects.retain(|id, _| reachable.contains(id));
+        output.renumber_objects();
+        let mut bytes = Vec::new();
+        output.save_to(&mut bytes).map_err(|error| {
+            YamPdfError::new(IO_ERROR, op, format!("split save: {error}"))
+        })?;
+        Ok(bytes)
+    }).collect()
 }
 
 #[cfg(test)]
@@ -1594,9 +1682,14 @@ mod tests {
         let (accepted, page_id) = page_with_ancestor_chain(accepted_ancestors, accepted_ancestors - 1);
         assert_eq!(inherited_box(&accepted, page_id, b"MediaBox"), Some((70.556, 141.111)));
 
+        assert_eq!(walk_page_ancestors_checked(&accepted, page_id, |_, _| None::<()>), Ok(None));
+
         let (too_deep, page_id) = page_with_ancestor_chain(MAX_PAGE_ANCESTOR_DEPTH, MAX_PAGE_ANCESTOR_DEPTH - 1);
         assert_eq!(inherited_box(&too_deep, page_id, b"MediaBox"), None);
-        assert_eq!(page_box_mm(&too_deep, page_id), (0.0, 0.0));
+        assert_eq!(
+            walk_page_ancestors_checked(&too_deep, page_id, |_, _| None::<()>),
+            Err("page tree /Parent depth exceeds the limit")
+        );
     }
 
     #[test]

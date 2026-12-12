@@ -82,15 +82,14 @@ export function lastMergedTag(revision: string, root: Root = ROOT): string {
 }
 
 /**
- * The newest tag of a COMPONENT that is reachable from the given revision:
- * `core/v0.1.1`, `ts/v0.2.1`, … Each component ships its own release tag,
- * so each component's baseline is its own — a component that did not change
- * since its tag is never re-versioned because ANOTHER component moved.
+ * The highest published version of a component reachable from this revision.
+ * Compare versions instead of tag timestamps so simultaneous or backfilled
+ * tags cannot send a component back to an older release baseline.
  */
 export function newestComponentTag(component: string, revision: string, root: Root = ROOT): string {
 	try {
-		const out = git(['tag', '--merged', revision, '--list', `${component}/v*`, '--sort=-creatordate'], root);
-		return out.split('\n').map((l) => l.trim()).filter(Boolean)[0] ?? '';
+		const out = git(['tag', '--merged', revision, '--list', `${component}/v*`, '--sort=-version:refname'], root);
+		return out.split('\n').find((tag) => versionFromTag(tag) !== '') ?? '';
 	} catch {
 		return '';
 	}

@@ -10,6 +10,7 @@ import { join, dirname, relative, sep } from 'node:path';
 import { tmpdir } from 'node:os';
 import { fileURLToPath } from 'node:url';
 import { buildMergeBytesExample } from '../../../libs/capabilities/sdk-source.registry.ts';
+import { provisionLanguageRuntimeProfiles } from './language-runtime-provision.service.ts';
 
 import { nodeConsumerModuleFormats } from './consumer-runtime-smoke.script.ts';
 
@@ -17,6 +18,7 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const pkg = JSON.parse(readFileSync(join(ROOT, 'package.json'), 'utf8')) as { version: string };
 const NAME = `yampdf-linux-x64-${pkg.version}-slim`;
 const TAR = join(ROOT, 'dist', `${NAME}.tar.gz`);
+const TOOLBOX_IMAGE = process.env.YAMPDF_TOOLBOX_IMAGE ?? 'yampdf-toolbox';
 if (!existsSync(TAR)) { console.error(`missing ${TAR}; run build-package.script.ts first`); process.exit(1); }
 
 const ENGINE = join(ROOT, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
@@ -117,7 +119,7 @@ function smokeOfflineWorkerSdks(packageRoot: string, inputDir: string): void {
 			'run', '--rm', '--network=none', '--user', `${process.getuid!()}:${process.getgid!()}`,
 			'-v', `${tmp}:${tmp}`, '-v', `${dirname(ENGINE)}:/yampdf-engine:ro`, '-w', cwd,
 			...Object.entries(sdkEnvironment).flatMap(([key, value]) => ['-e', `${key}=${value}`]),
-			'yampdf-toolbox', ...args,
+			TOOLBOX_IMAGE, ...args,
 		], { encoding: 'utf8', timeout: 180_000 });
 		if (result.status !== 0) {
 			throw new Error(`${args.join(' ')} failed: ${result.error ?? `${result.stderr}\n${result.stdout}`}`);
@@ -263,6 +265,16 @@ try {
 
 	smokeNodeArchive(pkgDir);
 	smokeOfflineWorkerSdks(pkgDir, inputDir);
+	if (process.env.YAMPDF_PROVE_CONSUMER_RUNTIMES === '1') {
+		const cache = join(ROOT, '.cache/yampdf/runtime-proof-downloads');
+		const { profiles, toolchains } = provisionLanguageRuntimeProfiles(tmp, cache);
+		const archiveSha256 = createHash('sha256').update(readFileSync(TAR)).digest('hex');
+		const proof = spawnSync(process.execPath, [join(import.meta.dir, 'portable-language-runtime-smoke.script.ts'),
+			'--archive', TAR, '--archive-sha256', archiveSha256, '--profiles', profiles, '--toolchains-root', toolchains,
+			'--first', join(inputDir, 'first.pdf'), '--second', join(inputDir, 'second.pdf'),
+		], { cwd: ROOT, stdio: 'inherit', timeout: 600_000 });
+		check(proof.status === 0, 'same archived adapters pass the offline Java, PHP and Python runtime matrix');
+	}
 } finally {
 	rmSync(tmp, { recursive: true, force: true });
 }

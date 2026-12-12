@@ -362,20 +362,85 @@ test('successful offline-platform coverage is recorded and inherited on later do
 	expect(later.covered).toBeTrue();
 });
 
-test('moved product paths require core, binding and preview surfaces', () => {
+const ALL_BASELINES = SURFACES.map((surface) => record(surface, 'base'));
+
+test.each([
+	['apps/yampdf-mcp/src/server.script.ts', ['mcp']],
+	['apps/yampdf-mcp/tests/mcp.spec.ts', ['mcp']],
+	['apps/yampdf-mcp/README.md', []],
+	['libs/native/platform-package.service.ts', ['bindings', 'preview']],
+	['libs/capabilities/capability-compiler.service.ts', ['mcp', 'preview']],
+	['libs/capabilities/operation-field-metadata.service.spec.ts', []],
+	['libs/native/docs/resolver.md', []],
+	['docs/quality.md', []],
+])('%s selects only its certification consumers', (changedPath, expected) => {
 	const result = evaluateCumulativeCertification({
 		candidateSha: 'candidate',
 		sourceRun: 'candidate-run',
-		commits: [{ sha: 'candidate', parents: [], changedPaths: [
-			'product/yampdf/core/src/pdf/pdf_service.rs',
-			'product/yampdf/bindings/ts/src/index.ts',
-		] }],
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: [changedPath] },
+		],
 		surfaces: SURFACES,
 		jobResults: [],
-		retainedRecords: [],
+		retainedRecords: ALL_BASELINES,
 	});
-	expect(result.surfaces.filter((surface) => surface.selected).map((surface) => surface.name).sort())
-		.toEqual(['bindings', 'core', 'offlinePlatform', 'preview']);
+	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(expected);
+	expect(result.covered).toBe(expected.length === 0);
+});
+
+test('a fresh checkout without retained evidence requires every suite, including MCP', () => {
+	const result = evaluateCumulativeCertification({
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [{ sha: 'candidate', parents: [], changedPaths: ['docs/quality.md'] }],
+		surfaces: SURFACES,
+		jobResults: [],
+	});
+	expect(result.surfaces.filter(({ selected }) => selected).map(({ name }) => name))
+		.toEqual(['bindings', 'core', 'mcp', 'offlinePlatform', 'preview']);
+	expect(result.covered).toBeFalse();
+});
+
+test('legacy coverage must establish exact MCP evidence once before docs can reuse it', () => {
+	const legacy = ALL_BASELINES.filter(({ surface }) => surface !== 'mcp');
+	const input = {
+		candidateSha: 'candidate',
+		sourceRun: 'candidate-run',
+		commits: [
+			{ sha: 'base', parents: [], changedPaths: [] },
+			{ sha: 'candidate', parents: ['base'], changedPaths: ['docs/quality.md'] },
+		],
+		surfaces: SURFACES,
+		retainedRecords: legacy,
+	};
+	const skipped = evaluateCumulativeCertification({
+		...input, jobResults: [job('mcp-suite', 'candidate', 'skipped', 'candidate-run')],
+	});
+	expect(skipped.surfaces.filter(({ selected }) => selected).map(({ name }) => name)).toEqual(['mcp']);
+	expect(skipped.surfaces.find(({ name }) => name === 'mcp')?.reasons)
+		.toContain('candidate-job-not-success:mcp-suite:skipped');
+	expect(skipped.advancedRecords).toEqual([]);
+	expect(skipped.covered).toBeFalse();
+
+	const certified = evaluateCumulativeCertification({
+		...input, jobResults: [job('mcp-suite', 'candidate', 'success', 'candidate-run')],
+	});
+	expect(certified.covered).toBeTrue();
+	expect(certified.advancedRecords.map(({ surface, sha }) => [surface, sha])).toEqual([['mcp', 'candidate']]);
+	const next = evaluateCumulativeCertification({
+		...input,
+		candidateSha: 'docs',
+		sourceRun: 'docs-run',
+		commits: [...input.commits, { sha: 'docs', parents: ['candidate'], changedPaths: ['docs/guides.md'] }],
+		jobResults: [],
+		retainedRecords: [...legacy, ...certified.advancedRecords],
+	});
+	expect(next.surfaces.every(({ selected, covered }) => !selected && covered)).toBeTrue();
+	expect(next.surfaces.find(({ name }) => name === 'mcp')?.evidence).toMatchObject({
+		kind: 'inherited', certifiedSha: 'candidate', candidateSha: 'docs', requiredJobNames: ['mcp-suite'],
+	});
+	expect(next.covered).toBeTrue();
 });
 
 test('classifies functional changes from every merged ancestry path', () => {

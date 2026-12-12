@@ -10,6 +10,7 @@ use lopdf::{Dictionary, Document, Object, ObjectId, Stream};
 use crate::contract::errors_constant::{YamPdfError, INVALID_INPUT, IO_ERROR, OVERFLOW, PDF_INVALID};
 use crate::contract::job_contract::{format_to_mm, length_to_mm};
 use crate::pdf::compose_import_service::{assert_resolvable, empty_resources, ComposeImporter};
+use crate::pdf::pdf_service::{box_coordinates, walk_page_ancestors_checked};
 
 const PT_PER_MM: f64 = 72.0 / 25.4;
 const TOL_PT: f64 = 0.3 * 72.0 / 25.4;
@@ -55,26 +56,6 @@ pub fn sheet_to_pt(sheet: &serde_json::Value) -> Result<[f64; 2], YamPdfError> {
         return Ok([w * PT_PER_MM, h * PT_PER_MM]);
     }
     Err(YamPdfError::new(INVALID_INPUT, "compose", "compose sheet needs two dimensions (named format or [w,h])"))
-}
-
-/// Effective MediaBox [x0,y0,x1,y1] of a page, inheriting from ancestors.
-fn page_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
-    let mut cur = Some(page_id);
-    while let Some(id) = cur {
-        let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Ok(arr) = dict.get(b"MediaBox").and_then(|m| m.as_array()) {
-            if arr.len() == 4 {
-                if let (Ok(a), Ok(b), Ok(c), Ok(d)) = (
-                    arr[0].as_float_f64(), arr[1].as_float_f64(),
-                    arr[2].as_float_f64(), arr[3].as_float_f64(),
-                ) {
-                    return [a, b, c, d];
-                }
-            }
-        }
-        cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    [0.0, 0.0, 0.0, 0.0]
 }
 
 /// ONE affine transform: the page's own space to the sheet's space.
@@ -202,90 +183,74 @@ fn placement_transform(
     (content.then(&move_to), bounds)
 }
 
-/// The VISIBLE box of a page: its /CropBox when it declares one, its
-/// /MediaBox otherwise.
-///
-/// The CropBox is the area the reader shows and the area the printer prints;
-/// a page whose CropBox differs from its MediaBox must be imposed by the
-/// CropBox, or the sheet shows parts of the page that are not meant to be
-/// seen and misses the parts that are.
-fn page_visible_box(doc: &Document, page_id: ObjectId) -> [f64; 4] {
-    let mut cur = Some(page_id);
-    while let Some(id) = cur {
-        let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Ok(arr) = dict.get(b"CropBox").and_then(|m| m.as_array()) {
-            if arr.len() == 4 {
-                if let (Ok(a), Ok(b), Ok(c), Ok(d)) = (
-                    arr[0].as_float_f64(), arr[1].as_float_f64(),
-                    arr[2].as_float_f64(), arr[3].as_float_f64(),
-                ) {
-                    return [a, b, c, d];
-                }
-            }
-        }
-        cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    page_box(doc, page_id)
+struct ComposePage<'a> {
+    visible_box: [f64; 4],
+    rotation: i32,
+    user_unit: f64,
+    resources: Option<(ObjectId, &'a Object)>,
 }
 
-/// The /Rotate of a page, in degrees (0 when the page declares none).
-///
-/// A page that declares a rotation is displayed rotated: imposing it
-/// unrotated puts the content sideways on the sheet.
-fn page_rotate(doc: &Document, page_id: ObjectId) -> i32 {
-    let mut cur = Some(page_id);
-    while let Some(id) = cur {
-        let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Ok(r) = dict.get(b"Rotate").and_then(|v| v.as_i64()) {
-            // The specification allows any multiple of 90 degrees.
-            let r = ((r % 360) + 360) % 360;
-            return r as i32;
-        }
-        cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    0
+fn compose_page<'a>(doc: &'a Document, page_id: ObjectId, op: &str) -> Result<ComposePage<'a>, YamPdfError> {
+    let mut crop_box = None;
+    let mut media_box = None;
+    let mut rotation = None;
+    let mut user_unit = None;
+    let mut resources = None;
+    walk_page_ancestors_checked(doc, page_id, |owner, dictionary| {
+        let read_box = |key: &[u8]| dictionary.get_deref(key, doc).ok().and_then(box_coordinates)
+            .filter(|coordinates| coordinates.iter().all(|coordinate| coordinate.is_finite()));
+        crop_box = crop_box.or_else(|| read_box(b"CropBox"));
+        media_box = media_box.or_else(|| read_box(b"MediaBox"));
+        rotation = rotation.or_else(|| {
+            dictionary.get_deref(b"Rotate", doc).and_then(Object::as_i64).ok()
+                .map(|rotation| rotation.rem_euclid(360) as i32)
+        });
+        user_unit = user_unit.or_else(|| {
+            dictionary.get_deref(b"UserUnit", doc).and_then(Object::as_float_f64).ok()
+                .filter(|unit| unit.is_finite() && *unit > 0.0)
+        });
+        resources = resources.or_else(|| {
+            dictionary.get(b"Resources").ok().filter(|value| !matches!(value, Object::Null))
+                .map(|value| (owner, value))
+        });
+        // Validate the full parent chain even when the page owns every value.
+        None::<()>
+    }).map_err(|error| YamPdfError::new(PDF_INVALID, op, format!("compose: {error}")))?;
+
+    let visible_box = crop_box.or(media_box).ok_or_else(|| {
+        YamPdfError::new(PDF_INVALID, op, "compose: page has no valid /CropBox or /MediaBox")
+    })?;
+    Ok(ComposePage {
+        visible_box,
+        rotation: rotation.unwrap_or(0),
+        user_unit: user_unit.unwrap_or(1.0),
+        resources,
+    })
 }
 
-/// The /UserUnit of a page (1 when the page declares none).
-///
-/// The user unit is the number of PDF units per unit of user space: a page
-/// with /UserUnit 2 is twice as large as the same box without it.
-fn page_user_unit(doc: &Document, page_id: ObjectId) -> f64 {
-    let mut cur = Some(page_id);
-    while let Some(id) = cur {
-        let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Ok(u) = dict.get(b"UserUnit").and_then(Object::as_float_f64) {
-            if u > 0.0 && u.is_finite() {
-                return u;
+fn page_content(doc: &Document, page_id: ObjectId, op: &str) -> Result<Vec<u8>, YamPdfError> {
+    let page = doc.get_dictionary(page_id)
+        .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: source page is not a dictionary"))?;
+    // A page may be blank, and /Contents may be a stream or an array of
+    // streams. Both the array and its individual streams may be indirect.
+    let Ok(value) = page.get(b"Contents") else { return Ok(Vec::new()) };
+    let (_, contents) = doc.dereference(value)
+        .map_err(|error| YamPdfError::new(PDF_INVALID, op, format!("compose: page /Contents does not resolve: {error}")))?;
+    let mut bytes = Vec::new();
+    match contents {
+        Object::Stream(stream) => append_decoded_content(op, &mut bytes, stream)?,
+        Object::Array(items) => {
+            for item in items {
+                let stream = doc.dereference(item).and_then(|(_, value)| value.as_stream()).map_err(|_| {
+                    YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a content stream")
+                })?;
+                append_decoded_content(op, &mut bytes, stream)?;
+                bytes.push(b'\n');
             }
         }
-        cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
+        _ => return Err(YamPdfError::new(PDF_INVALID, op, "compose: unsupported page /Contents")),
     }
-    1.0
-}
-
-/// The effective /Resources of a page: its own, or the one it INHERITS
-/// from an ancestor of the page tree.
-///
-/// A valid PDF may declare the resources once, on the page tree, and every
-/// page below inherits them. Reading only the page's own dictionary would
-/// drop them: the imposed page would lose its fonts and images. Merge
-/// already resolves this inheritance; compose must too.
-///
-/// The id of the object that DECLARES the resources comes with them: the
-/// pages that inherit the same declaration must share ONE imported copy.
-fn page_resources(doc: &Document, page_id: ObjectId) -> Option<(ObjectId, Object)> {
-    let mut cur = Some(page_id);
-    while let Some(id) = cur {
-        let Ok(dict) = doc.get_object(id).and_then(|o| o.as_dict()) else { break };
-        if let Ok(res) = dict.get(b"Resources") {
-            if !matches!(res, Object::Null) {
-                return Some((id, res.clone()));
-            }
-        }
-        cur = dict.get(b"Parent").ok().and_then(|p| p.as_reference().ok());
-    }
-    None
+    Ok(bytes)
 }
 
 /// Decode one source content stream into plain operators and append it.
@@ -352,14 +317,10 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
         // copied into the output once, and the pages below reuse it.
         let mut importer = ComposeImporter::new(&src);
         for (page_num, page_id) in src.get_pages() {
-            // The VISIBLE box (CropBox when declared, MediaBox otherwise) in
-            // the page's OWN space, and the /UserUnit that says how big one
-            // of its units is.
-            let unit = page_user_unit(&src, page_id);
-            let raw = page_visible_box(&src, page_id);
-            // A page that declares a rotation is displayed rotated: a 90 or
-            // 270 degree page is imposed with its sides swapped.
-            let rotate = page_rotate(&src, page_id);
+            let page = compose_page(&src, page_id, op)?;
+            let raw = page.visible_box;
+            let unit = page.user_unit;
+            let rotate = page.rotation;
             // The space the page OCCUPIES on the sheet: its own box, scaled
             // by its /UserUnit and turned by its /Rotate. The same transform
             // scales the CONTENT, so the two can never disagree.
@@ -396,63 +357,10 @@ pub fn compose(inputs: &[Vec<u8>], opts: &ComposeOptions, op: &str) -> Result<Co
             // the importer's map: a font shared by ten pages is copied once,
             // and the output grows with the objects the pages use, not with
             // the number of pages.
-            let (content_bytes, res_obj) = {
-                let pd = src.get_object(page_id).and_then(|o| o.as_dict())
-                    .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: source page is not a dictionary"))?;
-                let mut buf: Vec<u8> = Vec::new();
-                match pd.get(b"Contents") {
-                    Ok(Object::Reference(rid)) => {
-                        let s = src.get_object(*rid).and_then(|o| o.as_stream())
-                            .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents is not a stream"))?;
-                        append_decoded_content(op, &mut buf, s)?;
-                    }
-                    Ok(Object::Array(arr)) => {
-                        // EVERY member of a /Contents array must be a content
-                        // stream. A member that is not one (null, a number, a
-                        // dictionary) is a malformed page: skipping it would
-                        // compose a PARTIAL or blank page and the caller
-                        // would never learn the source was broken.
-                        for c in arr {
-                            match c {
-                                Object::Reference(rid) => {
-                                    let s = src.get_object(*rid).and_then(|o| o.as_stream())
-                                        .map_err(|_| YamPdfError::new(PDF_INVALID, op, "compose: page /Contents entry is not a stream"))?;
-                                    append_decoded_content(op, &mut buf, s)?;
-                                    buf.push(b'\n');
-                                }
-                                Object::Stream(s) => {
-                                    append_decoded_content(op, &mut buf, s)?;
-                                    buf.push(b'\n');
-                                }
-                                _ => {
-                                    return Err(YamPdfError::new(
-                                        PDF_INVALID,
-                                        op,
-                                        "compose: page /Contents array holds a member that is not a content stream",
-                                    ));
-                                }
-                            }
-                        }
-                    }
-                    Ok(Object::Stream(s)) => {
-                        append_decoded_content(op, &mut buf, s)?;
-                    }
-                    Ok(_) => {
-                        return Err(YamPdfError::new(PDF_INVALID, op, "compose: unsupported page /Contents"));
-                    }
-                    // No /Contents at all: a blank page is legitimate.
-                    Err(_) => {}
-                }
-                // The EFFECTIVE resources: the page's own, or the ones it
-                // inherits from the page tree. Resolved in the SOURCE
-                // document and IMPORTED into the output, so the fonts and
-                // images they name exist in the composed document and their
-                // references point at the output's objects.
-                let res = match page_resources(&src, page_id) {
-                    Some((owner, r)) => importer.import_resources(&mut out, owner, &r, op)?,
-                    None => empty_resources(),
-                };
-                (buf, res)
+            let content_bytes = page_content(&src, page_id, op)?;
+            let res_obj = match page.resources {
+                Some((owner, value)) => importer.import_resources(&mut out, owner, value, op)?,
+                None => empty_resources(),
             };
             let xobj_id = out.new_object_id();
             let mut xdict = Dictionary::from_iter(vec![

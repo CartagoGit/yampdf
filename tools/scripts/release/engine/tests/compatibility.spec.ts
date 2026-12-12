@@ -5,8 +5,9 @@
 //
 // Usage: bun test tools/scripts/release/engine/tests/
 import { test, expect } from 'bun:test';
-import { existsSync, readFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
+import { tmpdir } from 'node:os';
 import { loadRegistry, releasesFromGit, ROOT } from '../registry.helper.ts';
 import {
 	buildCompatibility,
@@ -16,6 +17,7 @@ import {
 	satisfiesRange,
 } from '../compatibility.service.ts';
 import { versionFilePath, versionFileSource } from '../version_files.service.ts';
+import { nativeDependencyDrift, writeNativeDependencies } from '../native_dependencies.service.ts';
 
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
@@ -49,6 +51,25 @@ test('every binding declares the core range it requires', () => {
 test('the compatibility manifest on disk matches what the engine generates', () => {
 	const problems = checkCompatibility(registry, ledger.versions, ROOT, 'releases/compatibility.json');
 	expect(problems.map((p) => `${p.component}: ${p.problem}`)).toEqual([]);
+});
+
+test('the TS native worker optional versions are generated from each core version', () => {
+	const scratch = mkdtempSync(join(tmpdir(), 'yampdf-native-dependencies-'));
+	try {
+		const manifestPath = 'renamed-sdk/package.json';
+		const packagePath = join(scratch, manifestPath);
+		mkdirSync(join(scratch, 'renamed-sdk'), { recursive: true });
+		writeFileSync(packagePath, `${JSON.stringify({ name: 'yampdf', optionalDependencies: {} }, null, '\t')}\n`);
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).not.toBeNull();
+		writeNativeDependencies(scratch, manifestPath, '9.8.7');
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.7')).toBeNull();
+		const generated = JSON.parse(readFileSync(packagePath, 'utf8')) as { optionalDependencies: Record<string, string> };
+		expect(Object.keys(generated.optionalDependencies)).toHaveLength(8);
+		expect(new Set(Object.values(generated.optionalDependencies))).toEqual(new Set(['9.8.7']));
+		expect(nativeDependencyDrift(scratch, manifestPath, '9.8.8')).not.toBeNull();
+	} finally {
+		rmSync(scratch, { recursive: true, force: true });
+	}
 });
 
 test('the manifest is regenerated identically (deterministic)', () => {

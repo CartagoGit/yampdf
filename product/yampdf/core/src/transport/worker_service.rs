@@ -14,7 +14,7 @@ use crate::contract::capability_registry::capability_catalog;
 use crate::contract::errors_constant::YamPdfError;
 use crate::contract::job_contract::{inline_pdf_limits, page_arrangement_limits, CONTRACT_VERSION};
 use crate::engine::engine_service::ApprovedEngine;
-use crate::pdf::pdf_service::{arrange_pages, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
+use crate::pdf::pdf_service::{arrange_pages_in_order, inspect, merge, merge_inline_bytes, split, InspectResult, PageParity, PageSelection};
 use crate::contract::job_contract::image_evidence_limits;
 use crate::render::planner_service::{execute, PlannerOptions};
 
@@ -557,8 +557,17 @@ pub fn handle_with_signers(
             let max_path_bytes = super::bulk_merge_request::max_input_path_bytes();
             let inputs = job.get("inputs").and_then(Value::as_array).filter(|items| !items.is_empty() && items.len() <= limits.inputs)
                 .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "arrangePages requires input paths"))?;
-            let selections = job.get("selections").and_then(Value::as_array).filter(|items| !items.is_empty())
-                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, "arrangePages requires selections"))?;
+            let selections = job.get("selections").and_then(Value::as_array)
+                .filter(|items| !items.is_empty() && items.len() <= limits.selections)
+                .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!(
+                    "arrangePages requires 1 to {} selections", limits.selections
+                )))?;
+            let interleaved = match job.get("selectionOrder") {
+                None => false,
+                Some(Value::String(order)) if order == "sequential" => false,
+                Some(Value::String(order)) if order == "interleaved" => true,
+                _ => return Err(YamPdfError::new("INVALID_INPUT", &op, "selectionOrder must be sequential or interleaved")),
+            };
             let discard_tagged_structure = match job.get("discardTaggedStructure") {
                 None => false,
                 Some(Value::Bool(value)) => *value,
@@ -578,10 +587,10 @@ pub fn handle_with_signers(
                     Some(value) => Some(value.as_u64().and_then(|value| usize::try_from(value).ok())
                         .ok_or_else(|| YamPdfError::new("INVALID_INPUT", &op, format!("{} must be a positive 1-based integer", field("to"))))?),
                 };
-                let parity = match value.get("parity").and_then(Value::as_str).unwrap_or("all") {
-                    "all" => PageParity::All,
-                    "odd" => PageParity::Odd,
-                    "even" => PageParity::Even,
+                let parity = match value.get("parity").map(Value::as_str) {
+                    None | Some(Some("all")) => PageParity::All,
+                    Some(Some("odd")) => PageParity::Odd,
+                    Some(Some("even")) => PageParity::Even,
                     _ => return Err(YamPdfError::new("INVALID_INPUT", &op, format!("{} must be all, odd, or even", field("parity")))),
                 };
                 let reverse = match value.get("reverse") {
@@ -677,7 +686,7 @@ pub fn handle_with_signers(
                     YamPdfError::new("INVALID_INPUT", &op, "selection sourceIndex is outside the input list")
                 })?;
             }
-            return Ok(ok_pdf(&arrange_pages(&buffers, &parsed, merge_limits, discard_tagged_structure, &op)?));
+            return Ok(ok_pdf(&arrange_pages_in_order(&buffers, &parsed, merge_limits, discard_tagged_structure, interleaved, &op)?));
         }
         if op == "compose" {
             let inputs = job.get("inputs").and_then(|v| v.as_array()).filter(|a| !a.is_empty())

@@ -123,6 +123,18 @@ async function evaluateCapabilityUi(
 				&& [...exampleLanguage.options].every(({ value }) => ['ts', 'js', 'python', 'php'].includes(value))
 				&& exampleLanguage.options.length === 4;
 
+			groups.querySelector('[data-operation-id="arrangePages"]').click();
+			exampleLanguage.value = 'python';
+			exampleLanguage.dispatchEvent(new Event('change', { bubbles: true }));
+			const arrangementExample = byId('operationSdkExampleSource').dataset.copySource;
+			byId('copyOperationSdkExample').click();
+			await new Promise(requestAnimationFrame);
+			const copiedArrangementExample = !example.hidden && launch.hidden
+				&& [...exampleLanguage.options].map(({ value }) => value).sort().join(',') === 'js,php,python,ts'
+				&& arrangementExample?.includes('arrange_pages(') && arrangementExample.includes('arranged.pdf')
+				&& arrangementExample.includes("selection_order='interleaved'")
+				&& clipboardSource === arrangementExample && byId('copyOperationSdkExampleStatus').textContent.length > 0;
+
 			groups.querySelector('[data-operation-id="render"]').click();
 			const templateRoundTrip = !sources.hidden && transport.hidden
 				&& byId('templateQuickList').querySelectorAll('button:not([hidden])').length === initialTemplates
@@ -167,7 +179,7 @@ async function evaluateCapabilityUi(
 				selectedOperation: initialOperation,
 				noOverlap, mergeMode, mergeOpened, mergeFocusRestored, saveMode, templateRoundTrip, sourcePreserved,
 				renderAllowsRepeatAuthoring, otherOperationHasNoPresets, presetRestored, customRemainsCustom,
-				copiedJavaExample, saveUsesSupportedExamples,
+				copiedJavaExample, saveUsesSupportedExamples, copiedArrangementExample,
 			};
 		})()`) as Record<string, unknown>;
 	} finally {
@@ -253,5 +265,6 @@ for (const width of [1440, 390] as const) {
 		expect(result.customRemainsCustom).toBe(true);
 		expect(result.copiedJavaExample).toBe(true);
 		expect(result.saveUsesSupportedExamples).toBe(true);
+		expect(result.copiedArrangementExample).toBe(true);
 	}, 180_000);
 }

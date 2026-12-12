@@ -7,10 +7,11 @@ import { join, resolve } from 'node:path';
 import * as yampdf from '../src/index.ts';
 import { parseFrames } from '../src/client.service.ts';
 import { orphanEnginePidsForScope } from '../../../../../tools/scripts/rust/engine-process.helper.ts';
+import { chromeTestPath, ensureTestChrome } from '../../../../../tools/scripts/rust/chrome-toolchain.helper.ts';
 
 const root = join(import.meta.dir, '../../..');
 const repoRoot = resolve(root, '../..');
-const ENGINE = join(repoRoot, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+const ENGINE = chromeTestPath(repoRoot);
 const opts = { enginePath: ENGINE };
 const ENGINE_SCOPE = process.env.YAMPDF_TEST_ENGINE_SCOPE ?? `ts-contract-${process.pid}-${Date.now()}`;
 process.env.YAMPDF_TEST_ENGINE_SCOPE = ENGINE_SCOPE;
@@ -29,10 +30,7 @@ function refusalCode(run: () => unknown): string {
 }
 
 beforeAll(() => {
-	if (!existsSync(ENGINE)) {
-		const r = spawnSync('bun', [join(repoRoot, 'tools/scripts/engine/fetch-engine.script.ts')], { cwd: repoRoot, stdio: 'inherit', timeout: 180000 });
-		if (r.status !== 0) throw new Error('engine fetch failed');
-	}
+	ensureTestChrome(repoRoot);
 	dir = mkdtempSync(join(repoRoot, '.cache/yampdf/ts-binding-test-'));
 	const label = yampdf.render({
 		html: '<main style="width:100mm;height:50mm">B</main>',
@@ -188,6 +186,15 @@ describe('TS binding: contract operations over the worker', () => {
 			{ w: expect.closeTo(80, 0), h: expect.closeTo(150, 0) },
 			{ w: expect.closeTo(60, 0), h: expect.closeTo(100, 0) },
 			{ w: expect.closeTo(100, 0), h: expect.closeTo(50, 0) },
+		]);
+		const collation = yampdf.arrangePages([sourcePath, labelPath], plan, {
+			...opts, discardTaggedStructure: true, selectionOrder: 'interleaved',
+		});
+		writeFileSync(outputPath, collation);
+		expect(yampdf.inspect(outputPath, opts).boxesMm).toEqual([
+			{ w: expect.closeTo(80, 0), h: expect.closeTo(150, 0) },
+			{ w: expect.closeTo(100, 0), h: expect.closeTo(50, 0) },
+			{ w: expect.closeTo(60, 0), h: expect.closeTo(100, 0) },
 		]);
 		try {
 			yampdf.arrangePages([sourcePath], [{ sourceIndex: 0, from: 99 }], opts);

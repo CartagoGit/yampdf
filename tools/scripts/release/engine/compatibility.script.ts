@@ -15,6 +15,7 @@ import { join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { buildCompatibility, checkCompatibility, compatibilityJson } from './compatibility.service.ts';
 import { versionFilePath, versionFileSource } from './version_files.service.ts';
+import { nativeDependencyDrift, writeNativeDependencies } from './native_dependencies.service.ts';
 
 const args = process.argv.slice(2);
 const check = args.includes('--check');
@@ -25,12 +26,21 @@ const COMPAT_FILE = 'releases/compatibility.json';
 const registry = loadRegistry(ROOT);
 const ledger = JSON.parse(readFileSync(join(ROOT, 'releases/state.json'), 'utf8')) as { versions: Record<string, string> };
 const versions = ledger.versions;
+const sdk = registry.components.ts;
+const sdkManifest = sdk?.manifest;
+const coreVersion = versions.core;
+if (sdk && (!sdkManifest || !coreVersion)) {
+	throw new Error('TypeScript native worker dependencies require a registered SDK manifest and a core version');
+}
+
 
 const manifest = buildCompatibility(registry, versions, ROOT);
 const target = join(ROOT, COMPAT_FILE);
 
 if (check) {
 	const problems = checkCompatibility(registry, versions, ROOT, COMPAT_FILE);
+	const dependencyProblem = sdkManifest && coreVersion ? nativeDependencyDrift(ROOT, sdkManifest, coreVersion) : null;
+	if (dependencyProblem) problems.push({ component: 'ts', problem: dependencyProblem });
 	// The generated per-binding constants must match too.
 	for (const entry of Object.values(manifest.components)) {
 		const path = versionFilePath(entry);
@@ -65,5 +75,9 @@ for (const entry of Object.values(manifest.components)) {
 	if (!path) continue;
 	writeFileSync(join(ROOT, path), versionFileSource(entry));
 	console.log(`wrote ${path}`);
+}
+if (sdkManifest && coreVersion) {
+	writeNativeDependencies(ROOT, sdkManifest, coreVersion);
+	console.log(`wrote ${sdkManifest} optionalDependencies`);
 }
 if (!write) console.log('(re-run with --write-versions to refresh the binding constants)');

@@ -26,6 +26,7 @@ jobs:
       core: ${{ steps.certification.outputs.core }}
       bindings: ${{ steps.certification.outputs.bindings }}
       preview: ${{ steps.certification.outputs.preview }}
+      mcp: ${{ steps.certification.outputs.mcp }}
       offlinePlatform: ${{ steps.certification.outputs.offlinePlatform }}
       bases: ${{ steps.certification.outputs.bases }}
     steps:
@@ -90,7 +91,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - name: Provision pinned engine (verified SHA-256)
         run: bun run fetch-engine
       - name: Build toolbox image (qpdf oracle for fixtures + pdf-parity)
@@ -128,7 +129,7 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build native core + worker
         run: bun run build
@@ -178,13 +179,34 @@ jobs:
         uses: actions/cache@v6
         with:
           path: .cache/yampdf/engine
-          key: engine-${{ runner.os }}-158.0.8127.107
+          key: engine-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('product/yampdf/core/toolchain/chrome-headless-shell.json') }}
       - run: bun run fetch-engine
       - name: Build projection toolbox
         run: bun run toolbox build
       - name: Prepare the shared PDF image corpus
         run: bun run fixtures:images
       - run: bun test apps/preview/tests/ --timeout 60000
+
+  # Native capability discovery and the MCP stdio protocol need no renderer.
+  mcp-suite:
+    needs: changes
+    if: needs.changes.outputs.mcp == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: 1.4.3
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: product/yampdf/core
+      - run: bun install --frozen-lockfile
+      - name: Build native capability worker
+        run: cargo build --locked --release --manifest-path product/yampdf/core/Cargo.toml --bin yampdf-worker
+      - name: Exercise MCP stdio with the native worker
+        run: bun test apps/yampdf-mcp/tests/ --timeout 60000
 
   # Relevant core/CI change → PDF-only worker contract on native public runners.
   # This suite deliberately avoids the browser engine, Sass, Docker and artifacts.
@@ -223,7 +245,7 @@ jobs:
   # Always run so missing or cancelled prerequisites cannot produce green.
   ci:
     runs-on: ubuntu-latest
-    needs: [changes, gate, core-suite, bindings-tier1, preview-suite, offline-platform-suite]
+    needs: [changes, gate, core-suite, bindings-tier1, preview-suite, mcp-suite, offline-platform-suite]
     if: always()
     steps:
       - uses: actions/checkout@v7

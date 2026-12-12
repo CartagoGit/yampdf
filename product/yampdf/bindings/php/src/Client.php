@@ -14,6 +14,8 @@ final class Client
 {
     /** The cap on a frame header: JSON metadata, never a document. */
     private const HEADER_CAP = 65536;
+    // The program execution extension can run without the signal constants from pcntl.
+    private const FORCE_TERMINATE_SIGNAL = 9;
 
     private string $root;
     private string $workingDirectory;
@@ -42,16 +44,44 @@ final class Client
         // The ONLY worker is the native Rust binary: packaged layout
         // (yampdf-worker at the package root) or the repo build.
         $explicit = getenv('YAMPDF_WORKER');
-        $compiled = $this->root . '/yampdf-worker';
-        $native = $this->root . '/core/target/release/yampdf-worker';
-        if ($explicit !== false && is_file($explicit)) { $this->worker = $explicit; }
-        elseif (is_file($compiled)) { $this->worker = $compiled; }
-        elseif (is_file($native)) { $this->worker = $native; }
-        else {
-            throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
-                'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+        if ($explicit !== false && $explicit !== '') {
+            $worker = self::callerWorkerPath($explicit);
+            if ($worker === false || !is_file($worker) || !is_executable($worker)) {
+                throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                    'the configured YAMPDF_WORKER is not an executable regular file; correct it or unset the override');
+            }
+            $this->worker = $worker;
+        } else {
+            $suffix = PHP_OS_FAMILY === 'Windows' ? '.exe' : '';
+            $compiled = $this->root . '/yampdf-worker' . $suffix;
+            $native = $this->root . '/core/target/release/yampdf-worker' . $suffix;
+            if (is_file($compiled) && is_executable($compiled)) { $this->worker = $compiled; }
+            elseif (is_file($native) && is_executable($native)) { $this->worker = $native; }
+            else {
+                throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                    'native yampdf-worker not built: run `cargo build --release` in core/ (or bun tools/scripts/rust/build.script.ts), or set YAMPDF_WORKER');
+            }
         }
         $this->compiled = true;
+    }
+
+    private static function callerWorkerPath(string $path): string|false
+    {
+        if (PHP_OS_FAMILY === 'Windows') {
+            $windows = str_replace('\\', '/', $path);
+            if (str_starts_with($windows, '//') || preg_match('~^[A-Za-z]:/~', $windows) === 1) {
+                return $path;
+            }
+            if ($windows[0] === '/' || preg_match('~^[A-Za-z]:~', $windows) === 1) {
+                // Device-relative paths depend on the caller's Windows drive state.
+                return realpath($path);
+            }
+        } elseif ($path[0] === '/') {
+            return $path;
+        }
+
+        $cwd = getcwd();
+        return $cwd === false ? false : $cwd . DIRECTORY_SEPARATOR . $path;
     }
 
     private bool $compiled = false;
@@ -77,21 +107,21 @@ final class Client
             if ($pid > 0) {
                 // The negative PID is the GROUP: the worker and every
                 // process it started.
-                @posix_kill(-$pid, SIGKILL);
+                @posix_kill(-$pid, self::FORCE_TERMINATE_SIGNAL);
             }
         }
-        @proc_terminate($proc, SIGKILL);
+        @proc_terminate($proc, self::FORCE_TERMINATE_SIGNAL);
     }
 
-    /** Whether setsid is there: the tool that starts a new session. */
-    private static function hasSetsid(): bool
+    /** The system launcher that starts a session for the worker and its children. */
+    private static function setsidPath(): ?string
     {
         foreach (['/usr/bin/setsid', '/bin/setsid'] as $path) {
             if (is_executable($path)) {
-                return true;
+                return $path;
             }
         }
-        return false;
+        return null;
     }
 
     /** @param list<array<string,mixed>> $jobs @return list<mixed> */
@@ -115,9 +145,10 @@ final class Client
         // the whole tree it spawns can be killed at the deadline. The
         // command stays an argv array: no shell, no string to escape.
         $cmd = [$this->worker]; // native binary only — argv array, never a shell string
-        $this->workerOwnGroup = self::hasSetsid();
-        if ($this->workerOwnGroup) {
-            $cmd = ['setsid', $this->worker];
+        $setsid = self::setsidPath();
+        $this->workerOwnGroup = $setsid !== null;
+        if ($setsid !== null) {
+            $cmd = [$setsid, $this->worker];
         }
         $proc = proc_open(
             $cmd,
@@ -221,6 +252,17 @@ final class Client
                 'the worker did not answer within ' . $this->timeout . 's and was killed');
         }
         if ($exitCode !== 0) {
+            // POSIX proc_open and setsid can start a launcher whose exec then
+            // fails. The launcher diagnostic distinguishes it from a worker
+            // that actually ran and returned the same exit status.
+            $launchFailed = $stdout === '' && ($exitCode === 126 || $exitCode === 127)
+                && ($this->workerOwnGroup
+                    ? str_starts_with($stderr, 'setsid: ') && str_contains($stderr, $this->worker)
+                    : str_contains($stderr, 'proc_open(): Exec failed:'));
+            if ($launchFailed) {
+                throw new YamPdfException('ENGINE_UNAVAILABLE', 'worker',
+                    'native worker binary could not be started: ' . substr($stderr, 0, 300));
+            }
             throw new YamPdfException('IO_ERROR', 'worker',
                 "worker exit {$exitCode}: " . substr($stderr, 0, 300));
         }

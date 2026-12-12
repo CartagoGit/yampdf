@@ -1,5 +1,5 @@
 use lopdf::{dictionary, Document, Object, ObjectId, Stream};
-use yampdf::pdf::pdf_service::{arrange_pages, inspect, BulkMergeLimits, PageParity, PageSelection};
+use yampdf::pdf::pdf_service::{arrange_pages, arrange_pages_in_order, inspect, split, BulkMergeLimits, PageParity, PageSelection};
 
 fn limits() -> BulkMergeLimits {
     BulkMergeLimits::conservative(
@@ -70,6 +70,113 @@ fn pages(bytes: &[u8]) -> Vec<(ObjectId, i64, i64)> {
 }
 
 #[test]
+fn split_copies_only_selected_content_and_keeps_shared_inherited_resources() {
+    let mut source = Document::load_mem(&source_pdf(&[200, 300], 90)).unwrap();
+    let source_pages = source.get_pages();
+    let page_tree = source.catalog().unwrap().get(b"Pages").unwrap().as_reference().unwrap();
+    let font = source.add_object(dictionary! { "Type" => "Font", "Subtype" => "Type1", "BaseFont" => "Helvetica" });
+    source.get_dictionary_mut(page_tree).unwrap().set("Resources", dictionary! {
+        "Font" => dictionary! { "F1" => Object::Reference(font) },
+    });
+    let markers = ["retained split text", "excluded split text"];
+    for (number, marker) in (1..=2).zip(markers) {
+        let page_id = source_pages[&number];
+        source.get_dictionary_mut(page_id).unwrap().remove(b"Resources");
+        let content_id = source.get_page_contents(page_id)[0];
+        let content = format!("BT /F1 12 Tf 25 25 Td ({marker}) Tj ET");
+        source.get_object_mut(content_id).unwrap().as_stream_mut().unwrap().set_content(content.into_bytes());
+    }
+    let link = source.add_object(dictionary! {
+        "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+        "Dest" => vec![source_pages[&2].into(), Object::Name(b"Fit".to_vec())],
+    });
+    source.get_dictionary_mut(source_pages[&1]).unwrap().set("Annots", vec![Object::Reference(link)]);
+    let metadata = source.add_object(Stream::new(
+        dictionary! { "Type" => "Metadata", "Subtype" => "XML" },
+        b"<test>source-wide split metadata</test>".to_vec(),
+    ));
+    source.catalog_mut().unwrap().set("Metadata", Object::Reference(metadata));
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+
+    let outputs = split(&bytes, &["2-".into(), "1".into(), "1-2".into()], "split").unwrap();
+    assert_eq!(
+        outputs.iter().map(|bytes| pages(bytes).iter().map(|(_, width, rotation)| (*width, *rotation)).collect::<Vec<_>>()).collect::<Vec<_>>(),
+        [vec![(300, 90)], vec![(200, 90)], vec![(200, 90), (300, 90)]],
+    );
+    let selected = Document::load_mem(&outputs[1]).unwrap();
+    let page = selected.get_dictionary(selected.get_pages()[&1]).unwrap();
+    let font = page.get(b"Resources").unwrap().as_dict().unwrap()
+        .get(b"Font").unwrap().as_dict().unwrap().get(b"F1").unwrap().as_reference().unwrap();
+    assert_eq!(selected.get_dictionary(font).unwrap().get(b"BaseFont").unwrap().as_name().unwrap(), b"Helvetica");
+    let streams: Vec<_> = selected.objects.values().filter_map(|object| object.as_stream().ok())
+        .map(|stream| stream.get_plain_content().unwrap()).collect();
+    let contains = |needle: &str| streams.iter().any(|stream| {
+        stream.windows(needle.len()).any(|window| window == needle.as_bytes())
+    });
+    assert!(contains(markers[0]));
+    assert!(!contains(markers[1]));
+    assert!(!contains("source-wide split metadata"));
+
+    let link_destination = |document: &Document| {
+        let page = document.get_dictionary(document.get_pages()[&1]).unwrap();
+        let link = page.get(b"Annots").unwrap().as_array().unwrap()[0].as_reference().unwrap();
+        document.get_dictionary(link).unwrap().get(b"Dest").ok()
+            .map(|destination| destination.as_array().unwrap()[0].as_reference().unwrap())
+    };
+    assert_eq!(link_destination(&selected), None);
+    let all = Document::load_mem(&outputs[2]).unwrap();
+    assert_eq!(link_destination(&all), Some(all.get_pages()[&2]));
+}
+
+#[test]
+fn split_resolves_indirect_destinations_and_actions() {
+    let mut source = Document::load_mem(&source_pdf(&[200, 300], 0)).unwrap();
+    let pages = source.get_pages();
+    let destination = source.add_object(vec![pages[&2].into(), Object::Name(b"Fit".to_vec())]);
+    let action = source.add_object(dictionary! { "S" => "GoTo", "D" => Object::Reference(destination) });
+    let remote_action = dictionary! { "S" => "GoToR", "F" => Object::string_literal("other.pdf"), "D" => vec![0.into(), Object::Name(b"Fit".to_vec())] };
+    let links: Vec<_> = [
+        ("Dest", Object::Reference(destination)),
+        ("A", Object::Reference(action)),
+        ("A", Object::Dictionary(remote_action)),
+    ].into_iter().map(|(key, value)| {
+        let mut link = dictionary! {
+            "Type" => "Annot", "Subtype" => "Link", "Rect" => vec![0.into(), 0.into(), 20.into(), 20.into()],
+        };
+        link.set(key, value);
+        Object::Reference(source.add_object(link))
+    }).collect();
+    source.get_dictionary_mut(pages[&1]).unwrap().set("Annots", links);
+    let mut bytes = Vec::new();
+    source.save_to(&mut bytes).unwrap();
+
+    let outputs = split(&bytes, &["1".into(), "1-2".into()], "split").unwrap();
+    for (index, bytes) in outputs.iter().enumerate() {
+        let result = Document::load_mem(bytes).unwrap();
+        let pages = result.get_pages();
+        let page = result.get_dictionary(pages[&1]).unwrap();
+        let annotation = |index| {
+            let links = page.get(b"Annots").unwrap().as_array().unwrap();
+            result.get_dictionary(links.get(index).map(Object::as_reference).unwrap().unwrap()).unwrap()
+        };
+        let local = |value: &Object| {
+            result.dereference(value).unwrap().1.as_array().unwrap()[0].as_reference().unwrap()
+        };
+        let remote = annotation(2).get(b"A").unwrap().as_dict().unwrap();
+        assert_eq!(remote.get(b"S").unwrap().as_name().unwrap(), b"GoToR");
+        if index == 0 {
+            assert!(annotation(0).get(b"Dest").is_err());
+            assert!(annotation(1).get(b"A").is_err());
+        } else {
+            assert_eq!(local(annotation(0).get(b"Dest").unwrap()), pages[&2]);
+            let action = annotation(1).get(b"A").unwrap().as_reference().unwrap();
+            assert_eq!(local(result.get_dictionary(action).unwrap().get(b"D").unwrap()), pages[&2]);
+        }
+    }
+}
+
+#[test]
 fn arrangement_preserves_order_duplicates_resources_boxes_and_inherited_rotation() {
     let first = source_pdf(&[100, 200, 300, 400], 90);
     let second = source_pdf(&[500], 0);
@@ -95,6 +202,21 @@ fn arrangement_preserves_order_duplicates_resources_boxes_and_inherited_rotation
     let content_ids = document.get_page_contents(document.get_pages()[&1]);
     let content = document.get_object(content_ids[0]).unwrap().as_stream().unwrap().content.clone();
     assert_eq!(content, b"page-2", "page content survives resource import");
+}
+
+#[test]
+fn collation_interleaves_uneven_reversed_scans_and_keeps_rotation() {
+    let fronts = source_pdf(&[100, 200, 300, 400, 500], 0);
+    let backs = source_pdf(&[600, 700], 90);
+    let output = arrange_pages_in_order(&[fronts, backs], &[
+        PageSelection { source_index: 0, from: 1, to: None, parity: PageParity::Odd, reverse: false, rotation_degrees: 0 },
+        PageSelection { source_index: 1, from: 1, to: None, parity: PageParity::All, reverse: true, rotation_degrees: 90 },
+        PageSelection { source_index: 0, from: 3, to: Some(3), parity: PageParity::All, reverse: false, rotation_degrees: 270 },
+    ], limits(), false, true, "arrangePages").unwrap();
+    let output_pages = pages(&output);
+    let geometry: Vec<_> = output_pages.iter().map(|(_, width, turn)| (*width, *turn)).collect();
+    assert_eq!(geometry, [(100, 0), (700, 180), (300, 270), (300, 0), (600, 180), (500, 0)]);
+    assert_ne!(output_pages[2].0, output_pages[3].0, "a repeated page keeps its own rotation");
 }
 
 #[test]

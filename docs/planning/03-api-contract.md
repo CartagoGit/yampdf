@@ -47,7 +47,7 @@ The compiled catalog pairs each published operation and result kind with its bin
 | renderBatch | Independent documents -> PDF concatenated in order; separate option for individual results after v1 |
 | repeat | count + identical source, or data + callback, mutually exclusive; returns one ordered PDF |
 | merge | PDFs in memory/explicit paths -> concatenation |
-| split | Explicit ranges, public indexing from 1 -> list of PDFs |
+| split | Explicit ranges, public indexing from 1 -> list of PDFs. Each output preserves selected pages and their resources. Document metadata, global attachments, named destinations, and interactive form configuration are omitted. |
 | compose | Imposition of pages/labels onto sheets, physical size and separation; no implicit scaling |
 | inspect | Pages, dimensions, boxes, rotation and supported metadata |
 | save | Explicitly write the binary; do not overwrite by default; atomic write when possible |

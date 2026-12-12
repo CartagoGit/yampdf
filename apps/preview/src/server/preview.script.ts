@@ -6,7 +6,7 @@
 // memory only — never persisted automatically (product doc).
 // Tools convention §3.1 (TS + Bun). Launch: bun run preview
 // (builds the native core on demand — single deployable command).
-import { join, dirname } from 'node:path';
+import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, renameSync, watch, type FSWatcher } from 'node:fs';
@@ -14,7 +14,7 @@ import { compileAsync } from 'sass';
 import { nativeExecute, nativeExecuteWithImageEvidence, nativeImageEvidenceMetadataLimit, NativeError, prepareNativeWorker, type NativeProjectionEvidence } from '../../../../tools/scripts/rust/native.helper.ts';
 import { createNeutralPublicationIdentity, createPublicationIdentity, type PublicationIdentity } from '../client/publication-identity.model.ts';
 import { DocumentFingerprintService } from '../domain/document-fingerprint.service.ts';
-import { createDocumentPublicationModel, type DocumentPublicationModel } from '../domain/document-publication.model.ts';
+import { createDocumentPublicationModel, type DocumentPublicationModel, type SessionGeneration } from '../domain/document-publication.model.ts';
 import type { ImageEvidenceDescriptor, PublishedImageEvidence } from '../domain/image-evidence.model.ts';
 import { selectedStyleSourceFromUnknown, type SelectedStyleSource } from '../domain/selected-style.model.ts';
 // Engine status comes from the native engine-manager bin.
@@ -40,10 +40,25 @@ const HERE = dirname(fileURLToPath(import.meta.url));
 const SERVER_PROJECTION_RUNTIMES = new Set<ServerProjectionRequest['runtime']>(['server-ts', 'server-js', 'server-php', 'server-python']);
 
 interface PreviewClientAssets {
+	readonly inputs: readonly string[];
 	readonly appJs: ArrayBuffer;
 	readonly styleCss: string;
 	readonly appJsEtag: string;
 	readonly styleCssEtag: string;
+}
+
+function clientInputDirectories(root: string, inputs: readonly string[]): Map<string, Set<string>> {
+	const directories = new Map<string, Set<string>>();
+	for (const input of inputs) {
+		const path = relative(root, input);
+		const parts = path.split(sep);
+		if (isAbsolute(path) || parts[0] === '..' || parts.includes('node_modules') || parts.includes('.git')) continue;
+		const directory = dirname(input);
+		const names = directories.get(directory) ?? new Set<string>();
+		names.add(basename(input));
+		directories.set(directory, names);
+	}
+	return directories;
 }
 
 function clientAssetEtag(bytes: Uint8Array): string {
@@ -184,23 +199,6 @@ export interface PreviewServer {
 	stop(): void;
 }
 
-interface SessionGeneration {
-	readonly byteLength: number;
-	readonly sourceByteLength: number;
-	readonly renderDurationMs: number;
-	readonly sourceRenderCount: number;
-	readonly mergeInputCount?: number;
-	readonly finalPageCount: number;
-	readonly publicationId: string;
-	readonly templateId: string | null;
-	readonly applicationIntentId: string | null;
-	readonly publicationIndependentToken: string;
-	readonly generationRevision: number;
-	readonly pdfSha256: string;
-	readonly sourceSha256: string;
-	readonly selectedStyleSource: SelectedStyleSource | null;
-}
-
 function publicationIdentityFromRequest(value: unknown, fallbackToken: string): PublicationIdentity {
 	if (value === undefined) return createNeutralPublicationIdentity(fallbackToken);
 	if (!value || typeof value !== 'object' || Array.isArray(value)) {
@@ -240,7 +238,7 @@ interface FinalSessionSnapshot {
 	readonly generation: SessionGeneration;
 	readonly imageEvidence: PublishedImageEvidence | null;
 }
-type SessionSource = { kind: 'render'; job: Record<string, unknown> }
+type SessionSource = { kind: 'render'; job: Record<string, unknown>; editorSourceSha256?: string }
 	| { kind: 'merge'; inputCount: number; inputBytes: number; sourceSha256: string };
 const MAX_STAGED_RECORDS = 4;
 const MAX_SUPERSEDED_STAGE_METADATA_BYTES = 16 * 1024 * 1024;
@@ -281,6 +279,7 @@ export async function createPreviewServer(opts: {
 	onMergeMetrics?: (metrics: MergeWork) => void;
 	projectionTimeoutMs?: number;
 	draftScratchRoot?: string;
+	clientSourceRoot?: string;
 } = {}): Promise<PreviewServer> {
 	let finalSession: FinalSessionSnapshot | null = null;
 	const drafts = new DraftRenderService(opts.draftScratchRoot);
@@ -290,10 +289,12 @@ export async function createPreviewServer(opts: {
 	let latestStagedToken: string | null = null;
 	const ROOT = join(HERE, '../../../..');
 	const APP_ROOT = join(HERE, '../..');
+	const clientSource = opts.clientSourceRoot ?? join(HERE, '../client');
 
 	async function buildClientAssets(): Promise<PreviewClientAssets> {
 		const bundle = await Bun.build({
-			entrypoints: [join(HERE, '../client/app.ui.tsx')],
+			entrypoints: [join(clientSource, 'app.ui.tsx')],
+			metafile: true,
 			target: 'browser',
 			format: 'esm',
 			jsx: {
@@ -305,9 +306,13 @@ export async function createPreviewServer(opts: {
 			minify: false,
 		});
 		if (!bundle.success) throw new Error(`UI build failed: ${bundle.logs.join('; ')}`);
-		const style = await compileAsync(join(HERE, '../client/styles/style.scss'), { style: 'expanded' });
+		const style = await compileAsync(join(clientSource, 'styles/style.scss'), { style: 'expanded' });
 		const appJs = await bundle.outputs[0]!.arrayBuffer();
 		return {
+			inputs: [
+				...Object.keys(bundle.metafile!.inputs).map((path) => resolve(path)),
+				...style.loadedUrls.filter(({ protocol }) => protocol === 'file:').map((url) => fileURLToPath(url)),
+			],
 			appJs,
 			styleCss: style.css,
 			appJsEtag: clientAssetEtag(new Uint8Array(appJs)),
@@ -322,7 +327,9 @@ export async function createPreviewServer(opts: {
 	const liveEncoder = new TextEncoder();
 	let reloadTimer: ReturnType<typeof setTimeout> | null = null;
 	let rebuildQueue = Promise.resolve();
-	const watchers: FSWatcher[] = [];
+	let stopped = false;
+	let clientInputs = new Map<string, Set<string>>();
+	const clientWatchers = new Map<string, FSWatcher>();
 
 	function notifyLiveClients(message: 'reload' | 'rebuild-error' | 'session-merge'): void {
 		const frame = liveEncoder.encode(`data: ${message}\n\n`);
@@ -333,23 +340,49 @@ export async function createPreviewServer(opts: {
 	}
 
 	function scheduleClientRebuild(): void {
+		if (stopped) return;
 		if (reloadTimer) clearTimeout(reloadTimer);
 		reloadTimer = setTimeout(() => {
 			reloadTimer = null;
 			rebuildQueue = rebuildQueue
 				.then(async () => {
-					clientAssets = await buildClientAssets();
+					if (stopped) return;
+					const next = await buildClientAssets();
+					if (stopped) return;
+					watchClientInputs(next.inputs);
+					clientAssets = next;
 					notifyLiveClients('reload');
 				})
 				.catch((error) => {
+					if (stopped) return;
 					console.error(`[preview hot reload] ${String((error as Error).message ?? error)}`);
 					notifyLiveClients('rebuild-error');
 				});
 		}, 50);
 	}
 
-	for (const source of [join(HERE, '../client'), join(HERE, '../../public')]) {
-		watchers.push(watch(source, { recursive: true }, scheduleClientRebuild));
+	function watchClientInputs(inputs: readonly string[]): void {
+		const next = clientInputDirectories(ROOT, inputs);
+		const opened = new Map<string, FSWatcher>();
+		try {
+			// Watch each directory once so an editor can replace an input atomically.
+			for (const directory of next.keys()) {
+				if (clientWatchers.has(directory)) continue;
+				opened.set(directory, watch(directory, (_event, file) => {
+					if (file === null || clientInputs.get(directory)?.has(file)) scheduleClientRebuild();
+				}));
+			}
+		} catch (error) {
+			for (const watcher of opened.values()) watcher.close();
+			throw error;
+		}
+		for (const [directory, watcher] of clientWatchers) {
+			if (next.has(directory)) continue;
+			watcher.close();
+			clientWatchers.delete(directory);
+		}
+		for (const [directory, watcher] of opened) clientWatchers.set(directory, watcher);
+		clientInputs = next;
 	}
 
 	function json(body: unknown, status = 200): Response {
@@ -417,12 +450,13 @@ export async function createPreviewServer(opts: {
 			...(source.kind === 'merge' ? { mergeInputCount: source.inputCount } : {}),
 			finalPageCount: info.pages,
 			publicationId: publication.publicationId,
-			templateId: publication.identity.templateId,
-			applicationIntentId: publication.identity.applicationIntentId,
-			publicationIndependentToken: publication.identity.publicationIndependentToken,
+			...publication.identity,
 			generationRevision: publication.revision,
 			pdfSha256: publication.pdfSha256,
 			sourceSha256: publication.sourceSha256,
+			...(source.kind === 'render' && source.editorSourceSha256 !== undefined
+				? { editorSourceSha256: source.editorSourceSha256 }
+				: {}),
 			selectedStyleSource,
 		});
 	}
@@ -617,10 +651,14 @@ export async function createPreviewServer(opts: {
 	function commitSession(
 		token: unknown,
 		publicationIdentity: unknown,
+		editorSourceSha256: unknown,
 		commitSignal?: AbortSignal,
 		commitDeadline?: ReturnType<typeof startProjectionDeadline>,
 	): Response {
 		if (typeof token !== 'string') return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged token is required' }, 400);
+		if (editorSourceSha256 !== undefined && (typeof editorSourceSha256 !== 'string' || !/^[0-9a-f]{64}$/u.test(editorSourceSha256))) {
+			return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'editor source fingerprint is invalid' }, 400);
+		}
 		const staged = stagedSessions.get(token);
 		if (!staged) return json({ ok: false, code: 'INVALID_INPUT', operation: 'session.commit', message: 'staged PDF is no longer available' }, 409);
 		if (staged.kind === 'superseded' || token !== latestStagedToken) {
@@ -640,7 +678,7 @@ export async function createPreviewServer(opts: {
 		const identity = publicationIdentityFromRequest(publicationIdentity, `staged:${token}`);
 		const snapshot = createFinalSessionSnapshot(
 			staged.pdf,
-			{ kind: 'render', job: staged.job },
+			{ kind: 'render', job: staged.job, editorSourceSha256 },
 			staged.info,
 			staged.renderDurationMs,
 			token.slice(0, 8),
@@ -939,8 +977,12 @@ export async function createPreviewServer(opts: {
 				if (url.pathname === '/api/session/commit' && req.method === 'POST') {
 					const commitDeadline = startProjectionDeadline(opts.projectionTimeoutMs);
 					const uploadAllowance = Math.min(remainingProjectionTime(commitDeadline, 'commit request upload'), PREVIEW_REQUEST_BODY_TIMEOUT_MS);
-					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as { token?: unknown; publicationIdentity?: unknown };
-					return commitSession(body.token, body.publicationIdentity, req.signal, commitDeadline);
+					const body = await readBoundedJson(req, 'session.commit', PREVIEW_JSON_LIMIT, uploadAllowance, 'RUNTIME_TIMEOUT') as {
+						token?: unknown;
+						publicationIdentity?: unknown;
+						editorSourceSha256?: unknown;
+					};
+					return commitSession(body.token, body.publicationIdentity, body.editorSourceSha256, req.signal, commitDeadline);
 				}
 				if (url.pathname === '/api/session') {
 					return json({
@@ -979,13 +1021,28 @@ export async function createPreviewServer(opts: {
 		},
 	});
 
+	let publicWatcher: FSWatcher | undefined;
+	try {
+		publicWatcher = watch(join(APP_ROOT, 'public'), { recursive: true }, scheduleClientRebuild);
+		watchClientInputs(clientAssets.inputs);
+	} catch (error) {
+		publicWatcher?.close();
+		server.stop(true);
+		drafts.close();
+		throw error;
+	}
+
 	return {
 		port: server.port ?? opts.port ?? 4780,
 		url: `http://127.0.0.1:${server.port ?? opts.port ?? 4780}`,
 		stop() {
+			if (stopped) return;
+			stopped = true;
 			drafts.close();
 			if (reloadTimer) clearTimeout(reloadTimer);
-			for (const watcher of watchers) watcher.close();
+			publicWatcher?.close();
+			for (const watcher of clientWatchers.values()) watcher.close();
+			clientWatchers.clear();
 			for (const client of liveClients) {
 				try { client.close(); } catch {}
 			}

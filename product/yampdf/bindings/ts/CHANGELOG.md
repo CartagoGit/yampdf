@@ -4,6 +4,18 @@ Format: Keep a Changelog; versioning: SemVer.
 Every entry is written by the YamPdf Release Engine from the release plan (published on npm);
 nothing here is typed by hand.
 
+## 0.10.0 - 2026-12-12
+
+### Compatibility
+- Updated YamPdf Core to 0.9.0.
+- Changed: bindings/ts/src/index.ts::interface:PageArrangementOptions.
+
+### Added
+
+- Install the matching native worker with npm
+- Collate page selections using the shared page order
+- Expose PDF collation in adapters and copyable examples
+
 ## 0.9.0 - 2026-12-11
 
 ### Changed

@@ -20,8 +20,8 @@ require_once __DIR__ . '/../src/functions.php';
 
 $root = dirname(__DIR__, 3);
 $repoRoot = dirname($root, 2);
-$engine = $repoRoot . '/.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell';
-$client = new Client(file_exists($engine) ? $engine : null);
+$engine = getenv('YAMPDF_ENGINE') ?: (getenv('YAMPDF_CHROME') ?: null);
+$client = new Client($engine);
 
 $failures = 0;
 function check(bool $ok, string $name): void
@@ -341,6 +341,15 @@ check(count($arrangedBoxes) === count($expectedArrangeBoxes), 'arrangePages retu
 foreach ($expectedArrangeBoxes as $index => [$width, $height]) {
     check(abs($arrangedBoxes[$index]['w'] - $width) < 1 && abs($arrangedBoxes[$index]['h'] - $height) < 1,
         "arrangePages page {$index} has shared ordered geometry and rotation");
+}
+$collatedPdf = arrangePages([$arrangeSourcePath, $labelPath], $arrangePlan, true, $client, selectionOrder: 'interleaved');
+file_put_contents($arrangeOutputPath, $collatedPdf);
+$collatedBoxes = inspect($arrangeOutputPath, $client)['boxesMm'];
+check(count($collatedBoxes) === count($expectedArrangeBoxes), 'arrangePages collation retains the page count');
+foreach ([0, 2, 1] as $index => $sourceIndex) {
+    [$width, $height] = $expectedArrangeBoxes[$sourceIndex];
+    check(abs($collatedBoxes[$index]['w'] - $width) < 1 && abs($collatedBoxes[$index]['h'] - $height) < 1,
+        "arrangePages page {$index} has interleaved geometry and rotation");
 }
 try {
     arrangePages([$arrangeSourcePath], [['sourceIndex' => 0, 'from' => 99]], client: $client);
@@ -702,19 +711,33 @@ PROBE
 // The probe must not find a worker through the environment either.
 $workerEnv = getenv('YAMPDF_WORKER');
 putenv('YAMPDF_WORKER=' . $dir . '/no-such-worker');
-$probeProc = @proc_open(['php', $probeRoot . '/probe.php'], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $probePipes);
-$probeCode = 'NO-CODE';
-if (is_resource($probeProc)) {
-    $probeCode = trim((string) stream_get_contents($probePipes[1]));
+function probeWorkerCode(string $script): string
+{
+    $probeProc = @proc_open(['php', $script], [1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $probePipes);
+    if (!is_resource($probeProc)) {
+        return 'NO-CODE';
+    }
+    $code = trim((string) stream_get_contents($probePipes[1]));
     fclose($probePipes[1]);
     fclose($probePipes[2]);
     proc_close($probeProc);
+    return $code;
 }
-if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
-check($probeCode === 'ENGINE_UNAVAILABLE',
-    'cannot-be-started -> ENGINE_UNAVAILABLE (got ' . $probeCode . ')');
-check(in_array($probeCode, $declaredCodes, true),
-    'ENGINE_UNAVAILABLE is a code the contract declares');
+
+try {
+    $probeCode = probeWorkerCode($probeRoot . '/probe.php');
+    check($probeCode === 'ENGINE_UNAVAILABLE',
+        'cannot-be-started -> ENGINE_UNAVAILABLE (got ' . $probeCode . ')');
+    check(in_array($probeCode, $declaredCodes, true),
+        'ENGINE_UNAVAILABLE is a code the contract declares');
+
+    file_put_contents($probeRoot . '/yampdf-worker', "#!/bin/sh\nexit 0\n");
+    chmod($probeRoot . '/yampdf-worker', 0755);
+    check(probeWorkerCode($probeRoot . '/probe.php') === 'ENGINE_UNAVAILABLE',
+        'invalid explicit worker override cannot select the packaged fallback');
+} finally {
+    if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
+}
 
 // The probe tree is deeper than the suite's own cleanup reaches, so it is
 // removed here: a test that leaves files behind is a test that makes the
@@ -726,32 +749,55 @@ $removeTree = function (string $path) use (&$removeTree): void {
 };
 $removeTree($probeRoot);
 
-// A worker that starts and then refuses: the transport worked and the job
-// failed. That is a broken transport, not an unavailable engine and not a
-// timeout.
-$failingWorker = $dir . '/failing-worker';
-file_put_contents($failingWorker, "#!/bin/sh\nexit 3\n");
-chmod($failingWorker, 0755);
-putenv('YAMPDF_WORKER=' . $failingWorker);
-$failingClient = new Client(null, 5.0);
+// A relative worker override belongs to the caller, even when the worker
+// starts with the repository or package as its working directory.
+$relativeWorker = $dir . '/worker [local]';
+file_put_contents($relativeWorker, "#!/bin/sh\necho reached-relative-worker >&2\nexit 127\n");
+chmod($relativeWorker, 0755);
+$originalDirectory = getcwd();
 try {
-    render(['html' => '<p>x</p>', 'size' => 'A5'], $failingClient);
-    check(false, 'failed-after-start -> IO_ERROR');
-} catch (YamPdfException $e) {
-    check($e->errorCode === 'IO_ERROR',
-        'failed-after-start -> IO_ERROR (got ' . $e->errorCode . ')');
-    check(in_array($e->errorCode, $declaredCodes, true),
-        'IO_ERROR is a code the contract declares');
-}
-putenv('YAMPDF_WORKER');
-putenv('YAMPDF_WORKER');
+    chdir($dir);
+    putenv('YAMPDF_WORKER=' . basename($relativeWorker));
+    $relativeClient = new Client(null, 5.0);
+    chdir((string) $originalDirectory);
+    try {
+        $relativeClient->call([['operation' => 'inspect']]);
+        check(false, 'relative worker runs after the caller changes directory');
+    } catch (YamPdfException $e) {
+        check($e->errorCode === 'IO_ERROR' && str_contains($e->getMessage(), 'worker exit 127: reached-relative-worker'),
+            'relative worker runs after the caller changes directory, and worker exit 127 is IO_ERROR');
+    }
 
-// cleanup
-foreach (glob($dir . '/*') ?: [] as $entry) {
-    is_dir($entry) ? array_map('unlink', glob($entry . '/*') ?: []) : unlink($entry);
-    is_dir($entry) ? rmdir($entry) : null;
+    $missingInterpreter = $dir . '/worker-with-missing-interpreter';
+    file_put_contents($missingInterpreter, "#!/missing-yampdf-interpreter\nexit 0\n");
+    chmod($missingInterpreter, 0755);
+    putenv('YAMPDF_WORKER=' . $missingInterpreter);
+    try {
+        (new Client(null, 5.0))->call([['operation' => 'inspect']]);
+        check(false, 'an executable whose interpreter is missing cannot be started');
+    } catch (YamPdfException $e) {
+        check($e->errorCode === 'ENGINE_UNAVAILABLE',
+            'an executable whose interpreter is missing cannot be started');
+    }
+} finally {
+    chdir((string) $originalDirectory);
+    if ($workerEnv === false) { putenv('YAMPDF_WORKER'); } else { putenv('YAMPDF_WORKER=' . $workerEnv); }
 }
-rmdir($dir);
+
+// Delete only this run's test tree, with child entries before their parents.
+$entries = new \RecursiveIteratorIterator(
+    new \RecursiveDirectoryIterator($dir, \FilesystemIterator::SKIP_DOTS),
+    \RecursiveIteratorIterator::CHILD_FIRST
+);
+foreach ($entries as $entry) {
+    $path = $entry->getPathname();
+    if ($entry->isLink() || !$entry->isDir()) {
+        unlink($path);
+    } else {
+        rmdir($path);
+    }
+}
+check(rmdir($dir), 'contract scratch tree removed');
 
 require_once __DIR__ . '/signature-signing.php';
 

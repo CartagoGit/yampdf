@@ -117,14 +117,18 @@
     "python": {
       "minimum": "3.8",
       "tested": [
-        "3.10.12"
+        "3.10.12",
+        "3.8.20 (slim archive)",
+        "3.14.5 (slim archive)"
       ],
       "notes": "stdlib only; from __future__ import annotations keeps type hints 3.8-compatible"
     },
     "php": {
       "minimum": "8.0",
       "tested": [
-        "8.2 (toolbox)"
+        "8.2 (toolbox)",
+        "8.0.30 (slim archive)",
+        "8.5.13 (slim archive)"
       ],
       "notes": "typed properties + arrow fns (7.4); match expressions and the mixed type (8.0); proc_open argv array; the timeout is a real deadline"
     },
@@ -134,7 +138,9 @@
         "node 24.24.0 (extracted archive and local MCP)",
         "node 18.20.8 (offline npm compatibility)",
         "node 24.16.0 (zero-dep smoke)",
-        "bun 1.4.3 (binding suite)"
+        "bun 1.4.3 (binding suite)",
+        "node 22.24.0 (offline npm compatibility)",
+        "node 26.15.0 (offline npm compatibility)"
       ],
       "notes": "worker transport needs no bun; bun:ffi native client is an optional accelerator"
     },
@@ -148,9 +154,24 @@
     "java": {
       "minimum": "Java 17 bytecode target",
       "tested": [
-        "Eclipse Temurin JDK 21.0.13.1 (toolbox)"
+        "Eclipse Temurin JDK 21.0.13.1 (toolbox)",
+        "Eclipse Temurin JRE 17.0.21.1 (slim archive)",
+        "Eclipse Temurin JRE 25.0.5.1 (slim archive)"
       ],
       "notes": "Extracted SDK JAR and Jackson Core JAR use the archive-local native worker for ordered merge and PDF inspection"
+    },
+    "typescript": {
+      "minimum": "3.8 for the distributed declarations",
+      "tested": [
+        "3.8.3",
+        "4.1.6",
+        "4.7.4",
+        "4.9.5",
+        "5.9.3",
+        "6.0.3",
+        "7.0.2"
+      ],
+      "notes": "The compiler matrix uses the same published-layout ESM and CommonJS SDK declarations."
     }
   },
   "verifiedCombinations": [
@@ -164,6 +185,16 @@
       "date": "2026-12-11"
     },
     {
+      "os": "linux",
+      "arch": "arm64",
+      "libc": "glibc",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (ubuntu-24.04-arm)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "artifact": "npm-0.9.0",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48893049441/job/150364330877 verifies ESM and CommonJS installation, offline HTML rendering, page geometry and process cleanup at 391cfd1791954c5200a29f9a829551cb2b01e6de",
+      "date": "2026-12-11"
+    },
+    {
       "os": "macos",
       "arch": "arm64",
       "libc": "system",
@@ -171,6 +202,26 @@
       "binding": "native PDF-only worker",
       "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48866161973/job/150270393424 verifies merge, save, inspect, split and compose without Chromium or Sass at 9d7bf974311f57d7f6ac5a43324bfc5e5eff10bf",
       "date": "2026-12-11"
+    },
+    {
+      "os": "macos",
+      "arch": "arm64",
+      "libc": "system",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (macos-15)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "artifact": "npm-0.9.0",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48896968243/job/150377889043 verifies ESM and CommonJS installation, sandboxed offline HTML rendering, page geometry and process cleanup at 55dd42963c45ff3640f7cb72ec4bd77cc443778d",
+      "date": "2026-12-12"
+    },
+    {
+      "os": "macos",
+      "arch": "x64",
+      "libc": "system",
+      "runtime": "node 24.24.0 and Chrome for Testing 158.0.8127.107 (macos-15-intel)",
+      "binding": "installed TS SDK with matching native npm worker and managed renderer",
+      "artifact": "npm-development-1999389842e7",
+      "evidence": "https://github.com/CartagoGit/yampdf/actions/runs/48900666357/job/150390572670 verifies ESM and CommonJS installation, sandboxed offline HTML rendering, page geometry and process cleanup at 1999389842e7c7fb4c96286d41ad5feb11d8c71f",
+      "date": "2026-12-12"
     },
     {
       "os": "windows",
@@ -236,7 +287,7 @@
       "date": "2026-12-11"
     }
   ],
-  "notes": "Linux x64 glibc has verified release archives and adapters. Native PDF-only verification on the listed hosted runners covers the worker built from source. Archive installation, browser rendering, Sass, signing, SDK consumers and Preview require their own platform evidence. Adapter syntax floors and installed consumer tuples are tracked separately.",
+  "notes": "Linux x64 glibc has verified release archives and adapters. Linux ARM64 glibc, macOS ARM64 and macOS Intel have native npm installation and offline HTML rendering evidence. The hosted PDF-only results cover the worker built from source. Preview, Sass and signing evidence is attached to specific releases and platform tests.",
   "ciTiers": {
     "pr": {
       "workflow": "pr.yml",
@@ -268,5 +319,114 @@
       "macos-arm64",
       "windows-x64"
     ]
+  },
+  "artifacts": {
+    "npm-0.9.0": {
+      "sdkArchiveSha256": "08436bfb5108a6e102409f2a5f252b850a71af5c3d5a2d0a4f36fe1902586f0f",
+      "linuxX64RuntimeMatrix": {
+        "workerArchiveSha256": "a13a69a53a8b1f9ece16bcb150871d40397dd1fd9bee00743137d3bc75018b56",
+        "nodes": [
+          {
+            "version": "v18.20.8",
+            "npm": "10.8.2"
+          },
+          {
+            "version": "v22.24.0",
+            "npm": "10.9.9"
+          },
+          {
+            "version": "v24.24.0",
+            "npm": "11.21.3"
+          },
+          {
+            "version": "v26.15.0",
+            "npm": "11.21.3"
+          }
+        ]
+      },
+      "managedRendererProofs": [
+        {
+          "target": "linux-x64-glibc",
+          "node": "v24.24.0",
+          "npm": "11.13.0",
+          "workerArchiveSha256": "61b62ec928fb60aa67544c6eaba99ddb36afcd01f3a20848078077d34be5fbe6",
+          "workerBinarySha256": "33102fa92b3183a692e4fc83df88207c20c20274a0cb45a7018b90a49e33f479",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0
+        },
+        {
+          "target": "linux-arm64-glibc",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "5e38685f2509f13172877b82d5f8f3dd2621f1423de36df0ceba5c37b200c0ac",
+          "workerBinarySha256": "e756c4ff324ebfc9ece77b3addd0c23efbbafe7318755da76af6e0ffe1948ffc",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "revision": "391cfd1791954c5200a29f9a829551cb2b01e6de",
+          "run": "https://github.com/CartagoGit/yampdf/actions/runs/48893049441"
+        },
+        {
+          "target": "macos-arm64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "ccfe3109c4114637e1572d1f3c16d03b9fa4eb37597a7976c3007d6c3645adb6",
+          "workerBinarySha256": "11c8fd7b4ef3ed0f67bc505f2e32c42f8f5a1b60a4a39b6707063a3bf11bacbc",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "revision": "55dd42963c45ff3640f7cb72ec4bd77cc443778d",
+          "run": "https://github.com/CartagoGit/yampdf/actions/runs/48896968243"
+        }
+      ]
+    },
+    "npm-development-1999389842e7": {
+      "sdkArchiveSha256": "c502f4b507e6cbfbc490dfdba1acc4ecc12cfe2ac14316124418878d78ad4316",
+      "revision": "1999389842e7c7fb4c96286d41ad5feb11d8c71f",
+      "run": "https://github.com/CartagoGit/yampdf/actions/runs/48900666357",
+      "managedRendererProofs": [
+        {
+          "target": "linux-arm64-glibc",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "5b1f8b62f20bf958000545e37ce2226eb74c0cd45934b7cd98484a64670cbfb1",
+          "workerBinarySha256": "9db574242e48e75472cedf16eefb0df362464e6f5f9f025622068eda4c82e193",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
+        },
+        {
+          "target": "macos-arm64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "b61f10cf9dad3c33f69ccf5a3a106e1decc4835a6851d1b95f5f95d2a591c391",
+          "workerBinarySha256": "5a038f3419e198bcec46d1148d8c0fdeb3fc8e6523e2577207135b8ed3661db4",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
+        },
+        {
+          "target": "macos-x64",
+          "node": "v24.24.0",
+          "npm": "11.21.3",
+          "workerArchiveSha256": "17196d17dad2f2a12e1d038447bc87c08a650ae598832b4734922cd3a1c87d14",
+          "workerBinarySha256": "08456ebe6eb9740e3242510911141dbe81d61456618d8167bb01e6bcf3f52336",
+          "chrome": "158.0.8127.107",
+          "ownedOrphans": 0,
+          "pageMm": {
+            "h": 59.944,
+            "w": 119.973
+          }
+        }
+      ]
+    },
+    "slim-0.16.0": {
+      "archiveSha256": "ece7586b2983235d9e87d69a2a77fb1d298b94d3fc44aaf2e26f4abd879962a4",
+      "runtimeProof": "YAMPDF_PROVE_CONSUMER_RUNTIMES=1 bun run smoke"
+    }
   }
 }

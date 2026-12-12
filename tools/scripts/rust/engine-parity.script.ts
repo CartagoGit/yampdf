@@ -9,14 +9,13 @@ import { join, dirname } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mkdtempSync, rmSync, mkdirSync, writeFileSync, existsSync, readFileSync } from 'node:fs';
 import { productPaths } from '../../../libs/native/product-path.helper.ts';
-// Recorded pin baseline (the verified engine release this project pins):
-const ENGINE_PIN = {
-	version: '158.0.8127.107',
-	sha256: 'a471489f6d63a8bf235009d2a74f4465e9adff3c79eb8620602775a284b999af',
-	url: 'https://storage.googleapis.com/chrome-for-testing-public/158.0.8127.107/linux64/chrome-headless-shell-linux64.zip',
-	maxBytes: 512 * 1024 * 1024,
-	revoked: [] as string[],
-};
+import { chromeToolchain, managedChromeTarget } from './chrome-toolchain.helper.ts';
+
+const targetPin = managedChromeTarget();
+if (!targetPin) fail(`no managed engine pin for ${process.platform}/${process.arch}; explicit engine override required`);
+const ENGINE_PIN = { version: chromeToolchain.version, sha256: targetPin.sha256, url: targetPin.url, maxBytes: chromeToolchain.maxArchiveBytes, revoked: chromeToolchain.revoked };
+const managedTree = targetPin.archiveRoot;
+const managedBinary = `${managedTree}/${targetPin.executable}`;
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '../../..');
 const CRATE = productPaths(ROOT).core;
@@ -118,7 +117,7 @@ try {
 	const bad = sh(BIN, ['ensure', 'pinned'], { env: badEnv, timeout: 60000 });
 	try { process.kill(-child.pid!); } catch { child.kill(); }
 	if (bad.status === 0 || !bad.stderr.includes('ENGINE_VERSION_MISMATCH')) fail(`tampered digest must reject: ${bad.stderr.slice(0, 200)}`);
-	if (existsSync(join(home, '.cache/yampdf/engine/chrome-headless-shell-linux64'))) fail('tampered download activated something!');
+	if (existsSync(join(home, '.cache/yampdf/engine', managedTree))) fail('tampered download activated something!');
 	console.log('· tampered digest → ENGINE_VERSION_MISMATCH, nothing activated');
 
 	// 5. Real verified provisioning into the isolated home (pinned URL).
@@ -141,7 +140,7 @@ try {
 	// 7. The NEGATIVE state: bytes that changed after the verification are
 	// NOT 'verified'. The state is the answer about the bytes, so a tampered
 	// install must say so — the gate proves it, it does not assume it.
-	const installed = join(home, '.cache/yampdf/engine/chrome-headless-shell-linux64/chrome-headless-shell');
+	const installed = join(home, '.cache/yampdf/engine', managedBinary);
 	if (!existsSync(installed)) fail('the installed engine is missing');
 	writeFileSync(installed, 'not the engine that was verified');
 	const tampered = JSON.parse(sh(BIN, ['status', 'pinned'], { env }).stdout) as EngineStatus;
