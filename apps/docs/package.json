@@ -3,12 +3,14 @@
 	"private": true,
 	"type": "module",
 	"scripts": {
-		"build": "astro build",
-		"dev": "astro dev",
+		"build": "bun src/server/build.script.ts",
+		"dev": "bun src/server/build.script.ts",
 		"test": "bun test tests/"
 	},
 	"dependencies": {
-		"astro": "7.5.1"
+		"preact": "catalog:",
+		"preact-render-to-string": "6.8.4",
+		"sass": "catalog:"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.5",

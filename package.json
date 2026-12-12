@@ -41,7 +41,9 @@
 		"docs:build": "bun run --cwd apps/docs build"
 	},
 	"catalog": {
-		"typescript": "5.9.3"
+		"typescript": "5.9.3",
+		"preact": "11.3.0",
+		"sass": "1.108.2"
 	},
 	"devDependencies": {
 		"@types/bun": "1.4.5",
