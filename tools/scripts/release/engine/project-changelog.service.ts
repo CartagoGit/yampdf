@@ -5,6 +5,7 @@ import { insertReleaseAfterSection, replaceReleaseSection } from './changelog-se
 
 const SECTIONS = ['Added', 'Changed', 'Fixed', 'Security'] as const;
 type Section = typeof SECTIONS[number];
+const RELEASE_TYPES = new Set(['feat', 'fix', 'perf', 'refactor', 'security']);
 const MAINTENANCE = new Set(['ci', 'test', 'tests', 'delendai', 'ledger', 'release']);
 
 export interface ReleaseHistoryScope {
@@ -69,12 +70,13 @@ export function projectChangeNotes(baseline: string, target: string, scope: Rele
 	const sections = new Map<Section, string[]>(SECTIONS.map((section) => [section, []]));
 	const seen = new Set<string>();
 	for (const { subject } of commits) {
-		const match = /^(feat|fix|perf|refactor|security)(?:\(([^)]+)\))?!?: (.+)$/u.exec(subject.trim());
-		if (!match) continue;
-		const [, type, scope = '', description = ''] = match;
-		if (MAINTENANCE.has(scope) || seen.has(description)) continue;
+		const plain = subject.trim();
+		if (!plain || /^(?:fixup|squash|amend)! /u.test(plain)) continue;
+		const conventional = /^([a-z][a-z-]*)(?:\(([^)]+)\))?!?: (.+)$/u.exec(plain);
+		const [, type = '', commitScope = '', description = plain] = conventional ?? [];
+		if ((type && !RELEASE_TYPES.has(type)) || MAINTENANCE.has(commitScope) || seen.has(description)) continue;
 		seen.add(description);
-		const section = type === 'security' || scope === 'security' ? 'Security'
+		const section = type === 'security' || commitScope === 'security' ? 'Security'
 			: type === 'feat' ? 'Added' : type === 'fix' ? 'Fixed' : 'Changed';
 		const title = description.charAt(0).toUpperCase() + description.slice(1);
 		sections.get(section)!.push(title.replace(/[\\`*_\[\]<>]/gu, '\\$&'));
