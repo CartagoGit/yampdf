@@ -2,7 +2,7 @@
 id: f-61e58d62
 title: "Reduce the Preview startup payload and defer optional editor modules"
 kind: feat
-status: in-progress
+status: review
 type: proposal
 track: general
 date: 2026-12-12
@@ -43,6 +43,8 @@ On frozen develop dabe858142be, three clean headless sessions at 1440 and 390 pi
 - criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @23e97be
 - criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @23e97be
 - criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @23e97be
+- ledger: {"activeMs":875160,"agent":"gpt-6-luna","at":"2026-12-12T08:34:48.160Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6-luna/f-61e58d62-S1/reduce-the-preview-startup-payload-and-defer","wallMs":875160}
+- shipped-in: `0603afe4a99d`
 
 ## acceptance
 
