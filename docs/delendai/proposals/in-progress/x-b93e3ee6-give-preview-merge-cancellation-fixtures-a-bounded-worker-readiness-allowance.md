@@ -38,6 +38,8 @@ In GitHub run 48960976289 at 00fcc7e0, the merge cancellation case missed its 3-
   - "`YAMPDF_NO_SANDBOX=1 bun test apps/preview/tests/repeat.spec.ts apps/preview/tests/merge-session.spec.ts --timeout 60000` passes, including exact previous PDF bytes, digest, revision and worker-death checks."
   - "`bun test apps/preview/tests/merge-session.spec.ts -t 'cancelling an active merge worker preserves the previously published PDF'` passes with a controlled ignored-worktree startup delay above the former deadline, and a negative control still diagnoses a missing marker."
   - "`bun run typecheck` and `bun run validate` exit zero. The normal hosted Preview suite certifies the delivered tree before release promotion."
+- criterion-evidence: 1 fail apps/preview/tests/repeat.spec.ts @dbf17ac
+- criterion-evidence: 2 fail apps/preview/tests/merge-session.spec.ts @dbf17ac
 
 ## acceptance
 
