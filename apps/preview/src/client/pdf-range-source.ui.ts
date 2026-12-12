@@ -13,7 +13,10 @@ export function createPdfRangeSource(url: string, byteLength: number, etag: stri
 			if (!Number.isSafeInteger(begin) || !Number.isSafeInteger(end) || begin < 0 || end <= begin || end > byteLength) throw new Error('invalid PDF range');
 			const response = await fetch(url, { signal, headers: { range: `bytes=${begin}-${end - 1}`, 'if-range': etag } });
 			if (response.status !== 206 || response.headers.get('etag') !== etag || response.headers.get('content-length') !== String(end - begin)
-				|| response.headers.get('content-range') !== `bytes ${begin}-${end - 1}/${byteLength}`) throw new Error('PDF range response identity mismatch');
+				|| response.headers.get('content-range') !== `bytes ${begin}-${end - 1}/${byteLength}`) {
+				await response.body?.cancel();
+				throw new Error('PDF range response identity mismatch');
+			}
 			const bytes = new Uint8Array(await response.arrayBuffer());
 			if (bytes.byteLength !== end - begin) throw new Error('PDF range response length mismatch');
 			return bytes;

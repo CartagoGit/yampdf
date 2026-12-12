@@ -54,12 +54,12 @@ describe('worker-owned file publication', () => {
 			expect(first.headers.get('content-type')).toContain('application/json');
 			const receipt = await first.json();
 			expect(receipt.pdfUrl).toContain('/api/pdf?publicationId=');
-			const legacy = await request(2);
-			expect(legacy.status).toBe(200);
-			const firstBytes = Buffer.from(await legacy.arrayBuffer());
+			expect(receipt.generation.publicationId).toBe(new URL(receipt.pdfUrl, preview.url).searchParams.get('publicationId'));
+			expect(receipt.generation.pdfSha256).toMatch(/^[0-9a-f]{64}$/u);
+			const firstBytes = Buffer.from(await fetch(new URL(receipt.pdfUrl, preview.url)).then((response) => response.arrayBuffer()));
 			const session = await fetch(`${preview.url}/api/session`).then((response) => response.json());
 			expect(session.generation.repeat).toEqual({ copyCount: 2, sourcePageCount: 1, totalPageCount: 2, order: 'sequential' });
-			const id = session.generation.publicationId as string;
+			const id = receipt.generation.publicationId as string;
 			const full = await fetch(`${preview.url}/api/pdf?publicationId=${encodeURIComponent(id)}`);
 			expect(full.status).toBe(200);
 			expect(Buffer.from(await full.arrayBuffer())).toEqual(firstBytes);
