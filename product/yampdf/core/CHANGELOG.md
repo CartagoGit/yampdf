@@ -1,0 +1,106 @@
+# YamPdf Rust core — changelog
+
+Format: Keep a Changelog; versioning: SemVer.
+Every entry is written by the YamPdf Release Engine from the release plan (published on crates.io);
+nothing here is typed by hand.
+
+## 0.9.2 - 2026-12-12
+
+### Changed
+
+- Preserve effective PDF versions across rebuilt catalogs
+- Preserve effective PDF versions in compose and repeat
+
+### Fixed
+
+- Serialize engine provisioning with a portable kernel lock
+
+## 0.9.1 - 2026-12-12
+
+### Fixed
+
+- Resolve indirect inherited page properties
+- Retain verifier process ownership while draining output
+- Separate Sass discovery and staging limits
+
+## 0.9.0 - 2026-12-12
+
+### Added
+
+- Collate page selections using the shared page order
+- Own Windows browser processes from creation
+
+### Changed
+
+- Share managed Chrome target metadata and test resolution
+- Keep Unix verifier pipe ownership typed
+
+### Fixed
+
+- Drain verifier output without a Unix reader race
+- Verify new binaries through the owned version process
+- Write only the selected page closure when splitting
+- Preserve valid indirect links when splitting
+- Preserve the inherited MediaBox when repeating pages
+- Bound Sass capture and preserve private relative staging
+- Share checked page ancestry and compose indirect content
+
+## 0.8.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.7.1 - 2026-12-11
+
+### Changed
+- implementation + package changed, public API and contract unchanged
+
+## 0.7.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.6.1 - 2026-12-11
+
+### Changed
+- implementation + package changed, public API and contract unchanged
+
+## 0.6.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.5.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.4.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.3.0 - 2026-12-11
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.2.2 - 2026-12-11
+
+### Changed
+- implementation + package changed, public API and contract unchanged
+
+## 0.2.1 - 2026-12-11
+
+### Changed
+- implementation + dependencies + package changed, public API and contract unchanged
+
+## 0.2.0 - 2026-12-10
+
+### Changed
+- the neutral contract / worker protocol changed
+
+## 0.1.1 - 2026-12-04
+
+### Changed
+- implementation + dependencies + package changed, public API and contract unchanged
