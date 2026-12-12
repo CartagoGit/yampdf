@@ -5,13 +5,13 @@
 //   bun tools/scripts/release/engine/compatibility.script.ts --check     # verify
 //
 // It writes `releases/compatibility.json` (what each component is, which core
-// it needs, which contract/protocol/ABI versions it speaks) and the per
-// binding generated version constants. `--check` fails when either drifts
+// it needs, which contract/protocol/ABI versions it speaks) and the
+// generated component version constants. `--check` fails when either drifts
 // from the repository — that is what the validate gate calls.
 //
 // Tools convention §3.1 (TS+Bun).
-import { readFileSync, writeFileSync, existsSync } from 'node:fs';
-import { join } from 'node:path';
+import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { dirname, join } from 'node:path';
 import { loadRegistry, ROOT } from './registry.helper.ts';
 import { buildCompatibility, checkCompatibility, compatibilityJson } from './compatibility.service.ts';
 import { versionFilePath, versionFileSource } from './version_files.service.ts';
@@ -41,7 +41,7 @@ if (check) {
 	const problems = checkCompatibility(registry, versions, ROOT, COMPAT_FILE);
 	const dependencyProblem = sdkManifest && coreVersion ? nativeDependencyDrift(ROOT, sdkManifest, coreVersion) : null;
 	if (dependencyProblem) problems.push({ component: 'ts', problem: dependencyProblem });
-	// The generated per-binding constants must match too.
+	// The generated component constants must match too.
 	for (const entry of Object.values(manifest.components)) {
 		const path = versionFilePath(entry);
 		if (!path) continue;
@@ -68,16 +68,17 @@ if (check) {
 writeFileSync(target, compatibilityJson(manifest));
 console.log(`wrote ${COMPAT_FILE}`);
 
-// The generated version constants follow the manifest (they carry the same
-// facts into every binding).
+// The generated version constants carry the manifest facts into each component.
 for (const entry of Object.values(manifest.components)) {
 	const path = versionFilePath(entry);
 	if (!path) continue;
-	writeFileSync(join(ROOT, path), versionFileSource(entry));
+	const absolutePath = join(ROOT, path);
+	mkdirSync(dirname(absolutePath), { recursive: true });
+	writeFileSync(absolutePath, versionFileSource(entry));
 	console.log(`wrote ${path}`);
 }
 if (sdkManifest && coreVersion) {
 	writeNativeDependencies(ROOT, sdkManifest, coreVersion);
 	console.log(`wrote ${sdkManifest} optionalDependencies`);
 }
-if (!write) console.log('(re-run with --write-versions to refresh the binding constants)');
+if (!write) console.log('(re-run with --write-versions to refresh the component constants)');

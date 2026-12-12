@@ -29,6 +29,7 @@ import { previewCapabilityCatalog } from './capabilities.service.ts';
 import { DraftRenderService, DraftRenderUnavailable } from './draft-render.service.ts';
 import { renderPreviewPdf } from './preview-pdf.service.ts';
 import { remainingProjectionTime, startProjectionDeadline } from './projection-resource.service.ts';
+import { PREVIEW_VERSION } from './version.constant.ts';
 import {
 	compileTypeScriptProjectionSource,
 	executeServerProjection,
@@ -861,7 +862,7 @@ export async function createPreviewServer(opts: {
 				}
 				if (url.pathname === '/api/health') {
 					const s = nativeEngineStatus();
-					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: '0.3.0-preview' });
+					return json({ ok: true, engine: { available: s.available, version: s.version, state: s.state }, version: PREVIEW_VERSION });
 				}
 				if (url.pathname === '/api/projection/validate' && req.method === 'POST') {
 					const deadline = startProjectionDeadline(opts.projectionTimeoutMs);
