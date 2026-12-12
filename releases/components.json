@@ -45,6 +45,10 @@
         "product/yampdf/bindings/ts/src/index.ts",
         "product/yampdf/bindings/ts/src/version.service.ts"
       ],
+      "productionInputs": [
+        "libs/native/platform-package.service.ts",
+        "product/yampdf/core/contract/job.schema.json"
+      ],
       "validations": [
         "ts-suite",
         "node-smoke",
@@ -174,6 +178,25 @@
       ],
       "publishable": false,
       "publicApi": [],
+      "productionInputs": [
+        "libs/capabilities",
+        "libs/native/image-evidence.model.ts",
+        "libs/native/platform-package.service.ts",
+        "libs/native/product-path.helper.ts",
+        "product/yampdf/bindings/c/capability.json",
+        "product/yampdf/bindings/dotnet/capability.json",
+        "product/yampdf/bindings/go/capability.json",
+        "product/yampdf/bindings/java/capability.json",
+        "product/yampdf/bindings/php/capability.json",
+        "product/yampdf/bindings/python/capability.json",
+        "product/yampdf/bindings/ts/capability.json",
+        "product/yampdf/bindings/ts/src/client.service.ts",
+        "product/yampdf/bindings/ts/src/index.ts",
+        "product/yampdf/bindings/ts/src/worker-frame.service.ts",
+        "product/yampdf/core/contract/capability.registry.json",
+        "product/yampdf/core/contract/job.schema.json",
+        "tools/scripts/rust/native.helper.ts"
+      ],
       "validations": [
         "preview-suite"
       ],
