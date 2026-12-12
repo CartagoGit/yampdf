@@ -84,8 +84,9 @@ _WORKING_DIRECTORY = (
 )
 # The ONLY worker is the native Rust binary: packaged layout (yampdf-worker
 # at the package root) or the repo build (core/target/release/yampdf-worker).
-_COMPILED_WORKER = _ROOT / "yampdf-worker"
-_NATIVE_WORKER = _ROOT / "core" / "target" / "release" / "yampdf-worker"
+_WORKER_FILENAME = "yampdf-worker.exe" if os.name == "nt" else "yampdf-worker"
+_COMPILED_WORKER = _ROOT / _WORKER_FILENAME
+_NATIVE_WORKER = _ROOT / "core" / "target" / "release" / _WORKER_FILENAME
 
 
 def version() -> dict:
@@ -118,10 +119,22 @@ def _platform_id() -> str:
     return f"{os_name}-{arch}"
 
 
+def _caller_absolute(path: str) -> str:
+    # Preserve the final entry and POSIX parent components for the filesystem.
+    # Windows resolves drive-relative paths against the caller's drive state.
+    return os.path.abspath(path) if os.name == "nt" else str(Path(path).absolute())
+
+
 def _worker_cmd() -> list:
     explicit = os.environ.get("YAMPDF_WORKER")
-    if explicit and Path(explicit).is_file():
-        return [explicit]
+    if explicit:
+        worker = Path(_caller_absolute(explicit))
+        if worker.is_file():
+            return [str(worker)]
+        raise YamPdfError(
+            "ENGINE_UNAVAILABLE", "worker",
+            "the configured YAMPDF_WORKER is not a regular file; correct it or unset the override",
+        )
     if _COMPILED_WORKER.is_file():
         return [str(_COMPILED_WORKER)]
     if _NATIVE_WORKER.is_file():
@@ -172,15 +185,9 @@ def _run(jobs: Sequence[dict], engine_path: Optional[str], timeout: float,
             "worker",
             f"worker exceeded {timeout}s",
         ) from e
-    except (FileNotFoundError, PermissionError) as e:
-        # A worker that could not be STARTED is an UNAVAILABLE engine — the
-        # core's own rule maps a spawn failure and "No such file" to
-        # ENGINE_UNAVAILABLE, and TypeScript and PHP already answered that
-        # way for this very failure. The binary is missing (FileNotFoundError)
-        # or it is there but cannot be executed (PermissionError); both are
-        # the same failure to a caller: the worker never ran.
-        #
-        # The original exception is chained, so the cause is never lost.
+    except OSError as e:
+        # Process creation can fail with other OS errors, including ENOEXEC.
+        # Errors after a successful launch are handled using the exit code.
         raise YamPdfError(
             "ENGINE_UNAVAILABLE",
             "worker",
@@ -523,7 +530,7 @@ def save(pdf: bytes, path: str, *, overwrite: bool = False) -> str:
     which never replaces an existing file and never leaves a partial one.
     This binding keeps no second implementation that could drift from it.
     """
-    target = str(Path(path).resolve())
+    target = _caller_absolute(path)
     result = _run([{
         "operation": "save",
         "path": target,
