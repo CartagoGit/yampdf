@@ -127,3 +127,68 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 WORKDIR /work
 CMD ["bash"]
+
+# Registry rehearsals run without credentials. Keep packaging tools in the
+# same toolbox; native platform certification still runs on its own matrix.
+RUN apt-get update && apt-get install -y --no-install-recommends \
+      git=1:2.39.5-0+deb12u3 python3-build=0.9.0-1 python3-venv=3.11.2-1+b1 twine=4.0.2-1 \
+    && rm -rf /var/lib/apt/lists/*
+
+# Upgrade the packaging client independently of Node's bundled npm.
+ARG NPM_VERSION=12.2.3
+ARG NPM_SHA512=a2f98d4517bbe89bdca7513a88e78f43a1fd66be1730eaea81f69e18d86d46f3f75d29762e8fdaf42d4de7f8d194b2ebb2a09e9bfa268067591e96796baca7d5
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://registry.npmjs.org/npm/-/npm-${NPM_VERSION}.tgz" -o /tmp/npm.tgz \
+    && printf '%s  /tmp/npm.tgz\n' "${NPM_SHA512}" | sha512sum --check - \
+    && mkdir -p /opt/npm \
+    && tar -xzf /tmp/npm.tgz --strip-components=1 -C /opt/npm \
+    && ln -sfn /opt/npm/bin/npm-cli.js /usr/local/bin/npm \
+    && ln -sfn /opt/npm/bin/npx-cli.js /usr/local/bin/npx \
+    && rm /tmp/npm.tgz
+
+ARG COMPOSER_VERSION=2.11.4
+ARG COMPOSER_SHA256=564e8ef1c09f08d3e3244b652e61379ee5153a8ea014debce0490ac9f81ec8de
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://getcomposer.org/download/${COMPOSER_VERSION}/composer.phar" -o /tmp/composer.phar \
+    && printf '%s  /tmp/composer.phar\n' "${COMPOSER_SHA256}" | sha256sum --check - \
+    && install -m 0755 /tmp/composer.phar /usr/local/bin/composer \
+    && rm /tmp/composer.phar
+
+ARG MAVEN_VERSION=3.9.16
+ARG MAVEN_SHA512=831a8591fe20c8243b1dbe7d71e3244f31d1665b0804b2e825e38cbbe5ce0cafb8338851f90780735568773e0a6cd07bbec107cda0b896b008b861075358b6f6
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" \
+      -o /tmp/maven.tar.gz \
+    && printf '%s  /tmp/maven.tar.gz\n' "${MAVEN_SHA512}" | sha512sum --check - \
+    && tar -xzf /tmp/maven.tar.gz -C /opt \
+    && ln -s "/opt/apache-maven-${MAVEN_VERSION}/bin/mvn" /usr/local/bin/mvn \
+    && rm /tmp/maven.tar.gz
+
+# Bun matches the product CI pin. It runs the existing packaging entrypoints.
+ARG BUN_VERSION=1.4.3
+ARG BUN_SHA256=3e730528d89775f03f87f05c06787c4df4099d0a37f3f252e7b829cb23816e18
+RUN curl -fsSL --retry 4 --connect-timeout 15 --max-time 90 \
+      "https://github.com/oven-sh/bun/releases/download/bun-v${BUN_VERSION}/bun-linux-x64.zip" -o /tmp/bun.zip \
+    && printf '%s  /tmp/bun.zip\n' "${BUN_SHA256}" | sha256sum --check - \
+    && unzip -q /tmp/bun.zip -d /tmp \
+    && install -m 0755 /tmp/bun-linux-x64/bun /usr/local/bin/bun \
+    && rm -rf /tmp/bun.zip /tmp/bun-linux-x64
+
+# Minimal native toolchain for Cargo packaging and clean-consumer checks.
+ARG RUST_VERSION=1.99.0
+ARG RUSTC_SHA256=77171ba2a0345fdf2abc4fedda55d6de078dae7a68527c28be8c77dcc9604bd5
+ARG RUST_STD_SHA256=3e58dff2d0b72196b5ea4e90536e174d400de88564a52694686b81e091169933
+ARG CARGO_SHA256=d7674918d28093097614cd9728b6ca60db9ea3038f640f0bd1e9a4188c7568ce
+RUN set -eu; \
+    install_rust_component() { \
+      archive="$1-${RUST_VERSION}-x86_64-unknown-linux-gnu"; \
+      curl -fsSL --retry 4 --connect-timeout 15 --max-time 180 \
+        "https://static.rust-lang.org/dist/${archive}.tar.xz" -o "/tmp/${archive}.tar.xz"; \
+      printf '%s  /tmp/%s.tar.xz\n' "$2" "$archive" | sha256sum --check -; \
+      tar -xJf "/tmp/${archive}.tar.xz" -C /tmp; \
+      "/tmp/${archive}/install.sh" --prefix=/usr/local --disable-ldconfig; \
+      rm -rf "/tmp/${archive}" "/tmp/${archive}.tar.xz"; \
+    }; \
+    install_rust_component rustc "${RUSTC_SHA256}"; \
+    install_rust_component rust-std "${RUST_STD_SHA256}"; \
+    install_rust_component cargo "${CARGO_SHA256}"
