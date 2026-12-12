@@ -1,0 +1,48 @@
+---
+id: x-9ae88d3f
+title: "Read native auxiliary monitor input before Windows exits"
+kind: fix
+status: ready
+type: proposal
+track: general
+date: 2026-12-12
+delendai-version: 0.4.20
+createdAt: 2026-12-12T09:28:24.138Z
+---
+
+# x-9ae88d3f — Read native auxiliary monitor input before Windows exits
+
+## goal
+
+Keep the native auxiliary monitor alive long enough to read its one request and return the framed response on Windows.
+
+## why
+
+Native Preview job 150576858957 at 565eb0a6 fails with worker.resolve monitor returned invalid output after the Windows SDK, renderer and startup checks pass. On real Windows with the same verified Bun 1.4.3, the exact source executes its flagged entry and then exits zero with empty stdout before the awaited Bun.stdin read resolves. Reading its one stdin request synchronously from descriptor zero restores the expected response for both adapters in the exact local proof.
+
+## non-goals
+
+- This slice is confined to the auxiliary monitor stdin consumption and regression proof.
+
+## slices
+
+- global_gate: none
+
+### S1 — Read the monitor request from the dedicated process stdin handle
+- **Status**: pending
+- **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
+- **Gate**: e2e
+- **Decisions**: Read the single request with the existing synchronous file API inside the dedicated monitor process. The parent still controls the protocol and its deadlines. Exercise real synchronous and asynchronous monitor calls through a synthetic owned Bun child, and retain the failing original Windows receipt.
+- acceptance:
+  - "`bun test tools/scripts/rust/native.helper.spec.ts --bail` verifies both monitor clients return the exact synthetic child payload and preserve existing helper tests in Linux and the pinned Windows Bun 1.4.3 host."
+  - "`bun run typecheck` and `bun run validate` pass. The normal native-consumer workflow on the exact joined revision records Windows Preview results."
+
+## acceptance
+
+- `bun test tools/scripts/rust/native.helper.spec.ts --bail` verifies both monitor clients return the exact synthetic child payload and preserve existing helper tests in Linux and the pinned Windows Bun 1.4.3 host.
+- `bun run typecheck` and `bun run validate` pass. The normal native-consumer workflow on the exact joined revision records Windows Preview results.
+
+## Ledger
+
+Contributions to the proposal as a whole, one record per line.
+- ledger: {"agent":"gpt-6.2-sol","at":"2026-12-12T09:28:30.829Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"phase":"create","unit":"wip/create/gpt-6.2-sol/x-9ae88d3f-all/work"}
