@@ -40,6 +40,9 @@ On frozen develop dabe858142be, three clean headless sessions at 1440 and 390 pi
   - "`bun test apps/preview/tests/preview.spec.ts --bail` proves that only canonical generated asset paths are served and an unlisted chunk path returns 404. Generated bundle inputs, transitive Sass inputs, and failure recovery stay covered by the existing build and reload path."
   - "`bun test apps/preview/tests/editor.spec.ts --bail` and `bun test apps/preview/tests/design.spec.ts --bail --timeout 60000` prove a fresh empty workspace reaches first canvas without requesting Prettier or Less chunks. Loading stored content still runs diagnostics; formatting, template application, malformed source messaging, Less preview, and final exports work on first use. Reload tests cover the transition between asset generations."
   - "`bun run typecheck` and `bun run validate` pass. Record the compressed asset totals against the frozen 5,511,233-byte sample, and report first-canvas and native-render timing independently."
+- criterion-evidence: 1 fail apps/preview/tests/preview.spec.ts @23e97be
+- criterion-evidence: 2 fail apps/preview/tests/preview.spec.ts @23e97be
+- criterion-evidence: 3 fail apps/preview/tests/editor.spec.ts @23e97be
 
 ## acceptance
 
