@@ -2,7 +2,7 @@
 id: x-9ecc0648
 title: "Report the Release Engine version from Preview health"
 kind: fix
-status: ready
+status: in-progress
 type: proposal
 track: general
 date: 2026-12-12
