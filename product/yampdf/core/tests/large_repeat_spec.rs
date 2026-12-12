@@ -11,13 +11,17 @@ use yampdf::pdf_service::{LargeRepeatLimits, repeat_to_path};
 
 const LARGE_COPIES: usize = 200_000;
 const PAGE_GEOMETRIES: [(i64, i64); 2] = [(234, 345), (432, 543)];
+static NEXT_TEMP_DIRECTORY_ID: AtomicU64 = AtomicU64::new(0);
 
 struct TempDirectory(PathBuf);
 
 impl TempDirectory {
     fn new() -> Self {
         let stamp = SystemTime::now().duration_since(UNIX_EPOCH).unwrap().as_nanos();
-        let directory = std::env::temp_dir().join(format!("yampdf-large-repeat-{}-{stamp:x}", std::process::id()));
+        let sequence = NEXT_TEMP_DIRECTORY_ID.fetch_add(1, Ordering::Relaxed);
+        let directory = std::env::temp_dir().join(format!(
+            "yampdf-large-repeat-{}-{stamp:x}-{sequence:x}", std::process::id(),
+        ));
         fs::create_dir(&directory).unwrap();
         Self(directory)
     }
@@ -139,6 +143,13 @@ fn copies_keep_sequence_inherited_geometry_shared_resources_and_local_links() {
         &fixture(true), 70, &directory.output(), false, LargeRepeatLimits::default(), &AtomicBool::new(false),
     ).unwrap();
     assert_eq!(result.pages, 140);
+    assert_eq!(result.source_boxes_mm.iter().map(|run|
+        (run.width_mm, run.height_mm, run.pages)
+    ).collect::<Vec<_>>(), vec![
+        (225.778, 155.222, 1),
+        (152.4, 191.558, 1),
+    ]);
+    assert!(result.source_boxes_complete);
     assert_eq!(result.annotation_objects, 140);
     assert_eq!(result.shared_objects, 3, "the two contents and resources are written once");
     assert_eq!(result.page_tree_nodes, 3);

@@ -33,6 +33,9 @@
 		"estimatedSourceGraphBytes": 134217728,
 		"transportGraceMs": 5000
 	},
+	"x-yampdf-file-repeat-limits": {
+		"sourceBoxRuns": 256
+	},
 	"x-yampdf-page-arrangement-limits": {
 		"inputs": 64,
 		"selections": 10000
