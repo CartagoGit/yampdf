@@ -40,10 +40,10 @@ On develop 5a6e1730, an isolated synthetic repository ran the real Release Engin
   - "`bun test tools/scripts/release/engine/tests/project-changelog.spec.ts tools/scripts/release/engine/tests/release-notes.spec.ts tools/scripts/release/engine/tests/release_gates.spec.ts` proves that documentation and specs under declared shared directories create no release note, existing production paths declared after a release remain comparable, and historical layouts and the exact missing-component-section fallback retain correct shared attribution. A preparation retry on an untagged candidate is byte-identical and a tagged section is frozen."
   - "`bun run validate` confirms version and changelog consistency without creating tags or releases."
 - shipped-in: `5e76faf2b45b`
+- ledger: {"activeMs":506234,"agent":"gpt-6.2-sol","at":"2026-12-12T02:41:16.766Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e275261c-S1/generate-production-release-notes","wallMs":506234}
 - review-state: in_review
 - review-implementer: gpt-6.2-sol
-- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @52dfb50
-- ledger: {"activeMs":506234,"agent":"gpt-6.2-sol","at":"2026-12-12T02:41:16.766Z","generation":1,"models":[{"model":"gpt-6-luna","role":"primary"},{"model":"gpt-6.2-sol","role":"subagent"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-e275261c-S1/generate-production-release-notes","wallMs":506234}
+- criterion-evidence: 2 fail tools/scripts/release/engine/tests/project-changelog.spec.ts @441bf2a
 
 ## acceptance
 
