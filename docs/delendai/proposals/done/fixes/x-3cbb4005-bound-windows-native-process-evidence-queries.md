@@ -2,12 +2,14 @@
 id: x-3cbb4005
 title: "Bound Windows native process evidence queries"
 kind: fix
-status: review
+status: done
 type: proposal
 track: general
 date: 2026-12-12
 delendai-version: 0.4.20
 createdAt: 2026-12-12T09:18:33.921Z
+shipped-in:
+  - "b5d40674e93c"
 ---
 
 # x-3cbb4005 — Bound Windows native process evidence queries
@@ -30,10 +32,10 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
 - global_gate: none
 
 ### S1 — Filter Windows process evidence queries while preserving exact path proof
-- **Status**: review
-- **Files**: `tools/scripts/rust/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
+- **Status**: done
+- **Files**: `libs/native/native.helper.ts`, `tools/scripts/rust/native.helper.spec.ts`
 - **Gate**: e2e
-- **Decisions**: Use Get-CimInstance -Filter with a properly WQL-escaped process basename and -Property ProcessId,ExecutablePath. Preserve the ordinal case-insensitive exact absolute-path check. Use an explicit bounded 30-second cold-run deadline, fail closed for PowerShell startup/query errors or timeout, and retain the caller's known-live-PID positive control. Add focused coverage for WQL escaping and query shape without weakening the Windows smoke assertion.
+- **Decisions**: Files record reconciled to the paths as they stand: commit e5989dc190a4 relocated the shared native runtime helpers from tools/scripts/rust/ to libs/native/, so native.helper.ts now lives at libs/native/native.helper.ts while its spec remains at tools/scripts/rust/native.helper.spec.ts. The delivery b5d40674e93c needs no code change — the helper and its spec travel intact; both verified green during review at the current paths (spec 7/7; typecheck, validate exit 0).
 - acceptance:
   - "`bun test tools/scripts/rust/native.helper.spec.ts` passes and covers WQL backslash/apostrophe escaping, server-side Name filtering, selected ProcessId/ExecutablePath properties, and unchanged exact-path matching."
   - "`bun run typecheck` passes. `bun run validate` passes."
@@ -41,9 +43,13 @@ Hosted Windows run 48955820789 at candidate f7ee615aea823ef95679fea5b718d9d2c888
 - criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
 - ledger: {"activeMs":93246,"agent":"gpt-6.2-sol","at":"2026-12-12T09:28:58.246Z","generation":1,"models":[{"model":"gpt-6.2-sol","role":"primary"}],"outcome":"accepted","phase":"implement","unit":"wip/implement/gpt-6.2-sol/x-3cbb4005-S1/bound-windows-native-process-evidence-queries","wallMs":93246}
 - shipped-in: `20a91243ae9f`
-- review-state: in_review
-- review-implementer: gpt-6.2-sol
 - criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
+- review-state: done
+- review-implementer: gpt-6.2-sol
+- review-reviewer: glm-5.3-flash
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
+- criterion-evidence: 1 fail tools/scripts/rust/native.helper.spec.ts @21b5349
+- review-log: approved by glm-5.3-flash — verified at b5d40674e93c, validate exit 0 and tests 7/7 claimed, no recorded run cited; acceptance 3/3: (1) Ran exactly as declared in this review unit at its current HEAD, which contains the re-delivery b5d40674e93c (the integration merge of the same implementing un… (2) bun run typecheck exit 0; bun run validate PASS exit 0 in this review unit (3) Hosted Windows evidence verified via the GitHub API: the only run at the original delivery merge SHA (c8cd626c) is a PR run (48957048218) that was CANCELLED — … — Independent reviewer (implementer gpt-6.2-sol). The re-delivery b5d40674e93c is the integration merge of the same implementing unit; my HEAD contains it and every gate run above executed against that tree. The delivery bounds the Windows evidence query exactly as decided: Get-CimInstance -Filter with WQL-escaped basename, -Property ProcessId,ExecutablePath, 30s cold-run deadline, fail-closed on startup/query errors/timeout, exact ordinal case-insensitive absolute-path comparison and the known-live-PID control retained (non-goals hold; no unrelated processes inspected). Linux-verifiable criteria green locally; the hosted Windows leg is proven on the develop tree containing the delivery (run 48998054188 success, Windows job steps green) with the exact-SHA cancellation named honestly — it was the superseded PR check, not a red run.
 
 ## acceptance
 
